@@ -50,6 +50,8 @@ import org.apache.hop.pipeline.transforms.multimapping.MultiMappingMeta;
 import org.apache.hop.pipeline.transforms.recordsfromstream.RecordsFromStreamMeta;
 import org.apache.hop.pipeline.transforms.rowsfromresult.RowsFromResultMeta;
 import org.apache.hop.pipeline.transforms.rowstoresult.RowsToResultMeta;
+import org.apache.hop.pipeline.transforms.salesforcebulk.SalesforceBulkInputMeta;
+import org.apache.hop.pipeline.transforms.salesforcebulk.SalesforceBulkLoadMeta;
 import org.apache.hop.pipeline.transforms.setvariable.SetVariableMeta;
 import org.apache.hop.pipeline.transforms.sortedschemamerge.SortedSchemaMergeMeta;
 import org.apache.hop.reflection.probe.transform.PipelineDataProbeMeta;
@@ -256,7 +258,9 @@ class HopPipelineMetaToSparkConverterTest {
             Map.entry("SetVariable", SetVariableMeta.class),
             Map.entry("SortedSchemaMerge", SortedSchemaMergeMeta.class),
             Map.entry("Injector", InjectorMeta.class),
-            Map.entry("KafkaConsumer", KafkaConsumerInputMeta.class));
+            Map.entry("KafkaConsumer", KafkaConsumerInputMeta.class),
+            Map.entry(SparkConst.SALESFORCE_BULK_LOAD_PLUGIN_ID, SalesforceBulkLoadMeta.class),
+            Map.entry(SparkConst.SALESFORCE_BULK_INPUT_PLUGIN_ID, SalesforceBulkInputMeta.class));
 
     assertEquals(
         HopPipelineMetaToSparkConverter.HARD_BANNED_PLUGIN_IDS.keySet(),

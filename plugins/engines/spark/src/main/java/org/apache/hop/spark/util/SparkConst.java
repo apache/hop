@@ -57,6 +57,8 @@ public final class SparkConst {
   public static final String JOIN_ROWS_PLUGIN_ID = "JoinRows";
   public static final String SORTED_MERGE_PLUGIN_ID = "SortedMerge";
   public static final String MASK_FIELDS_PLUGIN_ID = "MaskFields";
+  public static final String SALESFORCE_BULK_LOAD_PLUGIN_ID = "SalesforceBulkLoad";
+  public static final String SALESFORCE_BULK_INPUT_PLUGIN_ID = "SalesforceBulkInput";
   public static final String DUMMY_PLUGIN_ID = "Dummy";
   public static final String CONSTANT_PLUGIN_ID = "Constant";
   public static final String SET_VALUE_CONSTANT_PLUGIN_ID = "SetValueConstant";

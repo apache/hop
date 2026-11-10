@@ -603,6 +603,12 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.apache.hop</groupId>
+            <artifactId>hop-tech-salesforce</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Transforms refused on Native Spark: their @Transform must exclude the engine -->
         <dependency>
             <groupId>org.apache.hop</groupId>

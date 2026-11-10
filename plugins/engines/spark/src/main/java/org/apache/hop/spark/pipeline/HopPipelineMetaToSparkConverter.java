@@ -233,7 +233,13 @@ public class HopPipelineMetaToSparkConverter {
               "Injector is not supported on the native Spark engine. It receives the rows an application hands to Hop's own pipeline engine."),
           Map.entry(
               "KafkaConsumer",
-              "Kafka consumer is not supported on the native Spark engine, which has no support for unbounded streams. Use the Beam Kafka transforms on a Beam engine instead."));
+              "Kafka consumer is not supported on the native Spark engine, which has no support for unbounded streams. Use the Beam Kafka transforms on a Beam engine instead."),
+          Map.entry(
+              SparkConst.SALESFORCE_BULK_LOAD_PLUGIN_ID,
+              "Salesforce bulk load is not supported on the native Spark engine. The transform buffers rows and sends them as one Bulk API job, so each partition would open its own job."),
+          Map.entry(
+              SparkConst.SALESFORCE_BULK_INPUT_PLUGIN_ID,
+              "Salesforce bulk input is not supported on the native Spark engine. The transform runs one query job and reads the result pages in order."));
 
   private final IVariables variables;
   private final PipelineMeta pipelineMeta;
