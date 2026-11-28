@@ -17,12 +17,20 @@
 
 package org.apache.hop.pipeline.transforms.mergeintotable;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.DatabasePluginType;
@@ -62,6 +70,15 @@ class MergeIntoTableH2Harness {
   final List<String> loggedErrors = new ArrayList<>();
   final Deque<Object[]> input = new ArrayDeque<>();
 
+  /** Variables set on the transform before it is initialized. */
+  final Map<String, String> variables = new LinkedHashMap<>();
+
+  /** The rows passed on to the main output so far, each time the transform reads a row. */
+  final List<Integer> outputSizeAtRead = new ArrayList<>();
+
+  /** The rows sent to the error stream so far, each time the transform reads a row. */
+  final List<Integer> errorSizeAtRead = new ArrayList<>();
+
   static void registerH2() throws HopException {
     DatabasePluginType.getInstance().registerClassPathPlugin(H2DatabaseMeta.class);
     // The JDBC driver is loaded through the plugin of the dialect's class.
@@ -86,6 +103,35 @@ class MergeIntoTableH2Harness {
             "");
     databaseMeta.setName(CONNECTION);
     return databaseMeta;
+  }
+
+  private static Path scratchFolder;
+
+  /**
+   * A folder for database files, shared by every test class of the JVM (a {@code @TempDir} of one
+   * class is gone when another class runs) and deleted when the JVM exits.
+   */
+  static synchronized Path scratchFolder() {
+    if (scratchFolder == null) {
+      try {
+        Path folder = Files.createTempDirectory("merge-into-table");
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> deleteQuietly(folder)));
+        scratchFolder = folder;
+      } catch (IOException e) {
+        throw new UncheckedIOException(e);
+      }
+    }
+    return scratchFolder;
+  }
+
+  private static void deleteQuietly(Path folder) {
+    try (Stream<Path> paths = Files.walk(folder)) {
+      for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+        Files.deleteIfExists(path);
+      }
+    } catch (IOException e) {
+      // Left for the operating system to clean up.
+    }
   }
 
   /** A DuckDB database in the given file, with its own dialect. */
@@ -182,6 +228,8 @@ class MergeIntoTableH2Harness {
 
           @Override
           public Object[] getRow() {
+            outputSizeAtRead.add(output.size());
+            errorSizeAtRead.add(errors.size());
             Object[] row = input.poll();
             if (row != null) {
               incrementLinesRead();
@@ -223,6 +271,7 @@ class MergeIntoTableH2Harness {
       errorMeta.setEnabled(true);
       transformMeta.setTransformErrorMeta(errorMeta);
     }
+    variables.forEach(transform::setVariable);
     return transform;
   }
 

@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopException;
@@ -117,6 +118,42 @@ class MergeIntoTableDialogTest extends SwtBotTestBase {
     assertEquals("OTHER", meta.getTableName());
     assertEquals(1, meta.getKeyFields().size());
     assertEquals("ID", meta.getKeyFields().get(0).getTableColumn());
+  }
+
+  /** Rows per statement means nothing without batch updates: it is only enabled with them. */
+  @Test
+  void rowsPerStatementIsEnabledOnlyWithBatchUpdates() throws Exception {
+    for (boolean batch : new boolean[] {true, false}) {
+      MergeIntoTableMeta meta = meta();
+      meta.setUseBatchUpdate(batch);
+      meta.setChanged(false);
+      AtomicBoolean enabled = new AtomicBoolean();
+
+      withDialog(
+          openerFor(meta),
+          bot -> {
+            SWTBot dialog = bot.shell(DIALOG_TITLE).activate().bot();
+            enabled.set(dialog.text(MergeIntoTableMeta.DEFAULT_ROWS_PER_STATEMENT).isEnabled());
+            dialog.button(buttonLabel("System.Button.Cancel")).click();
+          });
+
+      assertEquals(batch, enabled.get(), "batch updates " + batch);
+    }
+  }
+
+  @Test
+  void okWritesTheRowsPerStatement() throws Exception {
+    MergeIntoTableMeta meta = meta();
+
+    withDialog(
+        openerFor(meta),
+        bot -> {
+          SWTBot dialog = bot.shell(DIALOG_TITLE).activate().bot();
+          dialog.text(MergeIntoTableMeta.DEFAULT_ROWS_PER_STATEMENT).setText("250");
+          dialog.button(buttonLabel("System.Button.OK")).click();
+        });
+
+    assertEquals("250", meta.getRowsPerStatement());
   }
 
   private static MergeIntoTableMeta meta() {

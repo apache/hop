@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -105,7 +106,8 @@ class MultiRowBatchTest {
   @Test
   void cleanChunksAreOneBatchPlusTheRemainder() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true);
+        new FakeMultiRowDatabase(
+            BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.INSERT, true);
     MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 5);
     addKeys(batch, 1, 12);
     Verdicts verdicts = new Verdicts();
@@ -130,7 +132,8 @@ class MultiRowBatchTest {
   @Test
   void remaindersArePowersOfTwoLargestFirst() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true);
+        new FakeMultiRowDatabase(
+            BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.INSERT, true);
     MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 8);
     addKeys(batch, 1, 29);
     Verdicts verdicts = new Verdicts();
@@ -150,28 +153,69 @@ class MultiRowBatchTest {
   }
 
   @Test
-  void aDriverThatFoldsTheStatementsOfABatchStillCountsEveryRowOnce() throws Exception {
-    // Three statements of two rows go out as one JDBC batch. A driver that folds them (pgjdbc's
-    // reWriteBatchedInserts) reports one count for the three, which can't be pinned on a statement;
-    // a row of an INSERT of several rows inserted exactly one row all the same.
+  void anUpsertRowIsCountedOnlyInAStatementOfItsOwn() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true).foldBatchCounts();
-    MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 2);
-    addKeys(batch, 1, 6);
+        new FakeMultiRowDatabase(
+            BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.UPSERT, true);
+    MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 4);
+    addKeys(batch, 1, 5);
     Verdicts verdicts = new Verdicts();
     batch.flush(verdicts);
-
-    assertEquals(written(1, 6), verdicts.log);
-    assertEquals(List.of(2, 2, 2), fake.statementSizes);
-    assertEquals(1, fake.executeBatchCalls);
-    assertTrue(verdicts.counts.values().stream().allMatch(c -> c == 1), verdicts.counts.toString());
-    assertEquals(6, fake.committed().size());
+    for (int i = 1; i <= 4; i++) {
+      assertEquals(Statement.SUCCESS_NO_INFO, verdicts.counts.get(i + "=v" + i));
+    }
+    assertEquals(1, verdicts.counts.get("5=v5"));
   }
 
   @Test
-  void aDuplicateKeyInAStatementIsTheDatabasesToRefuse() throws Exception {
+  void countsThatDontLineUpWithTheStatementsAreNotUsed() throws Exception {
+    // Three one-row upserts of the same key are three statements, sent as one JDBC batch. A driver
+    // that folds them reports one count for the three: it can't be pinned on any one row.
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true);
+        new FakeMultiRowDatabase(
+                BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.UPSERT, true)
+            .foldBatchCounts();
+    MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 4);
+    add(batch, 1, "a");
+    add(batch, 1, "b");
+    add(batch, 1, "c");
+    Verdicts verdicts = new Verdicts();
+    batch.flush(verdicts);
+
+    assertEquals(List.of("w:1=a", "w:1=b", "w:1=c"), verdicts.log);
+    assertEquals(List.of(1, 1, 1), fake.statementSizes);
+    assertEquals(1, fake.executeBatchCalls);
+    for (String row : List.of("1=a", "1=b", "1=c")) {
+      assertEquals(Statement.SUCCESS_NO_INFO, verdicts.counts.get(row), row);
+    }
+    assertEquals("c", fake.committed().get(1));
+  }
+
+  @Test
+  void aRepeatedKeyClosesTheChunkAndKeepsInputOrder() throws Exception {
+    FakeMultiRowDatabase fake =
+        new FakeMultiRowDatabase(
+            BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.UPSERT, true);
+    MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 5);
+    add(batch, 1, "a");
+    add(batch, 2, "b");
+    add(batch, 1, "c");
+    add(batch, 3, "d");
+    add(batch, 1, "e");
+    Verdicts verdicts = new Verdicts();
+    batch.flush(verdicts);
+
+    // The fake refuses a statement with the same key twice: success proves the chunks were cut.
+    assertEquals(List.of("w:1=a", "w:2=b", "w:1=c", "w:3=d", "w:1=e"), verdicts.log);
+    assertEquals(List.of(2, 2, 1), fake.statementSizes);
+    assertEquals(Map.of(1, "e", 2, "b", 3, "d"), fake.committed());
+  }
+
+  @Test
+  void insertsDoNotLookAtKeys() throws Exception {
+    FakeMultiRowDatabase fake =
+        new FakeMultiRowDatabase(
+            BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.INSERT, true);
     MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 4);
     add(batch, 1, "a");
     add(batch, 2, "b");
@@ -192,7 +236,9 @@ class MultiRowBatchTest {
       value = BatchFailureContract.class,
       names = {"MARKS_FAILED_ROWS", "KEEPS_PREFIX", "LOSES_WHOLE_BATCH", "UNKNOWN"})
   void aFailingChunkIsRecoveredRowByRow(BatchFailureContract contract) throws Exception {
-    FakeMultiRowDatabase fake = new FakeMultiRowDatabase(contract, true).failOn(7, 18, 23);
+    FakeMultiRowDatabase fake =
+        new FakeMultiRowDatabase(contract, FakeMultiRowDatabase.Mode.INSERT, true)
+            .failOn(7, 18, 23);
     MultiRowBatch batch = batch(fake, contract, 5);
     addKeys(batch, 1, 23);
     Verdicts verdicts = new Verdicts();
@@ -210,7 +256,7 @@ class MultiRowBatchTest {
       // which is a statement of one already.
       assertEquals(11, batch.getFallbackRows(), contract.name());
     }
-    // A row of a multi-row INSERT counts one.
+    // The rows written in multi-row statements are not counted per row.
     assertEquals(1, verdicts.counts.get("1=v1"));
   }
 
@@ -218,46 +264,54 @@ class MultiRowBatchTest {
   @EnumSource(
       value = BatchFailureContract.class,
       names = {"MARKS_FAILED_ROWS", "KEEPS_PREFIX", "LOSES_WHOLE_BATCH", "UNKNOWN"})
-  void earlierWorkInTheTransactionSurvivesARecovery(BatchFailureContract contract)
-      throws Exception {
-    FakeMultiRowDatabase fake = new FakeMultiRowDatabase(contract, true).failOn(6);
-    // Written in the same transaction before the batch, as the truncate of the table would be.
-    PreparedStatement earlier = fake.prepare(1);
-    earlier.setObject(1, 100);
-    earlier.setObject(2, "earlier");
-    earlier.executeUpdate();
-    MultiRowBatch batch = batch(fake, contract, 4);
-    addKeys(batch, 1, 8);
+  void recoveryKeepsTheOrderOfRepeatedKeys(BatchFailureContract contract) throws Exception {
+    FakeMultiRowDatabase fake =
+        new FakeMultiRowDatabase(contract, FakeMultiRowDatabase.Mode.UPSERT, true).failOn(9);
+    MultiRowBatch batch = batch(fake, contract, 2);
+    add(batch, 1, "a");
+    add(batch, 9, "bad");
+    add(batch, 1, "b");
+    add(batch, 2, "c");
+    add(batch, 1, "z");
+    add(batch, 3, "d");
     Verdicts verdicts = new Verdicts();
     batch.flush(verdicts);
 
-    assertEquals(written(1, 8, 6), verdicts.log);
-    assertEquals("earlier", fake.committed().get(100), contract.name());
-    assertEquals(8, fake.committed().size(), contract.name());
+    assertEquals(List.of("w:1=a", "r:9=bad", "w:1=b", "w:2=c", "w:1=z", "w:3=d"), verdicts.log);
+    assertEquals(Map.of(1, "z", 2, "c", 3, "d"), fake.committed());
   }
 
   @Test
-  void chunkSizesAcrossCommitWindows() throws Exception {
+  void mixedChunkSizesAcrossCommitWindows() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.KEEPS_PREFIX, true).failOn(14);
+        new FakeMultiRowDatabase(
+                BatchFailureContract.KEEPS_PREFIX, FakeMultiRowDatabase.Mode.UPSERT, true)
+            .failOn(14);
     MultiRowBatch batch = batch(fake, BatchFailureContract.KEEPS_PREFIX, 4);
     Verdicts verdicts = new Verdicts();
-    // Window 1: [1..4], [5..8], and [9 10 11] as 2 + 1.
-    addKeys(batch, 1, 11);
+    // Window 1: chunks 4, 3 (cut by the repeated 5), 4, 2.
+    addKeys(batch, 1, 5);
+    add(batch, 5, "again");
+    addKeys(batch, 6, 11);
     batch.flush(verdicts);
-    assertEquals(written(1, 11), verdicts.log);
-    assertEquals(List.of(4, 4, 2, 1), fake.statementSizes);
-    // Window 2, with a failure in its first statement: [12..15] runs row by row.
+    assertEquals(12, verdicts.log.size());
+    // [1..4], [5] cut by the repeated 5, [5 6 7 8], [9 10 11] as 2 + 1.
+    assertEquals(List.of(4, 1, 4, 2, 1), fake.statementSizes);
+    // Window 2, with a failure in its second statement.
     addKeys(batch, 12, 20);
     batch.flush(verdicts);
-    assertEquals(written(1, 20, 14), verdicts.log);
+    assertEquals(21, verdicts.log.size());
+    assertTrue(verdicts.log.contains("r:14=v14"));
     assertEquals(19, fake.committed().size());
+    assertEquals("again", fake.committed().get(5));
   }
 
   @Test
   void flushOrFailRollsBackAndReportsNothing() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true).failOn(8);
+        new FakeMultiRowDatabase(
+                BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.INSERT, true)
+            .failOn(8);
     MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 5);
     addKeys(batch, 1, 10);
     Verdicts verdicts = new Verdicts();
@@ -275,7 +329,9 @@ class MultiRowBatchTest {
   @Test
   void withoutAListenerAFailureIsThrown() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.KEEPS_PREFIX, true).failOn(2);
+        new FakeMultiRowDatabase(
+                BatchFailureContract.KEEPS_PREFIX, FakeMultiRowDatabase.Mode.INSERT, true)
+            .failOn(2);
     MultiRowBatch batch = batch(fake, BatchFailureContract.KEEPS_PREFIX, 5);
     addKeys(batch, 1, 3);
     assertThrows(HopDatabaseException.class, () -> batch.flush(null));
@@ -285,7 +341,8 @@ class MultiRowBatchTest {
   @Test
   void aValueThatCantBeBoundIsRejectedOnItsOwn() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true);
+        new FakeMultiRowDatabase(
+            BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.INSERT, true);
     MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 4);
     addKeys(batch, 1, 5);
     add(batch, 6, "unbindable");
@@ -376,7 +433,9 @@ class MultiRowBatchTest {
   @Test
   void aFailedCommitSendsTheWindowRowByRow() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true).failCommits(1);
+        new FakeMultiRowDatabase(
+                BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.INSERT, true)
+            .failCommits(1);
     MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 4);
     addKeys(batch, 1, 9);
     Verdicts verdicts = new Verdicts();
@@ -389,7 +448,8 @@ class MultiRowBatchTest {
   @Test
   void aStatementTheDriverClosedIsPreparedAgain() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.LOSES_WHOLE_BATCH, true)
+        new FakeMultiRowDatabase(
+                BatchFailureContract.LOSES_WHOLE_BATCH, FakeMultiRowDatabase.Mode.INSERT, true)
             .failOn(3)
             .closeStatementsOnFailure();
     MultiRowBatch batch = batch(fake, BatchFailureContract.LOSES_WHOLE_BATCH, 4);
@@ -406,7 +466,9 @@ class MultiRowBatchTest {
   @Test
   void withoutTransactionsEveryRowIsAStatementOfItsOwn() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, false).failOn(2);
+        new FakeMultiRowDatabase(
+                BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.INSERT, false)
+            .failOn(2);
     MultiRowBatch batch =
         new MultiRowBatch(
             fake.connection(), fake.statements(10), BatchFailureContract.MARKS_FAILED_ROWS, false);
@@ -421,7 +483,9 @@ class MultiRowBatchTest {
   @Test
   void oneRowPerStatementIsARecoverableBatch() throws Exception {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true).failOn(4);
+        new FakeMultiRowDatabase(
+                BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.UPSERT, true)
+            .failOn(4);
     MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 1);
     addKeys(batch, 1, 6);
     Verdicts verdicts = new Verdicts();
@@ -434,12 +498,91 @@ class MultiRowBatchTest {
   @Test
   void discardDropsThePendingRows() {
     FakeMultiRowDatabase fake =
-        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true);
+        new FakeMultiRowDatabase(
+            BatchFailureContract.MARKS_FAILED_ROWS, FakeMultiRowDatabase.Mode.INSERT, true);
     MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 4);
     addKeys(batch, 1, 6);
     assertEquals(6, batch.size());
     assertEquals(6, batch.discard().size());
     assertTrue(batch.isEmpty());
     batch.close();
+  }
+
+  @Test
+  void aDriverThatFoldsTheStatementsOfABatchStillCountsEveryRowOnce() throws Exception {
+    // Three statements of two rows go out as one JDBC batch. A driver that folds them (pgjdbc's
+    // reWriteBatchedInserts) reports one count for the three, which can't be pinned on a statement;
+    // a row of an INSERT of several rows inserted exactly one row all the same.
+    FakeMultiRowDatabase fake =
+        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true).foldBatchCounts();
+    MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 2);
+    addKeys(batch, 1, 6);
+    Verdicts verdicts = new Verdicts();
+    batch.flush(verdicts);
+
+    assertEquals(written(1, 6), verdicts.log);
+    assertEquals(List.of(2, 2, 2), fake.statementSizes);
+    assertEquals(1, fake.executeBatchCalls);
+    assertTrue(verdicts.counts.values().stream().allMatch(c -> c == 1), verdicts.counts.toString());
+    assertEquals(6, fake.committed().size());
+  }
+
+  @Test
+  void aDuplicateKeyInAStatementIsTheDatabasesToRefuse() throws Exception {
+    FakeMultiRowDatabase fake =
+        new FakeMultiRowDatabase(BatchFailureContract.MARKS_FAILED_ROWS, true);
+    MultiRowBatch batch = batch(fake, BatchFailureContract.MARKS_FAILED_ROWS, 4);
+    add(batch, 1, "a");
+    add(batch, 2, "b");
+    add(batch, 1, "c");
+    add(batch, 3, "d");
+    Verdicts verdicts = new Verdicts();
+    batch.flush(verdicts);
+
+    // One chunk, refused for the duplicate, then row by row: the second 1 is the one refused.
+    assertEquals(List.of("w:1=a", "w:2=b", "r:1=c", "w:3=d"), verdicts.log);
+    assertEquals(Map.of(1, "a", 2, "b", 3, "d"), fake.committed());
+    assertEquals(4, batch.getFallbackRows());
+    assertEquals(1, batch.getRejectedRows());
+  }
+
+  @Test
+  void chunkSizesAcrossCommitWindows() throws Exception {
+    FakeMultiRowDatabase fake =
+        new FakeMultiRowDatabase(BatchFailureContract.KEEPS_PREFIX, true).failOn(14);
+    MultiRowBatch batch = batch(fake, BatchFailureContract.KEEPS_PREFIX, 4);
+    Verdicts verdicts = new Verdicts();
+    // Window 1: [1..4], [5..8], and [9 10 11] as 2 + 1.
+    addKeys(batch, 1, 11);
+    batch.flush(verdicts);
+    assertEquals(written(1, 11), verdicts.log);
+    assertEquals(List.of(4, 4, 2, 1), fake.statementSizes);
+    // Window 2, with a failure in its first statement: [12..15] runs row by row.
+    addKeys(batch, 12, 20);
+    batch.flush(verdicts);
+    assertEquals(written(1, 20, 14), verdicts.log);
+    assertEquals(19, fake.committed().size());
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = BatchFailureContract.class,
+      names = {"MARKS_FAILED_ROWS", "KEEPS_PREFIX", "LOSES_WHOLE_BATCH", "UNKNOWN"})
+  void earlierWorkInTheTransactionSurvivesARecovery(BatchFailureContract contract)
+      throws Exception {
+    FakeMultiRowDatabase fake = new FakeMultiRowDatabase(contract, true).failOn(6);
+    // Written in the same transaction before the batch, as the truncate of the table would be.
+    PreparedStatement earlier = fake.prepare(1);
+    earlier.setObject(1, 100);
+    earlier.setObject(2, "earlier");
+    earlier.executeUpdate();
+    MultiRowBatch batch = batch(fake, contract, 4);
+    addKeys(batch, 1, 8);
+    Verdicts verdicts = new Verdicts();
+    batch.flush(verdicts);
+
+    assertEquals(written(1, 8, 6), verdicts.log);
+    assertEquals("earlier", fake.committed().get(100), contract.name());
+    assertEquals(8, fake.committed().size(), contract.name());
   }
 }

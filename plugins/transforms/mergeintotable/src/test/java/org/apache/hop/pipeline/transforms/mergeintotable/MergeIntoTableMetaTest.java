@@ -58,6 +58,7 @@ class MergeIntoTableMetaTest {
     meta.setTableName("orders");
     meta.setCommitSize("250");
     meta.setUseBatchUpdate(true);
+    meta.setRowsPerStatement("25");
     meta.setUpdateExisting(false);
     meta.setUpdateOnlyChanged(true);
     meta.setUpsertForm(MergeUpsertForm.ON_CONFLICT);
@@ -76,6 +77,8 @@ class MergeIntoTableMetaTest {
     assertEquals("1000", meta.getCommitSize());
     assertEquals(1000, meta.getCommitSize(new Variables()));
     assertTrue(meta.isUseBatchUpdate());
+    assertEquals("100", meta.getRowsPerStatement());
+    assertEquals(100, meta.getRowsPerStatement(new Variables()));
     assertTrue(meta.isUpdateExisting());
     assertFalse(meta.isUpdateOnlyChanged());
     assertTrue(meta.supportsErrorHandling());
@@ -88,6 +91,8 @@ class MergeIntoTableMetaTest {
     MergeIntoTableMeta meta = load("");
 
     assertFalse(meta.isUseBatchUpdate());
+    // Saved before the option existed: one row per statement, as it ran then.
+    assertEquals(1, meta.getRowsPerStatement(new Variables()));
     assertTrue(meta.isUpdateExisting());
     assertFalse(meta.isUpdateOnlyChanged());
     assertEquals(0, meta.getCommitSize(new Variables()));
@@ -108,6 +113,22 @@ class MergeIntoTableMetaTest {
   }
 
   @Test
+  void blankWrongOrVariableRowsPerStatement() throws Exception {
+    assertEquals(1, load("<rows_per_statement/>").getRowsPerStatement(new Variables()));
+    assertEquals(
+        1,
+        load("<rows_per_statement>abc</rows_per_statement>").getRowsPerStatement(new Variables()));
+    assertEquals(
+        1, load("<rows_per_statement>0</rows_per_statement>").getRowsPerStatement(new Variables()));
+
+    MergeIntoTableMeta meta = new MergeIntoTableMeta();
+    meta.setRowsPerStatement("${ROWS}");
+    Variables variables = new Variables();
+    variables.setVariable("ROWS", "250");
+    assertEquals(250, meta.getRowsPerStatement(variables));
+  }
+
+  @Test
   void xmlRoundTrip() throws Exception {
     MergeIntoTableMeta meta = sample();
 
@@ -118,6 +139,9 @@ class MergeIntoTableMetaTest {
     assertEquals("orders", copy.getTableName());
     assertEquals("250", copy.getCommitSize());
     assertTrue(copy.isUseBatchUpdate());
+    assertEquals("25", copy.getRowsPerStatement());
+    assertTrue(
+        meta.getXml().contains("<rows_per_statement>25</rows_per_statement>"), meta.getXml());
     assertFalse(copy.isUpdateExisting());
     assertTrue(copy.isUpdateOnlyChanged());
     assertEquals(MergeUpsertForm.ON_CONFLICT, copy.getUpsertForm());

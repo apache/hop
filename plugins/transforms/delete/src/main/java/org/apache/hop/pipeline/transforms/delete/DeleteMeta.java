@@ -87,6 +87,21 @@ public class DeleteMeta extends BaseTransformMeta<Delete, DeleteData> {
       injectionKey = "BATCH_UPDATE")
   private boolean useBatchUpdate;
 
+  /** The rows per statement of a new Delete transform. */
+  public static final String DEFAULT_ROWS_PER_STATEMENT = "100";
+
+  /**
+   * With batch deletes, how many rows one DELETE statement carries, when every key condition is "="
+   * on a column of its own and the database declares a DELETE of several rows. A new transform has
+   * {@link #DEFAULT_ROWS_PER_STATEMENT}; a transform loaded without the option deletes one row per
+   * statement.
+   */
+  @HopMetadataProperty(
+      key = "rows_per_statement",
+      injectionKey = "ROWS_PER_STATEMENT",
+      injectionKeyDescription = "DeleteMeta.Injection.RowsPerStatement")
+  private String rowsPerStatement;
+
   public DeleteMeta() {
     super();
     lookup = new DeleteLookupField();
@@ -113,17 +128,32 @@ public class DeleteMeta extends BaseTransformMeta<Delete, DeleteData> {
     return Integer.parseInt(expanded != null ? expanded : resolved);
   }
 
+  /**
+   * @param variables resolves a variable in the rows per statement
+   * @return the rows per statement asked for; 1 when it is blank, not a number or less than 1
+   */
+  public int getRowsPerStatement(IVariables variables) {
+    String resolved = variables.resolve(Const.NVL(rowsPerStatement, ""));
+    if (Utils.isEmpty(resolved)) {
+      return 1;
+    }
+    String expanded = Const.expandIntegerString(resolved.trim());
+    return Math.max(1, Const.toInt(expanded != null ? expanded : resolved.trim(), 1));
+  }
+
   public DeleteMeta(DeleteMeta obj) {
 
     this.connection = obj.connection;
     this.commitSize = obj.commitSize;
     this.useBatchUpdate = obj.useBatchUpdate;
+    this.rowsPerStatement = obj.rowsPerStatement;
     this.lookup = new DeleteLookupField(obj.lookup);
   }
 
   @Override
   public void setDefault() {
     commitSize = "100";
+    rowsPerStatement = DEFAULT_ROWS_PER_STATEMENT;
     lookup.setSchemaName("");
     lookup.setTableName(BaseMessages.getString(PKG, "DeleteMeta.DefaultTableName.Label"));
   }

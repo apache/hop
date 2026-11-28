@@ -23,6 +23,8 @@ import java.util.List;
 import lombok.Getter;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.batch.BatchSupport;
+import org.apache.hop.core.database.batch.IRowBatch;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.batch.RecoverableBatch;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
@@ -54,8 +56,18 @@ public class DeleteData extends BaseTransformData implements ITransformData {
    */
   public boolean recoveredBatches;
 
-  /** The batch of {@link #recoveredBatches}, created with the DELETE statement on the first row. */
-  public RecoverableBatch batch;
+  /**
+   * The batch of {@link #recoveredBatches}, created with the DELETE statement on the first row: a
+   * {@link RecoverableBatch} of one row per statement, or a {@link MultiRowBatch} when {@link
+   * #multiRow}.
+   */
+  public IRowBatch batch;
+
+  /**
+   * True when {@link #batch} writes DELETE statements of several rows. {@link #prepStatementDelete}
+   * then only binds each row when it arrives, to find a key that can't be bound.
+   */
+  public boolean multiRow;
 
   /** The DELETE statement, to prepare it again when the driver closed it after a failed batch. */
   public String deleteSql;

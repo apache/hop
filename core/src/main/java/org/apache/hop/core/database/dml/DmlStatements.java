@@ -18,11 +18,15 @@
 package org.apache.hop.core.database.dml;
 
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -32,9 +36,9 @@ import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.row.IRowMeta;
 
 /**
- * The INSERT statements of one {@link DmlSpec} on one connection, for every number of rows a {@link
+ * The statements of one {@link DmlSpec} on one connection, for every number of rows a {@link
  * MultiRowBatch} asks for: built once per size with {@link DmlStatementBuilder}, prepared on the
- * connection and bound from bind rows that hold one value per source column.
+ * connection and bound from bind rows that hold one value per source column .
  */
 public final class DmlStatements implements MultiRowBatch.IStatements {
 
@@ -56,12 +60,13 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
   private final DmlSpec spec;
   private final Connection connection;
   private final IParameterSetter setter;
+  private final int[] keyIndexes;
   private final Map<Integer, DmlStatement> built = new HashMap<>();
 
   /**
    * @param databaseMeta the connection, for quoting
    * @param plan the chosen forms, with the rows per statement
-   * @param spec what the statements do: an INSERT
+   * @param spec what the statements do
    * @param connection the open connection to prepare the statements on
    * @param setter sets one parameter from one value of a bind row
    */
@@ -71,14 +76,12 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
       DmlSpec spec,
       Connection connection,
       IParameterSetter setter) {
-    if (spec.getOperation() != DmlOperation.INSERT) {
-      throw new IllegalArgumentException("Only an INSERT carries several rows: " + spec);
-    }
     this.databaseMeta = databaseMeta;
     this.plan = plan;
     this.spec = spec;
     this.connection = connection;
     this.setter = setter;
+    this.keyIndexes = spec.getOperation() == DmlOperation.INSERT ? null : spec.getKeyIndexes();
   }
 
   /**
@@ -87,7 +90,7 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
    *
    * @param database the connected database
    * @param plan the chosen forms, with the rows per statement
-   * @param spec what the statements do: an INSERT
+   * @param spec what the statements do
    * @param bindRowMeta one value per source column of the spec, in that order
    */
   public static DmlStatements of(
@@ -120,7 +123,7 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
   public DmlStatement statement(int rows) throws HopDatabaseException {
     DmlStatement statement = built.get(rows);
     if (statement == null) {
-      statement = DmlStatementBuilder.insert(databaseMeta, plan, spec, rows);
+      statement = DmlStatementBuilder.build(databaseMeta, plan, spec, rows);
       built.put(rows, statement);
     }
     return statement;
@@ -237,10 +240,31 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
       throws HopDatabaseException {
     DmlStatement dml = statement(rows);
     int perRow = dml.getParametersPerRow();
+    int first = row * perRow + 1;
     for (int position = 0; position < perRow; position++) {
       int sourceIndex = dml.sourceIndex(position);
-      setter.set(statement, dml.parameterIndex(row, position), sourceIndex, bindRow[sourceIndex]);
+      setter.set(statement, first + position, sourceIndex, bindRow[sourceIndex]);
     }
+  }
+
+  @Override
+  public Object keyOf(Object[] bindRow) {
+    if (keyIndexes == null) {
+      return null;
+    }
+    if (keyIndexes.length == 1) {
+      return normalize(bindRow[keyIndexes[0]]);
+    }
+    Object[] key = new Object[keyIndexes.length];
+    for (int i = 0; i < key.length; i++) {
+      key[i] = normalize(bindRow[keyIndexes[i]]);
+    }
+    return Arrays.asList(key);
+  }
+
+  @Override
+  public boolean isOneCountPerRow() {
+    return spec.getOperation() == DmlOperation.INSERT;
   }
 
   public DmlPlan getPlan() {
@@ -249,5 +273,41 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
 
   public DmlSpec getSpec() {
     return spec;
+  }
+
+  /**
+   * A key value as the database may compare it, erring on the side of "equal": numbers by value,
+   * strings ignoring case and trailing spaces (case-insensitive collations, CHAR padding), dates to
+   * the millisecond. Two keys that are equal here but not in the database only close a chunk early;
+   * two that differ here but are equal in the database would put the same row twice in one
+   * statement.
+   */
+  static Object normalize(Object value) {
+    if (value == null) {
+      return null;
+    }
+    if (value instanceof String string) {
+      return string.stripTrailing().toLowerCase(Locale.ROOT);
+    }
+    if (value instanceof BigDecimal decimal) {
+      return decimal.signum() == 0 ? BigDecimal.ZERO : decimal.stripTrailingZeros();
+    }
+    if (value instanceof Long
+        || value instanceof Integer
+        || value instanceof Short
+        || value instanceof Byte) {
+      return normalize(BigDecimal.valueOf(((Number) value).longValue()));
+    }
+    if (value instanceof Double || value instanceof Float) {
+      double d = ((Number) value).doubleValue();
+      return Double.isFinite(d) ? normalize(BigDecimal.valueOf(d)) : value;
+    }
+    if (value instanceof Date date) {
+      return date.getTime();
+    }
+    if (value instanceof byte[] bytes) {
+      return ByteBuffer.wrap(bytes);
+    }
+    return value;
   }
 }

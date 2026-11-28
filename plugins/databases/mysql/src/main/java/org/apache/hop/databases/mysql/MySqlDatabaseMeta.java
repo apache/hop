@@ -995,9 +995,11 @@ public class MySqlDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
    * change alone on its own, which is what "update only changed" asks for. Checked against MySQL
    * 8.4 and 5.7 with the Connector/J Hop downloads by {@code MySqlMergeIT}.
    *
-   * <p>An INSERT carries several rows in one {@code VALUES} list. A statement takes at most 65535
-   * parameters when the server prepares it ({@code useServerPrepStmts=true}). Checked against MySQL
-   * 9 by {@code MySqlDmlIT}. In strict mode, the default since 5.7, a row that breaks a NOT NULL
+   * <p>Several rows go into one upsert and one INSERT ({@code VALUES} list), into one UPDATE as
+   * {@code UPDATE t AS t INNER JOIN (SELECT ... UNION ALL SELECT ...) s ON ... SET t.c = s.c}, and
+   * into one DELETE as {@code (a, b) IN ((?, ?), ...)}. A statement takes at most 65535 parameters
+   * when the server prepares it ({@code useServerPrepStmts=true}). Checked against MySQL 9 by
+   * {@code MySqlDmlIT}. In strict mode, the default since 5.7, a row that breaks a NOT NULL
    * constraint fails its statement of an InnoDB table; without strict mode, or into a table without
    * transactions, MySQL writes the column's implicit default into a row of a multi-row INSERT and
    * only warns, where a one-row INSERT fails, see {@link #getMultiRowDmlRefusal}. A statement has
@@ -1012,43 +1014,54 @@ public class MySqlDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
       return null;
     }
     return DmlSyntax.builder()
+        .rowSource(DmlSyntax.RowSource.SELECT)
         .upsert(
             DmlSyntax.Upsert.of(UpsertForm.ON_DUPLICATE_KEY)
+                .withMultiRow(true)
                 .withRowAlias(true)
                 .withMinimumMajorVersion(8)
                 .withMinimumMinorVersion(1))
-        .upsert(DmlSyntax.Upsert.of(UpsertForm.ON_DUPLICATE_KEY))
+        .upsert(DmlSyntax.Upsert.of(UpsertForm.ON_DUPLICATE_KEY).withMultiRow(true))
         .insertForm(DmlSyntax.InsertForm.VALUES_LIST)
+        .updateForm(DmlSyntax.UpdateForm.JOIN_SET)
+        .deleteForm(DmlSyntax.DeleteForm.ROW_VALUE_IN)
         .maxParameters(65535)
         .build();
   }
 
   /**
-   * Several rows per INSERT only in strict SQL mode ({@code STRICT_TRANS_TABLES} or {@code
-   * STRICT_ALL_TABLES} in the session's {@code sql_mode}), and only into a table of a transactional
-   * storage engine (InnoDB, NDB). Without strict mode MySQL writes the column's implicit default
-   * for a NULL in a NOT NULL column of a multi-row INSERT and only warns, where the same row in an
-   * INSERT of its own fails: the row would be changed silently instead of rejected. A table without
-   * transactions (MyISAM, MEMORY, ARCHIVE, ...) does the same in {@code STRICT_TRANS_TABLES} mode
-   * for any row but the first of a statement, and keeps the rows before a bad one in {@code
-   * STRICT_ALL_TABLES} mode. The engine is read with {@code SHOW CREATE TABLE}, which also finds a
-   * temporary table. When the mode or the engine can't be read, one row per statement is written.
+   * Several rows per INSERT or upsert only in strict SQL mode ({@code STRICT_TRANS_TABLES} or
+   * {@code STRICT_ALL_TABLES} in the session's {@code sql_mode}), and several rows per statement of
+   * any kind only into a table of a transactional storage engine (InnoDB, NDB). Without strict mode
+   * MySQL writes the column's implicit default for a NULL in a NOT NULL column of a multi-row
+   * INSERT and only warns, where the same row in an INSERT of its own fails: the row would be
+   * changed silently instead of rejected. An UPDATE or a DELETE behaves the same with one row or
+   * several in either mode. A table without transactions (MyISAM, MEMORY, ARCHIVE, ...) does the
+   * same in {@code STRICT_TRANS_TABLES} mode for any row but the first of an INSERT, and keeps the
+   * rows before a bad one of any statement in {@code STRICT_ALL_TABLES} mode. The engine is read
+   * with {@code SHOW CREATE TABLE}, which also finds a temporary table. When the mode or the engine
+   * can't be read, one row per statement is written.
    */
   @Override
   public String getMultiRowDmlRefusal(Connection connection, DmlSpec spec) {
-    if (connection == null || spec == null || spec.getOperation() != DmlOperation.INSERT) {
+    if (connection == null || spec == null) {
       return null;
     }
-    String sqlMode;
-    try (Statement statement = connection.createStatement();
-        ResultSet resultSet = statement.executeQuery("SELECT @@SESSION.sql_mode")) {
-      sqlMode = resultSet.next() ? resultSet.getString(1) : null;
-    } catch (SQLException e) {
-      return BaseMessages.getString(PKG, "MySQLDatabaseMeta.MultiRow.ModeUnknown", e.getMessage());
-    }
-    if (!isStrictSqlMode(sqlMode)) {
-      return BaseMessages.getString(
-          PKG, "MySQLDatabaseMeta.MultiRow.NotStrict", Const.NVL(sqlMode, ""));
+    DmlOperation operation = spec.getOperation();
+    boolean needsStrictMode = operation == DmlOperation.INSERT || operation == DmlOperation.UPSERT;
+    if (needsStrictMode) {
+      String sqlMode;
+      try (Statement statement = connection.createStatement();
+          ResultSet resultSet = statement.executeQuery("SELECT @@SESSION.sql_mode")) {
+        sqlMode = resultSet.next() ? resultSet.getString(1) : null;
+      } catch (SQLException e) {
+        return BaseMessages.getString(
+            PKG, "MySQLDatabaseMeta.MultiRow.ModeUnknown", e.getMessage());
+      }
+      if (!isStrictSqlMode(sqlMode)) {
+        return BaseMessages.getString(
+            PKG, "MySQLDatabaseMeta.MultiRow.NotStrict", Const.NVL(sqlMode, ""));
+      }
     }
     String table = spec.getQuotedTable();
     String engine;

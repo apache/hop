@@ -22,7 +22,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -31,6 +33,7 @@ import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.map.DatabaseConnectionMap;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogLevel;
@@ -103,6 +106,7 @@ final class DeleteRun {
   private boolean watchCommits;
   private String connectionGroup;
   private LogLevel logLevel;
+  private final Map<String, String> variables = new LinkedHashMap<>();
 
   private DeleteRun(DatabaseMeta databaseMeta) {
     this.databaseMeta = databaseMeta;
@@ -149,6 +153,12 @@ final class DeleteRun {
     return this;
   }
 
+  /** Sets a variable on the transform before it is initialized. */
+  DeleteRun variable(String name, String value) {
+    variables.put(name, value);
+    return this;
+  }
+
   /** Runs the transform at this log level, to see its detailed log lines. */
   DeleteRun logLevel(LogLevel logLevel) {
     this.logLevel = logLevel;
@@ -181,6 +191,22 @@ final class DeleteRun {
     boolean batchMode;
     boolean recoveredBatches;
     boolean useSavepoints;
+
+    /** The rows per statement of the recovered batch, 0 without one. */
+    int rowsPerStatement;
+
+    /** The class of the recovered batch, null without one. */
+    String batchClass;
+
+    /**
+     * The statements a multi-row batch executed itself, see {@link MultiRowBatch#getStatements()}.
+     */
+    long statements;
+
+    /**
+     * The rows a multi-row batch ran again one by one, see {@link MultiRowBatch#getFallbackRows()}.
+     */
+    long fallbackRows;
 
     final List<Object[]> output = new ArrayList<>();
     IRowMeta outputRowMeta;
@@ -396,6 +422,7 @@ final class DeleteRun {
     if (recovery != null) {
       transform.setVariable("HOP_DATABASE_BATCH_RECOVERY", recovery);
     }
+    variables.forEach(transform::setVariable);
     if (connectionGroup != null) {
       transform.getExtensionDataMap().put(Const.CONNECTION_GROUP, connectionGroup);
     }
@@ -437,6 +464,14 @@ final class DeleteRun {
     if (errorRowSet != null) {
       drain(errorRowSet, result.errors);
       result.errorRowMeta = errorRowSet.getRowMeta();
+    }
+    if (data.batch != null) {
+      result.rowsPerStatement = data.batch.getRowsPerStatement();
+      result.batchClass = data.batch.getClass().getSimpleName();
+      if (data.batch instanceof MultiRowBatch multiRowBatch) {
+        result.statements = multiRowBatch.getStatements();
+        result.fallbackRows = multiRowBatch.getFallbackRows();
+      }
     }
     result.linesRead = transform.getLinesRead();
     result.linesInput = transform.getLinesInput();

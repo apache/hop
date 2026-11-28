@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.delete;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,7 +33,9 @@ import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
+import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
@@ -60,7 +63,8 @@ class DeleteMetaTest implements IInitializer<ITransformMeta> {
   @BeforeEach
   void setUpLoadSave() throws Exception {
     PluginRegistry.init();
-    List<String> attributes = Arrays.asList("commit", "connection", "lookup", "use_batch");
+    List<String> attributes =
+        Arrays.asList("commit", "connection", "lookup", "use_batch", "rows_per_statement");
 
     Map<String, String> getterMap =
         new HashMap<>() {
@@ -69,6 +73,7 @@ class DeleteMetaTest implements IInitializer<ITransformMeta> {
             put("connection", "getConnection");
             put("lookup", "getLookup");
             put("use_batch", "isUseBatchUpdate");
+            put("rows_per_statement", "getRowsPerStatement");
           }
         };
     Map<String, String> setterMap =
@@ -78,6 +83,7 @@ class DeleteMetaTest implements IInitializer<ITransformMeta> {
             put("connection", "setConnection");
             put("lookup", "setLookup");
             put("use_batch", "setUseBatchUpdate");
+            put("rows_per_statement", "setRowsPerStatement");
           }
         };
 
@@ -224,6 +230,61 @@ class DeleteMetaTest implements IInitializer<ITransformMeta> {
     defaults.setDefault();
     assertEquals("100", defaults.getCommitSize());
     assertFalse(defaults.isUseBatchUpdate());
+    assertEquals(DeleteMeta.DEFAULT_ROWS_PER_STATEMENT, defaults.getRowsPerStatement());
+    assertEquals(100, defaults.getRowsPerStatement(del));
+  }
+
+  /** A transform saved before the option existed has no value: one row per statement. */
+  @Test
+  void testRowsPerStatementWithoutAValueIsOne() {
+    assertNull(meta.getRowsPerStatement());
+    assertEquals(1, meta.getRowsPerStatement(del));
+    meta.setRowsPerStatement("");
+    assertEquals(1, meta.getRowsPerStatement(del));
+  }
+
+  @Test
+  void testRowsPerStatementResolvesVariables() {
+    meta.setRowsPerStatement("${max.sz}");
+    assertEquals(10, meta.getRowsPerStatement(del));
+    meta.setRowsPerStatement(" 50 ");
+    assertEquals(50, meta.getRowsPerStatement(del));
+  }
+
+  @Test
+  void testRowsPerStatementBelowOneOrNoNumberIsOne() {
+    meta.setRowsPerStatement("0");
+    assertEquals(1, meta.getRowsPerStatement(del));
+    meta.setRowsPerStatement("-5");
+    assertEquals(1, meta.getRowsPerStatement(del));
+    meta.setRowsPerStatement("many");
+    assertEquals(1, meta.getRowsPerStatement(del));
+    meta.setRowsPerStatement("${no.such.variable}");
+    assertEquals(1, meta.getRowsPerStatement(del));
+  }
+
+  /** The XML of a transform saved before the option existed, and of a new one. */
+  @Test
+  void testRowsPerStatementInTheXml() throws Exception {
+    String xml =
+        "<transform><connection>db</connection><commit>100</commit><use_batch>Y</use_batch>"
+            + "<lookup><schema/><table>t</table></lookup></transform>";
+    DeleteMeta loaded = new DeleteMeta();
+    loaded.loadXml(XmlHandler.loadXmlString(xml, "transform"), new MemoryMetadataProvider());
+    assertTrue(loaded.isUseBatchUpdate());
+    assertNull(loaded.getRowsPerStatement());
+    assertEquals(1, loaded.getRowsPerStatement(del));
+
+    DeleteMeta created = new DeleteMeta();
+    created.setDefault();
+    assertTrue(created.getXml().contains("<rows_per_statement>100</rows_per_statement>"));
+  }
+
+  @Test
+  void testCopyConstructorAndCloneIncludeRowsPerStatement() {
+    meta.setRowsPerStatement("25");
+    assertEquals("25", new DeleteMeta(meta).getRowsPerStatement());
+    assertEquals("25", ((DeleteMeta) meta.clone()).getRowsPerStatement());
   }
 
   @Test

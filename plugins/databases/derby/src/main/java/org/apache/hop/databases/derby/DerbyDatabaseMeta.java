@@ -509,6 +509,10 @@ public class DerbyDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
    * table of a MERGE statement must be a base table or table function"), so rows of parameters
    * can't be the source, and Derby has no other upsert. Checked by {@code DerbyDmlTest}.
    *
+   * <p>There is no DELETE of several rows: Derby has no row value {@code IN}, and a statement of
+   * 500 {@code OR}ed conditions is already "too complex" with the default thread stack, which would
+   * cap every statement, INSERTs included, at 100 rows.
+   *
    * <p>Only declared for this dialect itself, not for the ones that extend it.
    */
   @Override

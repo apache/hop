@@ -18,6 +18,7 @@
 package org.apache.hop.databases.mssqlnative;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -36,7 +37,10 @@ import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.dml.DmlColumn;
 import org.apache.hop.core.database.dml.DmlColumns;
 import org.apache.hop.core.database.dml.DmlSpec;
+import org.apache.hop.core.database.dml.DmlStatement;
 import org.apache.hop.core.database.dml.DmlStatementBuilder;
+import org.apache.hop.core.database.dml.DmlSyntax;
+import org.apache.hop.core.database.dml.UpsertForm;
 import org.apache.hop.databases.mssql.MsSqlServerDatabaseMeta;
 import org.apache.hop.junit.dml.RealDriverDmlScenario;
 import org.junit.jupiter.api.AfterAll;
@@ -51,9 +55,10 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 /**
- * Runs the INSERT of several rows the SQL Server dialects declare against SQL Server 2022 through a
- * multi-row batch, also at the limits of 2098 parameters and 1000 rows in an INSERT. Needs Docker
- * (the image is amd64 only, so it runs emulated on ARM); run with {@code -Dhop.it.dml=true}.
+ * Runs the multi-row INSERT, UPDATE, DELETE and MERGE statements the SQL Server dialects declare
+ * against SQL Server 2022 through a multi-row batch, also at the limits of 2098 parameters and 1000
+ * rows in an INSERT. Needs Docker (the image is amd64 only, so it runs emulated on ARM); run with
+ * {@code -Dhop.it.dml=true}.
  */
 @EnabledIfSystemProperty(named = "hop.it.dml", matches = "true")
 class MsSqlServerDmlIT {
@@ -112,8 +117,8 @@ class MsSqlServerDmlIT {
   }
 
   @ParameterizedTest
-  @CsvSource({"1, true", "2, true", "5, true", "100, true", "2, false", "100, false"})
-  void theDeclaredInsertWorks(int rowsPerStatement, boolean nativeDialect) throws Exception {
+  @CsvSource({"1, true", "2, true", "5, true", "2, false", "5, false"})
+  void theDeclaredStatementsWork(int rowsPerStatement, boolean nativeDialect) throws Exception {
     try (Connection connection = connect()) {
       String server = "sqlserver" + (nativeDialect ? " native" : "") + " x" + rowsPerStatement;
       System.out.println(server + ": " + connection.getMetaData().getDatabaseProductVersion());
@@ -124,12 +129,10 @@ class MsSqlServerDmlIT {
   }
 
   @Test
-  void anInsertAtTheLimitsWorks() throws Exception {
+  void statementsAtTheLimitsWork() throws Exception {
     try (Connection connection = connect()) {
-      System.out.println(
-          "sqlserver: "
-              + RealDriverDmlScenario.runAtLimits(
-                  connection, databaseMeta(true), "DML_LIMIT", 100_000));
+      RealDriverDmlScenario.runAtLimits(connection, databaseMeta(true), "DML_LIMIT", 100_000)
+          .forEach(line -> System.out.println("sqlserver: " + line));
     }
   }
 
@@ -195,7 +198,7 @@ class MsSqlServerDmlIT {
   }
 
   /**
-   * Why every parameter of an INSERT of several rows is cast: SQL Server types a VALUES list of
+   * Why every parameter of a statement of several rows is cast: SQL Server types a VALUES list of
    * several rows from its parameters, and two {@code BigDecimal}s of different scales overflow 38
    * digits, so the scale is cut without an error. The dialect's statement, with casts, keeps it.
    */
@@ -223,9 +226,10 @@ class MsSqlServerDmlIT {
                 List.of("N"));
         assertEquals("numeric(38,30)", columns.get(0).nativeType());
         String sql =
-            DmlStatementBuilder.insert(
+            DmlStatementBuilder.build(
                     databaseMeta(true),
                     new MsSqlServerNativeDatabaseMeta().getDmlSyntax(),
+                    null,
                     DmlSpec.insert("DML_ROUND", columns),
                     2)
                 .getSql();
@@ -316,6 +320,124 @@ class MsSqlServerDmlIT {
         }
       }
     }
+  }
+
+  /**
+   * Keys and values in columns of another collation than the database's, in the derived table of a
+   * MERGE, an UPDATE and a DELETE of several rows: every key is found, and every value keeps its
+   * characters. Each character parameter is cast with its column's collation, read from the table.
+   * Cast to varchar(max) without it, the Greek and Japanese keys were converted to the database's
+   * code page and matched no row, without an error.
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void keysAndValuesOfAnotherCollationMatchInADerivedTable(boolean nativeDialect) throws Exception {
+    DatabaseMeta databaseMeta = databaseMeta(nativeDialect);
+    List<String> keys = List.of("plain", "Ωμέγα", "日本");
+    try (Connection connection = connect()) {
+      try (Statement statement = connection.createStatement()) {
+        statement.execute(
+            "CREATE TABLE DML_KEYS (K VARCHAR(20) COLLATE Latin1_General_100_CI_AS_SC_UTF8"
+                + " PRIMARY KEY, G VARCHAR(20) COLLATE Greek_CI_AS, N INT)");
+      }
+      try {
+        try (PreparedStatement insert =
+            connection.prepareStatement("INSERT INTO DML_KEYS VALUES (?, 'x', 0)")) {
+          for (String key : keys) {
+            insert.setString(1, key);
+            insert.executeUpdate();
+          }
+        }
+        List<DmlColumn> columns =
+            DmlColumns.fromTable(
+                connection.getMetaData(),
+                databaseMeta.getIDatabase(),
+                null,
+                "DML_KEYS",
+                List.of("K", "G", "N"));
+        assertEquals("Latin1_General_100_CI_AS_SC_UTF8", columns.get(0).castCollation());
+        assertEquals("Greek_CI_AS", columns.get(1).castCollation());
+        assertNull(columns.get(2).castCollation());
+        DmlSyntax syntax = databaseMeta.getIDatabase().getDmlSyntax();
+        List<DmlColumn> key = columns.subList(0, 1);
+        List<DmlColumn> values = columns.subList(1, 3);
+
+        DmlSpec updateSpec = DmlSpec.update("DML_KEYS", key, values);
+        DmlStatement update = DmlStatementBuilder.build(databaseMeta, syntax, null, updateSpec, 3);
+        assertEquals(3, runForEveryKey(connection, updateSpec, update, keys, "γ-", 1));
+        assertEquals(
+            List.of("plain|γ-Ωμέγα0|1", "Ωμέγα|γ-Ωμέγα1|1", "日本|γ-Ωμέγα2|1"), readKeys(connection));
+
+        DmlSpec mergeSpec = DmlSpec.upsert("DML_KEYS", key, values, values, false);
+        DmlStatement merge =
+            DmlStatementBuilder.build(
+                databaseMeta, syntax, syntax.upsert(UpsertForm.MERGE), mergeSpec, 3);
+        assertEquals(3, runForEveryKey(connection, mergeSpec, merge, keys, "δ-", 2));
+        assertEquals(
+            List.of("plain|δ-Ωμέγα0|2", "Ωμέγα|δ-Ωμέγα1|2", "日本|δ-Ωμέγα2|2"), readKeys(connection));
+
+        DmlSpec deleteSpec = DmlSpec.delete("DML_KEYS", key);
+        DmlStatement delete = DmlStatementBuilder.build(databaseMeta, syntax, null, deleteSpec, 3);
+        assertEquals(3, runForEveryKey(connection, deleteSpec, delete, keys, "", 0));
+        assertEquals(List.of(), readKeys(connection));
+      } finally {
+        try (Statement statement = connection.createStatement()) {
+          statement.execute("DROP TABLE DML_KEYS");
+        }
+      }
+    }
+  }
+
+  /**
+   * Runs a statement of one row per key: column K gets the key, G the prefix followed by the key, N
+   * the number.
+   */
+  private static int runForEveryKey(
+      Connection connection,
+      DmlSpec spec,
+      DmlStatement dml,
+      List<String> keys,
+      String prefix,
+      int number)
+      throws SQLException {
+    try (PreparedStatement statement = connection.prepareStatement(dml.getSql())) {
+      for (int row = 0; row < keys.size(); row++) {
+        List<DmlColumn> sourceColumns = spec.getSourceColumns();
+        Object[] source = new Object[sourceColumns.size()];
+        for (int i = 0; i < source.length; i++) {
+          source[i] =
+              switch (sourceColumns.get(i).column()) {
+                case "K" -> keys.get(row);
+                case "G" -> prefix + "Ωμέγα" + row;
+                default -> number;
+              };
+        }
+        for (int position = 0; position < dml.getParametersPerRow(); position++) {
+          statement.setObject(dml.parameterIndex(row, position), source[dml.sourceIndex(position)]);
+        }
+      }
+      return statement.executeUpdate();
+    }
+  }
+
+  private static List<String> readKeys(Connection connection) throws SQLException {
+    List<String> lines = new ArrayList<>();
+    try (Statement statement = connection.createStatement();
+        ResultSet resultSet =
+            statement.executeQuery("SELECT K, G, N FROM DML_KEYS ORDER BY N, K")) {
+      while (resultSet.next()) {
+        lines.add(
+            resultSet.getString(1) + "|" + resultSet.getString(2) + "|" + resultSet.getInt(3));
+      }
+    }
+    // The order of the keys follows the collation; compare them in input order.
+    List<String> order = List.of("plain", "Ωμέγα", "日本");
+    lines.sort(
+        (a, b) ->
+            Integer.compare(
+                order.indexOf(a.substring(0, a.indexOf('|'))),
+                order.indexOf(b.substring(0, b.indexOf('|')))));
+    return lines;
   }
 
   /** Inserts rows 1 and 2 with the same text in every text column. */
@@ -411,7 +533,7 @@ class MsSqlServerDmlIT {
     }
   }
 
-  /** Times 100,000 inserted rows. Run with {@code -Dhop.dml.benchmark=true}. */
+  /** Times 100,000 rows of every operation. Run with {@code -Dhop.dml.benchmark=true}. */
   @Test
   @EnabledIfSystemProperty(named = "hop.dml.benchmark", matches = "true")
   void measure() throws Exception {

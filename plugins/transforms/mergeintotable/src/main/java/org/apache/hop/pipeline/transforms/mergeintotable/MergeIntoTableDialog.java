@@ -119,7 +119,8 @@ public class MergeIntoTableDialog extends BaseTransformDialog {
                 || MergeIntoTableMeta.WIDGET_UPSERT_FORM.equals(widgetId)) {
               showMergeSupport();
             }
-            if (MergeIntoTableMeta.WIDGET_UPDATE_EXISTING.equals(widgetId)) {
+            if (MergeIntoTableMeta.WIDGET_UPDATE_EXISTING.equals(widgetId)
+                || MergeIntoTableMeta.WIDGET_USE_BATCH.equals(widgetId)) {
               enableFields();
             }
           }
@@ -190,15 +191,22 @@ public class MergeIntoTableDialog extends BaseTransformDialog {
     return MergeUpsertForm.upsertFormOf(form);
   }
 
-  /** Update only changed rows means nothing when existing rows are never updated. */
+  /**
+   * Update only changed rows means nothing when existing rows are never updated, and rows per
+   * statement nothing without batch updates.
+   */
   private void enableFields() {
-    Control updateExisting = widgets.getWidgetsMap().get(MergeIntoTableMeta.WIDGET_UPDATE_EXISTING);
-    Control onlyChanged =
-        widgets.getWidgetsMap().get(MergeIntoTableMeta.WIDGET_UPDATE_ONLY_CHANGED);
-    if (updateExisting instanceof Button check
-        && onlyChanged != null
-        && !onlyChanged.isDisposed()) {
-      onlyChanged.setEnabled(check.getSelection());
+    enableWith(
+        MergeIntoTableMeta.WIDGET_UPDATE_EXISTING, MergeIntoTableMeta.WIDGET_UPDATE_ONLY_CHANGED);
+    enableWith(MergeIntoTableMeta.WIDGET_USE_BATCH, MergeIntoTableMeta.WIDGET_ROWS_PER_STATEMENT);
+  }
+
+  /** Enables a widget only while a checkbox is ticked. */
+  private void enableWith(String checkboxId, String widgetId) {
+    Control checkbox = widgets.getWidgetsMap().get(checkboxId);
+    Control widget = widgets.getWidgetsMap().get(widgetId);
+    if (checkbox instanceof Button check && widget != null && !widget.isDisposed()) {
+      widget.setEnabled(check.getSelection());
     }
   }
 

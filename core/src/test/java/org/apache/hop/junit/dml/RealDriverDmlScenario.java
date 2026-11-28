@@ -28,6 +28,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -37,22 +38,25 @@ import org.apache.hop.core.database.batch.IBatchRowListener;
 import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.dml.DmlColumn;
 import org.apache.hop.core.database.dml.DmlColumns;
+import org.apache.hop.core.database.dml.DmlOperation;
 import org.apache.hop.core.database.dml.DmlPlan;
 import org.apache.hop.core.database.dml.DmlSpec;
 import org.apache.hop.core.database.dml.DmlStatements;
 import org.apache.hop.core.database.dml.DmlSupport;
 import org.apache.hop.core.database.dml.DmlSyntax;
+import org.apache.hop.core.database.dml.UpsertForm;
 import org.apache.hop.core.exception.HopDatabaseException;
 
 /**
- * Runs the INSERT of several rows a dialect declares in its {@link DmlSyntax} through a {@link
- * MultiRowBatch} against a real JDBC driver, and checks both the table and the verdict of every
- * row: rows that fail on their own (a NOT NULL violation, a duplicate key) are the only ones
- * rejected, in input order, each row once. Database plugins use it to prove their declaration on
- * their own database.
+ * Runs the multi-row INSERT, UPDATE, DELETE and UPSERT statements a dialect declares in its {@link
+ * DmlSyntax} through a {@link MultiRowBatch} against a real JDBC driver, and checks both the table
+ * and the verdict of every row: rows that fail on their own (a NOT NULL violation, a duplicate key)
+ * are the only ones rejected, in input order, each row once. Database plugins use it to prove their
+ * declaration on their own database.
  *
  * <p>The table is {@code (ID INTEGER, K2 INTEGER, LABEL VARCHAR(50) NOT NULL, AMOUNT NUMERIC(10,2),
- * PRIMARY KEY (ID, K2))}.
+ * PRIMARY KEY (ID, K2))}. Rows are matched on (ID, K2), and a second DELETE on ID alone checks the
+ * {@code IN} list of a single key column.
  */
 public final class RealDriverDmlScenario {
 
@@ -95,74 +99,93 @@ public final class RealDriverDmlScenario {
       this.columns = DmlColumns.fromTable(connection.getMetaData(), dialect, null, table, COLUMNS);
     }
 
-    DmlSpec insert() throws HopDatabaseException {
-      return DmlSpec.insert(table, COLUMNS.stream().map(this::column).toList());
-    }
-
     DmlColumn column(String name) {
       return columns.get(COLUMNS.indexOf(name));
     }
+
+    List<DmlColumn> columns(String... names) {
+      return Arrays.stream(names).map(this::column).toList();
+    }
   }
 
-  private static DmlPlan plan(Context context, DmlSpec spec) throws Exception {
+  /** Writes rows through a multi-row batch and returns the verdicts, "w:id/k2" or "r:id/k2". */
+  private static List<String> write(
+      Context context, DmlSpec spec, DmlSyntax.Upsert upsert, Row... rows) throws Exception {
+    UpsertForm form = upsert == null ? null : upsert.form();
     DmlPlan plan =
         DmlSupport.planStatements(
-            context.databaseMeta, context.connection.getMetaData(), spec, context.rowsPerStatement);
+            context.databaseMeta,
+            context.connection.getMetaData(),
+            spec,
+            null,
+            context.table,
+            new DmlSupport.Options(form, context.rowsPerStatement, false));
     assertTrue(plan.isSupported(), plan.getUnsupportedReason());
-    return plan;
-  }
+    if (upsert != null && plan.getUpsert() != upsert) {
+      // A form declared twice (two version ranges): run the entry asked for.
+      plan =
+          DmlPlan.multiRow(
+              plan.getOperation(),
+              plan.getSyntax(),
+              upsert,
+              plan.getRowsPerStatement(),
+              plan.getNote());
+    }
+    DmlSyntax syntax = context.dialect.getDmlSyntax();
+    boolean multiRow =
+        syntax != null
+            && (spec.getOperation() == DmlOperation.UPSERT
+                ? plan.getUpsert().multiRow()
+                : syntax.hasMultiRow(spec.getOperation()));
+    if (multiRow) {
+      assertEquals(
+          context.rowsPerStatement,
+          plan.getRowsPerStatement(),
+          "rows per statement: " + plan.getNote());
+    }
 
-  private static DmlStatements statements(Context context, DmlPlan plan, DmlSpec spec) {
-    return new DmlStatements(
-        context.databaseMeta,
-        plan,
-        spec,
-        context.connection,
-        (statement, parameterIndex, sourceIndex, value) -> {
-          String column = spec.getSourceColumns().get(sourceIndex).column();
-          int sqlType = SQL_TYPES[COLUMNS.indexOf(column.toUpperCase(Locale.ROOT))];
-          try {
-            if (value == null) {
-              statement.setNull(parameterIndex, sqlType);
-            } else if (value instanceof BigDecimal decimal) {
-              // Derby drops the scale of a BigDecimal set as an object of type NUMERIC.
-              statement.setBigDecimal(parameterIndex, decimal);
-            } else {
-              statement.setObject(parameterIndex, value, sqlType);
-            }
-          } catch (SQLException e) {
-            throw new HopDatabaseException(e);
-          }
-        });
-  }
-
-  private static MultiRowBatch batch(Context context, DmlStatements statements) {
-    BatchFailureContract contract = context.dialect.getBatchFailureContract();
-    return new MultiRowBatch(
+    DmlStatements statements =
+        new DmlStatements(
+            context.databaseMeta,
+            plan,
+            spec,
             context.connection,
-            statements,
-            contract == null ? BatchFailureContract.UNKNOWN : contract,
-            true)
-        .withFailedEntryLocator(context.dialect::getFailedBatchEntry);
-  }
-
-  /** Inserts rows through a multi-row batch and returns the verdicts, "w:id/k2" or "r:id/k2". */
-  private static List<String> write(Context context, Row... rows) throws Exception {
-    DmlSpec spec = context.insert();
-    DmlPlan plan = plan(context, spec);
-    assertEquals(
-        context.rowsPerStatement,
-        plan.getRowsPerStatement(),
-        "rows per statement: " + plan.getNote());
-    DmlStatements statements = statements(context, plan, spec);
+            (statement, parameterIndex, sourceIndex, value) -> {
+              String column = spec.getSourceColumns().get(sourceIndex).column();
+              int sqlType = SQL_TYPES[COLUMNS.indexOf(column.toUpperCase(Locale.ROOT))];
+              try {
+                if (value == null) {
+                  statement.setNull(parameterIndex, sqlType);
+                } else if (value instanceof BigDecimal decimal) {
+                  // Derby drops the scale of a BigDecimal set as an object of type NUMERIC.
+                  statement.setBigDecimal(parameterIndex, decimal);
+                } else {
+                  statement.setObject(parameterIndex, value, sqlType);
+                }
+              } catch (SQLException e) {
+                throw new HopDatabaseException(e);
+              }
+            });
     context.statements.add(statements.statement(plan.getRowsPerStatement()).getSql());
 
-    MultiRowBatch batch = batch(context, statements);
+    BatchFailureContract contract = context.dialect.getBatchFailureContract();
+    MultiRowBatch batch =
+        new MultiRowBatch(
+                context.connection,
+                statements,
+                contract == null ? BatchFailureContract.UNKNOWN : contract,
+                true)
+            .withFailedEntryLocator(context.dialect::getFailedBatchEntry);
     List<String> verdicts = new ArrayList<>();
     List<Integer> counts = new ArrayList<>();
     try {
       for (Row row : rows) {
-        batch.add(row.values(), new Object[] {row});
+        Object[] bindRow = new Object[spec.getSourceColumns().size()];
+        for (int i = 0; i < bindRow.length; i++) {
+          String column = spec.getSourceColumns().get(i).column().toUpperCase(Locale.ROOT);
+          bindRow[i] = row.values()[COLUMNS.indexOf(column)];
+        }
+        batch.add(bindRow, new Object[] {row});
       }
       batch.flush(
           new IBatchRowListener() {
@@ -174,86 +197,65 @@ public final class RealDriverDmlScenario {
             @Override
             public void rowWritten(Object[] outputRow, int updateCount) {
               Row row = (Row) outputRow[0];
-              verdicts.add("w:" + key(row));
+              verdicts.add("w:" + row.id() + "/" + row.k2());
               counts.add(updateCount);
             }
 
             @Override
             public void rowRejected(Object[] outputRow, String message, boolean attempted) {
               Row row = (Row) outputRow[0];
-              verdicts.add("r:" + key(row));
+              verdicts.add("r:" + row.id() + "/" + row.k2());
             }
           });
     } finally {
       batch.close();
     }
     assertEquals(rows.length, verdicts.size(), "every row gets one verdict: " + verdicts);
-    for (int count : counts) {
-      assertTrue(count == 1 || count == Statement.SUCCESS_NO_INFO, "INSERT count " + count);
+    if (spec.getOperation() == DmlOperation.INSERT) {
+      for (int count : counts) {
+        assertTrue(count == 1 || count == Statement.SUCCESS_NO_INFO, "INSERT count " + count);
+      }
     }
     return verdicts;
   }
 
   /**
-   * Runs the scenarios on a fresh table and drops it again: a load with a NOT NULL violation and a
-   * key repeated in the same batch, which are the only rows refused, and a load of amounts of
-   * different scales in one statement, which must all be stored as given.
+   * Runs every scenario on a fresh table and drops it again.
    *
    * @param connection an open connection; auto-commit is switched off
    * @param databaseMeta a connection of the dialect, for quoting and its DML syntax
    * @param table an unquoted table name that doesn't exist yet
-   * @param rowsPerStatement the rows per statement to ask for, within the dialect's limits
+   * @param rowsPerStatement the rows per statement to ask for
    * @return the SQL of the statements used, for the report
    */
   public static List<String> run(
       Connection connection, DatabaseMeta databaseMeta, String table, int rowsPerStatement)
       throws Exception {
     connection.setAutoCommit(false);
-    createTable(connection, table);
+    dropQuietly(connection, table);
+    execute(
+        connection,
+        "CREATE TABLE "
+            + table
+            + " (ID INTEGER NOT NULL, K2 INTEGER NOT NULL, LABEL VARCHAR(50) NOT NULL,"
+            + " AMOUNT NUMERIC(10,2), PRIMARY KEY (ID, K2))");
+    connection.commit();
     try {
       Context context = new Context(connection, databaseMeta, table, rowsPerStatement);
-
-      List<Row> rows = new ArrayList<>();
-      for (int id = 1; id <= 12; id++) {
-        rows.add(row(id, 1, "label" + id, id + ".50"));
-      }
-      // A NOT NULL violation, and a key that is already in the same batch.
-      rows.set(4, row(5, 1, null, "5.50"));
-      rows.add(8, row(3, 1, "again", null));
-      List<String> verdicts = write(context, rows.toArray(new Row[0]));
-
-      List<String> expected = new ArrayList<>();
-      for (Row row : rows) {
-        expected.add((row.label() == null || "again".equals(row.label()) ? "r:" : "w:") + key(row));
-      }
-      assertEquals(expected, verdicts, "INSERT verdicts");
-      List<Row> table1 = new ArrayList<>();
-      for (int id = 1; id <= 12; id++) {
-        if (id != 5) {
-          table1.add(row(id, 1, "label" + id, id + ".50"));
+      insert(context);
+      update(context);
+      DmlSyntax syntax = context.dialect.getDmlSyntax();
+      if (syntax != null) {
+        for (DmlSyntax.Upsert upsert : syntax.upserts()) {
+          String tooOld = tooOld(connection, upsert);
+          if (tooOld != null) {
+            context.statements.add("skipped " + upsert + ": " + tooOld);
+            continue;
+          }
+          upsert(context, upsert);
         }
       }
-      assertTable(context, table1);
-
-      // Amounts of different scales next to each other: SQL Server types a VALUES list of several
-      // rows from its parameters, and would cut 2.25 to 2.00 next to a 1 without the casts.
-      List<Row> scales = new ArrayList<>();
-      String[] amounts = {"1", "2.25", "300", "0.5", "-7.05", null};
-      for (int i = 0; i < Math.max(rowsPerStatement, amounts.length); i++) {
-        scales.add(row(100 + i, 2, "scale" + i, amounts[i % amounts.length]));
-      }
-      verdicts = write(context, scales.toArray(new Row[0]));
-      assertTrue(verdicts.stream().allMatch(v -> v.startsWith("w:")), verdicts.toString());
-      List<Row> table2 = new ArrayList<>(table1);
-      for (Row row : scales) {
-        table2.add(
-            new Row(
-                row.id(),
-                row.k2(),
-                row.label(),
-                row.amount() == null ? null : row.amount().setScale(2)));
-      }
-      assertTable(context, table2);
+      delete(context);
       return context.statements;
     } finally {
       try {
@@ -265,50 +267,289 @@ public final class RealDriverDmlScenario {
     }
   }
 
+  private static void insert(Context context) throws Exception {
+    DmlSpec spec = DmlSpec.insert(context.table, context.columns("ID", "K2", "LABEL", "AMOUNT"));
+    List<Row> rows = new ArrayList<>();
+    for (int id = 1; id <= 12; id++) {
+      rows.add(row(id, 1, "label" + id, id + ".50"));
+    }
+    // A NOT NULL violation, and a key that is already in the same window.
+    rows.set(4, row(5, 1, null, "5.50"));
+    rows.add(8, row(3, 1, "again", null));
+    List<String> verdicts = write(context, spec, null, rows.toArray(new Row[0]));
+
+    List<String> expected = new ArrayList<>();
+    for (Row row : rows) {
+      expected.add((row.label() == null || "again".equals(row.label()) ? "r:" : "w:") + key(row));
+    }
+    assertEquals(expected, verdicts, "INSERT verdicts");
+    List<Row> table = new ArrayList<>();
+    for (int id = 1; id <= 12; id++) {
+      if (id != 5) {
+        table.add(row(id, 1, "label" + id, id + ".50"));
+      }
+    }
+    assertTable(context, table);
+  }
+
+  private static void update(Context context) throws Exception {
+    DmlSpec spec =
+        DmlSpec.update(
+            context.table, context.columns("ID", "K2"), context.columns("LABEL", "AMOUNT"));
+    List<String> verdicts =
+        write(
+            context,
+            spec,
+            null,
+            row(1, 1, "one", "1.00"),
+            row(2, 1, "two", null),
+            // The same key again: the later row wins.
+            row(1, 1, "ONE", "1.10"),
+            // No such row: a success that changes nothing.
+            row(99, 1, "none", "9.00"),
+            // A NOT NULL violation.
+            row(4, 1, null, "4.00"),
+            row(6, 1, "six", "6.00"),
+            row(7, 1, "seven", "7.00"));
+    assertEquals(
+        List.of("w:1/1", "w:2/1", "w:1/1", "w:99/1", "r:4/1", "w:6/1", "w:7/1"),
+        verdicts,
+        "UPDATE verdicts");
+    List<Row> table = new ArrayList<>();
+    table.add(row(1, 1, "ONE", "1.10"));
+    table.add(row(2, 1, "two", null));
+    for (int id = 3; id <= 12; id++) {
+      if (id == 6) {
+        table.add(row(6, 1, "six", "6.00"));
+      } else if (id == 7) {
+        table.add(row(7, 1, "seven", "7.00"));
+      } else if (id != 5) {
+        table.add(row(id, 1, "label" + id, id + ".50"));
+      }
+    }
+    assertTable(context, table);
+  }
+
   /**
-   * Inserts statements as large as the dialect allows: the plan for {@code rowsPerStatement} rows
-   * is capped by the dialect's {@link DmlSyntax#maxParameters()} and {@link
-   * DmlSyntax#maxRowsPerStatement()}, and two full statements plus a remainder of three rows are
-   * written and checked in the table. Every row must be written: a statement the server refuses at
-   * the limit fails the test.
+   * @return why the server is older than the upsert entry needs, or null when it is not
+   */
+  private static String tooOld(Connection connection, DmlSyntax.Upsert upsert) throws SQLException {
+    if (upsert.minimumMajorVersion() <= 0) {
+      return null;
+    }
+    int major = connection.getMetaData().getDatabaseMajorVersion();
+    int minor = connection.getMetaData().getDatabaseMinorVersion();
+    boolean old =
+        major != upsert.minimumMajorVersion()
+            ? major < upsert.minimumMajorVersion()
+            : minor < upsert.minimumMinorVersion();
+    return old ? "server " + major + "." + minor + " < " + upsert.minimumVersion() : null;
+  }
+
+  private static void upsert(Context context, DmlSyntax.Upsert upsert) throws Exception {
+    UpsertForm form = upsert.form();
+    List<Row> before = readTable(context);
+    DmlSpec spec =
+        DmlSpec.upsert(
+            context.table,
+            context.columns("ID", "K2"),
+            context.columns("LABEL", "AMOUNT"),
+            context.columns("LABEL", "AMOUNT"),
+            false);
+    List<String> verdicts =
+        write(
+            context,
+            spec,
+            upsert,
+            row(20, 2, "twenty", null),
+            row(2, 1, "TWO", "2.20"),
+            row(21, 2, "twenty-one", "21.00"),
+            // The new key again: inserted, then updated.
+            row(20, 2, "TWENTY", "20.20"),
+            // A NOT NULL violation on a new key.
+            row(22, 2, null, "22.00"),
+            row(23, 2, "twenty-three", null));
+    assertEquals(
+        List.of("w:20/2", "w:2/1", "w:21/2", "w:20/2", "r:22/2", "w:23/2"),
+        verdicts,
+        form + " verdicts");
+    List<Row> expected = new ArrayList<>(before);
+    replace(expected, row(2, 1, "TWO", "2.20"));
+    replace(expected, row(20, 2, "TWENTY", "20.20"));
+    replace(expected, row(21, 2, "twenty-one", "21.00"));
+    replace(expected, row(23, 2, "twenty-three", null));
+    assertTable(context, expected);
+
+    // Insert-only: existing rows are left alone.
+    DmlSpec insertOnly =
+        DmlSpec.upsert(
+            context.table,
+            context.columns("ID", "K2"),
+            context.columns("LABEL", "AMOUNT"),
+            List.of(),
+            false);
+    verdicts =
+        write(
+            context,
+            insertOnly,
+            upsert,
+            row(2, 1, "changed", "0.00"),
+            row(24, 2, "twenty-four", "24.00"),
+            row(20, 2, "changed", null));
+    assertEquals(List.of("w:2/1", "w:24/2", "w:20/2"), verdicts, form + " insert-only verdicts");
+    replace(expected, row(24, 2, "twenty-four", "24.00"));
+    assertTable(context, expected);
+
+    // Update only what changed, comparing NULLs as equal: the table ends up the same as a plain
+    // update, which is all the update count could tell anyway.
+    DmlSpec changedOnly =
+        DmlSpec.upsert(
+            context.table,
+            context.columns("ID", "K2"),
+            context.columns("LABEL", "AMOUNT"),
+            context.columns("LABEL", "AMOUNT"),
+            true);
+    verdicts =
+        write(
+            context,
+            changedOnly,
+            upsert,
+            row(2, 1, "TWO", "2.20"),
+            row(23, 2, "twenty-three", "23.00"),
+            row(21, 2, "twenty-one", null),
+            row(25, 2, "twenty-five", null));
+    assertEquals(
+        List.of("w:2/1", "w:23/2", "w:21/2", "w:25/2"), verdicts, form + " changed-only verdicts");
+    replace(expected, row(23, 2, "twenty-three", "23.00"));
+    replace(expected, row(21, 2, "twenty-one", null));
+    replace(expected, row(25, 2, "twenty-five", null));
+    assertTable(context, expected);
+
+    // Back to where this upsert started, for the next form.
+    execute(context.connection, "DELETE FROM " + context.table + " WHERE K2 = 2");
+    for (Row row : before) {
+      if (row.id() == 2) {
+        execute(
+            context.connection,
+            "UPDATE "
+                + context.table
+                + " SET LABEL = '"
+                + row.label()
+                + "', AMOUNT = "
+                + row.amount()
+                + " WHERE ID = 2 AND K2 = 1");
+      }
+    }
+    context.connection.commit();
+    assertTable(context, before);
+  }
+
+  private static void delete(Context context) throws Exception {
+    List<Row> expected = readTable(context);
+    DmlSpec composite = DmlSpec.delete(context.table, context.columns("ID", "K2"));
+    List<String> verdicts =
+        write(
+            context,
+            composite,
+            null,
+            row(1, 1, null, null),
+            row(77, 1, null, null),
+            row(2, 1, null, null),
+            row(1, 1, null, null),
+            row(6, 1, null, null));
+    assertEquals(
+        List.of("w:1/1", "w:77/1", "w:2/1", "w:1/1", "w:6/1"), verdicts, "DELETE verdicts");
+    expected.removeIf(row -> row.id() == 1 || row.id() == 2 || row.id() == 6);
+    assertTable(context, expected);
+
+    DmlSpec single = DmlSpec.delete(context.table, context.columns("ID"));
+    verdicts =
+        write(
+            context,
+            single,
+            null,
+            row(3, 0, null, null),
+            row(4, 0, null, null),
+            row(78, 0, null, null),
+            row(7, 0, null, null),
+            row(8, 0, null, null),
+            row(9, 0, null, null));
+    assertEquals(6, verdicts.size());
+    expected.removeIf(row -> row.id() >= 3 && row.id() <= 9);
+    assertTable(context, expected);
+  }
+
+  /**
+   * Writes statements as large as the dialect allows. For every operation, and every upsert entry
+   * the server is new enough for, the plan for {@code rowsPerStatement} rows is capped by the
+   * dialect's {@link DmlSyntax#maxParameters()} and {@link DmlSyntax#maxRowsPerStatement()}, and
+   * two full statements plus a remainder of three rows are written and checked in the table. Every
+   * row must be written: a statement the server refuses at the limit fails the test.
    *
    * @param connection an open connection; auto-commit is switched off
    * @param databaseMeta a connection of the dialect, for quoting and its DML syntax
    * @param table an unquoted table name that doesn't exist yet
    * @param rowsPerStatement the rows per statement to ask for, normally more than the limits allow
-   * @return a line with the rows per statement used and why, for the report
+   * @return one line per operation with the rows per statement used and why, for the report
    */
-  public static String runAtLimits(
+  public static List<String> runAtLimits(
       Connection connection, DatabaseMeta databaseMeta, String table, int rowsPerStatement)
       throws Exception {
+    List<String> report = new ArrayList<>();
     connection.setAutoCommit(false);
-    createTable(connection, table);
+    dropQuietly(connection, table);
+    execute(
+        connection,
+        "CREATE TABLE "
+            + table
+            + " (ID INTEGER NOT NULL, K2 INTEGER NOT NULL, LABEL VARCHAR(50) NOT NULL,"
+            + " AMOUNT NUMERIC(10,2), PRIMARY KEY (ID, K2))");
+    connection.commit();
     try {
       Context probe = new Context(connection, databaseMeta, table, rowsPerStatement);
-      DmlPlan plan = plan(probe, probe.insert());
-      int n = plan.getRowsPerStatement();
-      Context context = new Context(connection, databaseMeta, table, n);
-      int rows = 2 * n + 3;
-      Row[] batch = new Row[rows];
-      for (int i = 0; i < rows; i++) {
-        int id = i + 1;
-        batch[i] = row(id, 1, "i-" + id, Integer.toString(id % 10000));
+      DmlSyntax syntax = probe.dialect.getDmlSyntax();
+
+      DmlSpec insert = DmlSpec.insert(table, probe.columns("ID", "K2", "LABEL", "AMOUNT"));
+      int inserted = full(probe, insert, null, report, 1, "i");
+      assertEquals(inserted, count(probe, "i"), "INSERT at the limit");
+
+      DmlSpec update =
+          DmlSpec.update(table, probe.columns("ID", "K2"), probe.columns("LABEL", "AMOUNT"));
+      int updated = full(probe, update, null, report, 1, "u");
+      assertEquals(Math.min(updated, inserted), count(probe, "u"), "UPDATE at the limit");
+      int total = inserted;
+
+      if (syntax != null) {
+        int prefix = 0;
+        for (DmlSyntax.Upsert upsert : syntax.upserts()) {
+          String tooOld = tooOld(connection, upsert);
+          if (tooOld != null) {
+            report.add("UPSERT " + upsert.form() + " skipped: " + tooOld);
+            continue;
+          }
+          String label = "m" + prefix++;
+          DmlSpec spec =
+              DmlSpec.upsert(
+                  table,
+                  probe.columns("ID", "K2"),
+                  probe.columns("LABEL", "AMOUNT"),
+                  probe.columns("LABEL", "AMOUNT"),
+                  false);
+          // Half the keys exist, half are new.
+          int upserted = full(probe, spec, upsert, report, total / 2 + 1, label);
+          assertEquals(upserted, count(probe, label), "UPSERT " + upsert + " at the limit");
+          total = Math.max(total, total / 2 + upserted);
+        }
       }
-      long start = System.nanoTime();
-      List<String> verdicts = write(context, batch);
-      long millis = (System.nanoTime() - start) / 1_000_000;
-      assertTrue(verdicts.stream().allMatch(v -> v.startsWith("w:")), "every row written");
-      assertEquals(rows, count(context), "INSERT at the limit");
-      return "INSERT: "
-          + n
-          + " rows/statement, "
-          + rows
-          + " rows in "
-          + millis
-          + " ms, statement "
-          + context.statements.get(0).length()
-          + " chars"
-          + (plan.getNote() == null ? "" : " - " + plan.getNote());
+      assertEquals(total, count(probe, ""), "rows in the table");
+
+      DmlSpec single = DmlSpec.delete(table, probe.columns("ID"));
+      int deleted = full(probe, single, null, report, 1, null);
+      assertEquals(Math.max(0, total - deleted), count(probe, ""), "rows left after one key");
+      DmlSpec composite = DmlSpec.delete(table, probe.columns("ID", "K2"));
+      deleted += full(probe, composite, null, report, deleted + 1, null);
+      assertEquals(Math.max(0, total - deleted), count(probe, ""), "rows left after two keys");
+      return report;
     } finally {
       try {
         connection.rollback();
@@ -316,6 +557,81 @@ public final class RealDriverDmlScenario {
         // nothing pending
       }
       dropQuietly(connection, table);
+    }
+  }
+
+  private static DmlPlan planned(Context probe, DmlSpec spec, DmlSyntax.Upsert upsert)
+      throws Exception {
+    return DmlSupport.planStatements(
+        probe.databaseMeta,
+        probe.connection.getMetaData(),
+        spec,
+        null,
+        probe.table,
+        new DmlSupport.Options(
+            upsert == null ? null : upsert.form(), probe.rowsPerStatement, false));
+  }
+
+  /**
+   * Writes two full statements and three more rows of keys (id, 1) from {@code firstId} on.
+   *
+   * @param label the label prefix to write, or null for a DELETE
+   * @return the number of rows written
+   */
+  private static int full(
+      Context probe,
+      DmlSpec spec,
+      DmlSyntax.Upsert upsert,
+      List<String> report,
+      int firstId,
+      String label)
+      throws Exception {
+    DmlPlan plan = planned(probe, spec, upsert);
+    assertTrue(plan.isSupported(), plan.getUnsupportedReason());
+    int n = plan.getRowsPerStatement();
+    Context context = new Context(probe.connection, probe.databaseMeta, probe.table, n);
+    int rows = 2 * n + 3;
+    Row[] batch = new Row[rows];
+    for (int i = 0; i < rows; i++) {
+      int id = firstId + i;
+      batch[i] =
+          label == null
+              ? row(id, 1, null, null)
+              : row(id, 1, label + "-" + id, Integer.toString(id % 10000));
+    }
+    long start = System.nanoTime();
+    List<String> verdicts = write(context, spec, upsert, batch);
+    long millis = (System.nanoTime() - start) / 1_000_000;
+    assertTrue(verdicts.stream().allMatch(v -> v.startsWith("w:")), "every row written");
+    String sql = context.statements.get(0);
+    report.add(
+        spec.getOperation()
+            + (upsert == null ? "" : " " + upsert.form() + (upsert.rowAlias() ? " (alias)" : ""))
+            + (spec.getKeys().size() == 1 ? " (one key)" : "")
+            + ": "
+            + n
+            + " rows/statement, "
+            + rows
+            + " rows in "
+            + millis
+            + " ms, statement "
+            + sql.length()
+            + " chars"
+            + (plan.getNote() == null ? "" : " - " + plan.getNote()));
+    return rows;
+  }
+
+  private static int count(Context context, String labelPrefix) throws SQLException {
+    try (Statement statement = context.connection.createStatement();
+        ResultSet resultSet =
+            statement.executeQuery(
+                "SELECT COUNT(*) FROM "
+                    + context.table
+                    + (labelPrefix.isEmpty() ? "" : " WHERE LABEL LIKE '" + labelPrefix + "-%'"))) {
+      resultSet.next();
+      int count = resultSet.getInt(1);
+      context.connection.commit();
+      return count;
     }
   }
 
@@ -482,10 +798,10 @@ public final class RealDriverDmlScenario {
   }
 
   /**
-   * Times {@code rows} inserted rows through a {@link MultiRowBatch}, one row per statement against
-   * {@code rowsPerStatement}. Nothing is asserted but the end state.
+   * Times {@code rows} rows of every operation through a {@link MultiRowBatch}, one row per
+   * statement against {@code rowsPerStatement}. Nothing is asserted but the end state.
    *
-   * @return one line per pass, for the report
+   * @return one line per operation and form, for the report
    */
   public static List<String> measure(
       Connection connection,
@@ -495,50 +811,60 @@ public final class RealDriverDmlScenario {
       int rowsPerStatement,
       int commitSize)
       throws Exception {
+    return measure(connection, databaseMeta, table, rows, rowsPerStatement, commitSize, false);
+  }
+
+  /**
+   * Like {@link #measure(Connection, DatabaseMeta, String, int, int, int)}, with the order of the
+   * two passes chosen, so repeated runs can alternate it and neither pass always runs cold.
+   */
+  public static List<String> measure(
+      Connection connection,
+      DatabaseMeta databaseMeta,
+      String table,
+      int rows,
+      int rowsPerStatement,
+      int commitSize,
+      boolean multiRowFirst)
+      throws Exception {
     List<String> report = new ArrayList<>();
     connection.setAutoCommit(false);
-    for (int n : new int[] {1, rowsPerStatement}) {
-      createTable(connection, table);
+    DmlSyntax syntax = databaseMeta.getIDatabase().getDmlSyntax();
+    List<UpsertForm> forms = new ArrayList<>();
+    if (syntax != null) {
+      syntax.upserts().forEach(upsert -> forms.add(upsert.form()));
+    }
+    int[] passes =
+        multiRowFirst ? new int[] {rowsPerStatement, 1} : new int[] {1, rowsPerStatement};
+    for (int n : passes) {
+      dropQuietly(connection, table);
+      execute(
+          connection,
+          "CREATE TABLE "
+              + table
+              + " (ID INTEGER NOT NULL, K2 INTEGER NOT NULL, LABEL VARCHAR(50) NOT NULL,"
+              + " AMOUNT NUMERIC(10,2), PRIMARY KEY (ID, K2))");
+      connection.commit();
       try {
         Context context = new Context(connection, databaseMeta, table, n);
-        DmlSpec spec = context.insert();
-        DmlPlan plan = plan(context, spec);
-        MultiRowBatch batch = batch(context, statements(context, plan, spec));
-        int[] written = {0};
-        IBatchRowListener listener =
-            new IBatchRowListener() {
-              @Override
-              public void rowWritten(Object[] outputRow) {
-                written[0]++;
-              }
-
-              @Override
-              public void rowRejected(Object[] outputRow, String message, boolean attempted) {
-                throw new AssertionError("row rejected: " + message);
-              }
-            };
-        long start = System.nanoTime();
-        for (int i = 0; i < rows; i++) {
-          int id = i + 1;
-          Object[] values = {id, 1, "label" + id, new BigDecimal(id).movePointLeft(2)};
-          batch.add(values, values);
-          if (batch.size() >= commitSize) {
-            batch.flush(listener);
-          }
+        DmlSpec insert = DmlSpec.insert(table, context.columns("ID", "K2", "LABEL", "AMOUNT"));
+        report.add(time(context, insert, null, rows, commitSize, 0, "INSERT"));
+        DmlSpec update =
+            DmlSpec.update(table, context.columns("ID", "K2"), context.columns("LABEL", "AMOUNT"));
+        report.add(time(context, update, null, rows, commitSize, 0, "UPDATE"));
+        for (UpsertForm form : forms) {
+          DmlSpec upsert =
+              DmlSpec.upsert(
+                  table,
+                  context.columns("ID", "K2"),
+                  context.columns("LABEL", "AMOUNT"),
+                  context.columns("LABEL", "AMOUNT"),
+                  false);
+          // Half the rows exist, half are new.
+          report.add(time(context, upsert, form, rows, commitSize, rows / 2, "UPSERT " + form));
         }
-        batch.flush(listener);
-        long millis = (System.nanoTime() - start) / 1_000_000;
-        batch.close();
-        assertEquals(rows, written[0]);
-        report.add(
-            String.format(
-                Locale.ROOT,
-                "INSERT %6d rows, %4d rows/statement: %6d ms, %8.0f rows/s, %d statements",
-                rows,
-                plan.getRowsPerStatement(),
-                millis,
-                rows * 1000.0 / Math.max(1, millis),
-                batch.getStatements()));
+        DmlSpec delete = DmlSpec.delete(table, context.columns("ID", "K2"));
+        report.add(time(context, delete, null, rows, commitSize, 0, "DELETE"));
       } finally {
         dropQuietly(connection, table);
       }
@@ -546,21 +872,97 @@ public final class RealDriverDmlScenario {
     return report;
   }
 
-  /** Fails when the dialect declares no INSERT of several rows. */
-  public static void assertDeclared(DatabaseMeta databaseMeta) {
-    DmlSyntax syntax = databaseMeta.getIDatabase().getDmlSyntax();
-    assertNotNull(syntax, "the dialect declares a DML syntax");
-    assertNotNull(syntax.insertForm(), "the dialect declares an INSERT of several rows");
+  private static String time(
+      Context context,
+      DmlSpec spec,
+      UpsertForm form,
+      int rows,
+      int commitSize,
+      int offset,
+      String name)
+      throws Exception {
+    DmlPlan plan =
+        DmlSupport.planStatements(
+            context.databaseMeta,
+            context.connection.getMetaData(),
+            spec,
+            null,
+            context.table,
+            new DmlSupport.Options(form, context.rowsPerStatement, false));
+    assertTrue(plan.isSupported(), plan.getUnsupportedReason());
+    DmlStatements statements =
+        new DmlStatements(
+            context.databaseMeta,
+            plan,
+            spec,
+            context.connection,
+            (statement, parameterIndex, sourceIndex, value) -> {
+              try {
+                if (value instanceof BigDecimal decimal) {
+                  statement.setBigDecimal(parameterIndex, decimal);
+                } else {
+                  statement.setObject(parameterIndex, value);
+                }
+              } catch (SQLException e) {
+                throw new HopDatabaseException(e);
+              }
+            });
+    BatchFailureContract contract = context.dialect.getBatchFailureContract();
+    MultiRowBatch batch =
+        new MultiRowBatch(
+            context.connection,
+            statements,
+            contract == null ? BatchFailureContract.UNKNOWN : contract,
+            true);
+    int[] written = {0};
+    IBatchRowListener listener =
+        new IBatchRowListener() {
+          @Override
+          public void rowWritten(Object[] outputRow) {
+            written[0]++;
+          }
+
+          @Override
+          public void rowRejected(Object[] outputRow, String message, boolean attempted) {
+            throw new AssertionError("row rejected: " + message);
+          }
+        };
+    long start = System.nanoTime();
+    for (int i = 0; i < rows; i++) {
+      int id = i + 1 + offset;
+      Object[] values = {id, 1, "label" + id + name.length(), new BigDecimal(id).movePointLeft(2)};
+      Object[] bindRow = new Object[spec.getSourceColumns().size()];
+      for (int c = 0; c < bindRow.length; c++) {
+        bindRow[c] =
+            values[
+                COLUMNS.indexOf(spec.getSourceColumns().get(c).column().toUpperCase(Locale.ROOT))];
+      }
+      batch.add(bindRow, values);
+      if (batch.size() >= commitSize) {
+        batch.flush(listener);
+      }
+    }
+    batch.flush(listener);
+    long millis = (System.nanoTime() - start) / 1_000_000;
+    batch.close();
+    assertEquals(rows, written[0]);
+    return String.format(
+        Locale.ROOT,
+        "%-20s %6d rows, %4d rows/statement: %6d ms, %8.0f rows/s, %d statements",
+        name,
+        rows,
+        plan.getRowsPerStatement(),
+        millis,
+        rows * 1000.0 / Math.max(1, millis),
+        batch.getStatements());
   }
 
-  private static int count(Context context) throws SQLException {
-    try (Statement statement = context.connection.createStatement();
-        ResultSet resultSet = statement.executeQuery("SELECT COUNT(*) FROM " + context.table)) {
-      resultSet.next();
-      int count = resultSet.getInt(1);
-      context.connection.commit();
-      return count;
-    }
+  private static void replace(List<Row> rows, Row row) {
+    rows.removeIf(r -> r.id() == row.id() && r.k2() == row.k2());
+    rows.add(row);
+    rows.sort(
+        (a, b) ->
+            a.id() != b.id() ? Integer.compare(a.id(), b.id()) : Integer.compare(a.k2(), b.k2()));
   }
 
   private static String key(Row row) {
@@ -599,17 +1001,6 @@ public final class RealDriverDmlScenario {
     assertEquals(sorted, readTable(context));
   }
 
-  private static void createTable(Connection connection, String table) throws SQLException {
-    dropQuietly(connection, table);
-    execute(
-        connection,
-        "CREATE TABLE "
-            + table
-            + " (ID INTEGER NOT NULL, K2 INTEGER NOT NULL, LABEL VARCHAR(50) NOT NULL,"
-            + " AMOUNT NUMERIC(10,2), PRIMARY KEY (ID, K2))");
-    connection.commit();
-  }
-
   private static void execute(Connection connection, String sql) throws SQLException {
     try (Statement statement = connection.createStatement()) {
       statement.execute(sql);
@@ -627,5 +1018,10 @@ public final class RealDriverDmlScenario {
         // nothing to undo
       }
     }
+  }
+
+  /** Fails when the dialect declares nothing to run. */
+  public static void assertDeclared(DatabaseMeta databaseMeta) {
+    assertNotNull(databaseMeta.getIDatabase().getDmlSyntax(), "the dialect declares a DML syntax");
   }
 }

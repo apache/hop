@@ -1,0 +1,385 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-0059-delete-multi-row</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>Delete with an error hop on SQL Server 2022, 24 deletes at commit size 10, four of them refused by a foreign key that still references the row (middle of the first commit window, first and last of the second, last of the final partial window) and one matching no row. Three runs on the recovered batch path: 100 rows per statement with one key column (key IN a list), 1 row per statement, and 100 rows per statement with a key of two columns. Asserts for each that exactly the four referenced rows reach the error stream with code DEL002, that the 20 other rows are deleted, committed and reported once, and that no row is reported on the main output while it is still in the table.</description>
+  <extended_description/>
+  <workflow_version/>
+  <created_user>-</created_user>
+  <created_date>2026/11/28 12:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/11/28 12:00:00.000</modified_date>
+  <parameters>
+    </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description/>
+      <type>SPECIAL</type>
+      <attributes/>
+      <DayOfMonth>1</DayOfMonth>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>50</xloc>
+      <yloc>50</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Init tables</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>DROP TABLE IF EXISTS HOP_DEL_MR_CHILD;
+DROP TABLE IF EXISTS HOP_DEL_MR_TARGET;
+DROP TABLE IF EXISTS HOP_DEL_MR_WRITTEN;
+DROP TABLE IF EXISTS HOP_DEL_MR_REJECTS;
+DROP TABLE IF EXISTS HOP_DEL_ONE_CHILD;
+DROP TABLE IF EXISTS HOP_DEL_ONE_TARGET;
+DROP TABLE IF EXISTS HOP_DEL_ONE_WRITTEN;
+DROP TABLE IF EXISTS HOP_DEL_ONE_REJECTS;
+DROP TABLE IF EXISTS HOP_DEL_MRC_CHILD;
+DROP TABLE IF EXISTS HOP_DEL_MRC_TARGET;
+DROP TABLE IF EXISTS HOP_DEL_MRC_WRITTEN;
+DROP TABLE IF EXISTS HOP_DEL_MRC_REJECTS;
+CREATE TABLE HOP_DEL_MR_TARGET (ID BIGINT NOT NULL PRIMARY KEY, LABEL VARCHAR(20));
+CREATE TABLE HOP_DEL_MR_CHILD (CHILD_ID BIGINT NOT NULL PRIMARY KEY, PARENT_ID BIGINT NOT NULL, CONSTRAINT HOP_DEL_MR_CHILD_FK FOREIGN KEY (PARENT_ID) REFERENCES HOP_DEL_MR_TARGET (ID));
+CREATE TABLE HOP_DEL_MR_WRITTEN (ID BIGINT, LABEL VARCHAR(20));
+CREATE TABLE HOP_DEL_MR_REJECTS (ID BIGINT, LABEL VARCHAR(20), ERR_DESC NVARCHAR(MAX), ERR_CODE VARCHAR(20));
+INSERT INTO HOP_DEL_MR_TARGET (ID, LABEL) VALUES (0, 'old'), (1, 'old'), (2, 'old'), (3, 'old'), (4, 'old'), (5, 'old'), (6, 'old'), (7, 'old'), (8, 'old'), (9, 'old'), (10, 'old'), (11, 'old'), (12, 'old'), (13, 'old'), (14, 'old'), (15, 'old'), (16, 'old'), (17, 'old'), (18, 'old'), (19, 'old'), (20, 'old'), (21, 'old'), (22, 'old');
+INSERT INTO HOP_DEL_MR_CHILD (CHILD_ID, PARENT_ID) VALUES (2, 2), (10, 10), (19, 19), (22, 22);
+CREATE TABLE HOP_DEL_ONE_TARGET (ID BIGINT NOT NULL PRIMARY KEY, LABEL VARCHAR(20));
+CREATE TABLE HOP_DEL_ONE_CHILD (CHILD_ID BIGINT NOT NULL PRIMARY KEY, PARENT_ID BIGINT NOT NULL, CONSTRAINT HOP_DEL_ONE_CHILD_FK FOREIGN KEY (PARENT_ID) REFERENCES HOP_DEL_ONE_TARGET (ID));
+CREATE TABLE HOP_DEL_ONE_WRITTEN (ID BIGINT, LABEL VARCHAR(20));
+CREATE TABLE HOP_DEL_ONE_REJECTS (ID BIGINT, LABEL VARCHAR(20), ERR_DESC NVARCHAR(MAX), ERR_CODE VARCHAR(20));
+INSERT INTO HOP_DEL_ONE_TARGET (ID, LABEL) VALUES (0, 'old'), (1, 'old'), (2, 'old'), (3, 'old'), (4, 'old'), (5, 'old'), (6, 'old'), (7, 'old'), (8, 'old'), (9, 'old'), (10, 'old'), (11, 'old'), (12, 'old'), (13, 'old'), (14, 'old'), (15, 'old'), (16, 'old'), (17, 'old'), (18, 'old'), (19, 'old'), (20, 'old'), (21, 'old'), (22, 'old');
+INSERT INTO HOP_DEL_ONE_CHILD (CHILD_ID, PARENT_ID) VALUES (2, 2), (10, 10), (19, 19), (22, 22);
+CREATE TABLE HOP_DEL_MRC_TARGET (ID BIGINT NOT NULL, CODE VARCHAR(10) NOT NULL, LABEL VARCHAR(20), PRIMARY KEY (ID, CODE));
+CREATE TABLE HOP_DEL_MRC_CHILD (CHILD_ID BIGINT NOT NULL PRIMARY KEY, PARENT_ID BIGINT NOT NULL, PARENT_CODE VARCHAR(10) NOT NULL, CONSTRAINT HOP_DEL_MRC_CHILD_FK FOREIGN KEY (PARENT_ID, PARENT_CODE) REFERENCES HOP_DEL_MRC_TARGET (ID, CODE));
+CREATE TABLE HOP_DEL_MRC_WRITTEN (ID BIGINT, CODE VARCHAR(10), LABEL VARCHAR(20));
+CREATE TABLE HOP_DEL_MRC_REJECTS (ID BIGINT, CODE VARCHAR(10), LABEL VARCHAR(20), ERR_DESC NVARCHAR(MAX), ERR_CODE VARCHAR(20));
+INSERT INTO HOP_DEL_MRC_TARGET (ID, CODE, LABEL) VALUES (0, 'a', 'old'), (1, 'a', 'old'), (2, 'a', 'old'), (3, 'a', 'old'), (4, 'a', 'old'), (5, 'a', 'old'), (6, 'a', 'old'), (7, 'a', 'old'), (8, 'a', 'old'), (9, 'a', 'old'), (10, 'a', 'old'), (11, 'a', 'old'), (12, 'a', 'old'), (13, 'a', 'old'), (14, 'a', 'old'), (15, 'a', 'old'), (16, 'a', 'old'), (17, 'a', 'old'), (18, 'a', 'old'), (19, 'a', 'old'), (20, 'a', 'old'), (21, 'a', 'old'), (22, 'a', 'old');
+INSERT INTO HOP_DEL_MRC_CHILD (CHILD_ID, PARENT_ID, PARENT_CODE) VALUES (2, 2, 'a'), (10, 10, 'a'), (19, 19, 'a'), (22, 22, 'a');</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>F</sendOneStatement>
+      <connection>mssql-2022</connection>
+      <parallel>N</parallel>
+      <xloc>224</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>0059-delete-multi-row.hpl</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0059-delete-multi-row.hpl</filename>
+      <logext/>
+      <logfile/>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>432</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>every row on exactly one stream</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>SET NOCOUNT ON;
+DECLARE @n BIGINT;
+DECLARE @msg NVARCHAR(400);
+
+-- 100 rows per statement: 24 rows went in; 24 rows have to come out on exactly one of the two streams.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_DEL_MR_WRITTEN UNION ALL SELECT ID FROM HOP_DEL_MR_REJECTS) s;
+IF @n &lt;&gt; 24
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the main output plus rows on the error stream: got ', @n, ', expected 24');
+  THROW 51500, @msg, 1;
+END;
+
+-- 100 rows per statement: only the four rows the database refused are rejects; the good rows of their statements are not taken down with them.
+SELECT @n = COUNT(*) FROM HOP_DEL_MR_REJECTS;
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the error stream: got ', @n, ', expected 4');
+  THROW 51501, @msg, 1;
+END;
+
+-- 100 rows per statement: the rejects are exactly the referenced rows: middle of window 1, first and last of window 2, last of the final partial window.
+SELECT @n = COUNT(*) FROM HOP_DEL_MR_REJECTS WHERE ID IN (2, 10, 19, 22);
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rejected rows that are the referenced rows: got ', @n, ', expected 4');
+  THROW 51502, @msg, 1;
+END;
+
+-- 100 rows per statement: every reject carries the database's message and the code DEL002 of the recovered batch.
+SELECT @n = COUNT(*) FROM HOP_DEL_MR_REJECTS WHERE ERR_DESC IS NOT NULL AND ERR_CODE = 'DEL002';
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rejects with a message and code DEL002: got ', @n, ', expected 4');
+  THROW 51503, @msg, 1;
+END;
+
+-- 100 rows per statement: all 20 other rows are reported on the main output, each once, also the one that matched no row.
+SELECT @n = COUNT(*) FROM (SELECT DISTINCT ID FROM HOP_DEL_MR_WRITTEN WHERE ID IN (0, 1, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 99)) d;
+IF @n &lt;&gt; 20
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: deleted rows on the main output: got ', @n, ', expected 20');
+  THROW 51504, @msg, 1;
+END;
+
+-- 100 rows per statement: no row is reported more than once.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_DEL_MR_WRITTEN GROUP BY ID HAVING COUNT(*) &gt; 1) d;
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the main output more than once: got ', @n, ', expected 0');
+  THROW 51505, @msg, 1;
+END;
+
+-- 100 rows per statement: only the four referenced rows are left in the table.
+SELECT @n = COUNT(*) FROM HOP_DEL_MR_TARGET;
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows left in the target table: got ', @n, ', expected 4');
+  THROW 51506, @msg, 1;
+END;
+
+-- 100 rows per statement: the referenced rows are the ones left.
+SELECT @n = COUNT(*) FROM HOP_DEL_MR_TARGET WHERE ID IN (2, 10, 19, 22);
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: referenced rows still in the table: got ', @n, ', expected 4');
+  THROW 51507, @msg, 1;
+END;
+
+-- 100 rows per statement: no row is reported as deleted while it is still in the table.
+SELECT @n = COUNT(*) FROM HOP_DEL_MR_WRITTEN w WHERE EXISTS (SELECT 1 FROM HOP_DEL_MR_TARGET x WHERE x.ID = w.ID);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows reported as deleted that are still in the table: got ', @n, ', expected 0');
+  THROW 51508, @msg, 1;
+END;
+
+-- 1 row per statement: 24 rows went in; 24 rows have to come out on exactly one of the two streams.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_DEL_ONE_WRITTEN UNION ALL SELECT ID FROM HOP_DEL_ONE_REJECTS) s;
+IF @n &lt;&gt; 24
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the main output plus rows on the error stream: got ', @n, ', expected 24');
+  THROW 51509, @msg, 1;
+END;
+
+-- 1 row per statement: only the four rows the database refused are rejects; the good rows of their statements are not taken down with them.
+SELECT @n = COUNT(*) FROM HOP_DEL_ONE_REJECTS;
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the error stream: got ', @n, ', expected 4');
+  THROW 51510, @msg, 1;
+END;
+
+-- 1 row per statement: the rejects are exactly the referenced rows: middle of window 1, first and last of window 2, last of the final partial window.
+SELECT @n = COUNT(*) FROM HOP_DEL_ONE_REJECTS WHERE ID IN (2, 10, 19, 22);
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rejected rows that are the referenced rows: got ', @n, ', expected 4');
+  THROW 51511, @msg, 1;
+END;
+
+-- 1 row per statement: every reject carries the database's message and the code DEL002 of the recovered batch.
+SELECT @n = COUNT(*) FROM HOP_DEL_ONE_REJECTS WHERE ERR_DESC IS NOT NULL AND ERR_CODE = 'DEL002';
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rejects with a message and code DEL002: got ', @n, ', expected 4');
+  THROW 51512, @msg, 1;
+END;
+
+-- 1 row per statement: all 20 other rows are reported on the main output, each once, also the one that matched no row.
+SELECT @n = COUNT(*) FROM (SELECT DISTINCT ID FROM HOP_DEL_ONE_WRITTEN WHERE ID IN (0, 1, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 99)) d;
+IF @n &lt;&gt; 20
+BEGIN
+  SET @msg = CONCAT('1 row per statement: deleted rows on the main output: got ', @n, ', expected 20');
+  THROW 51513, @msg, 1;
+END;
+
+-- 1 row per statement: no row is reported more than once.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_DEL_ONE_WRITTEN GROUP BY ID HAVING COUNT(*) &gt; 1) d;
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the main output more than once: got ', @n, ', expected 0');
+  THROW 51514, @msg, 1;
+END;
+
+-- 1 row per statement: only the four referenced rows are left in the table.
+SELECT @n = COUNT(*) FROM HOP_DEL_ONE_TARGET;
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows left in the target table: got ', @n, ', expected 4');
+  THROW 51515, @msg, 1;
+END;
+
+-- 1 row per statement: the referenced rows are the ones left.
+SELECT @n = COUNT(*) FROM HOP_DEL_ONE_TARGET WHERE ID IN (2, 10, 19, 22);
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('1 row per statement: referenced rows still in the table: got ', @n, ', expected 4');
+  THROW 51516, @msg, 1;
+END;
+
+-- 1 row per statement: no row is reported as deleted while it is still in the table.
+SELECT @n = COUNT(*) FROM HOP_DEL_ONE_WRITTEN w WHERE EXISTS (SELECT 1 FROM HOP_DEL_ONE_TARGET x WHERE x.ID = w.ID);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows reported as deleted that are still in the table: got ', @n, ', expected 0');
+  THROW 51517, @msg, 1;
+END;
+
+-- composite key, 100 rows per statement: 24 rows went in; 24 rows have to come out on exactly one of the two streams.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_DEL_MRC_WRITTEN UNION ALL SELECT ID FROM HOP_DEL_MRC_REJECTS) s;
+IF @n &lt;&gt; 24
+BEGIN
+  SET @msg = CONCAT('composite key, 100 rows per statement: rows on the main output plus rows on the error stream: got ', @n, ', expected 24');
+  THROW 51518, @msg, 1;
+END;
+
+-- composite key, 100 rows per statement: only the four rows the database refused are rejects; the good rows of their statements are not taken down with them.
+SELECT @n = COUNT(*) FROM HOP_DEL_MRC_REJECTS;
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('composite key, 100 rows per statement: rows on the error stream: got ', @n, ', expected 4');
+  THROW 51519, @msg, 1;
+END;
+
+-- composite key, 100 rows per statement: the rejects are exactly the referenced rows: middle of window 1, first and last of window 2, last of the final partial window.
+SELECT @n = COUNT(*) FROM HOP_DEL_MRC_REJECTS WHERE ID IN (2, 10, 19, 22);
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('composite key, 100 rows per statement: rejected rows that are the referenced rows: got ', @n, ', expected 4');
+  THROW 51520, @msg, 1;
+END;
+
+-- composite key, 100 rows per statement: every reject carries the database's message and the code DEL002 of the recovered batch.
+SELECT @n = COUNT(*) FROM HOP_DEL_MRC_REJECTS WHERE ERR_DESC IS NOT NULL AND ERR_CODE = 'DEL002';
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('composite key, 100 rows per statement: rejects with a message and code DEL002: got ', @n, ', expected 4');
+  THROW 51521, @msg, 1;
+END;
+
+-- composite key, 100 rows per statement: all 20 other rows are reported on the main output, each once, also the one that matched no row.
+SELECT @n = COUNT(*) FROM (SELECT DISTINCT ID FROM HOP_DEL_MRC_WRITTEN WHERE ID IN (0, 1, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 99)) d;
+IF @n &lt;&gt; 20
+BEGIN
+  SET @msg = CONCAT('composite key, 100 rows per statement: deleted rows on the main output: got ', @n, ', expected 20');
+  THROW 51522, @msg, 1;
+END;
+
+-- composite key, 100 rows per statement: no row is reported more than once.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_DEL_MRC_WRITTEN GROUP BY ID HAVING COUNT(*) &gt; 1) d;
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('composite key, 100 rows per statement: rows on the main output more than once: got ', @n, ', expected 0');
+  THROW 51523, @msg, 1;
+END;
+
+-- composite key, 100 rows per statement: only the four referenced rows are left in the table.
+SELECT @n = COUNT(*) FROM HOP_DEL_MRC_TARGET;
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('composite key, 100 rows per statement: rows left in the target table: got ', @n, ', expected 4');
+  THROW 51524, @msg, 1;
+END;
+
+-- composite key, 100 rows per statement: the referenced rows are the ones left.
+SELECT @n = COUNT(*) FROM HOP_DEL_MRC_TARGET WHERE ID IN (2, 10, 19, 22);
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('composite key, 100 rows per statement: referenced rows still in the table: got ', @n, ', expected 4');
+  THROW 51525, @msg, 1;
+END;
+
+-- composite key, 100 rows per statement: no row is reported as deleted while it is still in the table.
+SELECT @n = COUNT(*) FROM HOP_DEL_MRC_WRITTEN w WHERE EXISTS (SELECT 1 FROM HOP_DEL_MRC_TARGET x WHERE x.ID = w.ID AND x.CODE = w.CODE);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('composite key, 100 rows per statement: rows reported as deleted that are still in the table: got ', @n, ', expected 0');
+  THROW 51526, @msg, 1;
+END;</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>T</sendOneStatement>
+      <connection>mssql-2022</connection>
+      <parallel>N</parallel>
+      <xloc>688</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Init tables</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Init tables</from>
+      <to>0059-delete-multi-row.hpl</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0059-delete-multi-row.hpl</from>
+      <to>every row on exactly one stream</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes/>
+</workflow>

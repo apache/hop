@@ -26,9 +26,11 @@ import java.sql.Savepoint;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import lombok.Getter;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.IDatabase;
@@ -37,16 +39,19 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 
 /**
- * Writes rows with INSERT statements that carry several rows each ({@code INSERT ... VALUES (...),
- * (...)}), and can still tell, after a failure, which rows are in the database and which are not.
- * It is the multi-row counterpart of {@link RecoverableBatch}, with the same {@link
- * IBatchRowListener} contract: every row added reaches exactly one verdict, once, after the
- * database committed or refused it, in the order the rows were added.
+ * Writes rows with statements that carry several rows each ({@code INSERT ... VALUES (...), (...)},
+ * a MERGE with several source rows, ...), and can still tell, after a failure, which rows are in
+ * the database and which are not. It is the multi-row counterpart of {@link RecoverableBatch}, with
+ * the same {@link IBatchRowListener} contract: every row added reaches exactly one verdict, once,
+ * after the database committed or refused it, in the order the rows were added.
  *
  * <h2>Chunks</h2>
  *
- * Added rows are cut into chunks of at most {@link IStatements#getRowsPerStatement()} rows. A
- * duplicate key among them is the database's to refuse, as it is with one row per statement.
+ * Added rows are cut into chunks of at most {@link IStatements#getRowsPerStatement()} rows. A chunk
+ * is also closed early when a row's key is already in the open chunk ({@link
+ * IStatements#keyOf(Object[])}): an UPDATE, DELETE or upsert of several rows can't apply two rows
+ * with the same key in input order, and some databases refuse such a statement outright. Rows of an
+ * INSERT have no key; a duplicate there is the database's to refuse, as it is today.
  *
  * <p>When the statements have a size limit ({@link IStatements#getMaxStatementBytes()}, MySQL's
  * {@code max_allowed_packet} for one), a chunk is also closed before a row would take it past the
@@ -54,19 +59,20 @@ import org.apache.hop.core.util.Utils;
  * them start the next chunk. A row too large to share a statement is a statement of its own, as it
  * is with one row per statement.
  *
- * <p>A full chunk is one statement. A shorter chunk (the remainder at a flush) is sent as
- * statements of power-of-two sizes, largest first: 37 rows as 32 + 4 + 1. So at most log2(N) + 2
- * statements are ever prepared and cached for N rows per statement, and a remainder never costs
- * more than log2(N) + 1 executions. Preparing a statement for every chunk size instead could
- * prepare N statements, each parsed by the server; sending the remainder row by row could cost N -
- * 1 executions.
+ * <p>A full chunk is one statement. A shorter chunk (the remainder at a flush, or a chunk closed by
+ * a repeated key) is sent as statements of power-of-two sizes, largest first: 37 rows as 32 + 4 +
+ * 1. So at most log2(N) + 2 statements are ever prepared and cached for N rows per statement, and a
+ * remainder never costs more than log2(N) + 1 executions. Preparing a statement for every chunk
+ * size instead could prepare N statements, each parsed by the server; sending the remainder row by
+ * row could cost N - 1 executions.
  *
  * <h2>Flush</h2>
  *
  * {@link #flush(IBatchRowListener)} sends the statements of every chunk in input order, as one JDBC
  * batch per run of statements of the same size, then commits. A row is reported with the update
- * count it is known to have: 1 for a row of a statement of several rows, whatever the driver
- * reports for the statement, and its own count for a statement of one row.
+ * count it is known to have: 1 for a row of a multi-row INSERT, its own count for a statement of
+ * one row, and {@link Statement#SUCCESS_NO_INFO} (-2) for a row of a multi-row UPDATE, DELETE or
+ * upsert, whose statement only reports a total.
  *
  * <h2>Failure</h2>
  *
@@ -123,6 +129,19 @@ public class MultiRowBatch implements IRowBatch {
      */
     void bind(PreparedStatement statement, int rows, int row, Object[] bindRow)
         throws HopDatabaseException;
+
+    /**
+     * @return the value that identifies the row's target row, compared with equals(); null when
+     *     rows never conflict (INSERT). Two rows that may be the same row must return equal keys;
+     *     equal keys for different rows only make the chunks shorter.
+     */
+    Object keyOf(Object[] bindRow);
+
+    /**
+     * @return true when every row of a successful multi-row statement changed exactly one row
+     *     (INSERT), false when only the statement's total is known
+     */
+    boolean isOneCountPerRow();
 
     /**
      * @return the most bytes the rows of one statement may take together, as {@link #estimateBytes}
@@ -213,13 +232,16 @@ public class MultiRowBatch implements IRowBatch {
   /** The most bytes the rows of one statement may take; 0 for no limit. */
   private final long maxStatementBytes;
 
+  private final boolean keyed;
   private RecoverableBatch.IFailedEntryLocator failedEntryLocator;
+  private UnaryOperator<Object[]> bindRowMapping;
 
   private final Map<Integer, PreparedStatement> prepared = new HashMap<>();
 
   private final List<Object[]> bindRows = new ArrayList<>();
   private final List<Object[]> outputRows = new ArrayList<>();
   private final List<Integer> chunkEnds = new ArrayList<>();
+  private final Set<Object> openKeys = new HashSet<>();
   private int openStart;
 
   /** The estimated bytes of every pending row; only kept with a byte limit. */
@@ -253,6 +275,7 @@ public class MultiRowBatch implements IRowBatch {
     this.rowsPerStatement = transactional ? Math.max(1, statements.getRowsPerStatement()) : 1;
     this.maxStatementBytes =
         rowsPerStatement > 1 ? Math.max(0, statements.getMaxStatementBytes()) : 0;
+    this.keyed = this.rowsPerStatement > 1;
   }
 
   /**
@@ -301,22 +324,44 @@ public class MultiRowBatch implements IRowBatch {
   }
 
   /**
+   * Lets the caller add rows in another layout than {@link IStatements#bind} expects: typically the
+   * bind row of the transform's own one-row statement, while the batch's statements come from a DML
+   * spec whose parameters are in another order.
+   *
+   * @param bindRowMapping turns an added bind row into the bind row of the statements
+   * @return this batch
+   */
+  public MultiRowBatch withBindRowMapping(UnaryOperator<Object[]> bindRowMapping) {
+    this.bindRowMapping = bindRowMapping;
+    return this;
+  }
+
+  /**
    * Adds a row. Nothing is sent to the database until {@link #flush}.
    *
-   * @param bindRow the values of the row, as {@link IStatements#bind} expects them
+   * @param bindRow the values of the row, as {@link IStatements#bind} expects them, or as the
+   *     {@link #withBindRowMapping bind row mapping} takes them
    * @param outputRow the row to report back once its fate is known
    */
   @Override
   public void add(Object[] bindRow, Object[] outputRow) {
+    Object[] statementRow = bindRowMapping == null ? bindRow : bindRowMapping.apply(bindRow);
+    if (keyed) {
+      Object key = statements.keyOf(statementRow);
+      if (key != null && !openKeys.add(key)) {
+        closeChunk();
+        openKeys.add(key);
+      }
+    }
     if (maxStatementBytes > 0) {
-      long bytes = Math.max(0, statements.estimateBytes(bindRow));
+      long bytes = Math.max(0, statements.estimateBytes(statementRow));
       while (bindRows.size() > openStart && openBytes + bytes > maxStatementBytes) {
         closeChunkWithinBytes();
       }
       rowBytes.add(bytes);
       openBytes += bytes;
     }
-    bindRows.add(bindRow);
+    bindRows.add(statementRow);
     outputRows.add(outputRow);
     if (bindRows.size() - openStart >= rowsPerStatement) {
       closeChunk();
@@ -329,11 +374,13 @@ public class MultiRowBatch implements IRowBatch {
       openStart = bindRows.size();
     }
     openBytes = 0;
+    openKeys.clear();
   }
 
   /**
    * Closes a chunk of the open rows that the next row doesn't fit with: the largest power of two of
-   * them, so that the chunk is one statement. The rows after them stay open.
+   * them, so that the chunk is one statement. The rows after them stay open, and only their keys
+   * still count as repeated.
    */
   private void closeChunkWithinBytes() {
     int size = Integer.highestOneBit(bindRows.size() - openStart);
@@ -342,6 +389,15 @@ public class MultiRowBatch implements IRowBatch {
     }
     openStart += size;
     chunkEnds.add(openStart);
+    if (keyed) {
+      openKeys.clear();
+      for (int r = openStart; r < bindRows.size(); r++) {
+        Object key = statements.keyOf(bindRows.get(r));
+        if (key != null) {
+          openKeys.add(key);
+        }
+      }
+    }
   }
 
   /** Forgets the pending rows. */
@@ -350,6 +406,7 @@ public class MultiRowBatch implements IRowBatch {
     outputRows.clear();
     chunkEnds.clear();
     rowBytes.clear();
+    openKeys.clear();
     openStart = 0;
     openBytes = 0;
   }
@@ -714,8 +771,12 @@ public class MultiRowBatch implements IRowBatch {
     }
     for (int p = from; p < to; p++) {
       Piece piece = pieces.get(p);
-      // A row of an INSERT of several rows inserted exactly one row.
-      int count = piece.size == 1 ? piece.count : 1;
+      int count;
+      if (piece.size == 1) {
+        count = piece.count;
+      } else {
+        count = statements.isOneCountPerRow() ? 1 : Statement.SUCCESS_NO_INFO;
+      }
       for (int r = piece.start; r < piece.start + piece.size; r++) {
         listener.rowWritten(outputRows.get(r), count);
       }

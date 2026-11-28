@@ -20,9 +20,9 @@ package org.apache.hop.core.database.dml;
 import lombok.Getter;
 
 /**
- * The forms chosen to write one kind of DML statement on one connection and one {@link DmlSpec}:
- * the upsert form of an UPSERT ({@link DmlSupport#plan}), or the number of rows per INSERT ({@link
- * DmlSupport#planStatements}), or why the statement can't be written.
+ * The forms chosen to write one kind of DML statement on one connection and one {@link DmlSpec},
+ * see {@link DmlSupport#plan}: the upsert form of an UPSERT and the number of rows per statement,
+ * or why the statement can't be written.
  */
 @Getter
 public final class DmlPlan {
@@ -31,11 +31,12 @@ public final class DmlPlan {
   private final DmlOperation operation;
 
   /**
-   * The dialect's declaration; null when it declares nothing, which allows one row per INSERT only.
+   * The dialect's declaration; null when it declares nothing, which allows only one row per INSERT,
+   * UPDATE or DELETE.
    */
   private final DmlSyntax syntax;
 
-  /** The chosen upsert form; null for an INSERT or when the connection can't write the upsert. */
+  /** The chosen upsert form; null for another operation or when the connection can't write it. */
   private final DmlSyntax.Upsert upsert;
 
   /** How many rows one statement carries, at least 1. */
@@ -95,29 +96,23 @@ public final class DmlPlan {
   /**
    * A plan of the operation with one row per statement.
    *
+   * @param upsert the upsert form of an UPSERT, null otherwise
    * @param note why one row per statement is written although more were asked for; null for none
    */
-  public static DmlPlan singleRow(DmlOperation operation, DmlSyntax syntax, String note) {
-    return new DmlPlan(operation, syntax, null, 1, 0, null, note);
+  public static DmlPlan singleRow(
+      DmlOperation operation, DmlSyntax syntax, DmlSyntax.Upsert upsert, String note) {
+    return new DmlPlan(operation, syntax, upsert, 1, 0, null, note);
   }
 
-  /**
-   * A plan of the operation with several rows per statement.
-   *
-   * @param rowsPerStatement the rows per statement
-   * @param note why fewer rows per statement are used than were asked for; null for none
-   */
+  /** A plan of an INSERT, UPDATE or DELETE with several rows per statement. */
   public static DmlPlan multiRow(
       DmlOperation operation, DmlSyntax syntax, int rowsPerStatement, String note) {
-    return multiRow(operation, syntax, rowsPerStatement, 0, note);
+    return multiRow(operation, syntax, null, rowsPerStatement, 0, note);
   }
 
   /**
-   * A plan of the operation with several rows per statement, each statement kept within a size.
-   *
-   * @param rowsPerStatement the rows per statement
-   * @param maxStatementBytes the most bytes one statement may take, 0 for no limit
-   * @param note why fewer rows per statement are used than were asked for; null for none
+   * A plan of an INSERT, UPDATE or DELETE with several rows per statement, each statement kept
+   * within a size.
    */
   public static DmlPlan multiRow(
       DmlOperation operation,
@@ -125,10 +120,51 @@ public final class DmlPlan {
       int rowsPerStatement,
       long maxStatementBytes,
       String note) {
-    return new DmlPlan(operation, syntax, null, rowsPerStatement, maxStatementBytes, null, note);
+    return multiRow(operation, syntax, null, rowsPerStatement, maxStatementBytes, note);
+  }
+
+  /**
+   * A plan of the operation with several rows per statement.
+   *
+   * @param upsert the upsert form of an UPSERT, null otherwise
+   * @param rowsPerStatement the rows per statement
+   * @param note why fewer rows per statement are used than were asked for; null for none
+   */
+  public static DmlPlan multiRow(
+      DmlOperation operation,
+      DmlSyntax syntax,
+      DmlSyntax.Upsert upsert,
+      int rowsPerStatement,
+      String note) {
+    return multiRow(operation, syntax, upsert, rowsPerStatement, 0, note);
+  }
+
+  /**
+   * A plan of the operation with several rows per statement, each statement kept within a size.
+   *
+   * @param upsert the upsert form of an UPSERT, null otherwise
+   * @param rowsPerStatement the rows per statement
+   * @param maxStatementBytes the most bytes one statement may take, 0 for no limit
+   * @param note why fewer rows per statement are used than were asked for; null for none
+   */
+  public static DmlPlan multiRow(
+      DmlOperation operation,
+      DmlSyntax syntax,
+      DmlSyntax.Upsert upsert,
+      int rowsPerStatement,
+      long maxStatementBytes,
+      String note) {
+    return new DmlPlan(operation, syntax, upsert, rowsPerStatement, maxStatementBytes, null, note);
   }
 
   public boolean isSupported() {
     return unsupportedReason == null;
+  }
+
+  /**
+   * @return a copy that writes the given number of rows per statement
+   */
+  public DmlPlan withRowsPerStatement(int rows) {
+    return new DmlPlan(operation, syntax, upsert, rows, maxStatementBytes, unsupportedReason, note);
   }
 }

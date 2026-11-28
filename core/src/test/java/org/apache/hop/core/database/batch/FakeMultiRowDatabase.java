@@ -38,12 +38,19 @@ import org.apache.hop.core.exception.HopDatabaseException;
  * atomically: a statement with one bad row changes nothing. It fails batches the way real drivers
  * do, so {@link MultiRowBatch} can be checked against a ledger of what is really committed.
  *
- * <p>A row inserts its value under its key: a key that is already there fails, as a primary key
- * does, and so does a key in {@link #failOn}, as a check constraint would.
+ * <p>In upsert mode a row puts its value under its key, and a statement that holds the same key
+ * twice fails, as a MERGE or an ON CONFLICT does. In insert mode an existing key fails. A key in
+ * {@link #failOn} always fails, as a check constraint would.
  */
 final class FakeMultiRowDatabase {
 
+  enum Mode {
+    INSERT,
+    UPSERT
+  }
+
   private final BatchFailureContract behaviour;
+  private final Mode mode;
   private final boolean transactional;
 
   private Map<Object, Object> committed = new LinkedHashMap<>();
@@ -68,7 +75,12 @@ final class FakeMultiRowDatabase {
   final List<Integer> statementSizes = new ArrayList<>();
 
   FakeMultiRowDatabase(BatchFailureContract behaviour, boolean transactional) {
+    this(behaviour, Mode.INSERT, transactional);
+  }
+
+  FakeMultiRowDatabase(BatchFailureContract behaviour, Mode mode, boolean transactional) {
     this.behaviour = behaviour;
+    this.mode = mode;
     this.transactional = transactional;
   }
 
@@ -119,12 +131,16 @@ final class FakeMultiRowDatabase {
       throw new SQLException("current transaction is aborted", "25P02");
     }
     Map<Object, Object> next = new LinkedHashMap<>(working);
+    Set<Object> seen = new HashSet<>();
     for (Object[] row : rows) {
       Object key = row[0];
       if (failing.contains(key) || key == null) {
         throw fail("invalid key " + key);
       }
-      if (next.containsKey(key)) {
+      if (mode == Mode.UPSERT && !seen.add(key)) {
+        throw fail("statement affects row " + key + " a second time");
+      }
+      if (mode == Mode.INSERT && next.containsKey(key)) {
         throw fail("duplicate key " + key);
       }
       next.put(key, row[1]);
@@ -343,6 +359,16 @@ final class FakeMultiRowDatabase {
         } catch (SQLException e) {
           throw new HopDatabaseException(e);
         }
+      }
+
+      @Override
+      public Object keyOf(Object[] bindRow) {
+        return mode == Mode.INSERT ? null : bindRow[0];
+      }
+
+      @Override
+      public boolean isOneCountPerRow() {
+        return mode == Mode.INSERT;
       }
     };
   }

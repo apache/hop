@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.hop.core.Const;
@@ -33,6 +34,7 @@ import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.map.DatabaseConnectionMap;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LoggingObject;
@@ -106,6 +108,8 @@ final class SynchronizeAfterMergeRun {
   private boolean lookup;
   private boolean tableNameInField;
   private String recovery;
+  private final Map<String, String> variables = new HashMap<>();
+  private String rowsPerStatement;
   private Consumer<SynchronizeAfterMergeMeta> configure = meta -> {};
   private IAfterRow afterRow = (processed, transform) -> {};
   private boolean watchCommits;
@@ -156,6 +160,18 @@ final class SynchronizeAfterMergeRun {
   /** Sets the variable HOP_DATABASE_BATCH_RECOVERY for the run; null (the default) leaves it. */
   SynchronizeAfterMergeRun recovery(String recovery) {
     this.recovery = recovery;
+    return this;
+  }
+
+  /** Sets a variable on the transform for the run. */
+  SynchronizeAfterMergeRun variable(String name, String value) {
+    variables.put(name, value);
+    return this;
+  }
+
+  /** Asks for this many rows per statement; by default the option is not set, as before it. */
+  SynchronizeAfterMergeRun rowsPerStatement(int rowsPerStatement) {
+    this.rowsPerStatement = Integer.toString(rowsPerStatement);
     return this;
   }
 
@@ -242,6 +258,18 @@ final class SynchronizeAfterMergeRun {
 
     /** What processRow threw, if anything. */
     Throwable thrown;
+
+    /** The class of the recovered batch of every table and statement, by its key. */
+    final Map<String, String> batchClasses = new TreeMap<>();
+
+    /** The most rows one statement of every recovered batch carries, by its key. */
+    final Map<String, Integer> rowsPerStatement = new TreeMap<>();
+
+    /** The statements every batch of several rows per statement executed, by its key. */
+    final Map<String, Long> statements = new TreeMap<>();
+
+    /** The rows every batch of several rows per statement ran again one by one, by its key. */
+    final Map<String, Long> fallbackRows = new TreeMap<>();
 
     /**
      * With {@link SynchronizeAfterMergeRun#watchCommits()}: the committed name of each main output
@@ -364,6 +392,7 @@ final class SynchronizeAfterMergeRun {
     SynchronizeAfterMergeMeta meta = meta(databaseMeta.getName(), table, commitSize);
     meta.setUsingBatchUpdates(batch);
     meta.setPerformingLookup(lookup);
+    meta.setRowsPerStatement(rowsPerStatement);
     if (tableNameInField) {
       meta.setTableNameInField(true);
       meta.setTableNameField("tbl");
@@ -466,6 +495,7 @@ final class SynchronizeAfterMergeRun {
     if (recovery != null) {
       transform.setVariable(Const.HOP_DATABASE_BATCH_RECOVERY, recovery);
     }
+    variables.forEach(transform::setVariable);
     if (connectionGroup != null) {
       transform.getExtensionDataMap().put(Const.CONNECTION_GROUP, connectionGroup);
     }
@@ -514,6 +544,15 @@ final class SynchronizeAfterMergeRun {
     result.linesRejected = transform.getLinesRejected();
     result.errorCount = transform.getErrors();
     result.stopped = transform.isStopped();
+    for (SynchronizeAfterMergeData.RecoveredStatement recovered :
+        data.recoveredStatements.values()) {
+      result.batchClasses.put(recovered.key, recovered.batch.getClass().getSimpleName());
+      result.rowsPerStatement.put(recovered.key, recovered.batch.getRowsPerStatement());
+      if (recovered.batch instanceof MultiRowBatch multiRow) {
+        result.statements.put(recovered.key, multiRow.getStatements());
+        result.fallbackRows.put(recovered.key, multiRow.getFallbackRows());
+      }
+    }
     return result;
   }
 

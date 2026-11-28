@@ -63,6 +63,9 @@ import org.apache.hop.pipeline.transform.utils.RowMetaUtils;
 public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
   private static final Class<?> PKG = UpdateMeta.class;
 
+  /** The rows per statement of a new transform. */
+  public static final String DEFAULT_ROWS_PER_STATEMENT = "100";
+
   /** Commit size for inserts/updates */
   @HopMetadataProperty(
       key = "commit",
@@ -105,6 +108,17 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
       injectionKey = "BATCH_UPDATE")
   private boolean useBatchUpdate;
 
+  /**
+   * In batch mode, how many rows one UPDATE statement carries when the database declares an UPDATE
+   * of several rows. A new transform has {@link #DEFAULT_ROWS_PER_STATEMENT}; a transform loaded
+   * without the option updates one row per statement.
+   */
+  @HopMetadataProperty(
+      key = "rows_per_statement",
+      injectionKeyDescription = "UpdateMeta.Injection.RowsPerStatement",
+      injectionKey = "ROWS_PER_STATEMENT")
+  private String rowsPerStatement;
+
   /** database connection */
   @HopMetadataProperty(
       key = "connection",
@@ -133,6 +147,19 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
     return Integer.parseInt(expanded != null ? expanded : resolved);
   }
 
+  /**
+   * @param variables resolves a variable in the rows per statement
+   * @return the rows per statement asked for; 1 when it is blank, not a number or less than 1
+   */
+  public int getRowsPerStatement(IVariables variables) {
+    String resolved = variables.resolve(Const.NVL(rowsPerStatement, ""));
+    if (Utils.isEmpty(resolved)) {
+      return 1;
+    }
+    String expanded = Const.expandIntegerString(resolved.trim());
+    return Math.max(1, Const.toInt(expanded != null ? expanded : resolved.trim(), 1));
+  }
+
   public UpdateMeta() {
     super();
     lookupField = new UpdateLookupField();
@@ -142,6 +169,7 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
   public void setDefault() {
     skipLookup = false;
     commitSize = "100";
+    rowsPerStatement = DEFAULT_ROWS_PER_STATEMENT;
 
     lookupField.setSchemaName("");
     lookupField.setTableName(BaseMessages.getString(PKG, "UpdateMeta.DefaultTableName"));

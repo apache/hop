@@ -1,0 +1,386 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-0063-insert-update-multi-row</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>Insert/Update with batch updates and an error hop on PostgreSQL, 243 rows at commit size 60 on a table that holds the even ids up to 200, so inserts and updates interleave; seven of them are refused by a check constraint, in the first and third commit windows, and ids 10 and 11 come again at the end. Once at 100 rows per statement: the inserts and the updates of a window go out as statements of several rows, and a statement with a refused row is run again row by row. Once at 1 row per statement: the recovered batches of one-row statements, as before. Asserts for both that exactly the seven bad rows reach the error stream with ISU002, that the good rows are committed and reported once, and that the tables end up the same; a statement trigger shows that the run at 100 rows per statement wrote fewer statements than rows, and the run at 1 one statement per row.</description>
+  <extended_description/>
+  <workflow_version/>
+  <created_user>-</created_user>
+  <created_date>2026/11/28 12:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/11/28 12:00:00.000</modified_date>
+  <parameters>
+    </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description/>
+      <type>SPECIAL</type>
+      <attributes/>
+      <DayOfMonth>1</DayOfMonth>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>50</xloc>
+      <yloc>50</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Init tables</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>DROP TABLE IF EXISTS hop_iu_mr_target;
+DROP TABLE IF EXISTS hop_iu_mr_written;
+DROP TABLE IF EXISTS hop_iu_mr_rejects;
+DROP TABLE IF EXISTS hop_iu_mr1_target;
+DROP TABLE IF EXISTS hop_iu_mr1_written;
+DROP TABLE IF EXISTS hop_iu_mr1_rejects;
+DROP TABLE IF EXISTS hop_iu_mr_statements;
+CREATE TABLE hop_iu_mr_target (id BIGINT NOT NULL PRIMARY KEY, label VARCHAR(20), CONSTRAINT hop_iu_mr_target_ck CHECK (label &lt;&gt; 'bad'));
+CREATE TABLE hop_iu_mr_written (id BIGINT, label VARCHAR(20));
+CREATE TABLE hop_iu_mr_rejects (id BIGINT, label VARCHAR(20), err_desc TEXT, err_code VARCHAR(20));
+INSERT INTO hop_iu_mr_target (id, label) SELECT g, 'old' FROM generate_series(0, 200, 2) g;
+CREATE TABLE hop_iu_mr1_target (id BIGINT NOT NULL PRIMARY KEY, label VARCHAR(20), CONSTRAINT hop_iu_mr1_target_ck CHECK (label &lt;&gt; 'bad'));
+CREATE TABLE hop_iu_mr1_written (id BIGINT, label VARCHAR(20));
+CREATE TABLE hop_iu_mr1_rejects (id BIGINT, label VARCHAR(20), err_desc TEXT, err_code VARCHAR(20));
+INSERT INTO hop_iu_mr1_target (id, label) SELECT g, 'old' FROM generate_series(0, 200, 2) g;
+CREATE TABLE hop_iu_mr_statements (tbl VARCHAR(64), op VARCHAR(10));</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>F</sendOneStatement>
+      <connection>unit-test-db</connection>
+      <parallel>N</parallel>
+      <xloc>224</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Statement counter</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>CREATE OR REPLACE FUNCTION hop_iu_mr_count_statement() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO hop_iu_mr_statements (tbl, op) VALUES (TG_TABLE_NAME, TG_OP);
+  RETURN NULL;
+END
+$$;</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>T</sendOneStatement>
+      <connection>unit-test-db</connection>
+      <parallel>N</parallel>
+      <xloc>416</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Statement triggers</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>CREATE TRIGGER hop_iu_mr_target_statements AFTER INSERT OR UPDATE ON hop_iu_mr_target FOR EACH STATEMENT EXECUTE PROCEDURE hop_iu_mr_count_statement();
+CREATE TRIGGER hop_iu_mr1_target_statements AFTER INSERT OR UPDATE ON hop_iu_mr1_target FOR EACH STATEMENT EXECUTE PROCEDURE hop_iu_mr_count_statement();</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>F</sendOneStatement>
+      <connection>unit-test-db</connection>
+      <parallel>N</parallel>
+      <xloc>608</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>0063-insert-update-multi-row.hpl</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0063-insert-update-multi-row.hpl</filename>
+      <logext/>
+      <logfile/>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>800</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>every row on exactly one stream</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>DO $$
+DECLARE
+  n BIGINT;
+BEGIN
+
+  -- 100 rows per statement: 243 rows went in; 243 rows have to come out on exactly one of the two streams.
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_iu_mr_written UNION ALL SELECT id FROM hop_iu_mr_rejects) s;
+  IF n &lt;&gt; 243 THEN
+    RAISE EXCEPTION '100 rows per statement: 243 rows went in; 243 rows have to come out on exactly one of the two streams: got %, expected 243', n;
+  END IF;
+
+  -- 100 rows per statement: only the seven rows the database refused are rejects; the good rows of their statements are not taken down with them.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_rejects;
+  IF n &lt;&gt; 7 THEN
+    RAISE EXCEPTION '100 rows per statement: only the seven rows the database refused are rejects; the good rows of their statements are not taken down with them: got %, expected 7', n;
+  END IF;
+
+  -- 100 rows per statement: the rejects are exactly the bad rows: updates of ids 2, 120 and 150, inserts of ids 5, 59, 121 and 179.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_rejects WHERE id IN (2, 5, 59, 120, 121, 150, 179) AND label = 'bad';
+  IF n &lt;&gt; 7 THEN
+    RAISE EXCEPTION '100 rows per statement: the rejects are exactly the bad rows: updates of ids 2, 120 and 150, inserts of ids 5, 59, 121 and 179: got %, expected 7', n;
+  END IF;
+
+  -- 100 rows per statement: every reject carries the database's message and the code ISU002 of the recovered batches.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_rejects WHERE err_desc IS NOT NULL AND err_code = 'ISU002';
+  IF n &lt;&gt; 7 THEN
+    RAISE EXCEPTION '100 rows per statement: every reject carries the database''s message and the code ISU002 of the recovered batches: got %, expected 7', n;
+  END IF;
+
+  -- 100 rows per statement: the 236 good rows are reported on the main output, ids 10 and 11 with both of their labels.
+  SELECT COUNT(*) INTO n FROM (SELECT DISTINCT id, label FROM hop_iu_mr_written) d;
+  IF n &lt;&gt; 236 THEN
+    RAISE EXCEPTION '100 rows per statement: the 236 good rows are reported on the main output, ids 10 and 11 with both of their labels: got %, expected 236', n;
+  END IF;
+
+  -- 100 rows per statement: no row is reported more than once.
+  SELECT COUNT(*) INTO n FROM (SELECT id, label FROM hop_iu_mr_written GROUP BY id, label HAVING COUNT(*) &gt; 1) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION '100 rows per statement: no row is reported more than once: got %, expected 0', n;
+  END IF;
+
+  -- 100 rows per statement: the table holds the 101 rows it had and the 136 good inserts, not the four refused ones.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_target;
+  IF n &lt;&gt; 237 THEN
+    RAISE EXCEPTION '100 rows per statement: the table holds the 101 rows it had and the 136 good inserts, not the four refused ones: got %, expected 237', n;
+  END IF;
+
+  -- 100 rows per statement: the refused inserts added nothing.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_target WHERE id IN (5, 59, 121, 179);
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION '100 rows per statement: the refused inserts added nothing: got %, expected 0', n;
+  END IF;
+
+  -- 100 rows per statement: the refused updates and the row that needed no change kept their label.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_target WHERE label = 'old' AND id IN (2, 8, 120, 150);
+  IF n &lt;&gt; 4 THEN
+    RAISE EXCEPTION '100 rows per statement: the refused updates and the row that needed no change kept their label: got %, expected 4', n;
+  END IF;
+
+  -- 100 rows per statement: ids 10 and 11 have the label of their second row.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_target WHERE label = 'newer' AND id IN (10, 11);
+  IF n &lt;&gt; 2 THEN
+    RAISE EXCEPTION '100 rows per statement: ids 10 and 11 have the label of their second row: got %, expected 2', n;
+  END IF;
+
+  -- 100 rows per statement: every other row is inserted or updated.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_target WHERE label = 'new';
+  IF n &lt;&gt; 231 THEN
+    RAISE EXCEPTION '100 rows per statement: every other row is inserted or updated: got %, expected 231', n;
+  END IF;
+
+  -- 100 rows per statement: no row is reported on the main output unless the table holds what it wrote, or the second row of the same id overwrote it.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_written w WHERE NOT EXISTS (SELECT 1 FROM hop_iu_mr_target x WHERE x.id = w.id AND (x.label = w.label OR (w.id IN (10, 11) AND w.label = 'new')));
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION '100 rows per statement: no row is reported on the main output unless the table holds what it wrote, or the second row of the same id overwrote it: got %, expected 0', n;
+  END IF;
+
+  -- 1 row per statement: 243 rows went in; 243 rows have to come out on exactly one of the two streams.
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_iu_mr1_written UNION ALL SELECT id FROM hop_iu_mr1_rejects) s;
+  IF n &lt;&gt; 243 THEN
+    RAISE EXCEPTION '1 row per statement: 243 rows went in; 243 rows have to come out on exactly one of the two streams: got %, expected 243', n;
+  END IF;
+
+  -- 1 row per statement: only the seven rows the database refused are rejects; the good rows of their statements are not taken down with them.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr1_rejects;
+  IF n &lt;&gt; 7 THEN
+    RAISE EXCEPTION '1 row per statement: only the seven rows the database refused are rejects; the good rows of their statements are not taken down with them: got %, expected 7', n;
+  END IF;
+
+  -- 1 row per statement: the rejects are exactly the bad rows: updates of ids 2, 120 and 150, inserts of ids 5, 59, 121 and 179.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr1_rejects WHERE id IN (2, 5, 59, 120, 121, 150, 179) AND label = 'bad';
+  IF n &lt;&gt; 7 THEN
+    RAISE EXCEPTION '1 row per statement: the rejects are exactly the bad rows: updates of ids 2, 120 and 150, inserts of ids 5, 59, 121 and 179: got %, expected 7', n;
+  END IF;
+
+  -- 1 row per statement: every reject carries the database's message and the code ISU002 of the recovered batches.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr1_rejects WHERE err_desc IS NOT NULL AND err_code = 'ISU002';
+  IF n &lt;&gt; 7 THEN
+    RAISE EXCEPTION '1 row per statement: every reject carries the database''s message and the code ISU002 of the recovered batches: got %, expected 7', n;
+  END IF;
+
+  -- 1 row per statement: the 236 good rows are reported on the main output, ids 10 and 11 with both of their labels.
+  SELECT COUNT(*) INTO n FROM (SELECT DISTINCT id, label FROM hop_iu_mr1_written) d;
+  IF n &lt;&gt; 236 THEN
+    RAISE EXCEPTION '1 row per statement: the 236 good rows are reported on the main output, ids 10 and 11 with both of their labels: got %, expected 236', n;
+  END IF;
+
+  -- 1 row per statement: no row is reported more than once.
+  SELECT COUNT(*) INTO n FROM (SELECT id, label FROM hop_iu_mr1_written GROUP BY id, label HAVING COUNT(*) &gt; 1) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION '1 row per statement: no row is reported more than once: got %, expected 0', n;
+  END IF;
+
+  -- 1 row per statement: the table holds the 101 rows it had and the 136 good inserts, not the four refused ones.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr1_target;
+  IF n &lt;&gt; 237 THEN
+    RAISE EXCEPTION '1 row per statement: the table holds the 101 rows it had and the 136 good inserts, not the four refused ones: got %, expected 237', n;
+  END IF;
+
+  -- 1 row per statement: the refused inserts added nothing.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr1_target WHERE id IN (5, 59, 121, 179);
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION '1 row per statement: the refused inserts added nothing: got %, expected 0', n;
+  END IF;
+
+  -- 1 row per statement: the refused updates and the row that needed no change kept their label.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr1_target WHERE label = 'old' AND id IN (2, 8, 120, 150);
+  IF n &lt;&gt; 4 THEN
+    RAISE EXCEPTION '1 row per statement: the refused updates and the row that needed no change kept their label: got %, expected 4', n;
+  END IF;
+
+  -- 1 row per statement: ids 10 and 11 have the label of their second row.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr1_target WHERE label = 'newer' AND id IN (10, 11);
+  IF n &lt;&gt; 2 THEN
+    RAISE EXCEPTION '1 row per statement: ids 10 and 11 have the label of their second row: got %, expected 2', n;
+  END IF;
+
+  -- 1 row per statement: every other row is inserted or updated.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr1_target WHERE label = 'new';
+  IF n &lt;&gt; 231 THEN
+    RAISE EXCEPTION '1 row per statement: every other row is inserted or updated: got %, expected 231', n;
+  END IF;
+
+  -- 1 row per statement: no row is reported on the main output unless the table holds what it wrote, or the second row of the same id overwrote it.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr1_written w WHERE NOT EXISTS (SELECT 1 FROM hop_iu_mr1_target x WHERE x.id = w.id AND (x.label = w.label OR (w.id IN (10, 11) AND w.label = 'new')));
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION '1 row per statement: no row is reported on the main output unless the table holds what it wrote, or the second row of the same id overwrote it: got %, expected 0', n;
+  END IF;
+
+  -- both: the tables end up the same.
+  SELECT COUNT(*) INTO n FROM ((SELECT id, label FROM hop_iu_mr_target EXCEPT SELECT id, label FROM hop_iu_mr1_target) UNION ALL (SELECT id, label FROM hop_iu_mr1_target EXCEPT SELECT id, label FROM hop_iu_mr_target)) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'both: the tables end up the same: got %, expected 0', n;
+  END IF;
+
+  -- both: the same rows are rejected.
+  SELECT COUNT(*) INTO n FROM ((SELECT id, label, err_code FROM hop_iu_mr_rejects EXCEPT SELECT id, label, err_code FROM hop_iu_mr1_rejects) UNION ALL (SELECT id, label, err_code FROM hop_iu_mr1_rejects EXCEPT SELECT id, label, err_code FROM hop_iu_mr_rejects)) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'both: the same rows are rejected: got %, expected 0', n;
+  END IF;
+
+  -- 1 row per statement: every insert and every update committed is a statement of its own.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_statements WHERE tbl = 'hop_iu_mr1_target' AND op = 'INSERT';
+  IF n &lt;&gt; 136 THEN
+    RAISE EXCEPTION '1 row per statement: every insert committed is a statement of its own: got %, expected 136', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_statements WHERE tbl = 'hop_iu_mr1_target' AND op = 'UPDATE';
+  IF n &lt;&gt; 99 THEN
+    RAISE EXCEPTION '1 row per statement: every update committed is a statement of its own: got %, expected 99', n;
+  END IF;
+
+  -- 100 rows per statement: the clean commit windows insert and update several rows per statement, so fewer statements are committed than rows.
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_statements WHERE tbl = 'hop_iu_mr_target' AND op = 'INSERT';
+  IF n &gt;= 136 THEN
+    RAISE EXCEPTION '100 rows per statement: the inserts went out in fewer statements than rows: got %, expected fewer than 136', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_iu_mr_statements WHERE tbl = 'hop_iu_mr_target' AND op = 'UPDATE';
+  IF n &gt;= 99 THEN
+    RAISE EXCEPTION '100 rows per statement: the updates went out in fewer statements than rows: got %, expected fewer than 99', n;
+  END IF;
+END
+$$;</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>T</sendOneStatement>
+      <connection>unit-test-db</connection>
+      <parallel>N</parallel>
+      <xloc>1056</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Init tables</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Init tables</from>
+      <to>Statement counter</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Statement counter</from>
+      <to>Statement triggers</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Statement triggers</from>
+      <to>0063-insert-update-multi-row.hpl</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0063-insert-update-multi-row.hpl</from>
+      <to>every row on exactly one stream</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes/>
+</workflow>

@@ -146,13 +146,13 @@ class MsSqlServerDmlCastSqlTest {
   }
 
   /**
-   * The VALUES list of an INSERT of several rows is cast with the MERGE source's wide types, on
-   * every row, except that character types become {@code nvarchar(max)}: a cast to {@code varchar}
-   * would convert the value to the database's default code page rather than the column's. One row
-   * is not cast.
+   * Statements of several rows are cast as the MERGE is, with the same wide types, also the VALUES
+   * list of an INSERT (castValuesLists), except that character types in that list become {@code
+   * nvarchar(max)}: a cast to {@code varchar} would convert the value to the database's default
+   * code page rather than the column's. One row is not cast.
    */
   @Test
-  void anInsertOfSeveralRowsIsCastWideEnough() throws Exception {
+  void statementsOfSeveralRowsAreCastWideEnough() throws Exception {
     List<DmlColumn> all =
         columns(
             "id", "name", "uname", "code", "ucode", "bytes", "fixed", "amount", "label", "text",
@@ -173,8 +173,61 @@ class MsSqlServerDmlCastSqlTest {
             "money");
     List<String> twice = new ArrayList<>(types);
     twice.addAll(types);
-    assertEquals(twice, casts(insertSql(DmlSpec.insert("target", all), 2)));
-    assertEquals(List.of(), casts(insertSql(DmlSpec.insert("target", all), 1)));
+    assertEquals(twice, casts(rowsSql(DmlSpec.insert("target", all), 2)));
+    // The source of a multi-row UPDATE is cast as the MERGE source is: character types stay
+    // varchar(max). Known: that converts a value to the database's default code page, as for the
+    // MERGE source; INSERT lists are nvarchar(max) for that reason.
+    List<String> sourceTypes =
+        List.of(
+            "int",
+            "varchar(max)",
+            "nvarchar(max)",
+            "varchar(max)",
+            "nvarchar(max)",
+            "varbinary(max)",
+            "varbinary(max)",
+            "decimal(38,30)",
+            "nvarchar(max)",
+            "varchar(max)",
+            "datetime2",
+            "money");
+    List<String> sourceTwice = new ArrayList<>(sourceTypes);
+    sourceTwice.addAll(sourceTypes);
+    assertEquals(
+        sourceTwice,
+        casts(rowsSql(DmlSpec.update("target", all.subList(0, 1), all.subList(1, 12)), 2)));
+    assertEquals(
+        List.of("int", "varchar(max)", "decimal(38,30)", "int", "varchar(max)", "decimal(38,30)"),
+        casts(rowsSql(DmlSpec.delete("target", columns("id", "name", "amount")), 2)));
+  }
+
+  /**
+   * A character parameter of a derived table is converted with its column's collation when the
+   * table gave one, in the MERGE source and in the rows of an UPDATE or DELETE; the VALUES list of
+   * an INSERT stays nvarchar(max).
+   */
+  @Test
+  void aParameterOfADerivedTableIsConvertedWithItsColumnsCollation() throws Exception {
+    DmlColumn key = new DmlColumn("k", "varchar(max)", true, "Latin1_General_100_CI_AS_SC_UTF8");
+    DmlColumn greek = new DmlColumn("g", "varchar(max)", true, "Greek_CI_AS");
+    DmlColumn number = new DmlColumn("n", "int", true, null);
+    String keyCast = "CAST(? COLLATE Latin1_General_100_CI_AS_SC_UTF8 AS varchar(max))";
+    String greekCast = "CAST(? COLLATE Greek_CI_AS AS varchar(max))";
+
+    String update = rowsSql(DmlSpec.update("target", List.of(key), List.of(greek, number)), 2);
+    assertTrue(update.contains(keyCast) && update.contains(greekCast), update);
+    // A composite key joins a derived table; a single key column is an uncast IN list, compared
+    // as the parameter of a one-row DELETE is.
+    String delete = rowsSql(DmlSpec.delete("target", List.of(key, number)), 2);
+    assertTrue(delete.contains(keyCast), delete);
+    String merge =
+        sql(
+            DmlSpec.upsert("target", List.of(key), List.of(greek), List.of(greek), false),
+            DIALECT.getDmlSyntax().upsert(UpsertForm.MERGE));
+    assertTrue(merge.contains(keyCast) && merge.contains(greekCast), merge);
+    String insert = rowsSql(DmlSpec.insert("target", List.of(key, greek, number)), 2);
+    assertFalse(insert.contains("COLLATE"), insert);
+    assertTrue(insert.contains("CAST(? AS nvarchar(max))"), insert);
   }
 
   @Test
@@ -190,7 +243,8 @@ class MsSqlServerDmlCastSqlTest {
     assertEquals("varchar(max)", DIALECT.getDmlCastType("varchar", Types.VARCHAR, 5, 0));
   }
 
-  private static String insertSql(DmlSpec spec, int rows) throws Exception {
-    return DmlStatementBuilder.insert(databaseMeta(), DIALECT.getDmlSyntax(), spec, rows).getSql();
+  private static String rowsSql(DmlSpec spec, int rows) throws Exception {
+    return DmlStatementBuilder.build(databaseMeta(), DIALECT.getDmlSyntax(), null, spec, rows)
+        .getSql();
   }
 }

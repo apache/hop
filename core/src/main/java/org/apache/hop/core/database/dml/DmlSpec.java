@@ -26,9 +26,9 @@ import lombok.Getter;
 import org.apache.hop.core.exception.HopDatabaseException;
 
 /**
- * What a DML statement does, independent of how a database writes it: the operation (an upsert or a
- * plain INSERT), the target table, the key columns that identify a row (always matched with "="),
- * the columns written on insert and those written on update.
+ * What a DML statement does, independent of how a database writes it: the operation (an upsert, or
+ * a plain INSERT, UPDATE or DELETE), the target table, the key columns that identify a row (always
+ * matched with "="), the columns written on insert and those written on update.
  *
  * <p>The values of one row are passed as a bind row that holds one value per source column: the key
  * columns first, then the other columns, each column once whatever the number of lists it is in.
@@ -44,7 +44,7 @@ public final class DmlSpec {
   /** The target table, already quoted and schema-qualified. */
   private final String quotedTable;
 
-  /** The columns that identify a row; empty for an INSERT. */
+  /** The columns that identify a row; empty for INSERT. */
   private final List<DmlColumn> keys;
 
   /** The columns written by the insert, keys excluded. */
@@ -87,6 +87,9 @@ public final class DmlSpec {
     if (operation == DmlOperation.UPSERT && this.keys.isEmpty()) {
       throw new HopDatabaseException("An upsert needs at least one key column");
     }
+    if (operation != DmlOperation.INSERT && this.keys.isEmpty()) {
+      throw new HopDatabaseException("A " + operation + " needs at least one key column");
+    }
 
     Set<String> names = new HashSet<>();
     List<DmlColumn> source = new ArrayList<>();
@@ -115,16 +118,37 @@ public final class DmlSpec {
     if (operation == DmlOperation.INSERT && this.sourceColumns.isEmpty()) {
       throw new HopDatabaseException("An INSERT needs at least one column");
     }
+    if (operation == DmlOperation.UPDATE && this.setColumns.isEmpty()) {
+      throw new HopDatabaseException("An UPDATE needs at least one column that is not a key");
+    }
   }
 
   /**
    * @param quotedTable the target table, quoted and schema-qualified
-   * @param columns the columns to insert, in the order of the bind row
-   * @throws HopDatabaseException without a column
+   * @param columns the columns to insert
    */
   public static DmlSpec insert(String quotedTable, List<DmlColumn> columns)
       throws HopDatabaseException {
     return new DmlSpec(DmlOperation.INSERT, quotedTable, List.of(), columns, List.of(), false);
+  }
+
+  /**
+   * @param quotedTable the target table, quoted and schema-qualified
+   * @param keys the columns that identify a row
+   * @param set the columns to update; key columns among them are left alone
+   */
+  public static DmlSpec update(String quotedTable, List<DmlColumn> keys, List<DmlColumn> set)
+      throws HopDatabaseException {
+    return new DmlSpec(DmlOperation.UPDATE, quotedTable, keys, List.of(), set, false);
+  }
+
+  /**
+   * @param quotedTable the target table, quoted and schema-qualified
+   * @param keys the columns that identify a row
+   */
+  public static DmlSpec delete(String quotedTable, List<DmlColumn> keys)
+      throws HopDatabaseException {
+    return new DmlSpec(DmlOperation.DELETE, quotedTable, keys, List.of(), List.of(), false);
   }
 
   /**

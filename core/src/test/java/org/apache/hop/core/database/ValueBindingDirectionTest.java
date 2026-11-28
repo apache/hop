@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.database.types.DatabaseTypeRuleRegistry;
 import org.apache.hop.core.database.types.DatabaseTypes;
@@ -32,7 +33,10 @@ import org.apache.hop.core.database.types.IValueBinding;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.logging.LogLevel;
+import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
 import org.junit.jupiter.api.BeforeAll;
@@ -101,6 +105,69 @@ class ValueBindingDirectionTest {
     }
   }
 
+  /** Counts how often a binding is asked for, and how often it is used in each direction. */
+  static final class CountingRule implements IDatabaseTypeRule {
+    static final AtomicInteger lookups = new AtomicInteger();
+    static final AtomicInteger reads = new AtomicInteger();
+    static final AtomicInteger writes = new AtomicInteger();
+    static volatile boolean writeOnly;
+
+    static void reset(boolean writeOnlyBinding) {
+      lookups.set(0);
+      reads.set(0);
+      writes.set(0);
+      writeOnly = writeOnlyBinding;
+    }
+
+    private static final IValueBinding BINDING =
+        new IValueBinding() {
+          @Override
+          public Object read(
+              IDatabase database, IValueMeta valueMeta, ResultSet resultSet, int index)
+              throws java.sql.SQLException {
+            reads.incrementAndGet();
+            if (writeOnly) {
+              throw new UnsupportedOperationException("This binding only writes values");
+            }
+            return "bound:" + resultSet.getString(index);
+          }
+
+          @Override
+          public void write(
+              IDatabase database,
+              IValueMeta valueMeta,
+              PreparedStatement preparedStatement,
+              int index,
+              Object value)
+              throws java.sql.SQLException {
+            writes.incrementAndGet();
+            if (!writeOnly) {
+              throw new UnsupportedOperationException("This binding only reads values");
+            }
+            preparedStatement.setObject(index, value);
+          }
+        };
+
+    @Override
+    public IValueBinding getBinding(IDatabase database, IValueMeta valueMeta) {
+      lookups.incrementAndGet();
+      return valueMeta.isString() ? BINDING : null;
+    }
+
+    @Override
+    public boolean suppliesBindings() {
+      return true;
+    }
+  }
+
+  @DatabaseMetaPlugin(type = "COUNTING_BINDING", typeDescription = "Counting binding dialect")
+  static class CountingBindingDialect extends NoneDatabaseMeta {
+    @Override
+    public List<IDatabaseTypeRule> getTypeRules() {
+      return List.of(new CountingRule());
+    }
+  }
+
   @BeforeAll
   static void setUpClass() throws HopException {
     HopClientEnvironment.init();
@@ -135,5 +202,20 @@ class ValueBindingDirectionTest {
         .setValue(preparedStatement, new ValueMetaString("s"), "written by the value type", 1);
 
     verify(preparedStatement).setString(1, "written by the value type");
+  }
+
+  private static Database countingDatabase() {
+    DatabaseMeta databaseMeta = new DatabaseMeta();
+    databaseMeta.setIDatabase(new CountingBindingDialect());
+    ILoggingObject log = mock(ILoggingObject.class);
+    when(log.getLogLevel()).thenReturn(LogLevel.NOTHING);
+    return new Database(log, new Variables(), databaseMeta);
+  }
+
+  private static IRowMeta stringAndInteger() {
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("s"));
+    rowMeta.addValueMeta(new ValueMetaInteger("i"));
+    return rowMeta;
   }
 }

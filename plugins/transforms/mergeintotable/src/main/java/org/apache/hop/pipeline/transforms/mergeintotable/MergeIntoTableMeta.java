@@ -82,6 +82,7 @@ public class MergeIntoTableMeta extends BaseTransformMeta<MergeIntoTable, MergeI
   public static final String WIDGET_BROWSE_TABLE = "browseTable";
   public static final String WIDGET_COMMIT_SIZE = "commitSize";
   public static final String WIDGET_USE_BATCH = "useBatchUpdate";
+  public static final String WIDGET_ROWS_PER_STATEMENT = "rowsPerStatement";
   public static final String WIDGET_UPSERT_FORM = "upsertForm";
   public static final String WIDGET_UPDATE_EXISTING = "updateExisting";
   public static final String WIDGET_UPDATE_ONLY_CHANGED = "updateOnlyChanged";
@@ -95,6 +96,9 @@ public class MergeIntoTableMeta extends BaseTransformMeta<MergeIntoTable, MergeI
   public static final int COLUMN_TABLE_COLUMN = 2;
 
   public static final String DEFAULT_COMMIT_SIZE = "1000";
+
+  /** The rows per statement of a new transform. */
+  public static final String DEFAULT_ROWS_PER_STATEMENT = "100";
 
   private static final String GROUP_GENERAL = "i18n::MergeIntoTableMeta.Group.General";
   private static final String GROUP_KEYS = "i18n::MergeIntoTableMeta.Group.Keys";
@@ -188,6 +192,27 @@ public class MergeIntoTableMeta extends BaseTransformMeta<MergeIntoTable, MergeI
       injectionKey = "USE_BATCH",
       injectionKeyDescription = "MergeIntoTableMeta.Injection.UseBatch")
   private boolean useBatchUpdate;
+
+  /**
+   * With batch updates, how many rows one upsert statement carries when the dialect declares the
+   * chosen upsert form for several rows. A new transform has {@link #DEFAULT_ROWS_PER_STATEMENT}; a
+   * transform loaded without the option writes one row per statement.
+   */
+  @GuiWidgetElement(
+      id = WIDGET_ROWS_PER_STATEMENT,
+      order = "0750",
+      type = GuiElementType.TEXT,
+      label = "i18n::MergeIntoTableMeta.RowsPerStatement.Label",
+      toolTip = "i18n::MergeIntoTableMeta.RowsPerStatement.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GROUP_GENERAL,
+      groupOrder = "0100")
+  @HopMetadataProperty(
+      key = "rows_per_statement",
+      injectionKey = "ROWS_PER_STATEMENT",
+      injectionKeyDescription = "MergeIntoTableMeta.Injection.RowsPerStatement")
+  private String rowsPerStatement;
 
   /** The upsert statement to write; AUTOMATIC lets the dialect decide. */
   @GuiWidgetElement(
@@ -305,6 +330,7 @@ public class MergeIntoTableMeta extends BaseTransformMeta<MergeIntoTable, MergeI
     // A failed batch is recovered where the connection's contract is validated, so batching is
     // safe with an error hop; elsewhere the rows run one statement each.
     useBatchUpdate = true;
+    rowsPerStatement = DEFAULT_ROWS_PER_STATEMENT;
     upsertForm = MergeUpsertForm.AUTOMATIC;
     updateExisting = true;
     updateOnlyChanged = false;
@@ -355,6 +381,19 @@ public class MergeIntoTableMeta extends BaseTransformMeta<MergeIntoTable, MergeI
     }
     String expanded = Const.expandIntegerString(resolved.trim());
     return Const.toInt(expanded != null ? expanded : resolved.trim(), 0);
+  }
+
+  /**
+   * @param variables resolves a variable in the rows per statement
+   * @return the rows per statement asked for; 1 when it is blank, not a number or less than 1
+   */
+  public int getRowsPerStatement(IVariables variables) {
+    String resolved = variables.resolve(Const.NVL(rowsPerStatement, ""));
+    if (Utils.isEmpty(resolved)) {
+      return 1;
+    }
+    String expanded = Const.expandIntegerString(resolved.trim());
+    return Math.max(1, Const.toInt(expanded != null ? expanded : resolved.trim(), 1));
   }
 
   /**

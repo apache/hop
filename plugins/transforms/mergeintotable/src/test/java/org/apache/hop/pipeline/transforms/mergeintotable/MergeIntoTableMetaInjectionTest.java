@@ -40,6 +40,7 @@ class MergeIntoTableMetaInjectionTest extends BaseMetadataInjectionTestJunit5<Me
     check("TABLE_NAME", () -> meta.getTableName());
     check("COMMIT_SIZE", () -> meta.getCommitSize());
     check("USE_BATCH", () -> meta.isUseBatchUpdate());
+    check("ROWS_PER_STATEMENT", () -> meta.getRowsPerStatement());
     check("UPSERT_FORM", () -> meta.getUpsertForm(), MergeUpsertForm.class);
     check("UPDATE_EXISTING", () -> meta.isUpdateExisting());
     check("UPDATE_ONLY_CHANGED", () -> meta.isUpdateOnlyChanged());

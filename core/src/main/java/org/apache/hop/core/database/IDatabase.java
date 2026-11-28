@@ -956,17 +956,18 @@ public interface IDatabase extends Cloneable {
 
   /**
    * How this database writes the DML statements Hop generates beyond a plain one-row INSERT, UPDATE
-   * or DELETE: its upsert forms (MERGE, ON CONFLICT, ON DUPLICATE KEY) and its INSERT of several
-   * rows, see {@link org.apache.hop.core.database.dml.DmlSyntax}.
+   * or DELETE: its upsert forms (MERGE, ON CONFLICT, ON DUPLICATE KEY) and the statements that
+   * carry several rows at once, see {@link org.apache.hop.core.database.dml.DmlSyntax}.
    *
    * <p>Return null when the database has none of these, or when nobody has verified that they work:
-   * Hop then inserts one row per statement, and a transform that needs an upsert refuses the
+   * Hop then writes one row per statement, and a transform that needs an upsert refuses the
    * connection with a clear message instead of failing on the first row. Declare only the forms a
    * test ran against the database, and only for the dialect itself ({@code getClass() ==
    * MyDatabaseMeta.class}): a dialect that extends it talks to another server and has to declare
    * its own.
    *
-   * @return the DML syntax, or null when the database has no upsert and only one-row INSERTs in Hop
+   * @return the DML syntax, or null when the database has no upsert and only one-row statements in
+   *     Hop
    */
   default org.apache.hop.core.database.dml.DmlSyntax getDmlSyntax() {
     return null;
@@ -1013,6 +1014,33 @@ public interface IDatabase extends Cloneable {
    */
   default boolean isDmlComparable(String typeName, int dataType) {
     return org.apache.hop.core.database.dml.DmlColumns.comparable(typeName, dataType);
+  }
+
+  /**
+   * The collations to convert cast parameters with, by column name, for the columns of a table
+   * whose cast would otherwise convert a value with the wrong code page. Asked once per table when
+   * its columns are read for the casts ({@link org.apache.hop.core.database.dml.DmlColumns}), on
+   * the open connection. A parameter of such a column is written {@code CAST(? COLLATE collation AS
+   * type)}, which is SQL Server's syntax: only declare it for a database that has that syntax.
+   *
+   * <p>SQL Server needs it: mssql-jdbc sends a string as {@code nvarchar}, and a cast to {@code
+   * varchar} converts it to the code page of the database's default collation, not the column's. A
+   * character the default code page lacks then becomes '?' or a look-alike without an error, in a
+   * value and in a key alike, so a key with such a character silently matches no row, or the wrong
+   * one. Converted with the column's collation, the value keeps its characters and still compares
+   * as {@code varchar}, so an index on the column is still used.
+   *
+   * @param metaData the metadata of the open connection
+   * @param catalog the table's catalog as the metadata reports it; may be null
+   * @param schema the table's schema as the metadata reports it; may be null
+   * @param table the table name as the metadata reports it
+   * @return the collation of each column that needs one; empty when none does, the default
+   * @throws java.sql.SQLException when the collations can't be read
+   */
+  default java.util.Map<String, String> getDmlCastCollations(
+      java.sql.DatabaseMetaData metaData, String catalog, String schema, String table)
+      throws java.sql.SQLException {
+    return java.util.Map.of();
   }
 
   /**

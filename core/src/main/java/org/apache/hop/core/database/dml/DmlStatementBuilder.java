@@ -18,13 +18,14 @@
 package org.apache.hop.core.database.dml;
 
 import java.util.List;
+import java.util.stream.Stream;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopDatabaseException;
 
 /**
  * Writes the upsert statement of one row in the {@link UpsertForm} a dialect declares in its {@link
- * DmlSyntax}, and INSERT statements of one row or of several rows in the {@link
- * DmlSyntax.InsertForm} it declares. The standard MERGE, for example:
+ * DmlSyntax}, and INSERT, UPDATE, DELETE and UPSERT statements that carry several rows in the
+ * multi-row forms it declares. The standard MERGE, for example:
  *
  * <pre>
  * MERGE INTO target t
@@ -34,11 +35,23 @@ import org.apache.hop.core.exception.HopDatabaseException;
  * WHEN NOT MATCHED THEN INSERT (id, name, amount) VALUES (s.id, s.name, s.amount)
  * </pre>
  *
- * <p>The MERGE reads its row from a derived table aliased {@code s}, written as the {@link
- * DmlSyntax.RowSource} says, and matches it to the target aliased {@code t}. Columns in a SET list
- * are not qualified, because PostgreSQL refuses a qualified target column there and every other
- * dialect accepts the plain name. Key columns are never updated: Oracle refuses to update a column
- * of a MERGE's ON clause.
+ * <p>One row of an INSERT, UPDATE or DELETE is written as plain SQL that every database runs:
+ *
+ * <pre>
+ * INSERT INTO target (a, b) VALUES (?, ?)
+ * UPDATE target SET b = ? WHERE a = ?
+ * DELETE FROM target WHERE a = ?
+ * </pre>
+ *
+ * <p>Several rows per statement use the declared {@link DmlSyntax.InsertForm}, {@link
+ * DmlSyntax.UpdateForm}, {@link DmlSyntax.DeleteForm} or a multi-row {@link DmlSyntax.Upsert}.
+ *
+ * <p>The MERGE reads its rows from a derived table aliased {@code s}, written as the {@link
+ * DmlSyntax.RowSource} says, and matches them to the target aliased {@code t}. Columns in a SET
+ * list are not qualified, because PostgreSQL refuses a qualified target column there and every
+ * other dialect accepts the plain name; MySQL's {@code JOIN ... SET} is the exception, it needs
+ * {@code t.}. Key columns are never updated: Oracle refuses to update a column of a MERGE's ON
+ * clause.
  */
 public final class DmlStatementBuilder {
 
@@ -77,12 +90,7 @@ public final class DmlStatementBuilder {
     if (syntax == null || upsert == null) {
       throw new HopDatabaseException("An upsert needs a DML syntax and an upsert form");
     }
-    Writer writer = new Writer(databaseMeta, syntax, spec, 1);
-    return switch (upsert.form()) {
-      case MERGE -> writer.merge(upsert);
-      case ON_CONFLICT -> writer.onConflict();
-      case ON_DUPLICATE_KEY -> writer.onDuplicateKey(upsert.rowAlias());
-    };
+    return new Writer(databaseMeta, syntax, spec, 1).upsert(upsert);
   }
 
   /**
@@ -102,12 +110,7 @@ public final class DmlStatementBuilder {
   }
 
   /**
-   * Builds an INSERT of one row, or of several rows in the declared {@link DmlSyntax.InsertForm}:
-   *
-   * <pre>
-   * INSERT INTO target (a, b) VALUES (?, ?)
-   * INSERT INTO target (a, b) VALUES (?, ?), (?, ?), (?, ?)
-   * </pre>
+   * Builds an INSERT of one row, or of several rows in the declared {@link DmlSyntax.InsertForm}.
    *
    * @param databaseMeta the connection, for quoting
    * @param syntax the dialect's declaration; may be null for one row
@@ -121,10 +124,51 @@ public final class DmlStatementBuilder {
     if (spec.getOperation() != DmlOperation.INSERT) {
       throw new HopDatabaseException("Not an INSERT: " + spec);
     }
+    return build(databaseMeta, syntax, null, spec, rows);
+  }
+
+  /**
+   * Builds the statement of a plan for a number of rows.
+   *
+   * @param databaseMeta the connection, for quoting
+   * @param plan the chosen forms, which must be supported
+   * @param spec what the statement does
+   * @param rows the rows the statement carries; 1 writes the one-row form
+   */
+  public static DmlStatement build(DatabaseMeta databaseMeta, DmlPlan plan, DmlSpec spec, int rows)
+      throws HopDatabaseException {
+    if (!plan.isSupported()) {
+      throw new HopDatabaseException(plan.getUnsupportedReason());
+    }
+    return build(databaseMeta, plan.getSyntax(), plan.getUpsert(), spec, rows);
+  }
+
+  /**
+   * Builds a statement.
+   *
+   * @param databaseMeta the connection, for quoting
+   * @param syntax the dialect's declaration; may be null for one row of INSERT, UPDATE or DELETE
+   * @param upsert the upsert form, needed for an UPSERT and ignored otherwise
+   * @param spec what the statement does
+   * @param rows the rows the statement carries; 1 writes the one-row form
+   * @throws HopDatabaseException when the syntax has no form for this statement
+   */
+  public static DmlStatement build(
+      DatabaseMeta databaseMeta, DmlSyntax syntax, DmlSyntax.Upsert upsert, DmlSpec spec, int rows)
+      throws HopDatabaseException {
     if (rows < 1) {
       throw new HopDatabaseException("A statement carries at least one row, not " + rows);
     }
-    return new Writer(databaseMeta, syntax, spec, rows).insert();
+    if (spec.getOperation() == DmlOperation.UPSERT && (syntax == null || upsert == null)) {
+      throw new HopDatabaseException("An upsert needs a DML syntax and an upsert form");
+    }
+    Writer writer = new Writer(databaseMeta, syntax, spec, rows);
+    return switch (spec.getOperation()) {
+      case INSERT -> writer.insert();
+      case UPDATE -> writer.update();
+      case DELETE -> writer.delete();
+      case UPSERT -> writer.upsert(upsert);
+    };
   }
 
   /** Writes the statements of one spec for one number of rows. */
@@ -143,6 +187,8 @@ public final class DmlStatementBuilder {
       this.table = spec.getQuotedTable();
     }
 
+    // ---------------------------------------------------------------------------------- INSERT
+
     DmlStatement insert() throws HopDatabaseException {
       List<DmlColumn> columns = spec.getSourceColumns();
       String head = "INSERT INTO " + table + " (" + names(columns) + ") ";
@@ -151,8 +197,7 @@ public final class DmlStatementBuilder {
       }
       DmlSyntax.InsertForm form = syntax == null ? null : syntax.insertForm();
       if (form == null) {
-        throw new HopDatabaseException(
-            "This database declares no INSERT of several rows, see DmlSyntax.insertForm()");
+        throw noForm("INSERT");
       }
       StringBuilder sql = new StringBuilder(head).append("VALUES ");
       for (int r = 0; r < rows; r++) {
@@ -161,12 +206,122 @@ public final class DmlStatementBuilder {
       return statement(sql.toString(), columns);
     }
 
-    DmlStatement merge(DmlSyntax.Upsert upsert) throws HopDatabaseException {
+    // ---------------------------------------------------------------------------------- UPDATE
+
+    DmlStatement update() throws HopDatabaseException {
+      List<DmlColumn> keys = spec.getKeys();
+      List<DmlColumn> set = spec.getSetColumns();
+      if (rows == 1) {
+        StringBuilder sql = new StringBuilder("UPDATE ").append(table).append(" SET ");
+        for (int i = 0; i < set.size(); i++) {
+          sql.append(i == 0 ? "" : ", ").append(quote(set.get(i))).append(" = ?");
+        }
+        sql.append(" WHERE ").append(plainKeyMatch(keys));
+        return statement(sql.toString(), concat(set, keys));
+      }
+      DmlSyntax.UpdateForm form = syntax == null ? null : syntax.updateForm();
+      if (form == null) {
+        throw noForm("UPDATE");
+      }
+      List<DmlColumn> columns = concat(keys, set);
+      String source = source(columns);
+      StringBuilder sql = new StringBuilder();
+      switch (form) {
+        case FROM_SOURCE -> {
+          sql.append("UPDATE ").append(table).append(" AS t SET ").append(setFrom(set, "", "s"));
+          sql.append(" FROM ").append(source).append(" WHERE ").append(keyMatch(keys));
+        }
+        case FROM_JOIN -> {
+          sql.append("UPDATE t SET ").append(setFrom(set, "", "s"));
+          sql.append(" FROM ").append(table).append(" AS t INNER JOIN ").append(source);
+          sql.append(" ON ").append(keyMatch(keys));
+        }
+        case JOIN_SET -> {
+          sql.append("UPDATE ").append(table).append(" AS t INNER JOIN ").append(source);
+          sql.append(" ON ").append(keyMatch(keys));
+          sql.append(" SET ").append(setFrom(set, "t.", "s"));
+        }
+        case MERGE -> {
+          sql.append(mergeHead(source, keys));
+          sql.append(" WHEN MATCHED THEN UPDATE SET ").append(setFrom(set, "", "s"));
+          sql.append(mergeTerminator());
+        }
+      }
+      return statement(sql.toString(), columns);
+    }
+
+    // ---------------------------------------------------------------------------------- DELETE
+
+    DmlStatement delete() throws HopDatabaseException {
+      List<DmlColumn> keys = spec.getKeys();
+      if (rows == 1) {
+        return statement("DELETE FROM " + table + " WHERE " + plainKeyMatch(keys), keys);
+      }
+      DmlSyntax.DeleteForm form = syntax == null ? null : syntax.deleteForm();
+      if (form == null) {
+        throw noForm("DELETE");
+      }
+      StringBuilder sql = new StringBuilder();
+      if (keys.size() == 1) {
+        // One key column: an IN list, on every database.
+        sql.append("DELETE FROM ").append(table).append(" WHERE ").append(quote(keys.get(0)));
+        sql.append(" IN (");
+        for (int r = 0; r < rows; r++) {
+          sql.append(r == 0 ? "?" : ", ?");
+        }
+        sql.append(')');
+        return statement(sql.toString(), keys);
+      }
+      switch (form) {
+        case OR_OF_ANDS -> {
+          sql.append("DELETE FROM ").append(table).append(" WHERE ");
+          for (int r = 0; r < rows; r++) {
+            sql.append(r == 0 ? "(" : " OR (").append(plainKeyMatch(keys)).append(')');
+          }
+        }
+        case ROW_VALUE_IN -> {
+          sql.append("DELETE FROM ").append(table).append(" WHERE (").append(names(keys));
+          sql.append(") IN (");
+          for (int r = 0; r < rows; r++) {
+            sql.append(r == 0 ? "" : ", ").append(uncastRow(keys));
+          }
+          sql.append(')');
+        }
+        case USING_SOURCE -> {
+          sql.append("DELETE FROM ").append(table).append(" AS t USING ").append(source(keys));
+          sql.append(" WHERE ").append(keyMatch(keys));
+        }
+        case JOIN -> {
+          sql.append("DELETE t FROM ").append(table).append(" AS t INNER JOIN ");
+          sql.append(source(keys)).append(" ON ").append(keyMatch(keys));
+        }
+        case MERGE -> {
+          sql.append(mergeHead(source(keys), keys)).append(" WHEN MATCHED THEN DELETE");
+          sql.append(mergeTerminator());
+        }
+      }
+      return statement(sql.toString(), keys);
+    }
+
+    // ---------------------------------------------------------------------------------- UPSERT
+
+    DmlStatement upsert(DmlSyntax.Upsert upsert) throws HopDatabaseException {
+      if (rows > 1 && !upsert.multiRow()) {
+        throw new HopDatabaseException(
+            "The " + upsert.form() + " upsert of this database is declared for one row only");
+      }
+      return switch (upsert.form()) {
+        case MERGE -> merge(upsert);
+        case ON_CONFLICT -> onConflict();
+        case ON_DUPLICATE_KEY -> onDuplicateKey(upsert.rowAlias());
+      };
+    }
+
+    private DmlStatement merge(DmlSyntax.Upsert upsert) throws HopDatabaseException {
       List<DmlColumn> keys = spec.getKeys();
       List<DmlColumn> source = spec.getSourceColumns();
       List<DmlColumn> set = spec.getSetColumns();
-      StringBuilder sql = new StringBuilder("MERGE INTO ").append(table).append(" t USING ");
-      sql.append(source(source)).append(" ON (").append(keyMatch(keys)).append(')');
+      StringBuilder sql = new StringBuilder(mergeHead(source(source), keys));
       if (!set.isEmpty()) {
         boolean updateWhere = upsert.changedCondition() == DmlSyntax.ChangedCondition.UPDATE_WHERE;
         String changed = spec.isUpdateOnlyChanged() ? changedCondition(set, "s") : null;
@@ -174,7 +329,7 @@ public final class DmlStatementBuilder {
         if (changed != null && !updateWhere) {
           sql.append(" AND ").append(changed);
         }
-        sql.append(" THEN UPDATE SET ").append(setFrom(set, "s"));
+        sql.append(" THEN UPDATE SET ").append(setFrom(set, "", "s"));
         if (changed != null && updateWhere) {
           sql.append(" WHERE ").append(changed);
         }
@@ -188,7 +343,7 @@ public final class DmlStatementBuilder {
       return statement(sql.toString(), source);
     }
 
-    DmlStatement onConflict() throws HopDatabaseException {
+    private DmlStatement onConflict() throws HopDatabaseException {
       checkNoUpdateOnlyColumns(UpsertForm.ON_CONFLICT);
       List<DmlColumn> insert = spec.getInsertColumns();
       List<DmlColumn> set = spec.getSetColumns();
@@ -197,12 +352,12 @@ public final class DmlStatementBuilder {
       StringBuilder sql = new StringBuilder("INSERT INTO ").append(table);
       // The alias is only needed to compare with the existing row.
       sql.append(changed != null ? " AS t (" : " (").append(names(insert)).append(") VALUES ");
-      sql.append(plainRow(insert));
+      sql.append(plainRows(insert));
       sql.append(" ON CONFLICT (").append(names(spec.getKeys())).append(") DO ");
       if (set.isEmpty()) {
         sql.append("NOTHING");
       } else {
-        sql.append("UPDATE SET ").append(setFrom(set, "EXCLUDED"));
+        sql.append("UPDATE SET ").append(setFrom(set, "", "EXCLUDED"));
         if (changed != null) {
           sql.append(" WHERE ").append(changed);
         }
@@ -214,12 +369,12 @@ public final class DmlStatementBuilder {
      * {@code INSERT ... ON DUPLICATE KEY UPDATE c = VALUES(c)}, or with a row alias {@code INSERT
      * ... VALUES (...) AS new ON DUPLICATE KEY UPDATE c = new.c}.
      */
-    DmlStatement onDuplicateKey(boolean rowAlias) throws HopDatabaseException {
+    private DmlStatement onDuplicateKey(boolean rowAlias) throws HopDatabaseException {
       checkNoUpdateOnlyColumns(UpsertForm.ON_DUPLICATE_KEY);
       List<DmlColumn> insert = spec.getInsertColumns();
       List<DmlColumn> set = spec.getSetColumns();
       StringBuilder sql = new StringBuilder("INSERT INTO ").append(table);
-      sql.append(" (").append(names(insert)).append(") VALUES ").append(plainRow(insert));
+      sql.append(" (").append(names(insert)).append(") VALUES ").append(plainRows(insert));
       if (rowAlias) {
         sql.append(" AS ").append(ROW_ALIAS);
       }
@@ -258,27 +413,76 @@ public final class DmlStatementBuilder {
       }
     }
 
-    /** The row as a derived table aliased {@code s}, with casts when the syntax asks for them. */
+    // ------------------------------------------------------------------------------- fragments
+
+    /** {@code MERGE INTO target t USING source ON (t.k = s.k AND ...)} */
+    private String mergeHead(String source, List<DmlColumn> keys) {
+      return "MERGE INTO " + table + " t USING " + source + " ON (" + keyMatch(keys) + ")";
+    }
+
+    private String mergeTerminator() {
+      DmlSyntax.Upsert merge = syntax.upsert(UpsertForm.MERGE);
+      return merge == null ? "" : merge.terminator();
+    }
+
+    /**
+     * The rows of the statement as a derived table aliased {@code s}, with casts when the syntax
+     * asks for them.
+     */
     private String source(List<DmlColumn> columns) throws HopDatabaseException {
       StringBuilder source = new StringBuilder("(");
       if (syntax.rowSource() == DmlSyntax.RowSource.VALUES) {
-        source.append("VALUES (");
-        for (int i = 0; i < columns.size(); i++) {
-          source.append(i == 0 ? "" : ", ").append(parameter(columns.get(i)));
+        source.append("VALUES ");
+        for (int r = 0; r < rows; r++) {
+          source.append(r == 0 ? "(" : ", (");
+          for (int i = 0; i < columns.size(); i++) {
+            source.append(i == 0 ? "" : ", ").append(parameter(columns.get(i)));
+          }
+          source.append(')');
         }
-        source.append(")) AS s (").append(names(columns)).append(')');
+        source.append(") AS s (").append(names(columns)).append(')');
         return source.toString();
       }
-      source.append("SELECT ");
-      for (int i = 0; i < columns.size(); i++) {
-        DmlColumn column = columns.get(i);
-        source.append(i == 0 ? "" : ", ").append(parameter(column));
-        source.append(" AS ").append(quote(column));
-      }
-      if (syntax.rowSource() == DmlSyntax.RowSource.SELECT_FROM_DUAL) {
-        source.append(" FROM dual");
+      for (int r = 0; r < rows; r++) {
+        source.append(r == 0 ? "" : " UNION ALL ").append(selectRow(columns, r == 0));
       }
       return source.append(") s").toString();
+    }
+
+    /** {@code SELECT ?, ? [FROM dual]}, with column aliases when asked for. */
+    private String selectRow(List<DmlColumn> columns, boolean aliases) throws HopDatabaseException {
+      StringBuilder select = new StringBuilder("SELECT ");
+      for (int i = 0; i < columns.size(); i++) {
+        DmlColumn column = columns.get(i);
+        select.append(i == 0 ? "" : ", ").append(parameter(column));
+        if (aliases) {
+          select.append(" AS ").append(quote(column));
+        }
+      }
+      if (syntax.rowSource() == DmlSyntax.RowSource.SELECT_FROM_DUAL) {
+        select.append(" FROM dual");
+      } else if (syntax.rowSource() == DmlSyntax.RowSource.SELECT_FROM_SYSDUMMY1) {
+        select.append(" FROM SYSIBM.SYSDUMMY1");
+      }
+      return select.toString();
+    }
+
+    /** {@code (?, ?, ?)}: a row of an IN list, whose types come from the compared columns. */
+    private static String uncastRow(List<DmlColumn> columns) {
+      StringBuilder row = new StringBuilder("(");
+      for (int i = 0; i < columns.size(); i++) {
+        row.append(i == 0 ? "?" : ", ?");
+      }
+      return row.append(')').toString();
+    }
+
+    /** {@code (?, ?), (?, ?)}: the rows of the statement as a plain VALUES list. */
+    private String plainRows(List<DmlColumn> columns) throws HopDatabaseException {
+      StringBuilder list = new StringBuilder();
+      for (int r = 0; r < rows; r++) {
+        list.append(r == 0 ? "" : ", ").append(plainRow(columns));
+      }
+      return list.toString();
     }
 
     /**
@@ -309,7 +513,10 @@ public final class DmlStatementBuilder {
       if (syntax == null || !syntax.castParameters()) {
         return "?";
       }
-      return "CAST(? AS " + castType(column) + ")";
+      String collation = column.castCollation();
+      return collation == null
+          ? "CAST(? AS " + castType(column) + ")"
+          : "CAST(? COLLATE " + collation + " AS " + castType(column) + ")";
     }
 
     private static String castType(DmlColumn column) throws HopDatabaseException {
@@ -318,6 +525,15 @@ public final class DmlStatementBuilder {
             "The type of column " + column.column() + " is needed to cast its parameter");
       }
       return column.nativeType();
+    }
+
+    /** {@code a = ? AND b = ?} */
+    private String plainKeyMatch(List<DmlColumn> keys) {
+      StringBuilder match = new StringBuilder();
+      for (int i = 0; i < keys.size(); i++) {
+        match.append(i == 0 ? "" : " AND ").append(quote(keys.get(i))).append(" = ?");
+      }
+      return match.toString();
     }
 
     /** {@code t.a = s.a AND t.b = s.b} */
@@ -330,12 +546,12 @@ public final class DmlStatementBuilder {
       return match.toString();
     }
 
-    /** {@code a = s.a, b = s.b} */
-    private String setFrom(List<DmlColumn> set, String sourceAlias) {
+    /** {@code a = s.a, b = s.b}, with the target columns prefixed as given. */
+    private String setFrom(List<DmlColumn> set, String targetPrefix, String sourceAlias) {
       StringBuilder assignments = new StringBuilder();
       for (int i = 0; i < set.size(); i++) {
         String c = quote(set.get(i));
-        assignments.append(i == 0 ? "" : ", ").append(c);
+        assignments.append(i == 0 ? "" : ", ").append(targetPrefix).append(c);
         assignments.append(" = ").append(sourceAlias).append('.').append(c);
       }
       return assignments.toString();
@@ -377,6 +593,15 @@ public final class DmlStatementBuilder {
 
     private String quote(DmlColumn column) {
       return databaseMeta.quoteField(column.column());
+    }
+
+    private static List<DmlColumn> concat(List<DmlColumn> first, List<DmlColumn> second) {
+      return Stream.concat(first.stream(), second.stream()).toList();
+    }
+
+    private HopDatabaseException noForm(String statement) {
+      return new HopDatabaseException(
+          "This database declares no form for a " + statement + " of several rows");
     }
 
     private DmlStatement statement(String sql, List<DmlColumn> rowColumns) {

@@ -84,6 +84,9 @@ class DeleteBatchBenchmarkPostgresIT {
             .batch(true)
             .errorHop(true)
             .commitSize(COMMIT_SIZE)
+            // One row per statement, as the recovered batches were timed in #9768; several rows per
+            // statement are timed by DeleteMultiRowBenchmarkPostgresIT.
+            .configure(DeleteRecoveredPathPinsTest.ONE_ROW)
             .run(rows(n));
     long millis = (System.nanoTime() - start) / 1_000_000;
 

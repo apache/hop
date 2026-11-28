@@ -97,6 +97,22 @@ public class InsertUpdateMeta extends BaseTransformMeta<InsertUpdate, InsertUpda
       injectionKey = "BATCH_UPDATE")
   private boolean useBatchUpdate;
 
+  /** The rows per statement of a new transform. */
+  public static final String DEFAULT_ROWS_PER_STATEMENT = "100";
+
+  /**
+   * With "Use batch updates", how many rows one INSERT and one UPDATE statement carry when the
+   * database has a multi-row form of them. A new transform has {@link #DEFAULT_ROWS_PER_STATEMENT};
+   * a transform loaded without the option writes one row per statement.
+   */
+  @Getter
+  @Setter
+  @HopMetadataProperty(
+      key = "rows_per_statement",
+      injectionKeyDescription = "InsertUpdateMeta.Injection.RowsPerStatement",
+      injectionKey = "ROWS_PER_STATEMENT")
+  private String rowsPerStatement;
+
   /** database connection */
   @HopMetadataProperty(
       key = "connection",
@@ -165,6 +181,20 @@ public class InsertUpdateMeta extends BaseTransformMeta<InsertUpdate, InsertUpda
   @Override
   public void setDefault() {
     commitSize = "100";
+    rowsPerStatement = DEFAULT_ROWS_PER_STATEMENT;
+  }
+
+  /**
+   * @param variables resolves a variable in the rows per statement
+   * @return the rows per statement asked for; 1 when it is blank, not a number or less than 1
+   */
+  public int getRowsPerStatement(IVariables variables) {
+    String resolved = variables.resolve(Const.NVL(rowsPerStatement, ""));
+    if (Utils.isEmpty(resolved)) {
+      return 1;
+    }
+    String expanded = Const.expandIntegerString(resolved.trim());
+    return Math.max(1, Const.toInt(expanded != null ? expanded : resolved.trim(), 1));
   }
 
   @Override

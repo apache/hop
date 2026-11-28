@@ -42,6 +42,10 @@ To find which values the database would reject before writing, put xref:pipeline
 |Use batch updates|If enabled, the inserts and updates are sent to the database in batches of the commit size instead of one statement per row, on a database where Hop knows how its driver handles a failed batch and when every key condition is an equality.
 See <<batches-and-error-handling>>.
 Off by default.
+|Rows per statement|With *Use batch updates*, the number of rows one INSERT and one UPDATE statement carry, on a database type with a multi-row form of them whose failed batches are recovered.
+100 for a new transform, but a new transform has *Use batch updates* off, so it still writes one row per statement until batching is switched on; a transform saved before this option existed writes one row per statement.
+Variables are allowed.
+See <<multirow,Several rows per statement>>.
 |Key Lookup table|Allows you to specify a list of field values and comparators.
 You can use the following comparators: =, = ~NULL, <>, <, <=, >, >=, LIKE, BETWEEN, IS NULL, IS NOT NULL
 |SQL button|Click SQL to generate the SQL to create the table and indexes for correct operation.
@@ -91,6 +95,37 @@ To go back to that behaviour on a measured database:
 When a failed batch is worked out this way, the insert or update of a row can be sent to the database more than once, so a failed batch can fire non-transactional triggers again.
 
 With a commit size of 0, or on a connection shared by a transactional pipeline, the rows are written one by one.
+
+[[multirow]]
+== Several rows per statement
+
+With *Use batch updates* on and *Rows per statement* above 1, the insert batch and the update batch of a window are written as statements of several rows each: the inserts as `INSERT INTO t (a, b) VALUES (?, ?), (?, ?), ...`, the updates as one UPDATE that joins the table with the rows of the window (`UPDATE t SET b = s.b FROM (VALUES (?, ?), ...) s (a, b) WHERE t.a = s.a` on PostgreSQL, a join or a `MERGE` on other databases).
+Every row is still looked up on its own, so the choice between an insert, an update and nothing to do is the same as with one row per statement, and so is everything listed above: the order of the rows, the inserts before the updates, a key that waits in a batch, the counters and the error codes.
+
+This is done on the database types whose statements of several rows have been checked.
+An INSERT of several rows is written on PostgreSQL, MySQL, Microsoft SQL Server, H2, DuckDB and Apache Derby; an UPDATE of several rows on PostgreSQL, MySQL, Microsoft SQL Server, Oracle and DuckDB.
+The other statement then writes one row per statement: on H2 and Derby the updates, on Oracle the inserts.
+A remainder shorter than the rows per statement is sent as a few statements of smaller sizes, and a database's limits on rows or parameters per statement lower the rows per statement where needed.
+When a statement of several rows fails, its rows are run again one by one, so with an error hop exactly the refused rows go to the error hop (error code `ISU002`) and the others are committed; without one the transform stops as described above.
+A value that can't be bound to the statement fails when the row arrives, as with one row per statement: the row goes to the error hop with error code `ISU001`, or the transform stops.
+
+The UPDATE writes one row per statement, and the detailed log says why, when:
+
+* a key condition is not `=` (`= ~NULL`, `IS NULL` and `IS NOT NULL` keep the batches, but not several rows per UPDATE), or a key column is compared twice;
+* an update field sets a key column (with *Update* `Y`), except when it sets it from the key field itself and that field is a number, a date or a boolean.
+A text key can match a row whose stored value differs in case or trailing spaces, and the one-row UPDATE then changes the stored key; set *Update* to `N` for the key field to update several rows per statement;
+* the update fields set no column apart from the key columns.
+
+Statement-level triggers fire once per statement and see all of its rows: every trigger on SQL Server, and `FOR EACH STATEMENT` triggers on PostgreSQL, H2 and Derby.
+A trigger that expects one row per INSERT or UPDATE needs *Rows per statement* 1.
+Row-level triggers still fire once per row.
+
+One row per statement is also used, as before, on a database without transactions, when two fields write the same column, on MySQL outside strict SQL mode or into a table without transactions, or when the database type declares no statement of several rows or its limit on parameters leaves room for one row only.
+The detailed log says which, and how many rows per statement are used.
+
+To go back to one row per statement without changing any transform, tick *Write one row per statement* on the *Advanced* tab of the connection, or set the variable `HOP_DATABASE_MULTI_ROW_DML` to `DISABLED` for every connection.
+`HOP_DATABASE_BATCH_RECOVERY=LEGACY` does the same, because several rows per statement are only written where failed batches are recovered.
+Setting *Rows per statement* to 1 does it for one transform.
 
 == Samples
 

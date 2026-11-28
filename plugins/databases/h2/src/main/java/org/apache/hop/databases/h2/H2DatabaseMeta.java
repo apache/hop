@@ -28,6 +28,7 @@ import org.apache.hop.core.database.DriverDownload;
 import org.apache.hop.core.database.IDatabase;
 import org.apache.hop.core.database.batch.BatchFailureContract;
 import org.apache.hop.core.database.dml.DmlSyntax;
+import org.apache.hop.core.database.dml.UpsertForm;
 import org.apache.hop.core.database.types.ColumnContext;
 import org.apache.hop.core.database.types.DatabaseTypes;
 import org.apache.hop.core.database.types.IDatabaseTypeRule;
@@ -417,8 +418,11 @@ public class H2DatabaseMeta extends BaseDatabaseMeta implements IDatabase {
 
   /**
    * H2 2.x runs the standard MERGE with a {@code VALUES} source and infers the parameter types from
-   * the target columns. It has no {@code ON CONFLICT}. It inserts several rows with one {@code
-   * VALUES} list. Checked by {@code H2MergeTest} and {@code H2DmlTest}.
+   * the target columns, also with several source rows. It has no {@code ON CONFLICT}. Several rows
+   * go in one statement for INSERT and MERGE only: an UPDATE (as a MERGE with only {@code WHEN
+   * MATCHED}) or a DELETE with a row value {@code IN} list of 100 rows was measured 1.7x and 1.4x
+   * slower than one row per statement on an in-process database, which has no round trips to save.
+   * Checked by {@code H2MergeTest} and {@code H2DmlTest}.
    *
    * <p>Only declared for this dialect itself, not for the ones that extend it.
    */
@@ -428,8 +432,11 @@ public class H2DatabaseMeta extends BaseDatabaseMeta implements IDatabase {
       return null;
     }
     // H2 refuses a statement of more than 100,000 parameters (Constants.MAX_PARAMETER_INDEX).
-    return DmlSyntax.STANDARD_MERGE
-        .withInsertForm(DmlSyntax.InsertForm.VALUES_LIST)
-        .withMaxParameters(100_000);
+    return DmlSyntax.builder()
+        .rowSource(DmlSyntax.RowSource.VALUES)
+        .upsert(DmlSyntax.Upsert.of(UpsertForm.MERGE).withMultiRow(true))
+        .insertForm(DmlSyntax.InsertForm.VALUES_LIST)
+        .maxParameters(100_000)
+        .build();
   }
 }

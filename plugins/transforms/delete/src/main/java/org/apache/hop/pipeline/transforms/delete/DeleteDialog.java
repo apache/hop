@@ -79,6 +79,10 @@ public class DeleteDialog extends BaseTransformDialog {
 
   private Button wBatch;
 
+  private Label wlRowsPerStatement;
+
+  private TextVar wRowsPerStatement;
+
   private final DeleteMeta input;
 
   private final List<String> inputFields = new ArrayList<>();
@@ -284,6 +288,29 @@ public class DeleteDialog extends BaseTransformDialog {
           }
         });
 
+    // Rows per statement, with batch deletes
+    wlRowsPerStatement = new Label(composite, SWT.RIGHT);
+    wlRowsPerStatement.setText(BaseMessages.getString(PKG, "DeleteDialog.RowsPerStatement.Label"));
+    wlRowsPerStatement.setToolTipText(
+        BaseMessages.getString(PKG, "DeleteDialog.RowsPerStatement.Tooltip"));
+    PropsUi.setLook(wlRowsPerStatement);
+    FormData fdlRowsPerStatement = new FormData();
+    fdlRowsPerStatement.left = new FormAttachment(0, 0);
+    fdlRowsPerStatement.top = new FormAttachment(wBatch, margin);
+    fdlRowsPerStatement.right = new FormAttachment(middle, -margin);
+    wlRowsPerStatement.setLayoutData(fdlRowsPerStatement);
+    wRowsPerStatement = new TextVar(variables, composite, SWT.SINGLE | SWT.LEFT | SWT.BORDER);
+    wRowsPerStatement.enableExpandedInteger();
+    wRowsPerStatement.setToolTipText(
+        BaseMessages.getString(PKG, "DeleteDialog.RowsPerStatement.Tooltip"));
+    PropsUi.setLook(wRowsPerStatement);
+    FormData fdRowsPerStatement = new FormData();
+    fdRowsPerStatement.left = new FormAttachment(middle, 0);
+    fdRowsPerStatement.top = new FormAttachment(wlRowsPerStatement, 0, SWT.CENTER);
+    fdRowsPerStatement.right = new FormAttachment(100, 0);
+    wRowsPerStatement.setLayoutData(fdRowsPerStatement);
+    wRowsPerStatement.addModifyListener(lsMod);
+
     wGeneralTab.setControl(composite);
   }
 
@@ -379,6 +406,7 @@ public class DeleteDialog extends BaseTransformDialog {
 
     wCommit.setText(input.getCommitSizeVar());
     wBatch.setSelection(input.isUseBatchUpdate());
+    wRowsPerStatement.setText(Const.NVL(input.getRowsPerStatement(), ""));
 
     List<DeleteKeyField> keyFields = input.getLookup().getFields();
 
@@ -439,6 +467,10 @@ public class DeleteDialog extends BaseTransformDialog {
                 && databaseMeta.supportsErrorHandlingOnBatchUpdates()
                 && hasErrorHandling);
     wBatch.setSelection(enableBatch);
+
+    // Rows per statement only apply to batch deletes.
+    wlRowsPerStatement.setEnabled(enableBatch);
+    wRowsPerStatement.setEnabled(enableBatch);
   }
 
   private void setTableFieldCombo() {
@@ -499,6 +531,7 @@ public class DeleteDialog extends BaseTransformDialog {
 
     inf.setCommitSize(wCommit.getText());
     inf.setUseBatchUpdate(wBatch.getSelection());
+    inf.setRowsPerStatement(wRowsPerStatement.getText());
 
     if (log.isDebug()) {
       logDebug(BaseMessages.getString(PKG, "DeleteDialog.Log.FoundKeys", String.valueOf(nrkeys)));

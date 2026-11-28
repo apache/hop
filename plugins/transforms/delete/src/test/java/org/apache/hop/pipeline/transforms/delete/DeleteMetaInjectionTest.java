@@ -17,9 +17,11 @@
 
 package org.apache.hop.pipeline.transforms.delete;
 
+import java.util.HashSet;
 import org.apache.hop.core.injection.BaseMetadataInjectionTestJunit5;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 /** DeleteMeta inject */
@@ -30,5 +32,15 @@ class DeleteMetaInjectionTest extends BaseMetadataInjectionTestJunit5<DeleteMeta
   @BeforeEach
   void setup() throws Exception {
     setup(new DeleteMeta());
+  }
+
+  @Test
+  void injectsTheRowsPerStatement() throws Exception {
+    check("ROWS_PER_STATEMENT", () -> meta.getRowsPerStatement());
+    check("BATCH_UPDATE", () -> meta.isUseBatchUpdate());
+    // The other options predate this test and are not part of it.
+    for (String property : new HashSet<>(nonTestedProperties)) {
+      skipPropertyTest(property);
+    }
   }
 }

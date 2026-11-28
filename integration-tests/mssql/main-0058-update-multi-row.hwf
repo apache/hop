@@ -1,0 +1,345 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-0058-update-multi-row</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>Update with batch updates and an error hop on SQL Server 2022 (Microsoft driver), fourteen rows at commit size 10, once with 100 rows per statement and once with 1 (the recovered batch of one row per statement, as before the option). The rows hold three updates a check constraint refuses, a key that is not in the table, a row that already has its value and a key that comes twice in the same commit window. Asserts for both runs that exactly the three refused rows reach the error stream with code UPD002 and the missing key with UPD001, that every other row is reported once on the main output (the repeated key twice), that the table holds the last value of every key and the old value of the refused rows, and that no row is reported with a value the table does not hold.</description>
+  <extended_description/>
+  <workflow_version/>
+  <created_user>-</created_user>
+  <created_date>2026/11/28 12:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/11/28 12:00:00.000</modified_date>
+  <parameters>
+    </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description/>
+      <type>SPECIAL</type>
+      <attributes/>
+      <DayOfMonth>1</DayOfMonth>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>50</xloc>
+      <yloc>50</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Init tables</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>DROP TABLE IF EXISTS HOP_UPD_MR_TARGET;
+DROP TABLE IF EXISTS HOP_UPD_MR_WRITTEN;
+DROP TABLE IF EXISTS HOP_UPD_MR_REJECTS;
+DROP TABLE IF EXISTS HOP_UPD_MR1_TARGET;
+DROP TABLE IF EXISTS HOP_UPD_MR1_WRITTEN;
+DROP TABLE IF EXISTS HOP_UPD_MR1_REJECTS;
+CREATE TABLE HOP_UPD_MR_TARGET (ID BIGINT NOT NULL PRIMARY KEY, LABEL VARCHAR(20), CONSTRAINT HOP_UPD_MR_TARGET_ck CHECK (LABEL &lt;&gt; 'bad'));
+CREATE TABLE HOP_UPD_MR_WRITTEN (ID BIGINT, LABEL VARCHAR(20));
+CREATE TABLE HOP_UPD_MR_REJECTS (ID BIGINT, LABEL VARCHAR(20), ERR_DESC NVARCHAR(MAX), ERR_CODE VARCHAR(20));
+INSERT INTO HOP_UPD_MR_TARGET (ID, LABEL) VALUES (0, 'old'), (1, 'old'), (2, 'old'), (3, 'old'), (4, 'old'), (5, 'old'), (6, 'old'), (7, 'old'), (8, 'old'), (9, 'old'), (10, 'old'), (11, 'old');
+CREATE TABLE HOP_UPD_MR1_TARGET (ID BIGINT NOT NULL PRIMARY KEY, LABEL VARCHAR(20), CONSTRAINT HOP_UPD_MR1_TARGET_ck CHECK (LABEL &lt;&gt; 'bad'));
+CREATE TABLE HOP_UPD_MR1_WRITTEN (ID BIGINT, LABEL VARCHAR(20));
+CREATE TABLE HOP_UPD_MR1_REJECTS (ID BIGINT, LABEL VARCHAR(20), ERR_DESC NVARCHAR(MAX), ERR_CODE VARCHAR(20));
+INSERT INTO HOP_UPD_MR1_TARGET (ID, LABEL) VALUES (0, 'old'), (1, 'old'), (2, 'old'), (3, 'old'), (4, 'old'), (5, 'old'), (6, 'old'), (7, 'old'), (8, 'old'), (9, 'old'), (10, 'old'), (11, 'old');</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>F</sendOneStatement>
+      <connection>mssql-2022</connection>
+      <parallel>N</parallel>
+      <xloc>224</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>0058-update-multi-row.hpl</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0058-update-multi-row.hpl</filename>
+      <logext/>
+      <logfile/>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>432</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>every row on exactly one stream</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>SET NOCOUNT ON;
+DECLARE @n BIGINT;
+DECLARE @msg NVARCHAR(400);
+
+-- 100 rows per statement: fourteen rows went in; fourteen rows have to come out on exactly one of the two streams.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_UPD_MR_WRITTEN UNION ALL SELECT ID FROM HOP_UPD_MR_REJECTS) s;
+IF @n &lt;&gt; 14
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the main output plus rows on the error stream: got ', @n, ', expected 14');
+  THROW 51800, @msg, 1;
+END;
+
+-- 100 rows per statement: only the four failing rows are rejects; the good rows of their statements are not taken down with them.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR_REJECTS;
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the error stream: got ', @n, ', expected 4');
+  THROW 51801, @msg, 1;
+END;
+
+-- 100 rows per statement: the three rows the check constraint refused are rejects with the database's message and code UPD002.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR_REJECTS WHERE ID IN (2, 5, 11) AND ERR_DESC IS NOT NULL AND ERR_CODE = 'UPD002';
+IF @n &lt;&gt; 3
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: refused rows with a message and code UPD002: got ', @n, ', expected 3');
+  THROW 51802, @msg, 1;
+END;
+
+-- 100 rows per statement: the key that is not in the table is a reject with code UPD001.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR_REJECTS WHERE ID = 99 AND ERR_DESC IS NOT NULL AND ERR_CODE = 'UPD001';
+IF @n &lt;&gt; 1
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: missing key with a message and code UPD001: got ', @n, ', expected 1');
+  THROW 51803, @msg, 1;
+END;
+
+-- 100 rows per statement: ten rows are reported on the main output: the nine updates, two of them of the repeated key, and the row that needed none.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR_WRITTEN;
+IF @n &lt;&gt; 10
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the main output: got ', @n, ', expected 10');
+  THROW 51804, @msg, 1;
+END;
+
+-- 100 rows per statement: every other key is reported on the main output.
+SELECT @n = COUNT(*) FROM (SELECT DISTINCT ID FROM HOP_UPD_MR_WRITTEN WHERE ID IN (0, 1, 3, 4, 6, 7, 8, 9, 10)) d;
+IF @n &lt;&gt; 9
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: keys on the main output: got ', @n, ', expected 9');
+  THROW 51805, @msg, 1;
+END;
+
+-- 100 rows per statement: the repeated key is reported once per row; no other key more than once.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_UPD_MR_WRITTEN GROUP BY ID HAVING COUNT(*) &gt; 1) d;
+IF @n &lt;&gt; 1
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: keys on the main output more than once: got ', @n, ', expected 1');
+  THROW 51806, @msg, 1;
+END;
+
+-- 100 rows per statement: the repeated key is reported with both of its values.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR_WRITTEN WHERE ID = 6 AND LABEL IN ('first', 'new');
+IF @n &lt;&gt; 2
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows of the repeated key on the main output: got ', @n, ', expected 2');
+  THROW 51807, @msg, 1;
+END;
+
+-- 100 rows per statement: the table holds the twelve rows it was seeded with.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR_TARGET;
+IF @n &lt;&gt; 12
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows in the target table: got ', @n, ', expected 12');
+  THROW 51808, @msg, 1;
+END;
+
+-- 100 rows per statement: the eight updated keys hold their last value; the repeated key the one of its second row.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR_TARGET WHERE ID IN (0, 1, 3, 6, 7, 8, 9, 10) AND LABEL = 'new';
+IF @n &lt;&gt; 8
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: updated rows with their last value: got ', @n, ', expected 8');
+  THROW 51809, @msg, 1;
+END;
+
+-- 100 rows per statement: the refused rows and the row that needed no update keep their old value.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR_TARGET WHERE ID IN (2, 4, 5, 11) AND LABEL = 'old';
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows with their old value: got ', @n, ', expected 4');
+  THROW 51810, @msg, 1;
+END;
+
+-- 100 rows per statement: no row is reported with the last value of its key unless the table holds it.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR_WRITTEN w WHERE w.LABEL &lt;&gt; 'first' AND NOT EXISTS (SELECT 1 FROM HOP_UPD_MR_TARGET x WHERE x.ID = w.ID AND x.LABEL = w.LABEL);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows reported with a value the table does not hold: got ', @n, ', expected 0');
+  THROW 51811, @msg, 1;
+END;
+
+-- 1 row per statement: fourteen rows went in; fourteen rows have to come out on exactly one of the two streams.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_UPD_MR1_WRITTEN UNION ALL SELECT ID FROM HOP_UPD_MR1_REJECTS) s;
+IF @n &lt;&gt; 14
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the main output plus rows on the error stream: got ', @n, ', expected 14');
+  THROW 51812, @msg, 1;
+END;
+
+-- 1 row per statement: only the four failing rows are rejects; the good rows of their statements are not taken down with them.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR1_REJECTS;
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the error stream: got ', @n, ', expected 4');
+  THROW 51813, @msg, 1;
+END;
+
+-- 1 row per statement: the three rows the check constraint refused are rejects with the database's message and code UPD002.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR1_REJECTS WHERE ID IN (2, 5, 11) AND ERR_DESC IS NOT NULL AND ERR_CODE = 'UPD002';
+IF @n &lt;&gt; 3
+BEGIN
+  SET @msg = CONCAT('1 row per statement: refused rows with a message and code UPD002: got ', @n, ', expected 3');
+  THROW 51814, @msg, 1;
+END;
+
+-- 1 row per statement: the key that is not in the table is a reject with code UPD001.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR1_REJECTS WHERE ID = 99 AND ERR_DESC IS NOT NULL AND ERR_CODE = 'UPD001';
+IF @n &lt;&gt; 1
+BEGIN
+  SET @msg = CONCAT('1 row per statement: missing key with a message and code UPD001: got ', @n, ', expected 1');
+  THROW 51815, @msg, 1;
+END;
+
+-- 1 row per statement: ten rows are reported on the main output: the nine updates, two of them of the repeated key, and the row that needed none.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR1_WRITTEN;
+IF @n &lt;&gt; 10
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the main output: got ', @n, ', expected 10');
+  THROW 51816, @msg, 1;
+END;
+
+-- 1 row per statement: every other key is reported on the main output.
+SELECT @n = COUNT(*) FROM (SELECT DISTINCT ID FROM HOP_UPD_MR1_WRITTEN WHERE ID IN (0, 1, 3, 4, 6, 7, 8, 9, 10)) d;
+IF @n &lt;&gt; 9
+BEGIN
+  SET @msg = CONCAT('1 row per statement: keys on the main output: got ', @n, ', expected 9');
+  THROW 51817, @msg, 1;
+END;
+
+-- 1 row per statement: the repeated key is reported once per row; no other key more than once.
+SELECT @n = COUNT(*) FROM (SELECT ID FROM HOP_UPD_MR1_WRITTEN GROUP BY ID HAVING COUNT(*) &gt; 1) d;
+IF @n &lt;&gt; 1
+BEGIN
+  SET @msg = CONCAT('1 row per statement: keys on the main output more than once: got ', @n, ', expected 1');
+  THROW 51818, @msg, 1;
+END;
+
+-- 1 row per statement: the repeated key is reported with both of its values.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR1_WRITTEN WHERE ID = 6 AND LABEL IN ('first', 'new');
+IF @n &lt;&gt; 2
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows of the repeated key on the main output: got ', @n, ', expected 2');
+  THROW 51819, @msg, 1;
+END;
+
+-- 1 row per statement: the table holds the twelve rows it was seeded with.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR1_TARGET;
+IF @n &lt;&gt; 12
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows in the target table: got ', @n, ', expected 12');
+  THROW 51820, @msg, 1;
+END;
+
+-- 1 row per statement: the eight updated keys hold their last value; the repeated key the one of its second row.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR1_TARGET WHERE ID IN (0, 1, 3, 6, 7, 8, 9, 10) AND LABEL = 'new';
+IF @n &lt;&gt; 8
+BEGIN
+  SET @msg = CONCAT('1 row per statement: updated rows with their last value: got ', @n, ', expected 8');
+  THROW 51821, @msg, 1;
+END;
+
+-- 1 row per statement: the refused rows and the row that needed no update keep their old value.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR1_TARGET WHERE ID IN (2, 4, 5, 11) AND LABEL = 'old';
+IF @n &lt;&gt; 4
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows with their old value: got ', @n, ', expected 4');
+  THROW 51822, @msg, 1;
+END;
+
+-- 1 row per statement: no row is reported with the last value of its key unless the table holds it.
+SELECT @n = COUNT(*) FROM HOP_UPD_MR1_WRITTEN w WHERE w.LABEL &lt;&gt; 'first' AND NOT EXISTS (SELECT 1 FROM HOP_UPD_MR1_TARGET x WHERE x.ID = w.ID AND x.LABEL = w.LABEL);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows reported with a value the table does not hold: got ', @n, ', expected 0');
+  THROW 51823, @msg, 1;
+END;</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>T</sendOneStatement>
+      <connection>mssql-2022</connection>
+      <parallel>N</parallel>
+      <xloc>688</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Init tables</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Init tables</from>
+      <to>0058-update-multi-row.hpl</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0058-update-multi-row.hpl</from>
+      <to>every row on exactly one stream</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes/>
+</workflow>

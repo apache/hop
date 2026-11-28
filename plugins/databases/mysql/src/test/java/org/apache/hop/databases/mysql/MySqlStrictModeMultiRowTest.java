@@ -48,9 +48,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Without strict SQL mode MySQL writes a column's implicit default for a NULL in a NOT NULL column
  * of a multi-row INSERT and only warns, where a one-row INSERT fails; a table without transactions
- * does the same in strict mode. So a multi-row INSERT is only planned in strict mode, into an
- * InnoDB or NDB table, read from the session of the open connection. A statement also has to fit in
- * max_allowed_packet.
+ * does the same in strict mode. So a multi-row INSERT or upsert is only planned in strict mode, and
+ * a statement of several rows of any kind only into an InnoDB or NDB table, read from the session
+ * of the open connection. A statement also has to fit in max_allowed_packet.
  */
 class MySqlStrictModeMultiRowTest {
 
@@ -202,17 +202,32 @@ class MySqlStrictModeMultiRowTest {
   }
 
   @Test
-  void onlyAnInsertIsRefused() throws Exception {
+  void upsertsAreRefusedButUpdatesAndDeletesAreNot() throws Exception {
     MySqlDatabaseMeta dialect = new MySqlDatabaseMeta();
     Connection loose = connection("NO_ENGINE_SUBSTITUTION");
     DmlSpec upsert =
         DmlSpec.upsert(
             "`T`", List.of(DmlColumn.of("ID")), List.of(DmlColumn.of("NAME")), List.of(), false);
 
+    DmlSpec update =
+        DmlSpec.update("`T`", List.of(DmlColumn.of("ID")), List.of(DmlColumn.of("NAME")));
+    DmlSpec delete = DmlSpec.delete("`T`", List.of(DmlColumn.of("ID")));
+
     assertNotNull(dialect.getMultiRowDmlRefusal(loose, insert()));
-    // An upsert is written one row per statement, so the session doesn't matter for it here.
-    assertNull(dialect.getMultiRowDmlRefusal(loose, upsert));
+    assertNotNull(dialect.getMultiRowDmlRefusal(loose, upsert));
+    // A one-row UPDATE outside strict mode writes the implicit default just the same.
+    assertNull(dialect.getMultiRowDmlRefusal(loose, update));
+    assertNull(dialect.getMultiRowDmlRefusal(loose, delete));
     assertNull(dialect.getMultiRowDmlRefusal(null, insert()));
+
+    // A table without transactions keeps the rows before a failing one of any statement.
+    Connection myIsam =
+        connection(
+            "STRICT_ALL_TABLES",
+            "CREATE TABLE `T` (\n  `ID` int NOT NULL,\n  `NAME` varchar(10) DEFAULT NULL\n)"
+                + " ENGINE=MyISAM");
+    assertNotNull(dialect.getMultiRowDmlRefusal(myIsam, update));
+    assertNotNull(dialect.getMultiRowDmlRefusal(myIsam, delete));
   }
 
   @Test
@@ -252,7 +267,14 @@ class MySqlStrictModeMultiRowTest {
     Connection connection = connection("");
     DmlSpec spec = DmlSpec.insert("`T`", List.of(DmlColumn.of("ID")));
 
-    DmlPlan plan = DmlSupport.planStatements(databaseMeta(), metaData(connection), spec, 1);
+    DmlPlan plan =
+        DmlSupport.planStatements(
+            databaseMeta(),
+            metaData(connection),
+            spec,
+            null,
+            "T",
+            new DmlSupport.Options(null, 1, false));
 
     assertEquals(1, plan.getRowsPerStatement());
     assertNull(plan.getNote());

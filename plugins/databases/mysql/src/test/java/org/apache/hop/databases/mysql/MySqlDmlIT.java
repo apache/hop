@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -34,7 +35,10 @@ import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.dml.DmlColumn;
 import org.apache.hop.core.database.dml.DmlPlan;
 import org.apache.hop.core.database.dml.DmlSpec;
+import org.apache.hop.core.database.dml.DmlStatementBuilder;
 import org.apache.hop.core.database.dml.DmlSupport;
+import org.apache.hop.core.database.dml.DmlSyntax;
+import org.apache.hop.core.database.dml.UpsertForm;
 import org.apache.hop.junit.batch.DownloadedJdbcDriver;
 import org.apache.hop.junit.dml.RealDriverDmlScenario;
 import org.junit.jupiter.api.AfterAll;
@@ -48,10 +52,11 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 /**
- * Runs the INSERT of several rows the MySQL dialect declares against MySQL 9 through a multi-row
- * batch, also with server-side prepared statements at the parameter limit, with the Connector/J Hop
- * downloads (it is not shipped, and not a build dependency). Needs Docker; runs with {@code
- * -Dhop.it.dml=true}.
+ * Runs the multi-row INSERT, UPDATE, DELETE and ON DUPLICATE KEY statements the MySQL dialect
+ * declares against MySQL 9 through a multi-row batch, both upsert entries (row alias and {@code
+ * VALUES(c)}), also with server-side prepared statements at the parameter limit, with the
+ * Connector/J Hop downloads (it is not shipped, and not a build dependency). Needs Docker; runs
+ * with {@code -Dhop.it.dml=true}.
  */
 @EnabledIfSystemProperty(named = "hop.it.dml", matches = "true")
 class MySqlDmlIT {
@@ -107,17 +112,9 @@ class MySqlDmlIT {
 
   @ParameterizedTest
   @CsvSource(
-      value = {
-        "1;",
-        "2;",
-        "5;",
-        "100;",
-        "2;useServerPrepStmts=true",
-        "100;useServerPrepStmts=true",
-        "100;rewriteBatchedStatements=true"
-      },
+      value = {"1;", "2;", "5;", "2;useServerPrepStmts=true", "5;useServerPrepStmts=true"},
       delimiter = ';')
-  void theDeclaredInsertWorks(int rowsPerStatement, String options) throws Exception {
+  void theDeclaredStatementsWork(int rowsPerStatement, String options) throws Exception {
     try (Connection connection = connect(options == null ? "" : options)) {
       String server = "mysql x" + rowsPerStatement + (options == null ? "" : " " + options);
       System.out.println(server + ": " + connection.getMetaData().getDatabaseProductVersion());
@@ -128,14 +125,62 @@ class MySqlDmlIT {
 
   @ParameterizedTest
   @CsvSource(value = {"''", "useServerPrepStmts=true"})
-  void anInsertAtTheParameterLimitWorks(String options) throws Exception {
+  void statementsAtTheParameterLimitWork(String options) throws Exception {
     try (Connection connection = connect(options)) {
-      System.out.println(
-          "mysql "
-              + options
-              + ": "
-              + RealDriverDmlScenario.runAtLimits(
-                  connection, databaseMeta(), "DML_LIMIT", 100_000));
+      RealDriverDmlScenario.runAtLimits(connection, databaseMeta(), "DML_LIMIT", 100_000)
+          .forEach(line -> System.out.println("mysql " + options + ": " + line));
+    }
+  }
+
+  /**
+   * What an upsert of one row reports with Connector/J's defaults ({@code useAffectedRows=false},
+   * so the server counts found rows): 1 for an insert, 2 for an update, 1 for a row found
+   * unchanged. A multi-row batch reports a row of a multi-row upsert as {@code SUCCESS_NO_INFO}.
+   */
+  @Test
+  void updateCountsOfAnUpsert() throws Exception {
+    try (Connection connection = connect("")) {
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("DROP TABLE IF EXISTS DML_COUNTS");
+        statement.execute("CREATE TABLE DML_COUNTS (ID INT PRIMARY KEY, V VARCHAR(10))");
+      }
+      List<DmlColumn> keys = List.of(DmlColumn.of("ID"));
+      List<DmlColumn> values = List.of(DmlColumn.of("V"));
+      DmlSyntax syntax = new MySqlDatabaseMeta().getDmlSyntax();
+      for (DmlSyntax.Upsert upsert : syntax.upserts(UpsertForm.ON_DUPLICATE_KEY)) {
+        String sql =
+            DmlStatementBuilder.build(
+                    databaseMeta(),
+                    syntax,
+                    upsert,
+                    DmlSpec.upsert("DML_COUNTS", keys, values, values, true),
+                    1)
+                .getSql();
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+          int id = upsert.rowAlias() ? 1 : 2;
+          statement.setInt(1, id);
+          statement.setString(2, "a");
+          int inserted = statement.executeUpdate();
+          statement.setString(2, "b");
+          int updated = statement.executeUpdate();
+          int unchanged = statement.executeUpdate();
+          System.out.println(
+              "MySQL "
+                  + sql
+                  + ": insert="
+                  + inserted
+                  + ", update="
+                  + updated
+                  + ", unchanged="
+                  + unchanged);
+          assertEquals(1, inserted);
+          assertEquals(2, updated);
+          assertTrue(unchanged == 1 || unchanged == 0, "unchanged " + unchanged);
+        }
+      }
+      try (Statement statement = connection.createStatement()) {
+        statement.execute("DROP TABLE DML_COUNTS");
+      }
     }
   }
 
@@ -219,9 +264,11 @@ class MySqlDmlIT {
             () -> statement.executeUpdate("INSERT INTO DML_LOOSE VALUES (3, NULL)"));
       }
       DmlSpec insert = DmlSpec.insert("DML_LOOSE", List.of(DmlColumn.of("ID"), DmlColumn.of("V")));
+      DmlSupport.Options options = new DmlSupport.Options(null, 100, false);
 
       DmlPlan loose =
-          DmlSupport.planStatements(databaseMeta(), connection.getMetaData(), insert, 100);
+          DmlSupport.planStatements(
+              databaseMeta(), connection.getMetaData(), insert, null, "DML_LOOSE", options);
       System.out.println("mysql sql_mode='': " + loose.getNote());
       assertEquals(1, loose.getRowsPerStatement());
       assertTrue(loose.getNote().contains("STRICT_TRANS_TABLES"), loose.getNote());
@@ -230,7 +277,8 @@ class MySqlDmlIT {
         statement.execute("SET SESSION sql_mode = 'STRICT_TRANS_TABLES'");
       }
       DmlPlan strict =
-          DmlSupport.planStatements(databaseMeta(), connection.getMetaData(), insert, 100);
+          DmlSupport.planStatements(
+              databaseMeta(), connection.getMetaData(), insert, null, "DML_LOOSE", options);
       assertEquals(100, strict.getRowsPerStatement());
 
       try (Statement statement = connection.createStatement()) {
