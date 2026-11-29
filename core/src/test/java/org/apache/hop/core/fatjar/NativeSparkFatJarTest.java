@@ -93,10 +93,10 @@ class NativeSparkFatJarTest {
     java.util.List<String> jars = NativeSparkFatJar.findJarFilenames(install, false);
 
     for (String path : kept) {
-      assertTrue(jars.stream().anyMatch(j -> j.endsWith(path)), path + " in " + jars);
+      assertTrue(jars.stream().anyMatch(j -> endsWithPath(j, path)), path + " in " + jars);
     }
     for (String path : dropped) {
-      assertFalse(jars.stream().anyMatch(j -> j.endsWith(path)), path + " in " + jars);
+      assertFalse(jars.stream().anyMatch(j -> endsWithPath(j, path)), path + " in " + jars);
     }
   }
 
@@ -299,11 +299,20 @@ class NativeSparkFatJarTest {
 
     java.util.List<String> jars = NativeSparkFatJar.findJarFilenames(install, true);
     for (String path : kept) {
-      assertTrue(jars.stream().anyMatch(j -> j.endsWith(path)), path + " in " + jars);
+      assertTrue(jars.stream().anyMatch(j -> endsWithPath(j, path)), path + " in " + jars);
     }
     for (String path : dropped) {
-      assertFalse(jars.stream().anyMatch(j -> j.endsWith(path)), path + " in " + jars);
+      assertFalse(jars.stream().anyMatch(j -> endsWithPath(j, path)), path + " in " + jars);
     }
+  }
+
+  /**
+   * Whether a jar path ends in the given forward-slash path. The jars come back with the platform's
+   * separator: on Windows a plain endsWith never matched, so every "kept" check failed and every
+   * "dropped" check passed whatever the code did.
+   */
+  private static boolean endsWithPath(String jar, String path) {
+    return jar.replace(File.separatorChar, '/').endsWith(path);
   }
 
   private static String[] concat(String[] a, String[] b) {
