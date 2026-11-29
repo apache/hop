@@ -29,6 +29,8 @@ import org.apache.hop.lineage.LineageDefinitions;
 import org.apache.hop.lineage.LineageFileIdentity;
 import org.apache.hop.lineage.LineageRelationalIdentity;
 import org.apache.hop.lineage.LineageSqlTables;
+import org.apache.hop.lineage.model.DatasetIoLineagePayload;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.lineage.model.FileIoLineagePayload;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.lineage.model.LineagePayload;
@@ -38,9 +40,9 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 /**
- * The tables and files a pipeline declares it reads and writes, named the way lineage names them,
- * so a catalog finds the datasets the lineage sinks write. Nothing runs and no database is asked
- * for anything. Experimental.
+ * The tables, files and other datasets a pipeline declares it reads and writes, named the way
+ * lineage names them, so a catalog finds the datasets the lineage sinks write. Nothing runs and no
+ * database is asked for anything. Experimental.
  */
 public final class PipelineDatasets {
 
@@ -76,6 +78,15 @@ public final class PipelineDatasets {
               LineageFileIdentity.of(read ? file.getSourceUri() : file.getTargetUri());
           if (identity != null) {
             add(found, DatasetRef.of(identity.namespace(), identity.name()), transform, read);
+          }
+        } else if (payload instanceof DatasetIoLineagePayload other) {
+          // A topic, a BigQuery table, a Pub/Sub subscription, ...
+          if (!Utils.isEmpty(other.getNamespace()) && !Utils.isEmpty(other.getName())) {
+            add(
+                found,
+                DatasetRef.of(other.getNamespace(), other.getName()),
+                transform,
+                other.getOperation() == DatasetIoOperation.READ);
           }
         } else if (payload instanceof RelationalIoLineagePayload relational
             && !Utils.isEmpty(relational.getDatasetNamespace())) {
