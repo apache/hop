@@ -40,9 +40,10 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 
 /**
  * The transforms of a pipeline run on an engine that runs them elsewhere, such as on Beam or Spark
- * workers ({@link PipelineEngineCapabilities#isTransformLineageDeclared()}). The pipelines those
- * workers run the transforms in report nothing ({@link LineageSinkRoutes#VAR_REPORTED_BY_ENGINE}):
- * the run reports its transforms itself, under its own run id, as a local run does.
+ * workers ({@code transformLineageDeclared} in {@link PipelineEngineCapabilities}). The pipelines
+ * those workers run the transforms in report nothing ({@link
+ * LineageSinkRoutes#VAR_REPORTED_BY_ENGINE}): the run reports its transforms itself, under its own
+ * run id, as a local run does.
  *
  * <p>Each transform starts when the run starts. When the run ends, each transform reports the
  * tables, files and other datasets it declares ({@link LineageDefinitions#declaredIo}), then its

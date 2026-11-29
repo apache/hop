@@ -66,10 +66,11 @@ public final class LineageSinkRoutes {
   /**
    * Set to {@code Y} on a run whose transforms another run reports: the pipelines in which Beam and
    * Spark workers run Hop transforms, and the driver a Hop client submits to a Spark cluster. The
-   * run on the client reports the pipeline and its transforms from what they declare (see {@link
-   * org.apache.hop.pipeline.engine.PipelineEngineCapabilities#isTransformLineageDeclared()}). Such
-   * a run, and the runs it starts, which take its variables, report nothing: not to the sinks of
-   * run configurations, nor to the ones set up with the {@code HOP_LINEAGE_*} variables.
+   * run on the client reports the pipeline and its transforms from what they declare (see {@code
+   * transformLineageDeclared} in {@link
+   * org.apache.hop.pipeline.engine.PipelineEngineCapabilities}). Such a run, and the runs it
+   * starts, which take its variables, report nothing: not to the sinks of run configurations, nor
+   * to the ones set up with the {@code HOP_LINEAGE_*} variables.
    */
   public static final String VAR_REPORTED_BY_ENGINE = "Internal.Lineage.ReportedByEngine";
 
