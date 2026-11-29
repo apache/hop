@@ -79,7 +79,7 @@ TIP: Hop allows using NULL parameters/variables for both the HTTP Login and HTTP
 |HTTP Login|Indicates the username required to access a resource
 |HTTP Password|Indicates the password associated with the provided HTTP Login username
 |Preemptive|Sends the credentials with the first request instead of waiting for a `401` challenge. Selected by default, which is what this transform has always done. Clear it only for a server that requires the challenge round trip: an API that answers an unauthenticated request with a `403`, or a `200` carrying an error body, never receives the credentials at all.
-|Proxy Host|Indicates the name of a proxy host
+|Proxy Host|Indicates the name of a proxy host. Leave empty to use the Java proxy settings Hop was started with, as described for the xref:metadata-types/rest-connection.adoc#_proxy_settings_for_all_connections[REST connection].
 |Proxy Port|Indicates the port number of a proxy host
 |===
 

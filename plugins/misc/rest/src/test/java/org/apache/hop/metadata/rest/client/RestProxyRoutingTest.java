@@ -25,10 +25,15 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.Proxy;
+import java.net.ProxySelector;
+import java.net.SocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
@@ -72,6 +77,9 @@ class RestProxyRoutingTest {
   /** Set before building a client to make the stub proxy demand Basic authentication. */
   private volatile boolean proxyRequiresAuth;
 
+  /** The JVM-wide proxy selector, put back after every test that replaces it. */
+  private ProxySelector previousProxySelector;
+
   @BeforeAll
   static void initPasswordEncoder() throws Exception {
     // The connection decrypts its proxy password through Encr on the way to the client settings.
@@ -85,6 +93,8 @@ class RestProxyRoutingTest {
 
   @BeforeEach
   void startServers() throws IOException {
+    previousProxySelector = ProxySelector.getDefault();
+
     proxy = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
     proxy.createContext("/", this::handleProxyRequest);
     proxy.start();
@@ -101,6 +111,7 @@ class RestProxyRoutingTest {
 
   @AfterEach
   void stopServers() {
+    ProxySelector.setDefault(previousProxySelector);
     proxy.stop(0);
     origin.stop(0);
   }
@@ -240,6 +251,124 @@ class RestProxyRoutingTest {
 
     assertEquals(1, proxiedRequests.size(), "the token request must take the proxy route");
     assertTrue(proxiedRequests.get(0).endsWith("/token"), proxiedRequests.get(0));
+  }
+
+  @Test
+  void withoutAProxyOfItsOwnTheJvmProxySettingsApply() throws Exception {
+    // A connection that leaves the proxy empty and relies on -Dhttp.proxyHost or
+    // java.net.useSystemProxies used that proxy under the URLConnection-based client up to Hop
+    // 2.18, and has to again (issue #9320).
+    AtomicInteger selections = useJvmProxy(proxy.getAddress());
+
+    assertEquals(VIA_PROXY, get(new RestClientSettings(), originUrl("127.0.0.1")));
+
+    assertEquals(List.of(originUrl("127.0.0.1")), proxiedRequests);
+    assertTrue(originRequests.isEmpty(), "the origin must not have been contacted directly");
+    assertEquals(1, selections.get());
+  }
+
+  @Test
+  void withoutAnyProxyTheRequestGoesDirect() throws Exception {
+    AtomicInteger selections = useJvmProxy(null);
+
+    assertEquals(FROM_ORIGIN, get(new RestClientSettings(), originUrl("127.0.0.1")));
+
+    assertTrue(proxiedRequests.isEmpty(), "no proxy was configured anywhere");
+    assertEquals(1, originRequests.size());
+    assertEquals(1, selections.get(), "the JVM proxy settings must have been asked");
+  }
+
+  @Test
+  void theConnectionsOwnProxyWinsOverTheJvmProxy() throws Exception {
+    HttpServer jvmProxy = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    jvmProxy.createContext("/", exchange -> respond(exchange, 200, "VIA-JVM-PROXY"));
+    jvmProxy.start();
+    try {
+      AtomicInteger selections = useJvmProxy(jvmProxy.getAddress());
+
+      assertEquals(VIA_PROXY, get(proxySettings(), originUrl("127.0.0.1")));
+
+      assertEquals(0, selections.get(), "the JVM proxy settings must not even be consulted");
+    } finally {
+      jvmProxy.stop(0);
+    }
+  }
+
+  @Test
+  void aHostBypassingTheConnectionsProxyDoesNotFallBackToTheJvmProxy() throws Exception {
+    // The bypass list of the connection's own proxy means "connect directly", not "use the JVM
+    // proxy instead".
+    AtomicInteger selections = useJvmProxy(proxy.getAddress());
+    RestClientSettings settings = proxySettings();
+    settings.setNonProxyHosts("localhost");
+
+    assertEquals(FROM_ORIGIN, get(settings, originUrl("localhost")));
+
+    assertTrue(proxiedRequests.isEmpty(), "a bypassed host must not go through any proxy");
+    assertEquals(0, selections.get());
+  }
+
+  @Test
+  void theJvmProxySettingsAreReadPerRequest() throws Exception {
+    // A transform builds its client once, at initialisation. Proxy settings changed after that,
+    // for example as a JVM-scope variable, still apply to the next request.
+    try (CloseableHttpClient client = RestClientFactory.createClient(new RestClientSettings())) {
+      useJvmProxy(null);
+      assertEquals(FROM_ORIGIN, get(client, originUrl("127.0.0.1")));
+
+      useJvmProxy(proxy.getAddress());
+      assertEquals(VIA_PROXY, get(client, originUrl("127.0.0.1")));
+    }
+  }
+
+  @Test
+  void theOauth2TokenRequestAlsoUsesTheJvmProxy() throws Exception {
+    AtomicInteger selections = useJvmProxy(proxy.getAddress());
+    RestClientSettings settings = new RestClientSettings();
+    settings.setAuthType(RestAuthType.OAUTH2);
+    settings.setOauth2TokenUrl(originUrl("127.0.0.1") + "/token");
+    settings.setOauth2ClientId("id");
+    settings.setOauth2ClientSecret("secret");
+
+    RestOAuth2TokenProvider.clearCache();
+    try {
+      RestOAuth2TokenProvider.getAccessToken(settings);
+    } catch (Exception expected) {
+      // The stub proxy does not speak OAuth.
+    }
+
+    assertEquals(1, proxiedRequests.size(), "the token request must take the JVM proxy route");
+    assertTrue(proxiedRequests.get(0).endsWith("/token"), proxiedRequests.get(0));
+    assertTrue(selections.get() > 0);
+  }
+
+  /**
+   * Replaces the JVM-wide proxy selector, as -Dhttp.proxyHost or java.net.useSystemProxies would
+   * configure it, with one that sends every HTTP request to {@code proxyAddress}, or directly when
+   * that is {@code null}. Returns how often it was asked for an HTTP route.
+   */
+  private static AtomicInteger useJvmProxy(InetSocketAddress proxyAddress) {
+    AtomicInteger selections = new AtomicInteger();
+    ProxySelector.setDefault(
+        new ProxySelector() {
+          @Override
+          public List<Proxy> select(URI uri) {
+            // The JDK also asks for a SOCKS proxy for every plain socket it opens, as a
+            // socket:// URI. Only the HTTP client's own lookups count.
+            if (!uri.getScheme().startsWith("http")) {
+              return List.of(Proxy.NO_PROXY);
+            }
+            selections.incrementAndGet();
+            return List.of(
+                proxyAddress == null ? Proxy.NO_PROXY : new Proxy(Proxy.Type.HTTP, proxyAddress));
+          }
+
+          @Override
+          public void connectFailed(URI uri, SocketAddress sa, IOException ioe) {
+            // Nothing to do in a test.
+          }
+        });
+    return selections;
   }
 
   private void handleProxyRequest(HttpExchange exchange) throws IOException {
