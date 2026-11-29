@@ -36,6 +36,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
@@ -44,11 +47,13 @@ import org.apache.hop.core.vfs.HopVfs;
 public class ConfigFileSerializer implements IHopConfigSerializer {
 
   /**
-   * One lock per configuration file, shared by every serializer in this JVM. Windows will not
-   * replace a file another thread is replacing at the same moment, so writers in one process take
-   * turns; writers in other processes are covered by {@link #replace}'s retries.
+   * One read-write lock per configuration file, shared by every serializer in this JVM. Windows
+   * will not replace a file that anyone has open, nor one another thread is replacing at the same
+   * moment, so within one process reads and saves of a file take turns. Fair, so a steady stream of
+   * readers cannot hold a save off forever. Handles held by other processes are covered by {@link
+   * #replace}'s retries.
    */
-  private static final Map<Path, Object> WRITE_LOCKS = new ConcurrentHashMap<>();
+  private static final Map<Path, ReadWriteLock> LOCKS = new ConcurrentHashMap<>();
 
   /** How long a replace keeps retrying while Windows reports the file as in use. */
   private static final long REPLACE_RETRY_MILLIS = 2_000;
@@ -90,10 +95,22 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
    * temporary name, and a reader sees either the previous configuration or the new one.
    */
   private void writeAtomically(Path file, byte[] content) throws Exception {
-    Path key = file.toAbsolutePath().normalize();
-    synchronized (WRITE_LOCKS.computeIfAbsent(key, k -> new Object())) {
+    Path key = lockKey(file);
+    Lock lock = lockFor(key).writeLock();
+    lock.lock();
+    try {
       writeAtomicallyLocked(key, content);
+    } finally {
+      lock.unlock();
     }
+  }
+
+  private static Path lockKey(Path file) {
+    return file.toAbsolutePath().normalize();
+  }
+
+  private static ReadWriteLock lockFor(Path key) {
+    return LOCKS.computeIfAbsent(key, k -> new ReentrantReadWriteLock(true));
   }
 
   private void writeAtomicallyLocked(Path file, byte[] content) throws Exception {
@@ -122,12 +139,13 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
   /**
    * Move the temporary file over the configuration in one step.
    *
-   * <p>Windows refuses to replace a file that is open without delete sharing - by a reader in
-   * another process, a virus scanner, the search indexer - and says so with an access denied or
-   * sharing violation. Those handles are held for milliseconds, so the replace is retried for a
-   * while rather than failing the save. What is not done any more is falling back to a plain move
-   * on every error: on Windows that deletes the configuration first and moves the new one in after,
-   * so a concurrent writer found no file at all, and a reader found none either.
+   * <p>Windows refuses to replace a file that is open - by another process, a virus scanner, the
+   * search indexer - and says so with an access denied or sharing violation. Readers in this
+   * process are kept out by the lock; the others hold their handles for milliseconds, so the
+   * replace is retried for a while rather than failing the save. What is not done any more is
+   * falling back to a plain move on every error: on Windows that deletes the configuration first
+   * and moves the new one in after, so a concurrent writer found no file at all, and a reader found
+   * none either.
    */
   private static void replace(Path temporary, Path file) throws IOException {
     long deadline = System.currentTimeMillis() + REPLACE_RETRY_MILLIS;
@@ -232,12 +250,21 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
   }
 
   /**
-   * Read a local configuration through NIO rather than VFS. VFS opens local files with {@code
-   * FileInputStream}, which on Windows denies delete sharing: while Hop was reading its
-   * configuration, nobody - Hop included - could save it. NIO opens with delete sharing, so a
-   * reader no longer blocks a writer's replace.
+   * Read a local configuration under the file's read lock, so a save in this process waits for the
+   * read to finish instead of failing on Windows because the file is open. Through NIO rather than
+   * VFS, which opens local files without delete sharing and so blocks other processes more.
    */
   private static Map<String, Object> readLocal(Path file) throws IOException {
+    Lock lock = lockFor(lockKey(file)).readLock();
+    lock.lock();
+    try {
+      return readLocalLocked(file);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private static Map<String, Object> readLocalLocked(Path file) throws IOException {
     if (!Files.exists(file)) {
       // Just an empty config map.
       return new HashMap<>();
