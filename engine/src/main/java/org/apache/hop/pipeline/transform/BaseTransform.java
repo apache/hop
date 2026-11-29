@@ -3441,6 +3441,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     inputRowSetsLock.writeLock().lock();
     try {
       inputRowSets.add(rowSet);
+      // The wait times track one entry per input. Rebuild them on the next read so they include
+      // this row set.
+      waitingTime = null;
     } finally {
       inputRowSetsLock.writeLock().unlock();
     }

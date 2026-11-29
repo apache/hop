@@ -93,6 +93,7 @@ public class DebugController {
   private final Set<String> pausedByCondition = new HashSet<>();
   private final Deque<StepEvent> events = new ArrayDeque<>();
   private final Map<String, HopPause> hopPauses = new HashMap<>();
+  private final Map<String, List<CursorRowSet>> triedInputs = new HashMap<>();
 
   private boolean timelineDirty;
   private String pauseMessage;
@@ -559,11 +560,14 @@ public class DebugController {
   }
 
   private void beginTry(ITransform transform) {
+    List<CursorRowSet> marked = new ArrayList<>();
     for (IRowSet rowSet : snapshotInputs(transform)) {
       if (rowSet instanceof CursorRowSet cursorRowSet) {
         cursorRowSet.mark();
+        marked.add(cursorRowSet);
       }
     }
+    triedInputs.put(key(transform), marked);
     for (IRowSet rowSet : snapshotOutputs(transform)) {
       if (rowSet instanceof CursorRowSet cursorRowSet) {
         cursorRowSet.setTrialMode(true);
@@ -571,10 +575,31 @@ public class DebugController {
     }
   }
 
+  /**
+   * Rewinds every input hop marked by {@link #beginTry(ITransform)}. {@code BaseTransform} drops an
+   * input hop from its list when the hop runs out, which can happen during the Try. A main input
+   * hop is rewound and put back, or the transform would never read its tried rows again. An info
+   * hop stays dropped: the transform read it to the end and keeps those rows itself.
+   */
   private void endTry(ITransform transform) {
-    for (IRowSet rowSet : snapshotInputs(transform)) {
-      if (rowSet instanceof CursorRowSet cursorRowSet) {
-        cursorRowSet.resetToMark();
+    List<CursorRowSet> marked = triedInputs.remove(key(transform));
+    if (marked == null) {
+      marked = List.of();
+    }
+    List<IRowSet> inputs = snapshotInputs(transform);
+    Set<String> infoSources = new HashSet<>();
+    for (ITransform infoSource : infoSourcesOf(transform)) {
+      infoSources.add(infoSource.getTransformName());
+    }
+    for (CursorRowSet rowSet : marked) {
+      if (containsSame(inputs, rowSet)) {
+        rowSet.resetToMark();
+      } else if (!hasFinished(transform)
+          && !infoSources.contains(rowSet.getOriginTransformName())) {
+        rowSet.resetToMark();
+        if (rowSet.size() > 0) {
+          transform.addRowSetToInputRowSets(rowSet);
+        }
       }
     }
     for (IRowSet rowSet : snapshotOutputs(transform)) {
@@ -582,6 +607,15 @@ public class DebugController {
         cursorRowSet.setTrialMode(false);
       }
     }
+  }
+
+  private static boolean containsSame(List<IRowSet> rowSets, IRowSet rowSet) {
+    for (IRowSet candidate : rowSets) {
+      if (candidate == rowSet) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private List<IRowSet> snapshotOutputs(ITransform transform) {

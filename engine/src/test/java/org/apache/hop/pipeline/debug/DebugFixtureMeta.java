@@ -42,7 +42,9 @@ public class DebugFixtureMeta extends BaseTransformMeta<DebugFixture, DebugFixtu
   public enum Mode {
     GENERATE,
     PASS,
-    DROP_EVEN
+    DROP_EVEN,
+    /** Reads the whole info stream on the first row, like Stream lookup, then passes rows on. */
+    LOOKUP
   }
 
   private Mode mode = Mode.PASS;
