@@ -266,6 +266,7 @@ DataHub only takes assertions on datasets: a test of a transform that writes no 
 
 The xref:workflow/actions/publishtodatahub.adoc[Publish to DataHub] action, or `hop datahub-publish` on the command line, publishes a project's pipelines and workflows to DataHub without running them: their tasks, the tables and files they declare, and the layouts of those files as dataset schemas.
 It writes through a xref:metadata-types/lineage-sink.adoc[Lineage Sink] of type DataHub, so the pipelines, tasks and datasets are the ones the runs report to.
+The xref:workflow/actions/publishlineage.adoc[Publish lineage] action and `hop lineage-publish`, which publish to any lineage sink, publish the same to a DataHub sink, without the documentation.
 
 [source,bash]
 ----

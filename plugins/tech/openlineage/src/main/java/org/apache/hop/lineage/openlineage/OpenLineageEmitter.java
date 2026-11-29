@@ -17,6 +17,7 @@
 
 package org.apache.hop.lineage.openlineage;
 
+import io.openlineage.client.OpenLineage.JobEvent;
 import io.openlineage.client.OpenLineage.RunEvent;
 import java.util.ArrayList;
 import java.util.List;
@@ -86,6 +87,15 @@ public interface OpenLineageEmitter extends AutoCloseable {
       }
     }
     return results;
+  }
+
+  /**
+   * Delivers one job event: what a job is and what it reads and writes, without a run, for a
+   * pipeline or workflow published without running it. Must not throw on a delivery failure. The
+   * default refuses it, for an emitter that only writes run events.
+   */
+  default Result emitJob(JobEvent event) {
+    return Result.REJECTED;
   }
 
   /**

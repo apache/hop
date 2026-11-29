@@ -22,9 +22,9 @@ one JSON line per proposal (entity URN, aspect, the Authorization header) to the
 on the command line, with the value of assertion, document and task info aspects, so a test can check which
 runs reported their lineage here.
 
-It is also an OpenLineage collector (POST /api/v1/lineage): it writes one JSON line per run event
-(event type, run id, job name, whether it carries a unit test result and whether that passed) to
-the OpenLineage log.
+It is also an OpenLineage collector (POST /api/v1/lineage): it writes one JSON line per run or job
+event (event type, run id, job name, whether it carries a unit test result and whether that passed,
+whether it is a job event, the names of its inputs and outputs) to the OpenLineage log.
 
 Usage: python3 -I datahub-ingest-stub.py <port> <proposal log> <OpenLineage log>
 """
@@ -79,6 +79,10 @@ class Handler(BaseHTTPRequestHandler):
                         "job": (event.get("job") or {}).get("name"),
                         "unitTest": unit_test is not None,
                         "passed": (unit_test or {}).get("passed"),
+                        # A job event, of a pipeline published without running it, has no run
+                        "jobEvent": "run" not in event,
+                        "inputs": [d.get("name") for d in event.get("inputs") or []],
+                        "outputs": [d.get("name") for d in event.get("outputs") or []],
                     }
                     log.write(json.dumps(line) + "\n")
             self.reply(201, {})

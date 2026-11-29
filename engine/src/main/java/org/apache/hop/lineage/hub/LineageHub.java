@@ -853,8 +853,12 @@ public final class LineageHub {
             != null;
   }
 
-  /** The sink plugin of a target, from the plugin registry. */
-  private static ILineageSink loadSink(LineageSinkTarget target) throws HopException {
+  /**
+   * A new sink of the plugin of a target, from the plugin registry, not yet initialized.
+   *
+   * @throws HopException when the sink type's plugin is not installed
+   */
+  public static ILineageSink loadSink(LineageSinkTarget target) throws HopException {
     PluginRegistry registry = PluginRegistry.getInstance();
     IPlugin plugin = registry.findPluginWithId(LineageSinkPluginType.class, target.pluginId());
     if (plugin == null) {

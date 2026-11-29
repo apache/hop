@@ -316,6 +316,21 @@ OpenLineage naming spec names it: the namespace `kafka://<host>:<port>` of the f
 and the topic. A consumer runs until it is stopped, so the topic does not wait for the end of the
 run: it is sent on a `RUNNING` event of the run right away, and again with the run's end.
 
+== Publishing a project without running it
+
+The xref:workflow/actions/publishlineage.adoc[Publish lineage] action, or `hop lineage-publish` on the command line, publishes the pipelines and workflows of a folder to an OpenLineage lineage sink without running them.
+Each job they would report when they run is sent as one OpenLineage job event: the job, with its `jobType` and `hop` job facets, and the files and tables it declares it reads and writes as its inputs and outputs.
+A job event has no run, so the collector shows the jobs and datasets without a run that never happened.
+
+[source,bash]
+----
+hop lineage-publish -j my-project -e prod -s marquez
+----
+
+The events are sent while the files are read and the action waits for the collector's answer: they don't go through the sink's queue or spool.
+An event the collector refuses, or that doesn't reach it after the sink's retries, makes the action fail; the log names the collector's answer.
+A collector that doesn't take job events refuses them, and the action fails.
+
 == Job namespace and environments
 
 The job namespace identifies the *orchestrator instance* that produced the events, not the

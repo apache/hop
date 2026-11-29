@@ -46,13 +46,6 @@ public class DataHubLineageSink extends OpenLineageLineageSink {
 
   private DataHubSinkConfig dataHubConfig;
 
-  /** See {@link DataHubTranslator#setDefinitionsOnly(boolean)}; set before {@link #init}. */
-  private boolean definitionsOnly;
-
-  void setDefinitionsOnly(boolean definitionsOnly) {
-    this.definitionsOnly = definitionsOnly;
-  }
-
   @Override
   public ILineageSinkConfiguration newConfiguration() {
     return new DataHubSinkConfiguration();
@@ -92,11 +85,21 @@ public class DataHubLineageSink extends OpenLineageLineageSink {
     builder.transformJobs(true).propagateInputs(false).parentRuns(true).abortOpenRuns(true);
   }
 
+  /**
+   * Definitions go to DataHub as the run events they are mapped to: the translator writes the
+   * pipelines, tasks and datasets in them and leaves their made-up runs out (see {@link
+   * DataHubTranslator#setDefinitionsOnly(boolean)}).
+   */
+  @Override
+  protected boolean definitionsAsJobEvents() {
+    return false;
+  }
+
   @Override
   protected OpenLineageEmitter createEmitter(OpenLineageSinkConfig config, ILogChannel log)
       throws HopException {
     DataHubTranslator translator = new DataHubTranslator(dataHubConfig);
-    translator.setDefinitionsOnly(definitionsOnly);
+    translator.setDefinitionsOnly(isDefinitionsOnly());
     return new DataHubEmitter(
         translator,
         new DataHubClient(dataHubConfig.getGmsUrl(), dataHubConfig.getToken(), config),

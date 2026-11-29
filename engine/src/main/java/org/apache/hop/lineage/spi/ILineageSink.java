@@ -69,6 +69,29 @@ public interface ILineageSink {
     return null;
   }
 
+  /**
+   * Makes this sink take only the events of {@link org.apache.hop.lineage.LineageDefinitions}: what
+   * pipelines and workflows are and what they read and write, published without running them (see
+   * {@link org.apache.hop.lineage.LineagePublisher}). Called once, before {@link #init}, on a sink
+   * started for that publication alone.
+   *
+   * <p>The runs in those events are made up. A sink that writes what they describe, and not their
+   * runs, returns true. The default is false: such a sink is not used to publish, since it would
+   * record runs that never happened.
+   */
+  default boolean publishDefinitionsOnly() {
+    return false;
+  }
+
+  /**
+   * Waits until the events handed over so far are delivered, at most {@code timeoutMs}, or until a
+   * delivery fails: {@link #health()} says what went wrong. The default returns at once, for a sink
+   * that is done with the events when {@link #accept} returns.
+   */
+  default void awaitDelivery(long timeoutMs) throws InterruptedException {
+    // Nothing is left to deliver
+  }
+
   /** Called when the hub shuts down or sinks are reloaded. */
   default void shutdown() throws HopException {
     // default no-op
