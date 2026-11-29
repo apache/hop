@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
@@ -521,7 +522,9 @@ public abstract class BeamPipelineEngine extends Variables
         Set<String> transformNames = new HashSet<>(Arrays.asList(pipelineMeta.getTransformNames()));
         Map<String, EngineComponent> componentsMap = new HashMap<>();
         MetricResults metrics =
-            safelyCall(() -> beamPipelineResults.metrics(), EMPTY_METRIC_RESULTS);
+            Objects.requireNonNullElse(
+                safelyCall(() -> beamPipelineResults.metrics(), EMPTY_METRIC_RESULTS),
+                EMPTY_METRIC_RESULTS);
         MetricQueryResults allResults = metrics.queryMetrics(MetricsFilter.builder().build());
 
         for (MetricResult<Long> result : allResults.getCounters()) {
@@ -1125,7 +1128,13 @@ public abstract class BeamPipelineEngine extends Variables
       return;
     }
     try {
-      collectEngineMetrics();
+      try {
+        collectEngineMetrics();
+      } catch (RuntimeException e) {
+        // The run ended all the same: the plugins that see it end get the counts of the last
+        // refresh
+        logChannel.logError("Unable to read the final metrics of the Beam run: " + e.getMessage());
+      }
       ExtensionPointHandler.callExtensionPoint(
           logChannel, this, HopExtensionPoint.PipelineFinish.id, this);
 
