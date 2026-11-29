@@ -1,0 +1,102 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+---
+
+name: Hop Core Tests (Windows)
+
+# Every other build runs on Linux, where a file that is open can still be replaced or deleted.
+# Windows refuses both, and that difference broke saving hop-config.json without any Linux build
+# noticing (#9216). This runs the core module's tests on Windows:
+#  - on changes to the code that writes the configuration, before they are merged;
+#  - weekly, for everything else in core that might assume Linux file semantics;
+#  - on demand, from the Actions tab.
+on:
+  push:
+    paths:
+      - 'core/src/main/java/org/apache/hop/core/config/**'
+      - 'core/src/test/java/org/apache/hop/core/config/**'
+      - '.github/workflows/windows_core_tests.yml'
+  pull_request:
+    branches: [ 'main' ]
+    paths:
+      - 'core/src/main/java/org/apache/hop/core/config/**'
+      - 'core/src/test/java/org/apache/hop/core/config/**'
+      - '.github/workflows/windows_core_tests.yml'
+  schedule:
+    # Mondays 04:00 UTC.
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Cache Maven packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+      # No reruns: the failures this exists for are races, and a rerun that happens to win
+      # the race would hide them.
+      - name: Core tests
+        run: mvn test -B -e -V -pl core -am -Dgib.disable=true -Djacoco.skip=true -Dassemblies=false -Dmodule.zips=false
+
+  # A failed scheduled run only emails whoever last edited the cron line. Keep one open issue
+  # instead, so a Windows regression is seen by everyone.
+  report:
+    needs: core-tests
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the Windows build issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          TITLE="Weekly Windows core tests are failing"
+          NUMBER=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number')
+          if [ -n "$NUMBER" ]; then
+            gh issue comment "$NUMBER" --body "Still failing: $RUN_URL"
+          else
+            gh issue create --title "$TITLE" --body "The scheduled Windows run of the core tests failed: $RUN_URL
+
+          Linux builds do not catch these: Windows will not replace or delete a file that is open. Close this issue once a run is green again."
+          fi

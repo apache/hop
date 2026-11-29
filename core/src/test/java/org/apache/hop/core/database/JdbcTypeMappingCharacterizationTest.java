@@ -112,8 +112,10 @@ class JdbcTypeMappingCharacterizationTest {
               + "=true.\n\n"
               + actual);
     }
+    // A checkout with core.autocrlf=true (the Git for Windows default, before .gitattributes
+    // pinned eol=lf) gives the golden CRLF line endings; that is not a mapping change.
     assertEquals(
-        expected.trim(),
+        expected.replace("\r\n", "\n").trim(),
         actual.trim(),
         "JDBC type mapping changed. Regenerate with -D"
             + UPDATE_PROPERTY

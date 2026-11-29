@@ -25,20 +25,34 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.vfs.HopVfs;
 
 public class ConfigFileSerializer implements IHopConfigSerializer {
+
+  /**
+   * One lock per configuration file, shared by every serializer in this JVM. Windows will not
+   * replace a file another thread is replacing at the same moment, so writers in one process take
+   * turns; writers in other processes are covered by {@link #replace}'s retries.
+   */
+  private static final Map<Path, Object> WRITE_LOCKS = new ConcurrentHashMap<>();
+
+  /** How long a replace keeps retrying while Windows reports the file as in use. */
+  private static final long REPLACE_RETRY_MILLIS = 2_000;
+
   @Override
   public void writeToFile(String filename, Map<String, Object> configMap) throws HopException {
     try {
@@ -76,7 +90,14 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
    * temporary name, and a reader sees either the previous configuration or the new one.
    */
   private void writeAtomically(Path file, byte[] content) throws Exception {
-    Path folder = file.toAbsolutePath().getParent();
+    Path key = file.toAbsolutePath().normalize();
+    synchronized (WRITE_LOCKS.computeIfAbsent(key, k -> new Object())) {
+      writeAtomicallyLocked(key, content);
+    }
+  }
+
+  private void writeAtomicallyLocked(Path file, byte[] content) throws Exception {
+    Path folder = file.getParent();
     if (folder != null) {
       Files.createDirectories(folder);
     }
@@ -90,17 +111,51 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
       // not even for the moment between the write and the move, or after a save that dies there.
       keepPermissions(file, temporary);
       Files.write(temporary, content);
-      try {
-        Files.move(
-            temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-      } catch (Exception atomicNotSupported) {
-        // Not every file store can do it. Still better than writing the file in place.
-        Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-      }
+      replace(temporary, file);
     } finally {
       // Only ever there when the move did not happen; leaving those behind would fill the
       // configuration folder with the leftovers of every failed save.
       Files.deleteIfExists(temporary);
+    }
+  }
+
+  /**
+   * Move the temporary file over the configuration in one step.
+   *
+   * <p>Windows refuses to replace a file that is open without delete sharing - by a reader in
+   * another process, a virus scanner, the search indexer - and says so with an access denied or
+   * sharing violation. Those handles are held for milliseconds, so the replace is retried for a
+   * while rather than failing the save. What is not done any more is falling back to a plain move
+   * on every error: on Windows that deletes the configuration first and moves the new one in after,
+   * so a concurrent writer found no file at all, and a reader found none either.
+   */
+  private static void replace(Path temporary, Path file) throws IOException {
+    long deadline = System.currentTimeMillis() + REPLACE_RETRY_MILLIS;
+    long pause = 5;
+    while (true) {
+      try {
+        Files.move(
+            temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        return;
+      } catch (AtomicMoveNotSupportedException notSupported) {
+        // Not every file store can do it. Still better than writing the file in place.
+        Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+        return;
+      } catch (NoSuchFileException e) {
+        // The temporary file is ours alone; if it is gone, retrying will not bring it back.
+        throw e;
+      } catch (IOException inUse) {
+        if (System.currentTimeMillis() + pause > deadline) {
+          throw inUse;
+        }
+        try {
+          Thread.sleep(pause);
+        } catch (InterruptedException interrupted) {
+          Thread.currentThread().interrupt();
+          throw inUse;
+        }
+        pause = Math.min(pause * 2, 100);
+      }
     }
   }
 
@@ -156,6 +211,10 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
   @Override
   public Map<String, Object> readFromFile(String filename) throws HopException {
     try {
+      Path localFile = localPath(filename);
+      if (localFile != null) {
+        return readLocal(localFile);
+      }
       FileObject file = HopVfs.getFileObject(filename);
       if (!file.exists()) {
         // Just an empty config map.
@@ -169,6 +228,27 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
       }
     } catch (Exception e) {
       throw new HopException("Error reading Hop configuration file " + filename, e);
+    }
+  }
+
+  /**
+   * Read a local configuration through NIO rather than VFS. VFS opens local files with {@code
+   * FileInputStream}, which on Windows denies delete sharing: while Hop was reading its
+   * configuration, nobody - Hop included - could save it. NIO opens with delete sharing, so a
+   * reader no longer blocks a writer's replace.
+   */
+  private static Map<String, Object> readLocal(Path file) throws IOException {
+    if (!Files.exists(file)) {
+      // Just an empty config map.
+      return new HashMap<>();
+    }
+    ObjectMapper objectMapper = HopJson.newMapper();
+    TypeReference<HashMap<String, Object>> typeRef = new TypeReference<>() {};
+    try (InputStream inputStream = Files.newInputStream(file)) {
+      return objectMapper.readValue(inputStream, typeRef);
+    } catch (NoSuchFileException replacedMeanwhile) {
+      // Gone between the check and the open: the same as not there.
+      return new HashMap<>();
     }
   }
 }
