@@ -33,7 +33,10 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.JsonRowMeta;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
@@ -51,7 +54,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/beamfileinput.html",
     supportedEngines = {"Beam*"})
 public class BeamInputMeta extends BaseTransformMeta<BeamInput, BeamInputData>
-    implements IBeamPipelineTransformHandler {
+    implements IBeamPipelineTransformHandler, IDeclaresLineage {
 
   @HopMetadataProperty(key = "input_location")
   private String inputLocation;
@@ -208,5 +211,16 @@ public class BeamInputMeta extends BaseTransformMeta<BeamInput, BeamInputData>
    */
   public void setFileDefinitionName(String fileDefinitionName) {
     this.fileDefinitionName = fileDefinitionName;
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    // The files of the input location, a file pattern Beam expands, as the dataset
+    String location = variables.resolve(inputLocation);
+    if (Utils.isEmpty(location)) {
+      return List.of();
+    }
+    return List.of(new IDeclaresLineage.DeclaredFile(FileIoOperation.READ, location, null));
   }
 }

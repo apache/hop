@@ -48,6 +48,8 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -68,7 +70,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     supportedEngines = {"Beam*"})
 public class BeamSnowflakeOutputMeta
     extends BaseTransformMeta<BeamSnowflakeOutput, BeamSnowflakeOutputData>
-    implements IBeamPipelineTransformHandler {
+    implements IBeamPipelineTransformHandler, IDeclaresLineage {
   private static final String CONST_APPEND = "APPEND";
   private static final String CONST_CREATE_NEVER = "CREATE_NEVER";
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "BEAMSNOWFLAKEOUTPUT_OPTIONS";
@@ -454,5 +456,17 @@ public class BeamSnowflakeOutputMeta
       IHopMetadataProvider provider)
       throws HopTransformException {
     row.clear();
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    return SnowflakeLineage.table(
+        DatasetIoOperation.WRITE,
+        variables.resolve(serverName),
+        variables.resolve(port),
+        variables.resolve(database),
+        variables.resolve(schema),
+        variables.resolve(tableName));
   }
 }

@@ -64,6 +64,26 @@ public final class LineageSinkRoutes {
   public static final String VAR_RUN_UNIT_TEST = "__UnitTest_Run__";
 
   /**
+   * Set to {@code Y} on a run whose transforms another run reports: the pipelines in which Beam and
+   * Spark workers run Hop transforms, and the driver a Hop client submits to a Spark cluster. The
+   * run on the client reports the pipeline and its transforms from what they declare (see {@link
+   * org.apache.hop.pipeline.engine.PipelineEngineCapabilities#isTransformLineageDeclared()}). Such
+   * a run, and the runs it starts, which take its variables, report nothing: not to the sinks of
+   * run configurations, nor to the ones set up with the {@code HOP_LINEAGE_*} variables.
+   */
+  public static final String VAR_REPORTED_BY_ENGINE = "Internal.Lineage.ReportedByEngine";
+
+  /** Whether another run reports this run's transforms; see {@link #VAR_REPORTED_BY_ENGINE}. */
+  public static boolean isReportedByEngine(IVariables run) {
+    return run != null && "Y".equalsIgnoreCase(run.getVariable(VAR_REPORTED_BY_ENGINE));
+  }
+
+  /** Marks a run whose transforms another run reports; see {@link #VAR_REPORTED_BY_ENGINE}. */
+  public static void reportedByEngine(IVariables run) {
+    run.setVariable(VAR_REPORTED_BY_ENGINE, "Y");
+  }
+
+  /**
    * The keys of the sinks a pipeline run reports to; empty when there are none, or when the run
    * runs a unit test. Such a run runs a copy of the pipeline, with data sets in place of transforms
    * and no file name: its lineage is not the pipeline's. Its sinks get only the test's results, see
@@ -78,6 +98,9 @@ public final class LineageSinkRoutes {
   }
 
   static Set<String> ofRun(IPipelineEngine<PipelineMeta> pipeline, LineageHub hub) {
+    if (isReportedByEngine(pipeline)) {
+      return Set.of();
+    }
     // Held now, so they are released when the run ends, like the sinks of any run
     Set<String> sinks = of(pipeline, hub);
     return isUnitTestRun(pipeline) ? Set.of() : sinks;
@@ -123,6 +146,9 @@ public final class LineageSinkRoutes {
   }
 
   static Set<String> ofRun(IWorkflowEngine<WorkflowMeta> workflow, LineageHub hub) {
+    if (isReportedByEngine(workflow)) {
+      return Set.of();
+    }
     // Held now, so they are released when the run ends, like the sinks of any run
     Set<String> sinks = of(workflow, hub);
     return isUnitTestRun(workflow) ? Set.of() : sinks;
@@ -133,11 +159,17 @@ public final class LineageSinkRoutes {
    * reports to a sink of its own. Callers that do extra work only to fill in an event check this.
    */
   public static boolean isEnabled(IPipelineEngine<PipelineMeta> pipeline) {
+    if (isReportedByEngine(pipeline)) {
+      return false;
+    }
     return LineageHub.getInstance().isEnabled() || !of(pipeline).isEmpty();
   }
 
   /** Whether lineage is observed for a workflow run; see {@link #isEnabled(IPipelineEngine)}. */
   public static boolean isEnabled(IWorkflowEngine<WorkflowMeta> workflow) {
+    if (isReportedByEngine(workflow)) {
+      return false;
+    }
     return LineageHub.getInstance().isEnabled() || !of(workflow).isEmpty();
   }
 

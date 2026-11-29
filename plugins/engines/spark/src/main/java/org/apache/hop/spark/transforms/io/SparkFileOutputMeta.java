@@ -17,12 +17,16 @@
 
 package org.apache.hop.spark.transforms.io;
 
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
@@ -40,7 +44,8 @@ import org.apache.hop.spark.util.SparkConst;
     supportedEngines = {SparkConst.PLUGIN_ID})
 @Getter
 @Setter
-public class SparkFileOutputMeta extends BaseTransformMeta<SparkFileOutput, SparkFileOutputData> {
+public class SparkFileOutputMeta extends BaseTransformMeta<SparkFileOutput, SparkFileOutputData>
+    implements IDeclaresLineage {
 
   public static final String MODE_OVERWRITE = "Overwrite";
   public static final String MODE_APPEND = "Append";
@@ -95,5 +100,17 @@ public class SparkFileOutputMeta extends BaseTransformMeta<SparkFileOutput, Spar
       IHopMetadataProvider metadataProvider)
       throws HopTransformException {
     // Pass-through: output fields match input
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    // Spark writes a folder of part files: the folder is the dataset, as Spark's own lineage names
+    // it
+    String path = variables.resolve(filePath);
+    if (Utils.isEmpty(path)) {
+      return List.of();
+    }
+    return List.of(new IDeclaresLineage.DeclaredFile(FileIoOperation.WRITE, path, null));
   }
 }

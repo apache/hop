@@ -31,6 +31,9 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.LineageDatasetNames;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -46,7 +49,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/beambigqueryoutput.html",
     keywords = "i18n::BeamBQOutputDialog.keyword")
 public class BeamBQOutputMeta extends BaseTransformMeta<BeamBQOutput, BeamBQOutputData>
-    implements IBeamPipelineTransformHandler {
+    implements IBeamPipelineTransformHandler, IDeclaresLineage {
 
   @HopMetadataProperty(key = "project_id")
   private String projectId;
@@ -237,5 +240,18 @@ public class BeamBQOutputMeta extends BaseTransformMeta<BeamBQOutput, BeamBQOutp
    */
   public void setFailingIfNotEmpty(boolean failingIfNotEmpty) {
     this.failingIfNotEmpty = failingIfNotEmpty;
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    String name =
+        LineageDatasetNames.bigQueryTable(
+            variables.resolve(projectId), variables.resolve(datasetId), variables.resolve(tableId));
+    return name == null
+        ? List.of()
+        : List.of(
+            new IDeclaresLineage.DeclaredDataset(
+                DatasetIoOperation.WRITE, LineageDatasetNames.BIGQUERY, name));
   }
 }

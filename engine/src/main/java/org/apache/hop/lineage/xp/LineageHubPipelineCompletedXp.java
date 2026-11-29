@@ -22,6 +22,7 @@ import org.apache.hop.core.extension.ExtensionPoint;
 import org.apache.hop.core.extension.IExtensionPoint;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.LineageEngineTransforms;
 import org.apache.hop.lineage.LineageRunLifecycleEmitter;
 import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.hub.LineageHub;
@@ -40,10 +41,10 @@ public class LineageHubPipelineCompletedXp
   public void callExtensionPoint(
       ILogChannel log, IVariables variables, IPipelineEngine<PipelineMeta> pipeline)
       throws HopException {
-    RunLifecyclePhase phase =
-        LineageRunLifecycleEmitter.pipelineFailed(pipeline)
-            ? RunLifecyclePhase.FAILED
-            : RunLifecyclePhase.FINISHED;
+    boolean failed = LineageRunLifecycleEmitter.pipelineFailed(pipeline);
+    // The transforms an engine ran elsewhere (Beam, Spark) end before their run
+    LineageEngineTransforms.finished(pipeline, failed);
+    RunLifecyclePhase phase = failed ? RunLifecyclePhase.FAILED : RunLifecyclePhase.FINISHED;
     LineageRunLifecycleEmitter.emitPipeline(pipeline, phase, null);
     // After its last event: the sinks it reported to can be let go of once that is delivered.
     LineageSinkRoutes.release(pipeline);

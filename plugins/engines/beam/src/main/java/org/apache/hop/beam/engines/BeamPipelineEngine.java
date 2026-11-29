@@ -495,9 +495,24 @@ public abstract class BeamPipelineEngine extends Variables
     ClassLoader oldContextClassLoader = Thread.currentThread().getContextClassLoader();
     try {
       Thread.currentThread().setContextClassLoader(this.getClass().getClassLoader());
+      evaluatePipelineStatus();
+    } finally {
+      Thread.currentThread().setContextClassLoader(oldContextClassLoader);
+    }
+    collectEngineMetrics();
+  }
+
+  /**
+   * Reads the metrics of the Beam run into the engine metrics, without looking at its state: the
+   * end of the run takes them once more, so the plugins that see it end (lineage, execution
+   * information) get the final counts rather than those of the last refresh.
+   */
+  protected synchronized void collectEngineMetrics() {
+    ClassLoader oldContextClassLoader = Thread.currentThread().getContextClassLoader();
+    try {
+      Thread.currentThread().setContextClassLoader(this.getClass().getClassLoader());
 
       EngineMetrics em = new EngineMetrics();
-      evaluatePipelineStatus();
 
       em.setStartDate(getExecutionStartDate());
       em.setEndDate(getExecutionEndDate());
@@ -1110,6 +1125,7 @@ public abstract class BeamPipelineEngine extends Variables
       return;
     }
     try {
+      collectEngineMetrics();
       ExtensionPointHandler.callExtensionPoint(
           logChannel, this, HopExtensionPoint.PipelineFinish.id, this);
 

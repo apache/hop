@@ -40,8 +40,10 @@ import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
+import org.apache.hop.spark.pkg.SparkProjectPackage;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -73,6 +75,17 @@ class SparkClusterRunTest {
     assertFalse(shipped.containsKey("java.home"));
     assertFalse(shipped.containsKey("Internal.Entry.Current.Folder"));
     assertFalse(shipped.containsKey("HOP_PLUGIN_BASE_FOLDERS"));
+  }
+
+  /** The client reports the run and its transforms: the driver it submits reports nothing. */
+  @Test
+  void theDriverLeavesTheLineageOfTheRunToTheClient() {
+    SparkClusterRun run = run(new SparkPipelineRunConfiguration());
+
+    Map<String, String> shipped = run.packagedVariables("/project");
+
+    assertEquals("Y", shipped.get(LineageSinkRoutes.VAR_REPORTED_BY_ENGINE));
+    assertEquals("/project", shipped.get(SparkProjectPackage.VAR_CLIENT_PROJECT_HOME));
   }
 
   /** Stop while the fat jar was built or the files were staged: no driver is submitted. */

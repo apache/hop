@@ -27,5 +27,7 @@ public class BeamPipelineEngineCapabilities extends PipelineEngineCapabilities {
    */
   public BeamPipelineEngineCapabilities() {
     super(false, false, false, false);
+    // The transforms run on the workers: lineage reports them from the run on the client
+    setTransformLineageDeclared(true);
   }
 }

@@ -24,5 +24,7 @@ public class SparkPipelineEngineCapabilities extends PipelineEngineCapabilities 
 
   public SparkPipelineEngineCapabilities() {
     super(false, false, false, false);
+    // The transforms run on the workers: lineage reports them from the run on the client
+    setTransformLineageDeclared(true);
   }
 }

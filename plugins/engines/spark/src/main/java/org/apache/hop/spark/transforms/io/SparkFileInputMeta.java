@@ -25,7 +25,10 @@ import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopPluginException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
@@ -43,7 +46,8 @@ import org.apache.hop.spark.util.SparkConst;
     supportedEngines = {SparkConst.PLUGIN_ID})
 @Getter
 @Setter
-public class SparkFileInputMeta extends BaseTransformMeta<SparkFileInput, SparkFileInputData> {
+public class SparkFileInputMeta extends BaseTransformMeta<SparkFileInput, SparkFileInputData>
+    implements IDeclaresLineage {
 
   public static final String FORMAT_CSV = "csv";
   public static final String FORMAT_PARQUET = "parquet";
@@ -133,5 +137,16 @@ public class SparkFileInputMeta extends BaseTransformMeta<SparkFileInput, SparkF
       }
     }
     return rowMeta;
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    // A file, a folder or a pattern Spark reads: the path as Spark gets it is the dataset
+    String path = variables.resolve(filePath);
+    if (Utils.isEmpty(path)) {
+      return List.of();
+    }
+    return List.of(new IDeclaresLineage.DeclaredFile(FileIoOperation.READ, path, null));
   }
 }

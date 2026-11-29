@@ -36,7 +36,11 @@ import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.LineageDatasetNames;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -54,7 +58,7 @@ import org.apache.hop.pipeline.transforms.dummy.DummyData;
     documentationUrl = "/pipeline/transforms/beamkafkaconsume.html",
     supportedEngines = {"Beam*"})
 public class BeamConsumeMeta extends BaseTransformMeta<BeamConsume, DummyData>
-    implements IBeamPipelineTransformHandler {
+    implements IBeamPipelineTransformHandler, IDeclaresLineage {
 
   @HopMetadataProperty private String topics;
 
@@ -420,5 +424,24 @@ public class BeamConsumeMeta extends BaseTransformMeta<BeamConsume, DummyData>
    */
   public void setConfigOptions(List<ConfigOption> configOptions) {
     this.configOptions = configOptions;
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    String namespace = LineageDatasetNames.kafkaNamespace(variables.resolve(bootstrapServers));
+    String resolved = variables.resolve(topics);
+    if (namespace == null || Utils.isEmpty(resolved)) {
+      return List.of();
+    }
+    List<IDeclaresLineage.Declaration> declarations = new ArrayList<>();
+    for (String topic : resolved.split(",")) {
+      if (!Utils.isEmpty(Const.trim(topic))) {
+        declarations.add(
+            new IDeclaresLineage.DeclaredDataset(
+                DatasetIoOperation.READ, namespace, Const.trim(topic)));
+      }
+    }
+    return declarations;
   }
 }

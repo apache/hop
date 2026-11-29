@@ -347,21 +347,44 @@ public final class LineageRunLifecycleEmitter {
       return null;
     }
     IPipelineEngine<PipelineMeta> pipeline = transform.getPipeline();
+    return transformContextBuilder(
+        pipeline,
+        pipeline != null ? pipeline : transform,
+        transform.getLogChannel().getLogChannelId(),
+        transform.getTransformName(),
+        transform.getCopy());
+  }
+
+  /**
+   * Correlation context for a transform of a pipeline run, by name: a transform instance's ({@link
+   * #transformContextBuilder(ITransform)}), or one an engine runs elsewhere, which the run reports
+   * ({@link LineageEngineTransforms}).
+   *
+   * @param pipeline the run, or null when the transform has none
+   * @param filenameVars the variables to make the pipeline's file name portable with
+   * @param logChannelId the transform run's id
+   */
+  static LineageContext.Builder transformContextBuilder(
+      IPipelineEngine<PipelineMeta> pipeline,
+      IVariables filenameVars,
+      String logChannelId,
+      String transformName,
+      int copy) {
     PipelineMeta meta = pipeline != null ? pipeline.getPipelineMeta() : null;
     String pipelineName = meta != null ? meta.getName() : null;
     String filename = pipeline != null ? pipeline.getFilename() : null;
     if (Utils.isEmpty(filename) && meta != null) {
       filename = meta.getFilename();
     }
-    IVariables filenameVars = pipeline != null ? pipeline : transform;
     LineageContext.Builder ctx =
         LineageContext.builder()
             .subjectType(LineageSubjectType.TRANSFORM)
-            .logChannelId(transform.getLogChannel().getLogChannelId())
-            .transformName(transform.getTransformName())
-            .copyNr(String.valueOf(transform.getCopy()))
+            .logChannelId(logChannelId)
+            .transformName(transformName)
+            .copyNr(String.valueOf(copy))
             .pipelineName(pipelineName)
-            .sinks(LineageSinkRoutes.of(pipeline));
+            .sinks(LineageSinkRoutes.of(pipeline))
+            .forVariableSinks(!LineageSinkRoutes.isReportedByEngine(pipeline));
     fillRunFilename(ctx, pipeline, filename, filenameVars);
     if (pipeline != null) {
       ctx.putAttribute("pipelineLogChannelId", LineageRemoteRuns.runIdOf(pipeline));
@@ -404,7 +427,8 @@ public final class LineageRunLifecycleEmitter {
                     : LineageRemoteRuns.runIdOf(workflow))
             .workflowName(workflowName)
             .actionName(action.getName())
-            .sinks(LineageSinkRoutes.of(workflow));
+            .sinks(LineageSinkRoutes.of(workflow))
+            .forVariableSinks(!LineageSinkRoutes.isReportedByEngine(workflow));
     if (!Utils.isEmpty(filename) || LineageRemoteRuns.adopted(workflow) != null) {
       fillRunFilename(ctx, workflow, filename, workflow);
     }
@@ -445,7 +469,8 @@ public final class LineageRunLifecycleEmitter {
         LineageContext.builder()
             .subjectType(LineageSubjectType.PIPELINE)
             .logChannelId(LineageRemoteRuns.runIdOf(pipeline))
-            .pipelineName(meta != null ? meta.getName() : null);
+            .pipelineName(meta != null ? meta.getName() : null)
+            .forVariableSinks(!LineageSinkRoutes.isReportedByEngine(pipeline));
     fillRunFilename(ctx, pipeline, filename, pipeline);
     // A pipeline run by a workflow action knows the action (its logging parent) and the workflow
     // that owns it; a sub-pipeline knows its parent pipeline and the transform that ran it. Either
@@ -473,7 +498,9 @@ public final class LineageRunLifecycleEmitter {
     LineageContext.Builder ctx =
         pipelineRunContext(pipeline)
             .sinks(runSinks(pipeline))
-            .forVariableSinks(LineageRemoteRuns.reportsToVariableSinks(pipeline));
+            .forVariableSinks(
+                !LineageSinkRoutes.isReportedByEngine(pipeline)
+                    && LineageRemoteRuns.reportsToVariableSinks(pipeline));
     String pluginId = pipeline.getPluginId();
     if (!Utils.isEmpty(pluginId)) {
       ctx.putAttribute("pipelineEnginePluginId", pluginId);
@@ -545,7 +572,8 @@ public final class LineageRunLifecycleEmitter {
         LineageContext.builder()
             .subjectType(LineageSubjectType.WORKFLOW)
             .logChannelId(LineageRemoteRuns.runIdOf(workflow))
-            .workflowName(meta != null ? meta.getName() : null);
+            .workflowName(meta != null ? meta.getName() : null)
+            .forVariableSinks(!LineageSinkRoutes.isReportedByEngine(workflow));
     fillRunFilename(ctx, workflow, meta != null ? meta.getFilename() : null, workflow);
     fillWorkflowParentFields(ctx, workflow);
     return ctx;
@@ -570,7 +598,9 @@ public final class LineageRunLifecycleEmitter {
     LineageContext.Builder ctx =
         workflowRunContext(workflow)
             .sinks(runSinks(workflow))
-            .forVariableSinks(LineageRemoteRuns.reportsToVariableSinks(workflow));
+            .forVariableSinks(
+                !LineageSinkRoutes.isReportedByEngine(workflow)
+                    && LineageRemoteRuns.reportsToVariableSinks(workflow));
     if (meta != null) {
       fillDescription(ctx, meta.getDescription());
     }
@@ -743,7 +773,8 @@ public final class LineageRunLifecycleEmitter {
             .logChannelId(extension.actionLogChannelId)
             .workflowName(workflowName)
             .actionName(actionName)
-            .sinks(LineageSinkRoutes.of(wf));
+            .sinks(LineageSinkRoutes.of(wf))
+            .forVariableSinks(!LineageSinkRoutes.isReportedByEngine(wf));
     fillRunFilename(ctx, wf, filename, wf);
 
     ctx.putAttribute("workflowLogChannelId", LineageRemoteRuns.runIdOf(wf));

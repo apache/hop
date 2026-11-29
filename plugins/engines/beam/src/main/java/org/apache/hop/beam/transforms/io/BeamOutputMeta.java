@@ -27,6 +27,7 @@ import org.apache.hop.beam.engines.IBeamPipelineEngineRunConfiguration;
 import org.apache.hop.beam.metadata.FieldDefinition;
 import org.apache.hop.beam.metadata.FileDefinition;
 import org.apache.hop.beam.pipeline.IBeamPipelineTransformHandler;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -34,7 +35,10 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.JsonRowMeta;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
@@ -52,7 +56,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/beamfileoutput.html",
     supportedEngines = {"Beam*"})
 public class BeamOutputMeta extends BaseTransformMeta<BeamOutput, BeamOutputData>
-    implements IBeamPipelineTransformHandler {
+    implements IBeamPipelineTransformHandler, IDeclaresLineage {
 
   @HopMetadataProperty(key = "output_location")
   private String outputLocation;
@@ -296,5 +300,22 @@ public class BeamOutputMeta extends BaseTransformMeta<BeamOutput, BeamOutputData
    */
   public void setWindowed(boolean windowed) {
     this.windowed = windowed;
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    // Beam writes shards (<prefix>-00000-of-00004<suffix>): the dataset is the pattern of those
+    // files, as a pipeline that reads them back names its input
+    String location = variables.resolve(outputLocation);
+    if (Utils.isEmpty(location)) {
+      return List.of();
+    }
+    String pattern = location.endsWith("/") || location.endsWith("\\") ? location : location + "/";
+    pattern +=
+        Const.NVL(variables.resolve(filePrefix), "")
+            + "*"
+            + Const.NVL(variables.resolve(fileSuffix), "");
+    return List.of(new IDeclaresLineage.DeclaredFile(FileIoOperation.WRITE, pattern, null));
   }
 }

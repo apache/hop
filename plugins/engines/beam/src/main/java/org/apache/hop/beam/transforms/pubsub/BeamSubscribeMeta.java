@@ -35,7 +35,11 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.row.value.ValueMetaSerializable;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.LineageDatasetNames;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -52,7 +56,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/beamgcpsubscriber.html",
     supportedEngines = {"Beam*"})
 public class BeamSubscribeMeta extends BaseTransformMeta<BeamSubscribe, BeamSubscribeData>
-    implements IBeamPipelineTransformHandler {
+    implements IBeamPipelineTransformHandler, IDeclaresLineage {
 
   @HopMetadataProperty private String topic;
   @HopMetadataProperty private String subscription;
@@ -232,5 +236,21 @@ public class BeamSubscribeMeta extends BaseTransformMeta<BeamSubscribe, BeamSubs
    */
   public void setMessageField(String messageField) {
     this.messageField = messageField;
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    // A subscription goes before the topic, as the transform reads it
+    String path = variables.resolve(subscription);
+    if (Utils.isEmpty(path)) {
+      path = variables.resolve(topic);
+    }
+    String name = LineageDatasetNames.pubSubName(path);
+    return name == null
+        ? List.of()
+        : List.of(
+            new IDeclaresLineage.DeclaredDataset(
+                DatasetIoOperation.READ, LineageDatasetNames.PUBSUB, name));
   }
 }

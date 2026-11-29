@@ -32,6 +32,9 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.LineageDatasetNames;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -48,7 +51,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/beamgcppublisher.html",
     supportedEngines = {"Beam*"})
 public class BeamPublishMeta extends BaseTransformMeta<BeamPublish, BeamPublishData>
-    implements IBeamPipelineTransformHandler {
+    implements IBeamPipelineTransformHandler, IDeclaresLineage {
 
   public static final String TOPIC = "topic";
   public static final String MESSAGE_TYPE = "message_type";
@@ -197,5 +200,16 @@ public class BeamPublishMeta extends BaseTransformMeta<BeamPublish, BeamPublishD
    */
   public void setMessageField(String messageField) {
     this.messageField = messageField;
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    String name = LineageDatasetNames.pubSubName(variables.resolve(topic));
+    return name == null
+        ? List.of()
+        : List.of(
+            new IDeclaresLineage.DeclaredDataset(
+                DatasetIoOperation.WRITE, LineageDatasetNames.PUBSUB, name));
   }
 }
