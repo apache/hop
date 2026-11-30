@@ -23,9 +23,12 @@ import static org.apache.hop.marketplace.install.PluginInstallerTest.assumePosix
 import static org.apache.hop.marketplace.install.PluginInstallerTest.localRepoConfig;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.lock;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.serve;
+import static org.apache.hop.marketplace.install.PluginInstallerTest.sha256;
+import static org.apache.hop.marketplace.install.PluginInstallerTest.sharedFile;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.startHop;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.unlock;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.version1Zip;
+import static org.apache.hop.marketplace.install.PluginInstallerTest.version2Zip;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.versionServer;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.windowsInstaller;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.writeOtherReceipt;
@@ -176,19 +179,113 @@ class SharedJarRemovalTest {
   }
 
   @Test
-  void anUnreadableReceiptKeepsEverySharedJar() throws Exception {
+  void anUnreadableReceiptKeepsEverySharedJarUntilItIsRepaired() throws Exception {
     Path hopHome = hopHome("hop-unreadable-receipt");
     HttpServer server = versionServer(TEST_PLUGIN, Map.of("1.0.0", version1Zip()));
     server.start();
     try {
-      install(installer(hopHome, server), TEST_PLUGIN);
-      Files.writeString(
-          hopHome.resolve(PluginInstaller.RECEIPTS_DIR).resolve(OTHER_PLUGIN + ".json"), "{");
+      PluginInstaller installer = installer(hopHome, server);
+      install(installer, TEST_PLUGIN);
+      Path broken = hopHome.resolve(PluginInstaller.RECEIPTS_DIR).resolve(OTHER_PLUGIN + ".json");
+      Files.writeString(broken, "{");
 
       uninstall(hopHome, TEST_PLUGIN);
       assertTrue(Files.isRegularFile(hopHome.resolve(SHARED)), "the unreadable one may list it");
       assertFalse(Files.exists(hopHome.resolve("plugins/tech/test")), "the plugin itself goes");
+      InstallReceipt left = PluginInstaller.readReceipt(hopHome, TEST_PLUGIN);
+      assertTrue(left.isUninstallPending(), "the only record that the marketplace created it");
+      InstallReceipt.SharedFile kept = left.getSharedFiles().get(SHARED);
+      assertEquals(InstallReceipt.SharedFileAction.NOT_SHIPPED, kept.getAction());
+      assertTrue(kept.isCreatedByMarketplace());
+      assertEquals(sha256("shared-1.0"), kept.getChecksum());
+
+      // Once the receipt is repaired, the next marketplace run finishes the uninstall.
+      Files.delete(broken);
+      installer.activateAllPending();
+      assertFalse(Files.exists(hopHome.resolve(SHARED)));
+      assertNull(PluginInstaller.readReceipt(hopHome, TEST_PLUGIN));
     } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void aJarSomethingReplacedStaysOnUninstall() throws Exception {
+    Path hopHome = hopHome("hop-replaced-jar");
+    HttpServer server = versionServer(TEST_PLUGIN, Map.of("1.0.0", version1Zip()));
+    server.start();
+    try {
+      install(installer(hopHome, server), TEST_PLUGIN);
+      Files.writeString(hopHome.resolve(SHARED), "a patched build");
+
+      uninstall(hopHome, TEST_PLUGIN);
+      assertEquals("a patched build", Files.readString(hopHome.resolve(SHARED)));
+      assertNull(PluginInstaller.readReceipt(hopHome, TEST_PLUGIN), "nothing left to retry");
+      assertTrue(new PendingChanges(hopHome).isEmpty());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void aJarAnUpdateNoLongerShipsStaysWhenSomethingReplacedIt() throws Exception {
+    Path hopHome = hopHome("hop-replaced-jar-update");
+    HttpServer server =
+        versionServer(TEST_PLUGIN, Map.of("1.0.0", version1Zip(), "2.0.0", version2Zip()));
+    server.start();
+    try {
+      PluginInstaller installer = installer(hopHome, server);
+      installer.install(new MavenCoordinates("org.apache.hop", TEST_PLUGIN, "1.0.0"), true);
+      PluginInstallerTest.writeOtherReceipt(hopHome, SHARED);
+      installer.install(new MavenCoordinates("org.apache.hop", TEST_PLUGIN, "2.0.0"), true);
+      InstallReceipt.SharedFile notShipped = sharedFile(hopHome, SHARED);
+      assertEquals(InstallReceipt.SharedFileAction.NOT_SHIPPED, notShipped.getAction());
+      assertEquals(
+          sha256("shared-1.0"),
+          notShipped.getChecksum(),
+          "version 2's checksums do not list it, so the entry keeps version 1's");
+
+      Files.writeString(hopHome.resolve(SHARED), "a patched build");
+      Files.delete(hopHome.resolve(PluginInstaller.RECEIPTS_DIR).resolve(OTHER_PLUGIN + ".json"));
+      installer.activateAllPending();
+
+      assertEquals("a patched build", Files.readString(hopHome.resolve(SHARED)));
+      assertNull(sharedFile(hopHome, SHARED), "no longer the marketplace's to remove");
+      assertEquals("2.0.0", PluginInstaller.readReceipt(hopHome, TEST_PLUGIN).getVersion());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void windowsRemovesASharedJarWithAPendingReplacement() throws Exception {
+    Path hopHome = hopHome("hop-windows-pending-copy");
+    assumePosix(hopHome);
+    Map<String, String> patched = new LinkedHashMap<>();
+    patched.put("plugins/tech/test/plugin.jar", "plugin-1.1");
+    patched.put(SHARED, "shared-1.0, patched");
+    HttpServer server =
+        versionServer(TEST_PLUGIN, Map.of("1.0.0", version1Zip(), "1.1.0", zip(patched)));
+    server.start();
+    Path lib = hopHome.resolve("lib/core");
+    try {
+      PluginInstaller installer = windowsInstaller(hopHome, server);
+      installer.install(new MavenCoordinates("org.apache.hop", TEST_PLUGIN, "1.0.0"), true);
+      lock(lib);
+      assumeFalse(Files.isWritable(lib), "running as a user that ignores permissions");
+      installer.install(new MavenCoordinates("org.apache.hop", TEST_PLUGIN, "1.1.0"), true);
+      assertEquals("shared-1.0", Files.readString(hopHome.resolve(SHARED)), "in use");
+      assertTrue(new PendingChanges(hopHome).describe().contains("Replace " + SHARED));
+
+      new PluginUninstaller(new LogChannel("test"), hopHome, true).uninstall(TEST_PLUGIN);
+
+      assertEquals(
+          List.of("Remove " + SHARED),
+          new PendingChanges(hopHome).describe(),
+          "the jar on disk is the one the pending copy replaces");
+      assertNull(PluginInstaller.readReceipt(hopHome, TEST_PLUGIN));
+    } finally {
+      unlock(lib);
       server.stop(0);
     }
   }

@@ -2135,7 +2135,7 @@ class PluginInstallerTest {
         });
   }
 
-  private static String sha256(String content) {
+  static String sha256(String content) {
     return HexFormat.of()
         .formatHex(PluginInstaller.sha256().digest(content.getBytes(StandardCharsets.UTF_8)));
   }

@@ -110,8 +110,9 @@ public class InstallReceipt {
     /**
      * An earlier version shipped this file and the marketplace created it, or replaced the client's
      * copy; this version no longer ships it. A file the marketplace created is removed when no
-     * other installed plugin lists it; until the file is gone the entry stays, so a later install,
-     * apply or uninstall tries again. The client's own copy is never removed.
+     * other installed plugin lists it and its content is still what the marketplace wrote; until
+     * the file is gone the entry stays, so a later install, apply or uninstall tries again. The
+     * client's own copy is never removed.
      */
     NOT_SHIPPED
   }
@@ -142,6 +143,14 @@ public class InstallReceipt {
      * another artifact). A file the client shipped with is never marked.
      */
     private boolean createdByMarketplace;
+
+    /**
+     * SHA-256 of the file as the marketplace wrote it, for {@link SharedFileAction#NOT_SHIPPED}:
+     * the receipt's {@code checksums} only cover the files of the version it installs. A file whose
+     * content differs is no longer the marketplace's to remove.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String checksum;
 
     public SharedFile() {
       // Jackson

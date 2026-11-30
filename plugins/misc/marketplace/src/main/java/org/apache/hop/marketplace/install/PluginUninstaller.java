@@ -34,7 +34,6 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.marketplace.install.InstallReceipt.SharedFile;
-import org.apache.hop.marketplace.install.InstallReceipt.SharedFileAction;
 
 /**
  * Removes a marketplace-installed plugin using its receipt. A shared {@code lib/core} jar goes only
@@ -71,11 +70,10 @@ public class PluginUninstaller {
     }
 
     // Files of a previous version that an update could not remove yet go too, unless another
-    // marketplace artifact has
-    // installed the same file since. Those are the files that were in use, so a failed delete is
-    // logged and kept in the receipt instead of stopping the uninstall half way. On Windows, where
-    // a plugin's own files are in use as well while Hop runs, Hop removes them the next time it
-    // starts.
+    // marketplace artifact has installed the same file since. Those are the files that were in
+    // use, so a failed delete is logged and kept in the receipt instead of stopping the uninstall
+    // half way. On Windows, where a plugin's own files are in use as well while Hop runs, Hop
+    // removes them the next time it starts.
     Set<String> obsolete = new LinkedHashSet<>();
     if (!PluginInstaller.nullSafe(receipt.getObsoletePaths()).isEmpty()) {
       Set<String> otherReceiptPaths =
@@ -132,10 +130,13 @@ public class PluginUninstaller {
       }
     }
     sharedFiles.addAll(PluginInstaller.nullSafe(receipt.getSharedFiles()).keySet());
-    Set<String> sharedLeftovers =
+    PluginInstaller.SharedFileRemoval sharedRemoval =
         PluginInstaller.removeUnusedSharedFiles(
-                hopHome, receipt, sharedFiles, pending, filesLockedWhileInUse, log)
-            .failed();
+            hopHome, receipt, sharedFiles, pending, filesLockedWhileInUse, log);
+    // The jars that could not be removed, and the ones kept while another receipt cannot be read:
+    // this receipt is the only record that the marketplace created them, so it stays.
+    Set<String> sharedLeftovers = new LinkedHashSet<>(sharedRemoval.failed());
+    sharedLeftovers.addAll(sharedRemoval.kept());
 
     removeEmptyPluginDirectories(hopHome, dirs, log);
     // Without the plugin there is nothing to roll back.
@@ -166,19 +167,29 @@ public class PluginUninstaller {
       receipt.setPendingActivation(false);
       receipt.setVersion(null);
       receipt.setPreviousVersion(null);
-      receipt.setChecksums(new LinkedHashMap<>());
-      // Only the shared jars that are left, which the marketplace created
+      // Only the shared jars that are left, which the marketplace created, with the checksum a
+      // later run checks before it removes one.
       Map<String, SharedFile> shared = new LinkedHashMap<>();
       for (String relative : sharedLeftovers) {
-        shared.put(relative, new SharedFile(SharedFileAction.NOT_SHIPPED, null, true, null));
+        shared.put(
+            relative,
+            PluginInstaller.notShipped(
+                true, null, PluginInstaller.recordedChecksum(receipt, relative)));
       }
+      receipt.setChecksums(new LinkedHashMap<>());
       receipt.setSharedFiles(shared);
       receipt.setPaths(remainingDirs);
       receipt.setObsoletePaths(leftovers);
       PluginInstaller.writeReceipt(hopHome, receipt);
       List<String> left = new ArrayList<>(leftovers);
-      left.addAll(sharedLeftovers);
-      if (removedAtNextStart.size() == left.size()) {
+      left.addAll(sharedRemoval.failed());
+      if (left.isEmpty()) {
+        log.logBasic(
+            "Uninstalled "
+                + artifactId
+                + ". Shared jars stay until every marketplace install receipt can be read: "
+                + String.join(", ", sharedRemoval.kept()));
+      } else if (removedAtNextStart.size() == left.size()) {
         log.logBasic(
             "Uninstalled "
                 + artifactId

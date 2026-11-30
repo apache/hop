@@ -109,7 +109,9 @@ When a plugin replaces a jar in `lib/core` that has other content, the old jar i
 
 An uninstall, or an install of a version that no longer ships a shared jar in `lib/core`, removes that jar when the marketplace created it and no other marketplace-installed plugin lists it in its receipt.
 Jars that came with the Hop client stay, and so does a jar that only receipts written by Hop before 2.21 list: those do not record that the marketplace created it.
+A jar whose checksum no longer matches the receipt stays too: something replaced it since the marketplace installed it, so the marketplace logs it and leaves it alone.
 While a receipt in `plugins/.marketplace/` cannot be read, every shared jar stays.
+An uninstall then keeps the receipt of the plugin, listing only those jars, and the next install, apply, or uninstall removes them once every receipt can be read.
 
 [[update-rollback]]
 === Update and roll back

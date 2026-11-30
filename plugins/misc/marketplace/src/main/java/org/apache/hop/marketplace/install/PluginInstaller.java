@@ -707,11 +707,10 @@ public class PluginInstaller {
       }
       files.put(
           path,
-          new SharedFile(
-              SharedFileAction.NOT_SHIPPED,
-              null,
+          notShipped(
               file.isCreatedByMarketplace(),
-              file.getOriginalBackup()));
+              file.getOriginalBackup(),
+              recordedChecksum(attempted, path)));
     }
     return files;
   }
@@ -1127,11 +1126,10 @@ public class PluginInstaller {
       }
       seeded.put(
           path,
-          new SharedFile(
-              SharedFileAction.NOT_SHIPPED,
-              null,
+          notShipped(
               earlier.isCreatedByMarketplace(),
-              earlier.getOriginalBackup()));
+              earlier.getOriginalBackup(),
+              recordedChecksum(previous, path)));
     }
     return seeded;
   }
@@ -1334,23 +1332,25 @@ public class PluginInstaller {
   /**
    * Remove the shared jars of the receipt that the version it installs no longer ships ({@link
    * SharedFileAction#NOT_SHIPPED}) when no installed plugin needs them any more, see {@link
-   * #removeUnusedSharedFiles}. Their entries leave the receipt; a jar that stays keeps its entry,
-   * so a later install, apply or uninstall tries again.
+   * #removeUnusedSharedFiles}. Their entries leave the receipt, and so do the entries of jars whose
+   * content changed since the marketplace wrote them. Any other jar that stays keeps its entry, so
+   * a later install, apply or uninstall tries again.
    */
   private void removeSharedFilesNoLongerShipped(InstallReceipt receipt) {
     List<String> notShipped = notShippedSharedFiles(receipt);
     if (notShipped.isEmpty()) {
       return;
     }
-    Set<String> removed =
-        removeUnusedSharedFiles(hopHome, receipt, notShipped, pending, filesLockedWhileInUse, log)
-            .removed();
-    if (removed.isEmpty()) {
+    SharedFileRemoval removal =
+        removeUnusedSharedFiles(hopHome, receipt, notShipped, pending, filesLockedWhileInUse, log);
+    Set<String> dropped = new HashSet<>(removal.removed());
+    dropped.addAll(removal.changed());
+    if (dropped.isEmpty()) {
       return;
     }
     Map<String, SharedFile> kept = new LinkedHashMap<>();
     for (Map.Entry<String, SharedFile> entry : nullSafe(receipt.getSharedFiles()).entrySet()) {
-      if (!removed.contains(normalizeRelative(entry.getKey()))) {
+      if (!dropped.contains(normalizeRelative(entry.getKey()))) {
         kept.put(entry.getKey(), entry.getValue());
       }
     }
@@ -1371,11 +1371,51 @@ public class PluginInstaller {
   }
 
   /**
+   * A {@link SharedFileAction#NOT_SHIPPED} entry for a shared file an earlier version wrote.
+   *
+   * @param checksum SHA-256 of the file as the marketplace wrote it, see {@link #recordedChecksum}
+   */
+  static SharedFile notShipped(
+      boolean createdByMarketplace, String originalBackup, String checksum) {
+    SharedFile file =
+        new SharedFile(SharedFileAction.NOT_SHIPPED, null, createdByMarketplace, originalBackup);
+    file.setChecksum(checksum);
+    return file;
+  }
+
+  /**
+   * The SHA-256 the receipt recorded for a file the marketplace wrote: from its shared-file entry
+   * for a file the version no longer ships, otherwise from the checksums of the version's files.
+   * Null when the receipt does not record one.
+   */
+  static String recordedChecksum(InstallReceipt receipt, String path) {
+    if (receipt == null) {
+      return null;
+    }
+    String normalized = normalizeRelative(path);
+    for (Map.Entry<String, SharedFile> entry : nullSafe(receipt.getSharedFiles()).entrySet()) {
+      if (entry.getKey() != null
+          && entry.getValue() != null
+          && entry.getValue().getChecksum() != null
+          && normalizeRelative(entry.getKey()).equals(normalized)) {
+        return entry.getValue().getChecksum();
+      }
+    }
+    for (Map.Entry<String, String> entry : nullSafe(receipt.getChecksums()).entrySet()) {
+      if (entry.getKey() != null && normalizeRelative(entry.getKey()).equals(normalized)) {
+        return entry.getValue();
+      }
+    }
+    return null;
+  }
+
+  /**
    * Remove the shared {@code lib/core} jars among {@code candidates} that no installed plugin needs
    * any more: a receipt records that the marketplace created the jar, and no receipt other than the
    * one of {@code receipt}'s artifact lists it. Jars the client shipped with, or that only receipts
-   * without that record list, stay. When a receipt cannot be read, every jar stays: it may list
-   * them. On Windows a jar in use is removed the next time Hop starts.
+   * without that record list, stay. So does a jar whose content is not the SHA-256 that {@code
+   * receipt} recorded for it: something else replaced it since. When a receipt cannot be read,
+   * every jar stays: it may list them. On Windows a jar in use is removed the next time Hop starts.
    *
    * @param receipt the receipt of the plugin that stops using the jars, as it is in memory
    */
@@ -1386,21 +1426,28 @@ public class PluginInstaller {
       PendingChanges pending,
       boolean filesLockedWhileInUse,
       ILogChannel log) {
-    SharedFileRemoval result = new SharedFileRemoval(new LinkedHashSet<>(), new LinkedHashSet<>());
+    SharedFileRemoval result =
+        new SharedFileRemoval(
+            new LinkedHashSet<>(),
+            new LinkedHashSet<>(),
+            new LinkedHashSet<>(),
+            new LinkedHashSet<>());
     Set<String> removed = result.removed();
+    // Null when a receipt cannot be read: what it lists, and whether it records that the
+    // marketplace created a jar, is unknown.
     List<InstallReceipt> others = otherReceiptsOrNull(hopHome, receipt.getArtifactId(), log);
-    if (others == null) {
-      return result;
-    }
     Set<String> listedByOthers = new HashSet<>();
-    for (InstallReceipt other : others) {
-      for (String path : nullSafe(other.getPaths())) {
-        if (StringUtils.isNotBlank(path)) {
-          listedByOthers.add(normalizeRelative(path));
+    List<InstallReceipt> all = new ArrayList<>();
+    if (others != null) {
+      for (InstallReceipt other : others) {
+        for (String path : nullSafe(other.getPaths())) {
+          if (StringUtils.isNotBlank(path)) {
+            listedByOthers.add(normalizeRelative(path));
+          }
         }
       }
+      all.addAll(others);
     }
-    List<InstallReceipt> all = new ArrayList<>(others);
     all.add(receipt);
     SharedFileHistory history = SharedFileHistory.of(all);
     for (String candidate : new LinkedHashSet<>(candidates)) {
@@ -1414,6 +1461,11 @@ public class PluginInstaller {
           || listedByOthers.contains(relative)) {
         continue;
       }
+      if (others == null) {
+        // Decided once every receipt can be read again.
+        result.kept().add(relative);
+        continue;
+      }
       Path target = activationTarget(hopHome, relative);
       if (!Files.exists(target)) {
         // A change left for the next start would create it.
@@ -1422,6 +1474,36 @@ public class PluginInstaller {
         continue;
       }
       if (!Files.isRegularFile(target)) {
+        continue;
+      }
+      String recorded = recordedChecksum(receipt, relative);
+      String current;
+      try {
+        // A copy left for the next start is what the marketplace wrote last.
+        Path pendingCopy = pending.pendingCopySource(target);
+        current =
+            sha256Of(
+                pendingCopy != null && Files.isRegularFile(pendingCopy) ? pendingCopy : target);
+      } catch (IOException | HopException e) {
+        result.failed().add(relative);
+        log.logError(
+            "Could not read shared jar "
+                + relative
+                + " to check that it is the one the marketplace installed. The next install,"
+                + " apply or uninstall tries again. "
+                + e.getMessage());
+        continue;
+      }
+      if (recorded == null || !recorded.equalsIgnoreCase(current)) {
+        result.changed().add(relative);
+        log.logBasic(
+            "Keeping shared jar "
+                + relative
+                + (recorded == null
+                    ? ": the install receipt has no checksum to check that it is the file the"
+                        + " marketplace installed."
+                    : ": it is not the file the marketplace installed, something replaced it"
+                        + " since."));
         continue;
       }
       try {
@@ -1456,8 +1538,21 @@ public class PluginInstaller {
    *
    * @param removed the shared jars that are gone, or go the next time Hop starts
    * @param failed the shared jars that no plugin needs but could not be removed
+   * @param kept the shared jars the marketplace created that stay because another receipt cannot be
+   *     read: it may list them
+   * @param changed the shared jars that stay because their content is not what the marketplace
+   *     wrote: they are no longer the marketplace's to remove
    */
-  record SharedFileRemoval(Set<String> removed, Set<String> failed) {}
+  record SharedFileRemoval(
+      Set<String> removed, Set<String> failed, Set<String> kept, Set<String> changed) {}
+
+  private static String sha256Of(Path file) throws IOException {
+    MessageDigest digest = sha256();
+    try (InputStream in = new DigestInputStream(Files.newInputStream(file), digest)) {
+      in.transferTo(OutputStream.nullOutputStream());
+    }
+    return HexFormat.of().formatHex(digest.digest());
+  }
 
   /**
    * The receipts of every other marketplace artifact, or null when one of them cannot be read: what
