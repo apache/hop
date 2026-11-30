@@ -237,7 +237,10 @@ class ConfigFileSerializerTest {
     serializer.writeToFile(filename, Map.of("answer", "42"));
 
     assertEquals("42", serializer.readFromFile(filename).get("answer"));
-    assertFalse(Files.exists(Path.of("ram:")), "written to a local folder called ram:");
+    // By listing, not Path.of("ram:"): Windows does not allow a colon in a file name at all.
+    assertFalse(
+        filesIn(Path.of("").toAbsolutePath()).contains("ram:"),
+        "written to a local folder called ram:");
   }
 
   private void assumePosix() {
