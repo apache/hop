@@ -39,6 +39,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
@@ -57,6 +59,12 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
 
   /** How long a replace keeps retrying while Windows reports the file as in use. */
   private static final long REPLACE_RETRY_MILLIS = 2_000;
+
+  /**
+   * A URI scheme such as {@code file:}, {@code s3:} or {@code ram:}. Two characters at least, so a
+   * Windows drive letter ({@code C:\hop}) stays a path.
+   */
+  private static final Pattern URI_SCHEME = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.-]+):");
 
   @Override
   public void writeToFile(String filename, Map<String, Object> configMap) throws HopException {
@@ -212,16 +220,32 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
    * The file as a local path, or null when it is somewhere only VFS can reach.
    *
    * <p>Decided on the name Hop was given rather than on what VFS makes of it: a location like
-   * {@code s3://bucket/hop-config.json} is a perfectly valid relative path on Linux, and would
-   * quietly be written to a folder called "s3:".
+   * {@code s3://bucket/hop-config.json} or {@code ram:/hop-config.json} is a perfectly valid
+   * relative path on Linux, and would quietly be read from and written to a folder called "s3:". A
+   * {@code file:} URI is local, but only once converted: as a plain path {@code
+   * file:/opt/hop/hop-config.json} is that same kind of relative folder, and would read as an empty
+   * configuration.
    */
   private static Path localPath(String filename) {
-    if (filename == null || filename.contains("://")) {
+    if (filename == null) {
       return null;
+    }
+    Matcher scheme = URI_SCHEME.matcher(filename);
+    if (scheme.find()) {
+      return "file".equalsIgnoreCase(scheme.group(1)) ? fileUriPath(filename) : null;
     }
     try {
       return Paths.get(filename);
     } catch (InvalidPathException e) {
+      return null;
+    }
+  }
+
+  /** The local path VFS resolves a {@code file:} name to, or null to leave the file to VFS. */
+  private static Path fileUriPath(String filename) {
+    try {
+      return HopVfs.getFileObject(filename).getPath();
+    } catch (Exception e) {
       return null;
     }
   }
