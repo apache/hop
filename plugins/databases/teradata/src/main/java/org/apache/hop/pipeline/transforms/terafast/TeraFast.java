@@ -36,11 +36,14 @@ import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.util.Assert;
 import org.apache.hop.core.util.ConfigurableStreamLogger;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
@@ -366,8 +369,8 @@ public class TeraFast extends BaseTransform<TeraFastMeta, TeraFastData> {
     DatabaseMeta databaseMeta = getPipelineMeta().findDatabase(meta.getConnectionName(), variables);
     builder.setSessions(this.meta.getSessions());
     builder.setErrorLimit(this.meta.getErrorLimit());
-    builder.logon(
-        databaseMeta.getHostname(), databaseMeta.getUsername(), databaseMeta.getPassword());
+    final String logon = logonCommand(databaseMeta, this, false);
+    builder.logon(logon);
     builder.setRecordFormat(FastloadControlBuilder.RECORD_VARTEXT);
     try {
       builder.define(
@@ -385,15 +388,40 @@ public class TeraFast extends BaseTransform<TeraFastMeta, TeraFastData> {
     builder.endLoading();
     builder.logoff();
     final String control = builder.toString();
+    final String loggableControl = control.replace(logon, logonCommand(databaseMeta, this, true));
     try {
-      logDetailed("Control file: " + control);
+      logDetailed("Control file: " + loggableControl);
       IOUtils.write(control, this.fastload);
     } catch (IOException e) {
       throw new HopException(
-          "Error while execution control command [controlCommand=" + control + "]", e);
+          "Error while execution control command [controlCommand=" + loggableControl + "]", e);
     } finally {
       IOUtils.closeQuietly(this.fastload);
     }
+  }
+
+  /**
+   * Build the logon string for the FastLoad LOGON command: [DBHOST]/[USER],[PASSWORD]. Variables in
+   * the host, user name and password are resolved and an encrypted password is decrypted.
+   *
+   * @param databaseMeta the connection.
+   * @param variables the variables to resolve against.
+   * @param maskPassword true to replace the password with asterisks, for logging.
+   * @return the logon string.
+   */
+  @VisibleForTesting
+  static String logonCommand(
+      final DatabaseMeta databaseMeta, final IVariables variables, final boolean maskPassword) {
+    final String password =
+        maskPassword
+            ? "********"
+            : Encr.decryptPasswordOptionallyEncrypted(
+                variables.resolve(databaseMeta.getPassword()));
+    final String hostname = variables.resolve(databaseMeta.getHostname());
+    final String username = variables.resolve(databaseMeta.getUsername());
+    Assert.assertNotBlank(hostname, "DB host must not be blank");
+    Assert.assertNotBlank(username, "User must not be blank");
+    return hostname + "/" + username + "," + Const.NVL(password, "");
   }
 
   @Override

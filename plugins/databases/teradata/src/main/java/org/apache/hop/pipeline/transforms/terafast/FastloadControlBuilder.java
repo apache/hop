@@ -159,8 +159,28 @@ public class FastloadControlBuilder {
       }
     }
     this.builder.append(" NEWLINECHAR(VARCHAR(" + SystemUtils.LINE_SEPARATOR.length() + "))");
-    this.builder.append(" FILE=" + dataFile);
+    this.builder.append(" FILE=" + quoteFileName(dataFile));
     return this.newline();
+  }
+
+  /**
+   * Quote a file name for the FILE= clause of a FastLoad DEFINE command. FastLoad accepts a path
+   * enclosed in single or double quotes, which keeps paths with spaces in one piece. Double quotes
+   * are used unless the path itself contains one.
+   *
+   * @param fileName the file name.
+   * @return the quoted file name.
+   * @throws IllegalArgumentException if the file name contains both quote characters.
+   */
+  static String quoteFileName(final String fileName) throws IllegalArgumentException {
+    if (fileName.indexOf('"') < 0) {
+      return '"' + fileName + '"';
+    }
+    if (fileName.indexOf('\'') < 0) {
+      return '\'' + fileName + '\'';
+    }
+    throw new IllegalArgumentException(
+        "FastLoad can't quote a file name with both single and double quotes: " + fileName);
   }
 
   /**

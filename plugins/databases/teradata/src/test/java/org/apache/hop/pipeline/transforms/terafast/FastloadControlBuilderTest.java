@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.terafast;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -126,9 +127,33 @@ class FastloadControlBuilderTest {
     assertTrue(out.contains("DEFINE "));
     assertTrue(out.contains("col1"));
     assertTrue(out.contains("col2"));
-    assertTrue(out.contains("FILE=/path/data.dat"));
+    assertTrue(out.contains("FILE=\"/path/data.dat\""));
     assertTrue(out.contains("VARCHAR("));
     assertTrue(out.contains("NEWLINECHAR"));
+  }
+
+  @Test
+  void testDefineQuotesFileWithSpaces() {
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("col1", 10, 0));
+
+    builder.define(
+        rowMeta, Arrays.asList("col1"), "C:\\Users\\John Doe\\AppData\\Local\\Temp\\rows.txt");
+
+    assertTrue(
+        builder
+            .toString()
+            .contains(" FILE=\"C:\\Users\\John Doe\\AppData\\Local\\Temp\\rows.txt\";"));
+  }
+
+  @Test
+  void testQuoteFileName() {
+    assertEquals("\"/tmp/my rows.txt\"", FastloadControlBuilder.quoteFileName("/tmp/my rows.txt"));
+    assertEquals(
+        "'/tmp/my \"rows\".txt'", FastloadControlBuilder.quoteFileName("/tmp/my \"rows\".txt"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> FastloadControlBuilder.quoteFileName("/tmp/it's \"rows\".txt"));
   }
 
   @Test
