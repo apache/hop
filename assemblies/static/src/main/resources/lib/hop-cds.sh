@@ -59,6 +59,9 @@
 #                  lib/generate-cds-archives.sh.
 #   off            No class data sharing.
 #
+# With a native agent in the options (-agentlib, -agentpath, -Xrun, for example the
+# debugger of hop-gui.sh debug) auto works as use: the JVM can't write an archive then.
+#
 # HOP_CDS_FOLDER puts the archives in another folder than <audit folder>/cds.
 #
 # The JVM prints nothing about the archive: its own messages are switched off.
@@ -70,6 +73,12 @@ hop_cds_options() {
   _hop_cds_mode="${HOP_CDS:-auto}"
   case "${_hop_cds_mode}" in
   off | OFF | n | N | no | false) return 0 ;;
+  esac
+  # The JVM can't write an archive with a native agent loaded, such as the debugger
+  # (hop-gui.sh debug): it fails with "CDS dumping does not support native JVMTI agent".
+  # Using an archive that exists works, so only use one then.
+  case " ${HOP_OPTIONS} ${JAVA_TOOL_OPTIONS} ${JDK_JAVA_OPTIONS} " in
+  *" -agentlib:"* | *" -agentpath:"* | *" -Xrun"*) _hop_cds_mode=use ;;
   esac
 
   _hop_cds_folder="${HOP_CDS_FOLDER:-${HOP_AUDIT_FOLDER:-./audit}/cds}"

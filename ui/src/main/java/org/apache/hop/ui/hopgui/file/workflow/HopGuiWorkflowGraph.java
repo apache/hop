@@ -1797,6 +1797,9 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
         BaseMessages.getString(
             org.apache.hop.ui.hopgui.palette.GraphPaletteTree.class,
             visible ? "GraphPalette.Toolbar.Hide.Tooltip" : "GraphPalette.Toolbar.Show.Tooltip"));
+    toolBarWidgets.setToolbarItemImage(
+        TOOLBAR_ITEM_PALETTE_TREE,
+        visible ? "ui/images/palette-active.svg" : "ui/images/palette.svg");
   }
 
   private boolean placeActionFromPalette(String pluginId, Point location, boolean chainHop) {
