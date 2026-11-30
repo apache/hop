@@ -17,9 +17,8 @@
 package org.apache.hop.lint;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.anyFloat;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -29,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.gui.IGc;
+import org.apache.hop.core.svg.SvgFile;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Control;
@@ -92,7 +92,7 @@ public class LintResultsViewTest {
    * looked like any other.
    */
   @Test
-  void anIgnoredTransformGetsADashedOutlineAndABadge() throws Exception {
+  void anIgnoredTransformGetsADashedOutlineAndADistinctBadge() throws Exception {
     IGc gc = mock(IGc.class);
     when(gc.getMagnification()).thenReturn(1f);
 
@@ -102,7 +102,9 @@ public class LintResultsViewTest {
     order.verify(gc).setLineStyle(IGc.ELineStyle.DASH);
     order.verify(gc).drawRoundRectangle(anyInt(), anyInt(), anyInt(), anyInt(), anyInt(), anyInt());
     order.verify(gc).setLineStyle(IGc.ELineStyle.SOLID);
-    verify(gc).drawImage(eq(IGc.EImage.INFO_DISABLED), anyInt(), anyInt(), anyFloat());
+    ClassLoader loader = LintCanvasOverlayHelper.class.getClassLoader();
+    assertNotNull(loader.getResource("lint-ignored.svg"));
+    order.verify(gc).drawImage(new SvgFile("lint-ignored.svg", loader), 92, 124, 16, 16, 1f, 0);
   }
 
   /**
