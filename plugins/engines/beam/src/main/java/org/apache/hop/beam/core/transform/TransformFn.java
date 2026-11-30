@@ -581,11 +581,7 @@ public class TransformFn extends TransformBaseFn {
       rowProducer.putRow(inputRowMeta, inputRow.getRow(), false);
     }
 
-    // Execute all transforms in the transformation
-    //
-    executor.oneIteration();
-
-    outputResults(context);
+    iterate(context);
   }
 
   /**
