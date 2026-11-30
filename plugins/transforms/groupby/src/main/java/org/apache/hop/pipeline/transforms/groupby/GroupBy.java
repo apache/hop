@@ -790,7 +790,7 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
         case Aggregation.TYPE_GROUP_COUNT_DISTINCT,
             Aggregation.TYPE_GROUP_COUNT_ANY,
             Aggregation.TYPE_GROUP_COUNT_ALL:
-          vMeta = new ValueMetaInteger(fieldName);
+          vMeta = GroupByMeta.newCountValueMeta(fieldName);
           break;
         case Aggregation.TYPE_GROUP_FIRST,
             Aggregation.TYPE_GROUP_LAST,

@@ -1,0 +1,40 @@
+{
+  "base_filename": "0011-group-by-count-as-text-all_rows-golden.csv",
+  "name": "0011-group-by-count-as-text-all_rows-golden",
+  "description": "What the local engine writes for all_rows of 0011-group-by-count-as-text",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": -1,
+      "field_name": "order_id",
+      "field_format": "0"
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "customer",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "line_in_group",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "group_rows",
+      "field_format": ""
+    }
+  ],
+  "folder_name": ""
+}

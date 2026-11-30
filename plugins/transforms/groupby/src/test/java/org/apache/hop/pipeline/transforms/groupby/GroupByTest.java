@@ -35,6 +35,7 @@ import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
@@ -369,27 +370,33 @@ class GroupByTest {
 
   /**
    * The counts Group By writes have the layout it declares, with or without "Include all rows": an
-   * Integer without a length. With a length, a later transform that converts a count to String pads
-   * it to that length in one mode only.
+   * Integer of length 10 that sizes the column in generated SQL, with a conversion mask so that the
+   * length does not pad it with zeros as a String. A count does not take its subject's mask.
    */
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void countsAreWrittenAsDeclared(boolean passAllRows) throws Exception {
+    inputRowMeta.searchValueMeta("amount").setConversionMask("#.00");
     meta.setPassAllRows(passAllRows);
+    meta.setAddingLineNrInGroup(passAllRows);
+    meta.setLineNrInGroupField("line_nr");
     meta.getAggregations().clear();
     int[] countTypes = {
       Aggregation.TYPE_GROUP_COUNT_ALL,
       Aggregation.TYPE_GROUP_COUNT_ANY,
       Aggregation.TYPE_GROUP_COUNT_DISTINCT
     };
+    List<String> countFields = new ArrayList<>();
     for (int countType : countTypes) {
+      String name = Aggregation.getTypeLabelFromCode(countType);
+      countFields.add(name);
       meta.getAggregations()
           .add(
               new Aggregation(
-                  Aggregation.getTypeLabelFromCode(countType),
-                  "amount",
-                  Aggregation.getTypeDescLongFromCode(countType),
-                  null));
+                  name, "amount", Aggregation.getTypeDescLongFromCode(countType), null));
+    }
+    if (passAllRows) {
+      countFields.add("line_nr");
     }
     data = new GroupByData();
     groupBy = createGroupBy(meta, data);
@@ -404,16 +411,29 @@ class GroupByTest {
     while (groupBy.processRow()) {
       // all input
     }
-    assertFalse(drain(output).isEmpty());
+    List<Object[]> rows = drain(output);
+    assertFalse(rows.isEmpty());
+    IRowMeta writtenRowMeta = output.getRowMeta();
 
     IRowMeta declared = inputRowMeta.clone();
     meta.getFields(declared, "Group By", null, null, new Variables(), null);
-    for (int countType : countTypes) {
-      String name = Aggregation.getTypeLabelFromCode(countType);
-      IValueMeta written = output.getRowMeta().searchValueMeta(name);
-      assertEquals(-1, written.getLength(), name + " is written without a length");
-      assertEquals(written.getLength(), declared.searchValueMeta(name).getLength(), name);
-      assertEquals(written.getPrecision(), declared.searchValueMeta(name).getPrecision(), name);
+    for (String name : countFields) {
+      IValueMeta written = writtenRowMeta.searchValueMeta(name);
+      IValueMeta expected = declared.searchValueMeta(name);
+      assertEquals(IValueMeta.DEFAULT_INTEGER_LENGTH, written.getLength(), name);
+      assertEquals(0, written.getPrecision(), name);
+      assertEquals(ValueMetaBase.DEFAULT_INTEGER_FORMAT_MASK, written.getConversionMask(), name);
+      assertEquals(expected.getLength(), written.getLength(), name);
+      assertEquals(expected.getPrecision(), written.getPrecision(), name);
+      assertEquals(expected.getConversionMask(), written.getConversionMask(), name);
+    }
+
+    Object[] last = rows.getLast();
+    int countAll = writtenRowMeta.indexOfValue(countFields.getFirst());
+    assertEquals("2", writtenRowMeta.getValueMeta(countAll).getString(last[countAll]));
+    if (passAllRows) {
+      int lineNr = writtenRowMeta.indexOfValue("line_nr");
+      assertEquals("2", writtenRowMeta.getValueMeta(lineNr).getString(last[lineNr]));
     }
   }
 
