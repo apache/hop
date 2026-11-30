@@ -1912,14 +1912,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         }
       } else {
         if (waitingTime == null) {
-          Integer waitTime =
-              Const.toInt(EnvUtil.getSystemProperty(Const.HOP_DEFAULT_BUFFER_POLLING_WAITTIME), 20);
-          if (pipeline.getPipelineRunConfiguration().getEngineRunConfiguration()
-              instanceof LocalPipelineRunConfiguration runconfig) {
-            waitTime = Const.toInt(runconfig.getWaitTime(), waitTime);
-          }
-          waitingTime =
-              DynamicWaitTimes.build(inputRowSets, this::getCurrentInputRowSetNr, waitTime);
+          waitingTime = buildWaitingTime();
         }
         while (row == null && !isStopped()) {
           // Get a row from the input in row set ...
@@ -3441,12 +3434,25 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     inputRowSetsLock.writeLock().lock();
     try {
       inputRowSets.add(rowSet);
-      // The wait times track one entry per input. Rebuild them on the next read so they include
-      // this row set.
-      waitingTime = null;
+      // The wait times track one entry per input: rebuild them so they include this row set.
+      // Rebuild in place, a reader must never see null once they were built.
+      if (waitingTime != null) {
+        waitingTime = buildWaitingTime();
+      }
     } finally {
       inputRowSetsLock.writeLock().unlock();
     }
+  }
+
+  /** Wait times for reading from {@link #inputRowSets} with blocking row sets. */
+  private DynamicWaitTimes.SingleStreamStatus buildWaitingTime() {
+    Integer waitTime =
+        Const.toInt(EnvUtil.getSystemProperty(Const.HOP_DEFAULT_BUFFER_POLLING_WAITTIME), 20);
+    if (pipeline.getPipelineRunConfiguration().getEngineRunConfiguration()
+        instanceof LocalPipelineRunConfiguration runconfig) {
+      waitTime = Const.toInt(runconfig.getWaitTime(), waitTime);
+    }
+    return DynamicWaitTimes.build(inputRowSets, this::getCurrentInputRowSetNr, waitTime);
   }
 
   private void removeRowSetFromInputRowSets(IRowSet rowSet) {

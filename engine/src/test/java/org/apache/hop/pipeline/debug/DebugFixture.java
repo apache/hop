@@ -63,6 +63,12 @@ public class DebugFixture extends BaseTransform<DebugFixtureMeta, DebugFixtureDa
       }
     }
     putRow(getInputRowMeta(), row);
+    if (meta.getMode() == DebugFixtureMeta.Mode.PAIR) {
+      Object[] second = getRow();
+      if (second != null) {
+        putRow(getInputRowMeta(), second);
+      }
+    }
     return true;
   }
 

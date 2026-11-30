@@ -44,7 +44,9 @@ public class DebugFixtureMeta extends BaseTransformMeta<DebugFixture, DebugFixtu
     PASS,
     DROP_EVEN,
     /** Reads the whole info stream on the first row, like Stream lookup, then passes rows on. */
-    LOOKUP
+    LOOKUP,
+    /** Reads and passes on two rows per processRow, so it can wait for a row inside getRow. */
+    PAIR
   }
 
   private Mode mode = Mode.PASS;

@@ -95,6 +95,12 @@ public class DebugController {
   private final Map<String, HopPause> hopPauses = new HashMap<>();
   private final Map<String, List<CursorRowSet>> triedInputs = new HashMap<>();
 
+  /**
+   * Input hops a Try rewound after the transform had dropped them. The transform thread puts them
+   * back in {@link #beforeProcessRow(ITransform)}, where it is not reading from its inputs.
+   */
+  private final Map<String, List<CursorRowSet>> inputsToRestore = new HashMap<>();
+
   private boolean timelineDirty;
   private String pauseMessage;
 
@@ -125,6 +131,7 @@ public class DebugController {
           return false;
         }
         if (free.contains(key)) {
+          restoreInputs(transform);
           insideRow.add(key);
           return true;
         }
@@ -138,6 +145,7 @@ public class DebugController {
           if (tryStep.contains(key)) {
             inTry.add(key);
           }
+          restoreInputs(transform);
           insideRow.add(key);
           lock.notifyAll();
           return true;
@@ -179,6 +187,7 @@ public class DebugController {
   public void transformEnded(ITransform transform) {
     synchronized (lock) {
       ended.add(key(transform));
+      inputsToRestore.remove(key(transform));
       lock.notifyAll();
     }
   }
@@ -526,7 +535,8 @@ public class DebugController {
   }
 
   private boolean readyForInput(ITransform transform) {
-    List<IRowSet> inputs = snapshotInputs(transform);
+    List<IRowSet> inputs = new ArrayList<>(snapshotInputs(transform));
+    inputs.addAll(inputsToRestore.getOrDefault(key(transform), List.of()));
     if (inputs.isEmpty()) {
       return true;
     }
@@ -567,6 +577,11 @@ public class DebugController {
         marked.add(cursorRowSet);
       }
     }
+    // A hop an earlier Try rewound goes back in before the next row, so this Try can read it.
+    for (CursorRowSet rowSet : inputsToRestore.getOrDefault(key(transform), List.of())) {
+      rowSet.mark();
+      marked.add(rowSet);
+    }
     triedInputs.put(key(transform), marked);
     for (IRowSet rowSet : snapshotOutputs(transform)) {
       if (rowSet instanceof CursorRowSet cursorRowSet) {
@@ -580,6 +595,10 @@ public class DebugController {
    * input hop from its list when the hop runs out, which can happen during the Try. A main input
    * hop is rewound and put back, or the transform would never read its tried rows again. An info
    * hop stays dropped: the transform read it to the end and keeps those rows itself.
+   *
+   * <p>This runs on the controller thread, and the transform can still be inside {@code processRow}
+   * when the Try timed out. A dropped hop is therefore queued, and the transform thread puts it
+   * back before its next row ({@link #restoreInputs(ITransform)}).
    */
   private void endTry(ITransform transform) {
     List<CursorRowSet> marked = triedInputs.remove(key(transform));
@@ -597,8 +616,10 @@ public class DebugController {
       } else if (!hasFinished(transform)
           && !infoSources.contains(rowSet.getOriginTransformName())) {
         rowSet.resetToMark();
-        if (rowSet.size() > 0) {
-          transform.addRowSetToInputRowSets(rowSet);
+        List<CursorRowSet> queued =
+            inputsToRestore.computeIfAbsent(key(transform), k -> new ArrayList<>());
+        if (rowSet.size() > 0 && !containsSame(queued, rowSet)) {
+          queued.add(rowSet);
         }
       }
     }
@@ -609,7 +630,25 @@ public class DebugController {
     }
   }
 
-  private static boolean containsSame(List<IRowSet> rowSets, IRowSet rowSet) {
+  /**
+   * Puts back the input hops {@link #endTry(ITransform)} queued. Called by the transform thread
+   * from {@link #beforeProcessRow(ITransform)} with {@link #lock} held. The transform is not inside
+   * {@code getRow} there, so it holds no lock on its inputs and nothing reads its input list.
+   */
+  private void restoreInputs(ITransform transform) {
+    List<CursorRowSet> queued = inputsToRestore.remove(key(transform));
+    if (queued == null) {
+      return;
+    }
+    List<IRowSet> inputs = snapshotInputs(transform);
+    for (CursorRowSet rowSet : queued) {
+      if (rowSet.size() > 0 && !containsSame(inputs, rowSet)) {
+        transform.addRowSetToInputRowSets(rowSet);
+      }
+    }
+  }
+
+  private static boolean containsSame(List<? extends IRowSet> rowSets, IRowSet rowSet) {
     for (IRowSet candidate : rowSets) {
       if (candidate == rowSet) {
         return true;
@@ -718,7 +757,12 @@ public class DebugController {
         return true;
       }
       List<IRowSet> inputs = transform.getInputRowSets();
-      return inputs != null && inputs.contains(rowSet);
+      if (inputs != null && inputs.contains(rowSet)) {
+        return true;
+      }
+      synchronized (lock) {
+        return containsSame(inputsToRestore.getOrDefault(key(transform), List.of()), rowSet);
+      }
     }
     return false;
   }

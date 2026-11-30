@@ -20,8 +20,10 @@ package org.apache.hop.pipeline.debug;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.List;
 import org.apache.hop.core.BlockingRowSet;
 import org.apache.hop.core.Condition;
@@ -454,7 +456,6 @@ class DebugControllerTest {
       assertEquals(3, tried.completed());
       assertEquals(1, fromA.size());
       assertEquals(3, fromB.size());
-      assertTrue(target.getInputRowSets().contains(fromA));
       assertEquals(3, output.getTrialCount());
 
       StepResult processed = session.controller.process(target, 4);
@@ -509,6 +510,65 @@ class DebugControllerTest {
       assertEquals(0, fromInfo.size());
       assertEquals(Activity.FINISHED, session.controller.step(target, 5, false, 2_000L).activity());
       assertEquals(2, session.hop("lookup", "sink", 0).size());
+    }
+  }
+
+  // A Try can stall while the transform waits inside getRow for an open hop whose producer is
+  // paused, after it dropped another hop that ran out. Putting that hop back must wait for the
+  // transform thread: the transform holds its input read lock while it waits, so adding the hop
+  // from the controller blocked every controller call and the producer could never be stepped.
+  @Test
+  void aStalledTryDoesNotBlockTheController() throws Exception {
+    PipelineMeta meta = new PipelineMeta();
+    meta.setName("debug-stalled-try");
+    DebugFixtureMeta aMeta = new DebugFixtureMeta();
+    aMeta.setMode(DebugFixtureMeta.Mode.GENERATE);
+    aMeta.setRowsToGenerate(1);
+    TransformMeta a = new TransformMeta("a", aMeta);
+    DebugFixtureMeta bMeta = new DebugFixtureMeta();
+    bMeta.setMode(DebugFixtureMeta.Mode.GENERATE);
+    bMeta.setRowsToGenerate(3);
+    TransformMeta b = new TransformMeta("b", bMeta);
+    DebugFixtureMeta pairMeta = new DebugFixtureMeta();
+    pairMeta.setMode(DebugFixtureMeta.Mode.PAIR);
+    TransformMeta pair = new TransformMeta("pair", pairMeta);
+    TransformMeta sink = new TransformMeta("sink", new DummyMeta());
+    meta.addTransform(a);
+    meta.addTransform(b);
+    meta.addTransform(pair);
+    meta.addTransform(sink);
+    meta.addPipelineHop(new PipelineHopMeta(a, pair));
+    meta.addPipelineHop(new PipelineHopMeta(b, pair));
+    meta.addPipelineHop(new PipelineHopMeta(pair, sink));
+
+    try (Session session = Session.start(meta)) {
+      assertEquals(
+          Activity.FINISHED,
+          session.controller.step(session.transform("a", 0), 5, false, 2_000L).activity());
+      CursorRowSet fromA = session.hop("a", "pair", 0);
+      ITransform target = session.transform("pair", 0);
+
+      // Reads the row from a, drops a, then waits for b inside getRow.
+      StepResult tried =
+          assertTimeoutPreemptively(
+              Duration.ofSeconds(10), () -> session.controller.step(target, 1, true, 500L));
+      assertEquals(Activity.TIMED_OUT, tried.activity());
+      assertEquals(1, fromA.size());
+
+      assertEquals(
+          Activity.FINISHED,
+          assertTimeoutPreemptively(
+                  Duration.ofSeconds(10),
+                  () -> session.controller.step(session.transform("b", 0), 5, false, 2_000L))
+              .activity());
+      assertEquals(
+          Activity.FINISHED,
+          assertTimeoutPreemptively(
+                  Duration.ofSeconds(10), () -> session.controller.step(target, 10, false, 2_000L))
+              .activity());
+      // 1 from a and 3 from b, plus the row from a again after the Try rewound it.
+      assertEquals(0, fromA.size());
+      assertEquals(5, target.getLinesRead());
     }
   }
 
