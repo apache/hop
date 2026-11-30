@@ -1,0 +1,7 @@
+{
+  "name": "splunk",
+  "hostname": "${SPLUNK_HOST}",
+  "port": "${SPLUNK_PORT}",
+  "username": "${SPLUNK_USER}",
+  "password": "${SPLUNK_PASSWORD}"
+}

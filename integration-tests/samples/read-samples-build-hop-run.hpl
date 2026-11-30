@@ -573,11 +573,11 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>ssh-password.hpl</item>
-        <item>requires reachable SSH host (sample points at a private lab IP)</item>
+        <item>requires an SSH server (SSH_* variables)</item>
       </line>
       <line>
         <item>ssh-pri-key.hpl</item>
-        <item>requires SSH private key and reachable SSH host</item>
+        <item>requires an SSH server and a private key (SSH_* variables)</item>
       </line>
       <line>
         <item>structured-extract-basic.hpl</item>
@@ -637,7 +637,7 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>splunk-input.hpl</item>
-        <item>requires reachable Splunk server</item>
+        <item>requires a Splunk server (SPLUNK_* variables)</item>
       </line>
       <line>
         <item>execution-information.hpl</item>
@@ -805,7 +805,7 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>teradata-fastload-bulk-loader.hpl</item>
-        <item>requires a Teradata connection named teradata</item>
+        <item>requires a Teradata connection named teradata and FastLoad</item>
       </line>
       <line>
         <item>rules-executor.hpl</item>

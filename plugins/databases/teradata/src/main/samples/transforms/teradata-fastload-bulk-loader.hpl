@@ -37,11 +37,35 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Load rows into a Teradata table with FastLoad. Create a Teradata connection named teradata before running.</note>
+      <note>The Teradata Fastload bulk loader writes the rows to a data file and runs the Teradata FastLoad program with a script that loads the file into a table.
+This sample empties the table hop_samples_fastload and loads the 2 rows of the Data grid into it, with the data file ${java.io.tmpdir}/hop-samples/teradata-fastload/rows.txt.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>58</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs a Teradata database, a Teradata relational database connection called "teradata" in the project metadata,
+and the FastLoad program of the Teradata Tools and Utilities. Set the TERADATA_FASTLOAD variable to the full path of the fastload program,
+and create the table: CREATE TABLE hop_samples_fastload (id INTEGER, name VARCHAR(50))
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>90</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -122,19 +146,23 @@ limitations under the License.
     </partitioning>
     <connectionName>teradata</connectionName>
     <controlfile_path/>
-    <datafile_path/>
-    <error_limit>0</error_limit>
-    <fastload_path/>
+    <datafile_path>${java.io.tmpdir}/hop-samples/teradata-fastload/rows.txt</datafile_path>
+    <error_limit>25</error_limit>
+    <fastload_path>${TERADATA_FASTLOAD}</fastload_path>
     <logfile_path/>
-    <sessions>0</sessions>
-    <target_table/>
-    <truncate_table>N</truncate_table>
+    <sessions>2</sessions>
+    <target_table>hop_samples_fastload</target_table>
+    <table_field_list>id</table_field_list>
+    <table_field_list>name</table_field_list>
+    <stream_field_list>id</stream_field_list>
+    <stream_field_list>name</stream_field_list>
+    <truncate_table>Y</truncate_table>
     <use_control_file>N</use_control_file>
     <variable_substitution>N</variable_substitution>
     <attributes/>
     <GUI>
-      <xloc>1376</xloc>
-      <yloc>32</yloc>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

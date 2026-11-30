@@ -82,7 +82,8 @@ The private part of a private/public RSA key-pair (see: ssh-keygen)
 
 The samples project has:
 
-* `transforms/ssh-password.hpl`, which runs a command that writes a test file to `/opt/soft/ssh` on an SSH server, and logs in with a password.
-* `transforms/ssh-pri-key.hpl`, which does the same and logs in with a private key.
+* `transforms/ssh-password.hpl`, which logs on to an SSH server with a password, writes a line with the date and time to `hop-ssh/hop-test.txt` in the home folder of the user, and lists that file.
+* `transforms/ssh-pri-key.hpl`, which does the same and logs on with a private key file.
 
-Set the server, the user and the password or the key file before you run them.
+Set the variables `SSH_SERVER`, `SSH_PORT` and `SSH_USER`, and `SSH_PASSWORD` or `SSH_KEY_FILE`, before you run them.
+Set `SSH_KEY_PASSPHRASE` too when the key has a passphrase.

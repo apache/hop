@@ -76,3 +76,7 @@ TIP: binary stream fields are written as lowercase hex. The `COPY` file format s
 - **Data type JSON**
 * **JSON field**: The field on the input stream containing the JSON data to be loaded.
 
+== Samples
+
+The samples project has `transforms/snowflake-bulk-loader.hpl`, which loads the 2 rows of a Data grid, with the fields `id` and `name`, into a table through the stage of the user.
+Create a connection named `snowflake` and a table with two columns, a number for `id` and a text for `name`, in that order, and set the variable `SNOWFLAKE_TABLE` to the name of the table before you run it.
