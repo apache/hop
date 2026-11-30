@@ -1,0 +1,70 @@
+{
+  "variableValues": [
+    {
+      "key": "IT_ENGINE",
+      "value": "spark"
+    }
+  ],
+  "database_replacements": [],
+  "autoOpening": false,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "customer",
+          "data_set_field": "customer"
+        },
+        {
+          "transform_field": "rows",
+          "data_set_field": "rows"
+        },
+        {
+          "transform_field": "orders",
+          "data_set_field": "orders"
+        },
+        {
+          "transform_field": "products",
+          "data_set_field": "products"
+        }
+      ],
+      "field_order": [
+        "customer"
+      ],
+      "data_set_name": "0011-group-by-count-as-text-counts-golden",
+      "transform_name": "verify counts"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "order_id",
+          "data_set_field": "order_id"
+        },
+        {
+          "transform_field": "customer",
+          "data_set_field": "customer"
+        },
+        {
+          "transform_field": "line_in_group",
+          "data_set_field": "line_in_group"
+        },
+        {
+          "transform_field": "group_rows",
+          "data_set_field": "group_rows"
+        }
+      ],
+      "field_order": [
+        "order_id"
+      ],
+      "data_set_name": "0011-group-by-count-as-text-all_rows-golden",
+      "transform_name": "verify all_rows"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0011-group-by-count-as-text spark UNIT",
+  "description": "The rows of 0011-group-by-count-as-text on the standalone Spark cluster against the local engine's golden rows",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0011-group-by-count-as-text-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

@@ -28,6 +28,7 @@ import org.apache.hop.core.exception.HopPluginException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaNone;
@@ -249,7 +250,9 @@ public class GroupByMeta extends BaseTransformMeta<GroupBy, GroupByData> {
           v.setOrigin(origin);
           v.setLength(length, precision);
 
-          if (subj != null) {
+          if (isCount(aggregationType)) {
+            v.setConversionMask(ValueMetaBase.DEFAULT_INTEGER_FORMAT_MASK);
+          } else if (subj != null) {
             v.setConversionMask(subj.getConversionMask());
           }
 
@@ -260,8 +263,7 @@ public class GroupByMeta extends BaseTransformMeta<GroupBy, GroupByData> {
 
     if (passAllRows && addingLineNrInGroup && !Utils.isEmpty(lineNrInGroupField)) {
       // If we pass all rows, we can add a line nr in the group...
-      IValueMeta lineNr = new ValueMetaInteger(lineNrInGroupField);
-      lineNr.setLength(IValueMeta.DEFAULT_INTEGER_LENGTH, 0);
+      IValueMeta lineNr = newCountValueMeta(lineNrInGroupField);
       lineNr.setOrigin(origin);
       fields.addValueMeta(lineNr);
     }
@@ -271,6 +273,24 @@ public class GroupByMeta extends BaseTransformMeta<GroupBy, GroupByData> {
     //
     rowMeta.clear();
     rowMeta.addRowMeta(fields);
+  }
+
+  /**
+   * The value meta of a count or a line number in the group, the same in both modes. Its length
+   * sizes the column in generated SQL. Its conversion mask keeps that length from padding the value
+   * with zeros when it is converted to a String.
+   */
+  public static IValueMeta newCountValueMeta(String name) {
+    IValueMeta valueMeta = new ValueMetaInteger(name);
+    valueMeta.setLength(IValueMeta.DEFAULT_INTEGER_LENGTH, 0);
+    valueMeta.setConversionMask(ValueMetaBase.DEFAULT_INTEGER_FORMAT_MASK);
+    return valueMeta;
+  }
+
+  static boolean isCount(int aggregationType) {
+    return aggregationType == Aggregation.TYPE_GROUP_COUNT_ALL
+        || aggregationType == Aggregation.TYPE_GROUP_COUNT_DISTINCT
+        || aggregationType == Aggregation.TYPE_GROUP_COUNT_ANY;
   }
 
   @Override

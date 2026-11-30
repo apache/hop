@@ -43,6 +43,7 @@ import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaBigNumber;
 import org.apache.hop.core.row.value.ValueMetaBinary;
 import org.apache.hop.core.row.value.ValueMetaBoolean;
@@ -93,7 +94,7 @@ class MemoryGroupByMetaTest {
   }
 
   @Test
-  void testGetFields() {
+  void testGetFields() throws Exception {
     final String transformName = "this transform name";
     MemoryGroupByMeta meta = new MemoryGroupByMeta();
     meta.setDefault();
@@ -153,6 +154,15 @@ class MemoryGroupByMetaTest {
     assertTrue(rm.indexOfValue("CountDistinct") >= 0);
     assertEquals(
         IValueMeta.TYPE_INTEGER, rm.getValueMeta(rm.indexOfValue("CountDistinct")).getType());
+    // Counts are declared as Group By declares them: an Integer of length 10 for generated SQL,
+    // with the default Integer mask so that the length does not pad them with zeros as a String
+    for (String count : List.of("CountAll", "CountAny", "CountDistinct")) {
+      IValueMeta countMeta = rm.searchValueMeta(count);
+      assertEquals(IValueMeta.DEFAULT_INTEGER_LENGTH, countMeta.getLength(), count);
+      assertEquals(0, countMeta.getPrecision(), count);
+      assertEquals(ValueMetaBase.DEFAULT_INTEGER_FORMAT_MASK, countMeta.getConversionMask(), count);
+      assertEquals("19", countMeta.getString(19L), count);
+    }
     assertTrue(rm.indexOfValue("First(String)") >= 0);
     assertEquals(
         IValueMeta.TYPE_STRING, rm.getValueMeta(rm.indexOfValue("First(String)")).getType());

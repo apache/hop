@@ -19,6 +19,7 @@ package org.apache.hop.spark.pipeline.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopTransformException;
+import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.IRowMeta;
@@ -57,6 +59,8 @@ import org.apache.spark.sql.SparkSession;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Group By on 4 partitions gives the rows of the local engine, for every aggregation type and
@@ -224,8 +228,63 @@ class SparkGroupByHandlerTest {
     return result;
   }
 
+  /** The rows the local engine's Group By writes, each as its fields converted to a String. */
+  private static List<String> countsAsTextOnTheLocalEngine(
+      PipelineMeta pipelineMeta, List<Object[]> rows, List<String> fields) throws Exception {
+    LocalPipelineEngine pipeline = new LocalPipelineEngine(pipelineMeta, new Variables(), null);
+    pipeline.setMetadataProvider(new MemoryMetadataProvider());
+    pipeline.prepareExecution();
+    List<String> result = new ArrayList<>();
+    List<HopValueException> failures = new ArrayList<>();
+    pipeline
+        .getTransform("group", 0)
+        .addRowListener(
+            new RowAdapter() {
+              @Override
+              public void rowWrittenEvent(IRowMeta rowMeta, Object[] row) {
+                try {
+                  result.add(asText(rowMeta, row, fields));
+                } catch (HopValueException e) {
+                  failures.add(e);
+                }
+              }
+            });
+    RowProducer producer = pipeline.addRowProducer("src", 0);
+    pipeline.startThreads();
+    for (Object[] row : rows) {
+      producer.putRow(inputRowMeta(), row.clone());
+    }
+    producer.finished();
+    pipeline.waitUntilFinished();
+    assertEquals(0, pipeline.getErrors(), "errors on the local engine");
+    assertEquals(List.of(), failures);
+    Collections.sort(result);
+    return result;
+  }
+
+  private static String asText(IRowMeta rowMeta, Object[] row, List<String> fields)
+      throws HopValueException {
+    StringBuilder text = new StringBuilder();
+    for (String field : fields) {
+      int index = rowMeta.indexOfValue(field);
+      text.append(field).append('=').append(rowMeta.getString(row, index)).append(';');
+    }
+    return text.toString();
+  }
+
   /** The rows of the native handler on 4 partitions. */
   private static List<String> onSpark(PipelineMeta pipelineMeta, List<Object[]> rows)
+      throws Exception {
+    List<String> result = new ArrayList<>();
+    for (Row row : sparkRows(pipelineMeta, rows)) {
+      result.add(row.toString());
+    }
+    Collections.sort(result);
+    return result;
+  }
+
+  /** The Spark rows of the native handler on 4 partitions, in the declared layout. */
+  private static List<Row> sparkRows(PipelineMeta pipelineMeta, List<Object[]> rows)
       throws Exception {
     IRowMeta rowMeta = inputRowMeta();
     HopSparkRowConverter.RowCodec codec = HopSparkRowConverter.RowCodec.of(rowMeta);
@@ -254,12 +313,7 @@ class SparkGroupByHandlerTest {
             rowMeta,
             List.of(pipelineMeta.findTransform("src")),
             input);
-    List<String> result = new ArrayList<>();
-    for (Row row : map.get("group").collectAsList()) {
-      result.add(row.toString());
-    }
-    Collections.sort(result);
-    return result;
+    return map.get("group").collectAsList();
   }
 
   private static void assertSameRows(GroupByMeta groupBy, List<Object[]> rows) throws Exception {
@@ -328,5 +382,47 @@ class SparkGroupByHandlerTest {
     List<String> local = onTheLocalEngine(pipeline(groupBy), rows);
     assertFalse(local.isEmpty());
     assertEquals(local, onSpark(pipeline(groupBy), rows));
+  }
+
+  /**
+   * The transforms after Group By get the layout it declares on Spark, and the layout it writes on
+   * the local engine (#9773). A count, here of a String field that has no conversion mask, gives
+   * the same text in both, with or without "Include all rows": "7", not " 0000000007".
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void countsGiveTheSameTextOnSparkAsOnTheLocalEngine(boolean passAllRows) throws Exception {
+    GroupByMeta groupBy =
+        groupBy(
+            List.of("key"),
+            List.of(
+                aggregation("count_all", "str_v", Aggregation.TYPE_GROUP_COUNT_ALL, null),
+                aggregation("count_any", "str_v", Aggregation.TYPE_GROUP_COUNT_ANY, null),
+                aggregation(
+                    "count_distinct", "str_v", Aggregation.TYPE_GROUP_COUNT_DISTINCT, null)));
+    groupBy.setPassAllRows(passAllRows);
+    groupBy.setAddingLineNrInGroup(passAllRows);
+    groupBy.setLineNrInGroupField("line_nr");
+    List<String> fields = new ArrayList<>(List.of("count_all", "count_any", "count_distinct"));
+    if (passAllRows) {
+      fields.add("line_nr");
+    }
+
+    List<String> local = countsAsTextOnTheLocalEngine(pipeline(groupBy), inputRows(), fields);
+
+    PipelineMeta pipelineMeta = pipeline(groupBy);
+    IRowMeta declared = pipelineMeta.getTransformFields(new Variables(), "group");
+    HopSparkRowConverter.RowCodec codec = HopSparkRowConverter.RowCodec.of(declared);
+    List<String> onSpark = new ArrayList<>();
+    for (Row row : sparkRows(pipelineMeta, inputRows())) {
+      onSpark.add(asText(declared, codec.toHop(row), fields));
+    }
+    Collections.sort(onSpark);
+
+    assertEquals(passAllRows ? inputRows().size() : 4, local.size());
+    assertEquals(local, onSpark);
+    for (String row : local) {
+      assertTrue(row.matches("(\\w+=\\d+;)+"), "unpadded counts: " + row);
+    }
   }
 }

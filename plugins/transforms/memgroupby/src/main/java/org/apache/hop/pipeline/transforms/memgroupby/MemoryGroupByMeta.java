@@ -26,6 +26,7 @@ import org.apache.hop.core.exception.HopPluginException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.row.value.ValueMetaNone;
 import org.apache.hop.core.variables.IVariables;
@@ -115,7 +116,10 @@ public class MemoryGroupByMeta extends BaseTransformMeta<MemoryGroupBy, MemoryGr
             break;
           case CountDistinct, CountAll, CountAny:
             valueType = IValueMeta.TYPE_INTEGER;
-            mask = "0";
+            // As Group By declares a count: sized for generated SQL, never padded as a String
+            length = IValueMeta.DEFAULT_INTEGER_LENGTH;
+            precision = 0;
+            mask = ValueMetaBase.DEFAULT_INTEGER_FORMAT_MASK;
             break;
           case Sum, Average:
             if (subj.isNumeric()) {

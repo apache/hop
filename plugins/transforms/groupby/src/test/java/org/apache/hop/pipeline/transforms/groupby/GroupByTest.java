@@ -33,14 +33,19 @@ import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Unit tests for the {@link GroupBy} transform worker. */
 class GroupByTest {
@@ -361,6 +366,75 @@ class GroupByTest {
     assertEquals(1, rows.size());
     assertEquals(30.0, ((Number) rows.getFirst()[1]).doubleValue(), 1e-9);
     assertEquals(2L, ((Number) rows.getFirst()[2]).longValue());
+  }
+
+  /**
+   * The counts Group By writes have the layout it declares, with or without "Include all rows": an
+   * Integer of length 10 that sizes the column in generated SQL, with a conversion mask so that the
+   * length does not pad it with zeros as a String. A count does not take its subject's mask.
+   */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void countsAreWrittenAsDeclared(boolean passAllRows) throws Exception {
+    inputRowMeta.searchValueMeta("amount").setConversionMask("#.00");
+    meta.setPassAllRows(passAllRows);
+    meta.setAddingLineNrInGroup(passAllRows);
+    meta.setLineNrInGroupField("line_nr");
+    meta.getAggregations().clear();
+    int[] countTypes = {
+      Aggregation.TYPE_GROUP_COUNT_ALL,
+      Aggregation.TYPE_GROUP_COUNT_ANY,
+      Aggregation.TYPE_GROUP_COUNT_DISTINCT
+    };
+    List<String> countFields = new ArrayList<>();
+    for (int countType : countTypes) {
+      String name = Aggregation.getTypeLabelFromCode(countType);
+      countFields.add(name);
+      meta.getAggregations()
+          .add(
+              new Aggregation(
+                  name, "amount", Aggregation.getTypeDescLongFromCode(countType), null));
+    }
+    if (passAllRows) {
+      countFields.add("line_nr");
+    }
+    data = new GroupByData();
+    groupBy = createGroupBy(meta, data);
+
+    QueueRowSet input = new QueueRowSet();
+    input.putRow(inputRowMeta, new Object[] {"A", 10.0});
+    input.putRow(inputRowMeta, new Object[] {"A", 20.0});
+    input.setDone();
+    groupBy.addRowSetToInputRowSets(input);
+    QueueRowSet output = new QueueRowSet();
+    groupBy.addRowSetToOutputRowSets(output);
+    while (groupBy.processRow()) {
+      // all input
+    }
+    List<Object[]> rows = drain(output);
+    assertFalse(rows.isEmpty());
+    IRowMeta writtenRowMeta = output.getRowMeta();
+
+    IRowMeta declared = inputRowMeta.clone();
+    meta.getFields(declared, "Group By", null, null, new Variables(), null);
+    for (String name : countFields) {
+      IValueMeta written = writtenRowMeta.searchValueMeta(name);
+      IValueMeta expected = declared.searchValueMeta(name);
+      assertEquals(IValueMeta.DEFAULT_INTEGER_LENGTH, written.getLength(), name);
+      assertEquals(0, written.getPrecision(), name);
+      assertEquals(ValueMetaBase.DEFAULT_INTEGER_FORMAT_MASK, written.getConversionMask(), name);
+      assertEquals(expected.getLength(), written.getLength(), name);
+      assertEquals(expected.getPrecision(), written.getPrecision(), name);
+      assertEquals(expected.getConversionMask(), written.getConversionMask(), name);
+    }
+
+    Object[] last = rows.getLast();
+    int countAll = writtenRowMeta.indexOfValue(countFields.getFirst());
+    assertEquals("2", writtenRowMeta.getValueMeta(countAll).getString(last[countAll]));
+    if (passAllRows) {
+      int lineNr = writtenRowMeta.indexOfValue("line_nr");
+      assertEquals("2", writtenRowMeta.getValueMeta(lineNr).getString(last[lineNr]));
+    }
   }
 
   private GroupBy createGroupBy(GroupByMeta transformMeta, GroupByData transformData) {
