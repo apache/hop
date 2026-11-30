@@ -116,10 +116,7 @@ public class KafkaConsumerInput
     Set<String> topics = meta.getTopics().stream().map(this::resolve).collect(Collectors.toSet());
     data.consumer.subscribe(topics);
     data.topics = topics;
-    // The consumer's own bootstrap servers replace a bootstrap.servers option (see
-    // buildKafkaConsumer), so they are the cluster it reads from.
-    data.lineage =
-        new KafkaLineage(this, DatasetIoOperation.READ, resolve(meta.getDirectBootstrapServers()));
+    data.lineage = new KafkaLineage(this, DatasetIoOperation.READ, bootstrapServers(this, meta));
 
     // Load and start the single threader transformation
     //
@@ -252,6 +249,16 @@ public class KafkaConsumerInput
     Thread.currentThread().setContextClassLoader(meta.getClass().getClassLoader());
 
     return new KafkaConsumer(consumerConfig(variables, meta));
+  }
+
+  /**
+   * The bootstrap servers the consumer connects to, taken from its configuration: the Bootstrap
+   * servers field, or a {@code bootstrap.servers} option when the field is empty. Its lineage names
+   * the topics it reads after the first of them.
+   */
+  static String bootstrapServers(IVariables variables, KafkaConsumerInputMeta meta) {
+    Object servers = consumerConfig(variables, meta).get(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG);
+    return servers == null ? null : servers.toString();
   }
 
   /** The configuration of the consumer {@link #buildKafkaConsumer} creates. */

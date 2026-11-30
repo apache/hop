@@ -43,8 +43,9 @@ import org.apache.hop.pipeline.transform.stream.IStream;
  *
  * <p>Threads block in {@link #beforeProcessRow(ITransform)} until a permit is granted or the
  * transform is set free-running. A transform with input needs an unread row, or every input closed,
- * before a permit is granted. Otherwise the call reports {@link Activity#WAITING} and the thread
- * stays parked. Try-steps rewind input cursors afterwards and leave output in the trial buffer.
+ * before a permit is granted. A Try-step needs an unread row and stops at the end of the input.
+ * Otherwise the call reports {@link Activity#WAITING} and the thread stays parked. Try-steps rewind
+ * input cursors afterwards and leave output in the trial buffer.
  */
 public class DebugController {
   private static final String CONST_DEBUG_CONTROLLER_DETAIL_PIPELINE_STOPPED =
@@ -136,7 +137,7 @@ public class DebugController {
           return true;
         }
         int left = permits.getOrDefault(key, 0);
-        if (left > 0 && readyForInput(transform)) {
+        if (left > 0 && readyForInput(transform, tryStep.contains(key))) {
           if (left == 1) {
             permits.remove(key);
           } else {
@@ -231,7 +232,7 @@ public class DebugController {
       if (hasFinished(transform)) {
         return finished(transform, count, 0);
       }
-      if (!readyForInput(transform)) {
+      if (!readyForInput(transform, asTry)) {
         return result(
             transform, Activity.WAITING, count, 0, text("DebugController.Detail.Waiting"));
       }
@@ -272,6 +273,12 @@ public class DebugController {
           if (hasFinished(transform)) {
             activity = Activity.FINISHED;
             detail = text("DebugController.Detail.TransformFinished");
+            break;
+          }
+          if (asTry && !insideRow.contains(key) && inputExhausted(transform)) {
+            // A Try stops at the end of the input. One more processRow would only reach the end of
+            // input, and the transform would finish for real.
+            activity = Activity.STEPPED;
             break;
           }
           long now = System.nanoTime();
@@ -534,9 +541,13 @@ public class DebugController {
     return transform.getExecutionStartDate() != null;
   }
 
-  private boolean readyForInput(ITransform transform) {
-    List<IRowSet> inputs = new ArrayList<>(snapshotInputs(transform));
-    inputs.addAll(inputsToRestore.getOrDefault(key(transform), List.of()));
+  /**
+   * A transform with input needs an unread row. A Process may also run when every input is closed,
+   * so the transform can reach the end of input. A Try may not, because that would finish the
+   * transform. Input hops queued by {@link #endTry(ITransform)} count as inputs.
+   */
+  private boolean readyForInput(ITransform transform, boolean asTry) {
+    List<IRowSet> inputs = inputsWithQueued(transform);
     if (inputs.isEmpty()) {
       return true;
     }
@@ -550,7 +561,29 @@ public class DebugController {
         open = true;
       }
     }
-    return unread || !open;
+    return unread || (!open && !asTry);
+  }
+
+  /** True when every input is closed and has no unread row, so no further row can come. */
+  private boolean inputExhausted(ITransform transform) {
+    List<IRowSet> inputs = inputsWithQueued(transform);
+    if (inputs.isEmpty()) {
+      return false;
+    }
+    for (IRowSet rowSet : inputs) {
+      // Check done before size: a producer closes the hop after its last row.
+      if (!rowSet.isDone() || rowSet.size() > 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** The transform's inputs plus the hops it gets back before its next row. */
+  private List<IRowSet> inputsWithQueued(ITransform transform) {
+    List<IRowSet> inputs = new ArrayList<>(snapshotInputs(transform));
+    inputs.addAll(inputsToRestore.getOrDefault(key(transform), List.of()));
+    return inputs;
   }
 
   private int unreadInputs(ITransform transform) {

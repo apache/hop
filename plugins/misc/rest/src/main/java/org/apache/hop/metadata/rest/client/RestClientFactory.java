@@ -24,6 +24,7 @@ import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.impl.routing.SystemDefaultRoutePlanner;
 import org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder;
 import org.apache.hc.client5.http.ssl.DefaultHostnameVerifier;
 import org.apache.hc.client5.http.ssl.HostnameVerificationPolicy;
@@ -77,6 +78,12 @@ public final class RestClientFactory {
       // A route planner rather than RequestConfig.setProxy(): the decision whether to use the
       // proxy belongs to the target, so a bypass list can only be honoured per request.
       builder.setRoutePlanner(new RestProxyRoutePlanner(settings));
+    } else {
+      // No proxy of its own: honour the JVM proxy settings (-Dhttp.proxyHost, -Dhttps.proxyHost,
+      // http.nonProxyHosts, java.net.useSystemProxies), as the URLConnection-based client did up
+      // to Hop 2.18. A null selector makes the planner read ProxySelector.getDefault() on every
+      // request; with none of those settings the default selector connects directly (#9320).
+      builder.setRoutePlanner(new SystemDefaultRoutePlanner(null));
     }
 
     // Challenge-response Basic authentication and proxy authentication are answered from a

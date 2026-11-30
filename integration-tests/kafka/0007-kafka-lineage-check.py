@@ -32,6 +32,8 @@ NAMESPACE = "kafka://kafka:9092"
 URN = f"urn:li:dataset:(urn:li:dataPlatform:kafka,{TOPIC},PROD)"
 PRODUCE = "0007-kafka-lineage-produce"
 CONSUME = "0007-kafka-lineage-consume"
+# The same, with the brokers in a bootstrap.servers option and the Bootstrap servers field empty
+CONSUME_OPTION = "0007-kafka-lineage-consume-option"
 
 
 def lines(path):
@@ -71,23 +73,28 @@ def problems(kept):
     found = []
     openlineage = [k for k in kept if k["sink"] == "openlineage"]
     datahub = [k for k in kept if k["sink"] == "datahub"]
-    for job, side in ((PRODUCE, "outputs"), (CONSUME, "inputs")):
+    for job, side in ((PRODUCE, "outputs"), (CONSUME, "inputs"), (CONSUME_OPTION, "inputs")):
         events = [e for e in openlineage if (e["job"] or "").endswith(job) and has_topic(e, side)]
         if not events:
             found.append(f"OpenLineage: no event of {job} has {NAMESPACE} {TOPIC} in its {side}")
         elif not any(e["eventType"] == "RUNNING" for e in events):
             types = [e["eventType"] for e in events]
             found.append(f"OpenLineage: {job} sent the topic only on {types}, not while it ran")
-    for task, side in (("Kafka Producer", "output"), ("Kafka Consumer", "input")):
+    for pipeline, task, side in (
+        (PRODUCE, "Kafka Producer", "output"),
+        (CONSUME, "Kafka Consumer", "input"),
+        (CONSUME_OPTION, "Kafka Consumer", "input"),
+    ):
         found_edges = [
             p
             for p in datahub
             if p["aspectName"] == "dataJobInputOutput"
             and (p["entityUrn"] or "").endswith("," + task + ")")
+            and pipeline + ".hpl," in (p["entityUrn"] or "")
             and URN in edges(p["value"], side)
         ]
         if not found_edges:
-            found.append(f"DataHub: task {task} has no {side} {URN}")
+            found.append(f"DataHub: task {task} of {pipeline} has no {side} {URN}")
     return found
 
 
@@ -102,7 +109,10 @@ def main(path):
     if found:
         print(f"{len(lines(path))} lines kept")
         return 1
-    print(f"Both sinks got {TOPIC} from the Kafka Producer and Kafka Consumer, OpenLineage while they ran")
+    print(
+        f"Both sinks got {TOPIC} from the Kafka Producer and both Kafka Consumers, "
+        "OpenLineage while they ran"
+    )
     return 0
 
 

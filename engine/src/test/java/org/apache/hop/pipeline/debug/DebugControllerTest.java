@@ -298,6 +298,92 @@ class DebugControllerTest {
     }
   }
 
+  // Issue 9742: at the end of the input, a Try that asks for more rows than are left must
+  // process the rows that are left, rewind the cursor, and keep the transform alive. Expected
+  // values come from the issue: "Try processes the 1 row that is left. The transform stays alive,
+  // and the cursor goes back to row 10 so the row can be processed for real" (here 3 rows, Try
+  // after Process 2). The old code ended the transform and reported FINISHED 1/5.
+  @Test
+  void tryWithMoreRowsThanAreLeftKeepsTheLastRowAtTheEndOfTheInput() throws Exception {
+    try (Session session = Session.start(3)) {
+      assertEquals(
+          Activity.FINISHED,
+          session.controller.step(session.transform("gen", 0), 5, false, 2_000L).activity());
+      CursorRowSet input = session.hop("gen", "drop", 0);
+      CursorRowSet output = session.hop("drop", "sink", 0);
+      assertTrue(input.isDone());
+      assertEquals(
+          Activity.STEPPED, session.controller.process(session.transform("drop", 0), 2).activity());
+      int cursor = input.getCursor();
+
+      StepResult tried = session.controller.tryRows(session.transform("drop", 0), 5);
+
+      assertEquals(Activity.STEPPED, tried.activity());
+      assertEquals(1, tried.completed());
+      assertEquals(cursor, input.getCursor());
+      assertEquals(1, input.size());
+      assertFalse(output.isDone());
+      assertEquals(1, output.getTrialCount());
+      assertEquals(3L, ((Number) output.getTrialRows().get(0)[0]).longValue());
+
+      StepResult processed = session.controller.process(session.transform("drop", 0), 1);
+      assertEquals(Activity.STEPPED, processed.activity());
+      assertEquals(1, processed.completed());
+      assertEquals(3, input.getCursor());
+    }
+  }
+
+  // A Try with no row left at the end of the input reports WAITING. That is this change's
+  // design, not a rule in the issue: the call does not run the processRow that would only
+  // reach the end of the input, so the transform can still finish on a Process.
+  @Test
+  void tryWithNoRowLeftAfterTheInputFinishedDoesNotEndTheTransform() throws Exception {
+    try (Session session = Session.start(2)) {
+      assertEquals(
+          Activity.FINISHED,
+          session.controller.step(session.transform("gen", 0), 5, false, 2_000L).activity());
+      assertEquals(
+          Activity.STEPPED, session.controller.process(session.transform("drop", 0), 2).activity());
+
+      StepResult tried = session.controller.tryRows(session.transform("drop", 0), 1);
+
+      assertEquals(Activity.WAITING, tried.activity());
+      assertEquals(0, tried.completed());
+      assertFalse(session.hop("drop", "sink", 0).isDone());
+      assertEquals(
+          Activity.FINISHED,
+          session.controller.step(session.transform("drop", 0), 1, false, 2_000L).activity());
+    }
+  }
+
+  // A source transform has no input hop. inputExhausted must not treat that as the end of the
+  // input, or a Try would stop with 0 rows before the source could generate any.
+  @Test
+  void tryOnASourceTransformStillProcessesRows() throws Exception {
+    try (Session session = Session.start(3)) {
+      StepResult tried = session.controller.tryRows(session.transform("gen", 0), 2);
+
+      assertEquals(Activity.STEPPED, tried.activity());
+      assertEquals(2, tried.completed());
+    }
+  }
+
+  // A Try must not treat an empty hop as the end of the input while the producer is still
+  // open. After two generated rows, a Try of 5 on drop times out with 2 completed, rather
+  // than returning STEPPED early.
+  @Test
+  void tryWaitsWhenTheInputIsNotAtTheEnd() throws Exception {
+    try (Session session = Session.start(5)) {
+      assertEquals(
+          Activity.STEPPED, session.controller.process(session.transform("gen", 0), 2).activity());
+
+      StepResult tried = session.controller.step(session.transform("drop", 0), 5, true, 1_000L);
+
+      assertEquals(Activity.TIMED_OUT, tried.activity());
+      assertEquals(2, tried.completed());
+    }
+  }
+
   @Test
   void runToHereFillsTheInputWithoutSteppingTheTarget() throws Exception {
     try (Session session = Session.start(3)) {
