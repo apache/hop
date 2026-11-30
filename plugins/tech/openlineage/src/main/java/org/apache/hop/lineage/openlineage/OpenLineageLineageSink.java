@@ -59,6 +59,12 @@ public class OpenLineageLineageSink implements ILineageSink {
   private OpenLineageSpool spool;
   private ILogChannel log;
 
+  /** See {@link #publishDefinitionsOnly()}; set before {@link #init}. */
+  private boolean definitionsOnly;
+
+  /** What sends definitions as job events, when this sink takes definitions only. */
+  private volatile OpenLineageJobEvents jobEvents;
+
   /** The name this sink goes by in its log lines. */
   protected String sinkName() {
     return "OpenLineage";
@@ -80,6 +86,30 @@ public class OpenLineageLineageSink implements ILineageSink {
    */
   protected String spoolPrefix() {
     return "";
+  }
+
+  /**
+   * Whether a sink that takes definitions only sends them as job events, without a run. A sink
+   * whose emitter leaves the runs out itself sends the mapped run events, through its queue.
+   */
+  protected boolean definitionsAsJobEvents() {
+    return true;
+  }
+
+  /** Whether this sink takes definitions only: see {@link #publishDefinitionsOnly()}. */
+  protected boolean isDefinitionsOnly() {
+    return definitionsOnly;
+  }
+
+  /**
+   * Sends what pipelines and workflows are, and what they read and write, as OpenLineage job
+   * events, which have no run. With the events delivered before the publication ends, this sink
+   * keeps no spool.
+   */
+  @Override
+  public boolean publishDefinitionsOnly() {
+    definitionsOnly = true;
+    return true;
   }
 
   /** Adjusts the mapping before it is built, for a collector that needs a different shape. */
@@ -113,6 +143,7 @@ public class OpenLineageLineageSink implements ILineageSink {
    * Waits until the events handed over so far are delivered, at most {@code timeoutMs}. It stops
    * waiting as soon as a delivery fails: see {@link #health()} for what went wrong.
    */
+  @Override
   public void awaitDelivery(long timeoutMs) throws InterruptedException {
     OpenLineageAsyncDispatcher current = dispatcher;
     if (current != null) {
@@ -122,6 +153,10 @@ public class OpenLineageLineageSink implements ILineageSink {
 
   @Override
   public LineageSinkHealth health() {
+    OpenLineageJobEvents definitions = jobEvents;
+    if (definitions != null) {
+      return definitions.health();
+    }
     OpenLineageAsyncDispatcher current = dispatcher;
     if (current == null) {
       return null;
@@ -156,9 +191,19 @@ public class OpenLineageLineageSink implements ILineageSink {
             .parentRuns(config.isParentRunsEnabled());
     configureMapper(mapperBuilder);
     this.mapper = mapperBuilder.build();
+    if (definitionsOnly && definitionsAsJobEvents()) {
+      this.jobEvents = new OpenLineageJobEvents(createEmitter(config, log), log);
+      log.logBasic(
+          sinkName() + " lineage sink publishing job definitions: " + describeTarget(config));
+      return;
+    }
+    // A publication is delivered before it ends: nothing is left for a spool to keep
     this.spool =
         OpenLineageSpool.open(
-            config.getSpoolDirectory(), spoolPrefix(), config.getSpoolMaxBytes(), log);
+            definitionsOnly ? null : config.getSpoolDirectory(),
+            spoolPrefix(),
+            config.getSpoolMaxBytes(),
+            log);
     this.dispatcher =
         new OpenLineageAsyncDispatcher(
             config.getBufferSize(),
@@ -207,6 +252,11 @@ public class OpenLineageLineageSink implements ILineageSink {
       return;
     }
     synchronized (lock) {
+      OpenLineageJobEvents definitions = jobEvents;
+      if (definitions != null && mapper != null) {
+        definitions.send(mapper.mapBatch(copy));
+        return;
+      }
       if (mapper == null || dispatcher == null) {
         // Shut down while the hub still had this batch: nothing is left to send it.
         log.logDetailed(
@@ -222,6 +272,16 @@ public class OpenLineageLineageSink implements ILineageSink {
 
   @Override
   public void shutdown() throws HopException {
+    OpenLineageJobEvents definitions = jobEvents;
+    if (definitions != null) {
+      synchronized (lock) {
+        definitions.close();
+        jobEvents = null;
+        mapper = null;
+        config = null;
+      }
+      return;
+    }
     OpenLineageAsyncDispatcher current = dispatcher;
     if (current != null) {
       // An accept still handing events over must not wait for buffer capacity while this waits

@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-0003-lineage-publish</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>Publish lineage: the pipeline in publish/, which never runs, published to an OpenLineage collector as job events and to DataHub without runs (issue #8505).</description>
+  <extended_description />
+  <workflow_version />
+  <created_user>-</created_user>
+  <created_date>2026/11/29 12:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/11/29 12:00:00.000</modified_date>
+  <parameters>
+  </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description />
+      <type>SPECIAL</type>
+      <attributes />
+      <DayOfMonth>1</DayOfMonth>
+      <doNotWaitOnFirstExecution>N</doNotWaitOnFirstExecution>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>64</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Start the DataHub stub</name>
+      <description>Starts a stand-in for DataHub in the test container</description>
+      <type>SHELL</type>
+      <attributes />
+      <filename>${PROJECT_HOME}/0001-start-datahub-stub.sh</filename>
+      <work_directory>${PROJECT_HOME}</work_directory>
+      <arg_from_previous>N</arg_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <set_logfile>N</set_logfile>
+      <logfile />
+      <set_append_logfile>N</set_append_logfile>
+      <logext />
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <insertScript>N</insertScript>
+      <script />
+      <arguments>
+        <argument>
+          <value>${java.io.tmpdir}</value>
+          <hidden>N</hidden>
+        </argument>
+      </arguments>
+      <loglevel>Basic</loglevel>
+      <parallel>N</parallel>
+      <xloc>224</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Publish to OpenLineage</name>
+      <description>Publishes the pipeline in publish/ to the OpenLineage stand-in</description>
+      <type>PUBLISH_LINEAGE</type>
+      <attributes />
+      <sink>openlineage-stub</sink>
+      <folder>${PROJECT_HOME}/publish</folder>
+      <parallel>N</parallel>
+      <xloc>400</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Publish to DataHub</name>
+      <description>Publishes the pipeline in publish/ to the DataHub stand-in, with the generic action</description>
+      <type>PUBLISH_LINEAGE</type>
+      <attributes />
+      <sink>datahub-stub</sink>
+      <folder>${PROJECT_HOME}/publish</folder>
+      <parallel>N</parallel>
+      <xloc>576</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Check what was published</name>
+      <description>The OpenLineage stand-in got job events and no runs, DataHub the published pipeline without runs</description>
+      <type>SHELL</type>
+      <attributes />
+      <filename>${PROJECT_HOME}/0012-check-and-stop-published.sh</filename>
+      <work_directory>${PROJECT_HOME}</work_directory>
+      <arg_from_previous>N</arg_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <set_logfile>N</set_logfile>
+      <logfile />
+      <set_append_logfile>N</set_append_logfile>
+      <logext />
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <insertScript>N</insertScript>
+      <script />
+      <arguments>
+        <argument>
+          <value>${java.io.tmpdir}</value>
+          <hidden>N</hidden>
+        </argument>
+      </arguments>
+      <loglevel>Basic</loglevel>
+      <parallel>N</parallel>
+      <xloc>752</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Start the DataHub stub</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Start the DataHub stub</from>
+      <to>Publish to OpenLineage</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Publish to OpenLineage</from>
+      <to>Publish to DataHub</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Publish to DataHub</from>
+      <to>Check what was published</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes />
+</workflow>

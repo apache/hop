@@ -48,6 +48,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.datacatalog.DataCatalog;
+import org.apache.hop.lineage.LineagePublisher;
 import org.apache.hop.lineage.datahub.DataHubTranslator.Mcp;
 import org.apache.hop.lineage.metadata.LineageSink;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
@@ -188,11 +189,11 @@ class DataHubPublisherTest {
     variables.setVariable("OUT_DIR", "/not/the/default");
 
     IVariables ofPipeline =
-        DataHubPublisher.variablesOf(
+        LineagePublisher.variablesOf(
             new PipelineMeta(project.resolve("flows/orders.hpl").toString(), metadata, variables),
             variables);
     IVariables ofWorkflow =
-        DataHubPublisher.variablesOf(
+        LineagePublisher.variablesOf(
             new WorkflowMeta(variables, project.resolve("jobs/nightly.hwf").toString(), metadata),
             variables);
 

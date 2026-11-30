@@ -18,6 +18,7 @@
 package org.apache.hop.lineage.openlineage;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.openlineage.client.OpenLineage.JobEvent;
 import io.openlineage.client.OpenLineage.RunEvent;
 import io.openlineage.client.OpenLineageClient;
 import io.openlineage.client.OpenLineageClientException;
@@ -32,9 +33,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.logging.ILogChannel;
 
 /**
- * Posts OpenLineage {@link RunEvent}s to a collector via the official {@code openlineage-java}
- * {@link OpenLineageClient}/{@link HttpTransport}, adding a bounded retry-with-backoff layer (the
- * client transport itself does no retries).
+ * Posts OpenLineage {@link RunEvent}s, and the {@link JobEvent}s of what is published without
+ * running it, to a collector via the official {@code openlineage-java} {@link
+ * OpenLineageClient}/{@link HttpTransport}, adding a bounded retry-with-backoff layer (the client
+ * transport itself does no retries).
  */
 public final class OpenLineageHttpClient implements OpenLineageEmitter {
 
@@ -105,13 +107,23 @@ public final class OpenLineageHttpClient implements OpenLineageEmitter {
    */
   @Override
   public Result emit(RunEvent event) {
+    return send(() -> client.emit(event));
+  }
+
+  /** Emits a job event, retrying as {@link #emit(RunEvent)} does. */
+  @Override
+  public Result emitJob(JobEvent event) {
+    return send(() -> client.emit(event));
+  }
+
+  private Result send(Runnable post) {
     int attempts = Math.max(1, maxRetries + 1);
     OpenLineageClientException lastException = null;
     int status = -1;
     int attempt = 0;
     for (; attempt < attempts; attempt++) {
       try {
-        client.emit(event);
+        post.run();
         successCount.incrementAndGet();
         return Result.SENT;
       } catch (OpenLineageClientException e) {

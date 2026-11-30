@@ -172,6 +172,11 @@ The dialog refreshes itself every two seconds while it is open in Hop GUI.
 
 A wrong token or URL shows up as a growing *Failed attempts* and *Waiting* count with the error, while the events wait to be sent once it is fixed.
 
+== Publishing without running
+
+The xref:workflow/actions/publishlineage.adoc[Publish lineage] action and `hop lineage-publish` publish the pipelines and workflows of a folder to a lineage sink without running them, so a catalog knows what they read and write before they run.
+The OpenLineage and DataHub sink types can publish; a sink type that would record the made-up runs of a publication as real runs is refused.
+
 == Notes
 
 * A run works out its sinks when it starts. A sink edited while a run is going applies to the runs that start after it; the old version is shut down once the runs that used it ended.
