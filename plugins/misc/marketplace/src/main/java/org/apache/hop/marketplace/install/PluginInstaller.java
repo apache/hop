@@ -44,6 +44,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -265,9 +266,8 @@ public class PluginInstaller {
   }
 
   /**
-   * Install a plugin zip that is on disk already: stage it, back up the version installed now when
-   * this is another version, then activate it and write the receipt. When activation fails, the
-   * backed-up version is put back.
+   * Install a plugin zip that is on disk already: stage it, back up the version installed now, then
+   * activate it and write the receipt. When activation fails, the backed-up files are put back.
    */
   private InstallReceipt installZip(
       MavenCoordinates coordinates,
@@ -291,6 +291,9 @@ public class PluginInstaller {
     Path backup;
     try {
       backup = backUpInstalledVersion(previous, coordinates.version());
+      if (backup == null) {
+        backup = backUpForReinstall(previous, coordinates.version());
+      }
     } catch (HopException e) {
       deleteRecursive(stageRoot);
       throw e;
@@ -342,6 +345,7 @@ public class PluginInstaller {
       throw restoreAfterFailedInstall(coordinates, receipt, backup, e);
     }
     deleteRecursive(stageRoot);
+    removeReinstallBackup(coordinates.artifactId());
     // Only the version this one replaced can be rolled back to.
     pruneRollbackBackups(hopHome, coordinates.artifactId(), coordinates.version(), log);
     return receipt;
@@ -368,6 +372,7 @@ public class PluginInstaller {
       } catch (IOException e) {
         log.logError("Could not remove the backup " + backup + " that is not needed any more", e);
       }
+      removeReinstallBackup(coordinates.artifactId());
       return new HopException(
           "Failed to install " + coordinates.gav() + ". Hop put " + restoredVersion + " back.",
           failure);
@@ -419,8 +424,48 @@ public class PluginInstaller {
         new MavenCoordinates(groupIdOf(current, null), artifactId, current.getVersion());
     InstallReceipt receipt =
         install(coordinates, true, null, current.getRepositoryId(), listener, true);
+    List<String> repackaged = filesWithOtherContent(current, receipt);
+    if (!repackaged.isEmpty()) {
+      // A SNAPSHOT, or a repository that serves other files under the same version
+      log.logError(
+          "The repository served other files for "
+              + coordinates.gav()
+              + " than the ones installed before: "
+              + String.join(", ", repackaged)
+              + ". Verify now compares the installation with the files installed now.");
+    }
     log.logBasic("Reinstalled " + coordinates.gav() + ". Restart Hop to load it.");
     return receipt;
+  }
+
+  /**
+   * The files whose packaged content differs between two installs of the same version, by their
+   * checksums. Empty when the earlier receipt has no checksums.
+   */
+  static List<String> filesWithOtherContent(InstallReceipt before, InstallReceipt after) {
+    Map<String, String> old = new HashMap<>();
+    for (Map.Entry<String, String> entry : nullSafe(before.getChecksums()).entrySet()) {
+      if (entry.getKey() != null && entry.getValue() != null) {
+        old.put(normalizeRelative(entry.getKey()), entry.getValue());
+      }
+    }
+    if (old.isEmpty()) {
+      return List.of();
+    }
+    Set<String> changed = new TreeSet<>();
+    for (Map.Entry<String, String> entry : nullSafe(after.getChecksums()).entrySet()) {
+      if (entry.getKey() == null || entry.getValue() == null) {
+        continue;
+      }
+      String path = normalizeRelative(entry.getKey());
+      String earlier = old.remove(path);
+      if (earlier == null || !earlier.equalsIgnoreCase(entry.getValue())) {
+        changed.add(path);
+      }
+    }
+    // Files only the earlier package had
+    changed.addAll(old.keySet());
+    return new ArrayList<>(changed);
   }
 
   /**
@@ -560,7 +605,74 @@ public class PluginInstaller {
       return null;
     }
     String artifactId = installed.getArtifactId();
-    Path dir = rollbackDir(hopHome, artifactId, newVersion);
+    return backUp(installed, rollbackDir(hopHome, artifactId, newVersion), newVersion, false);
+  }
+
+  /**
+   * Before the same version is installed again, zip its files as they are now, like {@link
+   * #backUpInstalledVersion}, into a folder of its own: the rollback folder of this version holds
+   * the version it replaced. A reinstall that fails half-way puts these files and the receipt back.
+   * The backup is removed once the install succeeds.
+   *
+   * @return the backup folder, or null when there is no active install of {@code version}
+   */
+  private Path backUpForReinstall(InstallReceipt installed, String version) throws HopException {
+    if (installed == null
+        || installed.isPendingActivation()
+        || installed.isUninstallPending()
+        || !StringUtils.equals(installed.getVersion(), version)
+        || StringUtils.isBlank(installed.getArtifactId())) {
+      return null;
+    }
+    Path dir = reinstallBackupDir(installed.getArtifactId());
+    try {
+      // Left by a reinstall that Hop did not finish
+      deleteRecursive(dir);
+    } catch (IOException e) {
+      throw new HopException(
+          "Could not clear "
+              + dir
+              + " to back up "
+              + installed.getArtifactId()
+              + " before installing it again. Nothing was changed.",
+          e);
+    }
+    return backUp(installed, dir, version, true);
+  }
+
+  /**
+   * Where a reinstall keeps the files it replaces until it succeeds. A folder name starting with a
+   * dot is never activated as a staged plugin.
+   */
+  private Path reinstallBackupDir(String artifactId) {
+    return hopHome.resolve(STAGING_DIR).resolve(".reinstall").resolve(pathSegment(artifactId));
+  }
+
+  /**
+   * Remove the backup a successful reinstall of {@code artifactId} no longer needs. Best effort.
+   */
+  private void removeReinstallBackup(String artifactId) {
+    Path dir = reinstallBackupDir(artifactId);
+    try {
+      deleteRecursive(dir);
+      if (Files.isDirectory(dir.getParent())) {
+        deleteIfEmpty(dir.getParent());
+      }
+    } catch (IOException e) {
+      log.logError("Could not remove the backup " + dir + " that is not needed any more", e);
+    }
+  }
+
+  /**
+   * Zip the files {@code installed} lists into {@link #ROLLBACK_ZIP} in {@code dir}, with its
+   * receipt next to it.
+   *
+   * @param reinstall whether {@code newVersion} is the installed version again, which is installed
+   *     to replace missing or changed files
+   */
+  private Path backUp(InstallReceipt installed, Path dir, String newVersion, boolean reinstall)
+      throws HopException {
+    String artifactId = installed.getArtifactId();
     Path zip = dir.resolve(ROLLBACK_ZIP);
     Path json = dir.resolve(ROLLBACK_RECEIPT);
     Path zipTmp = dir.resolve(ROLLBACK_ZIP + ".tmp");
@@ -624,12 +736,12 @@ public class PluginInstaller {
               + installed.getVersion()
               + " of "
               + artifactId
-              + " before installing "
-              + newVersion
+              + (reinstall ? " before installing it again" : " before installing " + newVersion)
               + ". Nothing was changed.",
           e);
     }
-    if (!missing.isEmpty()) {
+    // The files a reinstall puts back are missing on purpose.
+    if (!missing.isEmpty() && !reinstall) {
       log.logError(
           "Version "
               + installed.getVersion()
@@ -654,6 +766,14 @@ public class PluginInstaller {
 
   /** {@code path} relative to the Hop installation with {@code /}, or null when outside it. */
   private String relativeToHome(Path path) {
+    return relativeToHome(hopHome, path);
+  }
+
+  /**
+   * {@code path} relative to {@code hopHome} with {@code /}, or null when outside it. On Windows
+   * that includes another drive, where {@link Path#relativize} throws.
+   */
+  static String relativeToHome(Path hopHome, Path path) {
     Path home = hopHome.toAbsolutePath().normalize();
     Path absolute = path.toAbsolutePath().normalize();
     return absolute.startsWith(home)

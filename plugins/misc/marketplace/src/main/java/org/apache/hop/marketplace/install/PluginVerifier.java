@@ -208,8 +208,10 @@ public class PluginVerifier {
           PluginInstaller.activationTarget(hopHome, relative).toAbsolutePath().normalize();
       // What is there after the next Hop start, which applies the changes that waited for it
       Path content = target;
-      PendingChanges.Change change =
-          pending.get(home.relativize(target).toString().replace('\\', '/'));
+      // The next start only changes files in the installation. With the Hop Web layout the target
+      // can be elsewhere, even on another drive.
+      String targetInHome = PluginInstaller.relativeToHome(home, target);
+      PendingChanges.Change change = targetInHome == null ? null : pending.get(targetInHome);
       if (change != null) {
         content =
             change.action() == PendingChanges.Action.COPY ? hopHome.resolve(change.source()) : null;

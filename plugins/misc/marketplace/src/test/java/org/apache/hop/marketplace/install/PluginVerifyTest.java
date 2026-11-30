@@ -22,6 +22,7 @@ import static org.apache.hop.marketplace.install.PluginInstallerTest.localRepoCo
 import static org.apache.hop.marketplace.install.PluginInstallerTest.version1Zip;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.version2Zip;
 import static org.apache.hop.marketplace.install.PluginInstallerTest.versionServer;
+import static org.apache.hop.marketplace.install.PluginInstallerTest.zip;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -35,6 +36,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.exception.HopException;
@@ -131,6 +133,93 @@ class PluginVerifyTest {
     Result after = verifier().verify(TEST_PLUGIN);
     assertEquals(State.OK, after.state());
     assertEquals(List.of("plugins/tech/test/lib/driver.jar"), after.paths(Finding.UNKNOWN));
+    assertFalse(
+        Files.exists(hopHome.resolve(PluginInstaller.STAGING_DIR).resolve(".reinstall")),
+        "the backup of the reinstalled files is gone once the reinstall succeeded");
+  }
+
+  @Test
+  void aReinstallThatFailsPutsTheFilesAndTheReceiptBack() throws Exception {
+    Files.writeString(hopHome.resolve(PLUGIN_JAR), "patched by hand");
+    InstallReceipt before = PluginInstaller.readReceipt(hopHome, TEST_PLUGIN);
+    // The repository serves other files under 1.0.0 now, one of them in a folder where a file is
+    // in the way: activation fails after plugin.jar was replaced.
+    Map<String, String> rebuilt = new LinkedHashMap<>();
+    rebuilt.put("plugins/tech/test/plugin.jar", "plugin-1, rebuilt");
+    rebuilt.put("plugins/tech/test/lib/dep-1.0.jar", "dep-1.0");
+    rebuilt.put("plugins/tech/test/conf/settings.xml", "<settings/>");
+    Files.writeString(hopHome.resolve("plugins/tech/test/conf"), "not a folder");
+    server.stop(0);
+    server = versionServer(TEST_PLUGIN, Map.of("1.0.0", zip(rebuilt)));
+    server.start();
+
+    HopException e =
+        assertThrows(
+            HopException.class, () -> installer().reinstall(TEST_PLUGIN, IInstallListener.NONE));
+
+    assertTrue(e.getMessage().contains("Hop put version 1.0.0 back"), e.getMessage());
+    assertEquals("patched by hand", Files.readString(hopHome.resolve(PLUGIN_JAR)));
+    assertEquals("dep-1.0", Files.readString(hopHome.resolve(DEP_JAR)));
+    assertEquals("shared-1.0", Files.readString(hopHome.resolve(SHARED_JAR)));
+    assertEquals("not a folder", Files.readString(hopHome.resolve("plugins/tech/test/conf")));
+    InstallReceipt receipt = PluginInstaller.readReceipt(hopHome, TEST_PLUGIN);
+    assertEquals(before.getChecksums(), receipt.getChecksums());
+    assertFalse(receipt.isPendingActivation());
+    assertTrue(receipt.getObsoletePaths().isEmpty(), receipt.getObsoletePaths().toString());
+    // Verify still compares with what was installed, and finds the same damage as before.
+    Result result = verifier().verify(TEST_PLUGIN);
+    assertEquals(State.DAMAGED, result.state());
+    assertEquals(List.of(PLUGIN_JAR), result.paths(Finding.MODIFIED));
+    assertEquals(List.of(), result.paths(Finding.MISSING));
+    assertFalse(Files.exists(hopHome.resolve(PluginInstaller.STAGING_DIR).resolve(".reinstall")));
+    assertFalse(Files.exists(hopHome.resolve(PluginInstaller.STAGING_DIR).resolve(TEST_PLUGIN)));
+    assertFalse(
+        Files.exists(PluginInstaller.rollbackDir(hopHome, TEST_PLUGIN, "1.0.0")),
+        "a reinstall does not make a version to roll back to");
+  }
+
+  @Test
+  void filesWithOtherContentNameWhatTheRepositoryPackagedDifferently() {
+    InstallReceipt before = new InstallReceipt();
+    before.setChecksums(Map.of(PLUGIN_JAR, "aa", DEP_JAR, "bb", "plugins/tech/test/old.jar", "cc"));
+    InstallReceipt after = new InstallReceipt();
+    after.setChecksums(Map.of(PLUGIN_JAR, "AA", DEP_JAR, "bd", "plugins/tech/test/new.jar", "dd"));
+
+    assertEquals(
+        List.of(DEP_JAR, "plugins/tech/test/new.jar", "plugins/tech/test/old.jar"),
+        PluginInstaller.filesWithOtherContent(before, after));
+    assertEquals(List.of(), PluginInstaller.filesWithOtherContent(before, before));
+    assertEquals(
+        List.of(),
+        PluginInstaller.filesWithOtherContent(new InstallReceipt(), after),
+        "a receipt without checksums has nothing to compare");
+  }
+
+  @Test
+  void aSharedJarOutsideTheInstallationIsVerified() throws Exception {
+    // Hop Web started from a folder outside the installation: shared jars go to its WEB-INF/lib.
+    Path web = tempDir.resolve("web");
+    Files.createDirectories(web.resolve("WEB-INF/lib"));
+    Path webHome = tempDir.resolve("hop-web");
+    Files.createDirectories(webHome.resolve("plugins"));
+    String previous = System.getProperty("user.dir");
+    System.setProperty("user.dir", web.toString());
+    try {
+      new PluginInstaller(
+              new LogChannel("test"), webHome, localRepoConfig(server.getAddress().getPort()))
+          .install(version("1.0.0"), true);
+      assertEquals("shared-1.0", Files.readString(web.resolve("WEB-INF/lib/shared-1.0.jar")));
+
+      Result result = new PluginVerifier(new LogChannel("test"), webHome).verify(TEST_PLUGIN);
+      assertEquals(State.OK, result.state(), result.files().toString());
+
+      Files.writeString(web.resolve("WEB-INF/lib/shared-1.0.jar"), "patched by hand");
+      Result patched = new PluginVerifier(new LogChannel("test"), webHome).verify(TEST_PLUGIN);
+      assertEquals(State.DAMAGED, patched.state());
+      assertEquals(List.of(SHARED_JAR), patched.paths(Finding.MODIFIED));
+    } finally {
+      System.setProperty("user.dir", previous);
+    }
   }
 
   @Test
