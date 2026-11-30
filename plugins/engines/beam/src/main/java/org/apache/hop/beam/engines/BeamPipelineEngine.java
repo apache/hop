@@ -384,9 +384,11 @@ public abstract class BeamPipelineEngine extends Variables
         //
         try {
           beamPipelineResults = executePipeline(beamPipeline);
-          populateEngineMetrics();
+          // Before the first look at the run's state: a runner that only returns once the run is
+          // done (Flink [local]) ends it there, and the run must have started by then
           ExtensionPointHandler.callExtensionPoint(
               logChannel, this, HopExtensionPoint.PipelineStart.id, this);
+          populateEngineMetrics();
         } catch (Throwable e) {
           hasStartupErrors.set(true);
 

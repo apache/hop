@@ -21,15 +21,19 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.kafka.shared.KafkaLineage;
 import org.apache.hop.pipeline.transforms.kafka.shared.KafkaOption;
 import org.w3c.dom.Node;
 
@@ -44,7 +48,8 @@ import org.w3c.dom.Node;
 @Getter
 @Setter
 public class KafkaProducerOutputMeta
-    extends BaseTransformMeta<KafkaProducerOutput, KafkaProducerOutputData> {
+    extends BaseTransformMeta<KafkaProducerOutput, KafkaProducerOutputData>
+    implements IDeclaresLineage {
 
   public static final String ADVANCED_CONFIG = "advancedConfig";
   public static final String CONFIG_OPTION = "option";
@@ -148,5 +153,27 @@ public class KafkaProducerOutputMeta
         options.add(new KafkaOption(property, value));
       }
     }
+  }
+
+  /**
+   * The topic it writes to, on the cluster it connects to, as the transform reports it once Kafka
+   * takes a record ({@link KafkaLineage}). Nothing when the topic comes from a field: it is only
+   * known while the transform runs.
+   */
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    if (topicInField) {
+      return List.of();
+    }
+    String namespace =
+        KafkaLineage.namespace(
+            KafkaLineage.bootstrapServers(directBootstrapServers, options, variables::resolve));
+    String resolved = variables.resolve(topic);
+    if (namespace == null || StringUtils.isEmpty(resolved)) {
+      return List.of();
+    }
+    return List.of(
+        new IDeclaresLineage.DeclaredDataset(DatasetIoOperation.WRITE, namespace, resolved));
   }
 }

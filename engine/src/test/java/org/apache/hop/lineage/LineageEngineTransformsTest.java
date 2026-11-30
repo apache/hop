@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -100,11 +101,17 @@ class LineageEngineTransformsTest {
     return meta;
   }
 
-  @SuppressWarnings("unchecked")
   private static IPipelineEngine<PipelineMeta> run(
       boolean transformsOnWorkers, Map<String, List<IEngineComponent>> components) {
+    return run(pipelineMeta(), transformsOnWorkers, components);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static IPipelineEngine<PipelineMeta> run(
+      PipelineMeta meta,
+      boolean transformsOnWorkers,
+      Map<String, List<IEngineComponent>> components) {
     IPipelineEngine<PipelineMeta> pipeline = mock(IPipelineEngine.class);
-    PipelineMeta meta = pipelineMeta();
     when(pipeline.getPipelineMeta()).thenReturn(meta);
     when(pipeline.getFilename()).thenReturn(meta.getFilename());
     when(pipeline.getLogChannelId()).thenReturn("run");
@@ -222,6 +229,58 @@ class LineageEngineTransformsTest {
     assertEquals(RunLifecyclePhase.FINISHED, phase(events.get(3)));
     assertEquals(RunLifecyclePhase.FAILED, phase(events.get(5)));
     assertEquals("1", events.get(5).getContext().getAttributes().get("transformErrors"));
+  }
+
+  @Test
+  void aTransformBehindADisabledHopDoesNotRun() {
+    PipelineMeta meta = pipelineMeta();
+    TransformMeta parked =
+        transform(
+            "Parked",
+            new IDeclaresLineage.DeclaredFile(FileIoOperation.WRITE, "/data/parked.csv", null));
+    meta.addTransform(parked);
+    PipelineHopMeta disabled = new PipelineHopMeta(meta.findTransform("Consume"), parked);
+    disabled.setEnabled(false);
+    meta.addPipelineHop(disabled);
+    IPipelineEngine<PipelineMeta> pipeline = run(meta, true, Map.of());
+
+    List<LineageEvent> events = runBoth(pipeline, false);
+
+    assertEquals(6, events.size(), "Consume and Write only");
+    for (LineageEvent event : events) {
+      assertFalse("Parked".equals(event.getContext().getTransformName()), event.toString());
+    }
+  }
+
+  @Test
+  void theTransformsThatStartedEndWhenALaterOneCanNotStart() {
+    IPipelineEngine<PipelineMeta> pipeline = run(true, Map.of());
+    LineageHub hub = mock(LineageHub.class);
+    when(hub.isEnabled()).thenReturn(true);
+    doAnswer(
+            invocation -> {
+              LineageEvent event = invocation.getArgument(0);
+              if ("Write".equals(event.getContext().getTransformName())
+                  && event.getPayload() instanceof RunLifecycleLineagePayload lifecycle
+                  && lifecycle.getPhase() == RunLifecyclePhase.STARTED) {
+                throw new IllegalStateException("the sink refused it");
+              }
+              return null;
+            })
+        .when(hub)
+        .emit(any());
+
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      staticHub.when(LineageHub::getInstance).thenReturn(hub);
+      LineageEngineTransforms.started(pipeline);
+      LineageEngineTransforms.finished(pipeline, false);
+    }
+
+    List<LineageEvent> events = emitted(hub);
+    assertEquals(
+        4, events.size(), "Consume starts, reports its topic and ends; Write never started");
+    assertEquals("Consume", events.get(3).getContext().getTransformName());
+    assertEquals(RunLifecyclePhase.FINISHED, phase(events.get(3)));
   }
 
   @Test

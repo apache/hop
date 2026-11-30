@@ -19,7 +19,9 @@ package org.apache.hop.pipeline.transforms.kafka.consumer;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -41,6 +43,8 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCode;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -48,6 +52,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.TransformWithMappingMeta;
 import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.kafka.shared.KafkaLineage;
 import org.apache.hop.pipeline.transforms.kafka.shared.KafkaOption;
 import org.apache.hop.pipeline.transforms.pipelineexecutor.PipelineExecutorMeta;
 import org.w3c.dom.Node;
@@ -67,7 +72,7 @@ import org.w3c.dom.Node;
 @Setter
 public class KafkaConsumerInputMeta
     extends TransformWithMappingMeta<KafkaConsumerInput, KafkaConsumerInputData>
-    implements Cloneable {
+    implements Cloneable, IDeclaresLineage {
   private static final String CONST_KAFKA_CONSUMER_INPUT_META_CHECK_RESULT_NA_N =
       "KafkaConsumerInputMeta.CheckResult.NaN";
 
@@ -540,6 +545,32 @@ public class KafkaConsumerInputMeta
       field.setOutputType(type);
       field.setOutputName(outputName);
     }
+  }
+
+  /**
+   * The topics it subscribes to, on the cluster of its own bootstrap servers, as the transform
+   * reports them when partitions of them are assigned to it ({@link KafkaLineage}).
+   */
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    String namespace = KafkaLineage.namespace(variables.resolve(directBootstrapServers));
+    if (namespace == null || topics == null) {
+      return List.of();
+    }
+    Set<String> resolved = new LinkedHashSet<>();
+    for (String topic : topics) {
+      String name = variables.resolve(topic);
+      if (!StringUtils.isEmpty(name)) {
+        resolved.add(name);
+      }
+    }
+    List<IDeclaresLineage.Declaration> declarations = new ArrayList<>();
+    for (String topic : resolved) {
+      declarations.add(
+          new IDeclaresLineage.DeclaredDataset(DatasetIoOperation.READ, namespace, topic));
+    }
+    return declarations;
   }
 
   @Getter

@@ -21,7 +21,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.util.Utils;
@@ -33,6 +35,7 @@ import org.apache.hop.lineage.model.LineagePayload;
 import org.apache.hop.lineage.model.RunLifecycleLineagePayload;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.TransformPrepareOnce;
 import org.apache.hop.pipeline.engine.IEngineComponent;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engine.PipelineEngineCapabilities;
@@ -72,22 +75,31 @@ public final class LineageEngineTransforms {
         && LineageSinkRoutes.isEnabled(pipeline);
   }
 
-  /** The run started: each of its transforms starts. Never throws. */
+  /**
+   * The run started: each transform the engine runs starts. A transform only behind disabled hops
+   * doesn't run ({@link TransformPrepareOnce#activeTransforms}). Never throws.
+   */
   public static void started(IPipelineEngine<PipelineMeta> pipeline) {
     try {
       if (!reportsTransforms(pipeline)) {
         return;
       }
-      Map<String, String> runIds = new LinkedHashMap<>();
-      for (TransformMeta transformMeta :
-          LineageDefinitions.inGraphOrder(pipeline.getPipelineMeta())) {
+      PipelineMeta meta = pipeline.getPipelineMeta();
+      Set<TransformMeta> active = TransformPrepareOnce.activeTransforms(meta);
+      // Kept before the first transform starts, so the end of the run ends the transforms that
+      // started even when a later one can't
+      Map<String, String> runIds = new ConcurrentHashMap<>();
+      pipeline.getExtensionDataMap().put(EXTENSION_DATA_KEY, runIds);
+      for (TransformMeta transformMeta : LineageDefinitions.inGraphOrder(meta)) {
+        if (!active.contains(transformMeta)) {
+          continue;
+        }
         String runId = UUID.randomUUID().toString();
-        runIds.put(transformMeta.getName(), runId);
         LineageContext.Builder ctx = context(pipeline, transformMeta, runId);
         LineageTransformLogic.put(ctx, transformMeta, pipeline);
         lifecycle(ctx.build(), RunLifecyclePhase.STARTED);
+        runIds.put(transformMeta.getName(), runId);
       }
-      pipeline.getExtensionDataMap().put(EXTENSION_DATA_KEY, runIds);
     } catch (Exception e) {
       logSkipped(pipeline, e);
     }
