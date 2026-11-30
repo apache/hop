@@ -1507,7 +1507,8 @@ public final class OpenLineageEventMapper {
    * Datasets observed for one run, held until that run reports its terminal event. Each dataset is
    * kept once: a run that reads the same table per row, or writes the same file in a loop, holds
    * one entry for it rather than one per observation. A later observation of a dataset replaces the
-   * earlier one in place, as a collector would when it upserts the event's datasets in order.
+   * facets it has and keeps the earlier ones it lacks, so a read without columns does not erase the
+   * schema an earlier read knew.
    */
   private static final class PendingRun {
     private final String jobName;
@@ -1553,10 +1554,10 @@ public final class OpenLineageEventMapper {
 
     void add(List<InputDataset> newInputs, List<OutputDataset> newOutputs, String sqlText) {
       for (InputDataset input : newInputs) {
-        inputs.put(new DatasetRef(input.getNamespace(), input.getName()), input);
+        keepInput(new DatasetRef(input.getNamespace(), input.getName()), input);
       }
       for (OutputDataset output : newOutputs) {
-        outputs.put(new DatasetRef(output.getNamespace(), output.getName()), output);
+        keepOutput(new DatasetRef(output.getNamespace(), output.getName()), output);
       }
       if (!Utils.isEmpty(sqlText)) {
         sqlTexts.add(sqlText);
@@ -1565,9 +1566,23 @@ public final class OpenLineageEventMapper {
 
     /** Takes over another run's observations (a transform's, folded into its pipeline). */
     void absorb(PendingRun other) {
-      inputs.putAll(other.inputs);
-      outputs.putAll(other.outputs);
+      other.inputs.forEach(this::keepInput);
+      other.outputs.forEach(this::keepOutput);
       sqlTexts.addAll(other.sqlTexts);
+    }
+
+    private void keepInput(DatasetRef ref, InputDataset input) {
+      inputs.merge(
+          ref,
+          input,
+          (earlier, later) -> OpenLineageDatasets.merge(earlier, later, InputDataset.class));
+    }
+
+    private void keepOutput(DatasetRef ref, OutputDataset output) {
+      outputs.merge(
+          ref,
+          output,
+          (earlier, later) -> OpenLineageDatasets.merge(earlier, later, OutputDataset.class));
     }
 
     boolean hasDatasets() {

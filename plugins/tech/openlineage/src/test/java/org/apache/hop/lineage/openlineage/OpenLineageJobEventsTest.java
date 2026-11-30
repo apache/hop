@@ -30,18 +30,28 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import io.openlineage.client.OpenLineage;
+import io.openlineage.client.OpenLineage.InputDataset;
+import io.openlineage.client.OpenLineage.JobEvent;
+import io.openlineage.client.OpenLineage.RunEvent;
+import io.openlineage.client.OpenLineageClientUtils;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.lineage.LineageDefinitions;
 import org.apache.hop.lineage.context.LineageContext;
 import org.apache.hop.lineage.context.LineageSubjectType;
+import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoLineagePayload;
 import org.apache.hop.lineage.model.FileIoOperation;
+import org.apache.hop.lineage.model.FileIoTabularColumn;
 import org.apache.hop.lineage.model.LineageEvent;
 import org.apache.hop.lineage.model.LineageEventKind;
 import org.apache.hop.lineage.model.RunLifecycleLineagePayload;
@@ -159,6 +169,140 @@ class OpenLineageJobEventsTest {
     try (var files = Files.list(spoolFolder)) {
       assertEquals(0, files.count());
     }
+  }
+
+  /**
+   * A pipeline that reads orders.csv twice: once by a transform that knows its columns, once by one
+   * that does not. The job event keeps the schema of the first read.
+   */
+  @Test
+  void aLaterDescriptionWithoutSchemaKeepsTheSchemaOfAnEarlierOne() throws Exception {
+    wireMock.stubFor(
+        post(urlEqualTo(ENDPOINT)).willReturn(aResponse().withStatus(201).withBody("{}")));
+    LineageContext pipeline =
+        LineageContext.builder()
+            .subjectType(LineageSubjectType.PIPELINE)
+            .pipelineName("orders")
+            .logChannelId("33333333-3333-3333-3333-333333333333")
+            .putAttribute(LineageDefinitions.ATTR_DEFINITION, "true")
+            .build();
+    FileIoContentSchema schema =
+        FileIoContentSchema.tabularWithMergedTree(
+            "csv",
+            List.of(
+                new FileIoTabularColumn("id", "Integer", 9, 0, null, null, false),
+                new FileIoTabularColumn("amount", "Number", 9, 2, null, null, false)));
+    long now = System.currentTimeMillis();
+    List<LineageEvent> events =
+        List.of(
+            new LineageEvent(
+                "start",
+                now,
+                LineageEventKind.RUN_LIFECYCLE,
+                pipeline,
+                new RunLifecycleLineagePayload(RunLifecyclePhase.STARTED, null)),
+            new LineageEvent(
+                "read-with-schema",
+                now,
+                LineageEventKind.FILE_IO,
+                pipeline,
+                new FileIoLineagePayload(
+                    FileIoOperation.READ,
+                    "file:///data/orders.csv",
+                    null,
+                    null,
+                    true,
+                    null,
+                    schema)),
+            new LineageEvent(
+                "read-without-schema",
+                now,
+                LineageEventKind.FILE_IO,
+                pipeline,
+                new FileIoLineagePayload(
+                    FileIoOperation.READ, "file:///data/orders.csv", null, null, true, null)),
+            new LineageEvent(
+                "finish",
+                now,
+                LineageEventKind.RUN_LIFECYCLE,
+                pipeline,
+                new RunLifecycleLineagePayload(RunLifecyclePhase.FINISHED, null)));
+    OpenLineageLineageSink sink = new OpenLineageLineageSink();
+    sink.publishDefinitionsOnly();
+    sink.init(variables(), new LogChannel("OpenLineagePublishSchema"));
+
+    sink.accept(events);
+    sink.shutdown();
+
+    List<LoggedRequest> posts = wireMock.findAll(postRequestedFor(urlEqualTo(ENDPOINT)));
+    assertEquals(1, posts.size());
+    JsonNode event = MAPPER.readTree(posts.get(0).getBodyAsString());
+    assertEquals(List.of("/data/orders.csv"), names(event.path("inputs")));
+    assertEquals(
+        List.of("id", "amount"),
+        names(event.path("inputs").path(0).path("facets").path("schema").path("fields")),
+        event.toString());
+  }
+
+  /**
+   * Two run events of one job: the first reads orders.csv with its schema and a custom facet, the
+   * second has it again with empty facets, as a propagated input. The job event keeps both facets
+   * and adds what the second one says.
+   */
+  @Test
+  void anInputWithEmptyFacetsInALaterRunEventKeepsTheEarlierFacets() throws Exception {
+    OpenLineage ol = new OpenLineage(URI.create("https://hop.apache.org/test"));
+    OpenLineage.DatasetFacetsBuilder known =
+        ol.newDatasetFacetsBuilder()
+            .schema(
+                ol.newSchemaDatasetFacet(
+                    List.of(
+                        ol.newSchemaDatasetFacetFieldsBuilder()
+                            .name("id")
+                            .type("Integer")
+                            .build())));
+    known.put("hopCopiedFrom", ol.newDatasetFacet());
+    InputDataset withSchema =
+        ol.newInputDatasetBuilder()
+            .namespace("file")
+            .name("/data/orders.csv")
+            .facets(known.build())
+            .build();
+    InputDataset propagated =
+        ol.newInputDatasetBuilder()
+            .namespace("file")
+            .name("/data/orders.csv")
+            .facets(
+                ol.newDatasetFacetsBuilder()
+                    .dataSource(
+                        ol.newDatasourceDatasetFacet(
+                            "orders.csv", URI.create("file:///data/orders.csv")))
+                    .build())
+            .build();
+    OpenLineage.Job job = ol.newJobBuilder().namespace("hop").name("orders").build();
+
+    List<JobEvent> jobEvents =
+        OpenLineageJobEvents.of(
+            List.of(runEvent(ol, job, withSchema), runEvent(ol, job, propagated)));
+
+    assertEquals(1, jobEvents.size());
+    JsonNode event = MAPPER.readTree(OpenLineageClientUtils.toJson(jobEvents.get(0)));
+    JsonNode facets = event.path("inputs").path(0).path("facets");
+    assertEquals(1, event.path("inputs").size(), event.toString());
+    assertEquals(List.of("id"), names(facets.path("schema").path("fields")), event.toString());
+    assertTrue(facets.has("hopCopiedFrom"), event.toString());
+    assertEquals("orders.csv", facets.path("dataSource").path("name").asText(), event.toString());
+  }
+
+  private static RunEvent runEvent(OpenLineage ol, OpenLineage.Job job, InputDataset input) {
+    return ol.newRunEventBuilder()
+        .eventType(RunEvent.EventType.COMPLETE)
+        .eventTime(ZonedDateTime.now())
+        .run(ol.newRunBuilder().runId(UUID.randomUUID()).build())
+        .job(job)
+        .inputs(List.of(input))
+        .outputs(List.of())
+        .build();
   }
 
   @Test

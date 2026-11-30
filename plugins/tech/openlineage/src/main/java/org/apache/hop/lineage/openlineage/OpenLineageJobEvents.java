@@ -147,21 +147,20 @@ final class OpenLineageJobEvents {
       eventTime = event.getEventTime();
       if (event.getInputs() != null) {
         for (InputDataset input : event.getInputs()) {
-          keep(inputs, key(input.getNamespace(), input.getName()), input, input.getFacets());
+          keep(inputs, key(input.getNamespace(), input.getName()), input, InputDataset.class);
         }
       }
       if (event.getOutputs() != null) {
         for (OutputDataset output : event.getOutputs()) {
-          keep(outputs, key(output.getNamespace(), output.getName()), output, output.getFacets());
+          keep(outputs, key(output.getNamespace(), output.getName()), output, OutputDataset.class);
         }
       }
     }
 
-    /** The latest description of a dataset that has facets, such as its schema, wins. */
-    private static <T> void keep(Map<String, T> datasets, String key, T dataset, Object facets) {
-      if (facets != null || !datasets.containsKey(key)) {
-        datasets.put(key, dataset);
-      }
+    /** A dataset several events describe keeps the facets of all of them. */
+    private static <T> void keep(Map<String, T> datasets, String key, T dataset, Class<T> type) {
+      datasets.merge(
+          key, dataset, (earlier, later) -> OpenLineageDatasets.merge(earlier, later, type));
     }
 
     private static String key(String namespace, String name) {
