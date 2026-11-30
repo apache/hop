@@ -49,8 +49,11 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -71,7 +74,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     supportedEngines = {"Beam*"})
 public class BeamSnowflakeInputMeta
     extends BaseTransformMeta<BeamSnowflakeInput, BeamSnowflakeInputData>
-    implements IBeamPipelineTransformHandler {
+    implements IBeamPipelineTransformHandler, IDeclaresLineage {
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "BEAMSNOWFLAKEINPUT_OPTIONS";
   private static final String CONNECTION = "i18n::BeamSnowflake.Connection.Group";
   private static final String STAGING = "i18n::BeamSnowflake.Staging.Group";
@@ -438,5 +441,21 @@ public class BeamSnowflakeInputMeta
     } catch (HopException e) {
       throw new HopTransformException(e.getMessage(), e);
     }
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    // A query names its tables in Snowflake SQL: only a table read is declared
+    if (!Utils.isEmpty(variables.resolve(query))) {
+      return List.of();
+    }
+    return SnowflakeLineage.table(
+        DatasetIoOperation.READ,
+        variables.resolve(serverName),
+        variables.resolve(port),
+        variables.resolve(database),
+        variables.resolve(schema),
+        variables.resolve(tableName));
   }
 }

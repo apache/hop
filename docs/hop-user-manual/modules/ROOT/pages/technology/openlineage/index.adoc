@@ -161,9 +161,11 @@ A transform's `COMPLETE` or `FAIL` event carries the row counters of that transf
 header shows one line more than it has rows. A pipeline's event carries the sum over all its
 transforms and copies of the counters that add up: `linesInput`, `linesOutput`, `linesUpdated` and
 `linesRejected`. That sum is not the pipeline result Hop logs, which takes the highest value of each
-counter, and a Metadata Injection transform counts the rows of the pipeline it runs too. Only the
-local pipeline engine sends counters, also when it runs a pipeline on a Hop Server; Beam and Spark
-runs don't have final ones when their run ends.
+counter, and a Metadata Injection transform counts the rows of the pipeline it runs too. The local
+pipeline engine sends counters, also when it runs a pipeline on a Hop Server. A Beam or native
+Spark run sends, for each transform, the counters its engine gathered; a transform that Spark runs
+itself, such as Spark File Input, counts nothing, and a Spark run in cluster mode has no counters.
+A pipeline's own event on Beam or Spark has none.
 
 A dataset gets the standard `inputStatistics` or `outputStatistics` facet with its `rowCount` when
 the count is known to be its own: the transforms that read (or wrote) it read (or wrote) nothing
@@ -184,8 +186,12 @@ into operations. A pipeline that was stopped (Stop, Abort, or a failing parent p
 it) says so with `stopped` in its `hopRowCounts` facet and lists no writes.
 
 Apache Beam and Spark run the transforms of a pipeline in small local pipelines on their workers.
-With lineage on in the JVM of those workers, as with the Beam DirectRunner or Spark in local mode,
-each of those reports a run of its own, with the counts and writes of its bundle or partition.
+Those report nothing: the run reports its transforms itself, each under a run id of its own and with
+the pipeline's run as parent, as a local run does. When the run starts, its transforms start; when
+it ends, each transform sends the tables, files and other datasets it declares in its settings,
+such as the files of Beam Input and Beam Output, a Beam BigQuery or Snowflake table, a Kafka or
+Pub/Sub topic, and the path of Spark File Input and Spark File Output, then ends. What a transform
+only knows while it runs, such as a file name from a field, is not sent.
 
 The run id is the executing subject's log-channel id. By default file I/O is correlated to
 the parent pipeline run, so inputs and outputs appear on the pipeline job in Marquez. Every run also

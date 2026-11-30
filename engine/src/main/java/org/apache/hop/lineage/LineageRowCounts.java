@@ -68,6 +68,36 @@ public final class LineageRowCounts {
 
   private LineageRowCounts() {}
 
+  /**
+   * The counters of a transform that runs as several copies, or on an engine that reports a
+   * component per worker: the sum over its components. Nothing when it has none.
+   */
+  static void putTransformCounts(LineageContext.Builder ctx, List<IEngineComponent> components) {
+    if (components == null || components.isEmpty()) {
+      return;
+    }
+    long read = 0;
+    long written = 0;
+    long input = 0;
+    long output = 0;
+    long updated = 0;
+    long rejected = 0;
+    for (IEngineComponent component : components) {
+      read += component.getLinesRead();
+      written += component.getLinesWritten();
+      input += component.getLinesInput();
+      output += component.getLinesOutput();
+      updated += component.getLinesUpdated();
+      rejected += component.getLinesRejected();
+    }
+    ctx.putAttribute(LINES_READ, Long.toString(read));
+    ctx.putAttribute(LINES_WRITTEN, Long.toString(written));
+    ctx.putAttribute(LINES_INPUT, Long.toString(input));
+    ctx.putAttribute(LINES_OUTPUT, Long.toString(output));
+    ctx.putAttribute(LINES_UPDATED, Long.toString(updated));
+    ctx.putAttribute(LINES_REJECTED, Long.toString(rejected));
+  }
+
   /** Adds the counters of one transform copy. */
   static void putTransformCounts(LineageContext.Builder ctx, IEngineComponent component) {
     if (component == null) {

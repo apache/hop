@@ -17,12 +17,23 @@
 
 package org.apache.hop.pipeline.engine;
 
+import lombok.Getter;
+import lombok.Setter;
+
 public class PipelineEngineCapabilities {
 
   private boolean supportingPreview;
   private boolean supportingDebug;
   private boolean supportingSniffing;
   private boolean supportingPause;
+
+  /**
+   * Whether the engine runs the transforms of a pipeline outside the Hop transform API of the run
+   * it reports, such as on Beam or Spark workers. Lineage then reports those transforms, and the
+   * datasets they declare, from the run itself: the start and end of the run, and the transform
+   * metrics the engine gathers.
+   */
+  @Getter @Setter private boolean transformLineageDeclared;
 
   public PipelineEngineCapabilities() {}
 

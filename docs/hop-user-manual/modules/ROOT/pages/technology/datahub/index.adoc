@@ -357,5 +357,8 @@ page for how that works and which sinks the server can use.
 * A pipeline or workflow run on a Hop Server gets its transforms in DataHub only when the server
   has the DataHub plugin; without it the client reports the run without its transforms. The
   server also has to reach the sink's DataHub URL; see <<Runs on Hop Server>>.
-* A pipeline run on Apache Beam or Spark reports its run, not its transforms or their datasets:
-  those run inside the Beam runner, where no lineage is observed yet.
+* A pipeline run on Apache Beam or native Spark reports its transforms with the tables, files and
+  other datasets they declare in their settings, not with what they only know while they run (a
+  file name from a field, for example). Which transform failed shows only when the engine counted
+  errors for it; otherwise every transform of a failed run fails. A Spark run in cluster mode has
+  no row counts.

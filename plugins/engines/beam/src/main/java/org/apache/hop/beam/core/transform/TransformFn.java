@@ -51,6 +51,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
@@ -400,6 +401,8 @@ public class TransformFn extends TransformBaseFn {
       parentLoggingObject = new LoggingObject("apache-beam-transform");
     }
     pipeline = new LocalPipelineEngine(pipelineMeta, variables, parentLoggingObject);
+    // The run on the client reports this transform: this bundle's pipeline reports nothing
+    LineageSinkRoutes.reportedByEngine(pipeline);
     pipeline.setPipelineType(PipelineMeta.PipelineType.SingleThreaded);
     pipeline.setLogLevel(
         context.getPipelineOptions().as(HopPipelineExecutionOptions.class).getLogLevel());

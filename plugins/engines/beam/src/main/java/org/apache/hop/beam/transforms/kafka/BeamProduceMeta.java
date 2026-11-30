@@ -28,6 +28,7 @@ import org.apache.hop.beam.core.HopRow;
 import org.apache.hop.beam.core.transform.BeamKafkaOutputTransform;
 import org.apache.hop.beam.engines.IBeamPipelineEngineRunConfiguration;
 import org.apache.hop.beam.pipeline.IBeamPipelineTransformHandler;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -36,7 +37,11 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.row.value.ValueMetaAvroRecord;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.LineageDatasetNames;
+import org.apache.hop.lineage.api.IDeclaresLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -54,7 +59,7 @@ import org.apache.hop.pipeline.transforms.dummy.DummyData;
     documentationUrl = "/pipeline/transforms/beamkafkaproduce.html",
     supportedEngines = {"Beam*"})
 public class BeamProduceMeta extends BaseTransformMeta<BeamProduce, DummyData>
-    implements IBeamPipelineTransformHandler {
+    implements IBeamPipelineTransformHandler, IDeclaresLineage {
 
   @HopMetadataProperty(key = "bootstrap_servers")
   private String bootstrapServers;
@@ -285,5 +290,17 @@ public class BeamProduceMeta extends BaseTransformMeta<BeamProduce, DummyData>
 
   public void setConfigOptions(List<ConfigOption> configOptions) {
     this.configOptions = configOptions;
+  }
+
+  @Override
+  public List<IDeclaresLineage.Declaration> declaredLineage(
+      IVariables variables, IRowMeta inputRowMeta) {
+    String namespace = LineageDatasetNames.kafkaNamespace(variables.resolve(bootstrapServers));
+    String resolved = Const.trim(variables.resolve(topic));
+    if (namespace == null || Utils.isEmpty(resolved)) {
+      return List.of();
+    }
+    return List.of(
+        new IDeclaresLineage.DeclaredDataset(DatasetIoOperation.WRITE, namespace, resolved));
   }
 }

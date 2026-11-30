@@ -1,0 +1,19 @@
+{
+  "engineRunConfiguration": {
+    "BeamDirectPipelineEngine": {
+      "tempLocation": "file:///tmp",
+      "streamingHopTransformsBufferSize": "",
+      "number_of_workers": "2",
+      "fatJar": "",
+      "userAgent": "Hop",
+      "streamingHopTransformsFlushInterval": "",
+      "transformPluginClasses": "",
+      "pluginsToStage": "",
+      "xpPluginClasses": ""
+    }
+  },
+  "configurationVariables": [],
+  "name": "beam-direct-lineage",
+  "description": "Runs pipelines on the Beam direct runner and reports their lineage to the datahub-stub lineage sink",
+  "lineageSinkName": "datahub-stub"
+}

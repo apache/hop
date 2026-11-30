@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -155,7 +156,16 @@ public final class TransformPrepareOnce {
       IHopMetadataProvider metadataProvider,
       ILoggingObject parent)
       throws HopException {
-    Set<TransformMeta> active = new java.util.LinkedHashSet<>();
+    return prepareOnDriver(
+        pipelineMeta, activeTransforms(pipelineMeta), variables, metadataProvider, parent);
+  }
+
+  /**
+   * The transforms a distributed engine runs: the ones an enabled hop connects, or the only
+   * transform of a pipeline without hops. A transform only behind disabled hops doesn't run.
+   */
+  public static Set<TransformMeta> activeTransforms(PipelineMeta pipelineMeta) {
+    Set<TransformMeta> active = new LinkedHashSet<>();
     for (PipelineHopMeta hop : pipelineMeta.getPipelineHops()) {
       if (hop != null && hop.isEnabled()) {
         if (hop.getFromTransform() != null) {
@@ -169,7 +179,7 @@ public final class TransformPrepareOnce {
     if (active.isEmpty() && pipelineMeta.nrTransforms() == 1) {
       active.add(pipelineMeta.getTransform(0));
     }
-    return prepareOnDriver(pipelineMeta, active, variables, metadataProvider, parent);
+    return active;
   }
 
   /** The value of {@link Const#INTERNAL_VARIABLE_PIPELINE_PREPARED_ONCE_TRANSFORMS}. */

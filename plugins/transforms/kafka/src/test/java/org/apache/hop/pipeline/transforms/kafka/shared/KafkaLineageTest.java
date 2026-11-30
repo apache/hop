@@ -27,10 +27,13 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import org.apache.hop.core.logging.ILogChannel;
+import org.apache.hop.core.variables.Variables;
+import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.hub.LineageHub;
 import org.apache.hop.lineage.model.DatasetIoLineagePayload;
 import org.apache.hop.lineage.model.DatasetIoOperation;
@@ -39,6 +42,8 @@ import org.apache.hop.lineage.model.LineageEventKind;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.transform.ITransform;
+import org.apache.hop.pipeline.transforms.kafka.consumer.KafkaConsumerInputMeta;
+import org.apache.hop.pipeline.transforms.kafka.producer.KafkaProducerOutputMeta;
 import org.apache.kafka.common.TopicPartition;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -237,5 +242,42 @@ class KafkaLineageTest {
 
     verify(hub, never()).emit(Mockito.any());
     assertTrue(lineage.reported().isEmpty());
+  }
+
+  @Test
+  void theMetasDeclareTheTopicsARunReports() {
+    Variables variables = new Variables();
+    variables.setVariable("BROKER", "broker:9093");
+    variables.setVariable("TOPIC", "orders");
+
+    KafkaConsumerInputMeta consumer = new KafkaConsumerInputMeta();
+    consumer.setDirectBootstrapServers("${BROKER}");
+    consumer.setTopics(List.of("${TOPIC}", "payments", "orders", ""));
+    assertEquals(
+        List.of(
+            new IDeclaresLineage.DeclaredDataset(
+                DatasetIoOperation.READ, "kafka://broker:9093", "orders"),
+            new IDeclaresLineage.DeclaredDataset(
+                DatasetIoOperation.READ, "kafka://broker:9093", "payments")),
+        consumer.declaredLineage(variables, null));
+
+    KafkaProducerOutputMeta producer = new KafkaProducerOutputMeta();
+    producer.setDirectBootstrapServers("ignored:9092");
+    producer.setOptions(
+        new ArrayList<>(List.of(new KafkaOption("bootstrap.servers", "${BROKER}"))));
+    producer.setTopic("${TOPIC}");
+    assertEquals(
+        List.of(
+            new IDeclaresLineage.DeclaredDataset(
+                DatasetIoOperation.WRITE, "kafka://broker:9093", "orders")),
+        producer.declaredLineage(variables, null),
+        "the bootstrap.servers option wins, as in the producer's configuration");
+
+    producer.setTopicInField(true);
+    producer.setTopicField("topic");
+    assertTrue(producer.declaredLineage(variables, null).isEmpty(), "only known at runtime");
+
+    consumer.setDirectBootstrapServers("");
+    assertTrue(consumer.declaredLineage(variables, null).isEmpty(), "no cluster, no topic");
   }
 }

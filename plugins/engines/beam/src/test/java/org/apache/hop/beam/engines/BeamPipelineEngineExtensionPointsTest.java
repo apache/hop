@@ -25,8 +25,11 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.beam.runners.direct.DirectOptions;
 import org.apache.beam.sdk.PipelineResult;
+import org.apache.beam.sdk.options.PipelineOptions;
 import org.apache.hop.beam.engines.direct.BeamDirectPipelineEngine;
+import org.apache.hop.beam.engines.direct.BeamDirectPipelineRunConfiguration;
 import org.apache.hop.beam.transform.PipelineTestBase;
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
 import org.apache.hop.core.extension.ExtensionPoint;
@@ -37,7 +40,9 @@ import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
+import org.apache.hop.pipeline.engine.PipelineEngineFactory;
 import org.joda.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -134,6 +139,53 @@ class BeamPipelineEngineExtensionPointsTest extends PipelineTestBase {
             "extension-points", "INPUT", "OUTPUT", metadataProvider);
 
     createRunPipeline(variables, pipelineMeta);
+
+    assertEquals(
+        List.of(
+            "PipelinePrepareExecution",
+            "PipelineStartThreads",
+            "PipelineStart",
+            "PipelineFinish",
+            "PipelineCompleted"),
+        FIRED);
+  }
+
+  /**
+   * A runner that is asked to run asynchronously but only returns once the run is done (Flink
+   * [local], a tiny pipeline on Dataflow): the run starts before it ends, so the plugins that see
+   * it start (lineage, execution information) don't start it after its end.
+   */
+  @Test
+  void anAsyncRunThatIsDoneWhenTheRunnerReturnsStartsBeforeItEnds() throws Exception {
+    PipelineMeta pipelineMeta =
+        BeamPipelineMetaUtil.generateBeamInputOutputPipelineMeta(
+            "extension-points", "INPUT", "OUTPUT", metadataProvider);
+    pipelineMeta.lookupReferencesAfterLoading();
+    BeamDirectPipelineRunConfiguration blocking =
+        new BeamDirectPipelineRunConfiguration("1") {
+          @Override
+          public boolean isRunningAsynchronous() {
+            return true;
+          }
+
+          @Override
+          public PipelineOptions getPipelineOptions() {
+            PipelineOptions options = super.getPipelineOptions();
+            options.as(DirectOptions.class).setBlockOnRun(true);
+            return options;
+          }
+        };
+    blocking.setTempLocation(System.getProperty("java.io.tmpdir"));
+
+    IPipelineEngine<PipelineMeta> engine =
+        PipelineEngineFactory.createPipelineEngine(
+            variables, NAME_RUN_CONFIG, metadataProvider, pipelineMeta);
+    PipelineRunConfiguration runConfiguration =
+        new PipelineRunConfiguration(engine.getPipelineRunConfiguration());
+    runConfiguration.setEngineRunConfiguration(blocking);
+    engine.setPipelineRunConfiguration(runConfiguration);
+    engine.execute();
+    engine.waitUntilFinished();
 
     assertEquals(
         List.of(

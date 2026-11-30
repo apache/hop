@@ -60,6 +60,7 @@ import org.apache.hop.execution.ExecutionInfoLocation;
 import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.sampler.IExecutionDataSampler;
 import org.apache.hop.execution.sampler.IExecutionDataSamplerStore;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
@@ -495,6 +496,8 @@ public class TransformBatchTransform extends TransformTransform {
           pipeline =
               new LocalPipelineEngine(
                   pipelineMeta, variables, new LoggingObject("apache-beam-transform"));
+          // The run on the client reports this transform: this bundle's pipeline reports nothing
+          LineageSinkRoutes.reportedByEngine(pipeline);
           pipeline.setPipelineType(PipelineMeta.PipelineType.SingleThreaded);
           pipeline.setLogLevel(
               context.getPipelineOptions().as(HopPipelineExecutionOptions.class).getLogLevel());

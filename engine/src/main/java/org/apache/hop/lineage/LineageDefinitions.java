@@ -35,6 +35,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.context.LineageContext;
 import org.apache.hop.lineage.context.LineageSubjectType;
+import org.apache.hop.lineage.model.DatasetIoLineagePayload;
 import org.apache.hop.lineage.model.FileIoLineagePayload;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.lineage.model.LineageEvent;
@@ -109,13 +110,7 @@ public final class LineageDefinitions {
       events.add(lifecycle(context, RunLifecyclePhase.STARTED));
       try {
         for (LineagePayload io : declaredIo(meta, transformMeta, variables, true)) {
-          events.add(
-              LineageEvent.of(
-                  io instanceof FileIoLineagePayload
-                      ? LineageEventKind.FILE_IO
-                      : LineageEventKind.RELATIONAL_IO,
-                  context,
-                  io));
+          events.add(LineageEvent.of(kindOf(io), context, io));
         }
       } catch (Exception e) {
         if (log != null) {
@@ -198,6 +193,23 @@ public final class LineageDefinitions {
   public static List<LineagePayload> declaredIo(
       PipelineMeta meta, TransformMeta transformMeta, IVariables variables, boolean withFields)
       throws Exception {
+    return declaredIo(meta, transformMeta, variables, withFields, true);
+  }
+
+  /**
+   * What a transform declares it reads and writes, as {@link #declaredIo(PipelineMeta,
+   * TransformMeta, IVariables, boolean)} does, for a run of it that went through or failed.
+   *
+   * @param success whether the reads and writes went through: false for a transform of a run that
+   *     failed
+   */
+  public static List<LineagePayload> declaredIo(
+      PipelineMeta meta,
+      TransformMeta transformMeta,
+      IVariables variables,
+      boolean withFields,
+      boolean success)
+      throws Exception {
     List<LineagePayload> payloads = new ArrayList<>();
     IRowMeta inputRowMeta = withFields ? null : new RowMeta();
 
@@ -211,7 +223,7 @@ public final class LineageDefinitions {
         if (inputRowMeta == null && table.operation() != RelationalIoOperation.READ) {
           inputRowMeta = inputFields(meta, transformMeta, variables);
         }
-        payloads.add(declaredTable(databaseMeta, variables, table, inputRowMeta));
+        payloads.add(declaredTable(databaseMeta, variables, table, inputRowMeta, success));
       }
     }
 
@@ -234,7 +246,7 @@ public final class LineageDefinitions {
                       read ? uri : null,
                       read ? null : uri,
                       null,
-                      true,
+                      success,
                       null,
                       file.content()));
             }
@@ -254,8 +266,17 @@ public final class LineageDefinitions {
                       null,
                       null,
                       null,
-                      true,
+                      success,
                       null));
+            }
+          }
+          case IDeclaresLineage.DeclaredDataset dataset -> {
+            if (dataset.operation() != null
+                && !Utils.isEmpty(dataset.namespace())
+                && !Utils.isEmpty(dataset.name())) {
+              payloads.add(
+                  new DatasetIoLineagePayload(
+                      dataset.operation(), dataset.namespace(), dataset.name(), success, null));
             }
           }
         }
@@ -314,7 +335,8 @@ public final class LineageDefinitions {
       DatabaseMeta databaseMeta,
       IVariables variables,
       LineageMetadataWalker.Declaration declared,
-      IRowMeta inputRowMeta) {
+      IRowMeta inputRowMeta,
+      boolean success) {
     RelationalTable table =
         new RelationalTable(
             variables.resolve(databaseMeta.getDatabaseName()),
@@ -331,7 +353,7 @@ public final class LineageDefinitions {
           null,
           null,
           null,
-          true,
+          success,
           null);
     }
     if (declared.operation() == RelationalIoOperation.DELETE) {
@@ -345,7 +367,7 @@ public final class LineageDefinitions {
           null,
           null,
           null,
-          true,
+          success,
           null);
     }
     List<RelationalWriteColumn> columns = new ArrayList<>();
@@ -369,8 +391,19 @@ public final class LineageDefinitions {
         LineageRelationalIoEmitter.toContentSchema(inputRowMeta),
         columns,
         declared.overwrite() ? RelationalLifecycle.OVERWRITE : null,
-        true,
+        success,
         null);
+  }
+
+  /** The kind of event a payload {@link #declaredIo} returns goes in. */
+  static LineageEventKind kindOf(LineagePayload io) {
+    if (io instanceof FileIoLineagePayload) {
+      return LineageEventKind.FILE_IO;
+    }
+    if (io instanceof DatasetIoLineagePayload) {
+      return LineageEventKind.DATASET_IO;
+    }
+    return LineageEventKind.RELATIONAL_IO;
   }
 
   /**

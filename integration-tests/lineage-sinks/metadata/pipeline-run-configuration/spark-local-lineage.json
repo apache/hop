@@ -1,0 +1,18 @@
+{
+  "engineRunConfiguration": {
+    "SparkPipelineEngine": {
+      "sparkMaster": "local[2]",
+      "sparkAppName": "hop-it-lineage-sinks",
+      "sparkConfigs": "spark.ui.enabled=false\nspark.driver.host=localhost",
+      "fatJar": "",
+      "driverMemory": "",
+      "executorMemory": "",
+      "executorCores": "",
+      "pluginsToStage": ""
+    }
+  },
+  "configurationVariables": [],
+  "name": "spark-local-lineage",
+  "description": "Runs pipelines on native Spark, embedded local[2], and reports their lineage to the datahub-stub lineage sink",
+  "lineageSinkName": "datahub-stub"
+}

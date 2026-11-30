@@ -20,15 +20,18 @@ package org.apache.hop.lineage.api;
 import java.util.List;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.lineage.model.DatasetIoLineagePayload;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.lineage.model.RelationalIoOperation;
 
 /**
  * Implemented by transform metadata that can tell, without running, which files it reads or writes
- * and what they hold, or which SQL it runs. Publishing a project's pipelines to a catalog uses it,
- * so their datasets are known before a run reports them. Tables a transform writes are declared
- * with {@link RelationalLineage} instead.
+ * and what they hold, which SQL it runs, or which other datasets (topics, BigQuery tables ...) it
+ * reads or writes. Publishing a project's pipelines to a catalog uses it, so their datasets are
+ * known before a run reports them. Tables a transform writes are declared with {@link
+ * RelationalLineage} instead.
  *
  * <p>Return what a run would report: the same file names, and the same layout, so the catalog holds
  * one dataset per file whether a run or a publication described it.
@@ -36,7 +39,7 @@ import org.apache.hop.lineage.model.RelationalIoOperation;
 public interface IDeclaresLineage {
 
   /** One thing a transform reads or writes. */
-  sealed interface Declaration permits DeclaredFile, DeclaredSql {}
+  sealed interface Declaration permits DeclaredFile, DeclaredSql, DeclaredDataset {}
 
   /**
    * A file the transform reads or writes.
@@ -56,6 +59,20 @@ public interface IDeclaresLineage {
    * @param sql the SQL, with variables resolved when the transform resolves them at runtime
    */
   record DeclaredSql(RelationalIoOperation operation, String connectionName, String sql)
+      implements Declaration {}
+
+  /**
+   * A dataset that is neither a table nor a file, such as a Kafka topic or a BigQuery table, named
+   * as the OpenLineage naming spec names it: a namespace whose scheme is the platform and a name
+   * within it ({@link DatasetIoLineagePayload}).
+   *
+   * @param operation {@link DatasetIoOperation#READ} or {@link DatasetIoOperation#WRITE}
+   * @param namespace the platform and where it runs, such as {@code kafka://broker:9092} or {@code
+   *     bigquery}, variables resolved
+   * @param name the dataset within the namespace, such as a topic or {@code project.dataset.table},
+   *     variables resolved
+   */
+  record DeclaredDataset(DatasetIoOperation operation, String namespace, String name)
       implements Declaration {}
 
   /**

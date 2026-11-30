@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.UnaryOperator;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.lineage.LineageDatasetIoEmitter;
+import org.apache.hop.lineage.LineageDatasetNames;
 import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.pipeline.transform.ITransform;
@@ -92,23 +93,7 @@ public final class KafkaLineage {
    * Kafka's default port is assumed when the server has none.
    */
   public static String namespace(String bootstrapServers) {
-    if (StringUtils.isBlank(bootstrapServers)) {
-      return null;
-    }
-    String server = bootstrapServers.split(",")[0].trim();
-    int scheme = server.indexOf("://");
-    if (scheme >= 0) {
-      // A listener such as SASL_SSL://broker:9093
-      server = server.substring(scheme + 3);
-    }
-    server = StringUtils.removeEnd(server, "/");
-    if (server.isEmpty()) {
-      return null;
-    }
-    if (!server.contains(":")) {
-      server = server + ":9092";
-    }
-    return "kafka://" + server;
+    return LineageDatasetNames.kafkaNamespace(bootstrapServers);
   }
 
   /** Whether lineage is on for the run. */

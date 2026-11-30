@@ -36,6 +36,7 @@ import org.apache.hop.datacatalog.PipelineDatasets.TouchedDataset;
 import org.apache.hop.lineage.LineageSqlTables;
 import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.api.RelationalLineage;
+import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.lineage.model.RelationalIoOperation;
 import org.apache.hop.lineage.model.RelationalTable;
@@ -160,6 +161,29 @@ class PipelineDatasetsTest {
     } finally {
       LineageSqlTables.register(null);
     }
+  }
+
+  @Test
+  void topicsAndOtherDatasetsAreListedByTheirNamespaceAndName() {
+    PipelineMeta meta = new PipelineMeta();
+    meta.addTransform(
+        transform(
+            "Consume",
+            new IDeclaresLineage.DeclaredDataset(
+                DatasetIoOperation.READ, "kafka://broker:9092", "orders")));
+    meta.addTransform(
+        transform(
+            "Store",
+            new IDeclaresLineage.DeclaredDataset(
+                DatasetIoOperation.WRITE, "bigquery", "proj.sales.orders")));
+
+    List<TouchedDataset> datasets = PipelineDatasets.of(meta, new Variables());
+
+    assertEquals(2, datasets.size(), datasets.toString());
+    assertEquals(DatasetRef.of("kafka://broker:9092", "orders"), datasets.get(0).dataset());
+    assertEquals(Set.of("Consume"), datasets.get(0).readBy());
+    assertEquals(DatasetRef.of("bigquery", "proj.sales.orders"), datasets.get(1).dataset());
+    assertEquals(Set.of("Store"), datasets.get(1).writtenBy());
   }
 
   @Test

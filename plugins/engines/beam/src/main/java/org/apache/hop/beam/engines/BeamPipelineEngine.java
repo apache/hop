@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
@@ -383,9 +384,11 @@ public abstract class BeamPipelineEngine extends Variables
         //
         try {
           beamPipelineResults = executePipeline(beamPipeline);
-          populateEngineMetrics();
+          // Before the first look at the run's state: a runner that only returns once the run is
+          // done (Flink [local]) ends it there, and the run must have started by then
           ExtensionPointHandler.callExtensionPoint(
               logChannel, this, HopExtensionPoint.PipelineStart.id, this);
+          populateEngineMetrics();
         } catch (Throwable e) {
           hasStartupErrors.set(true);
 
@@ -495,9 +498,24 @@ public abstract class BeamPipelineEngine extends Variables
     ClassLoader oldContextClassLoader = Thread.currentThread().getContextClassLoader();
     try {
       Thread.currentThread().setContextClassLoader(this.getClass().getClassLoader());
+      evaluatePipelineStatus();
+    } finally {
+      Thread.currentThread().setContextClassLoader(oldContextClassLoader);
+    }
+    collectEngineMetrics();
+  }
+
+  /**
+   * Reads the metrics of the Beam run into the engine metrics, without looking at its state: the
+   * end of the run takes them once more, so the plugins that see it end (lineage, execution
+   * information) get the final counts rather than those of the last refresh.
+   */
+  protected synchronized void collectEngineMetrics() {
+    ClassLoader oldContextClassLoader = Thread.currentThread().getContextClassLoader();
+    try {
+      Thread.currentThread().setContextClassLoader(this.getClass().getClassLoader());
 
       EngineMetrics em = new EngineMetrics();
-      evaluatePipelineStatus();
 
       em.setStartDate(getExecutionStartDate());
       em.setEndDate(getExecutionEndDate());
@@ -506,7 +524,9 @@ public abstract class BeamPipelineEngine extends Variables
         Set<String> transformNames = new HashSet<>(Arrays.asList(pipelineMeta.getTransformNames()));
         Map<String, EngineComponent> componentsMap = new HashMap<>();
         MetricResults metrics =
-            safelyCall(() -> beamPipelineResults.metrics(), EMPTY_METRIC_RESULTS);
+            Objects.requireNonNullElse(
+                safelyCall(() -> beamPipelineResults.metrics(), EMPTY_METRIC_RESULTS),
+                EMPTY_METRIC_RESULTS);
         MetricQueryResults allResults = metrics.queryMetrics(MetricsFilter.builder().build());
 
         for (MetricResult<Long> result : allResults.getCounters()) {
@@ -1110,6 +1130,13 @@ public abstract class BeamPipelineEngine extends Variables
       return;
     }
     try {
+      try {
+        collectEngineMetrics();
+      } catch (RuntimeException e) {
+        // The run ended all the same: the plugins that see it end get the counts of the last
+        // refresh
+        logChannel.logError("Unable to read the final metrics of the Beam run: " + e.getMessage());
+      }
       ExtensionPointHandler.callExtensionPoint(
           logChannel, this, HopExtensionPoint.PipelineFinish.id, this);
 

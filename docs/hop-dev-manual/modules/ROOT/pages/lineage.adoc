@@ -175,6 +175,12 @@ Remote (`RemotePipelineEngine`) and Beam (`BeamPipelineEngine`) engines also cal
 
 Beam and other engines that do not use the classic Hop thread-per-transform model typically do not fire **`TransformBeforeStart`** / **`TransformFinished`** the same way as the local `Pipeline` engine.
 
+An engine that runs the transforms on workers says so with `PipelineEngineCapabilities.isTransformLineageDeclared()`; the Beam and native Spark engines do. The run then reports its transforms itself (`LineageEngineTransforms`): at **`PipelineStart`** each transform the engine runs (one an enabled hop connects, `TransformPrepareOnce.activeTransforms`) starts under a run id of its own, and at **`PipelineCompleted`**, before the run's own end, each transform sends the tables, files and other datasets it declares (`@RelationalLineage`, `IDeclaresLineage`) and ends with the counters the engine gathered for it (`getComponentCopies`). A transform fails when the engine counted errors for it; when the run failed and the engine counted none, every transform of the run fails.
+
+The small pipelines the workers run the transforms in are marked with `LineageSinkRoutes.VAR_REPORTED_BY_ENGINE`, as is the driver a client submits to a Spark cluster. Such a run, and every run it starts, reports nothing, also not to the sinks set up with the `HOP_LINEAGE_*` variables. An engine plugin that builds such pipelines marks them with `LineageSinkRoutes.reportedByEngine(pipeline)` before `prepareExecution()`.
+
+A transform that only knows what it reads or writes while it runs (a file name from a field, a table in a variable set by a row) declares nothing, and its datasets are missing from such a run. `IDeclaresLineage.DeclaredDataset` declares a dataset that is neither a table nor a file by its OpenLineage namespace and name; `LineageDatasetNames` names Kafka topics, BigQuery tables, Pub/Sub topics and subscriptions, and Snowflake tables.
+
 == Configuration
 
 Variables are defined on `org.apache.hop.lineage.LineageVariables` and appear in the variable registry (ENGINE scope) like other Hop settings.

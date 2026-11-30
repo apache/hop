@@ -52,6 +52,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.vfs.HopVfsNamespace;
 import org.apache.hop.core.vfs.HopVfsNamespaces;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -579,6 +580,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
 
       LocalPipelineEngine pipeline =
           new LocalPipelineEngine(pipelineMeta, variables, miniPipelineParent(parentLogChannelId));
+      // The run on the client reports this transform: this partition's pipeline reports nothing
+      LineageSinkRoutes.reportedByEngine(pipeline);
       pipeline.setPipelineType(PipelineMeta.PipelineType.SingleThreaded);
       pipeline.setMetadataProvider(metadataProvider);
       // The driver did the once-per-run work (truncate, create table ...) before the job: this

@@ -46,6 +46,7 @@ import org.apache.hop.core.fatjar.VfsStagingStore;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
@@ -637,9 +638,11 @@ public class SparkClusterRun {
     }
   }
 
-  private Map<String, String> packagedVariables(String projectHome) {
+  Map<String, String> packagedVariables(String projectHome) {
     Map<String, String> shipped = variablesToShip(variables);
     shipped.put(SparkProjectPackage.VAR_CLIENT_PROJECT_HOME, variables.resolve(projectHome));
+    // This client reports the run and its transforms: the driver's run reports nothing
+    shipped.put(LineageSinkRoutes.VAR_REPORTED_BY_ENGINE, "Y");
     return shipped;
   }
 
