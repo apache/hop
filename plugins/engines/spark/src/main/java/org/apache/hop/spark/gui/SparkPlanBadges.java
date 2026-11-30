@@ -30,6 +30,7 @@ import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
 import org.apache.hop.spark.pipeline.HopPipelineMetaToSparkConverter;
 import org.apache.hop.spark.pipeline.SparkTransformPlan;
 import org.apache.hop.spark.util.SparkConst;
+import org.apache.hop.spark.util.SparkRunMode;
 import org.apache.hop.ui.hopgui.PaletteEngineFilter;
 
 /**
@@ -90,7 +91,10 @@ final class SparkPlanBadges {
           .append('|')
           .append(transformMeta.isDoingErrorHandling())
           .append('|')
-          .append(transformMeta.isPartitioned());
+          .append(transformMeta.isPartitioned())
+          .append('|')
+          // Kept in the transform's attributes, not in its settings
+          .append(SparkRunMode.getOverride(transformMeta));
       try {
         text.append('|').append(transformMeta.getTransform().getXml());
       } catch (HopException | RuntimeException e) {

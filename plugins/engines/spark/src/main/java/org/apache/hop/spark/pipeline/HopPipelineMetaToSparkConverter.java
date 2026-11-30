@@ -288,7 +288,8 @@ public class HopPipelineMetaToSparkConverter {
   public static Map<String, SparkTransformPlan> plan(
       IVariables variables,
       PipelineMeta pipelineMeta,
-      ISparkPipelineEngineRunConfiguration sparkRunConfiguration) {
+      ISparkPipelineEngineRunConfiguration sparkRunConfiguration)
+      throws HopException {
     return new HopPipelineMetaToSparkConverter(variables, pipelineMeta, sparkRunConfiguration)
         .plan();
   }
@@ -369,10 +370,7 @@ public class HopPipelineMetaToSparkConverter {
 
       Map<String, Dataset<Row>> transformDatasetMap = new HashMap<>();
       List<TransformMeta> transforms = getSortedTransformsList();
-      Map<String, List<TransformMeta>> fusedChains =
-          sparkRunConfiguration == null || sparkRunConfiguration.isFuseGenericTransforms()
-              ? findFusedChains(transforms)
-              : Map.of();
+      Map<String, List<TransformMeta>> fusedChains = fusedChains(transforms);
       Set<String> fusedFollowers = new HashSet<>();
       for (List<TransformMeta> followers : fusedChains.values()) {
         followers.forEach(f -> fusedFollowers.add(f.getName()));
@@ -535,13 +533,12 @@ public class HopPipelineMetaToSparkConverter {
    * canvas and the checks at design time. The row layouts are the design-time ones, so a transform
    * that only learns its fields while it runs can still differ.
    */
-  public Map<String, SparkTransformPlan> plan() {
+  public Map<String, SparkTransformPlan> plan() throws HopException {
     Map<String, SparkTransformPlan> plan = new HashMap<>();
-    List<TransformMeta> transforms = pipelineMeta.getTransforms();
-    Map<String, List<TransformMeta>> chains =
-        sparkRunConfiguration == null || sparkRunConfiguration.isFuseGenericTransforms()
-            ? findFusedChains(transforms)
-            : Map.of();
+    // The transforms a run builds, in the order it builds them: chains start where a run starts
+    // them
+    List<TransformMeta> transforms = getSortedTransformsList();
+    Map<String, List<TransformMeta>> chains = fusedChains(transforms);
     Map<String, String> chainOf = new HashMap<>();
     for (Map.Entry<String, List<TransformMeta>> chain : chains.entrySet()) {
       List<String> names = new ArrayList<>();
@@ -617,6 +614,16 @@ public class HopPipelineMetaToSparkConverter {
               why, SparkTransformPlan.message("SparkTransformPlan.Chain", chain)));
     }
     return new SparkTransformPlan(SparkTransformPlan.Kind.HOP, why);
+  }
+
+  /**
+   * The fused chains of the run configuration, by their first transform; none when fusing is off.
+   * The transforms come in the order a run builds them ({@link #getSortedTransformsList()}).
+   */
+  private Map<String, List<TransformMeta>> fusedChains(List<TransformMeta> sortedTransforms) {
+    return sparkRunConfiguration == null || sparkRunConfiguration.isFuseGenericTransforms()
+        ? findFusedChains(sortedTransforms)
+        : Map.of();
   }
 
   /**

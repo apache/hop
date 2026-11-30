@@ -56,7 +56,7 @@ class SparkTransformPlanTest {
   }
 
   @Test
-  void aTransformWithASparkVersionIsSparkCode() {
+  void aTransformWithASparkVersionIsSparkCode() throws Exception {
     Map<String, SparkTransformPlan> plan = plan(pipeline(source(), dummy("out")));
 
     assertEquals(SparkTransformPlan.SPARK_CODE, plan.get("out"));
@@ -81,7 +81,7 @@ class SparkTransformPlanTest {
   }
 
   @Test
-  void groupByWithGroupingFieldsRunsByGroup() {
+  void groupByWithGroupingFieldsRunsByGroup() throws Exception {
     GroupByMeta meta = new GroupByMeta();
     meta.getGroupingFields().add(new GroupingField("name"));
 
@@ -93,7 +93,7 @@ class SparkTransformPlanTest {
   }
 
   @Test
-  void groupByWithoutGroupingFieldsRunsOnOneStream() {
+  void groupByWithoutGroupingFieldsRunsOnOneStream() throws Exception {
     SparkTransformPlan plan =
         plan(pipeline(source(), of("group", SparkConst.GROUP_BY_PLUGIN_ID, new GroupByMeta())))
             .get("group");
@@ -103,7 +103,7 @@ class SparkTransformPlanTest {
   }
 
   @Test
-  void addSequenceWithACounterIsSparkCode() {
+  void addSequenceWithACounterIsSparkCode() throws Exception {
     AddSequenceMeta meta = new AddSequenceMeta();
     meta.setDefault();
 
@@ -115,7 +115,7 @@ class SparkTransformPlanTest {
   }
 
   @Test
-  void addSequenceFromADatabaseRunsAsHop() {
+  void addSequenceFromADatabaseRunsAsHop() throws Exception {
     AddSequenceMeta meta = new AddSequenceMeta();
     meta.setDefault();
     meta.setCounterUsed(false);
@@ -130,13 +130,48 @@ class SparkTransformPlanTest {
   }
 
   @Test
-  void tableInputWithoutPartitionsRunsAsHop() {
+  void tableInputWithoutPartitionsRunsAsHop() throws Exception {
     SparkTransformPlan plan =
         plan(pipeline(of("read", SparkConst.TABLE_INPUT_PLUGIN_ID, new TableInputMeta())))
             .get("read");
 
     assertEquals(Kind.HOP, plan.kind());
     assertReason(plan, "partitioned read");
+  }
+
+  @Test
+  void aChainStartsWhereTheRunStartsItWhateverOrderTheTransformsWereAdded() throws Exception {
+    TransformMeta src = source();
+    TransformMeta a = filter("a");
+    TransformMeta b = filter("b");
+    TransformMeta c = filter("c");
+    TransformMeta out = dummy("out");
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    for (TransformMeta transformMeta : new TransformMeta[] {out, c, b, a, src}) {
+      pipelineMeta.addTransform(transformMeta);
+    }
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(src, a));
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(a, b));
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(b, c));
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(c, out));
+
+    Map<String, SparkTransformPlan> plan = plan(pipelineMeta);
+
+    for (String name : new String[] {"a", "b", "c"}) {
+      assertEquals(Kind.HOP_FUSED, plan.get(name).kind(), name);
+      assertEquals("Chain: a, b, c.", plan.get(name).reason(), name);
+    }
+  }
+
+  @Test
+  void aTransformThatIsNotConnectedIsLeftOutAsARunLeavesItOut() throws Exception {
+    PipelineMeta pipelineMeta = pipeline(source(), filter("above"), dummy("out"));
+    pipelineMeta.addTransform(filter("loose"));
+
+    Map<String, SparkTransformPlan> plan = plan(pipelineMeta);
+
+    assertNull(plan.get("loose"));
+    assertEquals(new SparkTransformPlan(Kind.HOP, null), plan.get("above"));
   }
 
   @Test
@@ -192,7 +227,7 @@ class SparkTransformPlanTest {
     assertFalse(plan.reason().startsWith("!"), plan.reason());
   }
 
-  private static Map<String, SparkTransformPlan> plan(PipelineMeta pipelineMeta) {
+  private static Map<String, SparkTransformPlan> plan(PipelineMeta pipelineMeta) throws Exception {
     return HopPipelineMetaToSparkConverter.plan(
         new Variables(), pipelineMeta, new SparkPipelineRunConfiguration());
   }
