@@ -19,11 +19,13 @@ package org.apache.hop.pipeline.transforms.kafka.consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Properties;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.pipeline.transforms.kafka.shared.KafkaLineage;
 import org.apache.hop.pipeline.transforms.kafka.shared.KafkaOption;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.junit.jupiter.api.Test;
@@ -66,6 +68,35 @@ class KafkaConsumerInputTest {
     Properties config = configWith("field-broker:9092", null);
 
     assertEquals("field-broker:9092", config.get(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG));
+  }
+
+  private static String lineageNamespace(String bootstrapServersField, String bootstrapOption) {
+    Variables variables = new Variables();
+    variables.setVariable("BROKERS", "option-broker:9092,second-broker:9092");
+    KafkaConsumerInputMeta meta = new KafkaConsumerInputMeta();
+    meta.setDirectBootstrapServers(bootstrapServersField);
+    if (bootstrapOption != null) {
+      meta.setOptions(
+          List.of(new KafkaOption(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapOption)));
+    }
+    return KafkaLineage.namespace(KafkaConsumerInput.bootstrapServers(variables, meta));
+  }
+
+  @Test
+  void theLineageNamesTheTopicsAfterTheBootstrapServersOptionWhenTheFieldIsEmpty() {
+    assertEquals("kafka://option-broker:9092", lineageNamespace("", "${BROKERS}"));
+    assertEquals("kafka://option-broker:9092", lineageNamespace(null, "${BROKERS}"));
+  }
+
+  @Test
+  void theLineageNamesTheTopicsAfterTheBootstrapServersFieldWhenItIsFilledIn() {
+    assertEquals("kafka://field-broker:9092", lineageNamespace("field-broker:9092", "${BROKERS}"));
+    assertEquals("kafka://field-broker:9092", lineageNamespace("field-broker:9092", null));
+  }
+
+  @Test
+  void withoutBootstrapServersTheTopicsHaveNoNamespace() {
+    assertNull(lineageNamespace("", null));
   }
 
   @Test
