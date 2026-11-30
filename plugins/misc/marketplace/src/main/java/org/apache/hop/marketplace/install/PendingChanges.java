@@ -185,6 +185,25 @@ public final class PendingChanges {
     }
   }
 
+  /**
+   * The file a pending copy writes over {@code target} the next time Hop starts, or null when no
+   * copy to it is pending.
+   */
+  public Path pendingCopySource(Path target) throws HopException {
+    Path absolute = target.toAbsolutePath().normalize();
+    if (!absolute.startsWith(hopHome)) {
+      return null;
+    }
+    String relativeTarget = hopHome.relativize(absolute).toString().replace('\\', '/');
+    Path source = null;
+    for (Change change : read()) {
+      if (change.target().equals(relativeTarget)) {
+        source = change.action() == Action.COPY ? hopHome.resolve(change.source()) : null;
+      }
+    }
+    return source;
+  }
+
   /** What a pending change does to its target, for the restart message. */
   @Getter
   public enum Effect {
