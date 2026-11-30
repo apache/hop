@@ -158,7 +158,7 @@ The **Advanced** tab holds the timeouts and the proxy the connection uses.
 |Connect timeout (ms)|How long to wait for the connection to be established. Leave empty for no timeout.
 |Read timeout (ms)|How long to wait for response data. Leave empty for no timeout.
 |Proxy scheme|`http` or `https`. Defaults to `http`. Use `https` when the proxy itself is reached over TLS.
-|Proxy host|Host name of the proxy. Leave empty to connect directly.
+|Proxy host|Host name of the proxy. Leave empty to use the Java proxy settings Hop was started with (see below), or to connect directly when there are none.
 |Proxy port|Port of the proxy. Defaults to `8080` for `http` and `443` for `https`.
 |Proxy username|Username for a proxy that requires authentication. Leave empty for an open proxy.
 |Proxy password|Password for the proxy user. Supports encrypted values.
@@ -166,6 +166,23 @@ The **Advanced** tab holds the timeouts and the proxy the connection uses.
 |===
 
 The bypass list is evaluated for every request, so it still works on a REST client transform whose target host changes from row to row.
+
+=== Proxy settings for all connections
+
+A connection without a proxy host of its own uses the proxy settings of the Java runtime.
+To route every such connection through one proxy, set them in `HOP_OPTIONS` before you start Hop, for example:
+
+[source,bash]
+----
+export HOP_OPTIONS="-Xmx2048m -Dhttp.proxyHost=proxy.example.com -Dhttp.proxyPort=8080 -Dhttps.proxyHost=proxy.example.com -Dhttps.proxyPort=8080"
+----
+
+`HOP_OPTIONS` replaces the default options of the Hop scripts, so keep the `-Xmx` memory setting in it.
+`http.proxyHost` applies to `http://` URLs and `https.proxyHost` to `https://` URLs; `http.nonProxyHosts` lists the hosts to reach directly for both.
+Instead of naming a proxy, `-Djava.net.useSystemProxies=true` uses the proxy configured in the operating system, for example in the Windows proxy settings.
+
+The `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables are not read: Java does not use them.
+A proxy that asks for a user name and password has to be configured on the connection itself, together with those credentials.
 
 == Pagination
 
