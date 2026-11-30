@@ -24,4 +24,6 @@ import org.apache.hop.pipeline.transform.BaseTransformData;
 public class DebugFixtureData extends BaseTransformData {
   public IRowMeta outputRowMeta;
   public int generated;
+  public boolean lookupRead;
+  public int lookupRows;
 }

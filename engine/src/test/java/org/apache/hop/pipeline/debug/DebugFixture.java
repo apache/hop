@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.debug;
 
+import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.pipeline.Pipeline;
@@ -42,6 +43,14 @@ public class DebugFixture extends BaseTransform<DebugFixtureMeta, DebugFixtureDa
     if (meta.getMode() == DebugFixtureMeta.Mode.GENERATE) {
       return generate();
     }
+    if (meta.getMode() == DebugFixtureMeta.Mode.LOOKUP && !data.lookupRead) {
+      data.lookupRead = true;
+      String infoName = meta.getTransformIOMeta().getInfoStreams().getFirst().getTransformName();
+      IRowSet infoRowSet = findInputRowSet(infoName);
+      while (getRowFrom(infoRowSet) != null) {
+        data.lookupRows++;
+      }
+    }
     Object[] row = getRow();
     if (row == null) {
       setOutputDone();
@@ -54,6 +63,12 @@ public class DebugFixture extends BaseTransform<DebugFixtureMeta, DebugFixtureDa
       }
     }
     putRow(getInputRowMeta(), row);
+    if (meta.getMode() == DebugFixtureMeta.Mode.PAIR) {
+      Object[] second = getRow();
+      if (second != null) {
+        putRow(getInputRowMeta(), second);
+      }
+    }
     return true;
   }
 
