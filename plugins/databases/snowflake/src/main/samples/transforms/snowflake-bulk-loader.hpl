@@ -37,11 +37,35 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Load rows into a Snowflake table. Create a Snowflake connection named snowflake before running.</note>
+      <note>The Snowflake Bulk Loader writes the rows to CSV files in a work folder, uploads them to a Snowflake stage with PUT and loads them into a table with COPY INTO.
+This sample loads the 2 rows of the Data grid, with the fields id and name, into the table ${SNOWFLAKE_TABLE}, through the stage of the user.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>58</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs a Snowflake account and a Snowflake relational database connection called "snowflake" in the project metadata.
+Set the SNOWFLAKE_TABLE variable to the name of a table with two columns, a number for id and a text for name, in that order:
+the rows are loaded by position.
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>90</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -129,6 +153,8 @@ limitations under the License.
 </fields>
     <ignore_utf8>N</ignore_utf8>
     <location_type>user</location_type>
+    <target_schema/>
+    <target_table>${SNOWFLAKE_TABLE}</target_table>
     <on_error>abort</on_error>
     <remove_files>Y</remove_files>
     <specify_fields>N</specify_fields>
@@ -138,8 +164,8 @@ limitations under the License.
     <work_directory>${java.io.tmpdir}</work_directory>
     <attributes/>
     <GUI>
-      <xloc>1376</xloc>
-      <yloc>96</yloc>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

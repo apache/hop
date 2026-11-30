@@ -37,11 +37,35 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Read search results from Splunk. Requires a reachable Splunk server.</note>
+      <note>Splunk Input runs a search on a Splunk server and returns fields of the results.
+This sample gets the 10 most recent events of the index _internal, where Splunk logs its own activity, and returns their _time, host, source and sourcetype.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>58</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs a Splunk server. The Splunk connection "splunk" uses the variables SPLUNK_HOST, SPLUNK_PORT, SPLUNK_USER and SPLUNK_PASSWORD:
+set them (for example in an environment configuration file) before running it. SPLUNK_PORT is the management port of the server, 8089 by default.
+Hop checks the certificate of the server: the default certificate of Splunk is not signed by a public certificate authority, so add it to the truststore of the Java that runs Hop.
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>90</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -70,10 +94,38 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <connection/>
-    <query/>
+    <connection>splunk</connection>
+    <query>search index=_internal | head 10</query>
     <returns>
-</returns>
+      <return>
+        <return_name>time</return_name>
+        <return_splunk_name>_time</return_splunk_name>
+        <return_type>String</return_type>
+        <return_length>-1</return_length>
+        <return_format/>
+      </return>
+      <return>
+        <return_name>host</return_name>
+        <return_splunk_name>host</return_splunk_name>
+        <return_type>String</return_type>
+        <return_length>-1</return_length>
+        <return_format/>
+      </return>
+      <return>
+        <return_name>source</return_name>
+        <return_splunk_name>source</return_splunk_name>
+        <return_type>String</return_type>
+        <return_length>-1</return_length>
+        <return_format/>
+      </return>
+      <return>
+        <return_name>sourcetype</return_name>
+        <return_splunk_name>sourcetype</return_splunk_name>
+        <return_type>String</return_type>
+        <return_length>-1</return_length>
+        <return_format/>
+      </return>
+    </returns>
     <attributes/>
     <GUI>
       <xloc>128</xloc>

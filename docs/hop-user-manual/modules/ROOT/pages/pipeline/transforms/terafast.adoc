@@ -51,3 +51,8 @@ TIP: binary stream fields are written as lowercase hex, which is the format Fast
 === Fastload Control File
 
 Runs as a transform within a pipeline completely independent from other transforms.
+
+== Samples
+
+The samples project has `transforms/teradata-fastload-bulk-loader.hpl`, which empties the table `hop_samples_fastload` and loads the 2 rows of a Data grid into it with FastLoad, through the data file `${java.io.tmpdir}/hop-samples/teradata-fastload/rows.txt`.
+Create a connection named `teradata` and the table with `CREATE TABLE hop_samples_fastload (id INTEGER, name VARCHAR(50))`, and set the variable `TERADATA_FASTLOAD` to the full path of the `fastload` program, before you run it.

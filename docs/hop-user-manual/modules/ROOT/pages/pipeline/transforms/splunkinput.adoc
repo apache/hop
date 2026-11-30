@@ -43,3 +43,9 @@ Check the xref:metadata-types/splunk-connection.adoc[Splunk Connection docs] for
 * Length: length of the result field
 * Format: format for the result field
 |===
+
+== Samples
+
+The samples project has `transforms/splunk-input.hpl`, which gets the 10 most recent events of the index `_internal`, where Splunk logs its own activity, and returns their time, host, source and source type.
+Its Splunk connection `splunk` uses the variables `SPLUNK_HOST`, `SPLUNK_PORT`, `SPLUNK_USER` and `SPLUNK_PASSWORD`: set them before you run it.
+Hop checks the certificate of the server: the default certificate of Splunk is not signed by a public certificate authority, so add it to the truststore of the Java that runs Hop.
