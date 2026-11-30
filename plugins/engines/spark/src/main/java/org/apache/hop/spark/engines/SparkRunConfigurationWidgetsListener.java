@@ -52,6 +52,13 @@ public class SparkRunConfigurationWidgetsListener extends GuiCompositeWidgetsAda
           SparkPipelineRunConfiguration.WIDGET_ID_DATABRICKS_NODE_TYPE,
           SparkPipelineRunConfiguration.WIDGET_ID_DATABRICKS_WORKERS);
 
+  /** The options of the Fabric cluster type, hidden for every other type. */
+  static final List<String> FABRIC_OPTIONS =
+      List.of(
+          SparkPipelineRunConfiguration.WIDGET_ID_FABRIC_CONNECTION,
+          SparkPipelineRunConfiguration.WIDGET_ID_FABRIC_WORKSPACE,
+          SparkPipelineRunConfiguration.WIDGET_ID_FABRIC_LAKEHOUSE);
+
   private final IPipelineEngineRunConfiguration runConfiguration;
 
   public SparkRunConfigurationWidgetsListener(IPipelineEngineRunConfiguration runConfiguration) {
@@ -120,6 +127,9 @@ public class SparkRunConfigurationWidgetsListener extends GuiCompositeWidgetsAda
     if (type != SparkClusterType.DATABRICKS) {
       hidden.addAll(DATABRICKS_OPTIONS);
     }
+    if (type != SparkClusterType.FABRIC) {
+      hidden.addAll(FABRIC_OPTIONS);
+    }
     switch (type) {
       case LOCAL -> {
         // Spark runs in this JVM: no driver to submit, no executors, nothing to ship
@@ -168,6 +178,17 @@ public class SparkRunConfigurationWidgetsListener extends GuiCompositeWidgetsAda
                 DRIVER_MEMORY,
                 EXECUTOR_MEMORY,
                 EXECUTOR_CORES));
+      }
+      case FABRIC -> {
+        // The platform runs the driver and sets the master; Hop stages where the platform reads
+        // under the same path. The memory and cores go to the job as Spark properties
+        hidden.addAll(
+            List.of(
+                SparkPipelineRunConfiguration.WIDGET_ID_MASTER,
+                SparkPipelineRunConfiguration.WIDGET_ID_DEPLOY_MODE,
+                HADOOP_CONF_DIR,
+                SUBMIT_URL,
+                STAGING_CLUSTER_URL));
       }
     }
     return hidden;

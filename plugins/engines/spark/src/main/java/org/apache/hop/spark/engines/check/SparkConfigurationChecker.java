@@ -67,6 +67,7 @@ public class SparkConfigurationChecker {
             new KubernetesImageCheck(),
             new KubernetesClientModeCheck(),
             new DatabricksCheck(),
+            new PlatformTargetCheck(),
             new TestJobCheck()));
   }
 

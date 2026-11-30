@@ -562,6 +562,7 @@ under the License.
 *** xref:metadata-types/elastic-location-type.adoc[Elastic location]
 *** xref:metadata-types/opensearch-location-type.adoc[OpenSearch location]
 *** xref:metadata-types/graphs/graph-database-location.adoc[Graph database location]
+** xref:metadata-types/fabric-connection.adoc[Fabric Connection]
 ** xref:metadata-types/ftp-connection.adoc[FTP Connection]
 ** xref:metadata-types/git-connection.adoc[Git Connection]
 ** xref:metadata-types/git-vfs-connection.adoc[Git repository]

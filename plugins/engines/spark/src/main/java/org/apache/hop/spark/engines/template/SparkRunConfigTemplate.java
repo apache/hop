@@ -82,6 +82,18 @@ spark.sql.shuffle.partitions=12
       "",
       "",
       ""),
+  FABRIC(
+      "Microsoft Fabric",
+      "Run on the Spark of a Fabric lakehouse (Runtime 2.0): choose the Fabric connection, the"
+          + " workspace and lakehouse ids and a folder in the lakehouse files for the staging"
+          + " folder on the Cluster tab.",
+      "",
+      "Apache Hop",
+      "",
+      "",
+      "",
+      "",
+      ""),
   YARN_CLIENT(
       "YARN client",
       "Run on YARN in client deploy mode. Set the Hadoop configuration folder (or HADOOP_CONF_DIR)"
@@ -167,9 +179,11 @@ spark.sql.shuffle.partitions=12
     Objects.requireNonNull(config, "config");
     config.setSparkMaster(sparkMaster);
     config.setClusterType(
-        this == DATABRICKS
-            ? SparkClusterType.DATABRICKS
-            : SparkClusterType.fromMaster(sparkMaster));
+        switch (this) {
+          case DATABRICKS -> SparkClusterType.DATABRICKS;
+          case FABRIC -> SparkClusterType.FABRIC;
+          default -> SparkClusterType.fromMaster(sparkMaster);
+        });
     config.setSparkAppName(sparkAppName);
     config.setFatJar(fatJar);
     config.setSparkConfigs(sparkConfigs);

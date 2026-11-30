@@ -45,7 +45,13 @@ public enum SparkClusterType implements IEnumHasCodeAndDescription {
    * Databricks job, such as one the Databricks job run action deploys, it runs on the job's
    * cluster. Databricks sets the master.
    */
-  DATABRICKS("");
+  DATABRICKS(""),
+  /**
+   * The Spark of a Microsoft Fabric lakehouse. The pipeline goes to Fabric as a Livy batch job,
+   * with the fat jar and the project package staged in the lakehouse files (OneLake) through the
+   * Azure plugin. Fabric sets the master.
+   */
+  FABRIC("");
 
   private final String masterTemplate;
 
@@ -100,15 +106,15 @@ public enum SparkClusterType implements IEnumHasCodeAndDescription {
   }
 
   /**
-   * Whether Hop submits the driver to the cluster instead of running it in this process. Databricks
-   * always runs the driver on its cluster. Local and spark-submit have no deploy mode: the editor
-   * hides it for them but keeps the value, so it is ignored there.
+   * Whether Hop submits the driver to the cluster instead of running it in this process. A platform
+   * (Databricks, Fabric) always runs the driver itself. Local and spark-submit have no deploy mode:
+   * the editor hides it for them but keeps the value, so it is ignored there.
    *
    * @param type the cluster type, or null when the master doesn't tell: then the deploy mode
    *     decides
    */
   public static boolean submitsTheDriver(SparkClusterType type, SparkDeployMode deployMode) {
-    if (type == DATABRICKS) {
+    if (type != null && type.isPlatform()) {
       return true;
     }
     return (type == null || type.hasClusterDeployMode())
@@ -117,10 +123,19 @@ public enum SparkClusterType implements IEnumHasCodeAndDescription {
 
   /** Whether {@code master} is a master of this type. */
   public boolean matchesMaster(String master) {
-    if (this == DATABRICKS) {
-      // Databricks sets the master of the cluster: the run configuration has none
+    if (isPlatform()) {
+      // The platform sets the master of its cluster: the run configuration has none
       return StringUtils.trimToEmpty(master).isEmpty();
     }
     return fromMaster(master) == this;
+  }
+
+  /**
+   * Whether another plugin submits the run and stages its files, through {@link
+   * org.apache.hop.core.extension.HopExtensionPoint#SparkClusterTarget}: a platform without a Spark
+   * master of its own in the run configuration, which always runs the driver itself.
+   */
+  public boolean isPlatform() {
+    return this == DATABRICKS || this == FABRIC;
   }
 }

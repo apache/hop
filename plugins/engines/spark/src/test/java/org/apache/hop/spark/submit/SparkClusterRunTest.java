@@ -34,6 +34,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.cluster.ISparkClusterSubmitter;
+import org.apache.hop.core.cluster.SparkClusterTarget;
 import org.apache.hop.core.cluster.SparkDriverStatus;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.HopLogStore;
@@ -42,6 +43,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.spark.engines.SparkClusterType;
 import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
 import org.apache.hop.spark.pkg.SparkProjectPackage;
 import org.junit.jupiter.api.BeforeAll;
@@ -175,6 +177,44 @@ class SparkClusterRunTest {
    * A spark.jars row adds a jar the executors need too, such as a JDBC driver: the Hop fat jar
    * stays. Other rows still replace what Hop sets.
    */
+  @Test
+  void eachPlatformGetsItsOwnSettings() {
+    Variables variables = new Variables();
+    variables.setVariable("WS", "ws-1");
+    SparkPipelineRunConfiguration config = new SparkPipelineRunConfiguration();
+    config.setDatabricksCompute("new_cluster");
+    config.setClusterType(SparkClusterType.FABRIC);
+    config.setFabricConnection("fabric");
+    config.setFabricWorkspace("${WS}");
+    config.setFabricLakehouse("lh-1");
+    config.setStagingFolder("hop/staging");
+    Map<String, String> fabric = SparkClusterRun.platformSettings(variables, config);
+    assertEquals("fabric", fabric.get(SparkClusterTarget.SETTING_CONNECTION));
+    assertEquals("ws-1", fabric.get(SparkClusterTarget.SETTING_WORKSPACE));
+    assertEquals("lh-1", fabric.get(SparkClusterTarget.SETTING_LAKEHOUSE));
+    assertEquals("hop/staging", fabric.get(SparkClusterTarget.SETTING_STAGING_FOLDER));
+    assertNull(fabric.get(SparkClusterTarget.SETTING_COMPUTE), "no Databricks compute");
+
+    config.setClusterType(SparkClusterType.DATABRICKS);
+    config.setDatabricksConnection("workspace");
+    assertEquals(
+        "new_cluster",
+        SparkClusterRun.platformSettings(variables, config)
+            .get(SparkClusterTarget.SETTING_COMPUTE));
+  }
+
+  @Test
+  void aPlatformWithoutItsPluginSaysWhichPluginItNeeds() {
+    SparkPipelineRunConfiguration config = new SparkPipelineRunConfiguration();
+    config.setClusterType(SparkClusterType.FABRIC);
+    HopException e =
+        assertThrows(
+            HopException.class,
+            () ->
+                SparkClusterRun.platformTarget(LogChannel.GENERAL, new Variables(), null, config));
+    assertTrue(e.getMessage().contains("hop-tech-azure"), e.getMessage());
+  }
+
   @Test
   void aSparkJarsRowAddsToTheFatJar() {
     SparkPipelineRunConfiguration config = new SparkPipelineRunConfiguration();

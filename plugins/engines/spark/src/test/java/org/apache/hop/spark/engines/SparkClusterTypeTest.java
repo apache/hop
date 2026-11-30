@@ -84,6 +84,9 @@ class SparkClusterTypeTest {
     assertFalse(SparkClusterType.submitsTheDriver(SparkClusterType.YARN, SparkDeployMode.CLIENT));
     assertFalse(SparkClusterType.submitsTheDriver(SparkClusterType.YARN, null), "client mode");
     assertTrue(SparkClusterType.submitsTheDriver(SparkClusterType.DATABRICKS, null));
+    assertTrue(
+        SparkClusterType.submitsTheDriver(SparkClusterType.FABRIC, SparkDeployMode.CLIENT),
+        "a platform always runs the driver itself");
     assertTrue(SparkClusterType.submitsTheDriver(null, SparkDeployMode.CLUSTER), "can't tell");
 
     SparkPipelineRunConfiguration config = new SparkPipelineRunConfiguration();
@@ -247,6 +250,8 @@ class SparkClusterTypeTest {
     assertEquals(SparkClusterType.DATABRICKS, config.getClusterType(), "no master of its own");
     SparkRunConfigTemplate.SPARK_SUBMIT.applyTo(config);
     assertEquals(SparkClusterType.SUBMITTED, config.getClusterType());
+    SparkRunConfigTemplate.FABRIC.applyTo(config);
+    assertEquals(SparkClusterType.FABRIC, config.getClusterType());
   }
 
   @Test
@@ -296,9 +301,34 @@ class SparkClusterTypeTest {
     SparkRunConfigurationWidgetsListener.DATABRICKS_OPTIONS.forEach(
         option -> assertFalse(databricks.contains(option), option));
 
+    Set<String> fabric =
+        SparkRunConfigurationWidgetsListener.hiddenOptions(SparkClusterType.FABRIC, false);
+    assertTrue(
+        fabric.containsAll(Set.of("sparkMaster", "deployMode", "hadoopConfDir", "submitUrl")),
+        "Fabric sets the master and runs the driver");
+    assertTrue(fabric.containsAll(SparkRunConfigurationWidgetsListener.DATABRICKS_OPTIONS));
+    assertFalse(fabric.contains("stagingFolder"), "Fabric stages the files");
+    assertFalse(fabric.contains("driverMemory"), "the sizes go to the job");
+    SparkRunConfigurationWidgetsListener.FABRIC_OPTIONS.forEach(
+        option -> assertFalse(fabric.contains(option), option));
+    assertTrue(
+        databricks.containsAll(SparkRunConfigurationWidgetsListener.FABRIC_OPTIONS),
+        "the Fabric options belong to Fabric only");
+
     assertTrue(
         SparkRunConfigurationWidgetsListener.hiddenOptions(null, false).isEmpty(),
         "a master in a variable hides nothing");
+  }
+
+  @Test
+  void platformsHaveNoSparkMasterOfTheirOwn() {
+    for (SparkClusterType type : SparkClusterType.values()) {
+      boolean platform = type == SparkClusterType.DATABRICKS || type == SparkClusterType.FABRIC;
+      assertEquals(platform, type.isPlatform(), type.name());
+    }
+    assertTrue(SparkClusterType.FABRIC.matchesMaster(""));
+    assertFalse(SparkClusterType.FABRIC.matchesMaster("yarn"));
+    assertFalse(SparkClusterType.FABRIC.getDescription().startsWith("!"), "described in messages");
   }
 
   @Test

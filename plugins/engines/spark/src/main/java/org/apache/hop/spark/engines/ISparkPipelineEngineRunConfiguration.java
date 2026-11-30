@@ -108,4 +108,13 @@ public interface ISparkPipelineEngineRunConfiguration
 
   /** Databricks {@code new_cluster}: the number of workers of the job cluster. */
   String getDatabricksWorkers();
+
+  /** Fabric: the name of the Fabric connection. */
+  String getFabricConnection();
+
+  /** Fabric: the id of the workspace. */
+  String getFabricWorkspace();
+
+  /** Fabric: the id of the lakehouse whose Spark runs the pipeline. */
+  String getFabricLakehouse();
 }
