@@ -18,6 +18,7 @@
 package org.apache.hop.core.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -40,6 +41,8 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** How the Hop configuration file is written. */
 class ConfigFileSerializerTest {
@@ -202,6 +205,44 @@ class ConfigFileSerializerTest {
     assertEquals(Files.getPosixFilePermissions(reference), Files.getPosixFilePermissions(file));
   }
 
+  /**
+   * A location written as a {@code file:} URI, as VFS names local files. Read as a plain path,
+   * {@code file:/opt/hop/hop-config.json} is a relative folder called "file:" that does not exist,
+   * so Hop started with an empty configuration and saved the next one into that folder.
+   */
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(strings = {"file:", "file URI"})
+  @DisplayName("a location written as a file: URI is the file itself")
+  void readsAndWritesAFileUri(String form) throws Exception {
+    Path file = Files.createDirectories(folder.resolve("hop config")).resolve("hop-config.json");
+    String uri =
+        "file:".equals(form)
+            ? "file:" + file.toAbsolutePath().toString().replace('\\', '/')
+            : file.toUri().toString();
+    Files.writeString(file, "{\"answer\":\"42\"}");
+
+    assertEquals("42", serializer.readFromFile(uri).get("answer"));
+
+    serializer.writeToFile(uri, Map.of("answer", "43"));
+
+    assertEquals("43", serializer.readFromFile(file.toString()).get("answer"));
+    assertEquals(List.of("hop-config.json"), filesIn(file.getParent()));
+  }
+
+  @Test
+  @DisplayName("a location on another VFS file system is not taken for a local folder")
+  void leavesOtherSchemesToVfs() throws Exception {
+    String filename = "ram:/" + folder.getFileName() + "-hop-config.json";
+
+    serializer.writeToFile(filename, Map.of("answer", "42"));
+
+    assertEquals("42", serializer.readFromFile(filename).get("answer"));
+    // By listing, not Path.of("ram:"): Windows does not allow a colon in a file name at all.
+    assertFalse(
+        filesIn(Path.of("").toAbsolutePath()).contains("ram:"),
+        "written to a local folder called ram:");
+  }
+
   private void assumePosix() {
     assumeTrue(
         Files.getFileAttributeView(folder, PosixFileAttributeView.class) != null,
@@ -209,6 +250,10 @@ class ConfigFileSerializerTest {
   }
 
   private List<String> filesInFolder() throws IOException {
+    return filesIn(folder);
+  }
+
+  private static List<String> filesIn(Path folder) throws IOException {
     try (Stream<Path> files = Files.list(folder)) {
       return files.map(path -> path.getFileName().toString()).sorted().toList();
     }

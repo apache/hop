@@ -112,8 +112,11 @@ class JdbcTypeMappingCharacterizationTest {
               + "=true.\n\n"
               + actual);
     }
+    // Line endings are not a mapping change. render() writes \n, not %n, which is \r\n on
+    // Windows; and a checkout with core.autocrlf=true (the Git for Windows default, before
+    // .gitattributes pinned eol=lf) can still give the golden CRLF.
     assertEquals(
-        expected.trim(),
+        expected.replace("\r\n", "\n").trim(),
         actual.trim(),
         "JDBC type mapping changed. Regenerate with -D"
             + UPDATE_PROPERTY
@@ -153,7 +156,7 @@ class JdbcTypeMappingCharacterizationTest {
         }
         out.append(
             String.format(
-                "%-14s p=%4d s=%4d %-7s | DB=%-18s VMB=%-18s PRV=%-18s NEW=%-18s %s%s%n",
+                "%-14s p=%4d s=%4d %-7s | DB=%-18s VMB=%-18s PRV=%-18s NEW=%-18s %s%s\n",
                 column.typeName,
                 column.precision,
                 column.scale,
