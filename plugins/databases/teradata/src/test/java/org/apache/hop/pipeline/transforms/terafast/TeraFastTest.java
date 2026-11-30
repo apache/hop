@@ -29,11 +29,15 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.HopEnvironment;
+import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaBinary;
+import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
@@ -150,5 +154,60 @@ class TeraFastTest {
     assertEquals(
         "deadbeef" + FastloadControlBuilder.DATAFILE_COLUMN_SEPERATOR + Const.CR,
         buffer.toString(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void logonResolvesVariablesAndDecryptsPassword() {
+    IVariables variables = new Variables();
+    variables.setVariable("TERADATA_HOST", "td.example.com");
+    variables.setVariable("TERADATA_USER", "loader");
+    variables.setVariable("TERADATA_PASSWORD", "s3cret");
+
+    DatabaseMeta databaseMeta = new DatabaseMeta();
+    databaseMeta.setHostname("${TERADATA_HOST}");
+    databaseMeta.setUsername("${TERADATA_USER}");
+    databaseMeta.setPassword("${TERADATA_PASSWORD}");
+
+    String logon = TeraFast.logonCommand(databaseMeta, variables, false);
+    assertEquals("td.example.com/loader,s3cret", logon);
+
+    String control = new FastloadControlBuilder().logon(logon).toString();
+    assertTrue(control.startsWith("LOGON td.example.com/loader,s3cret;"));
+  }
+
+  @Test
+  void logonDecryptsEncryptedPassword() {
+    DatabaseMeta databaseMeta = new DatabaseMeta();
+    databaseMeta.setHostname("localtd");
+    databaseMeta.setUsername("user");
+    databaseMeta.setPassword(Encr.encryptPasswordIfNotUsingVariables("s3cret"));
+
+    assertEquals(
+        "localtd/user,s3cret", TeraFast.logonCommand(databaseMeta, new Variables(), false));
+  }
+
+  @Test
+  void logonMasksPasswordForLogging() {
+    DatabaseMeta databaseMeta = new DatabaseMeta();
+    databaseMeta.setHostname("localtd");
+    databaseMeta.setUsername("user");
+    databaseMeta.setPassword("s3cret");
+
+    assertEquals(
+        "localtd/user,********", TeraFast.logonCommand(databaseMeta, new Variables(), true));
+  }
+
+  @Test
+  void logonRejectsBlankHost() {
+    DatabaseMeta databaseMeta = new DatabaseMeta();
+    databaseMeta.setHostname("${UNSET_HOST_VARIABLE_9809}");
+    databaseMeta.setUsername("user");
+    databaseMeta.setPassword("pass");
+    IVariables variables = new Variables();
+    variables.setVariable("UNSET_HOST_VARIABLE_9809", "");
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> TeraFast.logonCommand(databaseMeta, variables, false));
   }
 }
