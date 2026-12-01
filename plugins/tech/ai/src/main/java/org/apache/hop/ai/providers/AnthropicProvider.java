@@ -33,6 +33,6 @@ public class AnthropicProvider extends BaseAiProvider {
     setHopModelType("ANTHROPIC");
     setRequiresApiKey(true);
     setDefaultBaseUrl("https://api.anthropic.com/v1/");
-    setDefaultModelName("claude-3-5-sonnet-20241022");
+    setDefaultModelName("claude-sonnet-4-6");
   }
 }

@@ -73,7 +73,7 @@ See xref:pipeline/transforms/languagemodelchat.adoc#ai-provider-precedence[AI Pr
 
 |Anthropic
 |(plugin default)
-|`claude-3-5-sonnet-20241022`
+|`claude-sonnet-4-6`
 |Yes
 
 |Ollama

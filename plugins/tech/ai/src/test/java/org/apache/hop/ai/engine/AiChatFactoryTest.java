@@ -192,6 +192,21 @@ class AiChatFactoryTest {
   }
 
   @Test
+  void anthropicDefaultModelIsCurrentAndTakesTheDefaultTemperature() throws Exception {
+    AiProvider provider = new AiProvider();
+    AnthropicProvider backend = new AnthropicProvider();
+    backend.setPluginId("anthropic");
+    provider.setProvider(backend);
+    provider.setApiKey("claude-key");
+
+    LanguageModelChatMeta meta = AiChatFactory.toLanguageModelChatMeta(provider, new Variables());
+
+    assertEquals("claude-sonnet-4-6", meta.getAnthropicModelName());
+    // The Temperature field defaults to 0.3 and is sent, so the default model must accept it.
+    assertEquals(0.3, meta.getAnthropicTemperature());
+  }
+
+  @Test
   void ollamaGetsAContextWindowThatHoldsAnAdvisorPrompt() throws Exception {
     AiProvider ollama = new AiProvider();
     OllamaProvider backend = new OllamaProvider();
