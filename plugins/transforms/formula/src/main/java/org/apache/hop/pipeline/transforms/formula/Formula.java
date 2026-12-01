@@ -404,10 +404,10 @@ public class Formula extends BaseTransform<FormulaMeta, FormulaData> {
         }
         break;
       case FormulaData.RETURN_TYPE_INTEGER,
-          FormulaData.RETURN_TYPE_LONG,
-          FormulaData.RETURN_TYPE_DATE,
-          FormulaData.RETURN_TYPE_BIGDECIMAL,
-          FormulaData.RETURN_TYPE_TIMESTAMP:
+      FormulaData.RETURN_TYPE_LONG,
+      FormulaData.RETURN_TYPE_DATE,
+      FormulaData.RETURN_TYPE_BIGDECIMAL,
+      FormulaData.RETURN_TYPE_TIMESTAMP:
         if (fn.isNeedDataConversion()) {
           value = convertDataToTargetValueMeta(realIndex, formulaResult);
         } else {

@@ -531,8 +531,8 @@ public class PGBulkLoader extends BaseTransform<PGBulkLoaderMeta, PGBulkLoaderDa
     // Format the date in the right format.
     //
     switch (data.dateFormatChoices[i]) {
-        // Pass the data along in the format chosen by the user OR in binary format...
-        //
+      // Pass the data along in the format chosen by the user OR in binary format...
+      //
       case PGBulkLoaderMeta.NR_DATE_MASK_PASS_THROUGH:
         if (valueMeta.isStorageBinaryString()) {
           buf.append((byte[]) valueData);
@@ -549,14 +549,14 @@ public class PGBulkLoader extends BaseTransform<PGBulkLoaderMeta, PGBulkLoaderDa
         }
         break;
 
-        // Convert to a "YYYY-MM-DD" format
-        //
+      // Convert to a "YYYY-MM-DD" format
+      //
       case PGBulkLoaderMeta.NR_DATE_MASK_DATE:
         appendConverted(buf, text, fast, data.dateMeta, valueMeta.getDate(valueData));
         break;
 
-        // Convert to a "YYYY-MM-DD HH:MM:SS.mmm" format
-        //
+      // Convert to a "YYYY-MM-DD HH:MM:SS.mmm" format
+      //
       case PGBulkLoaderMeta.NR_DATE_MASK_DATETIME:
         appendConverted(buf, text, fast, data.dateTimeMeta, valueMeta.getDate(valueData));
         break;

@@ -179,13 +179,13 @@ public final class DmlColumns {
   public static boolean comparable(String typeName, int dataType) {
     return switch (dataType) {
       case Types.CLOB,
-              Types.NCLOB,
-              Types.BLOB,
-              Types.SQLXML,
-              Types.STRUCT,
-              Types.JAVA_OBJECT,
-              Types.REF,
-              Types.DATALINK ->
+          Types.NCLOB,
+          Types.BLOB,
+          Types.SQLXML,
+          Types.STRUCT,
+          Types.JAVA_OBJECT,
+          Types.REF,
+          Types.DATALINK ->
           false;
       default -> true;
     };

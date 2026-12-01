@@ -646,7 +646,7 @@ public class DataHubDataCatalog
   /** Why DataHub could not answer, from the status of a read failure. */
   static Reason reason(int status, String message) {
     return switch (status) {
-        // No answer: the client names the exception, an HttpTimeoutException for a timeout
+      // No answer: the client names the exception, an HttpTimeoutException for a timeout
       case -1 -> Const.NVL(message, "").contains("Timeout") ? Reason.TIMEOUT : Reason.UNREACHABLE;
       case 401, 403 -> Reason.UNAUTHORIZED;
       case 408, 504 -> Reason.TIMEOUT;

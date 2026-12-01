@@ -198,7 +198,7 @@ public class MongoArrayExpansion {
               switch (element) {
                 case Document doc -> sf.convertToHopValue(doc);
                 case List<?> list -> sf.convertToHopValue(list);
-                  // assume a primitive
+                // assume a primitive
                 default -> sf.getHopValue(element);
               };
         }

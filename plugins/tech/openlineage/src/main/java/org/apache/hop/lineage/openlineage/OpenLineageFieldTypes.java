@@ -50,7 +50,7 @@ final class OpenLineageFieldTypes {
       case "Timestamp" -> "timestamp";
       case "Boolean" -> "boolean";
       case "Binary" -> "binary";
-        // A JSON column is a document: the closest OpenLineage notion of nested data.
+      // A JSON column is a document: the closest OpenLineage notion of nested data.
       case "Json" -> "struct";
       default -> null;
     };

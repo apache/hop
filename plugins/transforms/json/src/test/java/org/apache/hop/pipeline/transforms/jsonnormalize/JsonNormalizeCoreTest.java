@@ -39,7 +39,8 @@ class JsonNormalizeCoreTest {
 
   @Test
   void extractRecords_storeBook() throws Exception {
-    String json = """
+    String json =
+        """
         {"store":{"book":[{"category":"fiction","price":8.99}]}}
         """;
     List<JsonNode> rows =

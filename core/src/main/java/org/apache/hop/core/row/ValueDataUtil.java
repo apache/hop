@@ -950,7 +950,7 @@ public class ValueDataUtil {
     return switch (metaA.getType()) {
       case IValueMeta.TYPE_NUMBER -> (double) Math.round(metaA.getNumber(dataA));
       case IValueMeta.TYPE_INTEGER -> metaA.getInteger(dataA);
-        // Math.round rounds half up towards positive infinity: floor(x + 0.5)
+      // Math.round rounds half up towards positive infinity: floor(x + 0.5)
       case IValueMeta.TYPE_BIGNUMBER ->
           metaA.getBigNumber(dataA).add(HALF).setScale(0, RoundingMode.FLOOR);
       default -> throw new HopValueException(CONST_ROUND_ONLY_WORK_ON_NUMERIC);
@@ -974,7 +974,7 @@ public class ValueDataUtil {
     }
 
     return switch (metaA.getType()) {
-        // Use overloaded Const.round(value, precision, mode)
+      // Use overloaded Const.round(value, precision, mode)
       case IValueMeta.TYPE_NUMBER -> Const.round(metaA.getNumber(dataA), 0, roundingMode);
       case IValueMeta.TYPE_INTEGER -> Const.round(metaA.getInteger(dataA), 0, roundingMode);
       case IValueMeta.TYPE_BIGNUMBER -> Const.round(metaA.getBigNumber(dataA), 0, roundingMode);
@@ -1068,7 +1068,7 @@ public class ValueDataUtil {
     return switch (metaA.getType()) {
       case IValueMeta.TYPE_NUMBER -> Math.ceil(metaA.getNumber(dataA));
       case IValueMeta.TYPE_INTEGER -> metaA.getInteger(dataA);
-        // scale 1, as the result always had when it went through BigDecimal.valueOf(double)
+      // scale 1, as the result always had when it went through BigDecimal.valueOf(double)
       case IValueMeta.TYPE_BIGNUMBER ->
           metaA.getBigNumber(dataA).setScale(0, RoundingMode.CEILING).setScale(1);
       default -> throw new HopValueException("The 'ceil' function only works on numeric data");
@@ -1083,7 +1083,7 @@ public class ValueDataUtil {
     return switch (metaA.getType()) {
       case IValueMeta.TYPE_NUMBER -> Math.floor(metaA.getNumber(dataA));
       case IValueMeta.TYPE_INTEGER -> metaA.getInteger(dataA);
-        // scale 1, as the result always had when it went through BigDecimal.valueOf(double)
+      // scale 1, as the result always had when it went through BigDecimal.valueOf(double)
       case IValueMeta.TYPE_BIGNUMBER ->
           metaA.getBigNumber(dataA).setScale(0, RoundingMode.FLOOR).setScale(1);
       default -> throw new HopValueException("The 'floor' function only works on numeric data");

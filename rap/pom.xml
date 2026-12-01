@@ -103,24 +103,24 @@
                         <phase>generate-resources</phase>
                         <configuration>
                             <target>
-                                <mkdir dir="${monaco.resources.dir}"></mkdir>
+                                <mkdir dir="${monaco.resources.dir}"/>
                                 <copy todir="${monaco.resources.dir}">
                                     <fileset dir="${project.build.directory}/monaco-download/package/min">
-                                        <include name="vs/**/*.js"></include>
-                                        <include name="vs/**/*.css"></include>
+                                        <include name="vs/**/*.js"/>
+                                        <include name="vs/**/*.css"/>
                                     </fileset>
                                 </copy>
                                 <!-- Sorted, and LF line endings, so the list (and the jar) are the same on every build host -->
                                 <pathconvert dirsep="/" pathsep="${line.separator}" property="monaco.file.list">
                                     <sort>
                                         <fileset dir="${monaco.resources.dir}">
-                                            <include name="vs/**"></include>
+                                            <include name="vs/**"/>
                                         </fileset>
                                     </sort>
-                                    <map from="${monaco.resources.dir}${file.separator}" to=""></map>
+                                    <map from="${monaco.resources.dir}${file.separator}" to=""/>
                                 </pathconvert>
-                                <echo encoding="UTF-8" file="${monaco.resources.dir}/monaco-files.list" message="${monaco.file.list}"></echo>
-                                <fixcrlf encoding="UTF-8" eol="lf" file="${monaco.resources.dir}/monaco-files.list"></fixcrlf>
+                                <echo encoding="UTF-8" file="${monaco.resources.dir}/monaco-files.list" message="${monaco.file.list}"/>
+                                <fixcrlf encoding="UTF-8" eol="lf" file="${monaco.resources.dir}/monaco-files.list"/>
                             </target>
                         </configuration>
                     </execution>

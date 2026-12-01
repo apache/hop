@@ -188,12 +188,12 @@ public class CacheDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
               int p = (precision < 1) ? 16 : precision;
               retval += "DECIMAL(" + len + "," + p + ")";
             }
-              // Floating point value with double precision...
+            // Floating point value with double precision...
             default -> retval += "DOUBLE";
           }
         }
         break;
-        // CLOBs are just VARCHAR in the Cache database: can be very large!
+      // CLOBs are just VARCHAR in the Cache database: can be very large!
       case IValueMeta.TYPE_STRING:
         retval += "VARCHAR";
         if (length > 0) {

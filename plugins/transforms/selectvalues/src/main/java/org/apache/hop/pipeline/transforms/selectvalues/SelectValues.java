@@ -112,11 +112,11 @@ public class SelectValues extends BaseTransform<SelectValuesMeta, SelectValuesDa
                 && valueMeta.getStorageType() == IValueMeta.STORAGE_TYPE_NORMAL
                 && switch (valueMeta.getType()) {
                   case IValueMeta.TYPE_STRING,
-                          IValueMeta.TYPE_NUMBER,
-                          IValueMeta.TYPE_INTEGER,
-                          IValueMeta.TYPE_BOOLEAN,
-                          IValueMeta.TYPE_BIGNUMBER,
-                          IValueMeta.TYPE_SERIALIZABLE ->
+                      IValueMeta.TYPE_NUMBER,
+                      IValueMeta.TYPE_INTEGER,
+                      IValueMeta.TYPE_BOOLEAN,
+                      IValueMeta.TYPE_BIGNUMBER,
+                      IValueMeta.TYPE_SERIALIZABLE ->
                       false;
                   default -> true;
                 };

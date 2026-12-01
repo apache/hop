@@ -279,10 +279,10 @@ public class MonetDbBulkLoader extends BaseTransform<MonetDbBulkLoaderMeta, Mone
                 }
               }
               break;
-              //
-              // formatter pattern to
-              // the user.
-              //
+            //
+            // formatter pattern to
+            // the user.
+            //
             case IValueMeta.TYPE_TIMESTAMP, IValueMeta.TYPE_DATE:
               // Keep the data format as indicated.
               if (valueMeta.isStorageBinaryString() && meta.getFields().get(i).isFieldFormatOk()) {

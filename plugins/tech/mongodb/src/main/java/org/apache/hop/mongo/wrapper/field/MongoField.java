@@ -453,7 +453,7 @@ public class MongoField implements Comparable<MongoField> {
         } catch (Exception ignore) {
           // fall through
         }
-        // fallback, string representation
+      // fallback, string representation
       default:
         return n.asText();
     }

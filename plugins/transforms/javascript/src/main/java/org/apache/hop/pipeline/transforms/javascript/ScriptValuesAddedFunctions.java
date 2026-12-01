@@ -2634,22 +2634,22 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
     cal.setTime(dArg1);
 
     switch (level) {
-        // MONTHS
+      // MONTHS
       case 5:
         cal.set(Calendar.MONTH, 0);
-        // DAYS fall through
+      // DAYS fall through
       case 4:
         cal.set(Calendar.DAY_OF_MONTH, 1);
-        // HOURS fall through
+      // HOURS fall through
       case 3:
         cal.set(Calendar.HOUR_OF_DAY, 0);
-        // MINUTES fall through
+      // MINUTES fall through
       case 2:
         cal.set(Calendar.MINUTE, 0);
-        // SECONDS fall through
+      // SECONDS fall through
       case 1:
         cal.set(Calendar.SECOND, 0);
-        // MILI-SECONDS fall through
+      // MILI-SECONDS fall through
       case 0:
         cal.set(Calendar.MILLISECOND, 0);
         break;

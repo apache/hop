@@ -269,7 +269,7 @@ class JsonInputTest {
         new RowComparatorListener(
             new Object[] {
               jsonInputField,
-              """
+"""
 { "category": "fiction",
   "author": "J. R. R. Tolkien",
   "title": "The Lord of the Rings",
@@ -544,13 +544,15 @@ class JsonInputTest {
   @Test
   void testIfIgnorePathDoNotSkipRowIfInputIsNullOrFieldNotFound() throws Exception {
 
-    final String input1 = """
+    final String input1 =
+        """
 						{ "value1": "1",
 						  "value2": "2",
 						}""";
     final String input2 = "{ \"value1\": \"3\"" + "}";
     final String input3 = "{ \"value2\": \"4\"" + "}";
-    final String input4 = """
+    final String input4 =
+        """
 						{ "value1": null,
 						  "value2": null,
 						}""";
@@ -639,7 +641,8 @@ class JsonInputTest {
 
   @Test
   void testPathMissingIgnore() throws Exception {
-    final String input = """
+    final String input =
+        """
 						{ "value1": "1",
 						  "value2": "2",
 						}""";

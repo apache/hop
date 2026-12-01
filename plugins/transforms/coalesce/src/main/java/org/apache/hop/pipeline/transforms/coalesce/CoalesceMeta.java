@@ -315,15 +315,15 @@ public class CoalesceMeta extends BaseTransformMeta<CoalesceTransform, CoalesceD
             case IValueMeta.TYPE_BIGNUMBER:
               type =
                   switch (otherType) {
-                      // keep TYPE_BIGNUMBER
+                    // keep TYPE_BIGNUMBER
                     case IValueMeta.TYPE_INTEGER, IValueMeta.TYPE_NUMBER -> type;
                     default -> IValueMeta.TYPE_STRING;
                   };
               break;
             case IValueMeta.TYPE_BOOLEAN,
-                IValueMeta.TYPE_INET,
-                IValueMeta.TYPE_SERIALIZABLE,
-                IValueMeta.TYPE_BINARY:
+            IValueMeta.TYPE_INET,
+            IValueMeta.TYPE_SERIALIZABLE,
+            IValueMeta.TYPE_BINARY:
             default:
               return IValueMeta.TYPE_STRING;
           }

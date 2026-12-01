@@ -83,7 +83,8 @@ class MarkdownNoteRendererTest {
   void tableMarkdownMeasuresWithoutError() {
     NotePadMeta note = new NotePadMeta();
     note.setMarkdown(true);
-    note.setNote("""
+    note.setNote(
+        """
         | A | B |
         | --- | --- |
         | 1 | 2 |

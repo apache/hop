@@ -84,11 +84,11 @@ public class ColumnValueConstraints {
     int length = column.getDisplaySize() > 0 ? column.getDisplaySize() : column.getPrecision();
     switch (sqlType) {
       case Types.CHAR,
-          Types.VARCHAR,
-          Types.NCHAR,
-          Types.NVARCHAR,
-          Types.LONGVARCHAR,
-          Types.LONGNVARCHAR:
+      Types.VARCHAR,
+      Types.NCHAR,
+      Types.NVARCHAR,
+      Types.LONGVARCHAR,
+      Types.LONGNVARCHAR:
         if (ColumnValueValidator.hasLimitedLength(length)) {
           spec.setStringMaxLength(length);
           spec.setLengthUnit(StringLengthUnit.CHARACTERS);

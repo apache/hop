@@ -235,8 +235,8 @@ public class ActionFtpPut extends ActionBase implements Cloneable, IAction, IFtp
             filesPut++;
             deleteLocalFileIfNeeded(childUri(realLocalDirectory, file));
           }
-            // A file left alone because the server already has one is not an error, but it never
-            // reached the server: don't count it as put and don't remove the local copy.
+          // A file left alone because the server already has one is not an error, but it never
+          // reached the server: don't count it as put and don't remove the local copy.
           case SKIPPED -> filesSkipped++;
           case FAILED -> errors++;
         }

@@ -79,25 +79,25 @@ public enum CanvasToolTip {
           EnumSet.of(DESCRIPTION, DEPRECATION);
       case TRANSFORM_PARTITIONING -> EnumSet.of(DESCRIPTION);
       case HOP_COPY_ICON,
-              HOP_ERROR_ICON,
-              HOP_INFO_ICON,
-              HOP_INFO_TRANSFORM_COPIES_ERROR,
-              HOP_INFO_TRANSFORMS_PARTITIONED,
-              TRANSFORM_TARGET_HOP_ICON,
-              ROW_DISTRIBUTION_ICON,
-              WORKFLOW_HOP_ICON,
-              WORKFLOW_HOP_PARALLEL_ICON ->
+          HOP_ERROR_ICON,
+          HOP_INFO_ICON,
+          HOP_INFO_TRANSFORM_COPIES_ERROR,
+          HOP_INFO_TRANSFORMS_PARTITIONED,
+          TRANSFORM_TARGET_HOP_ICON,
+          ROW_DISTRIBUTION_ICON,
+          WORKFLOW_HOP_ICON,
+          WORKFLOW_HOP_PARALLEL_ICON ->
           EnumSet.of(HOP);
       case TRANSFORM_FAILURE_ICON,
-              TRANSFORM_OUTPUT_DATA,
-              HOP_OUTPUT_DATA,
-              ACTION_RESULT_SUCCESS,
-              ACTION_RESULT_FAILURE,
-              ACTION_RESULT_CHECKPOINT ->
+          TRANSFORM_OUTPUT_DATA,
+          HOP_OUTPUT_DATA,
+          ACTION_RESULT_SUCCESS,
+          ACTION_RESULT_FAILURE,
+          ACTION_RESULT_CHECKPOINT ->
           EnumSet.of(EXECUTION_RESULT);
       case NOTE_LINK -> EnumSet.of(NOTE_LINK);
-        // CUSTOM and every area the graphs do not describe themselves go to the plugin extension
-        // points.
+      // CUSTOM and every area the graphs do not describe themselves go to the plugin extension
+      // points.
       default -> EnumSet.of(PLUGIN);
     };
   }

@@ -427,8 +427,8 @@ public class MsSqlServerBulkLoader
         yield date == null ? null : new Time(date.getTime());
       }
       case Types.TIMESTAMP -> toTimestamp(valueMeta, value);
-        // The character types, and every SQL Server specific one the driver reads as text:
-        // uniqueidentifier, xml, json and datetimeoffset all arrive here.
+      // The character types, and every SQL Server specific one the driver reads as text:
+      // uniqueidentifier, xml, json and datetimeoffset all arrive here.
       default -> valueMeta.getString(value);
     };
   }

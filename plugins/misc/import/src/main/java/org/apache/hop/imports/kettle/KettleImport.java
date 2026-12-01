@@ -1167,7 +1167,7 @@ public class KettleImport extends HopImportBase implements IHopImport {
               case "Timestamp":
                 childNode.setTextContent("9");
                 break;
-                // default to String
+              // default to String
               default:
                 childNode.setTextContent("2");
                 break;
@@ -1188,7 +1188,7 @@ public class KettleImport extends HopImportBase implements IHopImport {
               case "both":
                 childNode.setTextContent("3");
                 break;
-                // don't trim if not known
+              // don't trim if not known
               default:
                 childNode.setTextContent("0");
                 break;

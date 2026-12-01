@@ -144,8 +144,8 @@ public final class ExtractionParser {
             node.isNumber() ? node.decimalValue() : new BigDecimal(text.trim());
         case IValueMeta.TYPE_BOOLEAN -> toBoolean(text.trim(), field);
         case IValueMeta.TYPE_DATE -> toDate(text.trim(), field);
-          // ValueMetaTimestamp casts its native value to java.sql.Timestamp, so a plain Date fails
-          // the first time anything downstream reads it.
+        // ValueMetaTimestamp casts its native value to java.sql.Timestamp, so a plain Date fails
+        // the first time anything downstream reads it.
         case IValueMeta.TYPE_TIMESTAMP -> Timestamp.from(toDate(text.trim(), field).toInstant());
         default -> text;
       };

@@ -913,8 +913,8 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
           done = true;
           break;
 
-          // If you click on an evaluating icon, change the evaluation...
-          //
+        // If you click on an evaluating icon, change the evaluation...
+        //
         case WORKFLOW_HOP_ICON:
           WorkflowHopMeta hop = (WorkflowHopMeta) areaOwner.getOwner();
           WorkflowHopMeta originalHop = hop.clone();

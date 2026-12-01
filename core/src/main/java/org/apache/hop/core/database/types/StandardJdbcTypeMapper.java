@@ -67,11 +67,11 @@ public final class StandardJdbcTypeMapper {
 
     switch (sqlType) {
       case Types.CHAR,
-          Types.VARCHAR,
-          Types.NVARCHAR,
-          Types.LONGVARCHAR,
-          Types.NCHAR,
-          Types.LONGNVARCHAR:
+      Types.VARCHAR,
+      Types.NVARCHAR,
+      Types.LONGVARCHAR,
+      Types.NCHAR,
+      Types.LONGNVARCHAR:
         valtype = IValueMeta.TYPE_STRING;
         if (!ignoreLength) {
           length = column.getDisplaySize();

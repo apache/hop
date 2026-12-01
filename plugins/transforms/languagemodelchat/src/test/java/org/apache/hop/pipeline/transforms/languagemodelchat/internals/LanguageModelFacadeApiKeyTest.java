@@ -353,7 +353,10 @@ class LanguageModelFacadeApiKeyTest {
 
   @Test
   void huggingFaceSendsAHopVariableByDefault() throws Exception {
-    respondWith("/", "Authorization", """
+    respondWith(
+        "/",
+        "Authorization",
+        """
         [{"generated_text":"ok"}]
         """);
     variables.setVariable("HF_ACCESS_TOKEN", "hf-token");

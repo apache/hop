@@ -179,8 +179,8 @@ public class HopToBigtableFn extends DoFn<HopRow, KV<ByteString, Iterable<Mutati
           bytes = buffer.array();
         }
         break;
-        // Everything else is a String for now...
-        //
+      // Everything else is a String for now...
+      //
       case IValueMeta.TYPE_STRING:
       default:
         // Already converted to a native value

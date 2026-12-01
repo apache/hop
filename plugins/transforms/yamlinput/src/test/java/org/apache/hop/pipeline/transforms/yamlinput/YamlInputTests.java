@@ -166,7 +166,8 @@ class YamlInputTests {
 
     Path tempFile = tempDir.resolve("test.yaml");
     try (FileWriter writer = new FileWriter(tempFile.toFile())) {
-      writer.write("""
+      writer.write(
+          """
 					name: Alice
 					age: 30
 					""");
@@ -191,7 +192,9 @@ class YamlInputTests {
   @Test
   void testProcessRow_fileMode_emitsOneRowThenFinishes() throws Exception {
     Path tempFile = tempDir.resolve("processRow-one.yaml");
-    Files.writeString(tempFile, """
+    Files.writeString(
+        tempFile,
+        """
 						name: Alice
 						age: 30
 						""");
@@ -245,7 +248,9 @@ class YamlInputTests {
   @Test
   void testProcessRow_rowLimit_stopsAfterOneRow() throws Exception {
     Path tempFile = tempDir.resolve("processRow-limit.yaml");
-    Files.writeString(tempFile, """
+    Files.writeString(
+        tempFile,
+        """
 						name: Bob
 						age: 40
 						""");
@@ -334,7 +339,9 @@ class YamlInputTests {
   @Test
   void testProcessRow_missingPath_emitsNull() throws Exception {
     Path tempFile = tempDir.resolve("person.yaml");
-    Files.writeString(tempFile, """
+    Files.writeString(
+        tempFile,
+        """
         id: 1
         name: Anna
         """);

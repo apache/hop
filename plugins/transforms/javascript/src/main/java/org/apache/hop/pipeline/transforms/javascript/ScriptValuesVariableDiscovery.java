@@ -110,11 +110,11 @@ final class ScriptValuesVariableDiscovery {
       return new DiscoveredVariable(name, IValueMeta.TYPE_STRING, -1, -1);
     }
     return switch (value.getClass().getName()) {
-        // MAX = 127
+      // MAX = 127
       case "java.lang.Byte" -> new DiscoveredVariable(name, IValueMeta.TYPE_INTEGER, 3, 0);
-        // MAX = 2147483647
+      // MAX = 2147483647
       case "java.lang.Integer" -> new DiscoveredVariable(name, IValueMeta.TYPE_INTEGER, 9, 0);
-        // MAX = 9223372036854775807
+      // MAX = 9223372036854775807
       case "java.lang.Long" -> new DiscoveredVariable(name, IValueMeta.TYPE_INTEGER, 18, 0);
       case "java.lang.Double" -> new DiscoveredVariable(name, IValueMeta.TYPE_NUMBER, 16, 2);
       case "org.mozilla.javascript.NativeDate", "java.util.Date" ->
