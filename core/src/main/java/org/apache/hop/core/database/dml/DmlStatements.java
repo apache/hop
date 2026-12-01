@@ -18,21 +18,21 @@
 package org.apache.hop.core.database.dml;
 
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.util.Arrays;
-import java.util.Date;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Locale;
+import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.batch.BatchSupport;
 import org.apache.hop.core.database.batch.MultiRowBatch;
+import org.apache.hop.core.database.batch.PendingKeys;
 import org.apache.hop.core.exception.HopDatabaseException;
+import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 
 /**
@@ -61,6 +61,7 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
   private final Connection connection;
   private final IParameterSetter setter;
   private final int[] keyIndexes;
+  private final IRowMeta bindRowMeta;
   private final Map<Integer, DmlStatement> built = new HashMap<>();
 
   /**
@@ -76,17 +77,39 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
       DmlSpec spec,
       Connection connection,
       IParameterSetter setter) {
+    this(databaseMeta, plan, spec, connection, setter, null);
+  }
+
+  /**
+   * @param databaseMeta the connection, for quoting
+   * @param plan the chosen forms, with the rows per statement
+   * @param spec what the statements do
+   * @param connection the open connection to prepare the statements on
+   * @param setter sets one parameter from one value of a bind row
+   * @param bindRowMeta one value per source column of the spec, in that order, to read the keys of
+   *     lazy or indexed values with; null when the bind rows hold normal values only
+   */
+  public DmlStatements(
+      DatabaseMeta databaseMeta,
+      DmlPlan plan,
+      DmlSpec spec,
+      Connection connection,
+      IParameterSetter setter,
+      IRowMeta bindRowMeta) {
     this.databaseMeta = databaseMeta;
     this.plan = plan;
     this.spec = spec;
     this.connection = connection;
     this.setter = setter;
     this.keyIndexes = spec.getOperation() == DmlOperation.INSERT ? null : spec.getKeyIndexes();
+    this.bindRowMeta = bindRowMeta;
   }
 
   /**
    * The statements on an open {@link Database}, bound the way Hop binds every value: through the
-   * dialect's value bindings.
+   * dialect's value bindings. Key parameters that the dialect casts get the type their value is
+   * bound with, see {@link DmlSpec#withKeysCastAsBound}, so that a key matches the rows it matches
+   * in the one-row statement.
    *
    * @param database the connected database
    * @param plan the chosen forms, with the rows per statement
@@ -100,10 +123,12 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
     return new DmlStatements(
         database.getDatabaseMeta(),
         plan,
-        spec,
+        spec.withKeysCastAsBound(database.getDatabaseMeta().getIDatabase(), bindRowMeta)
+            .withParametersCastAsBound(database.getDatabaseMeta().getIDatabase(), bindRowMeta),
         database.getConnection(),
         (statement, parameterIndex, sourceIndex, value) ->
-            writer.setValue(statement, sourceIndex, value, parameterIndex));
+            writer.setValue(statement, sourceIndex, value, parameterIndex),
+        bindRowMeta);
   }
 
   /**
@@ -247,19 +272,29 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
     }
   }
 
+  /**
+   * The key of a bind row as {@link PendingKeys} compares keys: lazy and indexed values read
+   * through the bind row meta, text without case, accents and surrounding spaces. Two keys that are
+   * equal here but not in the database only close a chunk early; two that differ here but are equal
+   * in the database would put the same row twice in one statement.
+   */
   @Override
   public Object keyOf(Object[] bindRow) {
     if (keyIndexes == null) {
       return null;
     }
-    if (keyIndexes.length == 1) {
-      return normalize(bindRow[keyIndexes[0]]);
+    if (bindRowMeta != null) {
+      try {
+        return PendingKeys.key(bindRowMeta, bindRow, keyIndexes);
+      } catch (HopValueException e) {
+        // The row fails when its values are bound: compare what it holds.
+      }
     }
-    Object[] key = new Object[keyIndexes.length];
-    for (int i = 0; i < key.length; i++) {
-      key[i] = normalize(bindRow[keyIndexes[i]]);
+    List<Object> key = new ArrayList<>(keyIndexes.length);
+    for (int index : keyIndexes) {
+      key.add(PendingKeys.normalize(bindRow[index]));
     }
-    return Arrays.asList(key);
+    return key;
   }
 
   @Override
@@ -273,41 +308,5 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
 
   public DmlSpec getSpec() {
     return spec;
-  }
-
-  /**
-   * A key value as the database may compare it, erring on the side of "equal": numbers by value,
-   * strings ignoring case and trailing spaces (case-insensitive collations, CHAR padding), dates to
-   * the millisecond. Two keys that are equal here but not in the database only close a chunk early;
-   * two that differ here but are equal in the database would put the same row twice in one
-   * statement.
-   */
-  static Object normalize(Object value) {
-    if (value == null) {
-      return null;
-    }
-    if (value instanceof String string) {
-      return string.stripTrailing().toLowerCase(Locale.ROOT);
-    }
-    if (value instanceof BigDecimal decimal) {
-      return decimal.signum() == 0 ? BigDecimal.ZERO : decimal.stripTrailingZeros();
-    }
-    if (value instanceof Long
-        || value instanceof Integer
-        || value instanceof Short
-        || value instanceof Byte) {
-      return normalize(BigDecimal.valueOf(((Number) value).longValue()));
-    }
-    if (value instanceof Double || value instanceof Float) {
-      double d = ((Number) value).doubleValue();
-      return Double.isFinite(d) ? normalize(BigDecimal.valueOf(d)) : value;
-    }
-    if (value instanceof Date date) {
-      return date.getTime();
-    }
-    if (value instanceof byte[] bytes) {
-      return ByteBuffer.wrap(bytes);
-    }
-    return value;
   }
 }

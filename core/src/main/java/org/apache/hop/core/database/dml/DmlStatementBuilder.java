@@ -508,10 +508,13 @@ public final class DmlStatementBuilder {
       return row.append(')').toString();
     }
 
-    /** A parameter of a derived table, cast when the syntax asks for it. */
+    /**
+     * A parameter of a derived table, cast when the syntax asks for it, or otherwise when the way
+     * it is bound needs it ({@link DmlColumn#boundCastType()}).
+     */
     private String parameter(DmlColumn column) throws HopDatabaseException {
       if (syntax == null || !syntax.castParameters()) {
-        return "?";
+        return column.boundCastType() == null ? "?" : "CAST(? AS " + column.boundCastType() + ")";
       }
       String collation = column.castCollation();
       return collation == null

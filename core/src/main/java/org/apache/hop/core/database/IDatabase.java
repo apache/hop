@@ -1057,6 +1057,45 @@ public interface IDatabase extends Cloneable {
   }
 
   /**
+   * The type a key parameter of a derived table is cast to, when the syntax casts its parameters
+   * ({@link org.apache.hop.core.database.dml.DmlSyntax#castParameters()}): the source of an UPDATE,
+   * DELETE or MERGE of several rows, matched on {@code t.key = s.key}. The one-row statement
+   * compares {@code key = ?} with the parameter as the driver types it, so the cast has to give the
+   * parameter that same type. A cast to the column type would cut or round the key before the
+   * comparison: a timestamp cast to {@code date}, or 1.5 cast to {@code int}, then matches a row
+   * that the one-row statement leaves alone.
+   *
+   * <p>The default is the column's cast type: right for a database that types a parameter compared
+   * with a column as that column, as DB2 does with an untyped parameter marker. A database whose
+   * driver sends a type with the value overrides this for the Hop types it binds that way.
+   *
+   * @param castType the column's cast type, as {@link #getDmlCastType} wrote it
+   * @param bindType how Hop binds the key's value, see {@link IValueMeta#setPreparedStatementValue}
+   * @return the type to cast the key parameter to
+   */
+  default String getDmlKeyCastType(String castType, IValueMeta bindType) {
+    return castType;
+  }
+
+  /**
+   * The type a parameter of a derived table is cast to because of how Hop binds it, for a dialect
+   * that doesn't cast its parameters ({@link
+   * org.apache.hop.core.database.dml.DmlSyntax#castParameters()} false): the source of an UPDATE of
+   * several rows, {@code UPDATE t INNER JOIN (SELECT ? AS k, ? AS v UNION ALL ...) s}. In the
+   * one-row statement the same parameter is compared with or written into its column and takes that
+   * column's type; in a derived table it has no column, and the database types it from the value
+   * alone.
+   *
+   * <p>The default, null, leaves every parameter bare.
+   *
+   * @param bindType how Hop binds the value, see {@link IValueMeta#setPreparedStatementValue}
+   * @return the type to cast the parameter to, or null for a bare parameter
+   */
+  default String getDmlBoundParameterCastType(IValueMeta bindType) {
+    return null;
+  }
+
+  /**
    * Why statements of several rows must not be used for a table on this open connection although
    * {@link #getDmlSyntax()} declares them: a session setting or a kind of table with which the
    * database treats a bad row in a statement of several rows differently from the same row in a

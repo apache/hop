@@ -202,6 +202,44 @@ class PostgreSqlCastIT {
   }
 
   /**
+   * Keys of another type than their column, the review case of #9782. pgjdbc sends a Number as
+   * {@code float8} and a BigNumber as {@code numeric}, and the one-row {@code key = ?} compares
+   * them as such: a cast to an {@code integer} column rounded 1.5 to 2 and matched the row that
+   * holds 2. Dates and timestamps are sent without a type, so the server reads them as the column
+   * in both statements; that case pins it. In each case the table holds the value the key becomes
+   * when it is cast to the column ({@link Case#near()}).
+   */
+  static Stream<Case> keysOfAnotherType() {
+    return Stream.of(
+        new Case("integer key, fractional Number", "INTEGER", 1.5d, 3.0d, 2L),
+        new Case("integer key, fractional BigNumber", "INTEGER", new BigDecimal("1.5"), 3L, 2L),
+        new Case(
+            "numeric(10,2) key, Number",
+            "NUMERIC(10,2)",
+            0.1d + 0.2d,
+            1.0d,
+            new BigDecimal("0.30")),
+        new Case(
+            "date key, Date with a time",
+            "DATE",
+            Timestamp.valueOf("2026-01-01 10:00:00"),
+            java.sql.Date.valueOf("2026-01-02"),
+            java.sql.Date.valueOf("2026-01-01")),
+        new Case(
+            "timestamp(0) key, a fraction",
+            "TIMESTAMP(0)",
+            Timestamp.valueOf("2026-01-02 03:04:05.6"),
+            WHOLE,
+            Timestamp.valueOf("2026-01-02 03:04:06")));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("keysOfAnotherType")
+  void keyOfAnotherTypeMatchesAsInThePlainStatement(Case kase) throws Exception {
+    RealDriverCastScenario.assertSameAsPlain("postgres " + kase, run(kase));
+  }
+
+  /**
    * A {@code bit(3)} column: the cast was {@code CAST(? AS bit)}, which is {@code bit(1)} and
    * refused every value of three bits; it is {@code varbit} now.
    */

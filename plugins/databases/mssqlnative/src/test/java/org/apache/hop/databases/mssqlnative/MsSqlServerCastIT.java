@@ -261,4 +261,58 @@ class MsSqlServerCastIT {
       throws Exception {
     RealDriverCastScenario.assertSameAsPlain("sqlserver " + kase, run(kase, nativeDialect));
   }
+
+  /**
+   * Keys of another type than their column, the review case of #9782. The one-row {@code key = ?}
+   * compares the parameter as the driver types it: a timestamp with its time, 1.5 as a float or a
+   * decimal. A cast to the column type cut the time of a {@code date} key, rounded a {@code
+   * datetime} or {@code datetime2(0)} key and truncated 1.5 to an {@code int} key, so the multi-row
+   * UPDATE, DELETE and MERGE matched (and deleted) a row the one-row statement leaves alone; the
+   * keys are cast to the type they are bound with now. In each case the table holds the value the
+   * key becomes when it is cast to the column ({@link Case#near()}).
+   */
+  static Stream<Arguments> keysOfAnotherType() {
+    return withDialects(
+        Stream.of(
+                new Case(
+                    "date key, Date with a time",
+                    "DATE",
+                    Timestamp.valueOf("2026-01-01 10:00:00"),
+                    java.sql.Date.valueOf("2026-01-02"),
+                    java.sql.Date.valueOf("2026-01-01")),
+                new Case(
+                    "datetime key, milliseconds",
+                    "DATETIME",
+                    Timestamp.valueOf("2026-01-02 03:04:05.001"),
+                    WHOLE,
+                    WHOLE),
+                new Case(
+                    "datetime2(0) key, a fraction",
+                    "DATETIME2(0)",
+                    Timestamp.valueOf("2026-01-02 03:04:05.6"),
+                    WHOLE,
+                    Timestamp.valueOf("2026-01-02 03:04:06")),
+                new Case(
+                    "smalldatetime key, seconds",
+                    "SMALLDATETIME",
+                    Timestamp.valueOf("2026-01-02 03:04:20"),
+                    Timestamp.valueOf("2026-01-02 03:05:00"),
+                    Timestamp.valueOf("2026-01-02 03:04:00")),
+                new Case("int key, fractional Number", "INT", 1.5d, 3.0d, 1L),
+                new Case("int key, fractional BigNumber", "INT", new BigDecimal("1.5"), 3L, 1L),
+                new Case(
+                    "decimal(10,2) key, Number",
+                    "DECIMAL(10,2)",
+                    0.1d,
+                    1.0d,
+                    new BigDecimal("0.10")))
+            .map(Arguments::of));
+  }
+
+  @ParameterizedTest(name = "{0}, native {1}")
+  @MethodSource("keysOfAnotherType")
+  void keyOfAnotherTypeMatchesAsInThePlainStatement(Case kase, boolean nativeDialect)
+      throws Exception {
+    RealDriverCastScenario.assertSameAsPlain("sqlserver " + kase, run(kase, nativeDialect));
+  }
 }

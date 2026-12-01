@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -171,6 +172,20 @@ class MergeIntoTableRecoveredBatchTest {
     static final String COUNTERS = "read, output, rejected, written, updated, errors";
   }
 
+  /** A ClassCastException, and its message up to the end of the line when it has one. */
+  private static final Pattern CLASS_CAST =
+      Pattern.compile("(java\\.lang\\.ClassCastException)[^\\r\\n]*");
+
+  /**
+   * An error description without the message of a {@code ClassCastException}, which the row that
+   * can't be bound fails with. HotSpot drops the message of an exception the JVM throws often in
+   * the same place once that code is compiled ({@code -XX:+OmitStackTraceInFastThrow}), so whether
+   * the description has it depends on the tests that ran before in the same JVM.
+   */
+  static String stableDescription(String description) {
+    return description == null ? null : CLASS_CAST.matcher(description).replaceAll("$1");
+  }
+
   static Object[] row(long id, String name, String amount) {
     return new Object[] {id, name, amount == null ? null : new BigDecimal(amount)};
   }
@@ -269,7 +284,10 @@ class MergeIntoTableRecoveredBatchTest {
         harness.output.stream().map(r -> (Long) r[0]).toList(),
         harness.errors.stream().map(e -> (Long) e.row()[0]).toList(),
         harness.errors.stream().map(MergeIntoTableH2Harness.ErrorRow::code).toList(),
-        harness.errors.stream().map(MergeIntoTableH2Harness.ErrorRow::description).toList(),
+        harness.errors.stream()
+            .map(MergeIntoTableH2Harness.ErrorRow::description)
+            .map(MergeIntoTableRecoveredBatchTest::stableDescription)
+            .toList(),
         List.copyOf(harness.outputSizeAtRead),
         List.copyOf(harness.errorSizeAtRead),
         List.of(

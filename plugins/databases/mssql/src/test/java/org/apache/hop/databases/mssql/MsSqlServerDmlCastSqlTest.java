@@ -19,6 +19,7 @@ package org.apache.hop.databases.mssql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.DatabaseMetaData;
@@ -35,6 +36,15 @@ import org.apache.hop.core.database.dml.DmlSpec;
 import org.apache.hop.core.database.dml.DmlStatementBuilder;
 import org.apache.hop.core.database.dml.DmlSyntax;
 import org.apache.hop.core.database.dml.UpsertForm;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBigNumber;
+import org.apache.hop.core.row.value.ValueMetaDate;
+import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaNumber;
+import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.row.value.ValueMetaTimestamp;
 import org.apache.hop.junit.dml.ColumnMetaDataStub;
 import org.apache.hop.junit.dml.ColumnMetaDataStub.Column;
 import org.junit.jupiter.api.BeforeAll;
@@ -199,6 +209,71 @@ class MsSqlServerDmlCastSqlTest {
     assertEquals(
         List.of("int", "varchar(max)", "decimal(38,30)", "int", "varchar(max)", "decimal(38,30)"),
         casts(rowsSql(DmlSpec.delete("target", columns("id", "name", "amount")), 2)));
+  }
+
+  /**
+   * A key parameter is cast to the type the driver sends its value with, which is what the one-row
+   * {@code key = ?} compares: a cast to the column type would cut the time of a Date key on a
+   * {@code date} column, or truncate 1.5 on an {@code int} column, and match another row.
+   */
+  @Test
+  void keysAreCastAsTheyAreBound() {
+    assertEquals("bigint", DIALECT.getDmlKeyCastType("int", new ValueMetaInteger("k")));
+    assertEquals("float", DIALECT.getDmlKeyCastType("int", new ValueMetaNumber("k")));
+    assertEquals("float", DIALECT.getDmlKeyCastType("decimal(38,30)", new ValueMetaNumber("k")));
+    assertEquals("datetime2(7)", DIALECT.getDmlKeyCastType("date", new ValueMetaDate("k")));
+    assertEquals(
+        "datetime2(7)", DIALECT.getDmlKeyCastType("datetime", new ValueMetaTimestamp("k")));
+    IValueMeta dateOnly = new ValueMetaDate("k");
+    dateOnly.setPrecision(1);
+    assertEquals("date", DIALECT.getDmlKeyCastType("datetime2", dateOnly), "bound with setDate");
+    // A BigNumber is sent as a decimal of its own scale: integer and money columns are widened.
+    assertEquals("decimal(38,28)", DIALECT.getDmlKeyCastType("int", new ValueMetaBigNumber("k")));
+    assertEquals(
+        "decimal(38,19)", DIALECT.getDmlKeyCastType("bigint", new ValueMetaBigNumber("k")));
+    assertEquals(
+        "decimal(38,28)", DIALECT.getDmlKeyCastType("int identity", new ValueMetaBigNumber("k")));
+    assertEquals("decimal(38,23)", DIALECT.getDmlKeyCastType("money", new ValueMetaBigNumber("k")));
+    assertEquals(
+        "decimal(38,30)", DIALECT.getDmlKeyCastType("decimal(38,30)", new ValueMetaBigNumber("k")));
+    // Text keeps the column's cast type, with its collation.
+    assertEquals(
+        "varchar(max)", DIALECT.getDmlKeyCastType("varchar(max)", new ValueMetaString("k")));
+  }
+
+  @Test
+  void keysOfAStatementOfSeveralRowsAreCastAsBoundAndTheOtherColumnsAsTheirColumn()
+      throws Exception {
+    List<DmlColumn> columns = columns("id", "ts", "amount", "name");
+    IRowMeta bindRowMeta = new RowMeta();
+    bindRowMeta.addValueMeta(new ValueMetaInteger("id"));
+    bindRowMeta.addValueMeta(new ValueMetaDate("ts"));
+    bindRowMeta.addValueMeta(new ValueMetaNumber("amount"));
+    bindRowMeta.addValueMeta(new ValueMetaString("name"));
+
+    DmlSpec delete =
+        DmlSpec.delete("target", columns.subList(0, 2)).withKeysCastAsBound(DIALECT, bindRowMeta);
+    assertEquals(
+        List.of("bigint", "datetime2(7)", "bigint", "datetime2(7)"), casts(rowsSql(delete, 2)));
+
+    // The keys in the source of an UPDATE; the SET column keeps its column type.
+    DmlSpec update =
+        DmlSpec.update("target", columns.subList(0, 3), columns.subList(3, 4))
+            .withKeysCastAsBound(DIALECT, bindRowMeta);
+    assertEquals(
+        List.of("bigint", "datetime2(7)", "float", "varchar(max)"),
+        casts(rowsSql(update, 2)).subList(0, 4));
+
+    // The keys of a MERGE source too.
+    DmlSpec merge =
+        DmlSpec.upsert("target", columns.subList(0, 2), columns.subList(2, 4), List.of(), false)
+            .withKeysCastAsBound(DIALECT, bindRowMeta);
+    String mergeSql = sql(merge, DIALECT.getDmlSyntax().upsert(UpsertForm.MERGE));
+    assertEquals(
+        List.of("bigint", "datetime2(7)", "decimal(38,30)"), casts(mergeSql).subList(0, 3));
+
+    DmlSpec insert = DmlSpec.insert("target", columns);
+    assertSame(insert, insert.withKeysCastAsBound(DIALECT, bindRowMeta), "an INSERT has no keys");
   }
 
   /**

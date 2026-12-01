@@ -62,6 +62,19 @@ public final class JdbcDateValues {
   }
 
   /**
+   * Whether {@link #write} binds a date value with {@code setDate} rather than {@code
+   * setTimestamp}: for a value of precision 1, or on a database that can't convert a timestamp to a
+   * date.
+   *
+   * @param database the database the value is written to
+   * @param valueMeta the date value
+   * @return true for {@code setDate}
+   */
+  public static boolean bindsAsDate(IDatabase database, IValueMeta valueMeta) {
+    return valueMeta.getPrecision() == 1 || !database.isSupportsTimeStampToDateConversion();
+  }
+
+  /**
    * Writes a date value.
    *
    * @param calendarOverloadsSupported whether the driver implements the Calendar overloads of
@@ -76,8 +89,7 @@ public final class JdbcDateValues {
       boolean calendarOverloadsSupported)
       throws SQLException, HopValueException {
 
-    boolean asDate =
-        valueMeta.getPrecision() == 1 || !database.isSupportsTimeStampToDateConversion();
+    boolean asDate = bindsAsDate(database, valueMeta);
 
     if (valueMeta.isNull(value)) {
       preparedStatement.setNull(index, asDate ? Types.DATE : Types.TIMESTAMP);

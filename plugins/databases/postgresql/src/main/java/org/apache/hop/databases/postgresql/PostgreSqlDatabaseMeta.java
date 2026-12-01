@@ -1562,6 +1562,30 @@ public class PostgreSqlDatabaseMeta extends BaseDatabaseMeta implements IDatabas
   }
 
   /**
+   * The type pgjdbc sends a numeric key with, which is what the one-row {@code key = ?} compares:
+   * {@code bigint} for an Integer ({@code setLong}), {@code double precision} for a Number ({@code
+   * setDouble}) and {@code numeric} for a BigNumber ({@code setBigDecimal}). A cast to an {@code
+   * integer} column would round 1.5 to 2 and match a row the one-row statement leaves alone.
+   *
+   * <p>Dates and timestamps keep the column type: pgjdbc sends them without a type, so the server
+   * reads them as the column they are compared with, in the one-row statement as in the cast. Text
+   * and the other types keep the column's cast type as well. Checked by {@code PostgreSqlCastIT}
+   * against the plain statements.
+   */
+  @Override
+  public String getDmlKeyCastType(String castType, IValueMeta bindType) {
+    if (castType == null || bindType == null) {
+      return castType;
+    }
+    return switch (bindType.getType()) {
+      case IValueMeta.TYPE_INTEGER -> isSupportsSetLong() ? "bigint" : "double precision";
+      case IValueMeta.TYPE_NUMBER -> "double precision";
+      case IValueMeta.TYPE_BIGNUMBER -> "numeric";
+      default -> castType;
+    };
+  }
+
+  /**
    * Types an update of changed rows only can't compare with {@code <>}: {@code json} and {@code
    * xml} have no such operator, the geometric types have none or compare areas, and {@code citext}
    * compares ignoring case, so a change of case would not be written. Arrays of them too ({@code

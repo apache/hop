@@ -1030,6 +1030,34 @@ public class MySqlDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
   }
 
   /**
+   * When the server prepares the statement ({@code useServerPrepStmts=true}, which {@code
+   * useCursorFetch=true} implies, a default of this dialect), a parameter of the derived table of a
+   * multi-row UPDATE gets its type when the statement is prepared, not from the column it is
+   * written into or compared with, as in the UPDATE of one row:
+   *
+   * <ul>
+   *   <li>{@code BINARY} for a value Hop binds as bytes. The parameter is otherwise text in the
+   *       connection's character set, and bytes that aren't valid in it fail the statement with
+   *       "Cannot convert string ... from utf8mb4 to utf8mb4" (error 3854). Only bytes are cast: a
+   *       {@code BINARY} string can't be written into a JSON column.
+   *   <li>{@code DATETIME(6)} for a date or a timestamp. The parameter is otherwise a {@code
+   *       DATETIME} without fractional seconds: 11:28:31.001980 would be written, or a key
+   *       compared, as 11:28:31.
+   * </ul>
+   */
+  @Override
+  public String getDmlBoundParameterCastType(IValueMeta bindType) {
+    if (bindType == null) {
+      return null;
+    }
+    return switch (bindType.getType()) {
+      case IValueMeta.TYPE_BINARY -> "BINARY";
+      case IValueMeta.TYPE_DATE, IValueMeta.TYPE_TIMESTAMP -> "DATETIME(6)";
+      default -> null;
+    };
+  }
+
+  /**
    * Several rows per INSERT or upsert only in strict SQL mode ({@code STRICT_TRANS_TABLES} or
    * {@code STRICT_ALL_TABLES} in the session's {@code sql_mode}), and several rows per statement of
    * any kind only into a table of a transactional storage engine (InnoDB, NDB). Without strict mode

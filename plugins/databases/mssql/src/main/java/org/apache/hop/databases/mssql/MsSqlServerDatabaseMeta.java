@@ -42,6 +42,7 @@ import org.apache.hop.core.database.dml.UpsertForm;
 import org.apache.hop.core.database.types.ColumnContext;
 import org.apache.hop.core.database.types.DatabaseTypes;
 import org.apache.hop.core.database.types.IDatabaseTypeRule;
+import org.apache.hop.core.database.types.JdbcDateValues;
 import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
@@ -1155,6 +1156,50 @@ public class MsSqlServerDatabaseMeta extends BaseDatabaseMeta implements IDataba
             + ")";
       }
       default -> type;
+    };
+  }
+
+  /** The integer digits of the exact numeric types a decimal key is compared with. */
+  private static final Map<String, Integer> INTEGER_DIGITS =
+      Map.of("tinyint", 3, "smallint", 5, "int", 10, "bigint", 19, "smallmoney", 6, "money", 15);
+
+  /**
+   * The type the driver sends a key value with, which is what the one-row {@code key = ?} compares:
+   * {@code bigint} for an Integer ({@code setLong}), {@code float} for a Number ({@code
+   * setDouble}), {@code date} or {@code datetime2(7)} for a Date ({@code setDate} or {@code
+   * setTimestamp}) and {@code datetime2(7)} for a Timestamp. A cast to the column type would cut
+   * the time of a {@code date} key or round 1.5 to an {@code int} key, and match a row the one-row
+   * statement leaves alone; a cast of a Number to a widened {@code decimal} would turn 0.1 into
+   * 0.1000000000000000055 and miss the row that holds 0.10.
+   *
+   * <p>A BigNumber ({@code setBigDecimal}) is sent as a {@code decimal} of the value's own scale:
+   * it keeps the widened {@code decimal} of a decimal column, and an integer or money column gets
+   * the widest scale for its integer digits as well. Text, binary and other values keep the
+   * column's cast type. Checked by {@code MsSqlServerCastIT} against the plain statements.
+   */
+  @Override
+  public String getDmlKeyCastType(String castType, IValueMeta bindType) {
+    if (castType == null || bindType == null) {
+      return castType;
+    }
+    return switch (bindType.getType()) {
+      case IValueMeta.TYPE_INTEGER -> isSupportsSetLong() ? "bigint" : "float";
+      case IValueMeta.TYPE_NUMBER -> "float";
+      case IValueMeta.TYPE_DATE ->
+          JdbcDateValues.bindsAsDate(this, bindType) ? "date" : "datetime2(7)";
+      case IValueMeta.TYPE_TIMESTAMP -> "datetime2(7)";
+      case IValueMeta.TYPE_BIGNUMBER -> {
+        String base = castType.split("[\\s(]", 2)[0].toLowerCase(Locale.ROOT);
+        Integer integerDigits = INTEGER_DIGITS.get(base);
+        yield integerDigits == null
+            ? castType
+            : "decimal("
+                + MAX_DECIMAL_PRECISION
+                + ","
+                + (MAX_DECIMAL_PRECISION - integerDigits)
+                + ")";
+      }
+      default -> castType;
     };
   }
 

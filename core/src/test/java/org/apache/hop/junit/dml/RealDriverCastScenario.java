@@ -44,6 +44,16 @@ import org.apache.hop.core.database.dml.DmlStatement;
 import org.apache.hop.core.database.dml.DmlStatementBuilder;
 import org.apache.hop.core.database.dml.DmlSyntax;
 import org.apache.hop.core.database.dml.UpsertForm;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBigNumber;
+import org.apache.hop.core.row.value.ValueMetaBinary;
+import org.apache.hop.core.row.value.ValueMetaBoolean;
+import org.apache.hop.core.row.value.ValueMetaDate;
+import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaNumber;
+import org.apache.hop.core.row.value.ValueMetaString;
 
 /**
  * Writes one value through every statement form of a dialect that carries its rows in a derived
@@ -382,8 +392,10 @@ public final class RealDriverCastScenario {
     private Outcome tested(
         String reference, DmlSpec spec, DmlSyntax.Upsert upsert, List<Map<String, Object>> rows)
         throws Exception {
+      // As DmlStatements.of does: key parameters cast to the type their value is bound with.
+      DmlSpec typed = spec.withKeysCastAsBound(databaseMeta.getIDatabase(), bindRowMeta(spec));
       DmlStatement statement =
-          DmlStatementBuilder.build(databaseMeta, syntax, upsert, spec, rows.size());
+          DmlStatementBuilder.build(databaseMeta, syntax, upsert, typed, rows.size());
       try {
         execute(statement, rows);
         return new Outcome(reference, dump(hasNote(spec)), statement.getSql(), null);
@@ -409,6 +421,21 @@ public final class RealDriverCastScenario {
         }
         return prepared.executeUpdate();
       }
+    }
+
+    /** How Hop would bind each source column: id and note as in the tables, v by its value. */
+    private IRowMeta bindRowMeta(DmlSpec spec) {
+      IRowMeta rowMeta = new RowMeta();
+      for (DmlColumn column : spec.getSourceColumns()) {
+        String name = column.column().toLowerCase(Locale.ROOT);
+        rowMeta.addValueMeta(
+            switch (name) {
+              case "id" -> new ValueMetaInteger(name);
+              case "note" -> new ValueMetaString(name);
+              default -> valueMeta(name, kase.value());
+            });
+      }
+      return rowMeta;
     }
 
     // ---------------------------------------------------------------------------------- tables
@@ -501,6 +528,28 @@ public final class RealDriverCastScenario {
       case Clob clob -> clob.getSubString(1, (int) clob.length());
       case Blob blob -> text(blob.getBytes(1, (int) blob.length()));
       default -> value.toString();
+    };
+  }
+
+  /**
+   * The Hop value type that binds a value as {@link #PLAIN} does: a {@code java.sql.Date} as a Date
+   * of precision 1 ({@code setDate}), a Timestamp as a Date ({@code setTimestamp}).
+   */
+  static IValueMeta valueMeta(String name, Object value) {
+    return switch (value) {
+      case BigDecimal ignored -> new ValueMetaBigNumber(name);
+      case Double ignored -> new ValueMetaNumber(name);
+      case Long ignored -> new ValueMetaInteger(name);
+      case Integer ignored -> new ValueMetaInteger(name);
+      case Boolean ignored -> new ValueMetaBoolean(name);
+      case byte[] ignored -> new ValueMetaBinary(name);
+      case java.sql.Date ignored -> {
+        IValueMeta date = new ValueMetaDate(name);
+        date.setPrecision(1);
+        yield date;
+      }
+      case Timestamp ignored -> new ValueMetaDate(name);
+      case null, default -> new ValueMetaString(name);
     };
   }
 
