@@ -67,11 +67,11 @@ public class TestJobCheck extends BaseSparkConfigurationCheck {
 
   @Override
   public boolean appliesTo(SparkCheckContext context) {
-    // The test job is an unsaved pipeline: a Databricks run submits a pipeline file of the
-    // project, and with spark-submit it is spark-submit that starts the pipeline, not Hop
+    // Nothing runs on a platform (Databricks, Fabric) during a test: its own check reaches it
+    // instead. With spark-submit it is spark-submit that starts the pipeline, not Hop
     SparkClusterType type = context.getClusterType();
     return context.isRunningTestJob()
-        && type != SparkClusterType.DATABRICKS
+        && (type == null || !type.isPlatform())
         && type != SparkClusterType.SUBMITTED;
   }
 
