@@ -42,5 +42,6 @@ The PGP Encrypt Stream transform encrypts text using PGP.
 
 == Samples
 
-The samples project has `transforms/pgp-encrypt-stream.hpl`, which encrypts the text `secret message` from a Data grid with gpg for the key `sample-pgp-user`, and puts the result in the field `sealed`.
-Install gpg and import a public key for `sample-pgp-user` before you run it.
+The samples project has `transforms/pgp-encrypt-stream.hpl`, which encrypts the text `secret message` from a Data grid with gpg for the key of `PGP_USER_ID`, and puts the armored result in the field `sealed`.
+Install gpg, import the public key of the recipient, and set the variables `PGP_GPG_LOCATION`, the full path of gpg, and `PGP_USER_ID` before you run it.
+gpg runs in batch mode, so a key you imported must be trusted, for example with `gpg --edit-key <user ID> trust`; otherwise the transform fails with `Unusable public key`.

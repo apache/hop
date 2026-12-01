@@ -37,11 +37,34 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Call a SOAP web service for every row and read the response. Requires network access to the web service.</note>
+      <note>Web services lookup calls an operation of a SOAP web service for each row, with input fields as arguments, and returns fields of the response.
+This sample calls the Add operation of the public calculator service http://www.dneonline.com/calculator.asmx for the numbers a and b of each row,
+and writes a, b and their sum to the log. It reads the description of the service from ${PROJECT_HOME}/files/web-services/calculator.wsdl.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>760</width>
+      <heigth>74</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs internet access to www.dneonline.com.
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>42</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -58,6 +81,11 @@ limitations under the License.
     </notepad>
   </notepads>
   <order>
+    <hop>
+      <from>Web services lookup</from>
+      <to>log</to>
+      <enabled>Y</enabled>
+    </hop>
     <hop>
       <from>rows</from>
       <to>Web services lookup</to>
@@ -77,7 +105,15 @@ limitations under the License.
     </partitioning>
     <fields>
       <field>
-        <name>id</name>
+        <name>a</name>
+        <type>Integer</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>b</name>
         <type>Integer</type>
         <format></format>
         <length>-1</length>
@@ -87,7 +123,12 @@ limitations under the License.
     </fields>
     <data>
       <line>
-        <item>1</item>
+        <item>3</item>
+        <item>4</item>
+      </line>
+      <line>
+        <item>40</item>
+        <item>2</item>
       </line>
     </data>
     <attributes/>
@@ -107,36 +148,78 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <wsURL>http://${CASTLEMOCK_HOSTNAME}:8080/castlemock/mock/soap/project/17hLFE/BookServiceSOAP?wsdl</wsURL>
-    <wsOperation>AddBook</wsOperation>
-    <wsOperationRequest/>
-    <wsOperationNamespace>http://www.cleverbuilder.com/BookService/</wsOperationNamespace>
+    <wsURL>${PROJECT_HOME}/files/web-services/calculator.wsdl</wsURL>
+    <wsOperation>Add</wsOperation>
+    <wsOperationRequest>Add</wsOperationRequest>
+    <wsOperationNamespace>http://tempuri.org/</wsOperationNamespace>
     <wsInFieldContainer/>
     <wsInFieldArgument/>
-    <wsOutFieldContainer>Book</wsOutFieldContainer>
-    <wsOutFieldArgument>Book</wsOutFieldArgument>
+    <wsOutFieldContainer/>
+    <wsOutFieldArgument>AddResult</wsOutFieldArgument>
     <proxyHost/>
     <proxyPort/>
-    <httpLogin>admin</httpLogin>
-    <httpPassword>admin</httpPassword>
+    <httpLogin/>
+    <httpPassword/>
     <callTransform>1</callTransform>
-    <passingInputData>N</passingInputData>
+    <passingInputData>Y</passingInputData>
     <compatible>N</compatible>
     <repeating_element/>
-    <reply_as_string>Y</reply_as_string>
+    <reply_as_string>N</reply_as_string>
     <fieldsIn>
       <field>
-        <name>body</name>
-        <wsName>Book</wsName>
-        <xsdType>Book</xsdType>
+        <name>a</name>
+        <wsName>intA</wsName>
+        <xsdType>int</xsdType>
+      </field>
+      <field>
+        <name>b</name>
+        <wsName>intB</wsName>
+        <xsdType>int</xsdType>
       </field>
     </fieldsIn>
     <fieldsOut>
-      </fieldsOut>
+      <field>
+        <name>sum</name>
+        <wsName>AddResult</wsName>
+        <xsdType>int</xsdType>
+      </field>
+    </fieldsOut>
     <attributes/>
     <GUI>
-      <xloc>368</xloc>
-      <yloc>64</yloc>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
+    </GUI>
+  </transform>
+<transform>
+    <name>log</name>
+    <type>WriteToLog</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <loglevel>Basic</loglevel>
+    <fields>
+      <field>
+        <name>a</name>
+      </field>
+      <field>
+        <name>b</name>
+      </field>
+      <field>
+        <name>sum</name>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>576</xloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

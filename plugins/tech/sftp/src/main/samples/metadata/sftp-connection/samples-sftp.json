@@ -1,0 +1,16 @@
+{
+  "name": "samples-sftp",
+  "description": "The SFTP server of the samples: set SFTP_SERVER, SFTP_PORT, SFTP_USER and SFTP_PASSWORD",
+  "serverName": "${SFTP_SERVER}",
+  "serverPort": "${SFTP_PORT}",
+  "username": "${SFTP_USER}",
+  "password": "${SFTP_PASSWORD}",
+  "useKeyFile": false,
+  "keyFilename": "",
+  "keyPassphrase": "",
+  "strictHostKeyChecking": "no",
+  "knownHostsFile": "",
+  "userDirIsRoot": false,
+  "connectionTimeout": "10000",
+  "sessionTimeout": "60000"
+}
