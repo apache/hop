@@ -403,6 +403,10 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
     //
     // set the pop-up menu
     //
+    // The menu is created once and stays attached: Hop Web opens the menu that the control already
+    // has when the right-click arrives, and only its items can still change at that point.
+    mPop = new Menu(widget);
+    setMenu(mPop);
     widget.addMenuDetectListener(
         e -> {
           Point screen = new Point(e.x, e.y);
@@ -410,6 +414,8 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
           Point wRel = new Point(screen.x - widgetScreen.x, screen.y - widgetScreen.y);
           int area = getAreaCode(wRel);
           setMenu(area, wRel);
+          // Nothing to offer at this spot: do not open an empty menu.
+          e.doit = mPop.getItemCount() > 0;
         });
 
     sbVertical.addListener(
@@ -471,13 +477,12 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
 
   private void setMenu(int area, Point screen) {
     final int conditionIndex = getNrSubcondition(screen);
-    if (mPop != null && !mPop.isDisposed()) {
-      mPop.dispose();
+    for (MenuItem item : mPop.getItems()) {
+      item.dispose();
     }
 
     switch (area) {
       case AREA_NOT:
-        mPop = new Menu(widget);
         MenuItem miNegate = new MenuItem(mPop, SWT.PUSH);
         miNegate.setText(BaseMessages.getString(PKG, "ConditionEditor.NegateCondition"));
         miNegate.addListener(
@@ -487,10 +492,8 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
               widget.redraw();
               setModified();
             });
-        setMenu(mPop);
         break;
       case AREA_BACKGROUND, AREA_ICON_ADD:
-        mPop = new Menu(widget);
         MenuItem miAdd = new MenuItem(mPop, SWT.PUSH);
         miAdd.setText(BaseMessages.getString(PKG, "ConditionEditor.AddCondition.Label"));
         miAdd.addListener(
@@ -502,10 +505,8 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
                 new ErrorDialog(shell, CONST_ERROR, "Error adding condition", ex);
               }
             });
-        setMenu(mPop);
         break;
       case AREA_SUBCONDITION:
-        mPop = new Menu(widget);
         MenuItem miEdit = new MenuItem(mPop, SWT.PUSH);
         miEdit.setText(BaseMessages.getString(PKG, "ConditionEditor.EditCondition.Label"));
         miEdit.addListener(
@@ -719,11 +720,8 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
               }
             });
 
-        setMenu(mPop);
-
         break;
       case AREA_OPERATOR:
-        Menu mPop = new Menu(widget);
         MenuItem miDown = new MenuItem(mPop, SWT.PUSH);
         miDown.setText(BaseMessages.getString(PKG, "ConditionEditor.MoveDown"));
         miDown.addSelectionListener(
@@ -736,11 +734,9 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
                 widget.redraw();
               }
             });
-        setMenu(mPop);
         break;
 
       default:
-        setMenu(null);
         break;
     }
   }
