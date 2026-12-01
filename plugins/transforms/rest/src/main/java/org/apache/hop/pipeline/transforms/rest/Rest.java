@@ -2653,8 +2653,8 @@ public class Rest extends BaseTransform<RestMeta, RestData> {
       String applicationType = NVL(meta.getApplicationType(), "");
       switch (applicationType) {
         case RestMeta.APPLICATION_TYPE_XML -> data.mediaType = ContentType.APPLICATION_XML;
-          // Issue #8507: ContentType.APPLICATION_JSON has charset=UTF-8, which gateways such as
-          // Omie reject. JSON is defined as UTF-8 (RFC 8259), so omit the charset parameter.
+        // Issue #8507: ContentType.APPLICATION_JSON has charset=UTF-8, which gateways such as
+        // Omie reject. JSON is defined as UTF-8 (RFC 8259), so omit the charset parameter.
         case RestMeta.APPLICATION_TYPE_JSON ->
             data.mediaType = ContentType.create("application/json");
         case RestMeta.APPLICATION_TYPE_OCTET_STREAM ->

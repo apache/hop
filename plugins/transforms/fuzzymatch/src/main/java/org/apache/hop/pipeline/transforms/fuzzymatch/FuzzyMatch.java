@@ -259,7 +259,7 @@ public class FuzzyMatch extends BaseTransform<FuzzyMatchMeta, FuzzyMatchData> {
                 Utils.getDamerauLevenshteinDistance(useCacheValue, useLookupvalue);
             case NEEDLEMAN_WUNSH ->
                 Math.abs((int) new NeedlemanWunsch().score(useCacheValue, useLookupvalue));
-              // Distances above the maximum are dropped below: stop counting there
+            // Distances above the maximum are dropped below: stop counting there
             default ->
                 data.levenshtein.distance(useCacheValue, useLookupvalue, data.maximalDistance);
           };

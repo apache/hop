@@ -160,10 +160,10 @@ public final class FastFormulaCompiler {
   private static boolean isFastType(int type) {
     switch (type) {
       case IValueMeta.TYPE_STRING,
-          IValueMeta.TYPE_NUMBER,
-          IValueMeta.TYPE_INTEGER,
-          IValueMeta.TYPE_BIGNUMBER,
-          IValueMeta.TYPE_BOOLEAN:
+      IValueMeta.TYPE_NUMBER,
+      IValueMeta.TYPE_INTEGER,
+      IValueMeta.TYPE_BIGNUMBER,
+      IValueMeta.TYPE_BOOLEAN:
         return true;
       default:
         return false;

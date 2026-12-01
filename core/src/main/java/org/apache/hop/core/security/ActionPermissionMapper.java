@@ -205,13 +205,13 @@ public final class ActionPermissionMapper {
       case "menuRunStart", "menuRunPreview", "menuRunDebug" -> Optional.of(Permission.RUN_EXECUTE);
       case "menuRunStop", "menuRunPause", "menuRunResume" -> Optional.of(Permission.RUN_STOP);
       case "menuEditDelete",
-              "menuEditCut",
-              "menuEditPaste",
-              "menuEditCopy",
-              "deleteSelected",
-              "delSelected",
-              "cutSelectedToClipboard",
-              "pasteFromClipboard" ->
+          "menuEditCut",
+          "menuEditPaste",
+          "menuEditCopy",
+          "deleteSelected",
+          "delSelected",
+          "cutSelectedToClipboard",
+          "pasteFromClipboard" ->
           Optional.of(Permission.FILE_EDIT);
       case "menuFileNew", "menuFileNewPipeline", "menuFileNewWorkflow" ->
           Optional.of(Permission.FILE_CREATE);

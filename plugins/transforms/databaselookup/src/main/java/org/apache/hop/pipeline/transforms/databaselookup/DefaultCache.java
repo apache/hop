@@ -115,7 +115,7 @@ public class DefaultCache implements DatabaseLookupData.ICache {
                 }
                 lookupIndex++;
                 break;
-                //  add LIKE operator (think of changing the hasDBCondition logic then)
+              //  add LIKE operator (think of changing the hasDBCondition logic then)
               default:
                 match = false;
                 data.hasDBCondition =

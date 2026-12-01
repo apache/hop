@@ -66,7 +66,8 @@ class YamlReaderTests {
 
   @Test
   void testLoadString_MapStructure() {
-    String yaml = """
+    String yaml =
+        """
 				name: John
 				age: 30
 				active: true
@@ -88,7 +89,8 @@ class YamlReaderTests {
 
   @Test
   void testLoadString_ListOfMap() {
-    String yaml = """
+    String yaml =
+        """
 				- name: Alice
 				  age: 25
 				  createTime: 2026-03-04 12:03:01
@@ -107,7 +109,8 @@ class YamlReaderTests {
 
   @Test
   void aQuotedDateBecomesTheDateItsFieldDeclares() {
-    String yaml = """
+    String yaml =
+        """
 				order_id: 1
 				order_date: '2020-02-28'
 				shipped: 'Y'
@@ -130,7 +133,8 @@ class YamlReaderTests {
 
   @Test
   void testLoadString_ListMultipleValues() {
-    String yaml = """
+    String yaml =
+        """
 				- 1
 				- 2
 				- 3
@@ -153,7 +157,8 @@ class YamlReaderTests {
 
   @Test
   void testMultipleDocuments() {
-    String yaml = """
+    String yaml =
+        """
 				---
 				name: A
 				---
@@ -172,7 +177,8 @@ class YamlReaderTests {
 
   @Test
   void testTypeConversion_Number() {
-    String yaml = """
+    String yaml =
+        """
 				value: 12.5
 				""";
 
@@ -187,7 +193,8 @@ class YamlReaderTests {
 
   @Test
   void testNestedMapToString() throws HopPluginException {
-    String yaml = """
+    String yaml =
+        """
 				person:
 				  name: Tom
 				  age: 20
@@ -208,7 +215,8 @@ class YamlReaderTests {
 
   @Test
   void testJsonPath_nestedObjectFields() throws Exception {
-    String yaml = """
+    String yaml =
+        """
 				table:
 				  name: t_user
 				  startId: 1000
@@ -230,7 +238,8 @@ class YamlReaderTests {
 
   @Test
   void testJsonPath_legacyFlatKeyBackwardCompatible() throws Exception {
-    String yaml = """
+    String yaml =
+        """
 				key1: alpha
 				key2: 42
 				""";
@@ -251,7 +260,8 @@ class YamlReaderTests {
 
   @Test
   void testJsonPath_arrayIndex() throws Exception {
-    String yaml = """
+    String yaml =
+        """
 				tables:
 				  - name: t_user
 				  - name: t_order
@@ -273,7 +283,8 @@ class YamlReaderTests {
 
   @Test
   void testJsonPath_wildcardProducesMultipleRows() throws Exception {
-    String yaml = """
+    String yaml =
+        """
 				tables:
 				  - name: t_user
 				  - name: t_order
@@ -393,7 +404,8 @@ class YamlReaderTests {
 
   @Test
   void testMissingPath_returnsNullInsteadOfFailing() throws Exception {
-    String yaml = """
+    String yaml =
+        """
         id: 1
         name: Anna
         """;
@@ -415,7 +427,8 @@ class YamlReaderTests {
 
   @Test
   void testGetFieldsAndGetRow_listOfMap() {
-    String yaml = """
+    String yaml =
+        """
 				- name: Alice
 				  age: 25
 				""";
@@ -433,7 +446,8 @@ class YamlReaderTests {
 
   @Test
   void testGetDiscoveredPaths_nestedStructure() {
-    String yaml = """
+    String yaml =
+        """
 				table:
 				  name: t_user
 				  startId: 1000
@@ -504,7 +518,8 @@ class YamlReaderTests {
   void testLoadFile_singleDocument_map(@TempDir Path tempDir) throws Exception {
     Path tempFile = tempDir.resolve("test.yaml");
     try (FileWriter writer = new FileWriter(tempFile.toFile())) {
-      writer.write("""
+      writer.write(
+          """
 					name: Alice
 					age: 30
 					""");

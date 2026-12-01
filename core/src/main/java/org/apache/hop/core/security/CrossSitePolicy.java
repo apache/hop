@@ -111,7 +111,7 @@ public enum CrossSitePolicy {
     return switch (value) {
       case SITE_NONE, SITE_SAME_ORIGIN -> true;
       case SITE_SAME_SITE -> this == SAME_SITE;
-        // "cross-site", and anything this version does not recognise.
+      // "cross-site", and anything this version does not recognise.
       default -> false;
     };
   }

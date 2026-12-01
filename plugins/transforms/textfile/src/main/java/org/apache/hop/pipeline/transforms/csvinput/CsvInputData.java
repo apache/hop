@@ -223,8 +223,6 @@ public class CsvInputData extends BaseTransformData implements ITransformData {
   }
 
   /**
-   *
-   *
    * <pre>
    *       [abcd "" defg] --> [abcd " defg]
    *       [""""] --> [""]

@@ -1814,7 +1814,7 @@
                             <descriptors>
                                 <descriptor>${project.basedir}/src/assembly/assembly.xml</descriptor>
                             </descriptors>
-                            <descriptorSourceDirectory combine.self="override"></descriptorSourceDirectory>
+                            <descriptorSourceDirectory combine.self="override"/>
                         </configuration>
                     </execution>
                 </executions>

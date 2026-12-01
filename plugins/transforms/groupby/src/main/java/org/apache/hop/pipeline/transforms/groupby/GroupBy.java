@@ -583,14 +583,14 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
           }
           break;
         case Aggregation.TYPE_GROUP_MEDIAN,
-            Aggregation.TYPE_GROUP_PERCENTILE,
-            Aggregation.TYPE_GROUP_PERCENTILE_NEAREST_RANK:
+        Aggregation.TYPE_GROUP_PERCENTILE,
+        Aggregation.TYPE_GROUP_PERCENTILE_NEAREST_RANK:
           if (!subjMeta.isNull(subj)) {
             ((List<Double>) data.agg[i]).add(subjMeta.getNumber(subj));
           }
           break;
         case Aggregation.TYPE_GROUP_STANDARD_DEVIATION,
-            Aggregation.TYPE_GROUP_STANDARD_DEVIATION_SAMPLE:
+        Aggregation.TYPE_GROUP_STANDARD_DEVIATION_SAMPLE:
           if (!subjMeta.isNull(subj)) {
             data.counts[i]++;
             double n = data.counts[i];
@@ -764,9 +764,9 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
 
       switch (aggType) {
         case Aggregation.TYPE_GROUP_SUM,
-            Aggregation.TYPE_GROUP_AVERAGE,
-            Aggregation.TYPE_GROUP_CUMULATIVE_SUM,
-            Aggregation.TYPE_GROUP_CUMULATIVE_AVERAGE:
+        Aggregation.TYPE_GROUP_AVERAGE,
+        Aggregation.TYPE_GROUP_CUMULATIVE_SUM,
+        Aggregation.TYPE_GROUP_CUMULATIVE_AVERAGE:
           if (subjMeta.isNumeric()) {
             try {
               vMeta = ValueMetaFactory.createValueMeta(fieldName, subjMeta.getType());
@@ -778,26 +778,26 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
           }
           break;
         case Aggregation.TYPE_GROUP_MEDIAN,
-            Aggregation.TYPE_GROUP_PERCENTILE,
-            Aggregation.TYPE_GROUP_PERCENTILE_NEAREST_RANK:
+        Aggregation.TYPE_GROUP_PERCENTILE,
+        Aggregation.TYPE_GROUP_PERCENTILE_NEAREST_RANK:
           vMeta = new ValueMetaNumber(fieldName);
           v = new ArrayList<Double>();
           break;
         case Aggregation.TYPE_GROUP_STANDARD_DEVIATION,
-            Aggregation.TYPE_GROUP_STANDARD_DEVIATION_SAMPLE:
+        Aggregation.TYPE_GROUP_STANDARD_DEVIATION_SAMPLE:
           vMeta = new ValueMetaNumber(fieldName);
           break;
         case Aggregation.TYPE_GROUP_COUNT_DISTINCT,
-            Aggregation.TYPE_GROUP_COUNT_ANY,
-            Aggregation.TYPE_GROUP_COUNT_ALL:
+        Aggregation.TYPE_GROUP_COUNT_ANY,
+        Aggregation.TYPE_GROUP_COUNT_ALL:
           vMeta = GroupByMeta.newCountValueMeta(fieldName);
           break;
         case Aggregation.TYPE_GROUP_FIRST,
-            Aggregation.TYPE_GROUP_LAST,
-            Aggregation.TYPE_GROUP_FIRST_INCL_NULL,
-            Aggregation.TYPE_GROUP_LAST_INCL_NULL,
-            Aggregation.TYPE_GROUP_MIN,
-            Aggregation.TYPE_GROUP_MAX:
+        Aggregation.TYPE_GROUP_LAST,
+        Aggregation.TYPE_GROUP_FIRST_INCL_NULL,
+        Aggregation.TYPE_GROUP_LAST_INCL_NULL,
+        Aggregation.TYPE_GROUP_MIN,
+        Aggregation.TYPE_GROUP_MAX:
           vMeta = subjMeta.clone();
           vMeta.setName(fieldName);
           // Do not seed from an ignored row; leave null so calcAggregate initializes
@@ -961,8 +961,8 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
             break;
           }
         case Aggregation.TYPE_GROUP_CONCAT_COMMA,
-            Aggregation.TYPE_GROUP_CONCAT_STRING,
-            Aggregation.TYPE_GROUP_CONCAT_STRING_CRLF:
+        Aggregation.TYPE_GROUP_CONCAT_STRING,
+        Aggregation.TYPE_GROUP_CONCAT_STRING_CRLF:
           ag = ((StringBuilder) ag).toString();
           break;
         case Aggregation.TYPE_GROUP_MOVING_AVERAGE:

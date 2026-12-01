@@ -134,8 +134,8 @@ public class SparkRunConfigurationWidgetsListener extends GuiCompositeWidgetsAda
                 EXECUTOR_CORES));
         hidden.addAll(staging);
       }
-        // Staging is optional in client mode: with it the executors download the fat jar from the
-        // staging folder instead of from Hop, or use it where it is with a local: URL
+      // Staging is optional in client mode: with it the executors download the fat jar from the
+      // staging folder instead of from Hop, or use it where it is with a local: URL
       case STANDALONE -> {
         hidden.add(HADOOP_CONF_DIR);
         if (!clusterMode) {

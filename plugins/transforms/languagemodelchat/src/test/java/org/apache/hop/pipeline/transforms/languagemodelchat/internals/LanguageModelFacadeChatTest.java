@@ -250,7 +250,9 @@ class LanguageModelFacadeChatTest {
 
   @Test
   void huggingFaceDedicatedEndpoint() throws Exception {
-    respondWith("/", """
+    respondWith(
+        "/",
+        """
         [{"generated_text":"four"}]
         """);
 

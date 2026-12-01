@@ -195,9 +195,9 @@ public class ExcelInput extends BaseTransform<ExcelInputMeta, ExcelInputData> {
           IValueMeta sourceMetaCopy = getSourceMeta(rowColumn, sourceMeta, field);
 
           switch (targetMeta.getType()) {
-              // Use case: we find a numeric value: convert it using the supplied format to the
-              // desired data type...
-              //
+            // Use case: we find a numeric value: convert it using the supplied format to the
+            // desired data type...
+            //
             case IValueMeta.TYPE_NUMBER, IValueMeta.TYPE_INTEGER:
               if (getFieldType(rowColumn, field) == IValueMeta.TYPE_DATE) {
                 // number to string conversion (20070522.00 --> "20070522")
@@ -213,8 +213,8 @@ public class ExcelInput extends BaseTransform<ExcelInputMeta, ExcelInputData> {
                 row[rowColumn] = targetMeta.convertData(sourceMetaCopy, row[rowColumn]);
               }
               break;
-              // Use case: we find a date: convert it using the supplied format to String...
-              //
+            // Use case: we find a date: convert it using the supplied format to String...
+            //
             default:
               row[rowColumn] = targetMeta.convertData(sourceMetaCopy, row[rowColumn]);
           }

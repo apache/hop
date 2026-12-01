@@ -282,8 +282,8 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
       IValueMeta v = new ValueMetaString(variables.resolve(field.getName()));
       switch (field.getColumnIndex()) {
         case MailInputField.COLUMN_MESSAGE_NR,
-            MailInputField.COLUMN_SIZE,
-            MailInputField.COLUMN_ATTACHED_FILES_COUNT:
+        MailInputField.COLUMN_SIZE,
+        MailInputField.COLUMN_ATTACHED_FILES_COUNT:
           v = new ValueMetaInteger(variables.resolve(field.getName()));
           v.setLength(IValueMeta.DEFAULT_INTEGER_LENGTH, 0);
           break;
@@ -291,10 +291,10 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
           v = new ValueMetaDate(variables.resolve(field.getName()));
           break;
         case MailInputField.COLUMN_FLAG_DELETED,
-            MailInputField.COLUMN_FLAG_DRAFT,
-            MailInputField.COLUMN_FLAG_FLAGGED,
-            MailInputField.COLUMN_FLAG_NEW,
-            MailInputField.COLUMN_FLAG_READ:
+        MailInputField.COLUMN_FLAG_DRAFT,
+        MailInputField.COLUMN_FLAG_FLAGGED,
+        MailInputField.COLUMN_FLAG_NEW,
+        MailInputField.COLUMN_FLAG_READ:
           v = new ValueMetaBoolean(variables.resolve(field.getName()));
           break;
         default:

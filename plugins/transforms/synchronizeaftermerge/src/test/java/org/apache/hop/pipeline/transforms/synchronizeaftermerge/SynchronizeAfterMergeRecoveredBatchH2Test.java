@@ -136,7 +136,7 @@ class SynchronizeAfterMergeRecoveredBatchH2Test {
       String committed = r.committedAtError.get(i);
       boolean applied =
           switch ((String) row[2]) {
-              // A delete whose key was not found deleted nothing either
+            // A delete whose key was not found deleted nothing either
             case SynchronizeAfterMergeRun.DELETE ->
                 committed == null && !"SUYNC001".equals(codes.get(i));
             case SynchronizeAfterMergeRun.UPDATE, SynchronizeAfterMergeRun.INSERT ->

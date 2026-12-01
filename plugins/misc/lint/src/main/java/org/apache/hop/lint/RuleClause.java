@@ -176,7 +176,7 @@ public class RuleClause {
     boolean option =
         condition == RuleCondition.HAS_OPTION || condition == RuleCondition.OPTION_MATCHES;
     return switch (kind) {
-        // A count is always there, and never reads as empty.
+      // A count is always there, and never reads as empty.
       case COUNT ->
           collection
               || option

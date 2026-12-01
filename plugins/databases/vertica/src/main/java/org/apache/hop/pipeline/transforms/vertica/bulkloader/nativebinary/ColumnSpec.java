@@ -295,9 +295,9 @@ public class ColumnSpec {
         this.bytes = this.mainBuffer.position() - sizePosition;
         break;
       case NUMERIC:
-        // Numeric is encoded as VARCHAR. COPY statement uses is as a FILLER column for Vertica
-        // itself
-        // to convert into internal NUMERIC data format.
+      // Numeric is encoded as VARCHAR. COPY statement uses is as a FILLER column for Vertica
+      // itself
+      // to convert into internal NUMERIC data format.
       case VARCHAR:
         this.charBuffer.clear();
         this.charEncoder.reset();

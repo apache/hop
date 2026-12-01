@@ -2132,7 +2132,7 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
       return parent;
     }
     return switch (areaOwner.getAreaType()) {
-        // Stream badges know their transforms, not their hop: the hop is the line they sit on.
+      // Stream badges know their transforms, not their hop: the hop is the line they sit on.
       case HOP_INFO_ICON, HOP_ERROR_ICON, TRANSFORM_TARGET_HOP_ICON ->
           findPipelineHop(real.x, real.y);
       default -> null;

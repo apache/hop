@@ -1106,12 +1106,12 @@ public class Neo4JOutputDialog extends BaseTransformDialog {
       IRowMeta r = pipelineMeta.getPrevTransformFields(variables, transformName);
       if (r != null && !r.isEmpty()) {
         switch (button) {
-            /* 0: from labels grid
-             * 1: from properties grid
-             * 2: to labels grid
-             * 3: to properties grid
-             * 4: relationship properties grid
-             */
+          /* 0: from labels grid
+           * 1: from properties grid
+           * 2: to labels grid
+           * 3: to properties grid
+           * 4: relationship properties grid
+           */
           case 0:
             BaseTransformDialog.getFieldsFromPrevious(
                 r, wFromLabelGrid, 1, new int[] {1}, new int[] {}, -1, -1, null);

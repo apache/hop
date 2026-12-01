@@ -214,8 +214,8 @@ public class ParquetValueConverter extends PrimitiveConverter {
     Object object =
         switch (type) {
           case IValueMeta.TYPE_INTEGER -> value;
-            // An integer column read into a Number field: the same column can be stored as an
-            // integer in one file and as a double in the next one.
+          // An integer column read into a Number field: the same column can be stored as an
+          // integer in one file and as a double in the next one.
           case IValueMeta.TYPE_NUMBER -> (double) value;
           case IValueMeta.TYPE_STRING -> Long.toString(value);
           case IValueMeta.TYPE_BIGNUMBER -> BigDecimal.valueOf(value);

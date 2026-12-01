@@ -912,7 +912,7 @@ class UpdateBatchBehaviourH2Test {
     List<Object> passedOnBeforeTheirCommit =
         switch (commitSize) {
           case 1 -> ids();
-            // The transform commits every third row that is updated, after it passed the rows on
+          // The transform commits every third row that is updated, after it passed the rows on
           case 3 -> ids(1, 2, 5, 6, 9, 10);
           default -> idsWithout(10, 3, 7);
         };

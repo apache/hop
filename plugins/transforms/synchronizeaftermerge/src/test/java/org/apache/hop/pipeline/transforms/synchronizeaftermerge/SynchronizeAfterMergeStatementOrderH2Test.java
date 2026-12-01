@@ -125,9 +125,9 @@ class SynchronizeAfterMergeStatementOrderH2Test {
     if (table.equals("target")) {
       return switch (name) {
         case "insert then delete",
-                "insert then update",
-                "update then insert",
-                "insert, update, delete" ->
+            "insert then update",
+            "update then insert",
+            "insert, update, delete" ->
             List.of("1:a", "2:x");
         case "delete then insert" -> List.of("2:a");
         case "insert twice" -> FAILS;

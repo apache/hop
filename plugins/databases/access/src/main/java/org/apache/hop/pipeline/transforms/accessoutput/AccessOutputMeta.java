@@ -244,8 +244,8 @@ public class AccessOutputMeta extends BaseTransformMeta<AccessOutput, AccessOutp
       int type = column.getType().getSQLType();
       switch (type) {
         case java.sql.Types.CHAR,
-            java.sql.Types.VARCHAR,
-            java.sql.Types.LONGVARCHAR: // Character Large Object
+        java.sql.Types.VARCHAR,
+        java.sql.Types.LONGVARCHAR: // Character Large Object
           valtype = IValueMeta.TYPE_STRING;
           length = column.getLength();
           break;
@@ -280,10 +280,10 @@ public class AccessOutputMeta extends BaseTransformMeta<AccessOutput, AccessOutp
           break;
 
         case java.sql.Types.DECIMAL,
-            java.sql.Types.DOUBLE,
-            java.sql.Types.FLOAT,
-            java.sql.Types.REAL,
-            java.sql.Types.NUMERIC:
+        java.sql.Types.DOUBLE,
+        java.sql.Types.FLOAT,
+        java.sql.Types.REAL,
+        java.sql.Types.NUMERIC:
           valtype = IValueMeta.TYPE_NUMBER;
           length = column.getLength();
           precision = column.getPrecision();
@@ -322,9 +322,9 @@ public class AccessOutputMeta extends BaseTransformMeta<AccessOutput, AccessOutp
           break;
 
         case java.sql.Types.BINARY,
-            java.sql.Types.BLOB,
-            java.sql.Types.VARBINARY,
-            java.sql.Types.LONGVARBINARY:
+        java.sql.Types.BLOB,
+        java.sql.Types.VARBINARY,
+        java.sql.Types.LONGVARBINARY:
           valtype = IValueMeta.TYPE_BINARY;
           break;
 

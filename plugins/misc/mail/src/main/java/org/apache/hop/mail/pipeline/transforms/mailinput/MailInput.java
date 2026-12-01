@@ -596,8 +596,8 @@ public class MailInput extends BaseTransform<MailInputMeta, MailInputData> {
       if (connection != null) {
         switch (meta.getConditionReceivedDate()) {
           case MailServerConnection.CONDITION_DATE_EQUAL,
-              MailServerConnection.CONDITION_DATE_GREATER,
-              MailServerConnection.CONDITION_DATE_SMALLER:
+          MailServerConnection.CONDITION_DATE_GREATER,
+          MailServerConnection.CONDITION_DATE_SMALLER:
             String realBeginDate = resolve(meta.getReceivedDate1());
             if (Utils.isEmpty(realBeginDate)) {
               throw new HopException(
@@ -627,8 +627,8 @@ public class MailInput extends BaseTransform<MailInputMeta, MailInputData> {
       } else {
         switch (meta.getConditionReceivedDate()) {
           case MailConnectionMeta.CONDITION_DATE_EQUAL,
-              MailConnectionMeta.CONDITION_DATE_GREATER,
-              MailConnectionMeta.CONDITION_DATE_SMALLER:
+          MailConnectionMeta.CONDITION_DATE_GREATER,
+          MailConnectionMeta.CONDITION_DATE_SMALLER:
             String realBeginDate = resolve(meta.getReceivedDate1());
             if (Utils.isEmpty(realBeginDate)) {
               throw new HopException(

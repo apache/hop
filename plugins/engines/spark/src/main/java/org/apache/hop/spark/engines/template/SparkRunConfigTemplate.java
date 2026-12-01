@@ -76,7 +76,7 @@ public enum SparkRunConfigTemplate {
       "",
       "Apache Hop",
       "",
-      """
+"""
 spark.sql.shuffle.partitions=12
       """,
       "",

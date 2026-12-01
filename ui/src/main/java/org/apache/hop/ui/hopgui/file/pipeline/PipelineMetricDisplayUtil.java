@@ -71,14 +71,14 @@ public final class PipelineMetricDisplayUtil {
 
     return switch (code) {
       case Pipeline.METRIC_NAME_INPUT,
-              Pipeline.METRIC_NAME_READ,
-              Pipeline.METRIC_NAME_WRITTEN,
-              Pipeline.METRIC_NAME_OUTPUT,
-              Pipeline.METRIC_NAME_UPDATED,
-              Pipeline.METRIC_NAME_REJECTED,
-              Pipeline.METRIC_NAME_ERROR,
-              Pipeline.METRIC_NAME_BUFFER_IN,
-              Pipeline.METRIC_NAME_BUFFER_OUT ->
+          Pipeline.METRIC_NAME_READ,
+          Pipeline.METRIC_NAME_WRITTEN,
+          Pipeline.METRIC_NAME_OUTPUT,
+          Pipeline.METRIC_NAME_UPDATED,
+          Pipeline.METRIC_NAME_REJECTED,
+          Pipeline.METRIC_NAME_ERROR,
+          Pipeline.METRIC_NAME_BUFFER_IN,
+          Pipeline.METRIC_NAME_BUFFER_OUT ->
           "rows";
       case Pipeline.METRIC_NAME_INIT -> "runs";
       case Pipeline.METRIC_NAME_FLUSH_BUFFER -> "flushes";

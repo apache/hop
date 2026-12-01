@@ -227,7 +227,8 @@ public class LintRuleYamlWriterTest {
 
   @Test
   void aQuotedOrDifferentlyCasedKeyIsTheSameRule() throws Exception {
-    String file = """
+    String file =
+        """
         rules:
           'doc-001':
             enabled: false

@@ -183,16 +183,16 @@ public class GoogleAnalytics extends BaseTransform<GoogleAnalyticsMeta, GoogleAn
                       newRow[i] = gaValueMetaInt.convertData(valueMetaInt, longValue);
                       break;
                     case TYPE_FLOAT,
-                        TYPE_SECONDS,
-                        TYPE_MILLISECONDS,
-                        TYPE_MINUTES,
-                        TYPE_HOURS,
-                        TYPE_STANDARD,
-                        TYPE_CURRENCY,
-                        TYPE_FEET,
-                        TYPE_MILES,
-                        TYPE_METERS,
-                        TYPE_KILOMETERS:
+                    TYPE_SECONDS,
+                    TYPE_MILLISECONDS,
+                    TYPE_MINUTES,
+                    TYPE_HOURS,
+                    TYPE_STANDARD,
+                    TYPE_CURRENCY,
+                    TYPE_FEET,
+                    TYPE_MILES,
+                    TYPE_METERS,
+                    TYPE_KILOMETERS:
                       IValueMeta valueMetaNumber = new ValueMetaNumber("num");
                       IValueMeta gaValueMetaNumber =
                           data.outputMeta.getValueMeta(dimensionList.size() + j);

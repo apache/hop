@@ -253,7 +253,8 @@ public class LintSuppressionInEditorTest {
   void excludedFilesAreNotLintedInTheEditor() throws Exception {
     assertTrue(lintAsEditor().size() > 0, "nothing to exclude");
 
-    writeProjectConfig("""
+    writeProjectConfig(
+        """
         exclude:
           - "template.hpl"
         """);

@@ -74,12 +74,12 @@ public final class HopSparkRowConverter {
       case IValueMeta.TYPE_TIMESTAMP -> DataTypes.TimestampType;
       case IValueMeta.TYPE_BINARY -> DataTypes.BinaryType;
       case IValueMeta.TYPE_NONE, IValueMeta.TYPE_SERIALIZABLE -> DataTypes.StringType;
-        // No Spark type of their own: they travel as their text, and become the Hop value again
-        // on the other side (see toHopValue)
+      // No Spark type of their own: they travel as their text, and become the Hop value again
+      // on the other side (see toHopValue)
       case IValueMeta.TYPE_JSON, IValueMeta.TYPE_UUID, IValueMeta.TYPE_VECTOR ->
           DataTypes.StringType;
-        // A value type of a plugin (Graph, Avro record ...) travels as the text getString gives,
-        // and its value meta reads it back (see toHopValue)
+      // A value type of a plugin (Graph, Avro record ...) travels as the text getString gives,
+      // and its value meta reads it back (see toHopValue)
       default -> DataTypes.StringType;
     };
   }
@@ -383,11 +383,11 @@ public final class HopSparkRowConverter {
     try {
       return switch (valueMeta.getType()) {
         case IValueMeta.TYPE_STRING -> sparkValue.toString();
-          // An internet address travels as its text, as JSON, UUID and vector values do
+        // An internet address travels as its text, as JSON, UUID and vector values do
         case IValueMeta.TYPE_INET,
-                IValueMeta.TYPE_JSON,
-                IValueMeta.TYPE_UUID,
-                IValueMeta.TYPE_VECTOR ->
+            IValueMeta.TYPE_JSON,
+            IValueMeta.TYPE_UUID,
+            IValueMeta.TYPE_VECTOR ->
             valueMeta.convertData(TEXT, sparkValue.toString());
         case IValueMeta.TYPE_INTEGER -> {
           if (sparkValue instanceof Number number) {
@@ -428,7 +428,7 @@ public final class HopSparkRowConverter {
           }
           yield sparkValue;
         }
-          // Hop's Timestamp fields hold a java.sql.Timestamp: ValueMetaTimestamp casts to it
+        // Hop's Timestamp fields hold a java.sql.Timestamp: ValueMetaTimestamp casts to it
         case IValueMeta.TYPE_TIMESTAMP -> {
           if (sparkValue instanceof Timestamp timestamp) {
             yield timestamp;
@@ -453,7 +453,7 @@ public final class HopSparkRowConverter {
           yield sparkValue;
         }
         case IValueMeta.TYPE_NONE, IValueMeta.TYPE_SERIALIZABLE -> sparkValue.toString();
-          // A value type of a plugin: its value meta reads the text it was written as
+        // A value type of a plugin: its value meta reads the text it was written as
         default -> valueMeta.convertData(TEXT, sparkValue.toString());
       };
     } catch (Exception e) {

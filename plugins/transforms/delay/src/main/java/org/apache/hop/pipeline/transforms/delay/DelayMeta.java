@@ -85,13 +85,13 @@ public class DelayMeta extends BaseTransformMeta<Delay, DelayData> {
   public void setScaleTimeCode(int scaleTimeIndex) {
     scaletime =
         switch (scaleTimeIndex) {
-            // milliseconds
+          // milliseconds
           case 0 -> SCALE_TIME_CODE[0];
-            // minutes
+          // minutes
           case 2 -> SCALE_TIME_CODE[2];
-            // hours
+          // hours
           case 3 -> SCALE_TIME_CODE[3];
-            // seconds
+          // seconds
           default -> SCALE_TIME_CODE[1];
         };
   }

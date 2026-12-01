@@ -156,21 +156,21 @@ public class DatabricksDatabaseMeta extends BaseDatabaseMeta implements IDatabas
     }
 
     return switch (type) {
-        // A Hop date carries a time of day, which the DATE column would drop.
+      // A Hop date carries a time of day, which the DATE column would drop.
       case IValueMeta.TYPE_DATE, IValueMeta.TYPE_TIMESTAMP -> "TIMESTAMP";
-        // BOOLEAN is a Databricks type on every version, so unlike the dialects that grew one
-        // late, this does not consult the connection's "supports boolean" option: there is no
-        // Databricks that needs the single character column that option falls back to.
+      // BOOLEAN is a Databricks type on every version, so unlike the dialects that grew one
+      // late, this does not consult the connection's "supports boolean" option: there is no
+      // Databricks that needs the single character column that option falls back to.
       case IValueMeta.TYPE_BOOLEAN -> "BOOLEAN";
-        // A Databricks STRING is unbounded, so a length has nothing to say here. VARCHAR(n) is
-        // accepted but stored as a STRING with a length check, which is not what was asked for.
+      // A Databricks STRING is unbounded, so a length has nothing to say here. VARCHAR(n) is
+      // accepted but stored as a STRING with a length check, which is not what was asked for.
       case IValueMeta.TYPE_STRING -> "STRING";
       case IValueMeta.TYPE_BINARY -> "BINARY";
       case IValueMeta.TYPE_INTEGER -> integerType(v.getLength());
       case IValueMeta.TYPE_NUMBER -> "DOUBLE";
       case IValueMeta.TYPE_BIGNUMBER -> decimalType(v.getLength(), v.getPrecision());
-        // Anything else has already been swapped for something spellable by ColumnTypeFallback, so
-        // this answers a caller that came straight here: the type Databricks can always hold.
+      // Anything else has already been swapped for something spellable by ColumnTypeFallback, so
+      // this answers a caller that came straight here: the type Databricks can always hold.
       default -> "STRING";
     };
   }

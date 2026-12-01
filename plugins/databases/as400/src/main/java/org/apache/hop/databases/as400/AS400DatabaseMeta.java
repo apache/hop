@@ -178,7 +178,7 @@ public class AS400DatabaseMeta extends BaseDatabaseMeta implements IDatabase {
             }
             retval += "DECIMAL(" + length + "," + precision + ")";
           }
-            // Floating point value with double precision...
+          // Floating point value with double precision...
           default -> retval += "DOUBLE";
         }
         break;

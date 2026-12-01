@@ -215,7 +215,7 @@
         <!-- Also update java-version in docs/hop-user-manual/antora.yml and docs/hop-dev-manual/antora.yml, and the JRE in docker/Dockerfile -->
         <target.jdk.version>21</target.jdk.version>
         <tm4e.core.version>0.17.2</tm4e.core.version>
-        <ui.test.argLine></ui.test.argLine>
+        <ui.test.argLine/>
     </properties>
 
     <!--
@@ -708,8 +708,8 @@
                         <googleJavaFormat>
                             <version>1.36.1</version>
                         </googleJavaFormat>
-                        <importOrder></importOrder>
-                        <removeUnusedImports></removeUnusedImports>
+                        <importOrder/>
+                        <removeUnusedImports/>
                     </java>
                     <pom>
                         <includes>

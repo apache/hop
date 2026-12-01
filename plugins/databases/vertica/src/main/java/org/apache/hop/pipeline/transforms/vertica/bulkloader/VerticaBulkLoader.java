@@ -357,7 +357,7 @@ public class VerticaBulkLoader extends BaseTransform<VerticaBulkLoaderMeta, Vert
     String targetColumnTypeName = targetValueMeta.getOriginalColumnTypeName().toUpperCase();
 
     switch (targetColumnTypeName) {
-        // Vertica reports every integer column as "Integer"; BIGINT is a SQL standard synonym.
+      // Vertica reports every integer column as "Integer"; BIGINT is a SQL standard synonym.
       case "INTEGER", "BIGINT" -> {
         return new ColumnSpec(ColumnSpec.ConstantWidthType.INTEGER_64);
       }
@@ -397,8 +397,8 @@ public class VerticaBulkLoader extends BaseTransform<VerticaBulkLoaderMeta, Vert
         requireDateCompatibleInput(inputValueMeta, insertValueMeta, targetColumnTypeName);
         return new ColumnSpec(ColumnSpec.ConstantWidthType.INTERVAL);
       }
-        // BINARY is a fixed width type: the value is padded with zeroes up to the column width,
-        // unlike VARBINARY which is written with a length prefix.
+      // BINARY is a fixed width type: the value is padded with zeroes up to the column width,
+      // unlike VARBINARY which is written with a length prefix.
       case "BINARY" -> {
         return new ColumnSpec(ColumnSpec.UserDefinedWidthType.BINARY, targetValueMeta.getLength());
       }

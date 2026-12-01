@@ -118,51 +118,51 @@ public final class CatalogFieldTypes {
   private static IValueMeta fromTypeName(String name, String typeName, int length, int scale) {
     return switch (typeName) {
       case "varchar",
-              "varchar2",
-              "nvarchar",
-              "nvarchar2",
-              "char",
-              "nchar",
-              "character",
-              "character varying",
-              "bpchar",
-              "text",
-              "string",
-              "clob",
-              "nclob",
-              "uuid",
-              "long varchar",
-              "long nvarchar" ->
+          "varchar2",
+          "nvarchar",
+          "nvarchar2",
+          "char",
+          "nchar",
+          "character",
+          "character varying",
+          "bpchar",
+          "text",
+          "string",
+          "clob",
+          "nclob",
+          "uuid",
+          "long varchar",
+          "long nvarchar" ->
           withLength(new ValueMetaString(name), length, -1);
       case "int",
-              "integer",
-              "bigint",
-              "smallint",
-              "tinyint",
-              "mediumint",
-              "long",
-              "int2",
-              "int4",
-              "int8",
-              "int64",
-              "serial",
-              "bigserial" ->
+          "integer",
+          "bigint",
+          "smallint",
+          "tinyint",
+          "mediumint",
+          "long",
+          "int2",
+          "int4",
+          "int8",
+          "int64",
+          "serial",
+          "bigserial" ->
           new ValueMetaInteger(name);
       case "decimal", "numeric", "number", "bignumber" ->
           length > 0 && length <= MAX_INTEGER_DIGITS && scale <= 0
               ? withLength(new ValueMetaInteger(name), length, 0)
               : withLength(new ValueMetaBigNumber(name), length, scale);
       case "double",
-              "double precision",
-              "float",
-              "float4",
-              "float8",
-              "float64",
-              "real",
-              "binary_double" ->
+          "double precision",
+          "float",
+          "float4",
+          "float8",
+          "float64",
+          "real",
+          "binary_double" ->
           new ValueMetaNumber(name);
       case "boolean", "bool" -> new ValueMetaBoolean(name);
-        // bit(n) with n > 1 is a string of bits such as 10110000, not a flag
+      // bit(n) with n > 1 is a string of bits such as 10110000, not a flag
       case "bit" ->
           length > 1
               ? withLength(new ValueMetaString(name), length, -1)
@@ -172,24 +172,24 @@ public final class CatalogFieldTypes {
       case "datetime", "datetime2", "smalldatetime" -> new ValueMetaDate(name);
       case "time" -> new ValueMetaDate(name);
       case "timestamp",
-              "timestamptz",
-              "timestamp with time zone",
-              "timestamp without time zone",
-              "timestamp with local time zone",
-              "timestamp_ntz",
-              "timestamp_ltz",
-              "timestamp_tz",
-              "datetimeoffset" ->
+          "timestamptz",
+          "timestamp with time zone",
+          "timestamp without time zone",
+          "timestamp with local time zone",
+          "timestamp_ntz",
+          "timestamp_ltz",
+          "timestamp_tz",
+          "datetimeoffset" ->
           new ValueMetaTimestamp(name);
       case "binary",
-              "varbinary",
-              "blob",
-              "longblob",
-              "bytea",
-              "bytes",
-              "raw",
-              "long raw",
-              "long varbinary" ->
+          "varbinary",
+          "blob",
+          "longblob",
+          "bytea",
+          "bytes",
+          "raw",
+          "long raw",
+          "long varbinary" ->
           new ValueMetaBinary(name);
       default -> null;
     };
@@ -202,7 +202,7 @@ public final class CatalogFieldTypes {
       case "NUMBER" -> new ValueMetaNumber(name);
       case "BOOLEAN" -> new ValueMetaBoolean(name);
       case "DATE" -> new ValueMetaDate(name);
-        // DataHub's TimeType holds times and datetimes; a native time or datetime is a Date too
+      // DataHub's TimeType holds times and datetimes; a native time or datetime is a Date too
       case "TIME" -> new ValueMetaDate(name);
       case "BYTES", "FIXED" -> new ValueMetaBinary(name);
       default -> new ValueMetaString(name);
