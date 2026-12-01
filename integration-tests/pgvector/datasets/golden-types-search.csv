@@ -1,0 +1,12 @@
+query_id,match_id,match_document_id,match_chunk_index,label,rank,weight,active
+t-doc,rec-3,d2,0,red,3,3.5,Y
+t-chunk,6f1d2c3b-4a59-4e87-9d10-2b3c4d5e6f70,d1,1,blue,2,2.5,N
+t-label,rec-1,d1,0,red,1,1.5,Y
+t-label,rec-3,d2,0,red,3,3.5,Y
+t-rank,6f1d2c3b-4a59-4e87-9d10-2b3c4d5e6f70,d1,1,blue,2,2.5,N
+t-weight,rec-3,d2,0,red,3,3.5,Y
+t-inactive,6f1d2c3b-4a59-4e87-9d10-2b3c4d5e6f70,d1,1,blue,2,2.5,N
+t-combo,rec-1,d1,0,red,1,1.5,Y
+t-combo,rec-3,d2,0,red,3,3.5,Y
+t-no-embedding,,,,,,,
+t-no-match,,,,,,,

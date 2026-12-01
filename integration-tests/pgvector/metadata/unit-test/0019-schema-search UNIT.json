@@ -1,0 +1,38 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": false,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "match_document_id",
+          "data_set_field": "match_document_id"
+        },
+        {
+          "transform_field": "source",
+          "data_set_field": "source"
+        },
+        {
+          "transform_field": "category",
+          "data_set_field": "category"
+        }
+      ],
+      "field_order": [
+        "match_document_id",
+        "source",
+        "category"
+      ],
+      "transform_name": "OUTPUT",
+      "data_set_name": "golden-schema-search"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0019-schema-search UNIT",
+  "description": "Only the record written with the new field has it",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./vector-store/0019-schema-search.hpl",
+  "test_type": "UNIT_TEST"
+}

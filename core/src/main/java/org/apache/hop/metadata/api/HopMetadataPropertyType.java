@@ -105,6 +105,9 @@ public enum HopMetadataPropertyType {
   // GIT
   GIT_CONNECTION,
 
+  // VECTOR STORE
+  VECTOR_STORE_CONNECTION,
+
   // GRAPH
   GRAPH_CONNECTION,
   GRAPH_MODEL,

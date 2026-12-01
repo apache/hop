@@ -1,0 +1,12 @@
+{
+  "vectorStore": {
+    "QDRANT": {
+      "hostname": "${QDRANT_HOSTNAME}",
+      "port": "${QDRANT_PORT}",
+      "usingTls": false,
+      "apiKey": "",
+      "timeoutSeconds": "30"
+    }
+  },
+  "name": "vectors"
+}

@@ -59,11 +59,14 @@
         <module>opensearch</module>
         <module>parquet</module>
         <module>pgvector</module>
+        <module>qdrant</module>
         <module>redis</module>
         <module>salesforce</module>
         <module>sftp</module>
         <module>smb</module>
         <module>vault</module>
+        <module>vectorstore</module>
+        <module>weaviate</module>
         <module>webdav</module>
     </modules>
 </project>

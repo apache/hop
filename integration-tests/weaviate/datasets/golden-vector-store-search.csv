@@ -1,0 +1,6 @@
+query_id,match_document_id,match_chunk_index,match_content,match_year
+q1,doc-a,0,alpha chunk,2024
+q1,doc-a,1,beta chunk,2025
+q2,doc-b,0,gamma chunk,2025
+q2,doc-a,0,alpha chunk,2024
+q3,,,,

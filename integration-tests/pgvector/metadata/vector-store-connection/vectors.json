@@ -1,0 +1,10 @@
+{
+  "vectorStore": {
+    "PGVECTOR": {
+      "connection": "pgvector",
+      "schemaName": "${PGVECTOR_SCHEMA}",
+      "createHnswIndex": true
+    }
+  },
+  "name": "vectors"
+}

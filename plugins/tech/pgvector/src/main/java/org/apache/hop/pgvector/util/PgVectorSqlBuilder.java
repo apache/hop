@@ -77,6 +77,40 @@ public final class PgVectorSqlBuilder {
     return sql.toString();
   }
 
+  /**
+   * A search on the given filter columns, each compared with one parameter, returning the given
+   * extra columns after id, document_id, chunk_index, content and the similarity.
+   */
+  public static String searchSql(
+      String qualifiedTable,
+      VectorDistanceMetric metric,
+      List<String> filterColumns,
+      List<String> returnColumns) {
+    StringBuilder sql = new StringBuilder();
+    sql.append("SELECT id, document_id, chunk_index, content, ")
+        .append(metric.getScoreExpression())
+        .append(" AS similarity");
+    for (String column : returnColumns) {
+      sql.append(", ").append(quoteIdentifier(column));
+    }
+    sql.append(" FROM ").append(qualifiedTable);
+    for (int i = 0; i < filterColumns.size(); i++) {
+      sql.append(i == 0 ? " WHERE " : " AND ")
+          .append(quoteIdentifier(filterColumns.get(i)))
+          .append(" = ?");
+    }
+    sql.append(" ORDER BY embedding ").append(metric.getOperator()).append(" ?::vector LIMIT ?");
+    return sql.toString();
+  }
+
+  /**
+   * The number of dimensions of the embedding column, or -1 when the table or column is missing.
+   */
+  public static String embeddingDimensionsSql() {
+    return "SELECT a.atttypmod FROM pg_attribute a WHERE a.attrelid = to_regclass(?)"
+        + " AND a.attname = 'embedding' AND NOT a.attisdropped";
+  }
+
   public static String createTableSql(
       String qualifiedTable, List<PgVectorTableColumn> columns, int dimensions) {
     String body =

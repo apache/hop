@@ -1,0 +1,43 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": false,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "match_document_id",
+          "data_set_field": "match_document_id"
+        },
+        {
+          "transform_field": "match_chunk_index",
+          "data_set_field": "match_chunk_index"
+        },
+        {
+          "transform_field": "match_content",
+          "data_set_field": "match_content"
+        },
+        {
+          "transform_field": "match_year",
+          "data_set_field": "match_year"
+        }
+      ],
+      "field_order": [
+        "match_document_id",
+        "match_chunk_index",
+        "match_content",
+        "match_year"
+      ],
+      "transform_name": "OUTPUT",
+      "data_set_name": "golden-vector-store-search-all"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0004-vector-store-search-all UNIT",
+  "description": "Only the new version of doc-a and doc-b are stored",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0004-vector-store-search-all.hpl",
+  "test_type": "UNIT_TEST"
+}

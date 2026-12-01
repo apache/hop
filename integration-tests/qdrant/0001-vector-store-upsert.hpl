@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0001-vector-store-upsert</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Upsert chunks of three documents in batches of two, creating the collection with two metadata fields. A row without an embedding passes through, a row with a 2-dimensional embedding goes to the error hop.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <pipeline_status>0</pipeline_status>
+    <parameters>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/01 12:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/01 12:00:00.000</modified_date>
+    <key_for_session_key/>
+    <is_key_private>N</is_key_private>
+  </info>
+  <notepads>
+  </notepads>
+  <order>
+    <hop> <from>Chunks</from> <to>Upsert</to> <enabled>Y</enabled> </hop>
+    <hop> <from>Upsert</from> <to>OUTPUT</to> <enabled>Y</enabled> </hop>
+    <hop> <from>Upsert</from> <to>REJECTED</to> <enabled>Y</enabled> </hop>
+  </order>
+  <transform>
+    <name>Chunks</name>
+    <type>DataGrid</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <data>
+      <line>
+        <item>doc-a</item>
+        <item>0</item>
+        <item>alpha chunk</item>
+        <item>[1,0,0]</item>
+        <item>a</item>
+        <item>2024</item>
+      </line>
+      <line>
+        <item>doc-a</item>
+        <item>1</item>
+        <item>beta chunk</item>
+        <item>[0,1,0]</item>
+        <item>b</item>
+        <item>2025</item>
+      </line>
+      <line>
+        <item>doc-b</item>
+        <item>0</item>
+        <item>gamma chunk</item>
+        <item>[0,0,1]</item>
+        <item>a</item>
+        <item>2025</item>
+      </line>
+      <line>
+        <item>doc-c</item>
+        <item>0</item>
+        <item>no embedding</item>
+        <item/>
+        <item>a</item>
+        <item>2025</item>
+      </line>
+      <line>
+        <item>doc-d</item>
+        <item>0</item>
+        <item>wrong size</item>
+        <item>[1,0]</item>
+        <item>b</item>
+        <item>2025</item>
+      </line>
+    </data>
+    <fields>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>document_id</name>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>chunk_index</name>
+        <type>Integer</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>chunk_text</name>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>embedding</name>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>category</name>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>year</name>
+        <type>Integer</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>96</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Upsert</name>
+    <type>VectorStoreUpsert</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>vectors</connection>
+    <collection>hop_it_vector_store</collection>
+    <idField/>
+    <documentIdField>document_id</documentIdField>
+    <chunkIndexField>chunk_index</chunkIndexField>
+    <contentField>chunk_text</contentField>
+    <embeddingField>embedding</embeddingField>
+    <dimensions>${VECTOR_DIMENSIONS}</dimensions>
+    <metric>COSINE</metric>
+    <createCollectionIfMissing>Y</createCollectionIfMissing>
+    <deleteDocumentBeforeUpsert>Y</deleteDocumentBeforeUpsert>
+    <batchSize>2</batchSize>
+    <mapping>
+      <field>category</field>
+      <stream>category</stream>
+      <indexed>Y</indexed>
+    </mapping>
+    <mapping>
+      <field>year</field>
+      <stream>year</stream>
+      <indexed>Y</indexed>
+    </mapping>
+    <attributes/>
+    <GUI>
+      <xloc>320</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>OUTPUT</name>
+    <type>Dummy</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <attributes/>
+    <GUI>
+      <xloc>544</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>REJECTED</name>
+    <type>Dummy</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <attributes/>
+    <GUI>
+      <xloc>320</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+    <error>
+      <source_transform>Upsert</source_transform>
+      <target_transform>REJECTED</target_transform>
+      <is_enabled>Y</is_enabled>
+      <nr_valuename>nr_errors</nr_valuename>
+      <descriptions_valuename>error_descriptions</descriptions_valuename>
+      <fields_valuename>error_fields</fields_valuename>
+      <codes_valuename>error_codes</codes_valuename>
+      <max_errors/>
+      <max_pct_errors/>
+      <min_pct_rows/>
+    </error>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>

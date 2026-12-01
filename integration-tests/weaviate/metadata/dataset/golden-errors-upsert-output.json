@@ -1,0 +1,15 @@
+{
+  "base_filename": "golden-errors-upsert-output.csv",
+  "name": "golden-errors-upsert-output",
+  "description": "Scores, where compared, are rounded to 4 decimals.",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "case_name",
+      "field_format": ""
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": false,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "document_id",
+          "data_set_field": "document_id"
+        },
+        {
+          "transform_field": "chunk_index",
+          "data_set_field": "chunk_index"
+        }
+      ],
+      "field_order": [
+        "document_id",
+        "chunk_index"
+      ],
+      "transform_name": "OUTPUT",
+      "data_set_name": "golden-vector-store-upsert-output"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "document_id",
+          "data_set_field": "document_id"
+        },
+        {
+          "transform_field": "chunk_index",
+          "data_set_field": "chunk_index"
+        }
+      ],
+      "field_order": [
+        "document_id",
+        "chunk_index"
+      ],
+      "transform_name": "REJECTED",
+      "data_set_name": "golden-vector-store-upsert-rejected"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0001-vector-store-upsert UNIT",
+  "description": "Upserted rows pass on, the row with a wrong embedding goes to the error hop",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0001-vector-store-upsert.hpl",
+  "test_type": "UNIT_TEST"
+}

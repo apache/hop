@@ -1,0 +1,81 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": false,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "query_id",
+          "data_set_field": "query_id"
+        },
+        {
+          "transform_field": "match_id",
+          "data_set_field": "match_id"
+        },
+        {
+          "transform_field": "match_document_id",
+          "data_set_field": "match_document_id"
+        },
+        {
+          "transform_field": "match_chunk_index",
+          "data_set_field": "match_chunk_index"
+        },
+        {
+          "transform_field": "label",
+          "data_set_field": "label"
+        },
+        {
+          "transform_field": "rank",
+          "data_set_field": "rank"
+        },
+        {
+          "transform_field": "weight",
+          "data_set_field": "weight"
+        },
+        {
+          "transform_field": "active",
+          "data_set_field": "active"
+        }
+      ],
+      "field_order": [
+        "query_id",
+        "match_id",
+        "match_document_id",
+        "match_chunk_index",
+        "label",
+        "rank",
+        "weight",
+        "active"
+      ],
+      "transform_name": "OUTPUT",
+      "data_set_name": "golden-types-search"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "query_id",
+          "data_set_field": "query_id"
+        },
+        {
+          "transform_field": "match_id",
+          "data_set_field": "match_id"
+        }
+      ],
+      "field_order": [
+        "query_id",
+        "match_id"
+      ],
+      "transform_name": "OUTPUT matches only",
+      "data_set_name": "golden-types-search-matches-only"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0008-types-search UNIT",
+  "description": "Filters and returned metadata of every type",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0008-types-search.hpl",
+  "test_type": "UNIT_TEST"
+}

@@ -1,0 +1,89 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:documentationPath: /pipeline/transforms/
+:language: en_US
+:description: Look up the records of a vector store nearest to an embedding: Qdrant, Weaviate, PostgreSQL with pgvector and others.
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=maybe, Beam Flink=maybe, Beam Dataflow=maybe
+:page-marketplace: hop-tech-vectorstore
+
+= image:transforms/icons/vector-store.svg[Vector store search transform Icon, role="image-doc-icon"] Vector store search
+
+== Description
+
+The Vector store search transform looks up the records of a vector store nearest to the embedding of every row, through a xref:metadata-types/vector-store-connection.adoc[Vector Store Connection].
+It is the read half of a retrieval (RAG) pipeline: embed the question with xref:pipeline/transforms/embedtext.adoc[Embed Text], search, then pass the chunks found to a language model.
+xref:pipeline/transforms/vector-store-upsert.adoc[Vector store upsert] stores them.
+
+For every row the transform outputs a row per record found, the nearest first, with the fields of the input row and the match fields.
+A row without a match passes on with empty match fields, unless *Drop row when nothing is found* is on.
+A row without an embedding is handled as a row without a match.
+
+== Options
+
+[options="header"]
+|===
+|Option |Description
+
+|Transform name|Name of the transform, unique within the pipeline.
+|Vector store connection|The xref:metadata-types/vector-store-connection.adoc[vector store connection] to search.
+|Collection|The collection to search.
+|Query embedding field|The field with the embedding to search with: a Vector field, or a String with a JSON array of numbers.
+|Top K|The maximum number of records to return for every row.
+|Distance metric|How the vectors are compared. Qdrant and Weaviate fix the metric when the collection is created: the search fails when it is another one. With pgvector use the metric of the HNSW index.
+|Minimum score|Leave out the records with a lower score. Higher is nearer. See xref:metadata-types/vector-store-connection.adoc#_distance_metrics_and_scores[Distance metrics and scores]. No minimum when empty. The minimum applies after the top K, so a row can get fewer than K matches.
+|Drop row when nothing is found|Drop a row when the search finds nothing.
+|Match ID field|The output field with the ID of the record found.
+|Match document ID field|The output field with its document ID.
+|Match chunk index field|The output field with its chunk index.
+|Match content field|The output field with its text.
+|Match score field|The output field with its score.
+|===
+
+=== Filters
+
+The *Filters* table only returns records where a field equals the value of a stream field.
+Every filter has to match.
+
+[options="header"]
+|===
+|Column |Description
+
+|Field|`document_id`, `chunk_index` or a metadata field.
+|Stream field|The field with the value. Its type has to be the type the field was stored with: an Integer field for an Integer metadata field.
+|Skip if empty|Leave the filter out for a row where the stream field is empty. Otherwise an empty value matches nothing.
+|===
+
+=== Returned metadata fields
+
+The *Returned metadata fields* table adds metadata fields of the records found to the output.
+
+[options="header"]
+|===
+|Column |Description
+
+|Metadata field|The name of the metadata field.
+|Output field|The name of the output field. The name of the metadata field when empty.
+|Type|String, Integer, Number or Boolean.
+|===
+
+== Error handling
+
+With an error hop attached, a row whose search fails goes there with code `VECTORSTORESEARCH001`.
+
+== Notes
+
+*Top K* and *Minimum score* accept variables.

@@ -1,0 +1,5 @@
+case_name,error_codes
+no-id,VECTORSTOREUPSERT001
+bad-embedding,VECTORSTOREUPSERT001
+bad-chunk,VECTORSTOREUPSERT001
+wrong-size,VECTORSTOREUPSERT001
