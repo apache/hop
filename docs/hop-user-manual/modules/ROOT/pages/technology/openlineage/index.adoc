@@ -337,6 +337,17 @@ The events are sent while the files are read and the action waits for the collec
 An event the collector refuses, or that doesn't reach it after the sink's retries, makes the action fail; the log names the collector's answer.
 A collector that doesn't take job events refuses them, and the action fails.
 
+== Publishing past runs
+
+The xref:workflow/actions/publishlineageruns.adoc[Publish runs to lineage] action, or `hop lineage-publish-runs` on the command line, sends the runs an xref:metadata-types/execution-information-location.adoc[Execution Information Location] recorded to an OpenLineage lineage sink, for runs that had no lineage sink while they ran.
+Each run is sent as the events it would have sent while it ran: `START` and `COMPLETE` or `FAIL` for the pipeline or workflow, its transforms or actions and the runs they started, with the `eventTime` the location recorded and the files and tables the transforms declare.
+A run keeps its run id, so the collector shows a run that is published twice, or one that was already reported while it ran, as one run.
+
+[source,bash]
+----
+hop lineage-publish-runs -j my-project -e prod -l audit -s marquez -p ONE_DAY
+----
+
 == Job namespace and environments
 
 The job namespace identifies the *orchestrator instance* that produced the events, not the

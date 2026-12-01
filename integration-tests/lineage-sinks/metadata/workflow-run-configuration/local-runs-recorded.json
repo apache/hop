@@ -1,0 +1,10 @@
+{
+  "engineRunConfiguration": {
+    "Local": {
+      "safe_mode": false
+    }
+  },
+  "name": "local-runs-recorded",
+  "description": "Runs workflows locally and records their runs in the lineage-runs execution information location, without a lineage sink",
+  "executionInfoLocationName": "lineage-runs"
+}

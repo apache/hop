@@ -24,7 +24,8 @@ runs reported their lineage here.
 
 It is also an OpenLineage collector (POST /api/v1/lineage): it writes one JSON line per run or job
 event (event type, run id, job name, whether it carries a unit test result and whether that passed,
-whether it is a job event, the names of its inputs and outputs) to the OpenLineage log.
+whether it is a job event, the names of its inputs and outputs, its event time, when it arrived
+and its parent run) to the OpenLineage log.
 
 Usage: python3 -I datahub-ingest-stub.py <port> <proposal log> <OpenLineage log>
 """
@@ -32,6 +33,7 @@ Usage: python3 -I datahub-ingest-stub.py <port> <proposal log> <OpenLineage log>
 import json
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -83,6 +85,12 @@ class Handler(BaseHTTPRequestHandler):
                         "jobEvent": "run" not in event,
                         "inputs": [d.get("name") for d in event.get("inputs") or []],
                         "outputs": [d.get("name") for d in event.get("outputs") or []],
+                        # When the event says it happened, and when it arrived here
+                        "eventTime": event.get("eventTime"),
+                        "received": time.time(),
+                        "parentRunId": ((run.get("facets") or {}).get("parent") or {})
+                        .get("run", {})
+                        .get("runId"),
                     }
                     log.write(json.dumps(line) + "\n")
             self.reply(201, {})

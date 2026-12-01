@@ -317,6 +317,11 @@ The documents are sent after every pipeline and workflow is delivered, and the f
 Leave the option off for those versions.
 A document stays in DataHub when its pipeline or workflow is deleted.
 
+== Publishing past runs
+
+The xref:workflow/actions/publishlineageruns.adoc[Publish runs to lineage] action, or `hop lineage-publish-runs` on the command line, publishes the runs an xref:metadata-types/execution-information-location.adoc[Execution Information Location] recorded to a DataHub lineage sink: each as the run instance it would have reported while it ran, with its start, end and result, its task runs, and the datasets its transforms declare.
+A run keeps its id, so publishing it again updates the same run instance.
+
 == Reading from DataHub
 
 The plugin also adds DataHub as a type of xref:metadata-types/data-catalog.adoc[Data Catalog], so

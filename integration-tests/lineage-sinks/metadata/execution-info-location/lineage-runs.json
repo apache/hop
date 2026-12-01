@@ -1,0 +1,13 @@
+{
+  "executionInfoLocation": {
+    "local-folder": {
+      "pluginName": "File location",
+      "pluginId": "local-folder",
+      "rootFolder": "${java.io.tmpdir}/lineage-sinks-it/runs/"
+    }
+  },
+  "dataLoggingDelay": "2000",
+  "name": "lineage-runs",
+  "description": "Records the runs of 0014, which main-0005-lineage-publish-runs publishes",
+  "dataLoggingInterval": "5000"
+}

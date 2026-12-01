@@ -177,6 +177,10 @@ A wrong token or URL shows up as a growing *Failed attempts* and *Waiting* count
 The xref:workflow/actions/publishlineage.adoc[Publish lineage] action and `hop lineage-publish` publish the pipelines and workflows of a folder to a lineage sink without running them, so a catalog knows what they read and write before they run.
 The OpenLineage and DataHub sink types can publish; a sink type that would record the made-up runs of a publication as real runs is refused.
 
+== Publishing past runs
+
+The xref:workflow/actions/publishlineageruns.adoc[Publish runs to lineage] action and `hop lineage-publish-runs` publish the runs an xref:metadata-types/execution-information-location.adoc[Execution Information Location] recorded to a lineage sink of any type, as those runs would have reported them: with their run ids, their times, how they ended and the datasets their transforms declare.
+
 == Notes
 
 * A run works out its sinks when it starts. A sink edited while a run is going applies to the runs that start after it; the old version is shut down once the runs that used it ended.

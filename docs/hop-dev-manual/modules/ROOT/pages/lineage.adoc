@@ -221,7 +221,7 @@ Sinks implement **`org.apache.hop.lineage.spi.ILineageSink`**:
 * **`shutdown()`** — Optional cleanup.
 * **`health()`** — Optional; a `LineageSinkHealth` with the counts (sent, failed attempts, rejected, dropped, waiting, on disk) and the last error, for *Tools* > *Lineage sinks* in Hop GUI and the Hop Server status page (`LineageHub.sinkStatus()`). Called from any thread: keep it cheap.
 * **`publishDefinitionsOnly()`** — Optional; called before `init` on a sink started for a publication alone (`LineagePublisher`: the *Publish lineage* action and `hop lineage-publish`). The events it then gets come from `LineageDefinitions`, carry the `lineageDefinition` attribute, and have made-up runs. Return true when the sink writes what they describe and not their runs (the OpenLineage sink sends job events, the DataHub sink leaves the run instances out). The default, false, keeps the sink out of publications.
-* **`awaitDelivery(long timeoutMs)`** — Optional; waits until what was handed over is delivered, for a publication that reports whether it arrived. The default returns at once.
+* **`awaitDelivery(long timeoutMs)`** — Optional; waits until what was handed over is delivered, for a publication (of definitions or of past runs) that reports whether it arrived. The default returns at once.
 * **`newConfiguration()`** — Optional; a new `ILineageSinkConfiguration`, an object with `@HopMetadataProperty` and `@GuiWidgetElement` fields (parent `LineageSink.GUI_PLUGIN_ELEMENT_PARENT_ID`), so the sink can be a `lineage-sink` metadata object. Its `toSettings()` gives the variables `init` then reads. Null, the default, means variables only.
 
 The implementation class is annotated with **`@LineageSinkPlugin`** (`id`, optional `name`, `description`), mirroring other Hop plugin types (see xref:plugin-development.adoc[Plugin Development]).
@@ -229,6 +229,10 @@ The implementation class is annotated with **`@LineageSinkPlugin`** (`id`, optio
 The plugin type **`LineageSinkPluginType`** is registered in **`HopEnvironment.getStandardPluginTypes()`** alongside transforms, actions, execution info locations, etc. Plugins are discovered from the classpath like other native/engine plugins.
 
 No sink implementations ship with the engine. Integrators implement `ILineageSink`, annotate the class with `@LineageSinkPlugin(id = "...")`, and package it as a Hop plugin. With no sinks loaded, the hub remains a no-op even when `HOP_LINEAGE_ENABLED=Y`.
+
+== Publishing recorded runs
+
+`LineageRunPublisher` (the *Publish runs to lineage* action and `hop lineage-publish-runs`) reads the runs an execution information location recorded and hands them to a sink started for the publication, in its normal run mode. `LineageExecutionEvents` turns one recorded run and the runs it started into the events a live run emits: the run ids are the execution ids, which are the log channel ids the live run had, the timestamps are the recorded start and end dates, and the outcome, row counts and parent fields come from the execution states, the transform metrics and the action results (`ExecutionDataBuilder.KEY_RESULT`). The datasets come from `LineageDefinitions.declaredIo` on the pipeline the location kept (`Execution.getExecutorXml()` with `getMetadataJson()`), resolved with the parameters' defaults: the location does not keep parameter values. A sink needs nothing extra to take these events; it must not assume an event's timestamp is the current time.
 
 == Declaring files and SQL
 
