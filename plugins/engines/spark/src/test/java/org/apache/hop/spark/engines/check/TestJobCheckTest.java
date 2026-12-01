@@ -18,6 +18,7 @@
 package org.apache.hop.spark.engines.check;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -132,6 +133,25 @@ class TestJobCheckTest {
     ICheckResult result = testJob(config);
     assertEquals(ICheckResult.TYPE_RESULT_COMMENT, result.getType());
     assertTrue(result.getText().startsWith("Skipped"), result.getText());
+  }
+
+  /**
+   * A platform runs the driver itself, so a test job there would upload the fat jar and start a run
+   * on the platform: the test runs no job on Databricks or Fabric.
+   */
+  @Test
+  void theTestJobDoesNotRunOnAPlatform() {
+    TestJobCheck check = new TestJobCheck();
+    for (SparkClusterType type : List.of(SparkClusterType.DATABRICKS, SparkClusterType.FABRIC)) {
+      SparkPipelineRunConfiguration config = new SparkPipelineRunConfiguration();
+      config.setClusterType(type);
+      SparkCheckContext context =
+          new SparkCheckContext(config, new Variables(), new MemoryMetadataProvider(), null);
+      assertFalse(check.appliesTo(context), type.name());
+    }
+    SparkCheckContext local =
+        new SparkCheckContext(local(), new Variables(), new MemoryMetadataProvider(), null);
+    assertTrue(check.appliesTo(local));
   }
 
   /**

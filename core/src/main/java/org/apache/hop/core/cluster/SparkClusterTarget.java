@@ -49,6 +49,12 @@ public class SparkClusterTarget {
   /** Setting: the number of workers of a cluster that is created for the run. */
   public static final String SETTING_WORKERS = "workers";
 
+  /** Setting: the workspace of the platform, for example the id of a Fabric workspace. */
+  public static final String SETTING_WORKSPACE = "workspace";
+
+  /** Setting: the lakehouse whose Spark runs the pipeline, for example a Fabric lakehouse id. */
+  public static final String SETTING_LAKEHOUSE = "lakehouse";
+
   /** Setting: the folder the fat jar and the project package are staged in. */
   public static final String SETTING_STAGING_FOLDER = "stagingFolder";
 

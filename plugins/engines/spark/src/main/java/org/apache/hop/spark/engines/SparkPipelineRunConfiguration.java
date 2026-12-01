@@ -57,6 +57,9 @@ public class SparkPipelineRunConfiguration extends EmptyPipelineRunConfiguration
   public static final String WIDGET_ID_DATABRICKS_RUNTIME = "databricksRuntime";
   public static final String WIDGET_ID_DATABRICKS_NODE_TYPE = "databricksNodeType";
   public static final String WIDGET_ID_DATABRICKS_WORKERS = "databricksWorkers";
+  public static final String WIDGET_ID_FABRIC_CONNECTION = "fabricConnection";
+  public static final String WIDGET_ID_FABRIC_WORKSPACE = "fabricWorkspace";
+  public static final String WIDGET_ID_FABRIC_LAKEHOUSE = "fabricLakehouse";
 
   /**
    * Fill the form from a named deployment template (local, standalone, submit, Databricks, …).
@@ -490,6 +493,46 @@ public class SparkPipelineRunConfiguration extends EmptyPipelineRunConfiguration
   @HopMetadataProperty(key = "databricks_workers")
   private String databricksWorkers;
 
+  @GuiWidgetElement(
+      id = WIDGET_ID_FABRIC_CONNECTION,
+      order = "20110",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.METADATA,
+      metadataKey = "fabric-connection",
+      label = "i18n::SparkEngine.OptionsFabricConnection.Label",
+      toolTip = "i18n::SparkEngine.OptionsFabricConnection.ToolTip",
+      groupType = GuiWidgetGroupType.TABS,
+      group = "i18n::SparkEngine.Group.Cluster",
+      groupOrder = "20")
+  @HopMetadataProperty(key = "fabric_connection")
+  private String fabricConnection;
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_FABRIC_WORKSPACE,
+      order = "20120",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::SparkEngine.OptionsFabricWorkspace.Label",
+      toolTip = "i18n::SparkEngine.OptionsFabricWorkspace.ToolTip",
+      groupType = GuiWidgetGroupType.TABS,
+      group = "i18n::SparkEngine.Group.Cluster",
+      groupOrder = "20")
+  @HopMetadataProperty(key = "fabric_workspace")
+  private String fabricWorkspace;
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_FABRIC_LAKEHOUSE,
+      order = "20130",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::SparkEngine.OptionsFabricLakehouse.Label",
+      toolTip = "i18n::SparkEngine.OptionsFabricLakehouse.ToolTip",
+      groupType = GuiWidgetGroupType.TABS,
+      group = "i18n::SparkEngine.Group.Cluster",
+      groupOrder = "20")
+  @HopMetadataProperty(key = "fabric_lakehouse")
+  private String fabricLakehouse;
+
   public SparkPipelineRunConfiguration() {
     super();
     this.sparkMaster = "local[*]";
@@ -636,6 +679,9 @@ public class SparkPipelineRunConfiguration extends EmptyPipelineRunConfiguration
     this.databricksRuntime = config.databricksRuntime;
     this.databricksNodeType = config.databricksNodeType;
     this.databricksWorkers = config.databricksWorkers;
+    this.fabricConnection = config.fabricConnection;
+    this.fabricWorkspace = config.fabricWorkspace;
+    this.fabricLakehouse = config.fabricLakehouse;
   }
 
   @Override

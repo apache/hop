@@ -64,7 +64,7 @@ public class ClusterTypeCheck extends BaseSparkConfigurationCheck {
     String where = type.getDescription();
     if (type != SparkClusterType.LOCAL
         && type != SparkClusterType.SUBMITTED
-        && type != SparkClusterType.DATABRICKS) {
+        && !type.isPlatform()) {
       where +=
           ", "
               + SparkDeployMode.orDefault(context.getConfiguration().getDeployMode())

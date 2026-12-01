@@ -173,8 +173,9 @@ public class SparkClusterRun {
     String master = variables.resolve(runConfiguration.getSparkMaster());
     boolean yarn = SparkHadoopConfiguration.isYarnMaster(master);
     SparkClusterTarget platform = null;
-    if (runConfiguration.getEffectiveClusterType() == SparkClusterType.DATABRICKS) {
-      // Another plugin submits the run and stages its files: Databricks has no Spark master
+    SparkClusterType clusterType = runConfiguration.getEffectiveClusterType();
+    if (clusterType != null && clusterType.isPlatform()) {
+      // Another plugin submits the run and stages its files: the platform has no Spark master
       platform = platformTarget(log, variables, metadataProvider, runConfiguration);
       submitter = platform.getSubmitter();
       master = "";
@@ -364,8 +365,9 @@ public class SparkClusterRun {
 
   /**
    * The submitter and staging store of a cluster type that another plugin provides, through {@link
-   * HopExtensionPoint#SparkClusterTarget}. Databricks is the one there is: the Databricks plugin
-   * submits a one-time job run and stages on a Unity Catalog volume.
+   * HopExtensionPoint#SparkClusterTarget}: the Databricks plugin submits a one-time job run and
+   * stages on a Unity Catalog volume, the Azure plugin submits a Fabric Livy batch and stages in
+   * the files of the lakehouse.
    *
    * @throws HopException when no installed plugin provides the cluster type, or its settings are
    *     incomplete
@@ -377,37 +379,72 @@ public class SparkClusterRun {
       ISparkPipelineEngineRunConfiguration runConfiguration)
       throws HopException {
     SparkClusterType type = runConfiguration.getEffectiveClusterType();
-    Map<String, String> settings = new LinkedHashMap<>();
-    settings.put(
-        SparkClusterTarget.SETTING_CONNECTION,
-        variables.resolve(runConfiguration.getDatabricksConnection()));
-    settings.put(
-        SparkClusterTarget.SETTING_COMPUTE,
-        variables.resolve(runConfiguration.getDatabricksCompute()));
-    settings.put(
-        SparkClusterTarget.SETTING_RUNTIME,
-        variables.resolve(runConfiguration.getDatabricksRuntime()));
-    settings.put(
-        SparkClusterTarget.SETTING_NODE_TYPE,
-        variables.resolve(runConfiguration.getDatabricksNodeType()));
-    settings.put(
-        SparkClusterTarget.SETTING_WORKERS,
-        variables.resolve(runConfiguration.getDatabricksWorkers()));
-    settings.put(
-        SparkClusterTarget.SETTING_STAGING_FOLDER,
-        variables.resolve(runConfiguration.getStagingFolder()));
     SparkClusterTarget target =
-        new SparkClusterTarget(log, variables, metadataProvider, type.getCode(), settings);
+        new SparkClusterTarget(
+            log,
+            variables,
+            metadataProvider,
+            type.getCode(),
+            platformSettings(variables, runConfiguration));
     ExtensionPointHandler.callExtensionPoint(
         log, variables, HopExtensionPoint.SparkClusterTarget.id, target);
     if (target.getSubmitter() == null || target.getStagingStore() == null) {
       throw new HopException(
           "The cluster type '"
               + type.getDescription()
-              + "' needs the Databricks plugin (hop-tech-databricks): install it from the"
-              + " marketplace, or choose another cluster type.");
+              + "' needs the "
+              + platformPlugin(type)
+              + ": install it from the marketplace, or choose another cluster type.");
     }
     return target;
+  }
+
+  /** The settings of the run configuration for its platform, resolved. */
+  static Map<String, String> platformSettings(
+      IVariables variables, ISparkPipelineEngineRunConfiguration runConfiguration) {
+    Map<String, String> settings = new LinkedHashMap<>();
+    switch (runConfiguration.getEffectiveClusterType()) {
+      case FABRIC -> {
+        settings.put(
+            SparkClusterTarget.SETTING_CONNECTION,
+            variables.resolve(runConfiguration.getFabricConnection()));
+        settings.put(
+            SparkClusterTarget.SETTING_WORKSPACE,
+            variables.resolve(runConfiguration.getFabricWorkspace()));
+        settings.put(
+            SparkClusterTarget.SETTING_LAKEHOUSE,
+            variables.resolve(runConfiguration.getFabricLakehouse()));
+      }
+      default -> {
+        settings.put(
+            SparkClusterTarget.SETTING_CONNECTION,
+            variables.resolve(runConfiguration.getDatabricksConnection()));
+        settings.put(
+            SparkClusterTarget.SETTING_COMPUTE,
+            variables.resolve(runConfiguration.getDatabricksCompute()));
+        settings.put(
+            SparkClusterTarget.SETTING_RUNTIME,
+            variables.resolve(runConfiguration.getDatabricksRuntime()));
+        settings.put(
+            SparkClusterTarget.SETTING_NODE_TYPE,
+            variables.resolve(runConfiguration.getDatabricksNodeType()));
+        settings.put(
+            SparkClusterTarget.SETTING_WORKERS,
+            variables.resolve(runConfiguration.getDatabricksWorkers()));
+      }
+    }
+    settings.put(
+        SparkClusterTarget.SETTING_STAGING_FOLDER,
+        variables.resolve(runConfiguration.getStagingFolder()));
+    return settings;
+  }
+
+  /** The plugin that provides a platform cluster type, for a message. */
+  static String platformPlugin(SparkClusterType type) {
+    return switch (type) {
+      case FABRIC -> "Azure plugin (hop-tech-azure)";
+      default -> "Databricks plugin (hop-tech-databricks)";
+    };
   }
 
   /** The submitter for the master: the REST submission server of a standalone master, or YARN. */
