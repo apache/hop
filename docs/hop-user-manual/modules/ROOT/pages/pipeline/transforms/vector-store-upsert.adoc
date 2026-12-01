@@ -101,9 +101,9 @@ Without an error hop, a failure stops the transform.
 The transform deletes the stored records of every document once per run, before it writes the first batch with a record of that document.
 It remembers the documents it deleted, one entry per document ID. Above one million documents in one run it stops with an error, because deleting a document a second time would delete the records the run already wrote for it.
 
-Every copy of the transform keeps its own list, so this option needs a single copy.
-The native Spark and Beam engines run the transform in every partition, each with its own list: a partition can delete the records another one just wrote for the same document.
-Use the option on those engines only when all the records of a document are in the same partition, or delete the documents in a separate run first.
+Every copy of the transform keeps its own list, so this option needs a single copy of the transform on the Hop engine.
+The native Spark and Beam engines run the transform in every partition and bundle, each with its own list: one could delete the records another one just wrote for the same document.
+On those engines the transform stops with an error when the option is on. Delete the documents in a separate run first instead.
 
 Qdrant and Weaviate have no transactions: when a batch fails after its documents were deleted, the records of that batch that were refused are missing until the document is loaded again.
 

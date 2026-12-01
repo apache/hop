@@ -199,6 +199,47 @@ class VectorStoreSearchTest {
   }
 
   @Test
+  void testReturnAndMatchFieldsNamedLikeAnInputFieldKeepTheInputValue() throws Exception {
+    // category is a filter and a return field with an empty output name, and the score goes to
+    // chunk, another input field: getFields() appends them as category_1 and chunk_1.
+    VectorStoreSearchMeta meta = meta();
+    meta.setResultScoreField("chunk");
+    meta.setReturnFields(
+        List.of(
+            new VectorStoreReturnField("category", "", VectorFieldType.STRING),
+            new VectorStoreReturnField("year", "", VectorFieldType.INTEGER)));
+    store.hits =
+        List.of(
+            new VectorSearchHit(
+                "a_0", "a", 0L, "one", 0.9, Map.of("category", "sport", "year", 2024L)));
+    run(meta, List.<Object[]>of(new Object[] {"[1,0]", "news", "3"}));
+
+    assertEquals(
+        List.of(
+            "embedding",
+            "category",
+            "chunk",
+            "match_id",
+            "match_document_id",
+            "match_chunk_index",
+            "match_content",
+            "chunk_1",
+            "category_1",
+            "year"),
+        List.of(outputRowMeta.getFieldNames()));
+    assertEquals("news", field(0, "category"));
+    assertEquals("sport", field(0, "category_1"));
+    assertEquals("3", field(0, "chunk"));
+    assertEquals(0.9, field(0, "chunk_1"));
+    assertEquals(2024L, field(0, "year"));
+    assertEquals(
+        List.of(
+            new VectorFilter("category", VectorFieldType.STRING, "news"),
+            new VectorFilter("chunk_index", VectorFieldType.INTEGER, 3L)),
+        store.searches.get(0).filters());
+  }
+
+  @Test
   void testOutputFieldTypes() throws Exception {
     IRowMeta row = new RowMeta();
     row.addValueMeta(new ValueMetaInteger("x"));

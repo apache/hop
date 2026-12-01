@@ -333,6 +333,15 @@ public class VectorStoreUpsertMeta
         && transformMeta.getCopies(variables) > 1) {
       error(remarks, transformMeta, "VectorStoreUpsert.Validation.DeleteWithMultipleCopies");
     }
+    // Every Spark partition and Beam bundle runs its own instance with its own list as well: the
+    // transform refuses the option there at runtime.
+    if (deleteDocumentBeforeUpsert) {
+      remarks.add(
+          new CheckResult(
+              ICheckResult.TYPE_RESULT_COMMENT,
+              BaseMessages.getString(PKG, "VectorStoreUpsert.Validation.DeleteOnLocalEngineOnly"),
+              transformMeta));
+    }
   }
 
   private void checkMappings(

@@ -18,6 +18,7 @@
 package org.apache.hop.vectorstore.transforms.upsert;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -30,17 +31,21 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vectorstore.VectorCollectionDefinition;
 import org.apache.hop.core.vectorstore.VectorFieldType;
 import org.apache.hop.core.vectorstore.VectorRecord;
+import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.apache.hop.vectorstore.FakeVectorStoreConnection;
 import org.apache.hop.vectorstore.util.VectorStoreFieldMapping;
+import org.apache.hop.workflow.engines.local.LocalWorkflowEngine;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -234,6 +239,93 @@ class VectorStoreUpsertTest {
     run(meta, List.<Object[]>of(row("a", 0L, "one", "[1,0]")));
     assertEquals(List.of(), passedIds());
     assertEquals(List.of("a_0 " + VectorStoreUpsert.CODE_BEFORE_THE_STORE), diverted);
+  }
+
+  /** Runs the first row through processRow() as the engine does, connection and all. */
+  private HopException firstRowFails(VectorStoreUpsertMeta meta) throws Exception {
+    VectorStoreUpsert transform =
+        spy(
+            new VectorStoreUpsert(
+                helper.transformMeta,
+                meta,
+                new VectorStoreUpsertData(),
+                0,
+                helper.pipelineMeta,
+                helper.pipeline));
+    assertTrue(transform.init());
+    transform.setInputRowMeta(rowMeta());
+    doAnswer(invocation -> row("a", 0L, "one", "[1,0]")).when(transform).getRow();
+    return assertThrows(HopException.class, transform::processRow);
+  }
+
+  @Test
+  void testDeleteBeforeUpsertStopsInAPartitionOfADistributedEngine() throws Exception {
+    VectorStoreUpsertMeta meta = meta();
+    meta.setDeleteDocumentBeforeUpsert(true);
+    // What the native Spark and Beam engines set on the pipeline of every partition or bundle.
+    helper.pipeline.setPreparingTransformsOnce(false);
+    HopException e = firstRowFails(meta);
+    assertTrue(e.getMessage().contains("native Spark and Beam"), e.getMessage());
+    assertTrue(store.calls.isEmpty());
+  }
+
+  @Test
+  void testDeleteBeforeUpsertStopsWithSeveralCopies() throws Exception {
+    VectorStoreUpsertMeta meta = meta();
+    meta.setDeleteDocumentBeforeUpsert(true);
+    when(helper.transformMeta.getCopies(any())).thenReturn(2);
+    HopException e = firstRowFails(meta);
+    assertTrue(e.getMessage().contains("single copy"), e.getMessage());
+    assertTrue(store.calls.isEmpty());
+  }
+
+  @Test
+  void testDistributedPartitionIsFoundThroughParentPipelinesAndWorkflows() {
+    LocalPipelineEngine partition = new LocalPipelineEngine();
+    partition.setPreparingTransformsOnce(false);
+    // A mapping in the partition, and a pipeline run by a workflow run by that mapping.
+    LocalPipelineEngine mapping = new LocalPipelineEngine();
+    mapping.setParentPipeline(partition);
+    LocalWorkflowEngine workflow = new LocalWorkflowEngine();
+    workflow.setParentPipeline(mapping);
+    LocalPipelineEngine pipelineOfWorkflow = new LocalPipelineEngine();
+    pipelineOfWorkflow.setParentWorkflow(workflow);
+
+    assertTrue(VectorStoreUpsert.isInDistributedPartition(partition));
+    assertTrue(VectorStoreUpsert.isInDistributedPartition(mapping));
+    assertTrue(VectorStoreUpsert.isInDistributedPartition(pipelineOfWorkflow));
+
+    LocalPipelineEngine local = new LocalPipelineEngine();
+    LocalPipelineEngine localMapping = new LocalPipelineEngine();
+    localMapping.setParentPipeline(local);
+    assertFalse(VectorStoreUpsert.isInDistributedPartition(local));
+    assertFalse(VectorStoreUpsert.isInDistributedPartition(localMapping));
+    assertFalse(VectorStoreUpsert.isInDistributedPartition(null));
+  }
+
+  @Test
+  void testCheckSaysDeleteBeforeUpsertIsForTheHopEngineOnly() {
+    VectorStoreUpsertMeta meta = meta();
+    meta.setCollection("docs");
+    meta.setDeleteDocumentBeforeUpsert(true);
+    List<ICheckResult> remarks = new ArrayList<>();
+    meta.check(
+        remarks,
+        null,
+        helper.transformMeta,
+        rowMeta(),
+        new String[0],
+        new String[0],
+        null,
+        new Variables(),
+        null);
+    assertTrue(
+        remarks.stream()
+            .anyMatch(
+                r ->
+                    r.getType() == ICheckResult.TYPE_RESULT_COMMENT
+                        && r.getText().contains("native Spark and Beam")),
+        remarks.toString());
   }
 
   @Test

@@ -41,11 +41,14 @@ import org.apache.hop.core.vectorstore.VectorValues;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.vectorstore.transforms.upsert.VectorStoreUpsertData.MetadataBinding;
 import org.apache.hop.vectorstore.transforms.upsert.VectorStoreUpsertData.PendingRow;
 import org.apache.hop.vectorstore.util.VectorStoreFieldMapping;
+import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.engine.IWorkflowEngine;
 
 /**
  * Stores rows as records in a vector store, in batches. A row passes on after the batch it belongs
@@ -123,6 +126,16 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
 
     if (first) {
       first = false;
+      if (meta.isDeleteDocumentBeforeUpsert()) {
+        if (isInDistributedPartition(getPipeline())) {
+          throw new HopException(
+              BaseMessages.getString(PKG, "VectorStoreUpsert.Error.DeleteOnDistributedEngine"));
+        }
+        if (getTransformMeta().getCopies(this) > 1) {
+          throw new HopException(
+              BaseMessages.getString(PKG, "VectorStoreUpsert.Validation.DeleteWithMultipleCopies"));
+        }
+      }
       data.inputRowMeta = getInputRowMeta();
       resolveFieldIndexes();
       data.connection = openConnection();
@@ -336,6 +349,29 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
       throw new HopException(
           BaseMessages.getString(PKG, "VectorStoreUpsert.Error.InvalidChunkIndex", text), e);
     }
+  }
+
+  /**
+   * True when the transform runs in a per-partition or per-bundle pipeline of a distributed engine
+   * (native Spark, Beam), or in a pipeline or workflow started from one (a mapping, an executor).
+   * Each partition and bundle has its own instance, and so its own list of deleted documents.
+   */
+  static boolean isInDistributedPartition(IPipelineEngine<PipelineMeta> pipeline) {
+    IPipelineEngine<PipelineMeta> current = pipeline;
+    // The depth limits only guard against a loop of parents.
+    for (int depth = 0; current != null && depth < 1000; depth++) {
+      if (current instanceof Pipeline local && !local.isPreparingTransformsOnce()) {
+        return true;
+      }
+      IPipelineEngine<PipelineMeta> parent = current.getParentPipeline();
+      IWorkflowEngine<WorkflowMeta> workflow = current.getParentWorkflow();
+      for (int up = 0; parent == null && workflow != null && up < 1000; up++) {
+        parent = workflow.getParentPipeline();
+        workflow = workflow.getParentWorkflow();
+      }
+      current = parent;
+    }
+    return false;
   }
 
   private String getString(Object[] row, int index) throws HopException {

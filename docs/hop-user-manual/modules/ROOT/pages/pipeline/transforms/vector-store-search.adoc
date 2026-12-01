@@ -76,7 +76,7 @@ The *Returned metadata fields* table adds metadata fields of the records found t
 |Column |Description
 
 |Metadata field|The name of the metadata field.
-|Output field|The name of the output field. The name of the metadata field when empty.
+|Output field|The name of the output field. The name of the metadata field when empty. When the input already has a field with that name, the output field gets a suffix (`category_1`) and the input field keeps its value.
 |Type|String, Integer, Number or Boolean.
 |===
 

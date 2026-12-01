@@ -220,11 +220,14 @@ public class VectorStoreSearch extends BaseTransform<VectorStoreSearchMeta, Vect
           BaseMessages.getString(
               PKG, "VectorStoreSearch.Validation.FieldNotFound", meta.getEmbeddingField()));
     }
-    data.resultIdFieldIndex = outputIndex(meta.getResultIdField());
-    data.resultDocumentIdFieldIndex = outputIndex(meta.getResultDocumentIdField());
-    data.resultChunkIndexFieldIndex = outputIndex(meta.getResultChunkIndexField());
-    data.resultContentFieldIndex = outputIndex(meta.getResultContentField());
-    data.resultScoreFieldIndex = outputIndex(meta.getResultScoreField());
+    // The fields getFields() appends, by position: a field with the name of an input field is
+    // renamed there (category_1), so a lookup by name would find the input field.
+    int[] nextOutputIndex = {data.inputRowMeta.size()};
+    data.resultIdFieldIndex = outputIndex(meta.getResultIdField(), nextOutputIndex);
+    data.resultDocumentIdFieldIndex = outputIndex(meta.getResultDocumentIdField(), nextOutputIndex);
+    data.resultChunkIndexFieldIndex = outputIndex(meta.getResultChunkIndexField(), nextOutputIndex);
+    data.resultContentFieldIndex = outputIndex(meta.getResultContentField(), nextOutputIndex);
+    data.resultScoreFieldIndex = outputIndex(meta.getResultScoreField(), nextOutputIndex);
 
     data.filterBindings = new ArrayList<>();
     if (meta.getFilters() != null) {
@@ -268,8 +271,16 @@ public class VectorStoreSearch extends BaseTransform<VectorStoreSearchMeta, Vect
         }
         data.returnFields.add(field);
         data.returnFieldIndexes.add(
-            outputIndex(VectorStoreSearchMeta.outputFieldName(returnField)));
+            outputIndex(VectorStoreSearchMeta.outputFieldName(returnField), nextOutputIndex));
       }
+    }
+    if (nextOutputIndex[0] != data.outputRowMeta.size()) {
+      throw new HopException(
+          BaseMessages.getString(
+              PKG,
+              "VectorStoreSearch.Error.OutputFieldsMismatch",
+              String.valueOf(nextOutputIndex[0]),
+              String.valueOf(data.outputRowMeta.size())));
     }
   }
 
@@ -282,9 +293,15 @@ public class VectorStoreSearch extends BaseTransform<VectorStoreSearchMeta, Vect
     };
   }
 
-  private int outputIndex(String fieldName) {
-    String realName = resolve(fieldName);
-    return Utils.isEmpty(realName) ? -1 : data.outputRowMeta.indexOfValue(realName);
+  /**
+   * The index of an output field that getFields() appends, in the same order and skipping the same
+   * empty names. Moves the next index on when the field is there.
+   */
+  private int outputIndex(String fieldName, int[] nextOutputIndex) {
+    if (Utils.isEmpty(resolve(fieldName))) {
+      return -1;
+    }
+    return nextOutputIndex[0]++;
   }
 
   private IVectorStoreConnection openConnection() throws HopException {
