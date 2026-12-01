@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.apache.hop.core.gui.IGc;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.svg.SvgFile;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.hopgui.HopGui;
@@ -48,6 +49,8 @@ public final class LintCanvasOverlayHelper {
   private static final String ERROR_SVG = "ui/images/error.svg";
   private static final String WARNING_SVG = "ui/images/warning.svg";
   private static final String INFO_SVG = "ui/images/info.svg";
+  private static final SvgFile IGNORED_BADGE =
+      new SvgFile("lint-ignored.svg", LintCanvasOverlayHelper.class.getClassLoader());
 
   // Last drawn totals-overlay rectangle per file (logical widget coords), for click hit-testing.
   private static final Map<String, int[]> totalsScreenRects = new ConcurrentHashMap<>();
@@ -255,10 +258,8 @@ public final class LintCanvasOverlayHelper {
   /**
    * Mark a transform or action whose findings were ignored on purpose.
    *
-   * <p>A dashed outline set off from the icon, with a greyed-out info badge in the corner where an
-   * error badge would sit, in grey so it does not compete with a real finding. The solid 1px grey
-   * outline it replaces was all but the border every transform has, so an ignored transform looked
-   * like any other.
+   * <p>A dashed outline and a muted minus badge distinguish ignored findings from both the
+   * description's info badge and active lint findings.
    */
   public static void drawIgnoredOverlay(IGc gc, int x, int y, int iconSize, boolean selected) {
     if (gc == null) {
@@ -270,7 +271,9 @@ public final class LintCanvasOverlayHelper {
     gc.drawRoundRectangle(x - 5, y - 5, iconSize + 9, iconSize + 9, 10, 10);
     gc.setLineStyle(IGc.ELineStyle.SOLID);
     try {
-      gc.drawImage(IGc.EImage.INFO_DISABLED, x - 8, y + iconSize - 8, gc.getMagnification());
+      int badgeSize = iconSize / 2;
+      gc.drawImage(
+          IGNORED_BADGE, x - 8, y + iconSize - 8, badgeSize, badgeSize, gc.getMagnification(), 0);
     } catch (Exception ignored) {
       // Icon drawing is best-effort on the canvas overlay
     }
