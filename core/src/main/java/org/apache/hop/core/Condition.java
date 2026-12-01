@@ -653,6 +653,61 @@ public class Condition implements Cloneable {
     children.set(i, subCondition);
   }
 
+  /**
+   * Move the child condition at {@code nr} one position earlier while keeping each position's
+   * operator in place.
+   *
+   * @param nr index of the child condition to move up
+   */
+  public void moveConditionUp(int nr) {
+    if (nr <= 0 || nr >= children.size()) {
+      return;
+    }
+    swapConditions(nr, nr - 1);
+  }
+
+  /**
+   * Move the child condition at {@code nr} one position later while keeping each position's
+   * operator in place.
+   *
+   * @param nr index of the child condition to move down
+   */
+  public void moveConditionDown(int nr) {
+    if (nr < 0 || nr >= children.size() - 1) {
+      return;
+    }
+    swapConditions(nr, nr + 1);
+  }
+
+  /**
+   * Swap two child conditions while keeping each position's joining operator anchored to its slot
+   * (so slot 0 keeps {@link Operator#NONE} and existing joining operators remain intact).
+   *
+   * @param indexA index of the first child condition
+   * @param indexB index of the second child condition
+   */
+  public void swapConditions(int indexA, int indexB) {
+    if (indexA < 0 || indexA >= children.size() || indexB < 0 || indexB >= children.size()) {
+      throw new IndexOutOfBoundsException(
+          "Condition index out of range: " + indexA + ", " + indexB);
+    }
+    if (indexA == indexB) {
+      return;
+    }
+
+    Condition first = children.get(indexA);
+    Condition second = children.get(indexB);
+
+    Operator firstSlotOperator = indexA == 0 ? NONE : first.getOperator();
+    Operator secondSlotOperator = indexB == 0 ? NONE : second.getOperator();
+
+    first.setOperator(secondSlotOperator);
+    second.setOperator(firstSlotOperator);
+
+    children.set(indexA, second);
+    children.set(indexB, first);
+  }
+
   @Override
   public String toString() {
     return toString(0, true, true);
