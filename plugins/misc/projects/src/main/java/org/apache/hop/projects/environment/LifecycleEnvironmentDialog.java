@@ -93,6 +93,9 @@ public class LifecycleEnvironmentDialog extends Dialog {
   private static final String CONST_JSON = "*.json";
   public static final String CONST_ERROR = "Error";
 
+  /** Preferred width of the tab folder, before zoom. */
+  private static final int DIALOG_WIDTH = 800;
+
   private static final int COL_FILENAME = 1;
   private static final int COL_DESCRIPTION = 2;
 
@@ -210,11 +213,14 @@ public class LifecycleEnvironmentDialog extends Dialog {
     fdTabs.top = new FormAttachment(0, 0);
     fdTabs.right = new FormAttachment(100, 0);
     fdTabs.bottom = new FormAttachment(wOK, -margin * 2);
+    // Without a preferred width, wrapping help texts (Regional and plugin tabs) ask for their
+    // whole text on one line and the dialog opens as wide as the screen.
+    fdTabs.width = (int) (DIALOG_WIDTH * props.getZoomFactor());
     wTabFolder.setLayoutData(fdTabs);
 
     createGeneralTab(wTabFolder, margin);
-    createRegionalTab(wTabFolder, margin);
     createConfigurationFilesTab(wTabFolder, margin);
+    createRegionalTab(wTabFolder, margin);
 
     // Optional plugins (marketplace, resource checks, …) contribute extra tabs
     AttributesContext attributesContext = new AttributesContext(environment);
