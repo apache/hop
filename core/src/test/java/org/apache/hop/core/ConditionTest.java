@@ -18,6 +18,7 @@
 package org.apache.hop.core;
 
 import static org.apache.hop.core.Condition.Function;
+import static org.apache.hop.core.Condition.Operator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -39,6 +40,7 @@ import org.apache.hop.core.row.value.ValueMetaBigNumber;
 import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaNumber;
+import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.row.value.ValueMetaTimestamp;
 import org.apache.hop.core.util.TestUtil;
 import org.apache.hop.core.xml.XmlHandler;
@@ -301,6 +303,173 @@ class ConditionTest {
     assertTrue(condition.evaluate(rowMeta, new Object[] {iso.parse("2021-12-31")}));
     assertFalse(condition.evaluate(rowMeta, new Object[] {iso.parse("2022-01-01")}));
     assertFalse(condition.evaluate(rowMeta, new Object[] {iso.parse("2022-01-02")}));
+  }
+
+  @Test
+  void moveConditionUpPreservesOperatorAndEvaluation() throws Exception {
+    Condition root = new Condition();
+    root.addCondition(idSmallerThan(5L));
+    root.addCondition(grpEquals("A"));
+
+    IRowMeta rowMeta = idGrpRowMeta();
+    assertIdGrpMatches(root, rowMeta, true, false, false, false);
+
+    root.moveConditionUp(1);
+
+    assertNull(root.getLeftValueName());
+    assertFalse(root.isNegated());
+    assertEquals(2, root.nrConditions());
+    assertEquals(Operator.NONE, root.getCondition(0).getOperator());
+    assertEquals("grp", root.getCondition(0).getLeftValueName());
+    assertEquals(Operator.AND, root.getCondition(1).getOperator());
+    assertEquals("id", root.getCondition(1).getLeftValueName());
+    assertIdGrpMatches(root, rowMeta, true, false, false, false);
+
+    Condition reloaded = new Condition(root.getXml());
+    assertEquals(Operator.NONE, reloaded.getCondition(0).getOperator());
+    assertEquals(Operator.AND, reloaded.getCondition(1).getOperator());
+    assertIdGrpMatches(reloaded, rowMeta, true, false, false, false);
+  }
+
+  @Test
+  void moveConditionDownPreservesNonDefaultOperatorAndEvaluation() throws Exception {
+    Condition root = new Condition();
+    root.addCondition(idSmallerThan(5L));
+    Condition grp = grpEquals("A");
+    grp.setOperator(Operator.OR);
+    root.addCondition(grp);
+
+    IRowMeta rowMeta = idGrpRowMeta();
+    assertIdGrpMatches(root, rowMeta, true, true, true, false);
+
+    root.moveConditionDown(0);
+
+    assertNull(root.getLeftValueName());
+    assertFalse(root.isNegated());
+    assertEquals(2, root.nrConditions());
+    assertEquals(Operator.NONE, root.getCondition(0).getOperator());
+    assertEquals("grp", root.getCondition(0).getLeftValueName());
+    assertEquals(Operator.OR, root.getCondition(1).getOperator());
+    assertEquals("id", root.getCondition(1).getLeftValueName());
+    assertIdGrpMatches(root, rowMeta, true, true, true, false);
+
+    Condition reloaded = new Condition(root.getXml());
+    assertEquals(Operator.NONE, reloaded.getCondition(0).getOperator());
+    assertEquals(Operator.OR, reloaded.getCondition(1).getOperator());
+    assertIdGrpMatches(reloaded, rowMeta, true, true, true, false);
+  }
+
+  @Test
+  void moveConditionWithNegatedTwoChildrenDoesNotMutateParent() throws Exception {
+    Condition root = new Condition();
+    root.setNegated(true);
+    Condition id = idSmallerThan(5L);
+    Condition grp = grpEquals("A");
+    grp.setOperator(Operator.OR);
+    grp.setNegated(true);
+    root.addCondition(id);
+    root.addCondition(grp);
+
+    IRowMeta rowMeta = idGrpRowMeta();
+    // Negated(id < 5 OR NOT grp = A): true iff !(id < 5) && grp == A -> only (9, "A")
+    assertIdGrpMatches(root, rowMeta, false, false, true, false);
+
+    root.moveConditionDown(0);
+
+    assertTrue(root.isNegated());
+    assertNull(root.getLeftValueName());
+    assertEquals(Operator.NONE, root.getCondition(0).getOperator());
+    assertTrue(root.getCondition(0).isNegated());
+    assertEquals(Operator.OR, root.getCondition(1).getOperator());
+    assertFalse(root.getCondition(1).isNegated());
+    assertIdGrpMatches(root, rowMeta, false, false, true, false);
+
+    root.moveConditionUp(1);
+    assertTrue(root.isNegated());
+    assertEquals(Operator.NONE, root.getCondition(0).getOperator());
+    assertFalse(root.getCondition(0).isNegated());
+    assertEquals(Operator.OR, root.getCondition(1).getOperator());
+    assertTrue(root.getCondition(1).isNegated());
+    assertIdGrpMatches(root, rowMeta, false, false, true, false);
+  }
+
+  @Test
+  void moveConditionAcrossMultipleChildrenAndBounds() throws Exception {
+    Condition root = new Condition();
+    Condition first = idSmallerThan(5L);
+    first.setOperator(Operator.AND); // stray non-NONE operator at index 0 should normalize to NONE
+    Condition second = grpEquals("A");
+    second.setOperator(Operator.OR);
+    Condition third = grpEquals("B");
+    third.setOperator(Operator.XOR);
+    root.addCondition(first);
+    root.addCondition(second);
+    root.addCondition(third);
+
+    // Boundary no-ops
+    root.moveConditionUp(0);
+    root.moveConditionDown(2);
+    assertEquals("id", root.getCondition(0).getLeftValueName());
+    assertEquals("A", root.getCondition(1).getRightValue().getText());
+    assertEquals("B", root.getCondition(2).getRightValue().getText());
+
+    // Move middle condition down -> slots stay [NONE, OR, XOR], order becomes [first, third,
+    // second]
+    root.moveConditionDown(1);
+    assertEquals("id", root.getCondition(0).getLeftValueName());
+    assertEquals("B", root.getCondition(1).getRightValue().getText());
+    assertEquals("A", root.getCondition(2).getRightValue().getText());
+    assertEquals(Operator.OR, root.getCondition(1).getOperator());
+    assertEquals(Operator.XOR, root.getCondition(2).getOperator());
+
+    // Move first condition down -> stray index-0 operator becomes NONE on incoming child
+    root.moveConditionDown(0);
+    assertEquals("B", root.getCondition(0).getRightValue().getText());
+    assertEquals(Operator.NONE, root.getCondition(0).getOperator());
+    assertEquals("id", root.getCondition(1).getLeftValueName());
+    assertEquals(Operator.OR, root.getCondition(1).getOperator());
+    assertEquals("A", root.getCondition(2).getRightValue().getText());
+    assertEquals(Operator.XOR, root.getCondition(2).getOperator());
+
+    // Atomic no-op and out-of-bounds guard
+    Condition atomic = idSmallerThan(5L);
+    atomic.moveConditionUp(0);
+    atomic.moveConditionDown(0);
+    assertThrows(IndexOutOfBoundsException.class, () -> root.swapConditions(-1, 0));
+    assertThrows(IndexOutOfBoundsException.class, () -> root.swapConditions(0, 3));
+  }
+
+  private static IRowMeta idGrpRowMeta() {
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaInteger("id"));
+    rowMeta.addValueMeta(new ValueMetaString("grp"));
+    return rowMeta;
+  }
+
+  private static Condition idSmallerThan(long value) throws HopException {
+    return new Condition(
+        "id",
+        Function.SMALLER,
+        null,
+        new ValueMetaAndData(new ValueMetaInteger("constant"), value));
+  }
+
+  private static Condition grpEquals(String value) throws HopException {
+    return new Condition(
+        "grp", Function.EQUAL, null, new ValueMetaAndData(new ValueMetaString("constant"), value));
+  }
+
+  private static void assertIdGrpMatches(
+      Condition condition,
+      IRowMeta rowMeta,
+      boolean expected1A,
+      boolean expected1B,
+      boolean expected9A,
+      boolean expected9B) {
+    assertEquals(expected1A, condition.evaluate(rowMeta, new Object[] {1L, "A"}));
+    assertEquals(expected1B, condition.evaluate(rowMeta, new Object[] {1L, "B"}));
+    assertEquals(expected9A, condition.evaluate(rowMeta, new Object[] {9L, "A"}));
+    assertEquals(expected9B, condition.evaluate(rowMeta, new Object[] {9L, "B"}));
   }
 
   private static SimpleDateFormat isoDate() {

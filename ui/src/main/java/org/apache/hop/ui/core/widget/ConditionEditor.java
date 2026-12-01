@@ -691,10 +691,8 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
             SWT.Selection,
             e -> {
               try {
-                Condition down = activeCondition.getCondition(conditionIndex);
-                activeCondition.removeCondition(conditionIndex);
-                activeCondition.addCondition(conditionIndex + 1, down);
-
+                activeCondition.moveConditionDown(conditionIndex);
+                setModified();
                 widget.redraw();
               } catch (Exception ex) {
                 new ErrorDialog(shell, CONST_ERROR, CONST_ERROR_MOVING_CONDITION, ex);
@@ -709,10 +707,8 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
             SWT.Selection,
             e -> {
               try {
-                Condition up = activeCondition.getCondition(conditionIndex);
-                activeCondition.removeCondition(conditionIndex);
-                activeCondition.addCondition(conditionIndex - 1, up);
-
+                activeCondition.moveConditionUp(conditionIndex);
+                setModified();
                 widget.redraw();
               } catch (Exception ex) {
                 new ErrorDialog(shell, CONST_ERROR, CONST_ERROR_MOVING_CONDITION, ex);
