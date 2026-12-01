@@ -108,7 +108,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
                 assertNotNull(viewport);
                 List<String> tabs = new ArrayList<>();
                 for (var item : folder.getItems()) {
-                  tabs.add(item.getText());
+                  tabs.add(item.getText().trim());
                 }
                 assertEquals(List.of("General", "Advanced", "Maintenance"), tabs);
                 Button ok = null;
@@ -290,7 +290,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
           dialog
               .comboBoxWithLabel("First start without saved state")
               .setSelection("Process existing files");
-          dialog.cTabItem("Advanced").activate();
+          cTabItem(dialog, "Advanced").activate();
           display.syncExec(
               () -> {
                 var shell = bot.shell("Watch Files").widget;
@@ -348,7 +348,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
             display.syncExec(
                 () -> SWTUtils.captureScreenshot("target/watchfiles-dialog-advanced.png"));
           }
-          dialog.cTabItem("General").activate();
+          cTabItem(dialog, "General").activate();
           dialog.comboBoxWithLabel("Pattern syntax").setSelection("Java regular expression");
           display.syncExec(
               () ->
@@ -364,7 +364,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
                           .getToolTipText()
                           .contains("*test*")));
           readinessCheckbox(bot.shell("Watch Files").widget).select();
-          dialog.cTabItem("Advanced").activate();
+          cTabItem(dialog, "Advanced").activate();
           display.syncExec(
               () ->
                   assertTrue(
@@ -464,7 +464,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
                 assertTrue(summary.isVisible());
                 assertTrue(summary.getToolTipText().contains(original));
               });
-          dialog.cTabItem("Advanced").activate();
+          cTabItem(dialog, "Advanced").activate();
           display.syncExec(
               () -> assertFalse(findLabel(shell.widget, "State identifier").getVisible()));
           checkboxWithLabel(shell.widget, "Edit state identifier").select();
@@ -473,7 +473,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
           checkboxWithLabel(shell.widget, "Edit state identifier").deselect();
           display.syncExec(
               () -> assertFalse(findLabel(shell.widget, "State identifier").getVisible()));
-          dialog.cTabItem("General").activate();
+          cTabItem(dialog, "General").activate();
           display.syncExec(
               () -> assertTrue(findLabel(shell.widget, "State identifier: Saved").isVisible()));
           dialog.button(buttonLabel("System.Button.Cancel")).click();
@@ -485,7 +485,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
         bot -> {
           var shell = bot.shell("Watch Files").activate();
           var dialog = shell.bot();
-          dialog.cTabItem("Advanced").activate();
+          cTabItem(dialog, "Advanced").activate();
           checkboxWithLabel(shell.widget, "Edit state identifier").select();
           dialog.textWithLabel("State identifier").setText("manual-input");
           dialog.button(buttonLabel("System.Button.OK")).click();
@@ -497,7 +497,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
         bot -> {
           var shell = bot.shell("Watch Files").activate();
           var dialog = shell.bot();
-          dialog.cTabItem("Advanced").activate();
+          cTabItem(dialog, "Advanced").activate();
           assertEquals("manual-input", dialog.textWithLabel("State identifier").getText());
           checkboxWithLabel(shell.widget, "Edit state identifier").deselect();
           dialog.button(buttonLabel("System.Button.OK")).click();
@@ -528,7 +528,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
             }.open(),
         bot -> {
           var dialog = bot.shell("Watch Files").activate().bot();
-          dialog.cTabItem("Maintenance").activate();
+          cTabItem(dialog, "Maintenance").activate();
           display.syncExec(
               () -> {
                 var shell = bot.shell("Watch Files").widget;
@@ -615,7 +615,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
             }.open(),
         bot -> {
           var dialog = bot.shell("Watch Files").activate().bot();
-          dialog.cTabItem("Maintenance").activate();
+          cTabItem(dialog, "Maintenance").activate();
           dialog.checkBox("Advanced recovery").select();
           dialog.button("Clear saved history...").click();
           dialog.button(buttonLabel("System.Button.Cancel")).click();
@@ -646,7 +646,7 @@ class WatchFilesDialogTest extends SwtBotTestBase {
             }.open(),
         bot -> {
           var dialog = bot.shell("Watch Files").activate().bot();
-          dialog.cTabItem("Maintenance").activate();
+          cTabItem(dialog, "Maintenance").activate();
           dialog.button("Reprocess files...").click();
           var reprocess = bot.shell("Reprocess files").activate().bot();
           reprocess.textWithLabel("Filename pattern").setText("*");

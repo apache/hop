@@ -22,6 +22,7 @@ import org.apache.hop.core.Props;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.server.HopServerMeta;
 import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.dialog.BaseDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.dialog.ShowMessageDialog;
 import org.apache.hop.ui.core.gui.GuiResource;
@@ -130,6 +131,11 @@ public class HopServerMetaEditor extends MetadataEditor<HopServerMeta> {
 
     createServiceTab();
     createProxyTab();
+
+    // Add spaces on the tab items, also when the editor is not shown in a dialog
+    //
+    BaseDialog.addSpacesOnTabs(wTabFolder);
+
     wTabFolder.setSelection(0);
 
     setWidgetsContent();

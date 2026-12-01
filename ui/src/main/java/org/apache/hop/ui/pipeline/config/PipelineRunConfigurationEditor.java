@@ -41,6 +41,7 @@ import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engine.PipelineEnginePluginType;
 import org.apache.hop.server.loadbalance.ILoadBalancingRunConfiguration;
 import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.dialog.BaseDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgetsAdapter;
@@ -425,6 +426,10 @@ public class PipelineRunConfigurationEditor extends MetadataEditor<PipelineRunCo
 
     // Some widget set changed
     resetChanged();
+
+    // Add spaces on the tab items, also when the editor is not shown in a dialog
+    //
+    BaseDialog.addSpacesOnTabs(wTabFolder);
 
     wTabFolder.setSelection(0);
 

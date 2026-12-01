@@ -64,7 +64,7 @@ class BeamSplunkDialogTest extends SwtBotTestBase {
           dialog.text(3).setText("1");
           display.syncExec(
               () -> assertTrue(isMasked(dialog.text(2).widget), "token must be masked"));
-          dialog.cTabItem("Event").activate();
+          cTabItem(dialog, "Event").activate();
           dialog.text(1).setText("body");
           dialog.text(2).setText("main");
           display.syncExec(

@@ -217,8 +217,8 @@ class GuiCompositeWidgetsGroupTest extends SwtBotTestBase {
       CTabFolder folder = findTabFolder(shell);
       assertNotNull(folder);
       assertEquals(2, folder.getItemCount());
-      assertEquals("First tab", folder.getItem(0).getText());
-      assertEquals("Second tab", folder.getItem(1).getText());
+      assertEquals("First tab", folder.getItem(0).getText().trim());
+      assertEquals("Second tab", folder.getItem(1).getText().trim());
       assertFalse(folder.getItem(0).getControl() instanceof Label);
 
       source.setFirst("uno");
@@ -245,7 +245,7 @@ class GuiCompositeWidgetsGroupTest extends SwtBotTestBase {
       CTabFolder folder = findTabFolder(shell);
       assertNotNull(folder);
       assertEquals(3, folder.getItemCount());
-      assertEquals("Extra", folder.getItem(2).getText());
+      assertEquals("Extra", folder.getItem(2).getText().trim());
     } finally {
       shell.dispose();
     }
@@ -266,8 +266,8 @@ class GuiCompositeWidgetsGroupTest extends SwtBotTestBase {
       CTabFolder folder = findTabFolder(shell);
       assertNotNull(folder);
       assertEquals(2, folder.getItemCount());
-      assertEquals("General", folder.getItem(0).getText());
-      assertEquals("Extra", folder.getItem(1).getText());
+      assertEquals("General", folder.getItem(0).getText().trim());
+      assertEquals("Extra", folder.getItem(1).getText().trim());
       assertNotNull(widgets.getWidgetsMap().get("name"));
 
       source.setName("still-there");

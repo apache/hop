@@ -35,6 +35,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.config.plugin.ConfigPlugin;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
@@ -354,7 +355,7 @@ public class GuiCompositeWidgets {
   private void layoutTabs(
       Object sourceData, Composite parent, List<WidgetGroup> groups, boolean useNewLayout) {
     CTabFolder folder = new CTabFolder(parent, SWT.BORDER);
-    PropsUi.setLook(folder);
+    PropsUi.setLook(folder, Props.WIDGET_STYLE_TAB);
     FormData fdFolder = new FormData();
     fdFolder.left = new FormAttachment(0, 0);
     fdFolder.top =
@@ -393,6 +394,9 @@ public class GuiCompositeWidgets {
       }
       updateScrolledMinSize(composite);
     }
+
+    // Add spaces on tab items to make them more manageable
+    BaseDialog.addSpacesOnTabs(parent);
 
     if (folder.getItemCount() > 0) {
       folder.setSelection(0);

@@ -126,6 +126,10 @@ public class SftpConnectionEditor extends MetadataEditor<SftpConnection> {
     createServerTab(variables, wTabFolder);
     createAuthenticationTab(variables, wTabFolder);
     createAdvancedTab(variables, wTabFolder);
+    // Add spaces on the tab items, also when the editor is not shown in a dialog
+    //
+    BaseDialog.addSpacesOnTabs(wTabFolder);
+
     wTabFolder.setSelection(0);
 
     setWidgetsContent();

@@ -145,7 +145,7 @@ class GuiCompositeWidgetsTableTest extends SwtBotTestBase {
       CTabFolder folder = findTabFolder(shell);
       assertNotNull(folder);
       assertEquals(1, folder.getItemCount());
-      assertEquals("Rows", folder.getItem(0).getText());
+      assertEquals("Rows", folder.getItem(0).getText().trim());
 
       TableView rows = (TableView) widgets.getWidgetsMap().get("rows");
       TableView more = (TableView) widgets.getWidgetsMap().get("more");

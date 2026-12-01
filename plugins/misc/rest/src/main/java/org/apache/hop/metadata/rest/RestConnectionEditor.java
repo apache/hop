@@ -658,6 +658,10 @@ public class RestConnectionEditor extends MetadataEditor<RestConnection> {
         e -> wsPag.setMinHeight(wPagInner.computeSize(wsPag.getClientArea().width, SWT.DEFAULT).y));
     wPaginationTabItem.setControl(wsPag);
 
+    // Add spaces on the tab items, also when the editor is not shown in a dialog
+    //
+    BaseDialog.addSpacesOnTabs(wTabFolder);
+
     wTabFolder.setSelection(wConnectionTabItem);
 
     setWidgetsContent();

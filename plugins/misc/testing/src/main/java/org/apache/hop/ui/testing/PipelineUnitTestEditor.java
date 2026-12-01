@@ -107,6 +107,10 @@ public class PipelineUnitTestEditor extends MetadataEditor<PipelineUnitTest> {
     createVariablesTab(wTabFolder, pipelineUnitTest);
     createTweaksTab(wTabFolder, pipelineUnitTest);
 
+    // Add spaces on the tab items, also when the editor is not shown in a dialog
+    //
+    BaseDialog.addSpacesOnTabs(wTabFolder);
+
     wTabFolder.setSelection(0);
 
     setWidgetsContent();

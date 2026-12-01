@@ -210,6 +210,7 @@ class SparkPipelineRunConfigurationWidgetsTest extends SwtBotTestBase {
                   tabs.set(
                       Arrays.stream(folder.getItems())
                           .map(CTabItem::getText)
+                          .map(String::trim)
                           .toArray(String[]::new));
                   printToFile(scene.get(), "SparkRunConfigurationTabs.png");
                 }));

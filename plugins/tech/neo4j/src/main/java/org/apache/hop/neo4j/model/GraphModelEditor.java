@@ -42,6 +42,7 @@ import org.apache.hop.neo4j.model.sw.SolutionsWorkbenchImporter;
 import org.apache.hop.neo4j.shared.NeoConnectionUtils;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.dialog.BaseDialog;
 import org.apache.hop.ui.core.dialog.EnterListDialog;
 import org.apache.hop.ui.core.dialog.EnterSelectionDialog;
 import org.apache.hop.ui.core.dialog.EnterTextDialog;
@@ -172,6 +173,10 @@ public class GraphModelEditor extends MetadataEditor<GraphModel> {
     setWidgetsContent();
 
     clearChanged();
+
+    // Add spaces on the tab items, also when the editor is not shown in a dialog
+    //
+    BaseDialog.addSpacesOnTabs(wTabs);
 
     // Select the model tab
     //

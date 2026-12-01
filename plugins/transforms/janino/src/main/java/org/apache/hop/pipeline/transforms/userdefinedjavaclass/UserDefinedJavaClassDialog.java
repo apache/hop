@@ -310,6 +310,8 @@ public class UserDefinedJavaClassDialog extends BaseTransformDialog {
 
     folder = new CTabFolder(wTop, SWT.BORDER | SWT.RESIZE);
     PropsUi.setLook(folder, Props.WIDGET_STYLE_TAB);
+    // The tab labels are the script names: keep them as they are
+    folder.setData(BaseDialog.NO_TAB_SPACES, true);
     folder.setUnselectedImageVisible(true);
     folder.setUnselectedCloseVisible(true);
     FormData fdScript = new FormData();

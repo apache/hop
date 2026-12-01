@@ -33,6 +33,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.script.ScriptMeta.SScript;
 import org.apache.hop.pipeline.transforms.script.ScriptMeta.ScriptType;
 import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.dialog.BaseDialog;
 import org.apache.hop.ui.core.dialog.MessageBox;
 import org.apache.hop.ui.core.gui.GuiResource;
 import org.apache.hop.ui.core.widget.ColumnInfo;
@@ -241,6 +242,8 @@ public class ScriptDialog extends BaseTransformDialog {
 
     folder = new CTabFolder(wTop, SWT.BORDER | SWT.RESIZE);
     PropsUi.setLook(folder, Props.WIDGET_STYLE_TAB);
+    // The tab labels are the script names: keep them as they are
+    folder.setData(BaseDialog.NO_TAB_SPACES, true);
 
     // This function does not allowed in the web that will lead to error
     // folder.setSimple(false);
