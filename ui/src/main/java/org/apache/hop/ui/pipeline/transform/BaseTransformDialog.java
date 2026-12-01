@@ -275,11 +275,12 @@ public abstract class BaseTransformDialog extends Dialog implements ITransformDi
    */
   protected Control createShell(String title) {
     Shell parent = getParent();
-    if (OsHelper.isMac()) {
-      // On macOS, create independent shell to support multi-monitor
+    if (OsHelper.isMac() && PropsUi.getInstance().isDialogsOnAnyScreenEnabled()) {
+      // On macOS, create an independent shell to support multi-monitor
+      // when the option is enabled.
       shell = new Shell(parent.getDisplay(), BaseDialog.getDefaultDialogStyle());
     } else {
-      // On other platforms, use parent for proper modal behavior
+      // Otherwise, keep the dialog attached to its parent shell.
       shell = new Shell(parent, BaseDialog.getDefaultDialogStyle());
     }
     PropsUi.setLook(shell);
