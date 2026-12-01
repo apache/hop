@@ -253,10 +253,14 @@ public class TransformFn extends TransformBaseFn {
   /** Runs one iteration of the rows in the queue and passes on what the transform wrote. */
   private void iterate(TupleOutputContext<HopRow> output) throws HopException {
     executor.oneIteration();
+    checkForErrors();
+    outputResults(output);
+  }
+
+  private void checkForErrors() throws HopException {
     if (executor.getErrors() > 0) {
       throw new HopException("Transform '" + transformName + "' failed");
     }
-    outputResults(output);
   }
 
   private void initializeTransformPipeline(InitContext context)
@@ -584,11 +588,7 @@ public class TransformFn extends TransformBaseFn {
       rowProducer.putRow(inputRowMeta, inputRow.getRow(), false);
     }
 
-    // Execute all transforms in the transformation
-    //
-    executor.oneIteration();
-
-    outputResults(context);
+    iterate(context);
   }
 
   /**
@@ -729,6 +729,7 @@ public class TransformFn extends TransformBaseFn {
       //
       if (executor != null) {
         executor.batchComplete();
+        checkForErrors();
         outputResults(
             new TransformFinishBundleContext(
                 context, lastWindow != null ? lastWindow : GlobalWindow.INSTANCE));

@@ -245,6 +245,8 @@ public class TransformBatchTransform extends TransformTransform {
 
     private transient AtomicLong lastTimerCheck;
     private transient Timer timer;
+    // Read and written only while holding the rowBuffer monitor.
+    private transient HopException timerFlushFailure;
 
     private transient ExecutionInfoLocation executionInfoLocation;
     private transient List<IExecutionDataSampler> dataSamplers;
@@ -658,11 +660,15 @@ public class TransformBatchTransform extends TransformTransform {
                         try {
                           emptyRowBuffer(new TransformProcessContext(context));
                         } catch (Exception e) {
-                          throw new HopRuntimeException(
-                              "Unable to flush row buffer when it got stale after "
-                                  + difference
-                                  + " ms",
-                              e);
+                          // Beam does not see exceptions thrown on the timer thread.
+                          timerFlushFailure =
+                              new HopException(
+                                  "Unable to flush row buffer when it got stale after "
+                                      + difference
+                                      + " ms",
+                                  e);
+                          cancel();
+                          return;
                         }
                         lastTimerCheck.set(System.currentTimeMillis());
                       }
@@ -689,6 +695,7 @@ public class TransformBatchTransform extends TransformTransform {
         // Add the row to the buffer.
         //
         synchronized (rowBuffer) {
+          checkTimerFlushFailure();
           rowBuffer.add(inputRow);
           batchWindow = window;
 
@@ -709,6 +716,7 @@ public class TransformBatchTransform extends TransformTransform {
     public void finishBundle(FinishBundleContext context) {
       try {
         synchronized (rowBuffer) {
+          checkTimerFlushFailure();
           if (!rowBuffer.isEmpty()) {
             emptyRowBuffer(new TransformFinishBundleContext(context, batchWindow));
           }
@@ -718,6 +726,12 @@ public class TransformBatchTransform extends TransformTransform {
         LOG.info("Transform finishing bundle error :" + e.getMessage());
         throw new HopRuntimeException(
             "Error finalizing bundle of transform '" + transformName + "'", e);
+      }
+    }
+
+    private void checkTimerFlushFailure() throws HopException {
+      if (timerFlushFailure != null) {
+        throw timerFlushFailure;
       }
     }
 
@@ -785,9 +799,9 @@ public class TransformBatchTransform extends TransformTransform {
         // Execute all transforms in the transformation
         //
         executor.oneIteration();
-
-        // Evaluate the results...
-        //
+        if (executor.getErrors() > 0) {
+          throw new HopException("Transform '" + transformName + "' failed");
+        }
 
         // Pass all rows in the output to the process context
         //
