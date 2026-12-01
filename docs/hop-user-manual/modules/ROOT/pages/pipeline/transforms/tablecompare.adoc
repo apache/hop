@@ -79,3 +79,9 @@ E.g. because they exist in the first table, but not in the second.
 |TAC007|No key fields defined comparing tables
 |TAC008|No reference or compare table defined for compare operation, skipping input row.
 |===
+
+== Samples
+
+The samples project has `transforms/table-compare.hpl`, which creates the tables `TestTableOld` and `TestTableNew` in the `hop-samples` database and compares them on `id`.
+It finds 3 differences: a row that is missing in each table, and a different value of `TextColumn`.
+It writes the counts to the log, and each difference from the error output of the transform.

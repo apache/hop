@@ -131,7 +131,7 @@ limitations under the License.
     <distribute>Y</distribute>
     <copies>1</copies>
     <GUI>
-      <xloc>512</xloc>
+      <xloc>688</xloc>
       <yloc>176</yloc>
     </GUI>
     <partitioning>
@@ -143,10 +143,10 @@ limitations under the License.
   <transform>
     <type>TableCompare</type>
     <name>Table compare</name>
-    <reference_connection>localhost</reference_connection>
+    <reference_connection>hop-samples</reference_connection>
     <reference_schema_field>ref_schema</reference_schema_field>
     <reference_table_field>ref_table</reference_table_field>
-    <compare_connection>localhost</compare_connection>
+    <compare_connection>hop-samples</compare_connection>
     <compare_schema_field>cmp_schema</compare_schema_field>
     <compare_table_field>cmp_table</compare_table_field>
     <key_fields_field>id_fields</key_fields_field>
@@ -163,7 +163,7 @@ limitations under the License.
     <distribute>Y</distribute>
     <copies>1</copies>
     <GUI>
-      <xloc>288</xloc>
+      <xloc>464</xloc>
       <yloc>80</yloc>
     </GUI>
     <partitioning>
@@ -178,7 +178,7 @@ limitations under the License.
     <distribute>Y</distribute>
     <copies>1</copies>
     <GUI>
-      <xloc>512</xloc>
+      <xloc>688</xloc>
       <yloc>80</yloc>
     </GUI>
     <partitioning>
@@ -198,7 +198,7 @@ limitations under the License.
     <distribute>Y</distribute>
     <copies>1</copies>
     <GUI>
-      <xloc>704</xloc>
+      <xloc>880</xloc>
       <yloc>80</yloc>
     </GUI>
     <partitioning>
@@ -218,7 +218,7 @@ limitations under the License.
     <distribute>Y</distribute>
     <copies>1</copies>
     <GUI>
-      <xloc>704</xloc>
+      <xloc>880</xloc>
       <yloc>176</yloc>
     </GUI>
     <partitioning>
@@ -227,9 +227,40 @@ limitations under the License.
     </partitioning>
     <attributes/>
   </transform>
+  <transform>
+    <type>ExecSql</type>
+    <name>create the tables</name>
+    <connection>hop-samples</connection>
+    <execute_each_row>Y</execute_each_row>
+    <single_statement>N</single_statement>
+    <replace_variables>N</replace_variables>
+    <quoteString>N</quoteString>
+    <sql>DROP TABLE IF EXISTS TestTableOld;
+DROP TABLE IF EXISTS TestTableNew;
+CREATE TABLE TestTableOld (id INTEGER, TextColumn VARCHAR(20));
+CREATE TABLE TestTableNew (id INTEGER, TextColumn VARCHAR(20));
+INSERT INTO TestTableOld VALUES (1, 'one'), (2, 'two'), (3, 'three');
+INSERT INTO TestTableNew VALUES (1, 'one'), (2, 'TWO'), (4, 'four');</sql>
+    <set_params>N</set_params>
+    <insert_field/>
+    <update_field/>
+    <delete_field/>
+    <read_field/>
+    <arguments>
+    </arguments>
+    <GUI>
+      <xloc>288</xloc>
+      <yloc>80</yloc>
+    </GUI>
+  </transform>
   <order>
     <hop>
       <from>Data grid</from>
+      <to>create the tables</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>create the tables</from>
       <to>Table compare</to>
       <enabled>Y</enabled>
     </hop>
@@ -254,7 +285,31 @@ limitations under the License.
       <enabled>Y</enabled>
     </hop>
   </order>
-  <notepads/>
+  <notepads>
+    <notepad>
+      <note>Table compare compares the rows of two tables on their key fields and counts the differences.
+This sample creates the tables TestTableOld and TestTableNew in the hop-samples database and compares them on id:
+id 3 is missing in TestTableNew, id 4 is missing in TestTableOld, and TextColumn of id 2 differs.
+success log writes the counts, fail log writes one row for each difference.</note>
+      <xloc>112</xloc>
+      <yloc>256</yloc>
+      <width>760</width>
+      <heigth>74</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+  </notepads>
   <attributes/>
   <transform_error_handling>
     <error>

@@ -37,11 +37,34 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Upload a file to an SFTP server. Requires a reachable SFTP host and credentials.</note>
+      <note>SFTP Put uploads a local file, or the content of a field, to an SFTP server for each row.
+This sample uploads the content field of each row of the Data grid as a file: alice.txt and bob.txt in the folder /upload/hop-samples, which it creates.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>760</width>
+      <heigth>58</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs an SFTP server. The SFTP connection "samples-sftp" uses the variables SFTP_SERVER, SFTP_PORT, SFTP_USER and SFTP_PASSWORD:
+set them (for example in an environment configuration file) before running it.
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -77,15 +100,23 @@ limitations under the License.
     </partitioning>
     <fields>
       <field>
-        <name>id</name>
-        <type>Integer</type>
+        <name>remotefolder</name>
+        <type>String</type>
         <format></format>
         <length>-1</length>
         <precision>-1</precision>
         <set_empty_string>N</set_empty_string>
       </field>
       <field>
-        <name>name</name>
+        <name>remotefile</name>
+        <type>String</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>content</name>
         <type>String</type>
         <format></format>
         <length>-1</length>
@@ -95,12 +126,14 @@ limitations under the License.
     </fields>
     <data>
       <line>
-        <item>1</item>
-        <item>alice</item>
+        <item>/upload/hop-samples</item>
+        <item>alice.txt</item>
+        <item>Hello Alice, this file was uploaded by Apache Hop.</item>
       </line>
       <line>
-        <item>2</item>
-        <item>bob</item>
+        <item>/upload/hop-samples</item>
+        <item>bob.txt</item>
+        <item>Hello Bob, this file was uploaded by Apache Hop.</item>
       </line>
     </data>
     <attributes/>
@@ -120,20 +153,20 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <connection>sftp</connection>
-    <sourceFileFieldName>sourcefile</sourceFileFieldName>
-    <inputIsStream>N</inputIsStream>
+    <connection>samples-sftp</connection>
+    <sourceFileFieldName>content</sourceFileFieldName>
+    <inputIsStream>Y</inputIsStream>
     <remoteDirectoryFieldName>remotefolder</remoteDirectoryFieldName>
     <remoteFilenameFieldName>remotefile</remoteFilenameFieldName>
     <createRemoteFolder>Y</createRemoteFolder>
-    <aftersftpput>move</aftersftpput>
-    <destinationfolderFieldName>archivefolder</destinationfolderFieldName>
-    <createdestinationfolder>Y</createdestinationfolder>
+    <aftersftpput>nothing</aftersftpput>
+    <destinationfolderFieldName/>
+    <createdestinationfolder>N</createdestinationfolder>
     <addFilenameToResult>N</addFilenameToResult>
     <attributes/>
     <GUI>
-      <xloc>480</xloc>
-      <yloc>96</yloc>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

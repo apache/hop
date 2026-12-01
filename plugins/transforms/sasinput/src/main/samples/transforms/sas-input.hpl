@@ -37,11 +37,34 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Read a SAS data set (.sas7bdat). Point the transform at a SAS file before running.</note>
+      <note>SAS Input reads the rows of SAS data set files (.sas7bdat), with the file name taken from an input field.
+This sample reads the first 10 rows of the file in SAS_FILE, with all the columns of that file, and writes them to the log.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>760</width>
+      <heigth>58</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs a SAS data set file. Set the SAS_FILE variable to its full path
+(for example in an environment configuration file) before running it.
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>58</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -58,7 +81,48 @@ limitations under the License.
     </notepad>
   </notepads>
   <order>
+    <hop>
+      <from>SAS file name</from>
+      <to>SAS Input</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>SAS Input</from>
+      <to>log</to>
+      <enabled>Y</enabled>
+    </hop>
   </order>
+<transform>
+    <name>SAS file name</name>
+    <type>GetVariable</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <currency/>
+        <decimal/>
+        <format/>
+        <group/>
+        <length>-1</length>
+        <name>filename</name>
+        <precision>-1</precision>
+        <trim_type>none</trim_type>
+        <type>String</type>
+        <variable>${SAS_FILE}</variable>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>160</yloc>
+    </GUI>
+  </transform>
 <transform>
     <name>SAS Input</name>
     <type>SASInput</type>
@@ -70,10 +134,34 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <accept_field/>
+    <accept_field>filename</accept_field>
+    <meta_filename>${SAS_FILE}</meta_filename>
+    <limit>10</limit>
     <attributes/>
     <GUI>
-      <xloc>128</xloc>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
+    </GUI>
+  </transform>
+<transform>
+    <name>log</name>
+    <type>WriteToLog</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <loglevel>Basic</loglevel>
+    <fields/>
+    <attributes/>
+    <GUI>
+      <xloc>576</xloc>
       <yloc>160</yloc>
     </GUI>
   </transform>

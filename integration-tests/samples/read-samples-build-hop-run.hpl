@@ -560,10 +560,6 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
         <item>Is used by another transform</item>
       </line>
       <line>
-        <item>table-compare.hpl</item>
-        <item>requires connection</item>
-      </line>
-      <line>
         <item>databasevaluevalidation-basic.hpl</item>
         <item>template sample: requires connection and target table</item>
       </line>
@@ -609,7 +605,7 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>web-services-lookup.hpl</item>
-        <item>requires network access to the web service</item>
+        <item>requires internet access to www.dneonline.com</item>
       </line>
       <line>
         <item>mail.hpl</item>
@@ -645,7 +641,7 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>sas-input.hpl</item>
-        <item>requires a SAS data set file</item>
+        <item>requires a SAS data set file (SAS_FILE variable)</item>
       </line>
       <line>
         <item>pgp-encrypt-stream.hpl</item>
@@ -741,7 +737,7 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>sftp-put.hpl</item>
-        <item>requires reachable SFTP host and credentials</item>
+        <item>requires an SFTP server (SFTP_* variables)</item>
       </line>
       <line>
         <item>embed-text.hpl</item>

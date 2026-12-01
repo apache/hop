@@ -51,3 +51,8 @@ Also note that not all fields need to be specified and that you can re-order fie
 The selection of the fields will be based on the name column.
 
 |===
+
+== Samples
+
+The samples project has `transforms/sas-input.hpl`, which reads the first 10 rows of the file in the variable `SAS_FILE`, with all the columns of that file, and writes them to the log.
+Set `SAS_FILE` to the full path of a SAS data set file before you run it.

@@ -39,3 +39,9 @@ The PGP Decrypt Stream transform decrypts PGP encrypted text.
 |Data fieldname|The field to decrypt.
 |Result fieldname|The decrypted result field.
 |===
+
+== Samples
+
+The samples project has `transforms/pgp-decrypt-stream.hpl`, which encrypts the text `secret message` from a Data grid for the key of `PGP_USER_ID`, decrypts it again into the field `opened`, and writes both texts to the log.
+Install gpg, create or import a key pair, and set the variables `PGP_GPG_LOCATION`, the full path of gpg, `PGP_USER_ID` and `PGP_PASSPHRASE` before you run it.
+gpg runs in batch mode, so a key you imported must be trusted, for example with `gpg --edit-key <user ID> trust`; otherwise the transform fails with `Unusable public key`.

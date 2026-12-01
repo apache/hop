@@ -85,3 +85,9 @@ When a WSDL can't be loaded, you can fill them in yourself with "Add Input" and 
 |WS Type|The XML schema type of the element: `string`, `int`, `integer`, `short`, `boolean`, `date`, `time`, `datetime`, `double`, `float`, `base64Binary` or `decimal`.
 Dates, times and booleans are formatted to match this type in the request.
 |===
+
+== Samples
+
+The samples project has `transforms/web-services-lookup.hpl`, which calls the `Add` operation of the public calculator service `http://www.dneonline.com/calculator.asmx` for the numbers `a` and `b` of each row of a Data grid, and writes their sum to the log.
+It reads the description of the service from `files/web-services/calculator.wsdl`, because that server refuses the Java user agent that reads a WSDL from a URL.
+It needs internet access.

@@ -37,11 +37,36 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Encrypt a field with a PGP public key. Requires gpg and the key of the recipient.</note>
+      <note>PGP encrypt stream encrypts the value of a field with gpg for the public key of a recipient.
+This sample encrypts the text "secret message" from the Data grid for the key of PGP_USER_ID, and puts the armored result in the field sealed.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>760</width>
+      <heigth>58</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs GnuPG (gpg) installed, and the public key of the recipient in the keyring of the user running Hop.
+Set the PGP_GPG_LOCATION variable to the full path of gpg (for example /usr/bin/gpg) and the PGP_USER_ID variable to the user ID of that key
+(for example in an environment configuration file) before running it.
+gpg runs in batch mode, so a key you imported must be trusted (gpg --edit-key &lt;user ID&gt; trust), otherwise it fails with "Unusable public key".
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>90</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -107,16 +132,16 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <gpglocation>gpg</gpglocation>
-    <keyname>sample-pgp-user</keyname>
+    <gpglocation>${PGP_GPG_LOCATION}</gpglocation>
+    <keyname>${PGP_USER_ID}</keyname>
     <keynameInField>N</keynameInField>
     <keynameFieldName/>
     <streamfield>payload</streamfield>
     <resultfieldname>sealed</resultfieldname>
     <attributes/>
     <GUI>
-      <xloc>288</xloc>
-      <yloc>96</yloc>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

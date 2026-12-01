@@ -37,11 +37,37 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Decrypt a PGP encrypted field. Requires gpg and a private key.</note>
+      <note>PGP decrypt stream decrypts the value of a field with gpg and the private key of the user.
+This sample encrypts the text "secret message" from the Data grid for the key of PGP_USER_ID, decrypts it again into the field opened, and writes both texts to the log.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>760</width>
+      <heigth>58</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs GnuPG (gpg) installed, and a key pair in the keyring of the user running Hop.
+Set the PGP_GPG_LOCATION variable to the full path of gpg (for example /usr/bin/gpg), the PGP_USER_ID variable to the user ID of the key
+and the PGP_PASSPHRASE variable to its passphrase
+(for example in an environment configuration file) before running it.
+gpg runs in batch mode, so a key you imported must be trusted (gpg --edit-key &lt;user ID&gt; trust), otherwise it fails with "Unusable public key".
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>106</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -58,7 +84,77 @@ limitations under the License.
     </notepad>
   </notepads>
   <order>
+    <hop>
+      <from>rows</from>
+      <to>encrypt the field</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>encrypt the field</from>
+      <to>decrypt the field</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>decrypt the field</from>
+      <to>log</to>
+      <enabled>Y</enabled>
+    </hop>
   </order>
+<transform>
+    <name>rows</name>
+    <type>DataGrid</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>payload</name>
+        <type>String</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+    </fields>
+    <data>
+      <line>
+        <item>secret message</item>
+      </line>
+    </data>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>160</yloc>
+    </GUI>
+  </transform>
+<transform>
+    <name>encrypt the field</name>
+    <type>PGPEncryptStream</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <gpglocation>${PGP_GPG_LOCATION}</gpglocation>
+    <keyname>${PGP_USER_ID}</keyname>
+    <keynameInField>N</keynameInField>
+    <keynameFieldName/>
+    <streamfield>payload</streamfield>
+    <resultfieldname>sealed</resultfieldname>
+    <attributes/>
+    <GUI>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
+    </GUI>
+  </transform>
 <transform>
     <name>decrypt the field</name>
     <type>PGPDecryptStream</type>
@@ -70,15 +166,44 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <gpglocation>${PROJECT_HOME}/output/gpg-in-project.sh</gpglocation>
-    <passhrase>hop-it-passphrase</passhrase>
+    <gpglocation>${PGP_GPG_LOCATION}</gpglocation>
+    <passhrase>${PGP_PASSPHRASE}</passhrase>
     <passphraseFromField>N</passphraseFromField>
     <passphraseFieldName/>
     <streamfield>sealed</streamfield>
     <resultfieldname>opened</resultfieldname>
     <attributes/>
     <GUI>
-      <xloc>128</xloc>
+      <xloc>560</xloc>
+      <yloc>160</yloc>
+    </GUI>
+  </transform>
+<transform>
+    <name>log</name>
+    <type>WriteToLog</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <loglevel>Basic</loglevel>
+    <fields>
+      <field>
+        <name>payload</name>
+      </field>
+      <field>
+        <name>opened</name>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>768</xloc>
       <yloc>160</yloc>
     </GUI>
   </transform>

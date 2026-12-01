@@ -69,3 +69,8 @@ All options of this transform support metadata injection.
 
 The Kettle `SFTPPut` step carries the server, the credentials and the proxy settings in the step itself.
 The Kettle import moves those settings into an xref:metadata-types/sftp-connection.adoc[SFTP Connection] named after the server, points the transform at it, and reuses one connection for all the steps which talked to the same server.
+
+== Samples
+
+The samples project has `transforms/sftp-put.hpl`, which uploads the content of a field as a file for each row of a Data grid: `alice.txt` and `bob.txt` in the folder `/upload/hop-samples`, which it creates.
+Its SFTP connection `samples-sftp` uses the variables `SFTP_SERVER`, `SFTP_PORT`, `SFTP_USER` and `SFTP_PASSWORD`: set them before you run it.
