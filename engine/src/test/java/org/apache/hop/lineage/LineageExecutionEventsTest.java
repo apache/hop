@@ -18,6 +18,7 @@
 package org.apache.hop.lineage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -26,7 +27,6 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -260,6 +260,11 @@ class LineageExecutionEventsTest {
     assertEquals(RunLifecyclePhase.FAILED, phase(events.get(2)));
     assertEquals("false", events.get(2).getContext().getAttributes().get("result"));
     assertEquals(RunLifecyclePhase.FAILED, phase(events.get(3)));
+    // The location keeps that the workflow failed, not how many errors it had
+    Map<String, String> workflowEnd = events.get(3).getContext().getAttributes();
+    assertEquals("false", workflowEnd.get("result"));
+    assertNull(workflowEnd.get("nrErrors"));
+    assertNull(workflowEnd.get("errors"));
   }
 
   @Test
@@ -302,6 +307,8 @@ class LineageExecutionEventsTest {
     state("other", 0, false).setExecutionEndDate(new Date());
     Execution old = execution(ExecutionType.Pipeline, "old", "orders", null, null, 0);
     old.setExecutionStartDate(new Date(System.currentTimeMillis() - 3 * 86_400_000L));
+    state("old", 0, false)
+        .setExecutionEndDate(new Date(System.currentTimeMillis() - 2 * 86_400_000L));
     for (Execution execution : List.of(recent, running, other, old)) {
       when(location.getExecution(execution.getId())).thenReturn(execution);
     }
@@ -323,7 +330,6 @@ class LineageExecutionEventsTest {
     assertTrue(
         published.getValue().stream()
             .allMatch(e -> e.getContext().getLogChannelId().equals("recent")));
-    verify(location, never()).getExecutionState("old", false);
 
     LineageRunPublisher.Result all =
         new LineageRunPublisher(new Variables(), null, mock(ILogChannel.class))
@@ -370,5 +376,132 @@ class LineageExecutionEventsTest {
             .publish(location, mock(ILineageSink.class), LastPeriod.NONE, null);
 
     assertEquals(1, result.pipelines());
+  }
+
+  private Execution recorded(ExecutionType type, String id, String name, String parentId)
+      throws Exception {
+    Execution execution = execution(type, id, name, parentId, null, 0);
+    when(location.getExecution(id)).thenReturn(execution);
+    return execution;
+  }
+
+  private static Date hoursAgo(long hours) {
+    return new Date(System.currentTimeMillis() - hours * 3_600_000L);
+  }
+
+  private LineageRunPublisher.Result publish(ILineageSink sink, LastPeriod period, String filter)
+      throws Exception {
+    return new LineageRunPublisher(new Variables(), null, mock(ILogChannel.class))
+        .publish(location, sink, period, filter);
+  }
+
+  // A location lists the run that ended last first, not the run that started last
+  @Test
+  void aRunThatStartedBeforeThePeriodAndEndedInItIsPublished() throws Exception {
+    recorded(ExecutionType.Workflow, "long", "nightly", null).setExecutionStartDate(hoursAgo(48));
+    state("long", 0, false).setExecutionEndDate(hoursAgo(1));
+    recorded(ExecutionType.Pipeline, "short", "orders", null).setExecutionStartDate(hoursAgo(12));
+    state("short", 0, false).setExecutionEndDate(hoursAgo(11));
+    recorded(ExecutionType.Pipeline, "ended", "orders", null).setExecutionStartDate(hoursAgo(30));
+    state("ended", 0, false).setExecutionEndDate(hoursAgo(25));
+    when(location.getExecutionIds(anyBoolean(), anyInt()))
+        .thenReturn(List.of("long", "short", "ended"));
+
+    LineageRunPublisher.Result result = publish(mock(ILineageSink.class), LastPeriod.ONE_DAY, null);
+
+    assertEquals(1, result.workflows(), "started two days ago, ended an hour ago");
+    assertEquals(1, result.pipelines(), "the run that ended before the period is left out");
+  }
+
+  @Test
+  void aMatchingRunStartedByARunThatDoesNotMatchIsPublishedOnItsOwn() throws Exception {
+    recorded(ExecutionType.Workflow, "w1", "nightly", null);
+    state("w1", 9_000, false).setExecutionEndDate(new Date());
+    recorded(ExecutionType.Pipeline, "p1", "load-customers", "w1");
+    state("p1", 5_000, false).setExecutionEndDate(new Date());
+    when(location.getExecutionIds(anyBoolean(), anyInt())).thenReturn(List.of("w1", "p1"));
+    ILineageSink sink = mock(ILineageSink.class);
+
+    LineageRunPublisher.Result result = publish(sink, LastPeriod.NONE, "LOAD-");
+
+    assertEquals(1, result.pipelines());
+    assertEquals(0, result.workflows());
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<List<LineageEvent>> published = ArgumentCaptor.forClass(List.class);
+    verify(sink).accept(published.capture());
+    assertTrue(
+        published.getValue().stream().allMatch(e -> e.getContext().getLogChannelId().equals("p1")));
+  }
+
+  @Test
+  void aMatchingRunStartedByAMatchingRunIsPublishedWithIt() throws Exception {
+    recorded(ExecutionType.Workflow, "w0", "load-all", null);
+    state("w0", 9_000, false).setExecutionEndDate(new Date());
+    recorded(ExecutionType.Workflow, "w1", "nightly", "w0");
+    state("w1", 8_000, false).setExecutionEndDate(new Date());
+    recorded(ExecutionType.Pipeline, "p1", "load-customers", "w1");
+    state("p1", 5_000, false).setExecutionEndDate(new Date());
+    when(location.getExecutionIds(anyBoolean(), anyInt())).thenReturn(List.of("p1", "w1", "w0"));
+    ILineageSink sink = mock(ILineageSink.class);
+
+    LineageRunPublisher.Result result = publish(sink, LastPeriod.NONE, "load-");
+
+    assertEquals(0, result.pipelines(), "published with load-all, two levels up");
+    assertEquals(1, result.workflows());
+    verify(sink, times(1)).accept(any());
+  }
+
+  // Hop stopped while it ran: the location never got an end
+  @Test
+  void aRunThatNeverEndedIsOnlyCountedWhileItIsRecent() throws Exception {
+    recorded(ExecutionType.Pipeline, "crashed", "orders", null).setExecutionStartDate(hoursAgo(72));
+    ExecutionState crashed = new ExecutionState();
+    crashed.setUpdateTime(hoursAgo(71));
+    when(location.getExecutionState("crashed", false)).thenReturn(crashed);
+    recorded(ExecutionType.Pipeline, "running", "orders", null).setExecutionStartDate(hoursAgo(30));
+    ExecutionState running = new ExecutionState();
+    running.setUpdateTime(new Date());
+    when(location.getExecutionState("running", false)).thenReturn(running);
+    when(location.getExecutionIds(anyBoolean(), anyInt()))
+        .thenReturn(List.of("crashed", "running"));
+
+    assertEquals(1, publish(mock(ILineageSink.class), LastPeriod.ONE_DAY, null).running());
+    assertEquals(2, publish(mock(ILineageSink.class), LastPeriod.NONE, null).running());
+  }
+
+  @Test
+  void aRunWithoutARecordedStartStartsAtTheSameTimeEachTime() throws Exception {
+    Execution pipeline = execution(ExecutionType.Pipeline, "p1", "orders", null, null, 0);
+    pipeline.setExecutionStartDate(null);
+    pipeline.setRegistrationDate(null);
+    state("p1", 5_000, false);
+
+    List<LineageEvent> first = lifecycle(events(pipeline));
+    List<LineageEvent> second = lifecycle(events(pipeline));
+
+    assertEquals(T0 + 5_000, first.get(0).getTimestampMillis(), "when it ended");
+    assertEquals(first.get(0).getTimestampMillis(), second.get(0).getTimestampMillis());
+  }
+
+  @Test
+  void aRunAWorkflowStartedItselfHasTheWorkflowsFileAsParent() throws Exception {
+    Execution workflow = execution(ExecutionType.Workflow, "w1", "nightly", null, null, 0);
+    workflow.setFilename("/project/nightly.hwf");
+    state("w1", 9_000, false);
+    execution(ExecutionType.Pipeline, "p1", "orders", "w1", null, 1_000);
+    state("p1", 2_000, false);
+
+    List<LineageEvent> events = lifecycle(events(workflow));
+
+    LineageEvent started =
+        events.stream()
+            .filter(e -> "p1".equals(e.getContext().getLogChannelId()))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(
+        "w1",
+        started.getContext().getAttributes().get(LineageRunLifecycleEmitter.ATTR_PARENT_RUN_ID));
+    assertNotNull(
+        started.getContext().getAttributes().get(LineageRunLifecycleEmitter.ATTR_PARENT_FILENAME));
   }
 }

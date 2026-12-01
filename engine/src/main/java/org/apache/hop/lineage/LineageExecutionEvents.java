@@ -104,26 +104,31 @@ public final class LineageExecutionEvents {
       IExecutionInfoLocation location, Execution execution, IVariables variables, ILogChannel log)
       throws HopException {
     LineageExecutionEvents converter = new LineageExecutionEvents(location, variables, log);
-    converter.run(execution, null);
+    converter.run(execution, null, null);
     return converter.events;
   }
 
-  private void run(Execution execution, Parent parent) throws HopException {
+  /**
+   * @param fallbackStart when the run started if the location kept no time for it: when the
+   *     transform, action or run that started it started; null for a run nothing started
+   */
+  private void run(Execution execution, Parent parent, Long fallbackStart) throws HopException {
     if (execution.getExecutionType() == ExecutionType.Pipeline) {
-      pipeline(execution, parent);
+      pipeline(execution, parent, fallbackStart);
     } else if (execution.getExecutionType() == ExecutionType.Workflow) {
-      workflow(execution, parent);
+      workflow(execution, parent, fallbackStart);
     }
   }
 
-  private void pipeline(Execution execution, Parent parent) throws HopException {
+  private void pipeline(Execution execution, Parent parent, Long fallbackStart)
+      throws HopException {
     String runId = execution.getId();
     ExecutionState state = location.getExecutionState(runId, false);
     PipelineMeta meta = pipelineMeta(execution);
     IVariables runVariables =
         meta == null ? variables : LineagePublisher.variablesOf(meta, variables);
     String filename = execution.getFilename();
-    long start = time(execution.getExecutionStartDate(), System.currentTimeMillis());
+    long start = startOf(execution, state, fallbackStart);
     long end = time(state == null ? null : state.getExecutionEndDate(), start);
     boolean failed = state != null && state.isFailed();
     Map<String, Map<String, Long>> metrics = metricsOf(state);
@@ -192,7 +197,8 @@ public final class LineageExecutionEvents {
                 null,
                 execution.getName(),
                 transform.getName(),
-                portable));
+                portable),
+            transformStart);
       }
 
       if (transformMeta != null) {
@@ -231,7 +237,8 @@ public final class LineageExecutionEvents {
     for (Execution child : launched.getOrDefault(runId, List.of())) {
       run(
           child,
-          new Parent(runId, execution.getName(), null, null, execution.getName(), null, portable));
+          new Parent(runId, execution.getName(), null, null, execution.getName(), null, portable),
+          start);
     }
 
     if (state != null && Const.NVL(state.getStatusDescription(), "").startsWith("Stopped")) {
@@ -257,14 +264,15 @@ public final class LineageExecutionEvents {
         lifecycle(failed ? RunLifecyclePhase.FAILED : RunLifecyclePhase.FINISHED));
   }
 
-  private void workflow(Execution execution, Parent parent) throws HopException {
+  private void workflow(Execution execution, Parent parent, Long fallbackStart)
+      throws HopException {
     String runId = execution.getId();
     ExecutionState state = location.getExecutionState(runId, false);
     WorkflowMeta meta = workflowMeta(execution);
     IVariables runVariables =
         meta == null ? variables : LineagePublisher.variablesOf(meta, variables);
     String filename = execution.getFilename();
-    long start = time(execution.getExecutionStartDate(), System.currentTimeMillis());
+    long start = startOf(execution, state, fallbackStart);
     long end = time(state == null ? null : state.getExecutionEndDate(), start);
     boolean failed = state != null && state.isFailed();
 
@@ -329,7 +337,8 @@ public final class LineageExecutionEvents {
                 action.getName(),
                 null,
                 null,
-                portable));
+                portable),
+            actionStart);
       }
 
       ActionResult result = actionResult(runId, action.getId());
@@ -350,11 +359,10 @@ public final class LineageExecutionEvents {
 
     // Runs the workflow started itself, not one of its actions
     for (Execution child : launched.getOrDefault(runId, List.of())) {
-      run(child, new Parent(runId, execution.getName(), null, null, null, null, null));
+      run(child, new Parent(runId, execution.getName(), null, null, null, null, portable), start);
     }
 
-    ctx.putAttribute("errors", failed ? "1" : "0");
-    ctx.putAttribute("nrErrors", failed ? "1" : "0");
+    // The location keeps whether the workflow failed, not how many errors it had: no error count
     ctx.putAttribute("result", Boolean.toString(!failed));
     ctx.putAttribute(LineageRunLifecycleEmitter.OUTCOME, outcome(failed));
     add(
@@ -362,6 +370,29 @@ public final class LineageExecutionEvents {
         LineageEventKind.RUN_LIFECYCLE,
         ctx.build(),
         lifecycle(failed ? RunLifecyclePhase.FAILED : RunLifecyclePhase.FINISHED));
+  }
+
+  /**
+   * When a run started: as the location recorded it, or else when the location registered it, when
+   * it ended, or when what started it started. Never the time of the publication, so that a run
+   * published twice starts at the same time.
+   */
+  private static long startOf(Execution execution, ExecutionState state, Long fallbackStart)
+      throws HopException {
+    Date start = execution.getExecutionStartDate();
+    if (start == null) {
+      start = execution.getRegistrationDate();
+    }
+    if (start == null && state != null) {
+      start = state.getExecutionEndDate();
+    }
+    if (start != null) {
+      return start.getTime();
+    }
+    if (fallbackStart != null) {
+      return fallbackStart;
+    }
+    throw new HopException("The location kept no time for run " + execution.getId());
   }
 
   /** What an action ended with, from the result the location kept: unknown when it kept none. */

@@ -59,11 +59,11 @@ hop lineage-publish-runs -j my-project -l audit -s marquez -p ONE_WEEK -n load-
 |Lineage sink
 |The xref:metadata-types/lineage-sink.adoc[Lineage Sink] to publish to.
 
-|Runs started in the last
-|Only the runs that started in this last period are published, with the runs they started. `-` publishes every run the location has. The default is one day.
+|Runs ended in the last
+|Only the runs that ended in this last period are published, with the runs they started. A run that started before the period and ended in it is published, so a nightly publication of the last day misses no run. `-` publishes every run the location has. The default is one day.
 
 |Name contains
-|Only the pipelines and workflows whose name contains this text, ignoring case. Empty publishes them all.
+|Only the pipelines and workflows whose name contains this text, ignoring case, each with the runs it started, whatever their names. A matching run started by a run that doesn't match, such as pipeline `load-customers` started by workflow `nightly` with `load-`, is published on its own. Empty publishes them all.
 |===
 
 On the command line, `-l` (`--location`) names the location, `-s` (`--sink`) the lineage sink, `-p` (`--period`) the period (`ONE_HOUR`, `ONE_DAY`, `ONE_WEEK`, ..., or `NONE` for every run; the default is `ONE_DAY`) and `-n` (`--name`) the text the names contain; `-j` and `-e` select the project and environment.
@@ -72,7 +72,8 @@ On the command line, `-l` (`--location`) names the location, `-s` (`--sink`) the
 
 The action succeeds when every run was read and the sink delivered all of it.
 It fails when a run can't be read (the others are still published), or the sink refused or didn't receive part of it; the log says which.
-A run that has not ended yet is left out and counted in the log; a later publication picks it up.
+A run that has not ended yet is left out and counted in the log; the first publication after it ended picks it up.
+A run that never got an end, because Hop stopped while it ran, is never published; it is counted while it started or was updated within the period.
 
 == Notes
 

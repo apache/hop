@@ -47,7 +47,7 @@ import picocli.CommandLine;
 @HopCommand(
     id = "lineage-publish-runs",
     description = "Publish the runs an execution information location recorded to a lineage sink")
-@SuppressWarnings("java:S106") // command line tool: the exit code is its answer
+@SuppressWarnings("java:S1147") // command line tool: the exit code is its answer
 public class LineagePublishRunsCommand implements Runnable, IHopCommand, IHasHopMetadataProvider {
 
   @CommandLine.Option(
@@ -65,13 +65,15 @@ public class LineagePublishRunsCommand implements Runnable, IHopCommand, IHasHop
   @CommandLine.Option(
       names = {"-p", "--period"},
       description =
-          "Only the runs that started in this last period: ${COMPLETION-CANDIDATES}. NONE"
+          "Only the runs that ended in this last period: ${COMPLETION-CANDIDATES}. NONE"
               + " publishes every run the location has. The default is ONE_DAY.")
   private LastPeriod period = LastPeriod.ONE_DAY;
 
   @CommandLine.Option(
       names = {"-n", "--name"},
-      description = "Only the pipelines and workflows whose name contains this text, ignoring case")
+      description =
+          "Only the pipelines and workflows whose name contains this text, ignoring case, each"
+              + " with the runs it started")
   private String nameFilter;
 
   private CommandLine cmd;

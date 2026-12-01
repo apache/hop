@@ -20,8 +20,10 @@ package org.apache.hop.lineage;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.util.Utils;
@@ -84,7 +86,7 @@ public class LineageRunPublisher {
   }
 
   /**
-   * Publishes the runs that started within {@code period}, with the runs they started.
+   * Publishes the runs that ended within {@code period}, with the runs they started.
    *
    * @param locationName the execution information location, variables allowed
    * @param sinkName the lineage sink, variables allowed
@@ -127,6 +129,10 @@ public class LineageRunPublisher {
    * Hands the events of the selected runs to {@code sink}, without waiting for their delivery. A
    * run that can't be read is skipped and named in the result.
    *
+   * <p>A run is selected when it ended within the period, so a run that started before the period
+   * is published by the first publication after it ended. A run that matches the name filter is
+   * published with the run that started it when that run matches too, and on its own otherwise.
+   *
    * @return what was handed over; without health
    */
   public Result publish(
@@ -139,8 +145,8 @@ public class LineageRunPublisher {
     Date since = since(period);
     String filter = Utils.isEmpty(nameFilter) ? null : nameFilter.toLowerCase(Locale.ROOT);
 
-    // Newest first: stop at the first run that started before the period. With the child runs:
-    // a location leaves out the runs that have a parent, also when it did not record that parent.
+    // With the child runs: a location leaves out the runs that have a parent, also when it did
+    // not record that parent. In no order that can be relied on: no list is sorted on the end.
     for (String id : location.getExecutionIds(true, 0)) {
       try {
         Execution execution = location.getExecution(id);
@@ -149,22 +155,20 @@ public class LineageRunPublisher {
                 && execution.getExecutionType() != ExecutionType.Workflow)) {
           continue;
         }
-        Date start = execution.getExecutionStartDate();
-        if (since != null && start != null && start.before(since)) {
-          break;
-        }
-        if (isPublishedWithItsParent(location, execution)) {
-          continue;
-        }
-        if (filter != null
-            && !(execution.getName() != null
-                && execution.getName().toLowerCase(Locale.ROOT).contains(filter))) {
+        if (!isPublishedOnItsOwn(location, execution, filter)) {
           continue;
         }
         ExecutionState state = location.getExecutionState(id, false);
-        if (state == null || state.getExecutionEndDate() == null) {
-          // Still running, or it stopped without an end: its end is unknown
-          running++;
+        Date end = state == null ? null : state.getExecutionEndDate();
+        if (end == null) {
+          // Still running, or it stopped without an end. Counted while it is recent: a run
+          // that Hop never saw end (Hop was stopped) would be counted forever otherwise.
+          if (isRecent(execution, state, since)) {
+            running++;
+          }
+          continue;
+        }
+        if (since != null && end.before(since)) {
           continue;
         }
         List<LineageEvent> events = LineageExecutionEvents.of(location, execution, variables, log);
@@ -184,14 +188,46 @@ public class LineageRunPublisher {
   }
 
   /**
-   * Whether a run is published as part of the run that started it: that run is in the location too.
-   * A run whose parent the location did not record, such as a pipeline a workflow without the
-   * location started, is published on its own.
+   * Whether a run is published as a run of its own, and not as part of a run that started it. It is
+   * when its name matches and none of the runs above it the location recorded is published: a run
+   * that is in the location and matches the filter. Without a filter, that is when the run that
+   * started it is not in the location, such as a pipeline a workflow without the location started.
    */
-  private static boolean isPublishedWithItsParent(
-      IExecutionInfoLocation location, Execution execution) throws HopException {
-    return !Utils.isEmpty(execution.getParentId())
-        && location.getExecution(execution.getParentId()) != null;
+  private static boolean isPublishedOnItsOwn(
+      IExecutionInfoLocation location, Execution execution, String filter) throws HopException {
+    if (!matches(execution, filter)) {
+      return false;
+    }
+    Set<String> seen = new HashSet<>();
+    seen.add(execution.getId());
+    String parentId = execution.getParentId();
+    while (!Utils.isEmpty(parentId) && seen.add(parentId)) {
+      Execution parent = location.getExecution(parentId);
+      if (parent == null) {
+        return true;
+      }
+      if (matches(parent, filter)) {
+        return false;
+      }
+      parentId = parent.getParentId();
+    }
+    return true;
+  }
+
+  private static boolean matches(Execution execution, String filter) {
+    return filter == null
+        || (execution.getName() != null
+            && execution.getName().toLowerCase(Locale.ROOT).contains(filter));
+  }
+
+  /** Whether a run that has no end was started or updated within the period. */
+  private static boolean isRecent(Execution execution, ExecutionState state, Date since) {
+    if (since == null) {
+      return true;
+    }
+    Date start = execution.getExecutionStartDate();
+    Date update = state == null ? null : state.getUpdateTime();
+    return (start != null && !start.before(since)) || (update != null && !update.before(since));
   }
 
   /** The execution information location of that name, initialized. */
@@ -216,7 +252,17 @@ public class LineageRunPublisher {
     ILineageSink sink = LineageHub.loadSink(target);
     Variables settings = new Variables();
     target.settings().forEach(settings::setVariable);
-    sink.init(settings, log);
+    try {
+      sink.init(settings, log);
+    } catch (Exception e) {
+      // A sink can start a sender or a spool before it finds a setting it can't use
+      try {
+        sink.shutdown();
+      } catch (Exception shutdown) {
+        e.addSuppressed(shutdown);
+      }
+      throw e;
+    }
     return sink;
   }
 
@@ -243,7 +289,7 @@ public class LineageRunPublisher {
       }
     }
     if (result.running() > 0) {
-      line.append(". Left out, not ended yet: ").append(result.running());
+      line.append(". Left out, not ended: ").append(result.running());
     }
     if (!result.unreadable().isEmpty()) {
       line.append(". Not published: ").append(String.join(", ", result.unreadable()));

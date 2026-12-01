@@ -29,6 +29,7 @@ Usage: python3 -I 0014-check-runs.py <OpenLineage log> <folder of the location>
 
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime
@@ -44,7 +45,13 @@ def events(path):
 
 
 def seconds(event_time):
-    return datetime.fromisoformat(event_time.replace("Z", "+00:00")).timestamp()
+    """Seconds since the epoch. OpenLineage leaves out the trailing zeros of the fraction
+    (08:23:36.67), which Python before 3.11 does not read: it is padded to six digits."""
+    head, fraction, zone = re.match(
+        r"(.*T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(.*)$", event_time.replace("Z", "+00:00")
+    ).groups()
+    padded = f"{head}.{(fraction or '0').ljust(6, '0')[:6]}{zone}"
+    return datetime.fromisoformat(padded).timestamp()
 
 
 def recorded_ids(folder):
