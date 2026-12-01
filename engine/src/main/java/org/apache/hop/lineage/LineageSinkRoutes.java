@@ -90,9 +90,8 @@ public final class LineageSinkRoutes {
    * and no file name: its lineage is not the pipeline's. Its sinks get only the test's results, see
    * {@link #ofUnitTest}.
    *
-   * <p>This covers the sinks selected in run configurations only. Sinks set up with the {@code
-   * HOP_LINEAGE_*} variables get every event of the process, a unit test run's included: {@link
-   * #isEnabled(IPipelineEngine)} is true for it when lineage is enabled that way.
+   * <p>This covers the sinks selected in run configurations only. The sinks set up with the {@code
+   * HOP_LINEAGE_*} variables don't get such a run either, see {@link #isForVariableSinks}.
    */
   public static Set<String> of(IPipelineEngine<PipelineMeta> pipeline) {
     return ofRun(pipeline, LineageHub.getInstance());
@@ -114,9 +113,8 @@ public final class LineageSinkRoutes {
 
   /**
    * Whether the results of the unit test a pipeline run runs are observed: lineage is enabled with
-   * variables, or the run has sinks for its results ({@link #ofUnitTest}). Unless lineage is
-   * enabled with variables, {@link #isEnabled(IPipelineEngine)} is false for such a run, which then
-   * reports no lineage of its own.
+   * variables, or the run has sinks for its results ({@link #ofUnitTest}). {@link
+   * #isEnabled(IPipelineEngine)} is false for such a run, which reports no lineage of its own.
    */
   public static boolean isUnitTestReported(IPipelineEngine<PipelineMeta> pipeline) {
     return isUnitTestReported(pipeline, LineageHub.getInstance());
@@ -139,8 +137,8 @@ public final class LineageSinkRoutes {
    * The keys of the sinks a workflow run reports to; empty when there are none, or when a unit test
    * run started it: its lineage is not a run of the pipelines and files it touches, any more than
    * the unit test run's own (see {@link #of(IPipelineEngine)}). As there, this covers the sinks
-   * selected in run configurations only, not the ones set up with the {@code HOP_LINEAGE_*}
-   * variables.
+   * selected in run configurations only; the ones set up with the {@code HOP_LINEAGE_*} variables
+   * don't get such a run either, see {@link #isForVariableSinks}.
    */
   public static Set<String> of(IWorkflowEngine<WorkflowMeta> workflow) {
     return ofRun(workflow, LineageHub.getInstance());
@@ -156,11 +154,24 @@ public final class LineageSinkRoutes {
   }
 
   /**
+   * Whether the sinks set up with the {@code HOP_LINEAGE_*} variables get the events of a run. They
+   * don't when another run reports its transforms ({@link #VAR_REPORTED_BY_ENGINE}), nor when it is
+   * a unit test run or a unit test run started it: such a run runs a copy of the pipeline, with
+   * data sets in place of transforms. Those sinks get the test's results only, as the sinks of a
+   * run configuration do ({@link #ofUnitTest}).
+   */
+  public static boolean isForVariableSinks(IVariables run) {
+    return !isReportedByEngine(run) && !isUnitTestRun(run);
+  }
+
+  /**
    * Whether lineage is observed for a pipeline run: lineage is enabled with variables, or the run
    * reports to a sink of its own. Callers that do extra work only to fill in an event check this.
+   * False for a unit test run, which reports only the test's results (see {@link
+   * #isUnitTestReported}).
    */
   public static boolean isEnabled(IPipelineEngine<PipelineMeta> pipeline) {
-    if (isReportedByEngine(pipeline)) {
+    if (!isForVariableSinks(pipeline)) {
       return false;
     }
     return LineageHub.getInstance().isEnabled() || !of(pipeline).isEmpty();
@@ -168,7 +179,7 @@ public final class LineageSinkRoutes {
 
   /** Whether lineage is observed for a workflow run; see {@link #isEnabled(IPipelineEngine)}. */
   public static boolean isEnabled(IWorkflowEngine<WorkflowMeta> workflow) {
-    if (isReportedByEngine(workflow)) {
+    if (!isForVariableSinks(workflow)) {
       return false;
     }
     return LineageHub.getInstance().isEnabled() || !of(workflow).isEmpty();

@@ -74,8 +74,9 @@ public final class LineageUnitTestEmitter {
       if (ctx == null) {
         return;
       }
-      // The run's other events reach these sinks only when it is not a unit test run
-      ctx.sinks(sinks);
+      // The run's other events reach none of these sinks, nor the ones set up with variables: it
+      // is a unit test run (LineageSinkRoutes.isForVariableSinks). Its results reach them all.
+      ctx.sinks(sinks).forVariableSinks(!LineageSinkRoutes.isReportedByEngine(pipeline));
       PipelineMeta definition = tested != null ? tested : pipeline.getPipelineMeta();
       if (definition != null && !Utils.isEmpty(definition.getFilename())) {
         LineageRunLifecycleEmitter.fillFilenameFields(ctx, definition.getFilename(), pipeline);
