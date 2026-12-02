@@ -65,3 +65,7 @@ Insert inserts, truncate first truncates the table.
 
 |===
 
+== Samples
+
+The samples project has `transforms/postgresql-bulk-loader.hpl`, which empties the table `public.hop_samples_bulk` and loads the 2 rows of a Data grid, with the fields `id` and `name`, into it with `COPY`.
+Create a connection named `postgresql` and the table with `CREATE TABLE public.hop_samples_bulk (id INTEGER, name VARCHAR(50))` before you run it.

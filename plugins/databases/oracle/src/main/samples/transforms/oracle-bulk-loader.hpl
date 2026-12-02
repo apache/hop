@@ -37,11 +37,36 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Load rows into an Oracle table with SQL*Loader. Create an Oracle connection named oracle before running.</note>
+      <note>The Oracle Bulk Loader writes the rows to a data file and a control file, and loads them into a table with SQL*Loader (sqlldr).
+This sample empties the table hop_samples_bulk and loads the 2 rows of the Data grid, with the fields id and name, into it,
+with the files in ${java.io.tmpdir}/hop-samples/oracle-bulk-loader.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>74</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs an Oracle database, SQL*Loader (sqlldr) of an Oracle client,
+and an Oracle relational database connection called "oracle" in the project metadata, with "Connect using" set to SERVICE_NAME.
+Set the ORACLE_SQLLDR variable to the full path of sqlldr, and create the table: CREATE TABLE hop_samples_bulk (id NUMBER, name VARCHAR2(50))
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>90</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -123,23 +148,33 @@ limitations under the License.
     <connection>oracle</connection>
     <bind_size>0</bind_size>
     <commit>100000</commit>
-    <control_file>control${Internal.Transform.CopyNr}.cfg</control_file>
-    <data_file>load${Internal.Transform.CopyNr}.dat</data_file>
+    <control_file>${java.io.tmpdir}/hop-samples/oracle-bulk-loader/control${Internal.Transform.CopyNr}.cfg</control_file>
+    <data_file>${java.io.tmpdir}/hop-samples/oracle-bulk-loader/load${Internal.Transform.CopyNr}.dat</data_file>
     <direct_path>N</direct_path>
     <erase_files>Y</erase_files>
     <errors>50</errors>
-    <fail_on_error>N</fail_on_error>
+    <fail_on_error>Y</fail_on_error>
     <fail_on_warning>N</fail_on_warning>
-    <load_action>APPEND</load_action>
+    <load_action>TRUNCATE</load_action>
     <load_method>AUTO_END</load_method>
     <parallel>N</parallel>
     <read_size>0</read_size>
-    <sqlldr>sqlldr</sqlldr>
-    <table>target load table</table>
+    <sqlldr>${ORACLE_SQLLDR}</sqlldr>
+    <table>hop_samples_bulk</table>
+    <mapping>
+      <stream_name>id</stream_name>
+      <field_name>id</field_name>
+      <date_mask/>
+    </mapping>
+    <mapping>
+      <stream_name>name</stream_name>
+      <field_name>name</field_name>
+      <date_mask/>
+    </mapping>
     <attributes/>
     <GUI>
-      <xloc>1376</xloc>
-      <yloc>544</yloc>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

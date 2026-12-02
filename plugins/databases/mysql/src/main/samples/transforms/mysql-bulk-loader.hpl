@@ -37,11 +37,37 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Load rows into a MySQL table with LOAD DATA. Create a MySQL connection named mysql before running.</note>
+      <note>The MySQL bulk loader writes the rows to a FIFO file and loads them into a table with LOAD DATA LOCAL INFILE.
+This sample loads the 2 rows of the Data grid, with the fields id and name, into the table hop_samples_bulk through the FIFO file /tmp/fifo,
+and replaces the rows that have the same id.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>74</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs a MySQL database, the MySQL JDBC driver in the lib/jdbc folder of Hop,
+and a MySQL relational database connection called "mysql" in the project metadata, with the option allowLoadLocalInfile=true.
+The server must allow local files (local_infile=ON), and Hop creates the FIFO file with mkfifo, so the sample runs on Linux or macOS.
+Create the table: CREATE TABLE hop_samples_bulk (id INT PRIMARY KEY, name VARCHAR(50))
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>106</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -129,24 +155,24 @@ limitations under the License.
     <fields>
       <field>
         <field_format_ok>OK</field_format_ok>
-        <field_name>column1</field_name>
-        <stream_name>column1</stream_name>
+        <field_name>id</field_name>
+        <stream_name>id</stream_name>
       </field>
       <field>
         <field_format_ok>OK</field_format_ok>
-        <field_name>column2</field_name>
-        <stream_name>column2</stream_name>
+        <field_name>name</field_name>
+        <stream_name>name</stream_name>
       </field>
     </fields>
     <fifo_file_name>/tmp/fifo</fifo_file_name>
     <ignore>N</ignore>
     <local>Y</local>
-    <replace>N</replace>
+    <replace>Y</replace>
     <schema/>
-    <table>testTable</table>
+    <table>hop_samples_bulk</table>
     <attributes/>
     <GUI>
-      <xloc>464</xloc>
+      <xloc>352</xloc>
       <yloc>160</yloc>
     </GUI>
   </transform>
