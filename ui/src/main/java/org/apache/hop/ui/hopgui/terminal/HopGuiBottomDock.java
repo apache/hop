@@ -1145,13 +1145,14 @@ public class HopGuiBottomDock extends Composite implements TabClosable {
     return terminalFontSizePercent;
   }
 
-  /** Rename a terminal tab via dialog */
+  /** Rename a terminal tab with an inline text editor */
   private void renameTerminalTab(CTabItem item) {
     if (item == null || item == newTerminalTab) {
       return;
     }
 
     final Text text = new Text(terminalTabs, SWT.BORDER);
+    PropsUi.setLook(text);
     text.setText(item.getText());
 
     Rectangle bounds = item.getBounds();
