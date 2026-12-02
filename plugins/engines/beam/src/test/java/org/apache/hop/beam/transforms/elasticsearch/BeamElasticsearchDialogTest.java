@@ -73,7 +73,7 @@ class BeamElasticsearchDialogTest extends SwtBotTestBase {
           dialog.text(5).setText("test-password");
           display.syncExec(
               () -> assertTrue(isMasked(dialog.text(5).widget), "password must be masked"));
-          dialog.cTabItem("Documents").activate();
+          cTabItem(dialog, "Documents").activate();
           // SWTBot filters out fields on the now-hidden Connection tab.
           dialog.text(1).setText("payload");
           if (kind.equals("Input")) {

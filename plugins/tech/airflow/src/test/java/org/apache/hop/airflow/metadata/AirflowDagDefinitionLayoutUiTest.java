@@ -106,7 +106,7 @@ class AirflowDagDefinitionLayoutUiTest extends SwtBotTestBase {
                     List<String> texts = new ArrayList<>();
                     for (CTabFolder folder : findAll(parent.get(), CTabFolder.class)) {
                       for (CTabItem item : folder.getItems()) {
-                        texts.add(item.getText());
+                        texts.add(item.getText().trim());
                       }
                     }
                     return texts;

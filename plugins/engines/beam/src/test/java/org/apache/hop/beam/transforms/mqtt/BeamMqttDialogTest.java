@@ -70,7 +70,7 @@ class BeamMqttDialogTest extends SwtBotTestBase {
           display.syncExec(
               () ->
                   assertNotEquals(0, b.textWithLabel("Password").widget.getStyle() & SWT.PASSWORD));
-          b.cTabItem("Payload").activate();
+          cTabItem(b, "Payload").activate();
           var payloadTypes = b.ccomboBoxWithLabel("Payload type");
           display.syncExec(
               () ->
@@ -78,7 +78,7 @@ class BeamMqttDialogTest extends SwtBotTestBase {
                       new String[] {"String", "Binary"}, payloadTypes.widget.getItems()));
           b.textWithLabel("Payload field").setText("body");
           b.ccomboBoxWithLabel("Payload type").setText("Binary");
-          b.cTabItem("Limits").activate();
+          cTabItem(b, "Limits").activate();
           b.textWithLabel("Maximum records").setText("7");
           b.textWithLabel("Maximum read time (seconds)").setText("10");
           b.button(buttonLabel("System.Button.OK")).click();
@@ -108,7 +108,7 @@ class BeamMqttDialogTest extends SwtBotTestBase {
           b.textWithLabel("Client ID prefix").setText("writer");
           b.textWithLabel("Username").setText("user");
           b.textWithLabel("Password").setText("${SECRET}");
-          b.cTabItem("Payload").activate();
+          cTabItem(b, "Payload").activate();
           var payloadTypes = b.ccomboBoxWithLabel("Payload type");
           display.syncExec(
               () ->

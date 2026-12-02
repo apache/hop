@@ -314,7 +314,7 @@ public class GraphOutputDialog extends BaseTransformDialog {
   private void addFieldMappingsTab(int margin, String[] fieldNames) {
     CTabItem wPropertiesTab = new CTabItem(wTabFolder, SWT.NONE);
     wPropertiesTab.setFont(GuiResource.getInstance().getFontDefault());
-    wPropertiesTab.setText("Field to properties mappings  ");
+    wPropertiesTab.setText("Field to properties mappings");
 
     Composite wPropertiesComp = new Composite(wTabFolder, SWT.NONE);
     PropsUi.setLook(wPropertiesComp);
@@ -368,7 +368,7 @@ public class GraphOutputDialog extends BaseTransformDialog {
   private void addRelMappingsTab(int margin, String[] fieldNames) {
     CTabItem wRelationshipsTab = new CTabItem(wTabFolder, SWT.NONE);
     wRelationshipsTab.setFont(GuiResource.getInstance().getFontDefault());
-    wRelationshipsTab.setText("Field to relationship mappings  ");
+    wRelationshipsTab.setText("Field to relationship mappings");
 
     Composite wRelationshipsComp = new Composite(wTabFolder, SWT.NONE);
     PropsUi.setLook(wRelationshipsComp);
@@ -426,7 +426,7 @@ public class GraphOutputDialog extends BaseTransformDialog {
   private void addNodeMappingsTab(String[] fieldNames) {
     CTabItem wNodesTab = new CTabItem(wTabFolder, SWT.NONE);
     wNodesTab.setFont(GuiResource.getInstance().getFontDefault());
-    wNodesTab.setText("Node label mappings  ");
+    wNodesTab.setText("Node label mappings");
 
     Composite wNodesComp = new Composite(wTabFolder, SWT.NONE);
     PropsUi.setLook(wNodesComp);

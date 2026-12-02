@@ -84,6 +84,14 @@ public abstract class BaseDialog extends Dialog {
   public static final String NO_DEFAULT_HANDLER = "NoDefaultHandler";
 
   /**
+   * Set this on a CTabFolder to keep its tab labels untouched by addSpacesOnTabs(), for example
+   * when the text of the tab items is used as an identifier: folder.setData(NO_TAB_SPACES, true)
+   */
+  public static final String NO_TAB_SPACES = "NoTabSpaces";
+
+  private static final String TAB_SPACES_ADDED = "TabSpacesAdded";
+
+  /**
    * Shell data key for the object being edited (transform meta, action, metadata, …). When the
    * value implements {@link org.apache.hop.core.security.IDialogEditable}, {@link
    * #defaultShellHandling} makes the dialog read-only if the current user lacks the required edit
@@ -1196,20 +1204,36 @@ public abstract class BaseDialog extends Dialog {
     return text.replace("&", "").replaceAll("\\s+", "").toLowerCase();
   }
 
+  /**
+   * Add spaces around the labels of the tab items of all the tab folders found in the given
+   * composite, including the composite itself and nested composites. No space is added in front of
+   * the label when the tab item has an image. A tab item is only padded once. Tab folders flagged
+   * with NO_TAB_SPACES are left alone.
+   *
+   * @param composite The composite to look for tab folders in
+   */
   public static void addSpacesOnTabs(Composite composite) {
     if (composite == null || composite.isDisposed()) {
       return;
     }
 
-    for (Control control : composite.getChildren()) {
-      // Some of these are composites, so check first
-      //
-      if (control instanceof CTabFolder cTabFolder) {
-        for (CTabItem item : cTabFolder.getItems()) {
-          if (item.getText() != null) {
-            item.setText("  " + item.getText() + "  ");
-          }
+    if (composite instanceof CTabFolder cTabFolder && cTabFolder.getData(NO_TAB_SPACES) == null) {
+      for (CTabItem item : cTabFolder.getItems()) {
+        if (item.getData(TAB_SPACES_ADDED) == null && !StringUtils.isEmpty(item.getText())) {
+          // The image already separates the label from the edge of the tab
+          //
+          String prefix = item.getImage() == null ? "  " : "";
+          item.setText(prefix + item.getText() + "  ");
+          item.setData(TAB_SPACES_ADDED, true);
         }
+      }
+    }
+
+    // Tab folders can be nested in other composites
+    //
+    for (Control control : composite.getChildren()) {
+      if (control instanceof Composite child) {
+        addSpacesOnTabs(child);
       }
     }
   }

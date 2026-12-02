@@ -29,6 +29,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.dialog.BaseDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.dialog.MessageBox;
 import org.apache.hop.ui.core.gui.GuiResource;
@@ -145,6 +146,10 @@ public class NeoConnectionEditor extends MetadataEditor<NeoConnection> {
     addAdvancedTab(props, variables, middle, margin);
     addUrlsTab(props, variables);
 
+    // Add spaces on the tab items, also when the editor is not shown in a dialog
+    //
+    BaseDialog.addSpacesOnTabs(wTabFolder);
+
     // Always select the basic tab
     wTabFolder.setSelection(0);
 
@@ -187,7 +192,7 @@ public class NeoConnectionEditor extends MetadataEditor<NeoConnection> {
   private void addBasicTab(PropsUi props, IVariables variables, int middle, int margin) {
     CTabItem wModelTab = new CTabItem(wTabFolder, SWT.NONE);
     wModelTab.setFont(GuiResource.getInstance().getFontDefault());
-    wModelTab.setText("Basic   ");
+    wModelTab.setText("Basic");
     ScrolledComposite wBasicSComp = new ScrolledComposite(wTabFolder, SWT.V_SCROLL | SWT.H_SCROLL);
     wBasicSComp.setLayout(new FillLayout());
 
@@ -348,7 +353,7 @@ public class NeoConnectionEditor extends MetadataEditor<NeoConnection> {
   private void addProtocolTab(PropsUi props, IVariables variables, int middle, int margin) {
     CTabItem wProtocolTab = new CTabItem(wTabFolder, SWT.NONE);
     wProtocolTab.setFont(GuiResource.getInstance().getFontDefault());
-    wProtocolTab.setText("Protocol   ");
+    wProtocolTab.setText("Protocol");
     ScrolledComposite wProtocolSComp =
         new ScrolledComposite(wTabFolder, SWT.V_SCROLL | SWT.H_SCROLL);
     wProtocolSComp.setLayout(new FillLayout());
@@ -528,7 +533,7 @@ public class NeoConnectionEditor extends MetadataEditor<NeoConnection> {
   private void addAdvancedTab(PropsUi props, IVariables variables, int middle, int margin) {
     CTabItem wAdvancedTab = new CTabItem(wTabFolder, SWT.NONE);
     wAdvancedTab.setFont(GuiResource.getInstance().getFontDefault());
-    wAdvancedTab.setText("Advanced  ");
+    wAdvancedTab.setText("Advanced");
     ScrolledComposite wAdvancedSComp =
         new ScrolledComposite(wTabFolder, SWT.V_SCROLL | SWT.H_SCROLL);
     wAdvancedSComp.setLayout(new FillLayout());

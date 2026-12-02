@@ -66,10 +66,10 @@ class BeamSnowflakeInputDialogTest extends SwtBotTestBase {
           dialog.text(3).setText("secret-password");
           display.syncExec(
               () -> assertTrue(isMasked(dialog.text(3).widget), "password must be masked"));
-          dialog.cTabItem("Staging").activate();
+          cTabItem(dialog, "Staging").activate();
           dialog.text(1).setText("gs://hop-stage/in/");
           dialog.text(2).setText("HOP_INT");
-          dialog.cTabItem("Read").activate();
+          cTabItem(dialog, "Read").activate();
           dialog.text(1).setText("CUSTOMERS");
           dialog.button(buttonLabel("System.Button.OK")).click();
         });

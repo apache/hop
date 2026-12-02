@@ -200,7 +200,7 @@ public class CypherDialog extends BaseTransformDialog {
     lastControl = wBatchSize;
 
     Label wlReadOnly = new Label(wOptionsComp, SWT.RIGHT);
-    wlReadOnly.setText("Read only statement? ");
+    wlReadOnly.setText("Read only statement?");
     PropsUi.setLook(wlReadOnly);
     FormData fdlReadOnly = new FormData();
     fdlReadOnly.left = new FormAttachment(0, 0);
@@ -217,7 +217,7 @@ public class CypherDialog extends BaseTransformDialog {
     lastControl = wReadOnly;
 
     Label wlRetry = new Label(wOptionsComp, SWT.RIGHT);
-    wlRetry.setText("Reconnect once after disconnection? ");
+    wlRetry.setText("Reconnect once after disconnection?");
     PropsUi.setLook(wlRetry);
     FormData fdlRetry = new FormData();
     fdlRetry.left = new FormAttachment(0, 0);
@@ -251,7 +251,7 @@ public class CypherDialog extends BaseTransformDialog {
     lastControl = wNrRetriesOnError;
 
     Label wlCypherFromField = new Label(wOptionsComp, SWT.RIGHT);
-    wlCypherFromField.setText("Get Cypher from input field? ");
+    wlCypherFromField.setText("Get Cypher from input field?");
     PropsUi.setLook(wlCypherFromField);
     FormData fdlCypherFromField = new FormData();
     fdlCypherFromField.left = new FormAttachment(0, 0);

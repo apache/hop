@@ -280,6 +280,10 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
     addOptionsTab();
     addSshTunnelTab();
 
+    // Add spaces on the tab items, also when the editor is not shown in a dialog
+    //
+    BaseDialog.addSpacesOnTabs(wTabFolder);
+
     // Select the general tab
     //
     wTabFolder.setSelection(0);
@@ -383,7 +387,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
 
     CTabItem wGeneralTab = new CTabItem(wTabFolder, SWT.NONE);
     wGeneralTab.setFont(GuiResource.getInstance().getFontDefault());
-    wGeneralTab.setText("   " + BaseMessages.getString(PKG, "DatabaseDialog.DbTab.title") + "   ");
+    wGeneralTab.setText(BaseMessages.getString(PKG, "DatabaseDialog.DbTab.title"));
 
     wGeneralComp = new Composite(wTabFolder, SWT.NONE);
     PropsUi.setLook(wGeneralComp);
@@ -794,8 +798,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
 
     CTabItem wAdvancedTab = new CTabItem(wTabFolder, SWT.NONE);
     wAdvancedTab.setFont(GuiResource.getInstance().getFontDefault());
-    wAdvancedTab.setText(
-        "  " + BaseMessages.getString(PKG, "DatabaseDialog.AdvancedTab.title") + "  ");
+    wAdvancedTab.setText(BaseMessages.getString(PKG, "DatabaseDialog.AdvancedTab.title"));
 
     Composite wAdvancedComp = new Composite(wTabFolder, SWT.NONE);
     PropsUi.setLook(wAdvancedComp);
@@ -1049,8 +1052,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
 
     CTabItem wOptionsTab = new CTabItem(wTabFolder, SWT.NONE);
     wOptionsTab.setFont(GuiResource.getInstance().getFontDefault());
-    wOptionsTab.setText(
-        "   " + BaseMessages.getString(PKG, "DatabaseDialog.OptionsTab.title") + "   ");
+    wOptionsTab.setText(BaseMessages.getString(PKG, "DatabaseDialog.OptionsTab.title"));
 
     Composite wOptionsComp = new Composite(wTabFolder, SWT.NONE);
     PropsUi.setLook(wOptionsComp);
@@ -1115,8 +1117,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
 
     CTabItem wSshTunnelTab = new CTabItem(wTabFolder, SWT.NONE);
     wSshTunnelTab.setFont(GuiResource.getInstance().getFontDefault());
-    wSshTunnelTab.setText(
-        "  " + BaseMessages.getString(PKG, "DatabaseDialog.SshTunnelTab.title") + "  ");
+    wSshTunnelTab.setText(BaseMessages.getString(PKG, "DatabaseDialog.SshTunnelTab.title"));
 
     // The jump hosts make this tab taller than the others: scroll rather than cut it off
     ScrolledComposite wSshTunnelScroll = new ScrolledComposite(wTabFolder, SWT.V_SCROLL);

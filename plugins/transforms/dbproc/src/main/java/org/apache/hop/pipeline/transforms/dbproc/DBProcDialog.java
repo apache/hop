@@ -257,10 +257,12 @@ public class DBProcDialog extends BaseTransformDialog {
     String fieldsLabel = BaseMessages.getString(PKG, "DBProcDialog.Group.Fields");
     String generalLabel = BaseMessages.getString(PKG, "DBProcDialog.Group.General");
     for (CTabItem item : tabFolder.getItems()) {
-      if (fieldsLabel.equals(item.getText())) {
+      // The tab labels can be padded with spaces
+      String label = Const.trim(item.getText());
+      if (fieldsLabel.equals(label)) {
         fieldsTab = item;
         fieldsTab.setToolTipText(BaseMessages.getString(PKG, "DBProcDialog.FieldsTab.Tooltip"));
-      } else if (generalLabel.equals(item.getText())) {
+      } else if (generalLabel.equals(label)) {
         generalTab = item;
       }
     }

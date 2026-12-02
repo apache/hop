@@ -129,7 +129,7 @@ class ActionAirflowTriggerDagRunDialogTest extends SwtBotTestBase {
                 CTabFolder folder = findTabFolder(shell);
                 assertNotNull(folder, "The options are not laid out on tabs");
                 for (int i = 0; i < folder.getItemCount(); i++) {
-                  tabs.add(folder.getItem(i).getText());
+                  tabs.add(folder.getItem(i).getText().trim());
                 }
                 folderBounds.add(displayBounds(folder));
                 Button ok = findOkButton(shell);

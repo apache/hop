@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.history.AuditManager;
 import org.apache.hop.history.local.LocalAuditManager;
@@ -37,11 +38,14 @@ import org.apache.hop.ui.core.gui.HopNamespace;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.SWTException;
+import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swtbot.swt.finder.SWTBot;
 import org.eclipse.swtbot.swt.finder.junit5.SWTBotJunit5Extension;
+import org.eclipse.swtbot.swt.finder.matchers.WidgetMatcherFactory;
 import org.eclipse.swtbot.swt.finder.utils.SWTUtils;
+import org.eclipse.swtbot.swt.finder.widgets.SWTBotCTabItem;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -287,6 +291,19 @@ public abstract class SwtBotTestBase {
     // SWTBot's mnemonic matcher strips '&' from the widget text but does not trim, so we mirror
     // exactly what the button shows (leading/trailing spaces kept, '&' removed).
     return BaseMessages.getString(ITransform.class, key).replace("&", "");
+  }
+
+  /**
+   * Finds a tab item by its label. The labels are padded with spaces, see {@code
+   * BaseDialog.addSpacesOnTabs()}, so {@code bot.cTabItem(label)}, which wants the exact text, does
+   * not find them.
+   */
+  protected static SWTBotCTabItem cTabItem(SWTBot bot, String label) {
+    return new SWTBotCTabItem(
+        bot.widget(
+            WidgetMatcherFactory.allOf(
+                WidgetMatcherFactory.widgetOfType(CTabItem.class),
+                WidgetMatcherFactory.withRegex("\\s*" + Pattern.quote(label) + "\\s*"))));
   }
 
   private static void hold() throws InterruptedException {

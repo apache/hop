@@ -150,6 +150,10 @@ public class FtpConnectionEditor extends MetadataEditor<FtpConnection> {
     createAdvancedTab(variables, wTabFolder);
     createListingTab(variables, wTabFolder);
     createProxyTab(variables, wTabFolder);
+    // Add spaces on the tab items, also when the editor is not shown in a dialog
+    //
+    BaseDialog.addSpacesOnTabs(wTabFolder);
+
     wTabFolder.setSelection(0);
 
     setWidgetsContent();
