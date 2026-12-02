@@ -23,6 +23,7 @@ import java.util.List;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.SqlQueryClassifier;
+import org.apache.hop.core.database.batch.RecoverableRowWindow;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransformData;
@@ -82,6 +83,19 @@ public class ExecSqlData extends BaseTransformData implements ITransformData {
    * whole transaction on databases like PostgreSQL.
    */
   public boolean useSavepoints;
+
+  /**
+   * Instead of a savepoint per row, for a single DML statement with a constant text: every row is
+   * executed at once and passed on when its window is committed; a failing row makes the window
+   * roll back and replay. Null otherwise.
+   */
+  public RecoverableRowWindow window;
+
+  /** The prepared statement of {@link #window}. */
+  public RecoverableRowWindow.Target windowTarget;
+
+  /** Which counter the update counts of {@link #window}'s rows go to. */
+  public SqlQueryClassifier.AffectedRows windowCountTarget;
 
   public ExecSqlData() {
     super();

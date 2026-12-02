@@ -1238,4 +1238,82 @@ class ExecSqlTest {
       }
     }
   }
+
+  /**
+   * A single INSERT with bind parameters runs in a row window: no savepoints, one execution per
+   * row, and the bad row makes the window roll back and replay the rows before it.
+   */
+  @Test
+  void commitSizeWithErrorHopUsesARowWindowOnAnAbortingDatabase() throws Exception {
+    connect("H2_SAVEPOINTS", "");
+    setupDb.execStatement("INSERT INTO t VALUES (3,'existing',0)");
+    AbortingConnection aborting = new AbortingConnection();
+    connectionWrapper = aborting::wrap;
+    Run run = run(insertEachRow("10"), idNameRowMeta(), idNameRows(5), true, null);
+
+    assertEquals(4, run.output.size());
+    assertEquals(
+        List.of(1L, 2L, 4L, 5L), run.output.stream().map(r -> r[0]).toList(), "input order");
+    assertEquals(1, run.errors.size());
+    assertEquals(3L, run.errors.get(0)[0]);
+    assertEquals(1, aborting.aborts.get(), "the bad row aborted the transaction");
+    // Rows 1, 2, 4 and 5 survived the failure of row 3 in the same transaction.
+    assertEquals(5, committedRows());
+    // Two savepoints for the run, not one per row: the window sets one before its first row, to
+    // keep what the transaction held before out of reach of its rollbacks, and the replay protects
+    // the rows before the bad one with one.
+    assertEquals(2, run.counter.savepointCalls.get());
+    assertEquals(1, run.counter.rollbackCalls.get(), "one replay");
+    assertEquals(1, run.counter.prepareCalls.get());
+    assertEquals(4, run.transform.getLinesOutput());
+    for (Object[] row : run.output) {
+      assertArrayEquals(counts(0, 1, 0, 0), counts(row, 2));
+    }
+    assertEquals(0, run.counter.openStatements(), "dispose closes the statement");
+  }
+
+  /**
+   * The counts of each row survive a replay: the update counts of the replayed rows come from the
+   * replay batch that committed them.
+   */
+  @Test
+  void aRowWindowKeepsTheCountsOfEachRowThroughAReplay() throws Exception {
+    connect("H2_SAVEPOINTS", "");
+    setupDb.execStatements(
+        "INSERT INTO t VALUES (1,'a',0); INSERT INTO t VALUES (2,'a',0);"
+            + " INSERT INTO t VALUES (3,'b',0);");
+    AbortingConnection aborting = new AbortingConnection();
+    connectionWrapper = aborting::wrap;
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("name"));
+    rowMeta.addValueMeta(new ValueMetaInteger("divisor"));
+    ExecSqlMeta meta =
+        eachRow("UPDATE t SET v = v + 1 WHERE 1 / ? > 0 AND name = ?", true, "divisor", "name");
+    meta.setCommitSize("10");
+    Run run =
+        run(
+            meta,
+            rowMeta,
+            List.of(
+                new Object[] {"a", 1L},
+                new Object[] {"zz", 1L},
+                new Object[] {"x", 0L},
+                new Object[] {"b", 1L}),
+            true,
+            null);
+
+    assertEquals(1, aborting.aborts.get(), "the division by zero aborted the transaction");
+    assertEquals(1, run.errors.size());
+    assertEquals("x", run.errors.get(0)[0]);
+    assertEquals(3, run.output.size());
+    assertArrayEquals(counts(2, 0, 0, 0), counts(run.output.get(0), 2));
+    assertArrayEquals(counts(0, 0, 0, 0), counts(run.output.get(1), 2));
+    assertArrayEquals(counts(1, 0, 0, 0), counts(run.output.get(2), 2));
+    assertEquals(3, run.transform.getLinesUpdated());
+    // Two savepoints, not one per row: one before the first row of the window, one taken by the
+    // replay.
+    assertEquals(2, run.counter.savepointCalls.get());
+    assertEquals(
+        List.of(1, 1, 1), query("SELECT v FROM t ORDER BY id").stream().map(r -> r[0]).toList());
+  }
 }

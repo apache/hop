@@ -20,16 +20,22 @@ package org.apache.hop.pipeline.transforms.sql;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.DbCache;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.RowMetaAndData;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.database.IDatabase;
 import org.apache.hop.core.database.SqlQueryClassifier;
+import org.apache.hop.core.database.batch.BatchSupport;
+import org.apache.hop.core.database.batch.IBatchRowListener;
+import org.apache.hop.core.database.batch.RecoverableRowWindow;
 import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -174,6 +180,7 @@ public class ExecSql extends BaseTransform<ExecSqlMeta, ExecSqlData> {
                   data.argumentIndexes.length));
         }
       }
+      prepareRowWindow();
     }
 
     String sql;
@@ -219,6 +226,13 @@ public class ExecSql extends BaseTransform<ExecSqlMeta, ExecSqlData> {
     }
     if (isRowLevel()) {
       logRowlevel(BaseMessages.getString(PKG, "ExecSql.Log.ExecutingSQLScript") + Const.CR + sql);
+    }
+
+    if (data.window != null) {
+      // Executed now; passed on, with its counts, once the window is committed. A failing row is
+      // rejected by the window, which keeps the rest of the transaction.
+      data.window.add(data.windowTarget, paramsData == null ? new Object[0] : paramsData, row);
+      return true;
     }
 
     boolean sendToErrorRow = false;
@@ -285,7 +299,10 @@ public class ExecSql extends BaseTransform<ExecSqlMeta, ExecSqlData> {
   /**
    * Runs the SQL of one row. With a savepoint per row (see {@link #prepareTransaction()}) a failing
    * row is undone on its own, so the rows before it in the same transaction stay and the
-   * transaction is not left aborted.
+   * transaction is not left aborted. A single DML statement with a constant text runs in a {@link
+   * RecoverableRowWindow} instead, see {@link #prepareRowWindow()}; the savepoint stays for
+   * scripts, for text that changes per row, for queries and DDL, and on a connection shared by a
+   * transactional pipeline.
    */
   private Result executeRow(String sql, Object[] paramsData) throws HopException {
     if (!data.useSavepoints) {
@@ -318,6 +335,11 @@ public class ExecSql extends BaseTransform<ExecSqlMeta, ExecSqlData> {
 
   /** Commits the open transaction, then passes on its rows and counts them in the metrics. */
   private void commitPending() throws HopException {
+    if (data.window != null) {
+      data.window.commit();
+      data.preparedStatement = data.windowTarget.getStatement();
+      return;
+    }
     data.db.commit();
     data.rowsSinceCommit = 0;
 
@@ -343,6 +365,14 @@ public class ExecSql extends BaseTransform<ExecSqlMeta, ExecSqlData> {
     if (data.commitSize <= 0 || data.db == null) {
       return;
     }
+    if (data.window != null) {
+      int dropped = data.window.discard().size();
+      data.preparedStatement = data.windowTarget.getStatement();
+      if (dropped > 0) {
+        logError(BaseMessages.getString(PKG, "ExecSql.Log.RowsDiscarded", String.valueOf(dropped)));
+      }
+      return;
+    }
     int dropped = data.pendingRows.size();
     data.pendingRows.clear();
     data.rowsSinceCommit = 0;
@@ -357,6 +387,131 @@ public class ExecSql extends BaseTransform<ExecSqlMeta, ExecSqlData> {
     } catch (HopDatabaseException e) {
       logError(BaseMessages.getString(PKG, "ExecSql.Log.ErrorOccurred") + e.getMessage());
     }
+  }
+
+  /**
+   * Puts the rows in a {@link RecoverableRowWindow} instead of a savepoint each, where that is
+   * possible: with a commit size and an error hop on a database where a failed statement aborts the
+   * transaction (see {@link #prepareTransaction()}), whose failed batches are recovered by a
+   * validated batch failure contract, for one INSERT, UPDATE, DELETE or MERGE whose text is the
+   * same for every row (bind parameters, or no markers at all), on a connection of its own. The
+   * window runs each row with {@code executeUpdate()} and replays rows as a JDBC batch, so queries,
+   * DDL and statements that return rows (RETURNING, OUTPUT) keep the savepoint.
+   *
+   * <p>A connection shared by a transactional pipeline keeps the savepoint per row: the window
+   * rolls back its own rows, which it can't do on the pipeline's transaction. So do {@code
+   * HOP_DATABASE_BATCH_RECOVERY=LEGACY}, the connection's "As before", and a database without a
+   * validated contract.
+   */
+  private void prepareRowWindow() throws HopException {
+    if (!data.useSavepoints
+        || !meta.isSingleStatement()
+        || (!meta.isParams() && !data.markerPositions.isEmpty())
+        || !Utils.isEmpty(data.db.getConnectionGroup())) {
+      return;
+    }
+    DatabaseMeta databaseMeta = data.db.getDatabaseMeta();
+    IDatabase dialect = databaseMeta.getIDatabase();
+    BatchSupport batchSupport = BatchSupport.of(dialect, this);
+    if (isDetailed()) {
+      logDetailed("Batch support: " + batchSupport.describe());
+    }
+    if (!batchSupport.isRecovered()) {
+      return;
+    }
+    String cleanSql = dialect.createSqlScriptParser().removeComments(data.sql).trim();
+    SqlQueryClassifier.AffectedRows countTarget =
+        SqlQueryClassifier.affectedRows(cleanSql, databaseMeta);
+    if (countTarget == SqlQueryClassifier.AffectedRows.NONE
+        || SqlQueryClassifier.isQuery(cleanSql)
+        || SqlQueryClassifier.isSchemaChange(cleanSql)
+        || returnsRows(cleanSql)) {
+      return;
+    }
+
+    prepareStatement(data.sql);
+    String preparedSql = databaseMeta.stripCR(cleanSql);
+    data.windowCountTarget = countTarget;
+    data.window = RecoverableRowWindow.of(data.db, batchSupport, data.commitSize);
+    data.windowTarget =
+        data.window
+            .target(
+                data.preparedStatement,
+                (statement, bindRow) -> {
+                  if (data.paramsMeta != null) {
+                    try {
+                      data.db.setValues(data.paramsMeta, bindRow, statement);
+                    } catch (HopDatabaseException e) {
+                      // Described as with a savepoint per row, see executePreparedStatement()
+                      throw new HopDatabaseException(
+                          "Unexpected error executing SQL: " + Const.CR, e);
+                    }
+                  }
+                },
+                windowListener())
+            .withStatementFactory(() -> data.db.getConnection().prepareStatement(preparedSql))
+            // The error description a failing row gets with a savepoint per row
+            .withFailureMessage(
+                e ->
+                    new HopDatabaseException("Couldn't execute SQL: " + cleanSql + Const.CR, e)
+                        .toString());
+    data.useSavepoints = false;
+    if (isDetailed()) {
+      logDetailed(
+          "Rows run in a row window of "
+              + data.commitSize
+              + " rows instead of a savepoint per row: a failing row rolls back its window and"
+              + " replays the rows before it");
+    }
+  }
+
+  /**
+   * A DML statement with a RETURNING or OUTPUT clause returns rows, which executeUpdate refuses.
+   */
+  private static boolean returnsRows(String sql) {
+    String upper = sql.toUpperCase(Locale.ROOT);
+    return upper.contains("RETURNING") || upper.contains("OUTPUT");
+  }
+
+  /**
+   * Passes on the rows of the row window once committed, each with the update count of its own
+   * execution in the insert, update or delete field and metric. A count the driver doesn't give
+   * ({@link Statement#SUCCESS_NO_INFO}, which a driver that rewrites a batch of single-row INSERTs
+   * returns for a replayed row) counts as one row.
+   */
+  private IBatchRowListener windowListener() {
+    return new IBatchRowListener() {
+      @Override
+      public void rowWritten(Object[] outputRow) throws HopException {
+        rowWritten(outputRow, Statement.SUCCESS_NO_INFO);
+      }
+
+      @Override
+      public void rowWritten(Object[] outputRow, int updateCount) throws HopException {
+        Result result = new Result();
+        data.windowCountTarget.addTo(
+            result, updateCount == Statement.SUCCESS_NO_INFO ? 1 : updateCount);
+        RowMetaAndData add =
+            getResultRow(
+                result,
+                meta.getUpdateField(),
+                meta.getInsertField(),
+                meta.getDeleteField(),
+                meta.getReadField());
+        Object[] row = RowDataUtil.addRowData(outputRow, getInputRowMeta().size(), add.getData());
+        addResultToStats(result);
+        putRow(data.outputRowMeta, row);
+        if (checkFeedback(getLinesWritten()) && isBasic()) {
+          logBasic(BaseMessages.getString(PKG, "ExecSql.Log.LineNumber") + getLinesWritten());
+        }
+      }
+
+      @Override
+      public void rowRejected(Object[] outputRow, String message, boolean attempted)
+          throws HopException {
+        putError(getInputRowMeta(), outputRow, 1, message, null, "ExecSql001");
+      }
+    };
   }
 
   /**
@@ -480,8 +635,12 @@ public class ExecSql extends BaseTransform<ExecSqlMeta, ExecSqlData> {
     }
 
     if (data.db != null) {
+      if (data.window != null) {
+        // The window may still replay its rows on the statement, so it is settled first.
+        settlePending();
+      }
       closePreparedStatementQuietly();
-      if (data.commitSize > 0) {
+      if (data.commitSize > 0 && data.window == null) {
         settlePending();
       }
       data.db.disconnect();

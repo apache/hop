@@ -28,12 +28,15 @@ import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.database.map.DatabaseConnectionMap;
 import org.apache.hop.core.exception.HopDatabaseBatchException;
 import org.apache.hop.core.exception.HopDatabaseException;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LoggingObject;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
@@ -84,6 +87,20 @@ final class TableOutputRun {
 
   /** Whether the transform is loaded from {@link #SAVED_XML} instead of created with defaults. */
   private boolean asSaved;
+
+  /** The connection group of a transactional pipeline the transform joins, or null. */
+  private String connectionGroup;
+
+  /** Something to do after the transform processed a row. */
+  @FunctionalInterface
+  interface IAfterRow {
+    /**
+     * @param processed how many times processRow returned true so far
+     */
+    void after(int processed, TableOutput transform) throws Exception;
+  }
+
+  private IAfterRow afterRow;
 
   /**
    * A Table output as Hop saved it before it had any option for several rows per statement, with
@@ -156,12 +173,35 @@ final class TableOutputRun {
     return this;
   }
 
+  /**
+   * Runs the transform the way a transactional pipeline does: its database joins this connection
+   * group, whose transaction is committed (or rolled back when the transform failed) after the
+   * transform is disposed. Register the extension point of {@code
+   * SharedConnectionRun.registerConnectionGroupExtensionPoint()} first.
+   */
+  TableOutputRun connectionGroup(String connectionGroup) {
+    this.connectionGroup = connectionGroup;
+    return this;
+  }
+
+  /**
+   * Calls the hook after every row, and stops processing rows once the transform is stopped, as the
+   * engine's run thread does.
+   */
+  TableOutputRun afterRow(IAfterRow afterRow) {
+    this.afterRow = afterRow;
+    return this;
+  }
+
   /** What one run did. */
   static final class Result {
     boolean initialized;
     boolean batchMode;
     boolean useSafePoints;
     boolean recoveredBatches;
+
+    /** Whether the rows ran in a row window instead of a savepoint each. */
+    boolean window;
 
     /** The rows per INSERT statement that were planned: 1 when the one-row INSERT was used. */
     int rowsPerStatement = 1;
@@ -183,8 +223,10 @@ final class TableOutputRun {
 
     final List<Integer> errorSizeAtRead = new ArrayList<>();
 
+    long linesRead;
     long linesOutput;
     long linesWritten;
+    long linesUpdated;
     long linesRejected;
     long errorCount;
     boolean stopped;
@@ -257,6 +299,9 @@ final class TableOutputRun {
     LocalPipelineEngine pipeline = new LocalPipelineEngine();
     // putRow waits up to three seconds for a pipeline to start running
     pipeline.setRunning(true);
+    // The row sets are only read after the run: keep putRow from pausing a millisecond per row, as
+    // it does for a row set that is nearly full, so that large runs can be timed
+    pipeline.setRowSetSize(Integer.MAX_VALUE / 2);
 
     Queue<Object[]> input = new ArrayDeque<>();
     for (Object[] row : rows) {
@@ -279,7 +324,12 @@ final class TableOutputRun {
           public Object[] getRow() {
             result.outputSizeAtRead.add(mainRowSet.size());
             result.errorSizeAtRead.add(errorRowSet == null ? 0 : errorRowSet.size());
-            return input.poll();
+            Object[] row = input.poll();
+            if (row != null) {
+              // As the engine's getRow does
+              incrementLinesRead();
+            }
+            return row;
           }
         };
     transform.addRowSetToOutputRowSets(mainRowSet);
@@ -303,14 +353,29 @@ final class TableOutputRun {
       transform.setVariable("HOP_DATABASE_BATCH_RECOVERY", recovery);
     }
     variables.forEach(transform::setVariable);
+    if (connectionGroup != null) {
+      transform.getExtensionDataMap().put(Const.CONNECTION_GROUP, connectionGroup);
+    }
     result.initialized = transform.init();
     result.batchMode = data.batchMode;
     result.useSafePoints = data.useSafePoints;
     result.recoveredBatches = data.recoveredBatches;
+    result.window = data.window != null;
     try {
       if (result.initialized) {
-        while (transform.processRow()) {
-          // keep going
+        if (afterRow == null) {
+          while (transform.processRow()) {
+            // keep going
+          }
+        } else {
+          // The loop of the engine's run thread, with a hook between two rows
+          int processed = 0;
+          while (transform.processRow() && !transform.isStopped()) {
+            afterRow.after(++processed, transform);
+            if (transform.isStopped()) {
+              break;
+            }
+          }
         }
       }
     } finally {
@@ -322,6 +387,9 @@ final class TableOutputRun {
         data.batches.values().forEach(b -> result.batchClasses.add(b.getClass().getSimpleName()));
       }
       transform.dispose();
+      if (connectionGroup != null) {
+        endTransaction(transform.getErrors() == 0);
+      }
     }
 
     drain(mainRowSet, result.output);
@@ -330,12 +398,29 @@ final class TableOutputRun {
       drain(errorRowSet, result.errors);
       result.errorRowMeta = errorRowSet.getRowMeta();
     }
+    result.linesRead = transform.getLinesRead();
     result.linesOutput = transform.getLinesOutput();
     result.linesWritten = transform.getLinesWritten();
+    result.linesUpdated = transform.getLinesUpdated();
     result.linesRejected = transform.getLinesRejected();
     result.errorCount = transform.getErrors();
     result.stopped = transform.isStopped();
     return result;
+  }
+
+  /** Commits or rolls back the transaction of {@link #connectionGroup}, as the pipeline would. */
+  private void endTransaction(boolean commit) throws HopException {
+    for (Database database : DatabaseConnectionMap.getInstance().getDatabases(connectionGroup)) {
+      try {
+        if (commit) {
+          database.commit(true);
+        } else {
+          database.rollback(true);
+        }
+      } finally {
+        database.closeConnectionOnly();
+      }
+    }
   }
 
   private static void drain(IRowSet rowSet, List<Object[]> into) {

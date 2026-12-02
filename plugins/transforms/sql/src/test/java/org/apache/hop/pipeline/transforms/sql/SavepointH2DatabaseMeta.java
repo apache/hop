@@ -18,17 +18,24 @@
 package org.apache.hop.pipeline.transforms.sql;
 
 import org.apache.hop.core.database.DatabaseMetaPlugin;
+import org.apache.hop.core.database.batch.BatchFailureContract;
 import org.apache.hop.databases.h2.H2DatabaseMeta;
 
 /**
  * H2, declared as a database where a failed statement aborts the transaction and savepoints are
- * used to recover from it, like PostgreSQL. Combined with a connection that really aborts, it lets
- * a test drive the savepoint path of the transform.
+ * used to recover from it, like PostgreSQL: savepoints, and a batch failure that loses the whole
+ * batch. Combined with a connection that really aborts, it lets a test drive the savepoint and row
+ * window paths of the transform.
  */
 @DatabaseMetaPlugin(type = "H2_SAVEPOINTS", typeDescription = "H2 with savepoints")
 public class SavepointH2DatabaseMeta extends H2DatabaseMeta {
   @Override
   public boolean isUseSafePoints() {
     return true;
+  }
+
+  @Override
+  public BatchFailureContract getBatchFailureContract() {
+    return BatchFailureContract.LOSES_WHOLE_BATCH;
   }
 }

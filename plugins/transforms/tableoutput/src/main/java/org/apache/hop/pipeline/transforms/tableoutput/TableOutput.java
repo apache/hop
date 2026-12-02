@@ -36,6 +36,7 @@ import org.apache.hop.core.database.batch.IBatchRowListener;
 import org.apache.hop.core.database.batch.IRowBatch;
 import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.batch.RecoverableBatch;
+import org.apache.hop.core.database.batch.RecoverableRowWindow;
 import org.apache.hop.core.database.dml.DmlColumn;
 import org.apache.hop.core.database.dml.DmlColumns;
 import org.apache.hop.core.database.dml.DmlPlan;
@@ -333,6 +334,12 @@ public class TableOutput extends BaseTransform<TableOutputMeta, TableOutputData>
     if (data.recoveredBatches) {
       addToRecoveredBatch(rowMeta, r, tableName, insertRowData, outputRowData);
       // The row leaves once its batch is flushed and its fate is known.
+      return null;
+    }
+
+    if (data.window != null) {
+      addToWindow(tableName, insertRowData, outputRowData);
+      // The row leaves once its window is committed.
       return null;
     }
 
@@ -786,6 +793,72 @@ public class TableOutput extends BaseTransform<TableOutputMeta, TableOutputData>
   }
 
   /**
+   * Executes a row at once in the row window; it is passed on, or sent to the error hop, once its
+   * window is committed.
+   */
+  private void addToWindow(String tableName, Object[] insertRowData, Object[] outputRow)
+      throws HopException {
+    data.window.add(getWindowTarget(tableName), insertRowData, outputRow);
+    if (isRowLevel()) {
+      logRowlevel("Written row: " + data.insertRowMeta.getString(insertRowData));
+    }
+  }
+
+  /** The row window's target of a table, created on its first row with the table's statement. */
+  private RecoverableRowWindow.Target getWindowTarget(String tableName) throws HopException {
+    RecoverableRowWindow.Target target = data.windowTargets.get(tableName);
+    if (target != null) {
+      return target;
+    }
+    String sql =
+        data.db.getInsertStatement(resolve(meta.getSchemaName()), tableName, data.insertRowMeta);
+    if (isDetailed()) {
+      logDetailed("Prepared statement : " + sql);
+    }
+    PreparedStatement statement = data.db.prepareSql(sql, false);
+    data.preparedStatements.put(tableName, statement);
+    target =
+        data.window
+            .target(
+                statement,
+                (st, row) -> data.db.setValues(data.insertRowMeta, row, st),
+                windowRowListener())
+            .withStatementFactory(
+                () -> {
+                  // The driver closed the statement after a failure (DuckDB does).
+                  PreparedStatement again = data.db.prepareSql(sql, false);
+                  data.preparedStatements.put(tableName, again);
+                  return again;
+                })
+            // The error description a failing row gets with a savepoint per row, see
+            // Database.insertRow()
+            .withFailureMessage(
+                e -> new HopDatabaseException("Error inserting/updating row", e).toString());
+    data.windowTargets.put(tableName, target);
+    return target;
+  }
+
+  /** Receives the verdict on every row of a committed row window. */
+  private IBatchRowListener windowRowListener() {
+    return new IBatchRowListener() {
+      @Override
+      public void rowWritten(Object[] outputRow) throws HopException {
+        putRow(data.outputRowMeta, outputRow);
+        incrementLinesOutput();
+      }
+
+      @Override
+      public void rowRejected(Object[] outputRow, String message, boolean attempted)
+          throws HopException {
+        if (isRowLevel()) {
+          logRowlevel("Written row to error handling : " + getInputRowMeta().getString(outputRow));
+        }
+        putError(getInputRowMeta(), outputRow, 1L, message, null, "TOP001");
+      }
+    };
+  }
+
+  /**
    * The plan of the INSERT statements of several rows into a table, made on its first batched row,
    * when the insert columns are known; null when the table gets one row per statement. Each table
    * is planned on its own: the database can rule out several rows per statement for one table and
@@ -1165,6 +1238,31 @@ public class TableOutput extends BaseTransform<TableOutputMeta, TableOutputData>
                 BaseMessages.getString(
                     PKG,
                     "TableOutput.Warning.ErrorHandlingIsNotFullySupportedWithBatchProcessing"));
+          }
+
+          // With a validated contract, rows run optimistically in a row window instead of a
+          // savepoint each, and are replayed only when one fails. The savepoint stays where the
+          // window can't be used: generated keys are needed per row, a shared (transactional
+          // pipeline) connection can't be rolled back on this transform's behalf, and an unlimited
+          // commit size would keep every row in memory. HOP_DATABASE_BATCH_RECOVERY=LEGACY and the
+          // connection's "As before" make the contract UNKNOWN, which is not recovered: they keep
+          // the savepoint per row, as does a database without a validated contract.
+          //
+          if (data.useSafePoints
+              && data.batchSupport.isRecovered()
+              && !meta.isReturningGeneratedKeys()
+              && !unlimitedCommit
+              && !data.db.isAutoCommit()
+              && Utils.isEmpty(data.db.getConnectionGroup())) {
+            data.window = RecoverableRowWindow.of(data.db, data.batchSupport, data.commitSize);
+            data.useSafePoints = false;
+            if (isDetailed()) {
+              logDetailed(
+                  "Rows run in a row window of "
+                      + data.commitSize
+                      + " rows instead of a savepoint per row: a failing row rolls back its window"
+                      + " and replays the rows before it");
+            }
           }
         }
 
@@ -1894,10 +1992,39 @@ public class TableOutput extends BaseTransform<TableOutputMeta, TableOutputData>
     emptyAndCommitBatchBuffers(false);
   }
 
+  /**
+   * Commits the row window and passes its rows on, or, once the transform has failed or was
+   * stopped, rolls it back without passing them on.
+   */
+  private void commitOrDiscardWindow() {
+    if (data.window.isEmpty()) {
+      return;
+    }
+    if (getErrors() > 0 || (isStopped() && !isSafeStopped())) {
+      int dropped = data.window.discard().size();
+      logError(
+          "Discarded "
+              + dropped
+              + " row(s) that were not committed because the transform stopped or failed");
+      return;
+    }
+    try {
+      data.window.commit();
+    } catch (Exception e) {
+      logError("Unexpected error committing the last rows", e);
+      data.window.discard();
+      setErrors(1);
+      stopAll();
+    }
+  }
+
   private void emptyAndCommitBatchBuffers(boolean dispose) {
     if (data.recoveredBatches) {
       flushOrDiscardRecoveredBatches(dispose);
       return;
+    }
+    if (data.window != null) {
+      commitOrDiscardWindow();
     }
     // Which statement was being flushed when it threw, so a failure can be recovered against the
     // statement that actually produced it.

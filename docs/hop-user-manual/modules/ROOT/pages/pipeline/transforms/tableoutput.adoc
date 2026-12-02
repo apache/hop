@@ -130,6 +130,25 @@ The same option can name what the driver does, for a connection whose options ch
 
 When a failed batch is worked out this way, rows can be sent to the database more than once, so a failed batch can use up extra sequence values and fire non-transactional triggers again.
 
+[[row-window]]
+=== One row per INSERT with an error hop
+
+Without batch updates, each row is an INSERT of its own.
+With an error hop, on a database where a failed statement aborts the whole transaction, such as PostgreSQL, each row used to run behind a savepoint, so that a failing row only undid itself: a round trip more for every row.
+
+On a database whose driver's behaviour has been measured (see above), the rows run in a row window instead.
+Every row is inserted right away, without a savepoint, and the rows of a commit are passed on together once the database has committed them.
+When a row fails, the rows before it in the same commit are rolled back, sent again as one batch and committed, and only the failing row goes to the error hop, with error code `TOP001` as before.
+A row that is sent again can use up an extra sequence value and fire a non-transactional trigger again.
+When the transform fails or is stopped, the rows that are not committed yet are rolled back and not passed on.
+Work done before the first row in the same transaction, such as *Truncate table*, is kept.
+
+A savepoint per row is still used with *Return auto-generated key*, with a commit size of 0, on a connection shared by a transactional pipeline, and on every database whose driver's behaviour has not been measured.
+To go back to a savepoint per row on a measured database:
+
+* set *When a batch fails, the driver* on the *Advanced* tab of the connection to *As before*, or
+* set the variable `HOP_DATABASE_BATCH_RECOVERY` to `LEGACY`, for every connection.
+
 [[multirow]]
 == Several rows per statement
 
