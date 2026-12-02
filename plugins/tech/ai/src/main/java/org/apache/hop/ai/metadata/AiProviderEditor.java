@@ -74,9 +74,15 @@ public class AiProviderEditor extends MetadataEditor<AiProvider> {
         @Override
         public void widgetModified(
             GuiCompositeWidgets compositeWidgets, Control changedWidget, String widgetId) {
-          setChanged();
+          if (!refreshingModels) {
+            setChanged();
+          }
         }
       };
+
+  /** Set while Refresh models writes the same values back into the widgets. */
+  private boolean refreshingModels;
+
   private final AtomicBoolean busyChangingType = new AtomicBoolean(false);
 
   public AiProviderEditor(HopGui hopGui, MetadataManager<AiProvider> manager, AiProvider metadata) {
@@ -121,6 +127,9 @@ public class AiProviderEditor extends MetadataEditor<AiProvider> {
     }
     createWidgets();
     setWidgetsContent();
+    // Filling the widgets fires their modify listeners, which flags the editor as changed before
+    // its tab exists. Without this reset, the first real edit would not update the tab.
+    resetChanged();
 
     wName.addListener(SWT.Modify, e -> setChanged());
     wProviderType.addListener(SWT.Modify, e -> changeProviderType());
@@ -307,8 +316,15 @@ public class AiProviderEditor extends MetadataEditor<AiProvider> {
       if (!Utils.isEmpty(current) && names.stream().noneMatch(current::equals)) {
         names.add(0, current);
       }
-      applyModelNameChoices(names);
-      widgets.setWidgetsContents(meta, null, AiProvider.GUI_WIDGETS_PARENT_ID);
+      // New choices empty the model fields, so the values read above are put back. Nothing has
+      // changed for the user, so this must not flag the editor as changed.
+      refreshingModels = true;
+      try {
+        applyModelNameChoices(names);
+        widgets.setWidgetsContents(meta, null, AiProvider.GUI_WIDGETS_PARENT_ID);
+      } finally {
+        refreshingModels = false;
+      }
       MessageBox box = new MessageBox(parent.getShell(), SWT.ICON_INFORMATION | SWT.OK);
       box.setText(BaseMessages.getString(PKG, "AiProviderEditor.RefreshModels.Success.Title"));
       box.setMessage(
