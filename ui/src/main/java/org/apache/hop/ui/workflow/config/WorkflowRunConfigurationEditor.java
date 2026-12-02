@@ -74,6 +74,7 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
   private TextVar wName;
   private Text wDescription;
   private Button wDefault;
+  private Button wLogDescriptionAtStart;
   private MetaSelectionLine<ExecutionInfoLocation> wExecutionInfoLocation;
   private MetaSelectionLine<LineageSink> wLineageSink;
   private ComboVar wPluginType;
@@ -190,6 +191,24 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
     wDefault.setLayoutData(fdDefault);
     lastControl = wlDefault;
 
+    Label wlLogDescription = new Label(parent, SWT.RIGHT);
+    PropsUi.setLook(wlLogDescription);
+    wlLogDescription.setText(
+        BaseMessages.getString(PKG, "WorkflowRunConfigurationDialog.label.LogDescriptionAtStart"));
+    FormData fdlLogDescription = new FormData();
+    fdlLogDescription.top = new FormAttachment(lastControl, margin);
+    fdlLogDescription.left = new FormAttachment(0, 0);
+    fdlLogDescription.right = new FormAttachment(middle, -margin);
+    wlLogDescription.setLayoutData(fdlLogDescription);
+    wLogDescriptionAtStart = new Button(parent, SWT.CHECK | SWT.LEFT);
+    PropsUi.setLook(wLogDescriptionAtStart);
+    FormData fdLogDescription = new FormData();
+    fdLogDescription.top = new FormAttachment(wlLogDescription, 0, SWT.CENTER);
+    fdLogDescription.left = new FormAttachment(middle, 0);
+    fdLogDescription.right = new FormAttachment(100, 0);
+    wLogDescriptionAtStart.setLayoutData(fdLogDescription);
+    lastControl = wlLogDescription;
+
     // Which location should the execution information go to?
     //
     wExecutionInfoLocation =
@@ -279,6 +298,7 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
     wName.addListener(SWT.Modify, modifyListener);
     wDescription.addListener(SWT.Modify, modifyListener);
     wDefault.addListener(SWT.Selection, modifyListener);
+    wLogDescriptionAtStart.addListener(SWT.Selection, modifyListener);
     wPluginType.addListener(SWT.Modify, modifyListener);
     wPluginType.addListener(SWT.Modify, e -> changeConnectionType());
     wExecutionInfoLocation.getComboWidget().addListener(SWT.Modify, modifyListener);
@@ -391,6 +411,7 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
     wName.setText(Const.NVL(workingConfiguration.getName(), ""));
     wDescription.setText(Const.NVL(workingConfiguration.getDescription(), ""));
     wDefault.setSelection(workingConfiguration.isDefaultSelection());
+    wLogDescriptionAtStart.setSelection(workingConfiguration.isLogDescriptionAtStart());
     try {
       wExecutionInfoLocation.fillItems();
     } catch (Exception e) {
@@ -430,6 +451,7 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
     meta.setName(wName.getText());
     meta.setDescription(wDescription.getText());
     meta.setDefaultSelection(wDefault.getSelection());
+    meta.setLogDescriptionAtStart(wLogDescriptionAtStart.getSelection());
     meta.setExecutionInfoLocationName(wExecutionInfoLocation.getText());
     meta.setLineageSinkName(wLineageSink.getText());
 

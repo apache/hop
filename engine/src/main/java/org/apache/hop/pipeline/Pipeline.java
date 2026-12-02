@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileName;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.BlockingRowSet;
@@ -745,6 +746,14 @@ public abstract class Pipeline
         "Executing this pipeline using the Local Pipeline Engine with run configuration '"
             + pipelineRunConfiguration.getName()
             + "'");
+
+    if (pipelineRunConfiguration != null && pipelineRunConfiguration.isLogDescriptionAtStart()) {
+      String text = StringUtils.trimToNull(resolve(pipelineMeta.getDescription()));
+      String more = StringUtils.trimToNull(resolve(pipelineMeta.getExtendedDescription()));
+      if (text != null || more != null) {
+        log.logBasic(text == null ? more : more == null ? text : text + Const.CR + more);
+      }
+    }
 
     // Engine-compatibility deep gate (backstop). The CLI/GUI surface-level gates fire BEFORE the
     // user sees the run-config dialog, but nested executions (ActionPipeline, PipelineExecutor,

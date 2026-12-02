@@ -74,6 +74,12 @@ public class PipelineRunConfiguration extends HopMetadataBase implements Cloneab
 
   @HopMetadataProperty protected boolean defaultSelection;
 
+  /** When set, log the pipeline description at Basic level at the start of the run. */
+  @Getter
+  @Setter
+  @HopMetadataProperty(defaultBoolean = false)
+  private boolean logDescriptionAtStart;
+
   public PipelineRunConfiguration() {
     configurationVariables = new ArrayList<>();
   }
@@ -107,6 +113,7 @@ public class PipelineRunConfiguration extends HopMetadataBase implements Cloneab
     }
     this.executionDataProfileName = runConfiguration.executionDataProfileName;
     this.defaultSelection = runConfiguration.defaultSelection;
+    this.logDescriptionAtStart = runConfiguration.logDescriptionAtStart;
   }
 
   @Override
