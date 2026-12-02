@@ -1,0 +1,87 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": false,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "match_chunk_index",
+          "data_set_field": "match_chunk_index"
+        },
+        {
+          "transform_field": "score",
+          "data_set_field": "score"
+        }
+      ],
+      "field_order": [
+        "match_chunk_index",
+        "score"
+      ],
+      "transform_name": "OUTPUT cosine",
+      "data_set_name": "golden-metrics-cosine"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "match_chunk_index",
+          "data_set_field": "match_chunk_index"
+        },
+        {
+          "transform_field": "score",
+          "data_set_field": "score"
+        }
+      ],
+      "field_order": [
+        "match_chunk_index",
+        "score"
+      ],
+      "transform_name": "OUTPUT L2",
+      "data_set_name": "golden-metrics-l2"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "match_chunk_index",
+          "data_set_field": "match_chunk_index"
+        },
+        {
+          "transform_field": "score",
+          "data_set_field": "score"
+        }
+      ],
+      "field_order": [
+        "match_chunk_index",
+        "score"
+      ],
+      "transform_name": "OUTPUT inner product",
+      "data_set_name": "golden-metrics-inner-product"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "match_chunk_index",
+          "data_set_field": "match_chunk_index"
+        },
+        {
+          "transform_field": "score",
+          "data_set_field": "score"
+        }
+      ],
+      "field_order": [
+        "match_chunk_index",
+        "score"
+      ],
+      "transform_name": "OUTPUT minimum score",
+      "data_set_name": "golden-metrics-minimum-score"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0006-metrics-search UNIT",
+  "description": "The scores of every distance metric",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0006-metrics-search.hpl",
+  "test_type": "UNIT_TEST"
+}

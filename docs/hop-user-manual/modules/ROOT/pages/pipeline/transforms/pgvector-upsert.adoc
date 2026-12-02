@@ -26,7 +26,9 @@ under the License.
 
 The pgvector upsert transform writes text chunks and their embedding vectors into a PostgreSQL table that uses the https://github.com/pgvector/pgvector[pgvector] extension. It is the write half of a retrieval pipeline: typically Text Chunker, an embedding transform, then this transform.
 
-It uses a regular xref:database/databases/postgresql.adoc[PostgreSQL] relational database connection. No separate vector-store connection type is needed.
+It uses a regular xref:database/databases/postgresql.adoc[PostgreSQL] relational database connection.
+
+xref:pipeline/transforms/vector-store-upsert.adoc[Vector store upsert] writes the same table layout through a xref:metadata-types/vector-store-connection.adoc[Vector Store Connection], and the same pipeline then also writes to Qdrant or Weaviate.
 
 The transform can create the extension, the table and an HNSW index on first run, so an empty database is enough to get started.
 

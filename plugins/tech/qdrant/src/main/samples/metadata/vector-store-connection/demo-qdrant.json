@@ -1,0 +1,12 @@
+{
+  "vectorStore": {
+    "QDRANT": {
+      "hostname": "localhost",
+      "port": "6333",
+      "usingTls": false,
+      "apiKey": "",
+      "timeoutSeconds": "30"
+    }
+  },
+  "name": "demo-qdrant"
+}

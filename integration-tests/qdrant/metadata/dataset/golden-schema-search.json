@@ -1,0 +1,31 @@
+{
+  "base_filename": "golden-schema-search.csv",
+  "name": "golden-schema-search",
+  "description": "Scores, where compared, are rounded to 4 decimals.",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "match_document_id",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "source",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "category",
+      "field_format": ""
+    }
+  ]
+}

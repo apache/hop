@@ -1,0 +1,35 @@
+{
+  "metadataBaseFolder": "${PROJECT_HOME}/metadata",
+  "unitTestsBasePath": "${PROJECT_HOME}",
+  "dataSetsCsvFolder": "${PROJECT_HOME}/datasets",
+  "enforcingExecutionInHome": true,
+  "config": {
+    "variables": [
+      {
+        "name": "HOP_LICENSE_HEADER_FILE",
+        "value": "${PROJECT_HOME}/../asf-header.txt",
+        "description": "This will automatically serialize the ASF license header into pipelines and workflows in the integration test projects"
+      },
+      {
+        "name": "VECTOR_DIMENSIONS",
+        "value": "3",
+        "description": "Dimensions of the vector store test collection, as a variable."
+      },
+      {
+        "name": "VECTOR_TOP_K",
+        "value": "2",
+        "description": "Top K of the vector store search, as a variable."
+      },
+      {
+        "name": "QDRANT_HOSTNAME",
+        "value": "qdrant",
+        "description": "Host name of the Qdrant service"
+      },
+      {
+        "name": "QDRANT_PORT",
+        "value": "6333",
+        "description": "REST port of Qdrant"
+      }
+    ]
+  }
+}

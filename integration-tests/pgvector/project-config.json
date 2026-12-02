@@ -24,6 +24,21 @@
         "name": "PGVECTOR_TOP_K",
         "value": "1",
         "description": "Top-k for the pgvector search, supplied as a variable."
+      },
+      {
+        "name": "VECTOR_DIMENSIONS",
+        "value": "3",
+        "description": "Dimensions of the vector store test collections, as a variable."
+      },
+      {
+        "name": "VECTOR_TOP_K",
+        "value": "2",
+        "description": "Top K of the vector store search, as a variable."
+      },
+      {
+        "name": "PGVECTOR_SCHEMA",
+        "value": "public",
+        "description": "Schema of the vector store connection"
       }
     ]
   }

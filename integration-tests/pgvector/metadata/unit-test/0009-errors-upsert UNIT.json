@@ -1,0 +1,46 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": false,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "case_name",
+          "data_set_field": "case_name"
+        }
+      ],
+      "field_order": [
+        "case_name"
+      ],
+      "transform_name": "OUTPUT",
+      "data_set_name": "golden-errors-upsert-output"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "case_name",
+          "data_set_field": "case_name"
+        },
+        {
+          "transform_field": "error_codes",
+          "data_set_field": "error_codes"
+        }
+      ],
+      "field_order": [
+        "case_name",
+        "error_codes"
+      ],
+      "transform_name": "REJECTED",
+      "data_set_name": "golden-errors-upsert-rejected"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0009-errors-upsert UNIT",
+  "description": "Every row goes to exactly one stream, in order",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./vector-store/0009-errors-upsert.hpl",
+  "test_type": "UNIT_TEST"
+}

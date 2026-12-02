@@ -736,6 +736,14 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
         <item>requires PostgreSQL with the pgvector extension</item>
       </line>
       <line>
+        <item>vector-store-search.hpl</item>
+        <item>requires a vector store, for example Qdrant</item>
+      </line>
+      <line>
+        <item>vector-store-upsert.hpl</item>
+        <item>requires a vector store, for example Qdrant</item>
+      </line>
+      <line>
         <item>sftp-put.hpl</item>
         <item>requires an SFTP server (SFTP_* variables)</item>
       </line>

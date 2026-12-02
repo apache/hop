@@ -1,0 +1,12 @@
+{
+  "vectorStore": {
+    "WEAVIATE": {
+      "hostname": "localhost",
+      "port": "8080",
+      "usingTls": false,
+      "apiKey": "",
+      "timeoutSeconds": "30"
+    }
+  },
+  "name": "demo-weaviate"
+}

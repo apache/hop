@@ -1,0 +1,3 @@
+match_document_id,match_chunk_index,match_content,match_year
+doc-a,0,alpha chunk v2,2026
+doc-b,0,gamma chunk,2025

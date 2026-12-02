@@ -44,6 +44,7 @@ import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.row.value.ValueMetaPluginType;
 import org.apache.hop.core.util.EnvUtil;
 import org.apache.hop.core.variables.resolver.VariableResolverPluginType;
+import org.apache.hop.core.vectorstore.VectorStorePluginType;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.vfs.plugin.VfsPluginType;
 
@@ -86,6 +87,7 @@ public class HopClientEnvironment {
             DatabasePluginType.getInstance(),
             DatabaseTypeRulesPluginType.getInstance(),
             GraphDatabasePluginType.getInstance(),
+            VectorStorePluginType.getInstance(),
             ExtensionPointPluginType.getInstance(),
             TwoWayPasswordEncoderPluginType.getInstance(),
             VariableResolverPluginType.getInstance(),

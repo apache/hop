@@ -107,9 +107,27 @@ plugins:
   - artifactId: hop-tech-pgvector
     name: pgvector
     category: Technology
-    description: Vector upsert and similarity search on PostgreSQL with the pgvector extension.
+    description: Vector upsert and similarity search on PostgreSQL with the pgvector extension, and pgvector as a vector store type.
     installPath: plugins/tech/pgvector
     modulePath: plugins/tech/pgvector
+  - artifactId: hop-tech-vectorstore
+    name: Vector stores
+    category: Technology
+    description: Vector store connections and the Vector store upsert and search transforms. Install a vector store type with it, like Qdrant, Weaviate or pgvector.
+    installPath: plugins/tech/vectorstore
+    modulePath: plugins/tech/vectorstore
+  - artifactId: hop-tech-qdrant
+    name: Qdrant
+    category: Technology
+    description: Qdrant as a vector store type, for the Vector store upsert and search transforms.
+    installPath: plugins/tech/qdrant
+    modulePath: plugins/tech/qdrant
+  - artifactId: hop-tech-weaviate
+    name: Weaviate
+    category: Technology
+    description: Weaviate as a vector store type, for the Vector store upsert and search transforms.
+    installPath: plugins/tech/weaviate
+    modulePath: plugins/tech/weaviate
   - artifactId: hop-tech-arrow
     name: Apache Arrow
     category: Technology

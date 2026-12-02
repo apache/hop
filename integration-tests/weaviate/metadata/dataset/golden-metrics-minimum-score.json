@@ -1,0 +1,23 @@
+{
+  "base_filename": "golden-metrics-minimum-score.csv",
+  "name": "golden-metrics-minimum-score",
+  "description": "Scores, where compared, are rounded to 4 decimals.",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "match_chunk_index",
+      "field_format": "0"
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 1,
+      "field_precision": -1,
+      "field_name": "score",
+      "field_format": ""
+    }
+  ]
+}

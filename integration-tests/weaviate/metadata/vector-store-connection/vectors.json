@@ -1,0 +1,12 @@
+{
+  "vectorStore": {
+    "WEAVIATE": {
+      "hostname": "${WEAVIATE_HOSTNAME}",
+      "port": "${WEAVIATE_PORT}",
+      "usingTls": false,
+      "apiKey": "",
+      "timeoutSeconds": "30"
+    }
+  },
+  "name": "vectors"
+}
