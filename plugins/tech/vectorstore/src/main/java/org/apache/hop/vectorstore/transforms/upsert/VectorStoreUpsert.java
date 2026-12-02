@@ -109,7 +109,12 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
    */
   @Override
   public void prepareOnce() throws HopException {
-    IRowMeta inputFields = getPipelineMeta().getPrevTransformFields(this, getTransformMeta());
+    // The engine sets the fields the previous transforms of the real pipeline declare. On Spark and
+    // Beam this transform runs in a pipeline of its own on the driver, without those transforms.
+    IRowMeta inputFields = getInputRowMeta();
+    if (inputFields == null) {
+      inputFields = getPipelineMeta().getPrevTransformFields(this, getTransformMeta());
+    }
     try (IVectorStoreConnection connection = openConnection()) {
       connection.ensureCollection(collectionDefinition(inputFields));
     }
@@ -164,7 +169,9 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
     if (pending.vectorRecord != null) {
       data.pendingRecords++;
     }
-    if (data.pendingRecords >= data.batchSize) {
+    // Rows without a record that wait behind one count too: otherwise a long run of them would
+    // all wait, without going downstream, until the next record fills the batch.
+    if (data.pendingRecords >= data.batchSize || data.pendingRows.size() >= data.batchSize) {
       flush();
     }
     return true;
@@ -199,7 +206,7 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
     super.dispose();
   }
 
-  private IVectorStoreConnection openConnection() throws HopException {
+  IVectorStoreConnection openConnection() throws HopException {
     String connectionName = resolve(meta.getConnection());
     VectorStoreMeta vectorStoreMeta = VectorStoreMeta.load(getMetadataProvider(), connectionName);
     if (vectorStoreMeta == null) {
@@ -238,6 +245,11 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
     if (data.idFieldIndex < 0 && data.documentIdFieldIndex < 0) {
       throw new HopException(
           BaseMessages.getString(PKG, "VectorStoreUpsert.Validation.NoIdSource"));
+    }
+    if (data.idFieldIndex < 0 && data.chunkIndexFieldIndex < 0) {
+      // Every chunk of a document would get the ID <document ID>_0 and overwrite the previous one.
+      throw new HopException(
+          BaseMessages.getString(PKG, "VectorStoreUpsert.Validation.NoChunkIndexSource"));
     }
     data.metadataBindings = new ArrayList<>();
     if (meta.getFieldMappings() == null) {
@@ -309,13 +321,21 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
               String.valueOf(data.dimensions)));
     }
     String documentId = getString(row, data.documentIdFieldIndex);
-    long chunkIndex = chunkIndex(row);
+    Long chunkIndex = chunkIndex(row);
     String id;
     if (data.idFieldIndex >= 0) {
       id = getString(row, data.idFieldIndex);
     } else {
       // A chunk index on its own repeats across documents: the document ID has to be there.
-      id = Utils.isEmpty(documentId) ? null : VectorRecordIds.of(documentId, chunkIndex);
+      id = null;
+      if (!Utils.isEmpty(documentId)) {
+        if (chunkIndex == null) {
+          // <document ID>_0 would overwrite the real chunk 0 of the document.
+          throw new HopException(
+              BaseMessages.getString(PKG, "VectorStoreUpsert.Error.NoChunkIndex"));
+        }
+        id = VectorRecordIds.of(documentId, chunkIndex);
+      }
     }
     if (Utils.isEmpty(id)) {
       throw new HopException(BaseMessages.getString(PKG, "VectorStoreUpsert.Error.NoIdAvailable"));
@@ -326,25 +346,26 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
           binding.name(),
           binding.type().toStoredValue(binding.valueMeta(), row[binding.streamIndex()]));
     }
-    return new VectorRecord(id, documentId, chunkIndex, content, vector, metadata);
+    return new VectorRecord(
+        id, documentId, chunkIndex == null ? 0L : chunkIndex, content, vector, metadata);
   }
 
-  /** The chunk index of a row: 0 when there is none. */
-  private long chunkIndex(Object[] row) throws HopException {
+  /** The chunk index of a row: null when there is none. */
+  private Long chunkIndex(Object[] row) throws HopException {
     if (data.chunkIndexFieldIndex < 0) {
-      return 0L;
+      return null;
     }
     IValueMeta valueMeta = data.inputRowMeta.getValueMeta(data.chunkIndexFieldIndex);
     Object value = row[data.chunkIndexFieldIndex];
     if (valueMeta.isNull(value)) {
-      return 0L;
+      return null;
     }
     if (valueMeta.isNumeric()) {
       return valueMeta.getInteger(value);
     }
     String text = valueMeta.getString(value);
     try {
-      return Utils.isEmpty(text) ? 0L : Long.parseLong(text.trim());
+      return Utils.isEmpty(text) ? null : Long.parseLong(text.trim());
     } catch (NumberFormatException e) {
       throw new HopException(
           BaseMessages.getString(PKG, "VectorStoreUpsert.Error.InvalidChunkIndex", text), e);

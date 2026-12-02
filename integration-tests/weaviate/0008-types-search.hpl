@@ -21,7 +21,7 @@ limitations under the License.
   <info>
     <name>0008-types-search</name>
     <name_sync_with_filename>Y</name_sync_with_filename>
-    <description>Filter on the document ID, the chunk index and metadata of every type, alone and combined, and return the metadata. A query without embedding or without match passes on with empty match fields, or is dropped by the second search.</description>
+    <description>Filter on the document ID, the chunk index and metadata of every type, alone and combined, also with a stream field of another type converted to the type of the filter, and return the metadata. A query without embedding or without match passes on with empty match fields, or is dropped by the second search.</description>
     <extended_description/>
     <pipeline_version/>
     <pipeline_type>Normal</pipeline_type>
@@ -67,12 +67,16 @@ limitations under the License.
         <item/>
         <item/>
         <item/>
+        <item/>
+        <item/>
       </line>
       <line>
         <item>t-chunk</item>
         <item>[1,0,0]</item>
         <item/>
         <item>1</item>
+        <item/>
+        <item/>
         <item/>
         <item/>
         <item/>
@@ -87,6 +91,8 @@ limitations under the License.
         <item/>
         <item/>
         <item/>
+        <item/>
+        <item/>
       </line>
       <line>
         <item>t-rank</item>
@@ -97,6 +103,32 @@ limitations under the License.
         <item>2</item>
         <item/>
         <item/>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>t-rank-number</item>
+        <item>[1,0,0]</item>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item>2.0</item>
+        <item/>
+      </line>
+      <line>
+        <item>t-rank-text</item>
+        <item>[1,0,0]</item>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item>2</item>
       </line>
       <line>
         <item>t-weight</item>
@@ -106,6 +138,8 @@ limitations under the License.
         <item/>
         <item/>
         <item>3.5</item>
+        <item/>
+        <item/>
         <item/>
       </line>
       <line>
@@ -117,6 +151,8 @@ limitations under the License.
         <item/>
         <item/>
         <item>N</item>
+        <item/>
+        <item/>
       </line>
       <line>
         <item>t-combo</item>
@@ -127,9 +163,13 @@ limitations under the License.
         <item/>
         <item/>
         <item>Y</item>
+        <item/>
+        <item/>
       </line>
       <line>
         <item>t-no-embedding</item>
+        <item/>
+        <item/>
         <item/>
         <item/>
         <item/>
@@ -144,6 +184,8 @@ limitations under the License.
         <item/>
         <item/>
         <item>green</item>
+        <item/>
+        <item/>
         <item/>
         <item/>
         <item/>
@@ -206,6 +248,20 @@ limitations under the License.
         <name>f_active</name>
         <type>Boolean</type>
       </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>f_rank_number</name>
+        <type>Number</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>f_rank_text</name>
+        <type>String</type>
+      </field>
     </fields>
     <attributes/>
     <GUI>
@@ -265,6 +321,18 @@ limitations under the License.
       <field>active</field>
       <stream>f_active</stream>
       <skip_if_empty>Y</skip_if_empty>
+    </filter>
+    <filter>
+      <field>rank</field>
+      <stream>f_rank_number</stream>
+      <skip_if_empty>Y</skip_if_empty>
+      <type>INTEGER</type>
+    </filter>
+    <filter>
+      <field>rank</field>
+      <stream>f_rank_text</stream>
+      <skip_if_empty>Y</skip_if_empty>
+      <type>INTEGER</type>
     </filter>
     <return_field>
       <field>label</field>
@@ -361,6 +429,18 @@ limitations under the License.
       <field>active</field>
       <stream>f_active</stream>
       <skip_if_empty>Y</skip_if_empty>
+    </filter>
+    <filter>
+      <field>rank</field>
+      <stream>f_rank_number</stream>
+      <skip_if_empty>Y</skip_if_empty>
+      <type>INTEGER</type>
+    </filter>
+    <filter>
+      <field>rank</field>
+      <stream>f_rank_text</stream>
+      <skip_if_empty>Y</skip_if_empty>
+      <type>INTEGER</type>
     </filter>
     <attributes/>
     <GUI>

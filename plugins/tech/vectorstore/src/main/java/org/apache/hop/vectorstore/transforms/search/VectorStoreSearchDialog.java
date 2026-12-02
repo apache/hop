@@ -134,16 +134,32 @@ public class VectorStoreSearchDialog extends BaseTransformDialog {
           BaseMessages.getString(PKG, "VectorStoreSearchDialog.Filters.Column.SkipIfEmpty"),
           ColumnInfo.COLUMN_TYPE_CCOMBO,
           new String[] {VectorStoreDialogs.yes(), VectorStoreDialogs.no()},
+          true),
+      new ColumnInfo(
+          BaseMessages.getString(PKG, "VectorStoreSearchDialog.Filters.Column.Type"),
+          ColumnInfo.COLUMN_TYPE_CCOMBO,
+          filterTypes(),
           true)
     };
     columns[0].setToolTip(
         BaseMessages.getString(PKG, "VectorStoreSearchDialog.Filters.Column.Field.Tooltip"));
     columns[2].setToolTip(
         BaseMessages.getString(PKG, "VectorStoreSearchDialog.Filters.Column.SkipIfEmpty.Tooltip"));
+    columns[3].setToolTip(
+        BaseMessages.getString(PKG, "VectorStoreSearchDialog.Filters.Column.Type.Tooltip"));
     int rows = input.getFilters() != null ? input.getFilters().size() : 0;
     wFilters =
         VectorStoreDialogs.createTable(
             variables, parent, columns, rows, () -> input.setChanged(), props);
+  }
+
+  /** Empty (the type of the stream field) and the types. */
+  private static String[] filterTypes() {
+    String[] descriptions = IEnumHasCodeAndDescription.getDescriptions(VectorFieldType.class);
+    String[] types = new String[descriptions.length + 1];
+    types[0] = "";
+    System.arraycopy(descriptions, 0, types, 1, descriptions.length);
+    return types;
   }
 
   private void addReturnFieldsTable(Composite parent) {
@@ -189,6 +205,7 @@ public class VectorStoreSearchDialog extends BaseTransformDialog {
         item.setText(1, Const.NVL(filter.getFieldName(), ""));
         item.setText(2, Const.NVL(filter.getStreamField(), ""));
         item.setText(3, VectorStoreDialogs.yesNo(filter.isSkipIfEmpty()));
+        item.setText(4, filter.getType() == null ? "" : filter.getType().getDescription());
       }
       wFilters.removeEmptyRows();
       wFilters.setRowNums();
@@ -216,9 +233,15 @@ public class VectorStoreSearchDialog extends BaseTransformDialog {
       String fieldName = item.getText(1);
       String streamField = item.getText(2);
       if (!Utils.isEmpty(fieldName) || !Utils.isEmpty(streamField)) {
+        String typeText = item.getText(4);
+        VectorFieldType type =
+            Utils.isEmpty(typeText)
+                ? null
+                : IEnumHasCodeAndDescription.lookupDescription(
+                    VectorFieldType.class, typeText, null);
         filters.add(
             new VectorStoreSearchFilter(
-                fieldName, streamField, VectorStoreDialogs.isYes(item.getText(3))));
+                fieldName, streamField, VectorStoreDialogs.isYes(item.getText(3)), type));
       }
     }
     return filters;

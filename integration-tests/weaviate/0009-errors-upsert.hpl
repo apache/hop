@@ -21,7 +21,7 @@ limitations under the License.
   <info>
     <name>0009-errors-upsert</name>
     <name_sync_with_filename>Y</name_sync_with_filename>
-    <description>Rows without ID, with an embedding that is no vector or has the wrong size, or with a chunk index that is no number go to the error hop. The other rows pass on in their order, also a row without content, which is not stored.</description>
+    <description>Rows without ID, with an embedding that is no vector or has the wrong size, with a chunk index that is no number or without chunk index (the ID is made from it) go to the error hop. The other rows pass on in their order, also a row without content, which is not stored.</description>
     <extended_description/>
     <pipeline_version/>
     <pipeline_type>Normal</pipeline_type>
@@ -91,6 +91,13 @@ limitations under the License.
         <item>0</item>
         <item>short</item>
         <item>[1,0]</item>
+      </line>
+      <line>
+        <item>no-chunk</item>
+        <item>e7</item>
+        <item/>
+        <item>no chunk index</item>
+        <item>[0,0,1]</item>
       </line>
       <line>
         <item>ok-2</item>

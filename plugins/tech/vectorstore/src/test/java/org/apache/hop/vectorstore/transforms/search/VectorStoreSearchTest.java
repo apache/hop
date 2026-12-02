@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -34,6 +35,7 @@ import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vectorstore.VectorFieldType;
@@ -53,6 +55,7 @@ class VectorStoreSearchTest {
   private TransformMockHelper<VectorStoreSearchMeta, VectorStoreSearchData> helper;
   private FakeVectorStoreConnection store;
   private List<Object[]> output;
+  private List<Object[]> errors;
   private IRowMeta outputRowMeta;
 
   @BeforeAll
@@ -73,6 +76,7 @@ class VectorStoreSearchTest {
             new VectorSearchHit("a_0", "a", 0L, "one", 0.9, Map.of("year", 2024L)),
             new VectorSearchHit("a_1", "a", 1L, "two", 0.4, Map.of("year", "2025")));
     output = new ArrayList<>();
+    errors = new ArrayList<>();
   }
 
   @AfterEach
@@ -101,13 +105,18 @@ class VectorStoreSearchTest {
   }
 
   private void run(VectorStoreSearchMeta meta, List<Object[]> rows) throws Exception {
+    run(meta, rows, rowMeta());
+  }
+
+  private void run(VectorStoreSearchMeta meta, List<Object[]> rows, IRowMeta inputRowMeta)
+      throws Exception {
     VectorStoreSearchData data = new VectorStoreSearchData();
     VectorStoreSearch transform =
         spy(
             new VectorStoreSearch(
                 helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline));
     assertTrue(transform.init());
-    transform.setInputRowMeta(rowMeta());
+    transform.setInputRowMeta(inputRowMeta);
     Iterator<Object[]> iterator = rows.iterator();
     doAnswer(invocation -> iterator.hasNext() ? iterator.next() : null).when(transform).getRow();
     doAnswer(
@@ -117,9 +126,12 @@ class VectorStoreSearchTest {
             })
         .when(transform)
         .putRow(any(IRowMeta.class), any(Object[].class));
+    doAnswer(invocation -> errors.add(invocation.getArgument(1)))
+        .when(transform)
+        .putError(any(), any(), anyLong(), any(), any(), any());
     transform.first = false;
-    data.inputRowMeta = rowMeta();
-    data.outputRowMeta = rowMeta();
+    data.inputRowMeta = inputRowMeta;
+    data.outputRowMeta = inputRowMeta.clone();
     meta.getFields(data.outputRowMeta, "search", null, null, new Variables(), null);
     transform.resolveFields();
     data.connection = store;
@@ -237,6 +249,67 @@ class VectorStoreSearchTest {
             new VectorFilter("category", VectorFieldType.STRING, "news"),
             new VectorFilter("chunk_index", VectorFieldType.INTEGER, 3L)),
         store.searches.get(0).filters());
+  }
+
+  @Test
+  void testAFilterConvertsTheStreamValueToItsType() throws Exception {
+    // year was stored as an Integer: a Number 2025.0 and a String "2025" both look for 2025.
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("embedding"));
+    rowMeta.addValueMeta(new ValueMetaNumber("year_number"));
+    rowMeta.addValueMeta(new ValueMetaString("year_text"));
+    for (String streamField : List.of("year_number", "year_text")) {
+      VectorStoreSearchMeta meta = meta();
+      meta.setFilters(
+          List.of(
+              new VectorStoreSearchFilter("year", streamField, false, VectorFieldType.INTEGER)));
+      store.searches.clear();
+      run(meta, List.<Object[]>of(new Object[] {"[1,0]", 2025.0, "2025"}), rowMeta);
+      assertEquals(
+          List.of(new VectorFilter("year", VectorFieldType.INTEGER, 2025L)),
+          store.searches.get(0).filters(),
+          streamField);
+    }
+  }
+
+  @Test
+  void testAFilterWithoutTypeTakesTheTypeOfTheStreamField() throws Exception {
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("embedding"));
+    rowMeta.addValueMeta(new ValueMetaNumber("score"));
+    VectorStoreSearchMeta meta = meta();
+    meta.setFilters(List.of(new VectorStoreSearchFilter("rating", "score", false)));
+    run(meta, List.<Object[]>of(new Object[] {"[1,0]", 4.5}), rowMeta);
+    assertEquals(
+        List.of(new VectorFilter("rating", VectorFieldType.NUMBER, 4.5)),
+        store.searches.get(0).filters());
+  }
+
+  @Test
+  void testAFilterValueThatCanNotBeConvertedFailsTheRow() throws Exception {
+    when(helper.transformMeta.isDoingErrorHandling()).thenReturn(true);
+    VectorStoreSearchMeta meta = meta();
+    meta.setFilters(
+        List.of(new VectorStoreSearchFilter("year", "category", false, VectorFieldType.INTEGER)));
+    run(meta, List.<Object[]>of(new Object[] {"[1,0]", "n/a", "3"}));
+    assertTrue(store.searches.isEmpty());
+    assertTrue(output.isEmpty());
+    assertEquals(1, errors.size());
+  }
+
+  @Test
+  void testAHitThatCanNotBeConvertedSendsOnlyTheInputRowToTheErrorHop() throws Exception {
+    // The third hit has a year that is not a number: none of the matches go to the output.
+    when(helper.transformMeta.isDoingErrorHandling()).thenReturn(true);
+    store.hits =
+        List.of(
+            new VectorSearchHit("a_0", "a", 0L, "one", 0.9, Map.of("year", 2024L)),
+            new VectorSearchHit("a_1", "a", 1L, "two", 0.8, Map.of("year", 2025L)),
+            new VectorSearchHit("a_2", "a", 2L, "three", 0.7, Map.of("year", "n/a")));
+    run(meta(), List.<Object[]>of(new Object[] {"[1,0]", "news", "3"}));
+    assertTrue(output.isEmpty(), output.size() + " match rows went to the output");
+    assertEquals(1, errors.size());
+    assertEquals("news", errors.get(0)[1]);
   }
 
   @Test

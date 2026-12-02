@@ -226,6 +226,7 @@ public class VectorStoreSearchMeta
   @HopMetadataProperty(
       key = "filter",
       injectionGroupKey = "FILTERS",
+      injectionKeyPrefix = "FILTER_",
       injectionGroupDescription = "VectorStoreSearchMeta.Injection.FILTERS",
       injectionKeyDescription = "VectorStoreSearchMeta.Injection.FILTER")
   private List<VectorStoreSearchFilter> filters = new ArrayList<>();
@@ -233,6 +234,7 @@ public class VectorStoreSearchMeta
   @HopMetadataProperty(
       key = "return_field",
       injectionGroupKey = "RETURN_FIELDS",
+      injectionKeyPrefix = "RETURN_",
       injectionGroupDescription = "VectorStoreSearchMeta.Injection.RETURN_FIELDS",
       injectionKeyDescription = "VectorStoreSearchMeta.Injection.RETURN_FIELD")
   private List<VectorStoreReturnField> returnFields = new ArrayList<>();

@@ -19,6 +19,7 @@ package org.apache.hop.vectorstore.util;
 
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.hop.core.vectorstore.VectorFieldType;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 
 /**
@@ -32,24 +33,51 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 @Setter
 public class VectorStoreSearchFilter {
 
-  @HopMetadataProperty(key = "field", injectionKey = "FIELD")
+  // Injection descriptions are looked up in the messages of the transform's Meta class.
+  @HopMetadataProperty(
+      key = "field",
+      injectionKey = "FIELD",
+      injectionKeyDescription = "VectorStoreSearchMeta.Injection.Filter.Field")
   private String fieldName;
 
-  @HopMetadataProperty(key = "stream", injectionKey = "STREAM")
+  @HopMetadataProperty(
+      key = "stream",
+      injectionKey = "STREAM",
+      injectionKeyDescription = "VectorStoreSearchMeta.Injection.Filter.Stream")
   private String streamField;
 
-  @HopMetadataProperty(key = "skip_if_empty", injectionKey = "SKIP_IF_EMPTY")
+  @HopMetadataProperty(
+      key = "skip_if_empty",
+      injectionKey = "SKIP_IF_EMPTY",
+      injectionKeyDescription = "VectorStoreSearchMeta.Injection.Filter.SkipIfEmpty")
   private boolean skipIfEmpty;
+
+  /**
+   * The type the field was stored with: the stream value is converted to it, so that the filter
+   * finds the same records on every store. The type of the stream field when empty. Not used for
+   * the document ID (text) and the chunk index (a number).
+   */
+  @HopMetadataProperty(
+      key = "type",
+      injectionKey = "TYPE",
+      injectionKeyDescription = "VectorStoreSearchMeta.Injection.Filter.Type")
+  private VectorFieldType type;
 
   public VectorStoreSearchFilter() {}
 
   public VectorStoreSearchFilter(String fieldName, String streamField, boolean skipIfEmpty) {
+    this(fieldName, streamField, skipIfEmpty, null);
+  }
+
+  public VectorStoreSearchFilter(
+      String fieldName, String streamField, boolean skipIfEmpty, VectorFieldType type) {
     this.fieldName = fieldName;
     this.streamField = streamField;
     this.skipIfEmpty = skipIfEmpty;
+    this.type = type;
   }
 
   public VectorStoreSearchFilter(VectorStoreSearchFilter source) {
-    this(source.fieldName, source.streamField, source.skipIfEmpty);
+    this(source.fieldName, source.streamField, source.skipIfEmpty, source.type);
   }
 }

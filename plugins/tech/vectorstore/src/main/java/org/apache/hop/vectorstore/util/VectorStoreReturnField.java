@@ -27,13 +27,23 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 @Setter
 public class VectorStoreReturnField {
 
-  @HopMetadataProperty(key = "field", injectionKey = "FIELD")
+  // Injection descriptions are looked up in the messages of the transform's Meta class.
+  @HopMetadataProperty(
+      key = "field",
+      injectionKey = "FIELD",
+      injectionKeyDescription = "VectorStoreSearchMeta.Injection.Return.Field")
   private String fieldName;
 
-  @HopMetadataProperty(key = "output", injectionKey = "OUTPUT")
+  @HopMetadataProperty(
+      key = "output",
+      injectionKey = "OUTPUT",
+      injectionKeyDescription = "VectorStoreSearchMeta.Injection.Return.Output")
   private String outputField;
 
-  @HopMetadataProperty(key = "type", injectionKey = "TYPE")
+  @HopMetadataProperty(
+      key = "type",
+      injectionKey = "TYPE",
+      injectionKeyDescription = "VectorStoreSearchMeta.Injection.Return.Type")
   private VectorFieldType type;
 
   public VectorStoreReturnField() {

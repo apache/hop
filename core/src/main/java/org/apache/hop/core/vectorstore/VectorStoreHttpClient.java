@@ -59,7 +59,11 @@ public class VectorStoreHttpClient implements AutoCloseable {
    */
   public VectorStoreHttpClient(String baseUrl, Map<String, String> headers, Duration timeout) {
     this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-    this.headers = headers == null ? Map.of() : new LinkedHashMap<>(headers);
+    this.headers = new LinkedHashMap<>();
+    if (headers != null) {
+      // An API key read from a file or a secret often ends with a newline.
+      headers.forEach((name, value) -> this.headers.put(name, value == null ? "" : value.strip()));
+    }
     this.timeout = timeout;
     this.client =
         HttpClient.newBuilder()
@@ -101,7 +105,17 @@ public class VectorStoreHttpClient implements AutoCloseable {
     }
     HttpRequest.Builder builder =
         HttpRequest.newBuilder(uri).timeout(timeout).header("Accept", "application/json");
-    headers.forEach(builder::header);
+    for (Map.Entry<String, String> header : headers.entrySet()) {
+      try {
+        builder.header(header.getKey(), header.getValue());
+      } catch (IllegalArgumentException e) {
+        // Not chained: the message of the JDK holds the value, often an API key.
+        throw new HopException(
+            "The value of HTTP header '"
+                + header.getKey()
+                + "' has a character a header can't hold: check the API key");
+      }
+    }
     if (body == null) {
       builder.method(method, HttpRequest.BodyPublishers.noBody());
     } else {

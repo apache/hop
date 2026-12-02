@@ -24,12 +24,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Supplier;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.exception.HopException;
@@ -42,6 +44,7 @@ import org.apache.hop.core.vectorstore.VectorCollectionDefinition;
 import org.apache.hop.core.vectorstore.VectorFieldType;
 import org.apache.hop.core.vectorstore.VectorRecord;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
+import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.apache.hop.vectorstore.FakeVectorStoreConnection;
 import org.apache.hop.vectorstore.util.VectorStoreFieldMapping;
@@ -104,6 +107,11 @@ class VectorStoreUpsertTest {
   }
 
   private void run(VectorStoreUpsertMeta meta, List<Object[]> rows) throws Exception {
+    Iterator<Object[]> iterator = rows.iterator();
+    runWithRows(meta, () -> iterator.hasNext() ? iterator.next() : null);
+  }
+
+  private void runWithRows(VectorStoreUpsertMeta meta, Supplier<Object[]> rows) throws Exception {
     VectorStoreUpsertData data = new VectorStoreUpsertData();
     VectorStoreUpsert transform =
         spy(
@@ -111,8 +119,7 @@ class VectorStoreUpsertTest {
                 helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline));
     assertTrue(transform.init());
     transform.setInputRowMeta(rowMeta());
-    Iterator<Object[]> iterator = rows.iterator();
-    doAnswer(invocation -> iterator.hasNext() ? iterator.next() : null).when(transform).getRow();
+    doAnswer(invocation -> rows.get()).when(transform).getRow();
     doAnswer(invocation -> passed.add(invocation.getArgument(1)))
         .when(transform)
         .putRow(any(IRowMeta.class), any(Object[].class));
@@ -160,11 +167,55 @@ class VectorStoreUpsertTest {
   }
 
   @Test
-  void testMissingChunkIndexIsZero() throws Exception {
-    run(meta(), List.<Object[]>of(row("a", null, "one", "[1,0]")));
-    assertEquals(
-        List.of("a"), store.records.values().stream().map(VectorRecord::documentId).toList());
-    assertTrue(store.records.containsKey("a_0"));
+  void testANullChunkIndexGoesToTheErrorHop() throws Exception {
+    // <document ID>_0 would overwrite the real chunk 0 of the document.
+    when(helper.transformMeta.isDoingErrorHandling()).thenReturn(true);
+    run(meta(), List.of(row("a", 0L, "one", "[1,0]"), row("a", null, "two", "[0,1]")));
+    assertEquals(List.of("a_0"), passedIds());
+    assertEquals(List.of("a_null " + VectorStoreUpsert.CODE_BEFORE_THE_STORE), diverted);
+    assertEquals("one", store.records.get("a_0").content());
+  }
+
+  @Test
+  void testANullChunkIndexWithAnIdFieldIsZero() throws Exception {
+    VectorStoreUpsertMeta meta = meta();
+    meta.setIdField("chunk_text");
+    run(meta, List.<Object[]>of(row("a", null, "one", "[1,0]")));
+    assertEquals(0L, store.records.get("one").chunkIndex());
+  }
+
+  @Test
+  void testNoChunkIndexFieldAndNoIdFieldStops() {
+    VectorStoreUpsertMeta meta = meta();
+    meta.setChunkIndexField("");
+    HopException e =
+        assertThrows(
+            HopException.class,
+            () -> run(meta, List.of(row("a", 0L, "one", "[1,0]"), row("a", 1L, "two", "[0,1]"))));
+    assertTrue(e.getMessage().contains("chunk index field"), e.getMessage());
+    assertTrue(store.calls.isEmpty());
+  }
+
+  @Test
+  void testRowsWithoutRecordCountTowardsTheBatch() throws Exception {
+    // Batch size 2: one record, then rows without content. They used to wait until the end.
+    List<Object[]> rows =
+        List.of(
+            row("a", 0L, "one", "[1,0]"),
+            row("x", 0L, null, "[1,0]"),
+            row("y", 0L, null, "[1,0]"),
+            row("z", 0L, null, "[1,0]"));
+    List<Integer> passedBeforeEachRow = new ArrayList<>();
+    Iterator<Object[]> iterator = rows.iterator();
+    runWithRows(
+        meta(),
+        () -> {
+          passedBeforeEachRow.add(passed.size());
+          return iterator.hasNext() ? iterator.next() : null;
+        });
+    // After the second row the batch is full: a_0 and x_0 go on before the third row is read.
+    assertEquals(List.of(0, 0, 2, 3, 4), passedBeforeEachRow);
+    assertEquals(List.of("a_0", "x_0", "y_0", "z_0"), passedIds());
   }
 
   @Test
@@ -325,6 +376,60 @@ class VectorStoreUpsertTest {
                 r ->
                     r.getType() == ICheckResult.TYPE_RESULT_COMMENT
                         && r.getText().contains("native Spark and Beam")),
+        remarks.toString());
+  }
+
+  @Test
+  void testPrepareOnceTakesTheFieldsTheEngineSets() throws Exception {
+    // On Spark and Beam the driver runs the transform in a pipeline of its own: no previous
+    // transforms there. TransformPrepareOnce sets the fields of the real pipeline instead.
+    when(helper.pipelineMeta.getPrevTransformFields(any(), any(TransformMeta.class)))
+        .thenReturn(new RowMeta());
+    VectorStoreUpsertMeta meta = meta();
+    meta.setCollection("chunks");
+    VectorStoreUpsert transform =
+        spy(
+            new VectorStoreUpsert(
+                helper.transformMeta,
+                meta,
+                new VectorStoreUpsertData(),
+                0,
+                helper.pipelineMeta,
+                helper.pipeline));
+    assertTrue(transform.init());
+    doReturn(store).when(transform).openConnection();
+    IRowMeta rowMeta = rowMeta();
+    rowMeta.removeValueMeta("year");
+    rowMeta.addValueMeta(new ValueMetaInteger("year"));
+    transform.setInputRowMeta(rowMeta);
+
+    transform.prepareOnce();
+
+    assertEquals(VectorFieldType.INTEGER, store.definitions.get(0).metadataFields().get(0).type());
+  }
+
+  @Test
+  void testCheckWantsAChunkIndexFieldWithoutIdField() {
+    VectorStoreUpsertMeta meta = meta();
+    meta.setCollection("docs");
+    meta.setChunkIndexField("");
+    List<ICheckResult> remarks = new ArrayList<>();
+    meta.check(
+        remarks,
+        null,
+        helper.transformMeta,
+        rowMeta(),
+        new String[0],
+        new String[0],
+        null,
+        new Variables(),
+        null);
+    assertTrue(
+        remarks.stream()
+            .anyMatch(
+                r ->
+                    r.getType() == ICheckResult.TYPE_RESULT_ERROR
+                        && r.getText().contains("chunk index field")),
         remarks.toString());
   }
 

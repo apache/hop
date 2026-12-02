@@ -129,9 +129,14 @@ public class QdrantVectorStore extends BaseVectorStore {
 
   VectorStoreHttpClient createClient(IVariables variables) {
     Map<String, String> headers = new LinkedHashMap<>();
+    // Stripped: a key read from a file or a secret often ends with a newline.
     String realApiKey = variables.resolve(apiKey);
-    if (StringUtils.isNotEmpty(realApiKey)) {
-      headers.put("api-key", Encr.decryptPasswordOptionallyEncrypted(realApiKey));
+    String key =
+        StringUtils.isEmpty(realApiKey)
+            ? null
+            : StringUtils.strip(Encr.decryptPasswordOptionallyEncrypted(realApiKey));
+    if (StringUtils.isNotEmpty(key)) {
+      headers.put("api-key", key);
     }
     int timeout = Const.toInt(variables.resolve(timeoutSeconds), 30);
     return new VectorStoreHttpClient(

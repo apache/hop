@@ -313,6 +313,9 @@ public class VectorStoreUpsertMeta
       if (Utils.isEmpty(documentIdField)) {
         error(remarks, transformMeta, "VectorStoreUpsert.Validation.NoIdSource");
       }
+      if (Utils.isEmpty(chunkIndexField)) {
+        error(remarks, transformMeta, "VectorStoreUpsert.Validation.NoChunkIndexSource");
+      }
     } else {
       checkField(remarks, transformMeta, prev, idField, "IdField", false);
     }

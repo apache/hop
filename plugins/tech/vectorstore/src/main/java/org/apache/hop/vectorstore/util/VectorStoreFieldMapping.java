@@ -26,14 +26,24 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 @Setter
 public class VectorStoreFieldMapping {
 
-  @HopMetadataProperty(key = "field", injectionKey = "FIELD")
+  // Injection descriptions are looked up in the messages of the transform's Meta class.
+  @HopMetadataProperty(
+      key = "field",
+      injectionKey = "FIELD",
+      injectionKeyDescription = "VectorStoreUpsertMeta.Injection.FIELD")
   private String fieldName;
 
-  @HopMetadataProperty(key = "stream", injectionKey = "STREAM")
+  @HopMetadataProperty(
+      key = "stream",
+      injectionKey = "STREAM",
+      injectionKeyDescription = "VectorStoreUpsertMeta.Injection.STREAM")
   private String streamField;
 
   /** Index the field for filtering, on the vector stores that index fields. */
-  @HopMetadataProperty(key = "indexed", injectionKey = "INDEXED")
+  @HopMetadataProperty(
+      key = "indexed",
+      injectionKey = "INDEXED",
+      injectionKeyDescription = "VectorStoreUpsertMeta.Injection.INDEXED")
   private boolean indexed;
 
   public VectorStoreFieldMapping() {}

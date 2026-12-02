@@ -54,7 +54,7 @@ A row whose embedding doesn't have the configured number of dimensions fails.
 |Collection|The collection to write to: a collection in Qdrant, a collection (class) in Weaviate, a table with pgvector.
 |ID field|The field with the ID of every record. When empty, the ID is the document ID and the chunk index, `doc-1_0`: the document ID then has to have a value. Qdrant and Weaviate get a UUID made from the ID, the same every time.
 |Document ID field|The field with the ID of the document the chunk belongs to.
-|Chunk index field|The field with the position of the chunk in its document. 0 when empty.
+|Chunk index field|The field with the position of the chunk in its document. Needed when the ID field is empty, because the ID is then made from the document ID and the chunk index: a row without a chunk index fails. With an ID field, an empty chunk index is stored as 0.
 |Content field|The field with the text of the chunk.
 |Embedding field|The field with the embedding.
 |Dimensions|The number of dimensions of the embeddings.
@@ -84,6 +84,7 @@ The type of a metadata field follows its stream field: String, Integer, Number o
 
 The transform writes the records in batches of the batch size.
 A row passes on after the batch it belongs to is written, and the rows keep their input order.
+Rows without a record (no content or no embedding) that wait behind a record count towards the batch size as well.
 
 With an error hop attached, every row goes to exactly one stream: the main output when it is stored, the error hop when it is not.
 When a whole batch fails without telling which record caused it, the transform writes the records one by one to find the refused ones.
@@ -91,7 +92,7 @@ Writing a record again only replaces it.
 
 The error rows carry one of these codes:
 
-* `VECTORSTOREUPSERT001`: the row failed before it reached the vector store: no ID, an embedding that can't be read or has the wrong size, a chunk index that is not a number, or the delete of its document failed.
+* `VECTORSTOREUPSERT001`: the row failed before it reached the vector store: no ID, no chunk index to make the ID from, an embedding that can't be read or has the wrong size, a chunk index that is not a number, or the delete of its document failed.
 * `VECTORSTOREUPSERT002`: the vector store refused the record.
 
 Without an error hop, a failure stops the transform.

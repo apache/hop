@@ -160,7 +160,9 @@ public class VectorStoreSearch extends BaseTransform<VectorStoreSearchMeta, Vect
       throw new HopException(BaseMessages.getString(PKG, "VectorStoreSearch.Error.Searching"), e);
     }
 
-    int matches = 0;
+    // All the match rows first: when a later hit can't be converted, the input row goes to the
+    // error hop without any of its matches having gone to the output.
+    List<Object[]> outputRows = new ArrayList<>();
     for (VectorSearchHit hit : hits) {
       // After the top k: a search can return fewer than k rows. The same on every store.
       if (data.minScore != null && hit.score() < data.minScore) {
@@ -179,11 +181,13 @@ public class VectorStoreSearch extends BaseTransform<VectorStoreSearchMeta, Vect
             data.returnFieldIndexes.get(i),
             field.type().fromStoredValue(hit.metadata().get(field.name())));
       }
-      putRow(data.outputRowMeta, outputRow);
-      matches++;
+      outputRows.add(outputRow);
     }
-    if (matches == 0) {
+    if (outputRows.isEmpty()) {
       handleNoMatch(row);
+    }
+    for (Object[] outputRow : outputRows) {
+      putRow(data.outputRowMeta, outputRow);
     }
   }
 
@@ -250,7 +254,11 @@ public class VectorStoreSearch extends BaseTransform<VectorStoreSearchMeta, Vect
         IValueMeta valueMeta = data.inputRowMeta.getValueMeta(index);
         data.filterBindings.add(
             new FilterBinding(
-                field, index, valueMeta, filterType(field, valueMeta), filter.isSkipIfEmpty()));
+                field,
+                index,
+                valueMeta,
+                filterType(field, filter.getType(), valueMeta),
+                filter.isSkipIfEmpty()));
       }
     }
 
@@ -284,12 +292,17 @@ public class VectorStoreSearch extends BaseTransform<VectorStoreSearchMeta, Vect
     }
   }
 
-  /** The document ID is text and the chunk index a number on every store. */
-  private static VectorFieldType filterType(String field, IValueMeta valueMeta) {
+  /**
+   * The type the stream value is converted to. The document ID is text and the chunk index a number
+   * on every store. A metadata field has the type of the filter, which has to be the type the field
+   * was stored with; the type of the stream field when it has none.
+   */
+  private static VectorFieldType filterType(
+      String field, VectorFieldType type, IValueMeta valueMeta) {
     return switch (field) {
       case VectorStoreFields.DOCUMENT_ID -> VectorFieldType.STRING;
       case VectorStoreFields.CHUNK_INDEX -> VectorFieldType.INTEGER;
-      default -> VectorFieldType.of(valueMeta);
+      default -> type != null ? type : VectorFieldType.of(valueMeta);
     };
   }
 

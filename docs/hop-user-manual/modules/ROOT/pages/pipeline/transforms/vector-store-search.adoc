@@ -63,8 +63,9 @@ Every filter has to match.
 |Column |Description
 
 |Field|`document_id`, `chunk_index` or a metadata field.
-|Stream field|The field with the value. Its type has to be the type the field was stored with: an Integer field for an Integer metadata field.
+|Stream field|The field with the value.
 |Skip if empty|Leave the filter out for a row where the stream field is empty. Otherwise an empty value matches nothing.
+|Type|The type the metadata field was stored with: String, Integer, Number or Boolean. The value of the stream field is converted to it, so the filter finds the same records on every store: a Number field holding `2025.0` finds the records stored with Integer `2025`. The type of the stream field when empty. A value that can't be converted fails the row. Not used for `document_id` (text) and `chunk_index` (a number).
 |===
 
 === Returned metadata fields
@@ -82,7 +83,7 @@ The *Returned metadata fields* table adds metadata fields of the records found t
 
 == Error handling
 
-With an error hop attached, a row whose search fails goes there with code `VECTORSTORESEARCH001`.
+With an error hop attached, a row whose search fails goes there with code `VECTORSTORESEARCH001`, for example when a returned value can't be converted to the type of its returned field. None of the matches of that row go to the output then.
 
 == Notes
 
