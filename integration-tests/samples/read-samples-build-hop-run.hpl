@@ -781,7 +781,7 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>oracle-bulk-loader.hpl</item>
-        <item>requires an Oracle connection named oracle</item>
+        <item>requires an Oracle connection named oracle and SQL*Loader (ORACLE_SQLLDR variable)</item>
       </line>
       <line>
         <item>cratedb-bulk-loader.hpl</item>

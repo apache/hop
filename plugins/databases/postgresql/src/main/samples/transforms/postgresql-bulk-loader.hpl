@@ -37,11 +37,34 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Load rows into a PostgreSQL table with the COPY command. Create a PostgreSQL connection named postgresql before running.</note>
+      <note>The PostgreSQL bulk loader sends the rows to a table with the COPY command.
+This sample empties the table public.hop_samples_bulk and loads the 2 rows of the Data grid, with the fields id and name, into it.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>58</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs a PostgreSQL database and a PostgreSQL relational database connection called "postgresql" in the project metadata.
+Create the table: CREATE TABLE public.hop_samples_bulk (id INTEGER, name VARCHAR(50))
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -60,7 +83,7 @@ limitations under the License.
   <order>
     <hop>
       <from>rows</from>
-      <to>Bulk load orders_bulk</to>
+      <to>PostgreSQL bulk loader</to>
       <enabled>Y</enabled>
     </hop>
   </order>
@@ -110,7 +133,7 @@ limitations under the License.
     </GUI>
   </transform>
 <transform>
-    <name>Bulk load orders_bulk</name>
+    <name>PostgreSQL bulk loader</name>
     <type>PGBulkLoader</type>
     <description/>
     <distribute>Y</distribute>
@@ -131,16 +154,16 @@ limitations under the License.
     </mapping>
     <mapping>
       <date_mask/>
-      <field_name>amount</field_name>
-      <stream_name>amount</stream_name>
+      <field_name>name</field_name>
+      <stream_name>name</stream_name>
     </mapping>
     <schema>public</schema>
     <stop_on_error>N</stop_on_error>
-    <table>orders_bulk</table>
+    <table>hop_samples_bulk</table>
     <attributes/>
     <GUI>
       <xloc>352</xloc>
-      <yloc>80</yloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

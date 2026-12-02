@@ -95,3 +95,8 @@ Use *Get fields* to fill the grid with the incoming fields mapped onto same-name
 
 The *SQL* button generates the DDL that would make the target table able to accept what this
 transform writes.
+
+== Samples
+
+The samples project has `transforms/mssql-bulk-loader.hpl`, which empties the table `dbo.hop_samples_bulk` and loads the 2 rows of a Data grid, with the fields `id` and `name`, into it.
+Create a connection of the type MS SQL Server (Native) named `mssql`, and the table with `CREATE TABLE dbo.hop_samples_bulk (id INT, name VARCHAR(50))`, before you run it.

@@ -64,3 +64,8 @@ TIP: binary stream fields are written as lowercase hex. The SQL*Loader control f
 * Stream field: Field to be taken from the incoming rows;
 * Date mask: Either "Pass through, "Date" or "DateTime", determines how date/timestamps will be loaded in Oracle.
 |===
+
+== Samples
+
+The samples project has `transforms/oracle-bulk-loader.hpl`, which empties the table `hop_samples_bulk` and loads the 2 rows of a Data grid, with the fields `id` and `name`, into it with SQL*Loader, through files in `${java.io.tmpdir}/hop-samples/oracle-bulk-loader`.
+Create a connection named `oracle` with *Connect using* set to `SERVICE_NAME`, and the table with `CREATE TABLE hop_samples_bulk (id NUMBER, name VARCHAR2(50))`, and set the variable `ORACLE_SQLLDR` to the full path of `sqlldr`, before you run it.

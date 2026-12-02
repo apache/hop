@@ -70,3 +70,10 @@ On the server side the following query should return "ON" `show global variables
 See xref:pipeline/formatting-values.adoc[Formatting numbers and dates] for the date and number masks.
 * Escape enclosure characters when found
 |===
+
+== Samples
+
+The samples project has `transforms/mysql-bulk-loader.hpl`, which loads the 2 rows of a Data grid, with the fields `id` and `name`, into the table `hop_samples_bulk` through the FIFO file `/tmp/fifo`, and replaces the rows that have the same `id`.
+Create a connection named `mysql` with the option `allowLoadLocalInfile=true`, and the table with `CREATE TABLE hop_samples_bulk (id INT PRIMARY KEY, name VARCHAR(50))`, before you run it.
+The MySQL JDBC driver is not included with Hop: put it in the `lib/jdbc` folder.
+The sample runs on Linux or macOS, where Hop can create the FIFO file with `mkfifo`.
