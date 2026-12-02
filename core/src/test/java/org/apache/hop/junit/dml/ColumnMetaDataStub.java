@@ -56,7 +56,7 @@ public final class ColumnMetaDataStub {
                       table.equals(args[2])
                           ? resultSet(table, columns)
                           : resultSet(table, List.of());
-                    // No connection: a dialect reads nothing more than the columns.
+                  // No connection: a dialect reads nothing more than the columns.
                   case "getConnection" -> null;
                   case "toString" -> "metadata of " + productName;
                   default ->

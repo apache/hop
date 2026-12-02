@@ -142,8 +142,8 @@ public final class RealDriverCastScenario {
     UPDATE_BY_KEY_ROWS,
     /** DELETE of two rows matched on (id, v), against two plain DELETEs. */
     DELETE_BY_KEY_ROWS,
-    /** Upsert of one row matched on (id, v), against a plain UPDATE, or INSERT if none matched. */
-    UPSERT_BY_KEY_ONE
+    /** MERGE of two rows matched on (id, v), against two one-row MERGEs. */
+    UPSERT_BY_KEY_ROWS
   }
 
   /**
@@ -196,8 +196,8 @@ public final class RealDriverCastScenario {
           outcomes.put(Form.DELETE_BY_KEY_ROWS.name(), runner.deleteByKeyRows());
         }
         DmlSyntax.Upsert merge = syntax.upsert(UpsertForm.MERGE);
-        if (merge != null) {
-          outcomes.put("MERGE " + Form.UPSERT_BY_KEY_ONE, runner.upsertByKey(merge));
+        if (merge != null && merge.multiRow()) {
+          outcomes.put("MERGE " + Form.UPSERT_BY_KEY_ROWS, runner.upsertByKeyRows(merge));
         }
       }
     } finally {
@@ -331,37 +331,30 @@ public final class RealDriverCastScenario {
       return tested(reference, spec, null, bindRows);
     }
 
-    Outcome upsertByKey(DmlSyntax.Upsert merge) throws Exception {
+    /**
+     * A MERGE of two rows matched on (id, v), against the one-row MERGE Hop runs for each row
+     * without a multi-row form. Both cast their key parameters to the column type, so they match
+     * the same rows, even where a plain {@code key = ?} would not.
+     */
+    Outcome upsertByKeyRows(DmlSyntax.Upsert merge) throws Exception {
       Runnable setUp = this::createKeyTable;
       setUp.run();
       List<DmlColumn> columns = columns("id", "v", "note");
-      List<Map<String, Object>> bindRows = keyRows().subList(0, 1);
-      // The reference: a plain UPDATE, and a plain INSERT when it matched no row.
+      List<Map<String, Object>> bindRows = keyRows();
+      DmlSpec spec =
+          DmlSpec.upsert(
+              table, columns.subList(0, 2), columns.subList(2, 3), columns.subList(2, 3), false);
       String reference;
       try {
-        int updated =
-            execute(
-                DmlStatementBuilder.build(
-                    databaseMeta,
-                    null,
-                    null,
-                    DmlSpec.update(table, columns.subList(0, 2), columns.subList(2, 3)),
-                    1),
-                bindRows);
-        if (updated == 0) {
-          execute(
-              DmlStatementBuilder.build(
-                  databaseMeta, null, null, DmlSpec.insert(table, columns), 1),
-              bindRows);
+        DmlStatement oneRow = DmlStatementBuilder.upsert(databaseMeta, syntax, merge, spec);
+        for (Map<String, Object> row : bindRows) {
+          execute(oneRow, List.of(row));
         }
         reference = dump(true);
       } catch (SQLException e) {
         reference = REFUSED;
       }
       setUp.run();
-      DmlSpec spec =
-          DmlSpec.upsert(
-              table, columns.subList(0, 2), columns.subList(2, 3), columns.subList(2, 3), false);
       return tested(reference, spec, merge, bindRows);
     }
 
@@ -392,7 +385,7 @@ public final class RealDriverCastScenario {
     private Outcome tested(
         String reference, DmlSpec spec, DmlSyntax.Upsert upsert, List<Map<String, Object>> rows)
         throws Exception {
-      // As DmlStatements.of does: key parameters cast to the type their value is bound with.
+      // As DmlStatements.of does: UPDATE and DELETE keys cast to the type they are bound with.
       DmlSpec typed = spec.withKeysCastAsBound(databaseMeta.getIDatabase(), bindRowMeta(spec));
       DmlStatement statement =
           DmlStatementBuilder.build(databaseMeta, syntax, upsert, typed, rows.size());

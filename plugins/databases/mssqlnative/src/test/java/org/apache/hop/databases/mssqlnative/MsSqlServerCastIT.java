@@ -267,9 +267,10 @@ class MsSqlServerCastIT {
    * compares the parameter as the driver types it: a timestamp with its time, 1.5 as a float or a
    * decimal. A cast to the column type cut the time of a {@code date} key, rounded a {@code
    * datetime} or {@code datetime2(0)} key and truncated 1.5 to an {@code int} key, so the multi-row
-   * UPDATE, DELETE and MERGE matched (and deleted) a row the one-row statement leaves alone; the
-   * keys are cast to the type they are bound with now. In each case the table holds the value the
-   * key becomes when it is cast to the column ({@link Case#near()}).
+   * UPDATE and DELETE matched (and deleted) a row the one-row statement leaves alone; their keys
+   * are cast to the type they are bound with now. A MERGE is compared with the one-row MERGE, which
+   * casts its keys to the column type, and keeps that cast. In each case the table holds the value
+   * the key becomes when it is cast to the column ({@link Case#near()}).
    */
   static Stream<Arguments> keysOfAnotherType() {
     return withDialects(

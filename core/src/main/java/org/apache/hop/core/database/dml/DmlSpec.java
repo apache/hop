@@ -182,12 +182,19 @@ public final class DmlSpec {
    * whose type the dialect keeps, stays as it is; a key that gets another type loses its cast
    * collation, which belongs to the column's own type.
    *
+   * <p>An INSERT has no keys, and an UPSERT keeps them as they are: the one-row upsert ({@link
+   * DmlStatementBuilder#upsert}) already casts its key parameters to the column type, so the
+   * statement of several rows has to cast them the same way to match the same rows.
+   *
    * @param dialect the database the statements run on
    * @param bindRowMeta how each source column is bound, in the order of {@code getSourceColumns()}
    * @return this spec, or a copy with other key types
    */
   public DmlSpec withKeysCastAsBound(IDatabase dialect, IRowMeta bindRowMeta) {
-    if (operation == DmlOperation.INSERT || dialect == null || bindRowMeta == null) {
+    if (operation == DmlOperation.INSERT
+        || operation == DmlOperation.UPSERT
+        || dialect == null
+        || bindRowMeta == null) {
       return this;
     }
     int[] indexes = getKeyIndexes();

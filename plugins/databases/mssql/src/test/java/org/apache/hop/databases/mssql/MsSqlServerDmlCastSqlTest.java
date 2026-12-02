@@ -264,13 +264,13 @@ class MsSqlServerDmlCastSqlTest {
         List.of("bigint", "datetime2(7)", "float", "varchar(max)"),
         casts(rowsSql(update, 2)).subList(0, 4));
 
-    // The keys of a MERGE source too.
+    // Not the keys of a MERGE source: the one-row MERGE casts them to their column type.
     DmlSpec merge =
-        DmlSpec.upsert("target", columns.subList(0, 2), columns.subList(2, 4), List.of(), false)
-            .withKeysCastAsBound(DIALECT, bindRowMeta);
-    String mergeSql = sql(merge, DIALECT.getDmlSyntax().upsert(UpsertForm.MERGE));
-    assertEquals(
-        List.of("bigint", "datetime2(7)", "decimal(38,30)"), casts(mergeSql).subList(0, 3));
+        DmlSpec.upsert("target", columns.subList(0, 2), columns.subList(2, 4), List.of(), false);
+    assertSame(
+        merge,
+        merge.withKeysCastAsBound(DIALECT, bindRowMeta),
+        "an upsert keeps the key casts of its one-row MERGE");
 
     DmlSpec insert = DmlSpec.insert("target", columns);
     assertSame(insert, insert.withKeysCastAsBound(DIALECT, bindRowMeta), "an INSERT has no keys");

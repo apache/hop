@@ -177,13 +177,25 @@ class MergeIntoTableRecoveredBatchTest {
       Pattern.compile("(java\\.lang\\.ClassCastException)[^\\r\\n]*");
 
   /**
+   * A line that holds only the message of a {@code ClassCastException}, as a {@code
+   * HopValueException} adds it under its own message.
+   */
+  private static final Pattern CLASS_CAST_MESSAGE_LINE =
+      Pattern.compile("(?m)^class \\S+ cannot be cast to class \\S+[^\\r\\n]*(\\r?\\n)?");
+
+  /**
    * An error description without the message of a {@code ClassCastException}, which the row that
    * can't be bound fails with. HotSpot drops the message of an exception the JVM throws often in
    * the same place once that code is compiled ({@code -XX:+OmitStackTraceInFastThrow}), so whether
-   * the description has it depends on the tests that ran before in the same JVM.
+   * the description has it depends on the tests that ran before in the same JVM. The message shows
+   * up after the exception's class name or on a line of its own.
    */
   static String stableDescription(String description) {
-    return description == null ? null : CLASS_CAST.matcher(description).replaceAll("$1");
+    if (description == null) {
+      return null;
+    }
+    String withoutMessageLine = CLASS_CAST_MESSAGE_LINE.matcher(description).replaceAll("");
+    return CLASS_CAST.matcher(withoutMessageLine).replaceAll("$1");
   }
 
   static Object[] row(long id, String name, String amount) {
