@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Multi Mapping transform re-uses a child pipeline with zero or more inputs and outputs, including info and target streams.
-:page-engines: Hop Engine=yes, Single Threaded=no, Native Spark=no, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
+:page-engines: Hop Engine=yes, Single Threaded=no, Native Spark=yes, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
 
 = image:transforms/icons/MMAP.svg[Multi Mapping transform Icon, role="image-doc-icon"] Multi Mapping
 
@@ -62,6 +62,16 @@ Click *Edit* to open it in Hop Gui. When the dialog has unsaved changes, Hop fir
 You can close every input or output tab. A mapping with no inputs is a generator. A mapping with no outputs is a sink.
 
 For the exact rules that decide which value a parameter ends up with, see xref:variables/parameter-passing.adoc[Passing parameters to a child pipeline or workflow].
+
+== Native Spark
+
+On the xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc[native Spark engine] the child pipeline runs on every partition, with the rows of that partition.
+When the child pipeline needs all rows in one place (a Group by, a Sort rows, ...) it runs once, on one partition with all rows.
+
+Spark gives a partition one main input and sends its output to every next transform, so on Spark:
+
+* The mapping reads one main input. The engine refuses a pipeline that gives it rows from more than one transform on the main path. Info inputs (an input with a transform name that is not the main path) still work.
+* All outputs go to every next transform. The engine refuses a mapping that names the transform of an output when there is more than one next transform (the error hop doesn't count). With one next transform the names don't matter.
 
 == Samples
 

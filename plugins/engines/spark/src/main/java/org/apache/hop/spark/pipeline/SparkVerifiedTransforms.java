@@ -112,6 +112,7 @@ public final class SparkVerifiedTransforms {
           "MongoDbInput",
           "MongoDbOutput",
           "MsSqlServerBulkLoader",
+          "MultiMapping",
           "MultiwayMergeJoin",
           "MySqlBulkLoader",
           "Neo4JOutput",

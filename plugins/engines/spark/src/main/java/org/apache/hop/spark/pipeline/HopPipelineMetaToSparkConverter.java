@@ -75,6 +75,7 @@ import org.apache.hop.spark.pipeline.handler.SparkLakeTableMergeHandler;
 import org.apache.hop.spark.pipeline.handler.SparkLakeTableOutputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkMemoryGroupByHandler;
 import org.apache.hop.spark.pipeline.handler.SparkMergeJoinHandler;
+import org.apache.hop.spark.pipeline.handler.SparkMultiMapping;
 import org.apache.hop.spark.pipeline.handler.SparkNormaliserHandler;
 import org.apache.hop.spark.pipeline.handler.SparkNullIfHandler;
 import org.apache.hop.spark.pipeline.handler.SparkNumberRangeHandler;
@@ -204,9 +205,6 @@ public class HopPipelineMetaToSparkConverter {
           Map.entry(
               "MetaInject",
               "Metadata injection is not supported on the native Spark engine. It reads the rows to inject from other transforms of the same Hop pipeline, which a Spark partition doesn't have."),
-          Map.entry(
-              "MultiMapping",
-              "Mapping (multiple inputs/outputs) is not supported on the native Spark engine. Its inputs and outputs exchange rows with other transforms of the Hop pipeline, and on Spark the pipeline hangs."),
           Map.entry(
               "PipelineDataProbe",
               "Pipeline data probe is not supported on the native Spark engine. Probes attach to transforms of Hop's own pipeline engine, so a Spark run sends no rows to the probe."),
@@ -427,6 +425,12 @@ public class HopPipelineMetaToSparkConverter {
   public void validatePipeline() throws HopException {
     for (TransformMeta transformMeta : pipelineMeta.getTransforms()) {
       validateTransformSparkUsage(transformMeta.getTransformPluginId(), transformMeta.getName());
+      if (SparkMultiMapping.PLUGIN_ID.equals(transformMeta.getTransformPluginId())) {
+        String reason = SparkMultiMapping.refusal(pipelineMeta, transformMeta);
+        if (reason != null) {
+          throw new HopException("Transform '" + transformMeta.getName() + "': " + reason);
+        }
+      }
     }
   }
 

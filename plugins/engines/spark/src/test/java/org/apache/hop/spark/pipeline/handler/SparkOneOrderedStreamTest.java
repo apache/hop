@@ -30,9 +30,11 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.TransformWithMappingMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.pipeline.transforms.mapping.SimpleMappingMeta;
+import org.apache.hop.pipeline.transforms.multimapping.MultiMappingMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -202,6 +204,15 @@ class SparkOneOrderedStreamTest {
   }
 
   private TransformMeta mapping(String expectedPluginId, String childTransforms) throws Exception {
+    return mapping(expectedPluginId, childTransforms, new SimpleMappingMeta(), "SimpleMapping");
+  }
+
+  private TransformMeta mapping(
+      String expectedPluginId,
+      String childTransforms,
+      TransformWithMappingMeta<?, ?> meta,
+      String pluginId)
+      throws Exception {
     Path child = folder.resolve("child.hpl");
     Files.writeString(
         child,
@@ -212,10 +223,9 @@ class SparkOneOrderedStreamTest {
         new PipelineMeta(child.toString(), new MemoryMetadataProvider(), new Variables());
     assertEquals(1, loaded.nrTransforms());
     assertEquals(expectedPluginId, loaded.getTransform(0).getTransformPluginId());
-    SimpleMappingMeta meta = new SimpleMappingMeta();
     meta.setFilename(child.toString());
     TransformMeta transformMeta = new TransformMeta("mapping", meta);
-    transformMeta.setTransformPluginId("SimpleMapping");
+    transformMeta.setTransformPluginId(pluginId);
     PipelineMeta parent = new PipelineMeta();
     parent.setMetadataProvider(new MemoryMetadataProvider());
     parent.addTransform(transformMeta);
@@ -246,6 +256,25 @@ class SparkOneOrderedStreamTest {
         SparkGenericTransformHandler.needsOneOrderedStream(
             mapping("AnalyticQuery", transform("previous", "AnalyticQuery", "")), new Variables()),
         "a child pipeline with a transform that needs one stream itself");
+  }
+
+  @Test
+  void aMultiMappingNeedsItWhenItsChildPipelineDoes() throws Exception {
+    assertFalse(
+        SparkGenericTransformHandler.needsOneOrderedStream(
+            mapping(
+                "Dummy", transform("rows", "Dummy", ""), new MultiMappingMeta(), "MultiMapping"),
+            new Variables()),
+        "a child pipeline that works row by row");
+    assertTrue(
+        SparkGenericTransformHandler.needsOneOrderedStream(
+            mapping(
+                "MemoryGroupBy",
+                transform("count", "MemoryGroupBy", ""),
+                new MultiMappingMeta(),
+                "MultiMapping"),
+            new Variables()),
+        "a child pipeline that groups all rows");
   }
 
   @Test
