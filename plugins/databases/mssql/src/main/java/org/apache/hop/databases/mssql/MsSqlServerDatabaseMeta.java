@@ -17,11 +17,18 @@
 
 package org.apache.hop.databases.mssql;
 
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Types;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.BaseDatabaseMeta;
 import org.apache.hop.core.database.Database;
@@ -35,6 +42,7 @@ import org.apache.hop.core.database.dml.UpsertForm;
 import org.apache.hop.core.database.types.ColumnContext;
 import org.apache.hop.core.database.types.DatabaseTypes;
 import org.apache.hop.core.database.types.IDatabaseTypeRule;
+import org.apache.hop.core.database.types.JdbcDateValues;
 import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
@@ -1058,20 +1066,23 @@ public class MsSqlServerDatabaseMeta extends BaseDatabaseMeta implements IDataba
   /**
    * SQL Server has MERGE since 2008 (major version 10), and a MERGE must end with a semicolon. The
    * parameters of the MERGE source are cast to the column types, see {@link #getDmlCastType}.
+   * MERGE, INSERT ({@code VALUES} list), UPDATE ({@code UPDATE t SET ... FROM t INNER JOIN (VALUES
+   * ...) s}) and DELETE ({@code DELETE t FROM t INNER JOIN (VALUES ...) s}) carry several rows.
    *
-   * <p>An INSERT carries several rows in one {@code VALUES} list, whose parameters are cast to
-   * their columns' types as well: SQL Server types a VALUES list of several rows from its
-   * parameters before it assigns them to the columns, and mssql-jdbc declares a {@code BigDecimal}
-   * as {@code decimal(38, scale)}. Two such rows of different scales need more than 38 digits, so
-   * the scale is cut: 1 and 2.25 are written as 1.00 and 2.00 into a {@code numeric(10,2)} column,
-   * without an error. One row is assigned directly and is not affected. Character values are cast
-   * to {@code nvarchar(max)} there, see {@link #getDmlValuesListCastType}. One statement takes at
-   * most 2098 parameters with mssql-jdbc (the server's 2100 less the two the driver adds), and an
-   * INSERT at most 1000 rows in its VALUES list.
+   * <p>Every parameter of a statement of several rows is cast to its column's type, also in the
+   * VALUES list of an INSERT: SQL Server types a VALUES list of several rows from its parameters
+   * before it assigns them to the columns, and mssql-jdbc declares a {@code BigDecimal} as {@code
+   * decimal(38, scale)}. Two such rows of different scales need more than 38 digits, so the scale
+   * is cut: 1 and 2.25 are written as 1.00 and 2.00 into a {@code numeric(10,2)} column, without an
+   * error. One row is assigned directly and is not affected, except as the source of a MERGE, which
+   * is cast as well. Character values in the VALUES list of an INSERT are cast to {@code
+   * nvarchar(max)}, see {@link #getDmlValuesListCastType}.
    *
-   * <p>Checked against SQL Server 2022 with mssql-jdbc by {@code MsSqlServerMergeIT}, {@code
-   * MsSqlServerCastIT} and {@code MsSqlServerDmlIT} in the mssqlnative plugin, through both SQL
-   * Server dialects; the jTDS driver of this plugin was not run.
+   * <p>One statement takes at most 2098 parameters with mssql-jdbc (the server's 2100 less the two
+   * the driver adds), and an INSERT at most 1000 rows in its VALUES list. Checked against SQL
+   * Server 2022 with mssql-jdbc by {@code MsSqlServerMergeIT}, {@code MsSqlServerCastIT} and {@code
+   * MsSqlServerDmlIT} in the mssqlnative plugin, through both SQL Server dialects; the jTDS driver
+   * of this plugin was not run.
    *
    * <p>Only declared for this dialect itself and for {@code MsSqlServerNativeDatabaseMeta}, which
    * declares it again: other dialects that extend it talk to other servers.
@@ -1090,8 +1101,13 @@ public class MsSqlServerDatabaseMeta extends BaseDatabaseMeta implements IDataba
           .castParameters(true)
           .castValuesLists(true)
           .upsert(
-              DmlSyntax.Upsert.of(UpsertForm.MERGE).withMinimumMajorVersion(10).withTerminator(";"))
+              DmlSyntax.Upsert.of(UpsertForm.MERGE)
+                  .withMultiRow(true)
+                  .withMinimumMajorVersion(10)
+                  .withTerminator(";"))
           .insertForm(DmlSyntax.InsertForm.VALUES_LIST)
+          .updateForm(DmlSyntax.UpdateForm.FROM_JOIN)
+          .deleteForm(DmlSyntax.DeleteForm.JOIN)
           .maxParameters(2098)
           .maxRowsPerStatement(1000)
           .build();
@@ -1107,12 +1123,12 @@ public class MsSqlServerDatabaseMeta extends BaseDatabaseMeta implements IDataba
    * {@code nvarchar(max)} or {@code varbinary(max)}; a plain {@code varchar} would mean {@code
    * varchar(30)}. The column then refuses a longer value as for the plain statement.
    *
-   * <p>A {@code decimal(p,s)} keeps its type, but with the widest scale for its integer digits,
-   * {@code decimal(38, 38-(p-s))}: a cast to {@code decimal(p,s)} rounds a key before it is
-   * compared, so 1.234 would match the row that holds 1.23. Too many integer digits overflow the
-   * cast as they overflow the column, and the column rounds a stored value as it does for the plain
-   * statement. Checked by {@code MsSqlServerCastIT} against the plain statements, with both SQL
-   * Server dialects.
+   * <p>A {@code decimal(p,s)} keeps its type, as all rows of a VALUES list need one (see {@link
+   * #getDmlSyntax()}), but with the widest scale for its integer digits, {@code decimal(38,
+   * 38-(p-s))}: a cast to {@code decimal(p,s)} rounds a key before it is compared, so 1.234 would
+   * match the row that holds 1.23. Too many integer digits overflow the cast as they overflow the
+   * column, and the column rounds a stored value as it does for the plain statement. Checked by
+   * {@code MsSqlServerCastIT} against the plain statements, with both SQL Server dialects.
    */
   @Override
   public String getDmlCastType(String typeName, int dataType, int columnSize, int decimalDigits) {
@@ -1142,6 +1158,101 @@ public class MsSqlServerDatabaseMeta extends BaseDatabaseMeta implements IDataba
       default -> type;
     };
   }
+
+  /** The integer digits of the exact numeric types a decimal key is compared with. */
+  private static final Map<String, Integer> INTEGER_DIGITS =
+      Map.of("tinyint", 3, "smallint", 5, "int", 10, "bigint", 19, "smallmoney", 6, "money", 15);
+
+  /**
+   * The type the driver sends a key value with, which is what the one-row {@code key = ?} compares:
+   * {@code bigint} for an Integer ({@code setLong}), {@code float} for a Number ({@code
+   * setDouble}), {@code date} or {@code datetime2(7)} for a Date ({@code setDate} or {@code
+   * setTimestamp}) and {@code datetime2(7)} for a Timestamp. A cast to the column type would cut
+   * the time of a {@code date} key or round 1.5 to an {@code int} key, and match a row the one-row
+   * statement leaves alone; a cast of a Number to a widened {@code decimal} would turn 0.1 into
+   * 0.1000000000000000055 and miss the row that holds 0.10.
+   *
+   * <p>A BigNumber ({@code setBigDecimal}) is sent as a {@code decimal} of the value's own scale:
+   * it keeps the widened {@code decimal} of a decimal column, and an integer or money column gets
+   * the widest scale for its integer digits as well. Text, binary and other values keep the
+   * column's cast type. Checked by {@code MsSqlServerCastIT} against the plain statements.
+   */
+  @Override
+  public String getDmlKeyCastType(String castType, IValueMeta bindType) {
+    if (castType == null || bindType == null) {
+      return castType;
+    }
+    return switch (bindType.getType()) {
+      case IValueMeta.TYPE_INTEGER -> isSupportsSetLong() ? "bigint" : "float";
+      case IValueMeta.TYPE_NUMBER -> "float";
+      case IValueMeta.TYPE_DATE ->
+          JdbcDateValues.bindsAsDate(this, bindType) ? "date" : "datetime2(7)";
+      case IValueMeta.TYPE_TIMESTAMP -> "datetime2(7)";
+      case IValueMeta.TYPE_BIGNUMBER -> {
+        String base = castType.split("[\\s(]", 2)[0].toLowerCase(Locale.ROOT);
+        Integer integerDigits = INTEGER_DIGITS.get(base);
+        yield integerDigits == null
+            ? castType
+            : "decimal("
+                + MAX_DECIMAL_PRECISION
+                + ","
+                + (MAX_DECIMAL_PRECISION - integerDigits)
+                + ")";
+      }
+      default -> castType;
+    };
+  }
+
+  /**
+   * The collation of every {@code char}, {@code varchar} and {@code text} column of the table, read
+   * from {@code sys.columns}. A parameter of such a column in a derived table (the MERGE source,
+   * the rows of an UPDATE or DELETE of several rows) is then cast as {@code CAST(? COLLATE
+   * collation AS varchar(max))}: converted with the column's code page instead of the database's
+   * default, it keeps every character the column can hold, and it still compares as {@code
+   * varchar}, so an index on a key column is used. Cast to {@code varchar(max)} alone, a key with a
+   * character the default code page lacks silently matched no row; cast to {@code nvarchar(max)},
+   * the key matched but SQL Server scanned the index instead of seeking it, 24 times slower on
+   * 200,000 rows with a SQL collation. Checked by {@code MsSqlServerDmlIT}.
+   */
+  @Override
+  public Map<String, String> getDmlCastCollations(
+      DatabaseMetaData metaData, String catalog, String schema, String table) throws SQLException {
+    Connection connection = metaData.getConnection();
+    if (connection == null) {
+      return Map.of();
+    }
+    String sql =
+        "SELECT c.name, c.collation_name FROM sys.columns c"
+            + " WHERE c.object_id = OBJECT_ID("
+            + (Utils.isEmpty(catalog) ? "" : "QUOTENAME(?) + '.' + ")
+            + (Utils.isEmpty(schema) ? "" : "QUOTENAME(?) + '.' + ")
+            + "QUOTENAME(?))"
+            + " AND c.collation_name IS NOT NULL"
+            + " AND TYPE_NAME(c.system_type_id) IN ('char', 'varchar', 'text')";
+    Map<String, String> collations = new HashMap<>();
+    try (PreparedStatement statement = connection.prepareStatement(sql)) {
+      int index = 1;
+      if (!Utils.isEmpty(catalog)) {
+        statement.setString(index++, catalog);
+      }
+      if (!Utils.isEmpty(schema)) {
+        statement.setString(index++, schema);
+      }
+      statement.setString(index, table);
+      try (ResultSet resultSet = statement.executeQuery()) {
+        while (resultSet.next()) {
+          String collation = resultSet.getString(2);
+          // A collation name is letters, digits and underscores; it is written into the statement.
+          if (collation != null && COLLATION_NAME.matcher(collation).matches()) {
+            collations.put(resultSet.getString(1), collation);
+          }
+        }
+      }
+    }
+    return collations;
+  }
+
+  private static final Pattern COLLATION_NAME = Pattern.compile("[A-Za-z0-9_]+");
 
   /**
    * In a {@code VALUES} list of several rows, a character type is cast to {@code nvarchar(max)}

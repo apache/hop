@@ -24,13 +24,26 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.batch.BatchSupport;
 import org.apache.hop.core.database.batch.IBatchRowListener;
+import org.apache.hop.core.database.batch.IRowBatch;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.batch.PendingKeys;
 import org.apache.hop.core.database.batch.RecoverableBatch;
+import org.apache.hop.core.database.dml.DmlColumn;
+import org.apache.hop.core.database.dml.DmlColumns;
+import org.apache.hop.core.database.dml.DmlOperation;
+import org.apache.hop.core.database.dml.DmlPlan;
+import org.apache.hop.core.database.dml.DmlSpec;
+import org.apache.hop.core.database.dml.DmlStatements;
+import org.apache.hop.core.database.dml.DmlSupport;
+import org.apache.hop.core.database.dml.DmlSyntax;
 import org.apache.hop.core.exception.HopDatabaseBatchException;
 import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
@@ -1113,6 +1126,7 @@ public class SynchronizeAfterMerge
         // which rows of a failed batch were refused.
         data.batchMode = false;
         data.useSavepoints = false;
+        data.rowsPerStatement = multiRowRowsPerStatement();
         return true;
       }
 
@@ -1360,8 +1374,14 @@ public class SynchronizeAfterMerge
               key,
               data.realSchemaTable,
               statementName,
-              createRecoveredBatch(key, statement, bindRowMeta));
+              createRecoveredBatch(key, statementName, statement, bindRowMeta));
       data.recoveredStatements.put(key, recovered);
+    }
+    if (recovered.batch instanceof MultiRowBatch) {
+      // A batch of several rows per statement binds its rows when it runs. Binding the row to the
+      // statement of one row now, without running it, finds a value that can't be bound when the
+      // row arrives, with the same error, as the batch of one row per statement does.
+      data.db.setValues(bindRowMeta, bindRow, statement);
     }
     recovered.batch.add(bindRow, row);
     PendingRow pending = PendingRow.batched(row, statementName);
@@ -1377,11 +1397,20 @@ public class SynchronizeAfterMerge
   }
 
   /**
-   * Creates the recovered batch of a prepared INSERT, UPDATE or DELETE. Some drivers (DuckDB) close
-   * the statement when a batch fails; the batch then prepares it again.
+   * Creates the recovered batch of a prepared INSERT, UPDATE or DELETE: one of several rows per
+   * statement when that is asked for and the statement and the database allow it, see {@link
+   * #multiRowBatch(String, IRowMeta)}, and otherwise one on the prepared statement of one row. Some
+   * drivers (DuckDB) close the statement when a batch fails; the batch then prepares it again.
    */
-  private RecoverableBatch createRecoveredBatch(
-      String key, PreparedStatement statement, IRowMeta bindRowMeta) throws HopDatabaseException {
+  private IRowBatch createRecoveredBatch(
+      String key, String statementName, PreparedStatement statement, IRowMeta bindRowMeta)
+      throws HopDatabaseException {
+    if (data.rowsPerStatement > 1) {
+      IRowBatch multiRow = multiRowBatch(statementName, bindRowMeta);
+      if (multiRow != null) {
+        return multiRow;
+      }
+    }
     return RecoverableBatch.of(
             data.db,
             statement,
@@ -1526,6 +1555,15 @@ public class SynchronizeAfterMerge
               recovered.statementName,
               recovered.schemaTable),
           e);
+    } catch (MultiRowBatch.UnboundRowException unbound) {
+      // Not expected, every row is bound when it arrives (addToRecoveredBatch); should a value
+      // still fail to bind here, it stops the transform as it does then.
+      throw new HopException(
+          "Error inserting row into table ["
+              + recovered.schemaTable
+              + "] with values: "
+              + rowValues(unbound.getOutputRow()),
+          unbound.getCause());
     } finally {
       // The batch is empty now, written or not
       recovered.waitingKeys.clear();
@@ -1548,6 +1586,14 @@ public class SynchronizeAfterMerge
       @Override
       public void rowRejected(Object[] outputRow, String message, boolean attempted) {
         recovered.rows.poll().fail(message, null, attempted ? CONST_SUYNC002 : CONST_SUYNC003);
+        data.settledPendingRows++;
+      }
+
+      @Override
+      public void rowNotBound(Object[] outputRow, HopDatabaseException error) {
+        // Every row is bound when it arrives (addToRecoveredBatch), so this is not expected; the
+        // row gets the verdict it would have had then.
+        recovered.rows.poll().fail(error.toString(), null, CONST_SUYNC001);
         data.settledPendingRows++;
       }
     };
@@ -1660,6 +1706,10 @@ public class SynchronizeAfterMerge
       setErrors(1);
       stopAll();
     } finally {
+      for (RecoveredStatement recovered : data.recoveredStatements.values()) {
+        // The statements a batch of several rows per statement prepared itself
+        recovered.batch.close();
+      }
       for (PreparedStatement statement : data.preparedStatements.values()) {
         try {
           data.db.closePreparedStatement(statement);
@@ -1696,6 +1746,284 @@ public class SynchronizeAfterMerge
       return statement.isClosed();
     } catch (SQLException e) {
       return false;
+    }
+  }
+
+  // ----------------------------------------------------------------------------------------------
+  // Several rows per statement
+  // ----------------------------------------------------------------------------------------------
+
+  /**
+   * The rows per statement for the recovered batches: the rows asked for, or 1 when the connection
+   * rules out statements of several rows for every statement. The detailed log says why.
+   */
+  private int multiRowRowsPerStatement() {
+    int asked = meta.getRowsPerStatement(this);
+    if (asked <= 1) {
+      return 1;
+    }
+    String reason = null;
+    if (!Utils.isEmpty(data.db.getConnectionGroup())) {
+      reason = BaseMessages.getString(PKG, "SynchronizeAfterMerge.MultiRow.ConnectionGroup");
+    } else {
+      try {
+        if (!data.db.getDatabaseMetaData().supportsTransactions()) {
+          reason = BaseMessages.getString(PKG, "SynchronizeAfterMerge.MultiRow.NoTransactions");
+        }
+      } catch (SQLException | HopDatabaseException e) {
+        reason = e.getMessage();
+      }
+    }
+    if (reason != null) {
+      if (isDetailed()) {
+        logDetailed(
+            BaseMessages.getString(
+                PKG,
+                "SynchronizeAfterMerge.Log.OneRowPerStatement",
+                Integer.toString(asked),
+                reason));
+      }
+      return 1;
+    }
+    return asked;
+  }
+
+  /**
+   * A batch that writes several rows per INSERT, UPDATE or DELETE of the current table, made on the
+   * first row of the statement. Rows of the same key within the batch go to different statements
+   * (MultiRowBatch closes a statement on a repeated key); across the statements the waiting-key
+   * flush keeps them in input order, as with one row per statement.
+   *
+   * @param statementName insert, update or delete
+   * @param bindRowMeta the parameters of the transform's own statement of one row
+   * @return the batch, or null for one row per statement, with the reason in the detailed log: the
+   *     UPDATE and DELETE need every key condition to be = on a column of its own, the UPDATE must
+   *     not set a key column or a column twice, and the database must declare a statement of
+   *     several rows for the operation
+   */
+  private IRowBatch multiRowBatch(String statementName, IRowMeta bindRowMeta) {
+    DmlOperation operation = dmlOperation(statementName);
+    String reason;
+    try {
+      reason = multiRowRefusal(operation, bindRowMeta);
+      if (reason == null) {
+        DmlSpec spec = multiRowSpec(operation);
+        if (spec.getSourceColumns().size() != bindRowMeta.size()) {
+          throw new HopDatabaseException(
+              BaseMessages.getString(PKG, "SynchronizeAfterMerge.MultiRow.Parameters"));
+        }
+        DmlPlan plan =
+            DmlSupport.planStatements(
+                data.databaseMeta,
+                data.db.getDatabaseMetaData(),
+                spec,
+                data.realSchemaName,
+                data.realTableName,
+                new DmlSupport.Options(null, data.rowsPerStatement, false),
+                this);
+        if (!plan.isSupported() || plan.getRowsPerStatement() <= 1) {
+          reason = Const.NVL(plan.isSupported() ? plan.getNote() : plan.getUnsupportedReason(), "");
+        } else {
+          MultiRowBatch batch = newMultiRowBatch(operation, spec, plan, bindRowMeta);
+          if (batch != null) {
+            if (isDetailed()) {
+              logDetailed(
+                  BaseMessages.getString(
+                      PKG,
+                      "SynchronizeAfterMerge.Log.MultiRow",
+                      Integer.toString(batch.getRowsPerStatement()),
+                      operation.name(),
+                      data.realSchemaTable,
+                      plan.getNote() == null ? "" : ": " + plan.getNote()));
+            }
+            return batch;
+          }
+          reason = BaseMessages.getString(PKG, "SynchronizeAfterMerge.MultiRow.NoTransactions");
+        }
+      }
+    } catch (HopDatabaseException | RuntimeException e) {
+      reason = e.getMessage();
+    }
+    if (isDetailed()) {
+      logDetailed(
+          BaseMessages.getString(
+              PKG,
+              "SynchronizeAfterMerge.Log.OneRowPerStatementOf",
+              operation.name(),
+              data.realSchemaTable,
+              Integer.toString(data.rowsPerStatement),
+              Const.NVL(reason, "")));
+    }
+    return null;
+  }
+
+  private static DmlOperation dmlOperation(String statementName) {
+    return switch (statementName) {
+      case CONST_INSERT -> DmlOperation.INSERT;
+      case CONST_UPDATE -> DmlOperation.UPDATE;
+      default -> DmlOperation.DELETE;
+    };
+  }
+
+  /**
+   * @return why the statement writes one row per statement whatever the database can do, or null
+   */
+  private String multiRowRefusal(DmlOperation operation, IRowMeta bindRowMeta) {
+    if (operation == DmlOperation.INSERT) {
+      if (!Utils.isEmpty(
+          data.databaseMeta
+              .getIDatabase()
+              .getSqlInsertClauseBeforeFields(this, data.realSchemaTable))) {
+        return BaseMessages.getString(PKG, "SynchronizeAfterMerge.MultiRow.InsertClause");
+      }
+      return null;
+    }
+    Set<String> keyColumns = new TreeSet<>();
+    for (SynchronizeAfterMergeMeta.KeyCondition condition : meta.getLookup().getKeyConditions()) {
+      if (!"=".equals(Const.NVL(condition.getCondition(), "").trim())) {
+        return BaseMessages.getString(
+            PKG, "SynchronizeAfterMerge.MultiRow.NotEquality", condition.getCondition());
+      }
+      if (!keyColumns.add(upper(condition.getColumnName()))) {
+        return BaseMessages.getString(
+            PKG, "SynchronizeAfterMerge.MultiRow.KeyColumnTwice", condition.getColumnName());
+      }
+    }
+    int setColumns = 0;
+    if (operation == DmlOperation.UPDATE) {
+      Set<String> updated = new TreeSet<>();
+      for (SynchronizeAfterMergeMeta.ValueUpdate value : meta.getLookup().getValueUpdates()) {
+        if (!value.isUpdate()) {
+          continue;
+        }
+        String column = upper(value.getColumnName());
+        if (keyColumns.contains(column)) {
+          return BaseMessages.getString(
+              PKG, "SynchronizeAfterMerge.MultiRow.KeyUpdated", value.getColumnName());
+        }
+        if (!updated.add(column)) {
+          return BaseMessages.getString(
+              PKG, "SynchronizeAfterMerge.MultiRow.ColumnUpdatedTwice", value.getColumnName());
+        }
+        setColumns++;
+      }
+    }
+    if (bindRowMeta.size() != setColumns + keyColumns.size()) {
+      // Every value of the statement of one row is a SET value or a key: nothing else to map.
+      return BaseMessages.getString(PKG, "SynchronizeAfterMerge.MultiRow.Parameters");
+    }
+    return null;
+  }
+
+  private static String upper(String column) {
+    return Const.NVL(column, "").toUpperCase(Locale.ROOT);
+  }
+
+  /** What the statements of several rows do: the same as the transform's statement of one row. */
+  private DmlSpec multiRowSpec(DmlOperation operation) throws HopDatabaseException {
+    List<String> keys = new ArrayList<>();
+    for (SynchronizeAfterMergeMeta.KeyCondition condition : meta.getLookup().getKeyConditions()) {
+      keys.add(condition.getColumnName());
+    }
+    return switch (operation) {
+      case INSERT ->
+          DmlSpec.insert(
+              data.realSchemaTable,
+              dmlColumns(List.of(data.insertRowMeta.getFieldNames()), operation));
+      case UPDATE -> {
+        List<String> set = new ArrayList<>();
+        for (SynchronizeAfterMergeMeta.ValueUpdate value : meta.getLookup().getValueUpdates()) {
+          if (value.isUpdate()) {
+            set.add(value.getColumnName());
+          }
+        }
+        yield DmlSpec.update(
+            data.realSchemaTable, dmlColumns(keys, operation), dmlColumns(set, operation));
+      }
+      default -> DmlSpec.delete(data.realSchemaTable, dmlColumns(keys, operation));
+    };
+  }
+
+  /**
+   * The columns of the current table as the statements need them: with their native types, read
+   * from the table, when the dialect casts the parameters of a derived table (of an INSERT only
+   * when it also casts its VALUES list), and as named otherwise.
+   */
+  private List<DmlColumn> dmlColumns(List<String> columns, DmlOperation operation)
+      throws HopDatabaseException {
+    DmlSyntax syntax = data.databaseMeta.getIDatabase().getDmlSyntax();
+    boolean cast =
+        syntax != null
+            && syntax.castParameters()
+            && (operation != DmlOperation.INSERT || syntax.castValuesLists());
+    if (cast) {
+      return DmlColumns.fromTable(data.db, data.realSchemaName, data.realTableName, columns);
+    }
+    List<DmlColumn> result = new ArrayList<>();
+    for (String column : columns) {
+      result.add(DmlColumn.of(column));
+    }
+    return result;
+  }
+
+  /**
+   * Opens the batch on the planned statements. The rows are added as the transform's statement of
+   * one row binds them: the SET values and then the keys for an UPDATE, which the statements of
+   * several rows take keys first.
+   *
+   * @return the batch, or null when the connection has no transactions to recover a failed
+   *     statement with
+   */
+  private MultiRowBatch newMultiRowBatch(
+      DmlOperation operation, DmlSpec spec, DmlPlan plan, IRowMeta bindRowMeta)
+      throws HopDatabaseException {
+    int keys = spec.getKeys().size();
+    int[] layout = new int[bindRowMeta.size()];
+    for (int s = 0; s < layout.length; s++) {
+      if (operation == DmlOperation.UPDATE) {
+        // The statement's row: the keys, then the SET values; the transform's: the other way
+        int set = layout.length - keys;
+        layout[s] = s < keys ? set + s : s - keys;
+      } else {
+        layout[s] = s;
+      }
+    }
+    IRowMeta statementRowMeta = new RowMeta();
+    for (int index : layout) {
+      statementRowMeta.addValueMeta(bindRowMeta.getValueMeta(index).clone());
+    }
+    MultiRowBatch batch =
+        DmlStatements.of(data.db, plan, spec, statementRowMeta)
+            .newBatch(data.db, data.batchSupport);
+    if (batch.getRowsPerStatement() <= 1) {
+      batch.close();
+      return null;
+    }
+    if (operation == DmlOperation.UPDATE) {
+      batch.withBindRowMapping(
+          row -> {
+            Object[] statementRow = new Object[layout.length];
+            for (int s = 0; s < layout.length; s++) {
+              statementRow[s] = row[layout[s]];
+            }
+            return statementRow;
+          });
+    }
+    return batch;
+  }
+
+  /**
+   * The values of a row for a message, as its fields show them, or as the plain values when one
+   * doesn't fit its field (which may be why it couldn't be bound).
+   */
+  private String rowValues(Object[] row) {
+    if (row == null) {
+      return "";
+    }
+    try {
+      return data.inputRowMeta.getString(row);
+    } catch (HopValueException e) {
+      return Arrays.toString(row);
     }
   }
 

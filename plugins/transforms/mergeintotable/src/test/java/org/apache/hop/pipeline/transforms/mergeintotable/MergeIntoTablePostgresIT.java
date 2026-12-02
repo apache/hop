@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.DatabasePluginType;
@@ -33,6 +34,8 @@ import org.apache.hop.databases.postgresql.PostgreSqlDatabaseMeta;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -91,11 +94,18 @@ class MergeIntoTablePostgresIT {
   }
 
   private static MergeIntoTableMeta meta(boolean batch) {
+    return meta(batch, 1, MergeUpsertForm.AUTOMATIC);
+  }
+
+  private static MergeIntoTableMeta meta(
+      boolean batch, int rowsPerStatement, MergeUpsertForm form) {
     MergeIntoTableMeta meta = new MergeIntoTableMeta();
     meta.setDefault();
     meta.setTableName("merge_target");
     meta.setCommitSize("100");
     meta.setUseBatchUpdate(batch);
+    meta.setRowsPerStatement(Integer.toString(rowsPerStatement));
+    meta.setUpsertForm(form);
     meta.getKeyFields().add(new MergeKeyField("id", "id"));
     meta.getValueFields().add(new MergeValueField("name", "name", true));
     return meta;
@@ -134,5 +144,74 @@ class MergeIntoTablePostgresIT {
     assertEquals(2, transform.getLinesRejected());
     assertEquals(0, transform.getErrors());
     assertEquals(List.of("7:x"), namesOtherThanA(harness));
+  }
+
+  static Stream<Arguments> formsAndRowsPerStatement() {
+    List<Arguments> arguments = new ArrayList<>();
+    for (MergeUpsertForm form :
+        new MergeUpsertForm[] {MergeUpsertForm.MERGE, MergeUpsertForm.ON_CONFLICT}) {
+      for (int rows : new int[] {1, 7, 100}) {
+        arguments.add(Arguments.of(form, rows));
+      }
+    }
+    return arguments.stream();
+  }
+
+  /**
+   * The same rows with several rows per statement, in a MERGE and in an ON CONFLICT: exactly the
+   * overlong names go to the error hop, the statements that held them are run again row by row
+   * (PostgreSQL loses the whole batch), and the other rows are written.
+   */
+  @ParameterizedTest(name = "{0} x{1}")
+  @MethodSource("formsAndRowsPerStatement")
+  void severalRowsPerStatementSendExactlyTheBadRowsToTheErrorHop(
+      MergeUpsertForm form, int rowsPerStatement) throws Exception {
+    MergeIntoTableH2Harness harness = harness();
+    MergeIntoTable transform =
+        harness.run(meta(true, rowsPerStatement, form), inputRowMeta(), rows(), true);
+
+    assertEquals(
+        rowsPerStatement > 1 ? "MultiRowBatch" : "RecoverableBatch",
+        transform.getData().batch.getClass().getSimpleName());
+    assertEquals(List.of(7L, 14L), harness.errors.stream().map(e -> (Long) e.row()[0]).toList());
+    assertEquals(
+        List.of("MIT002", "MIT002"),
+        harness.errors.stream().map(MergeIntoTableH2Harness.ErrorRow::code).toList());
+    List<Long> written = new ArrayList<>();
+    for (long id = 1; id <= 20; id++) {
+      if (id % 7 != 0) {
+        written.add(id);
+      }
+    }
+    assertEquals(written, harness.output.stream().map(r -> (Long) r[0]).toList());
+    assertEquals(18, transform.getLinesOutput());
+    assertEquals(2, transform.getLinesRejected());
+    assertEquals(0, transform.getErrors());
+    assertEquals(List.of("7:x"), namesOtherThanA(harness));
+  }
+
+  /**
+   * A key repeated within a batch closes the statement: an ON CONFLICT can't update the same row
+   * twice in one statement, and the rows still apply in input order.
+   */
+  @ParameterizedTest(name = "{0}")
+  @ValueSource(strings = {"MERGE", "ON_CONFLICT"})
+  void aRepeatedKeyAppliesInInputOrder(MergeUpsertForm form) throws Exception {
+    MergeIntoTableH2Harness harness = harness();
+    List<Object[]> rows = new ArrayList<>();
+    for (int round = 1; round <= 3; round++) {
+      for (long id = 1; id <= 25; id++) {
+        rows.add(new Object[] {id, "r" + round});
+      }
+    }
+    MergeIntoTable transform = harness.run(meta(true, 100, form), inputRowMeta(), rows, true);
+
+    assertEquals(75, transform.getLinesOutput());
+    assertEquals(0, harness.errors.size());
+    assertEquals(
+        List.of(25L),
+        harness.query("SELECT COUNT(*) FROM merge_target WHERE name = 'r3'").stream()
+            .map(r -> (Long) r[0])
+            .toList());
   }
 }

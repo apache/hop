@@ -104,7 +104,8 @@ class UpdateMetaTest implements IInitializer<ITransformMeta> {
             "error_ignored",
             "ignore_flag_field",
             "skip_lookup",
-            "use_batch");
+            "use_batch",
+            "rows_per_statement");
 
     Map<String, String> getterMap =
         new HashMap<>() {
@@ -116,6 +117,7 @@ class UpdateMetaTest implements IInitializer<ITransformMeta> {
             put("ignore_flag_field", "getIgnoreFlagField");
             put("skip_lookup", "isSkipLookup");
             put("use_batch", "isUseBatchUpdate");
+            put("rows_per_statement", "getRowsPerStatement");
           }
         };
     Map<String, String> setterMap =
@@ -128,6 +130,7 @@ class UpdateMetaTest implements IInitializer<ITransformMeta> {
             put("ignore_flag_field", "setIgnoreFlagField");
             put("skip_lookup", "setSkipLookup");
             put("use_batch", "setUseBatchUpdate");
+            put("rows_per_statement", "setRowsPerStatement");
           }
         };
 

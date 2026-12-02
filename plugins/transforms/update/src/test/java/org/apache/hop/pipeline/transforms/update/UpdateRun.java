@@ -22,7 +22,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.function.Consumer;
 import java.util.function.LongFunction;
@@ -35,6 +37,7 @@ import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.map.DatabaseConnectionMap;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.logging.LoggingObject;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
@@ -105,6 +108,8 @@ final class UpdateRun {
   private IAfterRow afterRow = (processed, transform) -> {};
   private boolean watchCommits;
   private String connectionGroup;
+  private final Map<String, String> variables = new LinkedHashMap<>();
+  private LogLevel logLevel;
 
   private UpdateRun(DatabaseMeta databaseMeta) {
     this.databaseMeta = databaseMeta;
@@ -132,6 +137,18 @@ final class UpdateRun {
   /** Sets the variable HOP_DATABASE_BATCH_RECOVERY for the run; null (the default) leaves it. */
   UpdateRun recovery(String recovery) {
     this.recovery = recovery;
+    return this;
+  }
+
+  /** Runs the transform with this log level, for {@link Result#detailedLog}. */
+  UpdateRun logLevel(LogLevel logLevel) {
+    this.logLevel = logLevel;
+    return this;
+  }
+
+  /** Sets a variable on the transform before init. */
+  UpdateRun variable(String name, String value) {
+    variables.put(name, value);
     return this;
   }
 
@@ -178,6 +195,12 @@ final class UpdateRun {
     boolean recoveredBatches;
     boolean useSavepoints;
 
+    /** The simple class name of the recovered batch the transform used; null without one. */
+    String batchClass;
+
+    /** The most rows one statement of the recovered batch carried; 0 without one. */
+    int rowsPerStatement;
+
     final List<Object[]> output = new ArrayList<>();
     IRowMeta outputRowMeta;
     final List<Object[]> errors = new ArrayList<>();
@@ -194,6 +217,9 @@ final class UpdateRun {
 
     final List<String> basicLog = new ArrayList<>();
     final List<String> errorLog = new ArrayList<>();
+
+    /** The detailed log lines, with {@link UpdateRun#logLevel} DETAILED or more. */
+    final List<String> detailedLog = new ArrayList<>();
 
     long linesInput;
     long linesOutput;
@@ -308,6 +334,9 @@ final class UpdateRun {
     LocalPipelineEngine pipeline = new LocalPipelineEngine();
     // putRow waits up to three seconds for a pipeline to start running
     pipeline.setRunning(true);
+    // The row sets are only read after the run: keep putRow from pausing a millisecond per row, as
+    // it does for a row set that is nearly full, so that large runs can be timed
+    pipeline.setRowSetSize(Integer.MAX_VALUE / 2);
 
     Queue<Object[]> input = new ArrayDeque<>();
     for (Object[] row : rows) {
@@ -338,6 +367,12 @@ final class UpdateRun {
           public void logBasic(String message) {
             result.basicLog.add(message);
             super.logBasic(message);
+          }
+
+          @Override
+          public void logDetailed(String message) {
+            result.detailedLog.add(message);
+            super.logDetailed(message);
           }
 
           @Override
@@ -375,6 +410,10 @@ final class UpdateRun {
     if (connectionGroup != null) {
       transform.getExtensionDataMap().put(Const.CONNECTION_GROUP, connectionGroup);
     }
+    variables.forEach(transform::setVariable);
+    if (logLevel != null) {
+      transform.setLogLevel(logLevel);
+    }
     result.initialized = transform.init();
     // Whether the updates go out in batches at all: the way Update always ran them, or recovered
     result.batchMode = data.batchMode || data.recoveredBatches;
@@ -399,6 +438,10 @@ final class UpdateRun {
       transform.setErrors(1);
       transform.stopAll();
     } finally {
+      if (data.batch != null) {
+        result.batchClass = data.batch.getClass().getSimpleName();
+        result.rowsPerStatement = data.batch.getRowsPerStatement();
+      }
       transform.dispose();
       if (connectionGroup != null) {
         endTransaction(transform.getErrors() == 0);

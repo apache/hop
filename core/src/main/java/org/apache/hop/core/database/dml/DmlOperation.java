@@ -17,10 +17,29 @@
 
 package org.apache.hop.core.database.dml;
 
-/** What a {@link DmlSpec} does to the target table. */
-public enum DmlOperation {
+import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
+
+/** What a DML statement does to the rows of its target table. */
+public enum DmlOperation implements IEnumHasCodeAndDescription {
   /** Adds the rows. */
   INSERT,
+  /** Changes the rows whose key columns match. */
+  UPDATE,
+  /** Removes the rows whose key columns match. */
+  DELETE,
   /** Changes the rows whose key columns match and adds the others. */
-  UPSERT
+  UPSERT;
+
+  private static final Class<?> PKG = DmlOperation.class;
+
+  @Override
+  public String getCode() {
+    return name();
+  }
+
+  @Override
+  public String getDescription() {
+    return BaseMessages.getString(PKG, "DmlOperation." + name() + ".Description");
+  }
 }

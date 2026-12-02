@@ -61,6 +61,9 @@ public class SynchronizeAfterMergeMeta
   public static final String CONST_LOOKUP = "lookup";
   public static final String CONST_SPACES = "        ";
 
+  /** The rows per statement of a new transform. */
+  public static final String DEFAULT_ROWS_PER_STATEMENT = "100";
+
   @HopMetadataProperty(
       key = "connection",
       injectionKey = "CONNECTION_NAME",
@@ -99,6 +102,18 @@ public class SynchronizeAfterMergeMeta
       injectionKeyDescription = "SynchronizeAfterMerge.Injection.USE_BATCH_UPDATE")
   private boolean usingBatchUpdates;
 
+  /**
+   * With batch updates, on a connection whose failed batches are recovered: how many rows one
+   * INSERT, UPDATE or DELETE statement carries when the dialect declares a statement of several
+   * rows for it. A new transform has {@link #DEFAULT_ROWS_PER_STATEMENT}; a transform loaded
+   * without the option writes one row per statement.
+   */
+  @HopMetadataProperty(
+      key = "rows_per_statement",
+      injectionKey = "ROWS_PER_STATEMENT",
+      injectionKeyDescription = "SynchronizeAfterMerge.Injection.ROWS_PER_STATEMENT")
+  private String rowsPerStatement;
+
   @HopMetadataProperty(
       key = "perform_lookup",
       injectionKey = "PERFORM_LOOKUP",
@@ -130,6 +145,24 @@ public class SynchronizeAfterMergeMeta
     super();
     this.lookup = new Lookup();
     this.commitSize = "100";
+  }
+
+  @Override
+  public void setDefault() {
+    rowsPerStatement = DEFAULT_ROWS_PER_STATEMENT;
+  }
+
+  /**
+   * @param variables resolves a variable in the rows per statement
+   * @return the rows per statement asked for; 1 when it is blank, not a number or less than 1
+   */
+  public int getRowsPerStatement(IVariables variables) {
+    String resolved = variables.resolve(Const.NVL(rowsPerStatement, ""));
+    if (Utils.isEmpty(resolved)) {
+      return 1;
+    }
+    String expanded = Const.expandIntegerString(resolved.trim());
+    return Math.max(1, Const.toInt(expanded != null ? expanded : resolved.trim(), 1));
   }
 
   @Override

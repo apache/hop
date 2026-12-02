@@ -24,9 +24,9 @@ import lombok.Getter;
  * A DML statement for one row or a fixed number of rows, with where each of its parameters comes
  * from.
  *
- * <p>The value of the parameter at position {@code p} (zero-based; JDBC index {@code p + 1}) of a
- * row is {@code bindRow[getLayout()[p]]}, where the bind row holds one value per source column of
- * the {@link DmlSpec}. {@code getRowColumns()} names the column of every parameter of a row.
+ * <p>The value of the parameter at position {@code p} (zero-based; JDBC index {@code p + 1}) is
+ * {@code bindRow[getLayout()[p]]}, where the bind row holds one value per source column of the
+ * {@link DmlSpec}. {@code getRowColumns()} names the column of every parameter.
  *
  * <p>The parameters of one row are contiguous: row {@code r} (zero-based) of a statement of several
  * rows binds its row columns at parameter indexes {@code r * getParametersPerRow() + 1} and up, see
@@ -70,16 +70,10 @@ public final class DmlStatement {
     return layout[position];
   }
 
-  /**
-   * @return the number of parameters of one row
-   */
   public int getParametersPerRow() {
     return layout.length;
   }
 
-  /**
-   * @return the number of parameters of the statement, of all its rows
-   */
   public int getParameterCount() {
     return rows * layout.length;
   }

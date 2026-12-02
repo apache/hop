@@ -1497,19 +1497,26 @@ public class PostgreSqlDatabaseMeta extends BaseDatabaseMeta implements IDatabas
   /**
    * PostgreSQL has MERGE since version 15 and {@code INSERT ... ON CONFLICT} since 9.5. MERGE is
    * preferred, as it needs no unique key; ON CONFLICT takes over on an older server, when the key
-   * columns are the primary key or a unique index, or when it is asked for. An INSERT carries
-   * several rows in one {@code VALUES} list. With {@code reWriteBatchedInserts=true} pgjdbc folds a
-   * batch of Hop's multi-row INSERTs into larger ones (in powers of two) and reports {@code
-   * SUCCESS_NO_INFO}; the rows come out the same, and {@link #getFailedBatchEntry} gives no entry
-   * for a failed INSERT of several rows.
+   * columns are the primary key or a unique index, or when it is asked for. Both carry several
+   * rows, as do INSERT ({@code VALUES} list), UPDATE ({@code UPDATE ... FROM (VALUES ...)}) and
+   * DELETE ({@code DELETE ... USING (VALUES ...)}). The DELETE joins rather than writing {@code (a,
+   * b) IN ((?, ?), ...)}: with 100 rows per statement the IN list deleted 100,000 rows almost eight
+   * times slower (2.0 s against 0.25 s on PostgreSQL 18). With {@code reWriteBatchedInserts=true}
+   * pgjdbc folds a batch of Hop's multi-row INSERTs into larger ones too (in powers of two) and
+   * reports {@code SUCCESS_NO_INFO}; the rows come out the same, and {@link #getFailedBatchEntry}
+   * gives no entry for a failed INSERT of several rows.
    *
-   * <p>The parameters of the MERGE source are cast: pgjdbc sends a timestamp, and a string bound
-   * for a non-text column, as an untyped parameter, and PostgreSQL resolves an untyped value in a
-   * VALUES list to text, which then can't be written to the column ("column ts is of type timestamp
-   * without time zone but expression is of type text"). The {@code VALUES} list of ON CONFLICT
-   * needs no cast, nor does the {@code VALUES} list of an INSERT: their types come from the target
-   * columns. The casts name the type without its length or precision, see {@link #getDmlCastType}.
-   * One statement takes at most 65535 parameters, the limit of the wire protocol that pgjdbc
+   * <p>The parameters of a derived table (the MERGE source, and the rows of a multi-row UPDATE or
+   * DELETE) are cast, on every row: pgjdbc sends a timestamp, and a string bound for a non-text
+   * column, as an untyped parameter, and PostgreSQL resolves an untyped value in a VALUES list to
+   * text, which then can't be written to the column ("column ts is of type timestamp without time
+   * zone but expression is of type text"). A cast on the first row alone fixes the untyped ones,
+   * but a typed parameter of another row (a Hop Integer bound for a varchar column) then fails to
+   * match the first row's type. The plain {@code VALUES} list of an INSERT or ON CONFLICT needs no
+   * cast: its types come from the target columns. The casts name the type without its length or
+   * precision, see {@link #getDmlCastType}.
+   *
+   * <p>One statement takes at most 65535 parameters, the limit of the wire protocol that pgjdbc
    * enforces.
    *
    * <p>Checked against PostgreSQL 18 and 14 by {@code PostgreSqlMergeIT}, {@code PostgreSqlCastIT}
@@ -1523,12 +1530,16 @@ public class PostgreSqlDatabaseMeta extends BaseDatabaseMeta implements IDatabas
     }
     return DmlSyntax.builder()
         .castParameters(true)
-        .upsert(DmlSyntax.Upsert.of(UpsertForm.MERGE).withMinimumMajorVersion(15))
+        .upsert(
+            DmlSyntax.Upsert.of(UpsertForm.MERGE).withMultiRow(true).withMinimumMajorVersion(15))
         .upsert(
             DmlSyntax.Upsert.of(UpsertForm.ON_CONFLICT)
+                .withMultiRow(true)
                 .withMinimumMajorVersion(9)
                 .withMinimumMinorVersion(5))
         .insertForm(DmlSyntax.InsertForm.VALUES_LIST)
+        .updateForm(DmlSyntax.UpdateForm.FROM_SOURCE)
+        .deleteForm(DmlSyntax.DeleteForm.USING_SOURCE)
         .maxParameters(65535)
         .build();
   }
@@ -1548,6 +1559,30 @@ public class PostgreSqlDatabaseMeta extends BaseDatabaseMeta implements IDatabas
     // Types.OTHER: the name without a length or precision.
     String type = DmlColumns.nativeType(typeName, Types.OTHER, 0, -1);
     return "bit".equalsIgnoreCase(type) ? "varbit" : type;
+  }
+
+  /**
+   * The type pgjdbc sends a numeric key with, which is what the one-row {@code key = ?} compares:
+   * {@code bigint} for an Integer ({@code setLong}), {@code double precision} for a Number ({@code
+   * setDouble}) and {@code numeric} for a BigNumber ({@code setBigDecimal}). A cast to an {@code
+   * integer} column would round 1.5 to 2 and match a row the one-row statement leaves alone.
+   *
+   * <p>Dates and timestamps keep the column type: pgjdbc sends them without a type, so the server
+   * reads them as the column they are compared with, in the one-row statement as in the cast. Text
+   * and the other types keep the column's cast type as well. Checked by {@code PostgreSqlCastIT}
+   * against the plain statements.
+   */
+  @Override
+  public String getDmlKeyCastType(String castType, IValueMeta bindType) {
+    if (castType == null || bindType == null) {
+      return castType;
+    }
+    return switch (bindType.getType()) {
+      case IValueMeta.TYPE_INTEGER -> isSupportsSetLong() ? "bigint" : "double precision";
+      case IValueMeta.TYPE_NUMBER -> "double precision";
+      case IValueMeta.TYPE_BIGNUMBER -> "numeric";
+      default -> castType;
+    };
   }
 
   /**

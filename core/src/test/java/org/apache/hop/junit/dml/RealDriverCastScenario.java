@@ -38,24 +38,34 @@ import java.util.Map;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.dml.DmlColumn;
 import org.apache.hop.core.database.dml.DmlColumns;
+import org.apache.hop.core.database.dml.DmlOperation;
 import org.apache.hop.core.database.dml.DmlSpec;
 import org.apache.hop.core.database.dml.DmlStatement;
 import org.apache.hop.core.database.dml.DmlStatementBuilder;
 import org.apache.hop.core.database.dml.DmlSyntax;
 import org.apache.hop.core.database.dml.UpsertForm;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBigNumber;
+import org.apache.hop.core.row.value.ValueMetaBinary;
+import org.apache.hop.core.row.value.ValueMetaBoolean;
+import org.apache.hop.core.row.value.ValueMetaDate;
+import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaNumber;
+import org.apache.hop.core.row.value.ValueMetaString;
 
 /**
- * Writes one value through every upsert form a dialect declares and through its INSERT of several
- * rows, and through the plain one-row INSERT or UPDATE, on a real database. The plain statement is
- * the reference: the tested statement, whose parameters may be cast ({@link
- * DmlSyntax#castParameters()}, {@link DmlSyntax#castValuesLists()}), must store the same value,
- * match the same rows, or refuse the value as the plain statement does. A cast that cuts or rounds
- * the value shows up as a difference.
+ * Writes one value through every statement form of a dialect that carries its rows in a derived
+ * table or a cast {@code VALUES} list, and through the plain one-row INSERT, UPDATE or DELETE that
+ * Hop writes without a multi-row form, on a real database. The plain statement is the reference:
+ * the multi-row or MERGE statement must store the same value, match the same rows, or refuse the
+ * value as the plain statement does.
  *
- * <p>Value forms write the value into column {@code v} of {@code (id INTEGER PRIMARY KEY, v type)};
- * the INSERT of several rows writes it next to a second row with a good value. The key form matches
- * on {@code (id, v)} in {@code (id INTEGER, v type, note VARCHAR(10))}, where the existing rows
- * hold the value the tested one would become if it were truncated or rounded ({@link Case#near()}).
+ * <p>Value forms write the value into column {@code v} of {@code (id INTEGER PRIMARY KEY, v type)}
+ * next to a second row with a good value. Key forms match on {@code (id, v)} in {@code (id INTEGER,
+ * v type, note VARCHAR(10))}, where both rows hold the value the tested one would become if it were
+ * truncated or rounded ({@link Case#near()}).
  */
 public final class RealDriverCastScenario {
 
@@ -114,16 +124,26 @@ public final class RealDriverCastScenario {
     }
   }
 
-  /** A statement form that carries its row in a derived table, or its rows in a VALUES list. */
+  /** A statement form that carries its rows in a derived table or a cast VALUES list. */
   public enum Form {
-    /** INSERT of two rows in one statement, against two plain INSERTs. */
+    /** INSERT of two rows, against two plain INSERTs. */
     INSERT_ROWS,
-    /** Upsert of a new row, against a plain INSERT. */
+    /** UPDATE of two rows, the value in the SET list, against two plain UPDATEs. */
+    UPDATE_ROWS,
+    /** Upsert of one new row, against a plain INSERT. */
     UPSERT_NEW_ONE,
-    /** Upsert of an existing row, against a plain UPDATE. */
+    /** Upsert of two new rows, against two plain INSERTs. */
+    UPSERT_NEW_ROWS,
+    /** Upsert of one existing row, against a plain UPDATE. */
     UPSERT_EXISTING_ONE,
-    /** MERGE of a row matched on (id, v), against a plain UPDATE, or INSERT if none matched. */
-    UPSERT_BY_KEY_ONE
+    /** Upsert of two existing rows, against two plain UPDATEs. */
+    UPSERT_EXISTING_ROWS,
+    /** UPDATE of two rows matched on (id, v), against two plain UPDATEs. */
+    UPDATE_BY_KEY_ROWS,
+    /** DELETE of two rows matched on (id, v), against two plain DELETEs. */
+    DELETE_BY_KEY_ROWS,
+    /** MERGE of two rows matched on (id, v), against two one-row MERGEs. */
+    UPSERT_BY_KEY_ROWS
   }
 
   /**
@@ -141,7 +161,7 @@ public final class RealDriverCastScenario {
   }
 
   /**
-   * Runs a case through the INSERT of several rows and each upsert form the dialect declares.
+   * Runs a case through every form the dialect declares, with each declared upsert form.
    *
    * @return the outcome of each form, keyed by the form and, for an upsert, its form ("MERGE
    *     UPSERT_NEW_ONE")
@@ -156,14 +176,29 @@ public final class RealDriverCastScenario {
       if (syntax.insertForm() != null) {
         outcomes.put(Form.INSERT_ROWS.name(), runner.insertRows());
       }
+      if (syntax.updateForm() != null) {
+        outcomes.put(Form.UPDATE_ROWS.name(), runner.updateRows());
+      }
       for (DmlSyntax.Upsert upsert : syntax.upserts()) {
         String prefix = upsert.form() + " ";
-        outcomes.put(prefix + Form.UPSERT_NEW_ONE, runner.upsert(upsert, false));
-        outcomes.put(prefix + Form.UPSERT_EXISTING_ONE, runner.upsert(upsert, true));
+        outcomes.put(prefix + Form.UPSERT_NEW_ONE, runner.upsert(upsert, false, 1));
+        outcomes.put(prefix + Form.UPSERT_EXISTING_ONE, runner.upsert(upsert, true, 1));
+        if (upsert.multiRow()) {
+          outcomes.put(prefix + Form.UPSERT_NEW_ROWS, runner.upsert(upsert, false, 2));
+          outcomes.put(prefix + Form.UPSERT_EXISTING_ROWS, runner.upsert(upsert, true, 2));
+        }
       }
-      DmlSyntax.Upsert merge = syntax.upsert(UpsertForm.MERGE);
-      if (kase.near() != null && merge != null) {
-        outcomes.put("MERGE " + Form.UPSERT_BY_KEY_ONE, runner.upsertByKey(merge));
+      if (kase.near() != null) {
+        if (syntax.updateForm() != null) {
+          outcomes.put(Form.UPDATE_BY_KEY_ROWS.name(), runner.updateByKeyRows());
+        }
+        if (syntax.deleteForm() != null) {
+          outcomes.put(Form.DELETE_BY_KEY_ROWS.name(), runner.deleteByKeyRows());
+        }
+        DmlSyntax.Upsert merge = syntax.upsert(UpsertForm.MERGE);
+        if (merge != null && merge.multiRow()) {
+          outcomes.put("MERGE " + Form.UPSERT_BY_KEY_ROWS, runner.upsertByKeyRows(merge));
+        }
       }
     } finally {
       runner.drop();
@@ -232,28 +267,40 @@ public final class RealDriverCastScenario {
 
     // ------------------------------------------------------------------------------ value forms
 
-    /** The tested value next to a good one in one INSERT of two rows. */
     Outcome insertRows() throws Exception {
       createValueTable();
       List<DmlColumn> columns = columns("id", "v");
-      List<Map<String, Object>> bindRows = rows(1, kase.value(), 2, kase.good());
-      String reference = plain(insert(columns), bindRows, this::createValueTable, false);
+      DmlSpec spec = DmlSpec.insert(table, columns);
+      String reference = plain(spec, rows(1, kase.value(), 2, kase.good()), this::createValueTable);
       createValueTable();
-      return tested(reference, DmlSpec.insert(table, columns), null, bindRows);
+      return tested(reference, spec, null, rows(1, kase.value(), 2, kase.good()));
     }
 
-    Outcome upsert(DmlSyntax.Upsert upsert, boolean existing) throws Exception {
+    Outcome updateRows() throws Exception {
+      createValueTable(kase.good(), kase.good());
+      List<DmlColumn> columns = columns("id", "v");
+      DmlSpec spec = DmlSpec.update(table, columns.subList(0, 1), columns.subList(1, 2));
+      String reference =
+          plain(
+              spec,
+              rows(1, kase.value(), 2, kase.good()),
+              () -> createValueTable(kase.good(), kase.good()));
+      createValueTable(kase.good(), kase.good());
+      return tested(reference, spec, null, rows(1, kase.value(), 2, kase.good()));
+    }
+
+    Outcome upsert(DmlSyntax.Upsert upsert, boolean existing, int rows) throws Exception {
       Runnable setUp =
           existing ? () -> createValueTable(kase.good(), kase.good()) : this::createValueTable;
       setUp.run();
       List<DmlColumn> columns = columns("id", "v");
-      List<Map<String, Object>> bindRows = rows(1, kase.value());
-      String reference =
-          plain(
-              existing ? update(columns.subList(0, 1), columns.subList(1, 2)) : insert(columns),
-              bindRows,
-              setUp,
-              false);
+      List<Map<String, Object>> bindRows =
+          rows == 1 ? rows(1, kase.value()) : rows(1, kase.value(), 2, kase.good());
+      DmlSpec plainSpec =
+          existing
+              ? DmlSpec.update(table, columns.subList(0, 1), columns.subList(1, 2))
+              : DmlSpec.insert(table, columns);
+      String reference = plain(plainSpec, bindRows, setUp);
       setUp.run();
       DmlSpec spec =
           DmlSpec.upsert(
@@ -263,26 +310,51 @@ public final class RealDriverCastScenario {
 
     // -------------------------------------------------------------------------------- key forms
 
-    Outcome upsertByKey(DmlSyntax.Upsert merge) throws Exception {
+    Outcome updateByKeyRows() throws Exception {
       Runnable setUp = this::createKeyTable;
       setUp.run();
       List<DmlColumn> columns = columns("id", "v", "note");
-      List<Map<String, Object>> bindRows = keyRows().subList(0, 1);
-      // The reference: a plain UPDATE, and a plain INSERT when it matched no row.
+      DmlSpec spec = DmlSpec.update(table, columns.subList(0, 2), columns.subList(2, 3));
+      List<Map<String, Object>> bindRows = keyRows();
+      String reference = plain(spec, bindRows, setUp);
+      setUp.run();
+      return tested(reference, spec, null, bindRows);
+    }
+
+    Outcome deleteByKeyRows() throws Exception {
+      Runnable setUp = this::createKeyTable;
+      setUp.run();
+      DmlSpec spec = DmlSpec.delete(table, columns("id", "v"));
+      List<Map<String, Object>> bindRows = keyRows();
+      String reference = plain(spec, bindRows, setUp);
+      setUp.run();
+      return tested(reference, spec, null, bindRows);
+    }
+
+    /**
+     * A MERGE of two rows matched on (id, v), against the one-row MERGE Hop runs for each row
+     * without a multi-row form. Both cast their key parameters to the column type, so they match
+     * the same rows, even where a plain {@code key = ?} would not.
+     */
+    Outcome upsertByKeyRows(DmlSyntax.Upsert merge) throws Exception {
+      Runnable setUp = this::createKeyTable;
+      setUp.run();
+      List<DmlColumn> columns = columns("id", "v", "note");
+      List<Map<String, Object>> bindRows = keyRows();
+      DmlSpec spec =
+          DmlSpec.upsert(
+              table, columns.subList(0, 2), columns.subList(2, 3), columns.subList(2, 3), false);
       String reference;
       try {
-        int updated = execute(update(columns.subList(0, 2), columns.subList(2, 3)), bindRows);
-        if (updated == 0) {
-          execute(insert(columns), bindRows);
+        DmlStatement oneRow = DmlStatementBuilder.upsert(databaseMeta, syntax, merge, spec);
+        for (Map<String, Object> row : bindRows) {
+          execute(oneRow, List.of(row));
         }
         reference = dump(true);
       } catch (SQLException e) {
         reference = REFUSED;
       }
       setUp.run();
-      DmlSpec spec =
-          DmlSpec.upsert(
-              table, columns.subList(0, 2), columns.subList(2, 3), columns.subList(2, 3), false);
       return tested(reference, spec, merge, bindRows);
     }
 
@@ -296,46 +368,15 @@ public final class RealDriverCastScenario {
 
     // ------------------------------------------------------------------------------ statements
 
-    /** A plain one-row INSERT of the columns. */
-    private DmlStatement insert(List<DmlColumn> columns) {
-      StringBuilder sql = new StringBuilder("INSERT INTO ").append(table).append(" (");
-      StringBuilder values = new StringBuilder();
-      for (int i = 0; i < columns.size(); i++) {
-        sql.append(i == 0 ? "" : ", ").append(quote(columns.get(i)));
-        values.append(i == 0 ? "?" : ", ?");
-      }
-      sql.append(") VALUES (").append(values).append(')');
-      return new DmlStatement(sql.toString(), columns, new int[columns.size()]);
-    }
-
-    /** A plain one-row UPDATE of the set columns, matched on the keys. */
-    private DmlStatement update(List<DmlColumn> keys, List<DmlColumn> set) {
-      StringBuilder sql = new StringBuilder("UPDATE ").append(table).append(" SET ");
-      for (int i = 0; i < set.size(); i++) {
-        sql.append(i == 0 ? "" : ", ").append(quote(set.get(i))).append(" = ?");
-      }
-      sql.append(" WHERE ");
-      for (int i = 0; i < keys.size(); i++) {
-        sql.append(i == 0 ? "" : " AND ").append(quote(keys.get(i))).append(" = ?");
-      }
-      List<DmlColumn> parameters = new ArrayList<>(set);
-      parameters.addAll(keys);
-      return new DmlStatement(sql.toString(), parameters, new int[parameters.size()]);
-    }
-
-    private String quote(DmlColumn column) {
-      return databaseMeta.quoteField(column.column());
-    }
-
-    /** Runs the plain statement for each row, the reference for the upsert. */
-    private String plain(
-        DmlStatement statement, List<Map<String, Object>> rows, Runnable setUp, boolean note)
+    /** Runs the one-row form of the spec for each row, as Hop does without a multi-row form. */
+    private String plain(DmlSpec spec, List<Map<String, Object>> rows, Runnable setUp)
         throws Exception {
+      DmlStatement statement = DmlStatementBuilder.build(databaseMeta, null, null, spec, 1);
       try {
         for (Map<String, Object> row : rows) {
           execute(statement, List.of(row));
         }
-        return dump(note);
+        return dump(hasNote(spec));
       } catch (SQLException e) {
         return REFUSED;
       }
@@ -344,10 +385,10 @@ public final class RealDriverCastScenario {
     private Outcome tested(
         String reference, DmlSpec spec, DmlSyntax.Upsert upsert, List<Map<String, Object>> rows)
         throws Exception {
+      // As DmlStatements.of does: UPDATE and DELETE keys cast to the type they are bound with.
+      DmlSpec typed = spec.withKeysCastAsBound(databaseMeta.getIDatabase(), bindRowMeta(spec));
       DmlStatement statement =
-          upsert == null
-              ? DmlStatementBuilder.insert(databaseMeta, syntax, spec, rows.size())
-              : DmlStatementBuilder.upsert(databaseMeta, syntax, upsert, spec);
+          DmlStatementBuilder.build(databaseMeta, syntax, upsert, typed, rows.size());
       try {
         execute(statement, rows);
         return new Outcome(reference, dump(hasNote(spec)), statement.getSql(), null);
@@ -356,7 +397,6 @@ public final class RealDriverCastScenario {
       }
     }
 
-    /** Runs a statement with the values of the rows it carries. */
     private int execute(DmlStatement statement, List<Map<String, Object>> rows)
         throws SQLException {
       try (PreparedStatement prepared = connection.prepareStatement(statement.getSql())) {
@@ -374,6 +414,21 @@ public final class RealDriverCastScenario {
         }
         return prepared.executeUpdate();
       }
+    }
+
+    /** How Hop would bind each source column: id and note as in the tables, v by its value. */
+    private IRowMeta bindRowMeta(DmlSpec spec) {
+      IRowMeta rowMeta = new RowMeta();
+      for (DmlColumn column : spec.getSourceColumns()) {
+        String name = column.column().toLowerCase(Locale.ROOT);
+        rowMeta.addValueMeta(
+            switch (name) {
+              case "id" -> new ValueMetaInteger(name);
+              case "note" -> new ValueMetaString(name);
+              default -> valueMeta(name, kase.value());
+            });
+      }
+      return rowMeta;
     }
 
     // ---------------------------------------------------------------------------------- tables
@@ -446,9 +501,9 @@ public final class RealDriverCastScenario {
       return String.join(" ", rows);
     }
 
-    /** The key form has a note column, the value forms don't. */
+    /** Key forms have a note column, value forms don't. */
     private static boolean hasNote(DmlSpec spec) {
-      return spec.getSourceColumns().size() > 2;
+      return spec.getSourceColumns().size() > 2 || spec.getOperation() == DmlOperation.DELETE;
     }
 
     private List<DmlColumn> columns(String... names) throws Exception {
@@ -466,6 +521,28 @@ public final class RealDriverCastScenario {
       case Clob clob -> clob.getSubString(1, (int) clob.length());
       case Blob blob -> text(blob.getBytes(1, (int) blob.length()));
       default -> value.toString();
+    };
+  }
+
+  /**
+   * The Hop value type that binds a value as {@link #PLAIN} does: a {@code java.sql.Date} as a Date
+   * of precision 1 ({@code setDate}), a Timestamp as a Date ({@code setTimestamp}).
+   */
+  static IValueMeta valueMeta(String name, Object value) {
+    return switch (value) {
+      case BigDecimal ignored -> new ValueMetaBigNumber(name);
+      case Double ignored -> new ValueMetaNumber(name);
+      case Long ignored -> new ValueMetaInteger(name);
+      case Integer ignored -> new ValueMetaInteger(name);
+      case Boolean ignored -> new ValueMetaBoolean(name);
+      case byte[] ignored -> new ValueMetaBinary(name);
+      case java.sql.Date ignored -> {
+        IValueMeta date = new ValueMetaDate(name);
+        date.setPrecision(1);
+        yield date;
+      }
+      case Timestamp ignored -> new ValueMetaDate(name);
+      case null, default -> new ValueMetaString(name);
     };
   }
 

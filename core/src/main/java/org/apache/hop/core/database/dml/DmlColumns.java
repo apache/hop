@@ -151,6 +151,14 @@ public final class DmlColumns {
     if (found == null) {
       return columns;
     }
+    Map<String, String> collations =
+        dialect == null
+            ? Map.of()
+            : dialect.getDmlCastCollations(
+                metaData,
+                found.location().catalog(),
+                found.location().schema(),
+                found.location().table());
     for (DmlTable.ColumnRow row : found.columns()) {
       String castType =
           dialect == null
@@ -161,7 +169,8 @@ public final class DmlColumns {
           dialect == null
               ? comparable(row.typeName(), row.dataType())
               : dialect.isDmlComparable(row.typeName(), row.dataType());
-      columns.putIfAbsent(row.name(), new DmlColumn(row.name(), castType, comparable));
+      columns.putIfAbsent(
+          row.name(), new DmlColumn(row.name(), castType, comparable, collations.get(row.name())));
     }
     return columns;
   }

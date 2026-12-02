@@ -956,17 +956,18 @@ public interface IDatabase extends Cloneable {
 
   /**
    * How this database writes the DML statements Hop generates beyond a plain one-row INSERT, UPDATE
-   * or DELETE: its upsert forms (MERGE, ON CONFLICT, ON DUPLICATE KEY) and its INSERT of several
-   * rows, see {@link org.apache.hop.core.database.dml.DmlSyntax}.
+   * or DELETE: its upsert forms (MERGE, ON CONFLICT, ON DUPLICATE KEY) and the statements that
+   * carry several rows at once, see {@link org.apache.hop.core.database.dml.DmlSyntax}.
    *
    * <p>Return null when the database has none of these, or when nobody has verified that they work:
-   * Hop then inserts one row per statement, and a transform that needs an upsert refuses the
+   * Hop then writes one row per statement, and a transform that needs an upsert refuses the
    * connection with a clear message instead of failing on the first row. Declare only the forms a
    * test ran against the database, and only for the dialect itself ({@code getClass() ==
    * MyDatabaseMeta.class}): a dialect that extends it talks to another server and has to declare
    * its own.
    *
-   * @return the DML syntax, or null when the database has no upsert and only one-row INSERTs in Hop
+   * @return the DML syntax, or null when the database has no upsert and only one-row statements in
+   *     Hop
    */
   default org.apache.hop.core.database.dml.DmlSyntax getDmlSyntax() {
     return null;
@@ -1016,6 +1017,33 @@ public interface IDatabase extends Cloneable {
   }
 
   /**
+   * The collations to convert cast parameters with, by column name, for the columns of a table
+   * whose cast would otherwise convert a value with the wrong code page. Asked once per table when
+   * its columns are read for the casts ({@link org.apache.hop.core.database.dml.DmlColumns}), on
+   * the open connection. A parameter of such a column is written {@code CAST(? COLLATE collation AS
+   * type)}, which is SQL Server's syntax: only declare it for a database that has that syntax.
+   *
+   * <p>SQL Server needs it: mssql-jdbc sends a string as {@code nvarchar}, and a cast to {@code
+   * varchar} converts it to the code page of the database's default collation, not the column's. A
+   * character the default code page lacks then becomes '?' or a look-alike without an error, in a
+   * value and in a key alike, so a key with such a character silently matches no row, or the wrong
+   * one. Converted with the column's collation, the value keeps its characters and still compares
+   * as {@code varchar}, so an index on the column is still used.
+   *
+   * @param metaData the metadata of the open connection
+   * @param catalog the table's catalog as the metadata reports it; may be null
+   * @param schema the table's schema as the metadata reports it; may be null
+   * @param table the table name as the metadata reports it
+   * @return the collation of each column that needs one; empty when none does, the default
+   * @throws java.sql.SQLException when the collations can't be read
+   */
+  default java.util.Map<String, String> getDmlCastCollations(
+      java.sql.DatabaseMetaData metaData, String catalog, String schema, String table)
+      throws java.sql.SQLException {
+    return java.util.Map.of();
+  }
+
+  /**
    * The type a parameter of a {@code VALUES} list of several rows is cast to, when the syntax casts
    * those lists ({@link org.apache.hop.core.database.dml.DmlSyntax#castValuesLists()}). The cast
    * has to change no value on its way to the column, which assigns it as it would assign the
@@ -1026,6 +1054,45 @@ public interface IDatabase extends Cloneable {
    */
   default String getDmlValuesListCastType(String castType) {
     return castType;
+  }
+
+  /**
+   * The type a key parameter of a derived table is cast to, when the syntax casts its parameters
+   * ({@link org.apache.hop.core.database.dml.DmlSyntax#castParameters()}): the source of an UPDATE,
+   * DELETE or MERGE of several rows, matched on {@code t.key = s.key}. The one-row statement
+   * compares {@code key = ?} with the parameter as the driver types it, so the cast has to give the
+   * parameter that same type. A cast to the column type would cut or round the key before the
+   * comparison: a timestamp cast to {@code date}, or 1.5 cast to {@code int}, then matches a row
+   * that the one-row statement leaves alone.
+   *
+   * <p>The default is the column's cast type: right for a database that types a parameter compared
+   * with a column as that column, as DB2 does with an untyped parameter marker. A database whose
+   * driver sends a type with the value overrides this for the Hop types it binds that way.
+   *
+   * @param castType the column's cast type, as {@link #getDmlCastType} wrote it
+   * @param bindType how Hop binds the key's value, see {@link IValueMeta#setPreparedStatementValue}
+   * @return the type to cast the key parameter to
+   */
+  default String getDmlKeyCastType(String castType, IValueMeta bindType) {
+    return castType;
+  }
+
+  /**
+   * The type a parameter of a derived table is cast to because of how Hop binds it, for a dialect
+   * that doesn't cast its parameters ({@link
+   * org.apache.hop.core.database.dml.DmlSyntax#castParameters()} false): the source of an UPDATE of
+   * several rows, {@code UPDATE t INNER JOIN (SELECT ? AS k, ? AS v UNION ALL ...) s}. In the
+   * one-row statement the same parameter is compared with or written into its column and takes that
+   * column's type; in a derived table it has no column, and the database types it from the value
+   * alone.
+   *
+   * <p>The default, null, leaves every parameter bare.
+   *
+   * @param bindType how Hop binds the value, see {@link IValueMeta#setPreparedStatementValue}
+   * @return the type to cast the parameter to, or null for a bare parameter
+   */
+  default String getDmlBoundParameterCastType(IValueMeta bindType) {
+    return null;
   }
 
   /**

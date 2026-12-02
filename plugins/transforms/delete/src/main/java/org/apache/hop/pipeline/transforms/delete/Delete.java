@@ -19,13 +19,25 @@ package org.apache.hop.pipeline.transforms.delete;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.batch.BatchSupport;
 import org.apache.hop.core.database.batch.IBatchRowListener;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.batch.RecoverableBatch;
+import org.apache.hop.core.database.dml.DmlColumn;
+import org.apache.hop.core.database.dml.DmlColumns;
+import org.apache.hop.core.database.dml.DmlPlan;
+import org.apache.hop.core.database.dml.DmlSpec;
+import org.apache.hop.core.database.dml.DmlStatements;
+import org.apache.hop.core.database.dml.DmlSupport;
+import org.apache.hop.core.database.dml.DmlSyntax;
 import org.apache.hop.core.exception.HopDatabaseBatchException;
 import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
@@ -263,6 +275,12 @@ public class Delete extends BaseTransform<DeleteMeta, DeleteData> {
    */
   private void addToRecoveredBatch(IRowMeta rowMeta, Object[] row) throws HopException {
     Object[] deleteRow = deleteParameters(row);
+    if (data.multiRow) {
+      // A multi-row batch binds its rows when it runs. Binding the row to the one-row statement
+      // now finds a key that can't be bound when the row arrives, with the same error, as the
+      // one-row batch does.
+      data.db.setValues(data.deleteParameterRowMeta, deleteRow, data.prepStatementDelete);
+    }
     data.batch.add(deleteRow, row);
     if (isDebug()) {
       logDebug(
@@ -323,10 +341,19 @@ public class Delete extends BaseTransform<DeleteMeta, DeleteData> {
   }
 
   /**
-   * Creates the recovered batch on the DELETE statement. Some drivers (DuckDB) close the statement
-   * when a batch fails; the batch then prepares it again.
+   * Creates the recovered batch on the DELETE statement, or a batch of DELETE statements of several
+   * rows when they are asked for and possible, see {@link #multiRowSpec()} and {@link
+   * #multiRowPlan(DmlSpec)}. Some drivers (DuckDB) close the statement when a batch fails; the
+   * batch then prepares it again.
    */
-  private void createRecoveredBatch() throws HopDatabaseException {
+  private void createRecoveredBatch() throws HopException {
+    DmlSpec spec = multiRowSpec();
+    DmlPlan plan = spec == null ? null : multiRowPlan(spec);
+    if (plan != null) {
+      data.multiRow = true;
+      data.batch = MultiRowBatch.of(data.db, new DeleteStatements(plan, spec), data.batchSupport);
+      return;
+    }
     String sql = data.deleteSql;
     data.batch =
         RecoverableBatch.of(
@@ -341,6 +368,209 @@ public class Delete extends BaseTransform<DeleteMeta, DeleteData> {
                   data.prepStatementDelete = again;
                   return again;
                 });
+  }
+
+  /**
+   * The DELETE of several rows, made on the first row: its key columns, with their types when the
+   * dialect casts them. Null to delete one row per statement, when several aren't asked for (rows
+   * per statement and the commit size both above 1), when a key condition is not "=" on a column of
+   * its own, or when the connection has no transactions to recover a failed statement with; the
+   * detailed log then says why.
+   */
+  private DmlSpec multiRowSpec() {
+    int asked = meta.getRowsPerStatement(this);
+    if (asked <= 1) {
+      return null;
+    }
+    List<String> keyColumns = new ArrayList<>();
+    String reason;
+    if (data.commitSize <= 1) {
+      reason = BaseMessages.getString(PKG, "Delete.Log.OneRowPerStatement.CommitSize");
+    } else {
+      reason = keyColumns(keyColumns);
+    }
+    if (reason == null) {
+      try {
+        if (!data.db.getDatabaseMetaData().supportsTransactions()) {
+          reason = BaseMessages.getString(PKG, "Delete.Log.OneRowPerStatement.NoTransactions");
+        }
+      } catch (SQLException | HopDatabaseException e) {
+        reason = e.getMessage();
+      }
+    }
+    DmlSpec spec = null;
+    if (reason == null) {
+      DmlSyntax syntax = data.db.getDatabaseMeta().getIDatabase().getDmlSyntax();
+      try {
+        // A derived table of several key columns casts its parameters to the column types; an IN
+        // list of one key column is never cast.
+        List<DmlColumn> keys =
+            syntax != null && syntax.castParameters() && keyColumns.size() > 1
+                ? DmlColumns.fromTable(
+                    data.db,
+                    resolve(meta.getLookup().getSchemaName()),
+                    resolve(meta.getLookup().getTableName()),
+                    keyColumns)
+                : keyColumns.stream().map(DmlColumn::of).toList();
+        spec = DmlSpec.delete(data.schemaTable, keys);
+      } catch (HopDatabaseException e) {
+        // The DELETE of one row needs no column types, so it still runs.
+        reason = e.getMessage();
+      }
+    }
+    if (spec == null) {
+      logOneRowPerStatement(asked, reason);
+    }
+    return spec;
+  }
+
+  /**
+   * The plan of the DELETE statements of several rows; null to delete one row per statement, when
+   * the dialect declares no DELETE of several rows or the connection rules it out (see {@link
+   * DmlSupport}). The detailed log says which.
+   *
+   * <p>A DELETE of several rows only reports one count for all of them. Delete has no use for the
+   * count of a row: it counts every row it ran as updated, also one whose key matched no row, and
+   * passes it on. So the plan doesn't ask for a count per row.
+   */
+  private DmlPlan multiRowPlan(DmlSpec spec) {
+    int asked = meta.getRowsPerStatement(this);
+    // A flush never holds more than a commit's worth of rows.
+    int rows = Math.min(asked, data.commitSize);
+    String reason;
+    try {
+      DmlPlan plan =
+          DmlSupport.planStatements(
+              data.db.getDatabaseMeta(),
+              data.db.getDatabaseMetaData(),
+              spec,
+              resolve(meta.getLookup().getSchemaName()),
+              resolve(meta.getLookup().getTableName()),
+              new DmlSupport.Options(null, rows, false),
+              this);
+      if (plan.isSupported() && plan.getRowsPerStatement() > 1) {
+        if (isDetailed()) {
+          logDetailed(
+              BaseMessages.getString(
+                  PKG,
+                  "Delete.Log.RowsPerStatement",
+                  String.valueOf(plan.getRowsPerStatement()),
+                  plan.getNote() == null ? "" : ": " + plan.getNote()));
+        }
+        return plan;
+      }
+      reason = plan.isSupported() ? plan.getNote() : plan.getUnsupportedReason();
+    } catch (HopDatabaseException e) {
+      reason = e.getMessage();
+    }
+    logOneRowPerStatement(asked, reason);
+    return null;
+  }
+
+  private void logOneRowPerStatement(int asked, String reason) {
+    if (isDetailed()) {
+      logDetailed(
+          BaseMessages.getString(
+              PKG, "Delete.Log.OneRowPerStatement", String.valueOf(asked), Const.NVL(reason, "")));
+    }
+  }
+
+  /**
+   * Collects the key columns of a DELETE of several rows.
+   *
+   * @param keyColumns receives the key columns, in key order
+   * @return why the keys can't go into a DELETE of several rows, or null when they can
+   */
+  private String keyColumns(List<String> keyColumns) {
+    List<DeleteKeyField> keyFields = meta.getLookup().getFields();
+    Set<String> names = new HashSet<>();
+    for (int i = 0; i < keyFields.size(); i++) {
+      DeleteKeyField keyField = keyFields.get(i);
+      String column = keyField.getKeyLookup();
+      if (!"=".equals(Const.NVL(keyField.getKeyCondition(), "").trim())) {
+        return BaseMessages.getString(
+            PKG,
+            "Delete.Log.OneRowPerStatement.Condition",
+            column,
+            Const.NVL(keyField.getKeyCondition(), ""));
+      }
+      if (data.keynrs[i] < 0 || data.keynrs2[i] >= 0) {
+        return BaseMessages.getString(PKG, "Delete.Log.OneRowPerStatement.Fields", column);
+      }
+      if (Utils.isEmpty(column) || !names.add(column.toUpperCase(Locale.ROOT))) {
+        return BaseMessages.getString(PKG, "Delete.Log.OneRowPerStatement.SameColumn", column);
+      }
+      keyColumns.add(column);
+    }
+    if (keyColumns.isEmpty()) {
+      return BaseMessages.getString(PKG, "Delete.Log.OneRowPerStatement.NoKey");
+    }
+    return null;
+  }
+
+  /**
+   * The statements of a multi-row batch. The statement of one row is the DELETE Delete always runs,
+   * bound as it always is: a row that runs on its own (the rest of a batch, or a row of a failed
+   * statement run again) runs exactly the statement of a one-row batch, and a row the database
+   * refuses carries the same error. Its parameters are the key values in key order, the bind row of
+   * the statements of several rows.
+   */
+  private final class DeleteStatements implements MultiRowBatch.IStatements {
+    private final DmlStatements statements;
+
+    private DeleteStatements(DmlPlan plan, DmlSpec spec) throws HopDatabaseException {
+      this.statements = DmlStatements.of(data.db, plan, spec, data.deleteParameterRowMeta);
+      if (isDetailed()) {
+        logDetailed(
+            "Setting delete preparedStatement of "
+                + plan.getRowsPerStatement()
+                + " rows to ["
+                + statements.statement(plan.getRowsPerStatement()).getSql()
+                + "]");
+      }
+    }
+
+    @Override
+    public int getRowsPerStatement() {
+      return statements.getRowsPerStatement();
+    }
+
+    @Override
+    public PreparedStatement prepare(int rows) throws SQLException, HopDatabaseException {
+      return rows == 1
+          ? data.db.getConnection().prepareStatement(data.deleteSql)
+          : statements.prepare(rows);
+    }
+
+    @Override
+    public void bind(PreparedStatement statement, int rows, int row, Object[] bindRow)
+        throws HopDatabaseException {
+      if (rows == 1) {
+        data.db.setValues(data.deleteParameterRowMeta, bindRow, statement);
+      } else {
+        statements.bind(statement, rows, row, bindRow);
+      }
+    }
+
+    @Override
+    public Object keyOf(Object[] bindRow) {
+      return statements.keyOf(bindRow);
+    }
+
+    @Override
+    public boolean isOneCountPerRow() {
+      return false;
+    }
+
+    @Override
+    public long getMaxStatementBytes() {
+      return statements.getMaxStatementBytes();
+    }
+
+    @Override
+    public long estimateBytes(Object[] bindRow) {
+      return statements.estimateBytes(bindRow);
+    }
   }
 
   /**
@@ -386,7 +616,9 @@ public class Delete extends BaseTransform<DeleteMeta, DeleteData> {
       clearPendingRows();
       throw e;
     } finally {
-      data.prepStatementDelete = data.batch.getStatement();
+      if (data.batch instanceof RecoverableBatch recoverable) {
+        data.prepStatementDelete = recoverable.getStatement();
+      }
     }
     releasePendingRows();
   }
@@ -407,6 +639,13 @@ public class Delete extends BaseTransform<DeleteMeta, DeleteData> {
         data.batchBuffer
             .get(data.settledRows++)
             .fail(message, null, attempted ? CONST_DEL002 : CONST_DEL003);
+      }
+
+      @Override
+      public void rowNotBound(Object[] outputRow, HopDatabaseException error) {
+        // A key that can't be bound, found by a multi-row batch when it runs. Delete binds every
+        // row when it arrives, so this is not expected; the row goes where it would have gone then.
+        data.batchBuffer.get(data.settledRows++).fail(error.toString(), null, CONST_DEL001);
       }
     };
   }
@@ -563,6 +802,12 @@ public class Delete extends BaseTransform<DeleteMeta, DeleteData> {
       } catch (HopException e) {
         logError(BaseMessages.getString(PKG, "Delete.Log.ErrorInTransform"), e);
         setErrors(1);
+      } finally {
+        if (data.batch instanceof MultiRowBatch) {
+          // The statements of several rows are the batch's own; the one-row statement Delete
+          // prepared itself is closed below.
+          data.batch.close();
+        }
       }
     }
     commitBatch(true);

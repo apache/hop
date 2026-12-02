@@ -75,7 +75,8 @@ class UpdateDialogTest extends SwtBotTestBase {
   private static final int SCHEMA_TEXT = 1;
   private static final int TABLE_TEXT = 2;
   private static final int COMMIT_TEXT = 3;
-  private static final int FLAG_FIELD_TEXT = 4;
+  private static final int ROWS_PER_STATEMENT_TEXT = 4;
+  private static final int FLAG_FIELD_TEXT = 5;
 
   // Check boxes in creation order, all on the General tab.
   private static final int BATCH_CHECK = 0;
@@ -100,6 +101,7 @@ class UpdateDialogTest extends SwtBotTestBase {
             List.of(new UpdateField("name", "name_stream")));
     meta.setCommitSize("500");
     meta.setUseBatchUpdate(true);
+    meta.setRowsPerStatement("50");
     meta.setErrorIgnored(true);
     meta.setIgnoreFlagField("was_found");
 
@@ -113,6 +115,8 @@ class UpdateDialogTest extends SwtBotTestBase {
           assertEquals("myschema", dialog.text(SCHEMA_TEXT).getText());
           assertEquals("mytable", dialog.text(TABLE_TEXT).getText());
           assertEquals("500", dialog.text(COMMIT_TEXT).getText());
+          assertEquals("50", dialog.text(ROWS_PER_STATEMENT_TEXT).getText());
+          assertTrue(dialog.text(ROWS_PER_STATEMENT_TEXT).isEnabled());
           assertEquals("was_found", dialog.text(FLAG_FIELD_TEXT).getText());
           assertTrue(dialog.checkBox(BATCH_CHECK).isChecked());
           assertFalse(dialog.checkBox(SKIP_LOOKUP_CHECK).isChecked());
@@ -151,6 +155,7 @@ class UpdateDialogTest extends SwtBotTestBase {
           dialog.text(TABLE_TEXT).setText("newtable");
           dialog.text(COMMIT_TEXT).setText("250");
           dialog.checkBox(BATCH_CHECK).click();
+          dialog.text(ROWS_PER_STATEMENT_TEXT).setText("25");
 
           setCells(
               grid(dialog, KEYS_TAB).widget,
@@ -175,6 +180,7 @@ class UpdateDialogTest extends SwtBotTestBase {
     assertEquals("newtable", meta.getLookupField().getTableName());
     assertEquals("250", meta.getCommitSizeVar());
     assertTrue(meta.isUseBatchUpdate());
+    assertEquals("25", meta.getRowsPerStatement());
 
     assertEquals(1, meta.getLookupField().getLookupKeys().size());
     UpdateKeyField key = meta.getLookupField().getLookupKeys().get(0);
@@ -222,6 +228,40 @@ class UpdateDialogTest extends SwtBotTestBase {
     assertTrue(meta.isSkipLookup());
     assertFalse(meta.isErrorIgnored());
     assertEquals("", meta.getIgnoreFlagField());
+  }
+
+  /**
+   * Rows per statement only apply to batch updates: the field is enabled with them only. A
+   * transform saved before the option existed shows it blank, which is one row per statement.
+   */
+  @Test
+  void rowsPerStatementAreOnlyEnabledWithBatchUpdates() throws Exception {
+    UpdateMeta meta =
+        metaWith(
+            List.of(new UpdateKeyField("id_stream", "id", "=", "")),
+            List.of(new UpdateField("name", "name_stream")));
+    meta.setUseBatchUpdate(false);
+    meta.setRowsPerStatement(null);
+
+    withDialog(
+        openerFor(meta),
+        bot -> {
+          SWTBot dialog = dialogBot(bot);
+          assertEquals("", dialog.text(ROWS_PER_STATEMENT_TEXT).getText());
+          assertFalse(dialog.text(ROWS_PER_STATEMENT_TEXT).isEnabled());
+
+          dialog.checkBox(BATCH_CHECK).click();
+          assertTrue(dialog.text(ROWS_PER_STATEMENT_TEXT).isEnabled());
+
+          dialog.checkBox(BATCH_CHECK).click();
+          assertFalse(dialog.text(ROWS_PER_STATEMENT_TEXT).isEnabled());
+
+          dialog.button(buttonLabel("System.Button.OK")).click();
+        });
+
+    assertFalse(meta.isUseBatchUpdate());
+    assertEquals("", meta.getRowsPerStatement());
+    assertEquals(1, meta.getRowsPerStatement(new Variables()));
   }
 
   /** Rows the user blanked out are dropped rather than saved as empty keys/fields. */

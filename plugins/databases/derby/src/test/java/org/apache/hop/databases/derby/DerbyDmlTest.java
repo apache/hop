@@ -32,8 +32,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Runs the declared INSERT of several rows against the embedded Derby driver through a multi-row
- * batch, and checks the table and the verdict of every row.
+ * Runs the declared multi-row INSERT, UPDATE, DELETE and upsert statements against the embedded
+ * Derby driver through a multi-row batch, and checks the table and the verdict of every row.
  */
 class DerbyDmlTest {
 

@@ -87,6 +87,10 @@ public class InsertUpdateDialog extends BaseTransformDialog {
 
   private Button wBatch;
 
+  private Label wlRowsPerStatement;
+
+  private TextVar wRowsPerStatement;
+
   private final InsertUpdateMeta input;
 
   /** List of ColumnInfo that should have the field names of the selected database table */
@@ -259,7 +263,38 @@ public class InsertUpdateDialog extends BaseTransformDialog {
     wBatch.setLayoutData(
         new FormDataBuilder().left(middle, 0).top(wlBatch, 0, SWT.CENTER).right().result());
     wBatch.addSelectionListener(new ComponentSelectionListener(input));
+    wBatch.addListener(SWT.Selection, e -> setFlags());
     PropsUi.setLook(wBatch);
+
+    // Rows per statement line, only used with batch updates
+    wlRowsPerStatement = new Label(composite, SWT.RIGHT);
+    wlRowsPerStatement.setText(
+        BaseMessages.getString(PKG, "InsertUpdateDialog.RowsPerStatement.Label"));
+    wlRowsPerStatement.setToolTipText(
+        BaseMessages.getString(PKG, "InsertUpdateDialog.RowsPerStatement.Tooltip"));
+    wlRowsPerStatement.setLayoutData(
+        new FormDataBuilder().left().top(wBatch, margin).right(middle, -margin).result());
+    PropsUi.setLook(wlRowsPerStatement);
+
+    wRowsPerStatement = new TextVar(variables, composite, SWT.SINGLE | SWT.LEFT | SWT.BORDER);
+    wRowsPerStatement.enableExpandedInteger();
+    wRowsPerStatement.setToolTipText(
+        BaseMessages.getString(PKG, "InsertUpdateDialog.RowsPerStatement.Tooltip"));
+    wRowsPerStatement.addModifyListener(lsMod);
+    wRowsPerStatement.setLayoutData(
+        new FormDataBuilder()
+            .left(middle, 0)
+            .top(wlRowsPerStatement, 0, SWT.CENTER)
+            .right()
+            .result());
+    PropsUi.setLook(wRowsPerStatement);
+  }
+
+  /** Rows per statement only applies with batch updates. */
+  private void setFlags() {
+    boolean batch = wBatch.getSelection();
+    wlRowsPerStatement.setEnabled(batch);
+    wRowsPerStatement.setEnabled(batch);
   }
 
   private void addKeysTab(CTabFolder wTabFolder, ModifyListener lsMod) {
@@ -607,6 +642,8 @@ public class InsertUpdateDialog extends BaseTransformDialog {
     wCommit.setText(input.getCommitSize());
     wUpdateBypassed.setSelection(input.isUpdateBypassed());
     wBatch.setSelection(input.isUseBatchUpdate());
+    wRowsPerStatement.setText(Const.NVL(input.getRowsPerStatement(), ""));
+    setFlags();
 
     if (input.getInsertUpdateLookupField().getLookupKeys() != null) {
       for (int i = 0; i < input.getInsertUpdateLookupField().getLookupKeys().size(); i++) {
@@ -672,6 +709,7 @@ public class InsertUpdateDialog extends BaseTransformDialog {
     inf.setCommitSize(wCommit.getText());
     inf.setUpdateBypassed(wUpdateBypassed.getSelection());
     inf.setUseBatchUpdate(wBatch.getSelection());
+    inf.setRowsPerStatement(wRowsPerStatement.getText());
 
     if (log.isDebug()) {
       logDebug(BaseMessages.getString(PKG, "InsertUpdateDialog.Log.FoundKeys", nrkeys + ""));

@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.LongStream;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.DatabasePluginType;
@@ -42,19 +43,24 @@ import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
  * Insert/Update on PostgreSQL with an error hop: today's savepoint per row against the recovered
- * batches of "Use batch updates". 100,000 rows, half of them in the table and updated, the other
- * half inserted, commit size 1,000, a few rows the table refuses among both. Prints the times;
- * asserts that both give the same streams, counters and table.
+ * batches of "Use batch updates", and those batches at one row per statement against 100 rows per
+ * INSERT and UPDATE statement. 100,000 rows, half of them in the table and updated, the other half
+ * inserted, commit size 1,000, a few rows the table refuses among both. Prints the times; asserts
+ * that every run gives the same streams, counters and table.
  *
  * <p>Not part of the build: run it with {@code -Dhop.batch.benchmark=true}, for example {@code
- * -Dit.test=InsertUpdateBatchBenchmarkPostgresIT -Dhop.batch.benchmark=true verify}.
+ * -Dit.test=InsertUpdateBatchBenchmarkPostgresIT -Dhop.batch.benchmark=true verify}; {@code
+ * -Dhop.batch.benchmark.rows=2000} runs it on fewer rows.
  */
 @EnabledIfSystemProperty(named = "hop.batch.benchmark", matches = "true")
 class InsertUpdateBatchBenchmarkPostgresIT {
 
-  private static final int ROWS = 100_000;
+  private static final int ROWS = Integer.getInteger("hop.batch.benchmark.rows", 100_000);
   private static final int COMMIT_SIZE = 1_000;
-  private static final long[] BAD = {1, 2, 999, 1_000, 1_001, 33_333, 50_000, 77_777, 99_999};
+  private static final long[] BAD =
+      LongStream.of(1, 2, 999, 1_000, 1_001, 33_333, 50_000, 77_777, 99_999)
+          .filter(id -> id <= ROWS)
+          .toArray();
 
   private static PostgreSQLContainer<?> container;
 
@@ -77,6 +83,12 @@ class InsertUpdateBatchBenchmarkPostgresIT {
 
   private static long run(String label, boolean batch, List<List<String>> tables, Result[] result)
       throws Exception {
+    return run(label, batch, 1, tables, result);
+  }
+
+  private static long run(
+      String label, boolean batch, int rowsPerStatement, List<List<String>> tables, Result[] result)
+      throws Exception {
     DatabaseMeta db = InsertUpdateBatchBehaviourPostgresIT.target(container, "POSTGRESQL", ROWS);
     long start = System.nanoTime();
     Result r =
@@ -84,6 +96,7 @@ class InsertUpdateBatchBenchmarkPostgresIT {
             .batch(batch)
             .errorHop(true)
             .commitSize(COMMIT_SIZE)
+            .rowsPerStatement(rowsPerStatement)
             .run(rows(ROWS, BAD));
     long millis = (System.nanoTime() - start) / 1_000_000;
     System.out.printf(
@@ -129,5 +142,35 @@ class InsertUpdateBatchBenchmarkPostgresIT {
             + " row (%.1fx faster)%n",
         100.0 * batchMillis / Math.max(1, rowByRowMillis),
         (double) rowByRowMillis / Math.max(1, batchMillis));
+  }
+
+  @Test
+  void oneRowAgainstAHundredRowsPerStatement() throws Exception {
+    List<List<String>> tables = new ArrayList<>();
+    Result[] one = new Result[1];
+    Result[] hundred = new Result[1];
+
+    long oneMillis = run("recovered batches, 1 row per statement", true, 1, tables, one);
+    long hundredMillis =
+        run("recovered batches, 100 rows per statement", true, 100, tables, hundred);
+
+    assertEquals("RecoverableBatch", one[0].insertBatchClass);
+    assertEquals("RecoverableBatch", one[0].updateBatchClass);
+    assertEquals("MultiRowBatch", hundred[0].insertBatchClass);
+    assertEquals("MultiRowBatch", hundred[0].updateBatchClass);
+    for (Result r : new Result[] {one[0], hundred[0]}) {
+      assertTrue(r.recoveredBatches);
+      assertEquals(countersFor(ROWS, BAD), r.counters());
+      assertEquals(ids(BAD), r.errorKeys());
+      assertEquals(ROWS - BAD.length, r.output.size());
+    }
+    assertEquals(one[0].outputKeys(), hundred[0].outputKeys());
+    assertEquals(tables.get(0), tables.get(1));
+    System.out.printf(
+        Locale.ROOT,
+        "Insert/Update benchmark: 100 rows per statement take %.1f%% of the time of one row per"
+            + " statement (%.1fx faster)%n",
+        100.0 * hundredMillis / Math.max(1, oneMillis),
+        (double) oneMillis / Math.max(1, hundredMillis));
   }
 }

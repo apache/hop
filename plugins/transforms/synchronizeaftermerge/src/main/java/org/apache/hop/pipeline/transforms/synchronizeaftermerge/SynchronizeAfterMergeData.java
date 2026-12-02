@@ -31,6 +31,8 @@ import lombok.Getter;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.batch.BatchSupport;
+import org.apache.hop.core.database.batch.IRowBatch;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.batch.PendingKeys;
 import org.apache.hop.core.database.batch.RecoverableBatch;
 import org.apache.hop.core.row.IRowMeta;
@@ -136,6 +138,13 @@ public class SynchronizeAfterMergeData extends BaseTransformData implements ITra
    */
   public int rowsAddedToBatches;
 
+  /**
+   * The rows per statement asked for on the recovered batches: more than 1 lets an INSERT, UPDATE
+   * or DELETE carry several rows in a {@link MultiRowBatch} where the database and the statement
+   * allow it; 1 writes one row per statement.
+   */
+  public int rowsPerStatement = 1;
+
   /** The key of the recovered batch to run after the current row, or null. */
   public String batchToRun;
 
@@ -180,7 +189,8 @@ public class SynchronizeAfterMergeData extends BaseTransformData implements ITra
     /** insert, update or delete. */
     final String statementName;
 
-    final RecoverableBatch batch;
+    /** A {@link RecoverableBatch}, or a {@link MultiRowBatch} with several rows per statement. */
+    final IRowBatch batch;
 
     /** The rows in the batch, in the order they were added. */
     final Deque<PendingRow> rows = new ArrayDeque<>();
@@ -194,8 +204,7 @@ public class SynchronizeAfterMergeData extends BaseTransformData implements ITra
     /** True when an INSERT in the batch leaves a key column to the database: its key is unknown. */
     boolean unknownKey;
 
-    RecoveredStatement(
-        String key, String schemaTable, String statementName, RecoverableBatch batch) {
+    RecoveredStatement(String key, String schemaTable, String statementName, IRowBatch batch) {
       this.key = key;
       this.schemaTable = schemaTable;
       this.statementName = statementName;

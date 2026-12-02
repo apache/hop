@@ -105,6 +105,9 @@ public class SynchronizeAfterMergeDialog extends BaseTransformDialog {
 
   private Button wbBatch;
 
+  private Label wlRowsPerStatement;
+  private TextVar wRowsPerStatement;
+
   private Button wbPerformLookup;
 
   private CCombo wOperationField;
@@ -186,6 +189,7 @@ public class SynchronizeAfterMergeDialog extends BaseTransformDialog {
     getData();
     setTableFieldCombo();
     activeTableNameField();
+    activeRowsPerStatement();
     input.setChanged(changed);
     focusTransformName();
     BaseDialog.defaultShellHandling(shell, c -> ok(), c -> cancel());
@@ -645,12 +649,37 @@ public class SynchronizeAfterMergeDialog extends BaseTransformDialog {
     wbBatch.setToolTipText(
         BaseMessages.getString(PKG, "SynchronizeAfterMergeDialog.Batch.Tooltip"));
     wbBatch.addSelectionListener(lsSimpleSelection);
+    wbBatch.addListener(SWT.Selection, e -> activeRowsPerStatement());
     PropsUi.setLook(wbBatch);
     FormData fdBatch = new FormData();
     fdBatch.left = new FormAttachment(middle, 0);
     fdBatch.top = new FormAttachment(wlBatch, 0, SWT.CENTER);
     fdBatch.right = new FormAttachment(100, 0);
     wbBatch.setLayoutData(fdBatch);
+
+    // Rows per statement, used with batch updates
+    wlRowsPerStatement = new Label(wGeneralComp, SWT.RIGHT);
+    wlRowsPerStatement.setText(
+        BaseMessages.getString(PKG, "SynchronizeAfterMergeDialog.RowsPerStatement.Label"));
+    wlRowsPerStatement.setToolTipText(
+        BaseMessages.getString(PKG, "SynchronizeAfterMergeDialog.RowsPerStatement.Tooltip"));
+    PropsUi.setLook(wlRowsPerStatement);
+    FormData fdlRowsPerStatement = new FormData();
+    fdlRowsPerStatement.left = new FormAttachment(0, 0);
+    fdlRowsPerStatement.top = new FormAttachment(wbBatch, margin);
+    fdlRowsPerStatement.right = new FormAttachment(middle, -margin);
+    wlRowsPerStatement.setLayoutData(fdlRowsPerStatement);
+    wRowsPerStatement = new TextVar(variables, wGeneralComp, SWT.SINGLE | SWT.LEFT | SWT.BORDER);
+    wRowsPerStatement.enableExpandedInteger();
+    wRowsPerStatement.setToolTipText(
+        BaseMessages.getString(PKG, "SynchronizeAfterMergeDialog.RowsPerStatement.Tooltip"));
+    PropsUi.setLook(wRowsPerStatement);
+    wRowsPerStatement.addModifyListener(lsMod);
+    FormData fdRowsPerStatement = new FormData();
+    fdRowsPerStatement.left = new FormAttachment(middle, 0);
+    fdRowsPerStatement.top = new FormAttachment(wlRowsPerStatement, 0, SWT.CENTER);
+    fdRowsPerStatement.right = new FormAttachment(100, 0);
+    wRowsPerStatement.setLayoutData(fdRowsPerStatement);
 
     // TablenameInField line
     Label wlTablenameInField = new Label(wGeneralComp, SWT.RIGHT);
@@ -659,7 +688,7 @@ public class SynchronizeAfterMergeDialog extends BaseTransformDialog {
     PropsUi.setLook(wlTablenameInField);
     FormData fdlTablenameInField = new FormData();
     fdlTablenameInField.left = new FormAttachment(0, 0);
-    fdlTablenameInField.top = new FormAttachment(wbBatch, margin);
+    fdlTablenameInField.top = new FormAttachment(wRowsPerStatement, margin);
     fdlTablenameInField.right = new FormAttachment(middle, -margin);
     wlTablenameInField.setLayoutData(fdlTablenameInField);
     wTableNameInField = new Button(wGeneralComp, SWT.CHECK);
@@ -938,6 +967,12 @@ public class SynchronizeAfterMergeDialog extends BaseTransformDialog {
     ciReturn[1].setComboValues(fieldNames);
   }
 
+  /** The rows per statement only apply with batch updates. */
+  private void activeRowsPerStatement() {
+    wlRowsPerStatement.setEnabled(wbBatch.getSelection());
+    wRowsPerStatement.setEnabled(wbBatch.getSelection());
+  }
+
   private void activeTableNameField() {
     wlTableField.setEnabled(wTableNameInField.getSelection());
     wTableField.setEnabled(wTableNameInField.getSelection());
@@ -986,6 +1021,7 @@ public class SynchronizeAfterMergeDialog extends BaseTransformDialog {
     wTableNameInField.setSelection(input.isTableNameInField());
     wTableField.setText(Const.NVL(input.getTableNameField(), ""));
     wbBatch.setSelection(input.isUsingBatchUpdates());
+    wRowsPerStatement.setText(Const.NVL(input.getRowsPerStatement(), ""));
     wOperationField.setText(Const.NVL(input.getOperationOrderField(), ""));
     wOrderInsert.setText(Const.NVL(input.getOrderInsert(), ""));
     wOrderUpdate.setText(Const.NVL(input.getOrderUpdate(), ""));
@@ -1027,6 +1063,7 @@ public class SynchronizeAfterMergeDialog extends BaseTransformDialog {
     inf.setTableNameInField(wTableNameInField.getSelection());
     inf.setTableNameField(wTableField.getText());
     inf.setUsingBatchUpdates(wbBatch.getSelection());
+    inf.setRowsPerStatement(wRowsPerStatement.getText());
     inf.setPerformingLookup(wbPerformLookup.getSelection());
 
     inf.setOperationOrderField(wOperationField.getText());

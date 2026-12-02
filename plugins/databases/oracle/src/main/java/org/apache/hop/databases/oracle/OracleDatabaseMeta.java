@@ -1320,11 +1320,20 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
 
   /**
    * Oracle has MERGE since 9i and a MERGE without WHEN MATCHED (insert only) since 10g. The source
-   * row is a SELECT from dual; Oracle takes the parameter types from the binds. Oracle refuses to
-   * update a column of the ON clause, which the builder never does, and has no {@code WHEN MATCHED
-   * AND}: the condition of an update of changed rows only goes in {@code UPDATE ... WHERE}
-   * ("ORA-02000: missing THEN keyword" otherwise). Checked against Oracle Database 23 Free by
-   * {@code OracleMergeIT}.
+   * rows are SELECTs from dual, joined with UNION ALL; Oracle takes the parameter types from the
+   * binds. Oracle refuses to update a column of the ON clause, which the builder never does, and
+   * has no {@code WHEN MATCHED AND}: the condition of an update of changed rows only goes in {@code
+   * UPDATE ... WHERE} ("ORA-02000: missing THEN keyword" otherwise).
+   *
+   * <p>Several rows go into one MERGE, read from {@code SELECT ... FROM dual UNION ALL ...}, and
+   * into one DELETE as {@code (a, b) IN ((?, ?), ...)}. Measured against Oracle Database 23 Free
+   * (23.26.4), 100,000 rows of four columns: a MERGE of 100 rows took 1,141 ms against 2,074 ms row
+   * by row, a DELETE of 100 rows 1,638 ms against 2,657 ms. A statement is kept at 100 rows and
+   * 1,000 binds: the hard parse of a {@code UNION ALL} source grows with the square of its binds,
+   * and at 1,000 rows (4,000 binds) a MERGE wrote only some 1,400 rows a second. An UPDATE of
+   * several rows, which would be a MERGE with only {@code WHEN MATCHED}, is not declared: at 100
+   * rows it took 1,736 ms against 1,578 ms row by row, so an UPDATE stays one row per statement.
+   * Checked by {@code OracleMergeIT} and {@code OracleDmlIT}.
    *
    * <p>There is no INSERT of several rows: an INSERT stays one row per statement. Measured against
    * Oracle Database 23 Free, {@code INSERT ... SELECT ... FROM dual UNION ALL} of several rows is
@@ -1344,8 +1353,12 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
         .rowSource(DmlSyntax.RowSource.SELECT_FROM_DUAL)
         .upsert(
             DmlSyntax.Upsert.of(UpsertForm.MERGE)
+                .withMultiRow(true)
                 .withMinimumMajorVersion(10)
                 .withChangedCondition(DmlSyntax.ChangedCondition.UPDATE_WHERE))
+        .deleteForm(DmlSyntax.DeleteForm.ROW_VALUE_IN)
+        .maxParameters(1000)
+        .maxRowsPerStatement(100)
         .build();
   }
 

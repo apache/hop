@@ -32,8 +32,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Runs the declared INSERT of several rows against the embedded H2 driver through a multi-row
- * batch, and checks the table and the verdict of every row.
+ * Runs the declared multi-row INSERT, UPDATE, DELETE and upsert statements against the embedded H2
+ * driver through a multi-row batch, and checks the table and the verdict of every row.
  */
 class H2DmlTest {
 
@@ -101,6 +101,51 @@ class H2DmlTest {
   @Test
   void aDialectThatExtendsThisOneDeclaresNothing() {
     assertNull(new H2DatabaseMeta() {}.getDmlSyntax());
+  }
+
+  /**
+   * Times every operation in several rounds after a warm-up, alternating which pass runs first, and
+   * prints the median, minimum and maximum per operation. Run with {@code
+   * -Dhop.dml.benchmark=true}.
+   */
+  @Test
+  @EnabledIfSystemProperty(named = "hop.dml.benchmark", matches = "true")
+  void measureRepeated() throws Exception {
+    int rounds = Integer.getInteger("hop.dml.benchmark.rounds", 5);
+    java.util.regex.Pattern line =
+        java.util.regex.Pattern.compile(
+            "^(.+?)\\s+\\d+ rows,\\s+(\\d+) rows/statement:\\s+(\\d+) ms");
+    java.util.Map<String, java.util.List<Long>> millis = new java.util.TreeMap<>();
+    try (Connection connection =
+        DriverManager.getConnection("jdbc:h2:mem:dmlrepeat;DB_CLOSE_DELAY=-1")) {
+      // Warm-up: both passes, discarded.
+      RealDriverDmlScenario.measure(connection, databaseMeta(), "DML_WARM", 20_000, 100, 1000);
+      for (int round = 0; round < rounds; round++) {
+        for (String result :
+            RealDriverDmlScenario.measure(
+                connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000, round % 2 == 1)) {
+          java.util.regex.Matcher m = line.matcher(result.trim());
+          if (m.find()) {
+            String key = String.format("%-20s N=%3s", m.group(1).trim(), m.group(2));
+            millis
+                .computeIfAbsent(key, k -> new java.util.ArrayList<>())
+                .add(Long.parseLong(m.group(3)));
+          }
+        }
+      }
+    }
+    millis.forEach(
+        (key, values) -> {
+          java.util.List<Long> sorted = new java.util.ArrayList<>(values);
+          java.util.Collections.sort(sorted);
+          System.out.printf(
+              "h2-repeated %s median %5d ms (min %5d, max %5d, %d rounds)%n",
+              key,
+              sorted.get(sorted.size() / 2),
+              sorted.get(0),
+              sorted.get(sorted.size() - 1),
+              sorted.size());
+        });
   }
 
   /**

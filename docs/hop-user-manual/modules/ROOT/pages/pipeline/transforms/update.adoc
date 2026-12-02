@@ -36,6 +36,8 @@ If the row is found the row in the table is updated.
 |Option|Description
 |Commit size|The number of rows to update before running a commit.
 |Use batch updates?|Allows the use of batch updates.
+|Rows per statement|With batch updates, the number of rows one UPDATE statement carries, on a database type with an UPDATE of several rows whose failed batches are recovered (see below). 100 for a new transform; a transform saved before this option existed updates one row per statement. Variables are allowed.
+See <<multirow,Several rows per statement>>.
 |Skip lookup|Skips the row lookup.
 |Ignore lookup failure?|Allows the transform to skip lookup failures.
 |Flag field (key found)|Field which contains whether the key was found or not.
@@ -75,6 +77,44 @@ The same option can name what the driver does, for a connection whose options ch
 When a failed batch is worked out this way, the update of a row can be sent to the database more than once, so a failed batch can fire non-transactional triggers again.
 
 With *Use batch updates?* off, or a commit size of 0, the rows are updated one by one, as before.
+
+[[multirow]]
+== Several rows per statement
+
+With batch updates and *Rows per statement* above 1, the updates of a batch are written as statements of several rows each, which saves a statement execution and, depending on the driver, a round trip per row.
+The form depends on the database, for example on PostgreSQL and DuckDB:
+
+[source,sql]
+----
+UPDATE target AS t SET name = s.name, amount = s.amount
+FROM (VALUES (?, ?, ?), (?, ?, ?)) s (id, name, amount)
+WHERE t.id = s.id
+----
+
+SQL Server and MySQL join the target table with such a list of rows, and Oracle runs a `MERGE` with only `WHEN MATCHED`.
+This is done on the database types whose UPDATE of several rows and failed batches have been checked: PostgreSQL, MySQL, Microsoft SQL Server (native), Oracle and DuckDB.
+H2 and Apache Derby update one row per statement.
+
+Several rows go in one statement, with a lookup per row and with *Skip lookup*, only when:
+
+* every key condition is `=`, each on a column of its own (not `= ~NULL`, `<>`, `BETWEEN`, `IS NULL`, ...), and
+* no update field writes a key column, or a column another update field writes too.
+
+The lookup, the error for a key that is not found and the flag field work as before: only the rows that need an UPDATE go into the statements.
+A statement never carries more rows than the commit size, nor more than the database allows; a remainder shorter than the rows per statement is sent as a few statements of smaller sizes.
+The rows keep their input order: when the same key comes again, the statement is closed and the row goes into the next one, so the last value of a key wins, as with one row per statement.
+
+When a statement of several rows fails, its rows are run again one by one, so with an error hop exactly the refused rows go to the error hop (error code `UPD002`) and the others are committed; without one the transform stops and the failed batch is rolled back.
+
+Statement-level triggers fire once per statement and see all of its rows: every trigger on SQL Server, `FOR EACH STATEMENT` triggers on PostgreSQL and triggers without `FOR EACH ROW` on Oracle.
+A trigger that expects one row per UPDATE needs *Rows per statement* 1.
+Row-level triggers still fire once per row.
+
+One row per statement is used, as before, without batch updates (also with a commit size of 0 or a connection shared by a transactional pipeline), for the key conditions and update fields above, on a database without transactions, on MySQL into a table without transactions (MyISAM, MEMORY, ...), or when the database type declares no UPDATE of several rows or its limit on parameters leaves room for one row only.
+The detailed log says which, and how many rows per statement are used.
+
+To go back to one row per statement without changing any transform, tick *Write one row per statement* on the *Advanced* tab of the connection, or set the variable `HOP_DATABASE_MULTI_ROW_DML` to `DISABLED` for every connection.
+`HOP_DATABASE_BATCH_RECOVERY=LEGACY` does the same, because several rows per statement are only written where failed batches are recovered.
 
 == Samples
 

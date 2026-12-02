@@ -18,17 +18,22 @@
 package org.apache.hop.core.database.dml;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import lombok.Getter;
+import org.apache.hop.core.database.IDatabase;
 import org.apache.hop.core.exception.HopDatabaseException;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 
 /**
- * What a DML statement does, independent of how a database writes it: the operation (an upsert or a
- * plain INSERT), the target table, the key columns that identify a row (always matched with "="),
- * the columns written on insert and those written on update.
+ * What a DML statement does, independent of how a database writes it: the operation (an upsert, or
+ * a plain INSERT, UPDATE or DELETE), the target table, the key columns that identify a row (always
+ * matched with "="), the columns written on insert and those written on update.
  *
  * <p>The values of one row are passed as a bind row that holds one value per source column: the key
  * columns first, then the other columns, each column once whatever the number of lists it is in.
@@ -44,7 +49,7 @@ public final class DmlSpec {
   /** The target table, already quoted and schema-qualified. */
   private final String quotedTable;
 
-  /** The columns that identify a row; empty for an INSERT. */
+  /** The columns that identify a row; empty for INSERT. */
   private final List<DmlColumn> keys;
 
   /** The columns written by the insert, keys excluded. */
@@ -87,6 +92,9 @@ public final class DmlSpec {
     if (operation == DmlOperation.UPSERT && this.keys.isEmpty()) {
       throw new HopDatabaseException("An upsert needs at least one key column");
     }
+    if (operation != DmlOperation.INSERT && this.keys.isEmpty()) {
+      throw new HopDatabaseException("A " + operation + " needs at least one key column");
+    }
 
     Set<String> names = new HashSet<>();
     List<DmlColumn> source = new ArrayList<>();
@@ -115,16 +123,37 @@ public final class DmlSpec {
     if (operation == DmlOperation.INSERT && this.sourceColumns.isEmpty()) {
       throw new HopDatabaseException("An INSERT needs at least one column");
     }
+    if (operation == DmlOperation.UPDATE && this.setColumns.isEmpty()) {
+      throw new HopDatabaseException("An UPDATE needs at least one column that is not a key");
+    }
   }
 
   /**
    * @param quotedTable the target table, quoted and schema-qualified
-   * @param columns the columns to insert, in the order of the bind row
-   * @throws HopDatabaseException without a column
+   * @param columns the columns to insert
    */
   public static DmlSpec insert(String quotedTable, List<DmlColumn> columns)
       throws HopDatabaseException {
     return new DmlSpec(DmlOperation.INSERT, quotedTable, List.of(), columns, List.of(), false);
+  }
+
+  /**
+   * @param quotedTable the target table, quoted and schema-qualified
+   * @param keys the columns that identify a row
+   * @param set the columns to update; key columns among them are left alone
+   */
+  public static DmlSpec update(String quotedTable, List<DmlColumn> keys, List<DmlColumn> set)
+      throws HopDatabaseException {
+    return new DmlSpec(DmlOperation.UPDATE, quotedTable, keys, List.of(), set, false);
+  }
+
+  /**
+   * @param quotedTable the target table, quoted and schema-qualified
+   * @param keys the columns that identify a row
+   */
+  public static DmlSpec delete(String quotedTable, List<DmlColumn> keys)
+      throws HopDatabaseException {
+    return new DmlSpec(DmlOperation.DELETE, quotedTable, keys, List.of(), List.of(), false);
   }
 
   /**
@@ -145,6 +174,105 @@ public final class DmlSpec {
       throws HopDatabaseException {
     return new DmlSpec(
         DmlOperation.UPSERT, quotedTable, keys, inserted, updated, updateOnlyChanged);
+  }
+
+  /**
+   * This spec with its key parameters cast as the one-row statement types them, see {@link
+   * org.apache.hop.core.database.IDatabase#getDmlKeyCastType}. A key column without a cast type, or
+   * whose type the dialect keeps, stays as it is; a key that gets another type loses its cast
+   * collation, which belongs to the column's own type.
+   *
+   * <p>An INSERT has no keys, and an UPSERT keeps them as they are: the one-row upsert ({@link
+   * DmlStatementBuilder#upsert}) already casts its key parameters to the column type, so the
+   * statement of several rows has to cast them the same way to match the same rows.
+   *
+   * @param dialect the database the statements run on
+   * @param bindRowMeta how each source column is bound, in the order of {@code getSourceColumns()}
+   * @return this spec, or a copy with other key types
+   */
+  public DmlSpec withKeysCastAsBound(IDatabase dialect, IRowMeta bindRowMeta) {
+    if (operation == DmlOperation.INSERT
+        || operation == DmlOperation.UPSERT
+        || dialect == null
+        || bindRowMeta == null) {
+      return this;
+    }
+    int[] indexes = getKeyIndexes();
+    List<DmlColumn> typed = new ArrayList<>(keys.size());
+    boolean changed = false;
+    for (int i = 0; i < keys.size(); i++) {
+      DmlColumn key = keys.get(i);
+      IValueMeta bindType =
+          indexes[i] < bindRowMeta.size() ? bindRowMeta.getValueMeta(indexes[i]) : null;
+      String type =
+          key.nativeType() == null || bindType == null
+              ? null
+              : dialect.getDmlKeyCastType(key.nativeType(), bindType);
+      if (type == null || type.equals(key.nativeType())) {
+        typed.add(key);
+      } else {
+        typed.add(new DmlColumn(key.column(), type, key.comparable(), null, key.boundCastType()));
+        changed = true;
+      }
+    }
+    if (!changed) {
+      return this;
+    }
+    try {
+      return new DmlSpec(operation, quotedTable, typed, inserted, updated, updateOnlyChanged);
+    } catch (HopDatabaseException e) {
+      // The same columns as this spec, which was valid.
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /**
+   * Casts the parameters of a derived table that a dialect without parameter casts can't type from
+   * the value alone, from the type Hop binds each source column with ({@link
+   * IDatabase#getDmlBoundParameterCastType}). On MySQL a server-prepared {@code ?} of a derived
+   * table is text in the connection's character set, so bytes that aren't valid in it fail to
+   * convert; {@code CAST(? AS BINARY)} keeps them bytes. A dialect that casts its parameters
+   * ({@link DmlSyntax#castParameters()}) ignores this.
+   *
+   * @param dialect the database the statements run on
+   * @param bindRowMeta how each source column is bound, in the order of {@code getSourceColumns()}
+   * @return this spec, or a copy whose columns carry the casts
+   */
+  public DmlSpec withParametersCastAsBound(IDatabase dialect, IRowMeta bindRowMeta) {
+    if (dialect == null || bindRowMeta == null) {
+      return this;
+    }
+    Map<String, String> casts = new HashMap<>();
+    for (int i = 0; i < sourceColumns.size() && i < bindRowMeta.size(); i++) {
+      String type = dialect.getDmlBoundParameterCastType(bindRowMeta.getValueMeta(i));
+      if (type != null) {
+        casts.put(upper(sourceColumns.get(i)), type);
+      }
+    }
+    if (casts.isEmpty()) {
+      return this;
+    }
+    try {
+      return new DmlSpec(
+          operation,
+          quotedTable,
+          castAsBound(keys, casts),
+          castAsBound(inserted, casts),
+          castAsBound(updated, casts),
+          updateOnlyChanged);
+    } catch (HopDatabaseException e) {
+      // The same columns as this spec, which was valid.
+      throw new IllegalStateException(e);
+    }
+  }
+
+  private static List<DmlColumn> castAsBound(List<DmlColumn> columns, Map<String, String> casts) {
+    List<DmlColumn> cast = new ArrayList<>(columns.size());
+    for (DmlColumn column : columns) {
+      String type = casts.get(upper(column));
+      cast.add(type == null ? column : column.withBoundCastType(type));
+    }
+    return cast;
   }
 
   /**

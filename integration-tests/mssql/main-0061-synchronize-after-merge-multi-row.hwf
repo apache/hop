@@ -1,0 +1,391 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-0061-synchronize-after-merge-multi-row</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>Synchronize after merge with batch updates and an error hop on SQL Server 2022, twenty-six rows at commit size 10: updates, inserts and deletes, a row to skip, key 2 updated twice within one batch, key 17 deleted and inserted again, and three rows the database refuses: the update of 3 (check constraint), the insert of 20 (duplicate key) and the delete of 15 (a child row refers to it). The driver's validated batch failure contract (it runs the whole batch and marks the failed rows) keeps batching on with the error hop. Once at 100 rows per statement: the inserts, updates and deletes of a batch go out as statements of several rows, and a statement that fails is run again row by row. Once at 1 row per statement, as before. Asserts for both that exactly the three bad rows reach the error stream with code SUYNC002, that the other rows are written and reported once, that no row is reported on the main output unless what it did is in the table, and that both runs end with the same streams and the same table.</description>
+  <extended_description/>
+  <workflow_version/>
+  <created_user>-</created_user>
+  <created_date>2026/11/28 12:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/11/28 12:00:00.000</modified_date>
+  <parameters>
+    </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description/>
+      <type>SPECIAL</type>
+      <attributes/>
+      <DayOfMonth>1</DayOfMonth>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>50</xloc>
+      <yloc>50</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Init tables</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>DROP TABLE IF EXISTS HOP_SAM_MR_CHILD;
+DROP TABLE IF EXISTS HOP_SAM_MR_TARGET;
+DROP TABLE IF EXISTS HOP_SAM_MR_WRITTEN;
+DROP TABLE IF EXISTS HOP_SAM_MR_REJECTS;
+DROP TABLE IF EXISTS HOP_SAM_ONE_CHILD;
+DROP TABLE IF EXISTS HOP_SAM_ONE_TARGET;
+DROP TABLE IF EXISTS HOP_SAM_ONE_WRITTEN;
+DROP TABLE IF EXISTS HOP_SAM_ONE_REJECTS;
+CREATE TABLE HOP_SAM_MR_TARGET (ID BIGINT NOT NULL PRIMARY KEY, LABEL VARCHAR(20), CONSTRAINT HOP_SAM_MR_TARGET_ck CHECK (LABEL &lt;&gt; 'bad'));
+CREATE TABLE HOP_SAM_MR_CHILD (ID BIGINT NOT NULL PRIMARY KEY, PARENT BIGINT NOT NULL REFERENCES HOP_SAM_MR_TARGET (ID));
+CREATE TABLE HOP_SAM_MR_WRITTEN (ID BIGINT, LABEL VARCHAR(20), FLAG VARCHAR(20));
+CREATE TABLE HOP_SAM_MR_REJECTS (ID BIGINT, LABEL VARCHAR(20), FLAG VARCHAR(20), ERR_DESC NVARCHAR(MAX), ERR_CODE VARCHAR(20));
+INSERT INTO HOP_SAM_MR_TARGET (ID, LABEL) VALUES (1, 'old'), (2, 'old'), (3, 'old'), (4, 'old'), (5, 'old'), (6, 'old'), (7, 'old'), (8, 'old'), (9, 'old'), (10, 'old'), (11, 'old'), (12, 'old'), (13, 'old'), (14, 'old'), (15, 'old'), (16, 'old'), (17, 'old'), (18, 'old'), (19, 'old'), (20, 'old');
+INSERT INTO HOP_SAM_MR_CHILD (ID, PARENT) VALUES (15, 15);
+CREATE TABLE HOP_SAM_ONE_TARGET (ID BIGINT NOT NULL PRIMARY KEY, LABEL VARCHAR(20), CONSTRAINT HOP_SAM_ONE_TARGET_ck CHECK (LABEL &lt;&gt; 'bad'));
+CREATE TABLE HOP_SAM_ONE_CHILD (ID BIGINT NOT NULL PRIMARY KEY, PARENT BIGINT NOT NULL REFERENCES HOP_SAM_ONE_TARGET (ID));
+CREATE TABLE HOP_SAM_ONE_WRITTEN (ID BIGINT, LABEL VARCHAR(20), FLAG VARCHAR(20));
+CREATE TABLE HOP_SAM_ONE_REJECTS (ID BIGINT, LABEL VARCHAR(20), FLAG VARCHAR(20), ERR_DESC NVARCHAR(MAX), ERR_CODE VARCHAR(20));
+INSERT INTO HOP_SAM_ONE_TARGET (ID, LABEL) VALUES (1, 'old'), (2, 'old'), (3, 'old'), (4, 'old'), (5, 'old'), (6, 'old'), (7, 'old'), (8, 'old'), (9, 'old'), (10, 'old'), (11, 'old'), (12, 'old'), (13, 'old'), (14, 'old'), (15, 'old'), (16, 'old'), (17, 'old'), (18, 'old'), (19, 'old'), (20, 'old');
+INSERT INTO HOP_SAM_ONE_CHILD (ID, PARENT) VALUES (15, 15);</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>F</sendOneStatement>
+      <connection>mssql-2022</connection>
+      <parallel>N</parallel>
+      <xloc>224</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>0061-synchronize-after-merge-multi-row.hpl</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0061-synchronize-after-merge-multi-row.hpl</filename>
+      <logext/>
+      <logfile/>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>432</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>every row on exactly one stream</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>SET NOCOUNT ON;
+DECLARE @n BIGINT;
+DECLARE @msg NVARCHAR(400);
+
+-- 100 rows per statement: twenty-six rows went in; twenty-six rows have to come out on exactly one of the two streams.
+SELECT @n = (SELECT COUNT(*) FROM (SELECT ID FROM HOP_SAM_MR_WRITTEN UNION ALL SELECT ID FROM HOP_SAM_MR_REJECTS) s);
+IF @n &lt;&gt; 26
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the main output plus rows on the error stream: got ', @n, ', expected 26');
+  THROW 51640, @msg, 1;
+END;
+
+-- 100 rows per statement: only the three rows the database refused are rejects; the good rows of their statements are not taken down with them.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_REJECTS);
+IF @n &lt;&gt; 3
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the error stream: got ', @n, ', expected 3');
+  THROW 51641, @msg, 1;
+END;
+
+-- 100 rows per statement: the rejects are exactly the bad rows: the update of 3 (check constraint), the insert of 20 (duplicate key) and the delete of 15 (foreign key).
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_REJECTS WHERE (ID = 3 AND FLAG = 'changed') OR (ID = 20 AND FLAG = 'new') OR (ID = 15 AND FLAG = 'deleted'));
+IF @n &lt;&gt; 3
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rejected rows that are the bad rows: got ', @n, ', expected 3');
+  THROW 51642, @msg, 1;
+END;
+
+-- 100 rows per statement: every reject carries the database's message and the code SUYNC002 of a row refused in a batch.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_REJECTS WHERE ERR_DESC IS NOT NULL AND ERR_CODE = 'SUYNC002');
+IF @n &lt;&gt; 3
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rejects with a message and code SUYNC002: got ', @n, ', expected 3');
+  THROW 51643, @msg, 1;
+END;
+
+-- 100 rows per statement: the twenty-three other rows are reported on the main output, the skipped row 30 too.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_WRITTEN);
+IF @n &lt;&gt; 23
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the main output: got ', @n, ', expected 23');
+  THROW 51644, @msg, 1;
+END;
+
+-- 100 rows per statement: every good row is on the main output: 21 keys, 2 and 17 twice.
+SELECT @n = (SELECT COUNT(DISTINCT ID) FROM HOP_SAM_MR_WRITTEN WHERE ID IN (1, 2, 4, 5, 6, 7, 8, 11, 12, 13, 14, 16, 17, 21, 22, 23, 24, 25, 26, 27, 30));
+IF @n &lt;&gt; 21
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: good keys on the main output: got ', @n, ', expected 21');
+  THROW 51645, @msg, 1;
+END;
+
+-- 100 rows per statement: no row is reported more than once: only keys 2 and 17 have two rows, each once.
+SELECT @n = (SELECT COUNT(*) FROM (SELECT ID, LABEL, FLAG FROM HOP_SAM_MR_WRITTEN GROUP BY ID, LABEL, FLAG HAVING COUNT(*) &gt; 1) d);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows on the main output more than once: got ', @n, ', expected 0');
+  THROW 51646, @msg, 1;
+END;
+
+-- 100 rows per statement: the table holds the twenty rows it started with, minus the five deletes, plus the seven inserts; 17 is deleted and inserted again.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_TARGET);
+IF @n &lt;&gt; 22
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows in the target table: got ', @n, ', expected 22');
+  THROW 51647, @msg, 1;
+END;
+
+-- 100 rows per statement: the updates and inserts that went through are committed, 17 inserted again after its delete.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_TARGET WHERE ID IN (1, 4, 5, 6, 7, 8, 17, 21, 22, 23, 24, 25, 26, 27) AND LABEL = 'new');
+IF @n &lt;&gt; 14
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows written in the table: got ', @n, ', expected 14');
+  THROW 51648, @msg, 1;
+END;
+
+-- 100 rows per statement: the second update of key 2 came after the first.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_TARGET WHERE ID = 2 AND LABEL = 'newer');
+IF @n &lt;&gt; 1
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: key 2 holding the label of its second update: got ', @n, ', expected 1');
+  THROW 51649, @msg, 1;
+END;
+
+-- 100 rows per statement: the refused update, insert and delete left their rows alone, as the rows nothing touched.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_TARGET WHERE ID IN (3, 9, 10, 15, 18, 19, 20) AND LABEL = 'old');
+IF @n &lt;&gt; 7
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: untouched and refused rows still holding their old value: got ', @n, ', expected 7');
+  THROW 51650, @msg, 1;
+END;
+
+-- 100 rows per statement: the deletes that went through are committed.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_TARGET WHERE ID IN (11, 12, 13, 14, 16));
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: deleted rows still in the table: got ', @n, ', expected 0');
+  THROW 51651, @msg, 1;
+END;
+
+-- 100 rows per statement: no row is reported on the main output unless what it did is in the table (keys 2 and 17 are checked above).
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_WRITTEN w WHERE w.ID NOT IN (2, 17) AND ((w.FLAG IN ('new', 'changed') AND NOT EXISTS (SELECT 1 FROM HOP_SAM_MR_TARGET x WHERE x.ID = w.ID AND x.LABEL = w.LABEL)) OR (w.FLAG = 'deleted' AND EXISTS (SELECT 1 FROM HOP_SAM_MR_TARGET x WHERE x.ID = w.ID))));
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('100 rows per statement: rows reported on the main output that were not written: got ', @n, ', expected 0');
+  THROW 51652, @msg, 1;
+END;
+
+-- 1 row per statement: twenty-six rows went in; twenty-six rows have to come out on exactly one of the two streams.
+SELECT @n = (SELECT COUNT(*) FROM (SELECT ID FROM HOP_SAM_ONE_WRITTEN UNION ALL SELECT ID FROM HOP_SAM_ONE_REJECTS) s);
+IF @n &lt;&gt; 26
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the main output plus rows on the error stream: got ', @n, ', expected 26');
+  THROW 51653, @msg, 1;
+END;
+
+-- 1 row per statement: only the three rows the database refused are rejects; the good rows of their statements are not taken down with them.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_REJECTS);
+IF @n &lt;&gt; 3
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the error stream: got ', @n, ', expected 3');
+  THROW 51654, @msg, 1;
+END;
+
+-- 1 row per statement: the rejects are exactly the bad rows: the update of 3 (check constraint), the insert of 20 (duplicate key) and the delete of 15 (foreign key).
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_REJECTS WHERE (ID = 3 AND FLAG = 'changed') OR (ID = 20 AND FLAG = 'new') OR (ID = 15 AND FLAG = 'deleted'));
+IF @n &lt;&gt; 3
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rejected rows that are the bad rows: got ', @n, ', expected 3');
+  THROW 51655, @msg, 1;
+END;
+
+-- 1 row per statement: every reject carries the database's message and the code SUYNC002 of a row refused in a batch.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_REJECTS WHERE ERR_DESC IS NOT NULL AND ERR_CODE = 'SUYNC002');
+IF @n &lt;&gt; 3
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rejects with a message and code SUYNC002: got ', @n, ', expected 3');
+  THROW 51656, @msg, 1;
+END;
+
+-- 1 row per statement: the twenty-three other rows are reported on the main output, the skipped row 30 too.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_WRITTEN);
+IF @n &lt;&gt; 23
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the main output: got ', @n, ', expected 23');
+  THROW 51657, @msg, 1;
+END;
+
+-- 1 row per statement: every good row is on the main output: 21 keys, 2 and 17 twice.
+SELECT @n = (SELECT COUNT(DISTINCT ID) FROM HOP_SAM_ONE_WRITTEN WHERE ID IN (1, 2, 4, 5, 6, 7, 8, 11, 12, 13, 14, 16, 17, 21, 22, 23, 24, 25, 26, 27, 30));
+IF @n &lt;&gt; 21
+BEGIN
+  SET @msg = CONCAT('1 row per statement: good keys on the main output: got ', @n, ', expected 21');
+  THROW 51658, @msg, 1;
+END;
+
+-- 1 row per statement: no row is reported more than once: only keys 2 and 17 have two rows, each once.
+SELECT @n = (SELECT COUNT(*) FROM (SELECT ID, LABEL, FLAG FROM HOP_SAM_ONE_WRITTEN GROUP BY ID, LABEL, FLAG HAVING COUNT(*) &gt; 1) d);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows on the main output more than once: got ', @n, ', expected 0');
+  THROW 51659, @msg, 1;
+END;
+
+-- 1 row per statement: the table holds the twenty rows it started with, minus the five deletes, plus the seven inserts; 17 is deleted and inserted again.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_TARGET);
+IF @n &lt;&gt; 22
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows in the target table: got ', @n, ', expected 22');
+  THROW 51660, @msg, 1;
+END;
+
+-- 1 row per statement: the updates and inserts that went through are committed, 17 inserted again after its delete.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_TARGET WHERE ID IN (1, 4, 5, 6, 7, 8, 17, 21, 22, 23, 24, 25, 26, 27) AND LABEL = 'new');
+IF @n &lt;&gt; 14
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows written in the table: got ', @n, ', expected 14');
+  THROW 51661, @msg, 1;
+END;
+
+-- 1 row per statement: the second update of key 2 came after the first.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_TARGET WHERE ID = 2 AND LABEL = 'newer');
+IF @n &lt;&gt; 1
+BEGIN
+  SET @msg = CONCAT('1 row per statement: key 2 holding the label of its second update: got ', @n, ', expected 1');
+  THROW 51662, @msg, 1;
+END;
+
+-- 1 row per statement: the refused update, insert and delete left their rows alone, as the rows nothing touched.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_TARGET WHERE ID IN (3, 9, 10, 15, 18, 19, 20) AND LABEL = 'old');
+IF @n &lt;&gt; 7
+BEGIN
+  SET @msg = CONCAT('1 row per statement: untouched and refused rows still holding their old value: got ', @n, ', expected 7');
+  THROW 51663, @msg, 1;
+END;
+
+-- 1 row per statement: the deletes that went through are committed.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_TARGET WHERE ID IN (11, 12, 13, 14, 16));
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('1 row per statement: deleted rows still in the table: got ', @n, ', expected 0');
+  THROW 51664, @msg, 1;
+END;
+
+-- 1 row per statement: no row is reported on the main output unless what it did is in the table (keys 2 and 17 are checked above).
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_ONE_WRITTEN w WHERE w.ID NOT IN (2, 17) AND ((w.FLAG IN ('new', 'changed') AND NOT EXISTS (SELECT 1 FROM HOP_SAM_ONE_TARGET x WHERE x.ID = w.ID AND x.LABEL = w.LABEL)) OR (w.FLAG = 'deleted' AND EXISTS (SELECT 1 FROM HOP_SAM_ONE_TARGET x WHERE x.ID = w.ID))));
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('1 row per statement: rows reported on the main output that were not written: got ', @n, ', expected 0');
+  THROW 51665, @msg, 1;
+END;
+
+-- 100 rows per statement and 1 row per statement put the same rows on the main output stream.
+SELECT @n = (SELECT COUNT(*) FROM (SELECT ID, LABEL, FLAG, COUNT(*) c FROM HOP_SAM_MR_WRITTEN GROUP BY ID, LABEL, FLAG) a FULL OUTER JOIN (SELECT ID, LABEL, FLAG, COUNT(*) c FROM HOP_SAM_ONE_WRITTEN GROUP BY ID, LABEL, FLAG) b ON a.ID = b.ID AND a.LABEL = b.LABEL AND a.FLAG = b.FLAG WHERE a.c IS NULL OR b.c IS NULL OR a.c &lt;&gt; b.c);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('rows on the main stream of one run and not of the other: got ', @n, ', expected 0');
+  THROW 51666, @msg, 1;
+END;
+
+-- 100 rows per statement and 1 row per statement put the same rows on the error stream.
+SELECT @n = (SELECT COUNT(*) FROM (SELECT ID, LABEL, FLAG, COUNT(*) c FROM HOP_SAM_MR_REJECTS GROUP BY ID, LABEL, FLAG) a FULL OUTER JOIN (SELECT ID, LABEL, FLAG, COUNT(*) c FROM HOP_SAM_ONE_REJECTS GROUP BY ID, LABEL, FLAG) b ON a.ID = b.ID AND a.LABEL = b.LABEL AND a.FLAG = b.FLAG WHERE a.c IS NULL OR b.c IS NULL OR a.c &lt;&gt; b.c);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('rows on the error stream of one run and not of the other: got ', @n, ', expected 0');
+  THROW 51667, @msg, 1;
+END;
+
+-- 100 rows per statement and 1 row per statement leave the same table.
+SELECT @n = (SELECT COUNT(*) FROM HOP_SAM_MR_TARGET a FULL OUTER JOIN HOP_SAM_ONE_TARGET b ON a.ID = b.ID WHERE a.ID IS NULL OR b.ID IS NULL OR a.LABEL &lt;&gt; b.LABEL);
+IF @n &lt;&gt; 0
+BEGIN
+  SET @msg = CONCAT('rows that differ between the two target tables: got ', @n, ', expected 0');
+  THROW 51668, @msg, 1;
+END;</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>T</sendOneStatement>
+      <connection>mssql-2022</connection>
+      <parallel>N</parallel>
+      <xloc>688</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Init tables</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Init tables</from>
+      <to>0061-synchronize-after-merge-multi-row.hpl</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0061-synchronize-after-merge-multi-row.hpl</from>
+      <to>every row on exactly one stream</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes/>
+</workflow>

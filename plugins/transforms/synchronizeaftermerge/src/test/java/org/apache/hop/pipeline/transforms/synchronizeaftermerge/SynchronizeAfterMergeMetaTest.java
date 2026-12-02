@@ -19,12 +19,14 @@ package org.apache.hop.pipeline.transforms.synchronizeaftermerge;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Objects;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
@@ -58,6 +60,57 @@ class SynchronizeAfterMergeMetaTest {
         metaCopy,
         new MemoryMetadataProvider());
     validate(metaCopy);
+  }
+
+  /** A transform saved before the option existed writes one row per statement. */
+  @Test
+  void aTransformLoadedWithoutRowsPerStatementWritesOneRow() throws Exception {
+    Path path = Paths.get(Objects.requireNonNull(getClass().getResource("/transform.xml")).toURI());
+    SynchronizeAfterMergeMeta meta = new SynchronizeAfterMergeMeta();
+    XmlMetadataUtil.deSerializeFromXml(
+        XmlHandler.loadXmlString(Files.readString(path), TransformMeta.XML_TAG),
+        SynchronizeAfterMergeMeta.class,
+        meta,
+        new MemoryMetadataProvider());
+
+    assertNull(meta.getRowsPerStatement());
+    assertEquals(1, meta.getRowsPerStatement(new Variables()));
+  }
+
+  /** A new transform asks for 100 rows per statement. */
+  @Test
+  void aNewTransformAsksForAHundredRowsPerStatement() {
+    SynchronizeAfterMergeMeta meta = new SynchronizeAfterMergeMeta();
+    meta.setDefault();
+
+    assertEquals(SynchronizeAfterMergeMeta.DEFAULT_ROWS_PER_STATEMENT, meta.getRowsPerStatement());
+    assertEquals(100, meta.getRowsPerStatement(new Variables()));
+  }
+
+  /** The rows per statement are saved, and resolve variables; nonsense is one row. */
+  @Test
+  void theRowsPerStatementAreSavedAndResolved() throws Exception {
+    SynchronizeAfterMergeMeta meta = new SynchronizeAfterMergeMeta();
+    meta.setRowsPerStatement("${ROWS}");
+    String xml =
+        XmlHandler.openTag(TransformMeta.XML_TAG)
+            + XmlMetadataUtil.serializeObjectToXml(meta)
+            + XmlHandler.closeTag(TransformMeta.XML_TAG);
+    assertTrue(xml.contains("<rows_per_statement>${ROWS}</rows_per_statement>"), xml);
+    SynchronizeAfterMergeMeta copy = new SynchronizeAfterMergeMeta();
+    XmlMetadataUtil.deSerializeFromXml(
+        XmlHandler.loadXmlString(xml, TransformMeta.XML_TAG),
+        SynchronizeAfterMergeMeta.class,
+        copy,
+        new MemoryMetadataProvider());
+
+    Variables variables = new Variables();
+    variables.setVariable("ROWS", "25");
+    assertEquals(25, copy.getRowsPerStatement(variables));
+    variables.setVariable("ROWS", "many");
+    assertEquals(1, copy.getRowsPerStatement(variables));
+    variables.setVariable("ROWS", "0");
+    assertEquals(1, copy.getRowsPerStatement(variables));
   }
 
   private static void validate(SynchronizeAfterMergeMeta m) {

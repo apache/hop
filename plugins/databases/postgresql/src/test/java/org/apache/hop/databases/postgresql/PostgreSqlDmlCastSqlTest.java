@@ -35,6 +35,14 @@ import org.apache.hop.core.database.dml.DmlSpec;
 import org.apache.hop.core.database.dml.DmlStatementBuilder;
 import org.apache.hop.core.database.dml.DmlSyntax;
 import org.apache.hop.core.database.dml.UpsertForm;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBigNumber;
+import org.apache.hop.core.row.value.ValueMetaDate;
+import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaNumber;
+import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.row.value.ValueMetaTimestamp;
 import org.apache.hop.junit.dml.ColumnMetaDataStub;
 import org.apache.hop.junit.dml.ColumnMetaDataStub.Column;
 import org.junit.jupiter.api.BeforeAll;
@@ -143,17 +151,70 @@ class PostgreSqlDmlCastSqlTest {
   }
 
   /**
-   * The plain VALUES list of an INSERT of several rows is not cast: its types come from the target
-   * columns.
+   * Statements of several rows: every row of the derived table of an UPDATE, DELETE or MERGE is
+   * cast; the plain VALUES list of an INSERT or ON CONFLICT is not.
    */
   @Test
-  void anInsertOfSeveralRowsIsNotCast() throws Exception {
+  void statementsOfSeveralRows() throws Exception {
+    List<String> types =
+        List.of("int4", "varchar", "bpchar", "numeric", "varbit", "timestamp", "jsonb");
     List<DmlColumn> all = columns("id", "name", "code", "amount", "flags", "ts", "doc");
-    String sql =
-        DmlStatementBuilder.insert(
-                databaseMeta(), DIALECT.getDmlSyntax(), DmlSpec.insert("target", all), 2)
-            .getSql();
-    assertEquals(List.of(), casts(sql));
-    assertTrue(sql.endsWith("VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)"), sql);
+    List<String> twice = new ArrayList<>(types);
+    twice.addAll(types);
+    assertEquals(
+        twice,
+        casts(rowsSql(DmlSpec.update("target", all.subList(0, 1), all.subList(1, 7)), null, 2)));
+    assertEquals(
+        List.of("int4", "varchar", "bpchar", "numeric", "int4", "varchar", "bpchar", "numeric"),
+        casts(rowsSql(DmlSpec.delete("target", all.subList(0, 4)), null, 2)));
+    assertEquals(
+        twice,
+        casts(
+            rowsSql(
+                DmlSpec.upsert(
+                    "target", all.subList(0, 1), all.subList(1, 7), all.subList(1, 7), false),
+                DIALECT.getDmlSyntax().upsert(UpsertForm.MERGE),
+                2)));
+    assertEquals(List.of(), casts(rowsSql(DmlSpec.insert("target", all), null, 2)));
+    assertEquals(
+        List.of(),
+        casts(
+            rowsSql(
+                DmlSpec.upsert(
+                    "target", all.subList(0, 1), all.subList(1, 4), all.subList(1, 4), false),
+                DIALECT.getDmlSyntax().upsert(UpsertForm.ON_CONFLICT),
+                2)));
+  }
+
+  /**
+   * A numeric key parameter is cast to the type pgjdbc sends it with: a cast to {@code int4} would
+   * round 1.5 to 2 and match the row holding 2, where the one-row {@code key = ?} compares 1.5.
+   * Dates, timestamps and text keep the column type: pgjdbc sends dates without a type, and the
+   * server reads them as the column in the one-row statement too.
+   */
+  @Test
+  void numericKeysAreCastAsTheyAreBound() throws Exception {
+    assertEquals("bigint", DIALECT.getDmlKeyCastType("int4", new ValueMetaInteger("k")));
+    assertEquals("double precision", DIALECT.getDmlKeyCastType("int4", new ValueMetaNumber("k")));
+    assertEquals("numeric", DIALECT.getDmlKeyCastType("int4", new ValueMetaBigNumber("k")));
+    assertEquals("date", DIALECT.getDmlKeyCastType("date", new ValueMetaDate("k")));
+    assertEquals("timestamp", DIALECT.getDmlKeyCastType("timestamp", new ValueMetaTimestamp("k")));
+    assertEquals("varchar", DIALECT.getDmlKeyCastType("varchar", new ValueMetaString("k")));
+
+    List<DmlColumn> keys = columns("id", "amount", "ts", "name");
+    IRowMeta bindRowMeta = new RowMeta();
+    bindRowMeta.addValueMeta(new ValueMetaNumber("id"));
+    bindRowMeta.addValueMeta(new ValueMetaBigNumber("amount"));
+    bindRowMeta.addValueMeta(new ValueMetaDate("ts"));
+    bindRowMeta.addValueMeta(new ValueMetaString("name"));
+    DmlSpec delete = DmlSpec.delete("target", keys).withKeysCastAsBound(DIALECT, bindRowMeta);
+    assertEquals(
+        List.of("double precision", "numeric", "timestamp", "varchar"),
+        casts(rowsSql(delete, null, 2)).subList(0, 4));
+  }
+
+  private static String rowsSql(DmlSpec spec, DmlSyntax.Upsert upsert, int rows) throws Exception {
+    return DmlStatementBuilder.build(databaseMeta(), DIALECT.getDmlSyntax(), upsert, spec, rows)
+        .getSql();
   }
 }

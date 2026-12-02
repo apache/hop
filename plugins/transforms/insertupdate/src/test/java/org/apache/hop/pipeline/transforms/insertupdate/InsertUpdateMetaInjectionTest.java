@@ -39,6 +39,7 @@ class InsertUpdateMetaInjectionTest extends BaseMetadataInjectionTestJunit5<Inse
     check("COMMIT_SIZE", () -> meta.getCommitSize());
     check("DO_NOT", () -> meta.isUpdateBypassed());
     check("BATCH_UPDATE", () -> meta.isUseBatchUpdate());
+    check("ROWS_PER_STATEMENT", () -> meta.getRowsPerStatement());
     check("SCHEMA_NAME", () -> meta.getInsertUpdateLookupField().getSchemaName());
     check("TABLE_NAME", () -> meta.getInsertUpdateLookupField().getTableName());
     check(

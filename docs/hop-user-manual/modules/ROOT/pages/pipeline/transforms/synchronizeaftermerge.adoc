@@ -42,7 +42,11 @@ This flag column is then used by the Synchronize After Merge pipeline transform 
 This is important for data sources that allow for table names with periods in them.
 |Target table|Name of the table in which you want to do the insert/update/delete.
 |Commit size|The number of rows to change before running a commit.
-|Use batch update|
+|Use batch update|Send the inserts, updates and deletes to the database in batches, see <<batches,Batches and error handling>>.
+|Rows per statement|With batch updates, the number of rows one INSERT, UPDATE or DELETE statement carries, on a database type with such a statement of several rows whose failed batches are recovered.
+100 for a new transform; a transform saved before this option existed writes one row per statement.
+Variables are allowed.
+See <<multirow,Several rows per statement>>.
 |Tablename is defined in a field|
 |Key Lookup table|Allows you to specify a list of field values and comparators.
 You can use the following comparators: =, <>, <, <=, >, >=, LIKE, BETWEEN, IS NULL, IS NOT NULL
@@ -66,6 +70,7 @@ If the lookup field is not found, then an exception is thrown.
 This option can be used as an extra check if you wish to check updates/deletes prior to their execution.|Not applicable
 |===
 
+[[batches]]
 == Batches and error handling
 
 With *Use batch update* on, the inserts, updates and deletes are sent to the database in batches: one batch for each statement, and for each table when the table name is defined in a field.
@@ -115,6 +120,36 @@ The same option can name what the driver does, for a connection whose options ch
 When a failed batch is worked out this way, the statement of a row can be sent to the database more than once, so a failed batch can fire non-transactional triggers again.
 
 With *Use batch update* off the rows are written one by one, as before.
+
+[[multirow]]
+== Several rows per statement
+
+On a database whose failed batches are recovered (see above), with *Use batch update* on and *Rows per statement* above 1, a batch writes several rows with one statement, each table of *Tablename is defined in a field* with batches of its own:
+
+* the inserts as `INSERT INTO t (a, b) VALUES (?, ?), (?, ?), ...`,
+* the updates and deletes in the database's form of a statement of several rows, for example `UPDATE t SET b = s.b FROM (VALUES (?, ?), ...) s (a, b) WHERE t.a = s.a` and `DELETE FROM t WHERE a IN (?, ?, ...)` on PostgreSQL.
+
+The batches run at the same moments and in the same order as with one row per statement, and the rows leave in the same order, on the same stream, with the same error codes and counters.
+When a key comes back within one batch (two updates of one key, say), the second row goes to the next statement of the batch, so the statements of one key still run in input order; across the insert, update and delete batches the batches run first, as described above.
+
+When a statement of several rows fails, its rows are run again one by one, so with an error hop exactly the refused rows go to the error hop (error code `SUYNC002`) and the others are committed; without one the transform stops and the failed batch is rolled back.
+A value that can't be bound is found when the row arrives, as with one row per statement: the row goes to the error hop in its place, with error code `SUYNC001`, or stops the transform.
+
+Each statement of each table writes one row per statement, as before, when:
+
+* *Use batch update* is off, the commit size is 0, or the connection is shared by a transactional pipeline,
+* the database has no transactions to recover a failed statement with,
+* for an update or a delete: a key condition is not `=` (`BETWEEN`, `LIKE`, `IS NULL`, ...), or two key conditions are on the same column,
+* for an update: it sets a key column, or one column twice,
+* the database type declares no such statement of several rows for it, or its limit on parameters leaves room for one row only.
+
+The detailed log says which, and how many rows per statement each statement of each table uses.
+The database types that declare these statements are listed in the development manual under "Creating a dialect": PostgreSQL, Microsoft SQL Server (native), MySQL and DuckDB declare all three, Oracle the update and the delete, H2 and Apache Derby the insert.
+
+Statement-level triggers fire once per statement and see all of its rows; a trigger that expects one row per statement needs *Rows per statement* 1.
+
+To go back to one row per statement without changing any transform, tick *Write one row per statement* on the *Advanced* tab of the connection, or set the variable `HOP_DATABASE_MULTI_ROW_DML` to `DISABLED` for every connection.
+`HOP_DATABASE_BATCH_RECOVERY=LEGACY` does the same, because several rows per statement are only written where failed batches are recovered.
 
 == See also
 

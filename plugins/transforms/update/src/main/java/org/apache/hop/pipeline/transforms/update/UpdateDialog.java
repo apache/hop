@@ -85,6 +85,10 @@ public class UpdateDialog extends BaseTransformDialog {
 
   private Button wBatch;
 
+  private Label wlRowsPerStatement;
+
+  private TextVar wRowsPerStatement;
+
   private Label wlErrorIgnored;
   private Button wErrorIgnored;
 
@@ -302,13 +306,36 @@ public class UpdateDialog extends BaseTransformDialog {
           }
         });
 
+    // Rows per statement, with batch updates
+    wlRowsPerStatement = new Label(composite, SWT.RIGHT);
+    wlRowsPerStatement.setText(BaseMessages.getString(PKG, "UpdateDialog.RowsPerStatement.Label"));
+    wlRowsPerStatement.setToolTipText(
+        BaseMessages.getString(PKG, "UpdateDialog.RowsPerStatement.Tooltip"));
+    PropsUi.setLook(wlRowsPerStatement);
+    FormData fdlRowsPerStatement = new FormData();
+    fdlRowsPerStatement.left = new FormAttachment(0, 0);
+    fdlRowsPerStatement.top = new FormAttachment(wBatch, margin);
+    fdlRowsPerStatement.right = new FormAttachment(middle, -margin);
+    wlRowsPerStatement.setLayoutData(fdlRowsPerStatement);
+    wRowsPerStatement = new TextVar(variables, composite, SWT.SINGLE | SWT.LEFT | SWT.BORDER);
+    wRowsPerStatement.enableExpandedInteger();
+    wRowsPerStatement.setToolTipText(
+        BaseMessages.getString(PKG, "UpdateDialog.RowsPerStatement.Tooltip"));
+    PropsUi.setLook(wRowsPerStatement);
+    wRowsPerStatement.addModifyListener(lsMod);
+    FormData fdRowsPerStatement = new FormData();
+    fdRowsPerStatement.left = new FormAttachment(middle, 0);
+    fdRowsPerStatement.top = new FormAttachment(wlRowsPerStatement, 0, SWT.CENTER);
+    fdRowsPerStatement.right = new FormAttachment(100, 0);
+    wRowsPerStatement.setLayoutData(fdRowsPerStatement);
+
     // UsePart update
     Label wlSkipLookup = new Label(composite, SWT.RIGHT);
     wlSkipLookup.setText(BaseMessages.getString(PKG, "UpdateDialog.SkipLookup.Label"));
     PropsUi.setLook(wlSkipLookup);
     FormData fdlSkipLookup = new FormData();
     fdlSkipLookup.left = new FormAttachment(0, 0);
-    fdlSkipLookup.top = new FormAttachment(wBatch, margin);
+    fdlSkipLookup.top = new FormAttachment(wRowsPerStatement, margin);
     fdlSkipLookup.right = new FormAttachment(middle, -margin);
     wlSkipLookup.setLayoutData(fdlSkipLookup);
     wSkipLookup = new Button(composite, SWT.CHECK);
@@ -697,6 +724,10 @@ public class UpdateDialog extends BaseTransformDialog {
     wlIgnoreFlagField.setEnabled(wErrorIgnored.getSelection());
     wIgnoreFlagField.setEnabled(wErrorIgnored.getSelection());
 
+    // Rows per statement only apply to batch updates.
+    wlRowsPerStatement.setEnabled(wBatch.getSelection());
+    wRowsPerStatement.setEnabled(wBatch.getSelection());
+
     DatabaseMeta databaseMeta = pipelineMeta.findDatabase(wConnection.getText(), variables);
     boolean hasErrorHandling = pipelineMeta.findTransform(transformName).isDoingErrorHandling();
 
@@ -773,6 +804,7 @@ public class UpdateDialog extends BaseTransformDialog {
 
     wCommit.setText(input.getCommitSizeVar());
     wBatch.setSelection(input.isUseBatchUpdate());
+    wRowsPerStatement.setText(Const.NVL(input.getRowsPerStatement(), ""));
     wSkipLookup.setSelection(input.isSkipLookup());
     wErrorIgnored.setSelection(input.isErrorIgnored());
     if (input.getIgnoreFlagField() != null) {
@@ -847,6 +879,7 @@ public class UpdateDialog extends BaseTransformDialog {
     inf.setConnection(wConnection.getText());
     inf.setCommitSize(wCommit.getText());
     inf.setUseBatchUpdate(wBatch.getSelection());
+    inf.setRowsPerStatement(wRowsPerStatement.getText());
     inf.setSkipLookup(wSkipLookup.getSelection());
 
     if (log.isDebug()) {

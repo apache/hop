@@ -26,16 +26,45 @@ package org.apache.hop.core.database.dml;
  * @param comparable whether the database can compare two values of the column with {@code <>},
  *     which "update only changed rows" needs; false for LOB, XML and similar types, see {@link
  *     org.apache.hop.core.database.IDatabase#isDmlComparable}
+ * @param castCollation the collation a parameter cast to {@code nativeType} is converted with,
+ *     written as {@code CAST(? COLLATE castCollation AS nativeType)}; null to leave it to the
+ *     database, see {@link org.apache.hop.core.database.IDatabase#getDmlCastCollations}
+ * @param boundCastType for a dialect that doesn't cast its parameters, the type a parameter of a
+ *     derived table is still cast to because of how Hop binds it, written as {@code CAST(? AS
+ *     boundCastType)}; null for a bare parameter, see {@link
+ *     org.apache.hop.core.database.IDatabase#getDmlBoundParameterCastType}
  */
-public record DmlColumn(String column, String nativeType, boolean comparable) {
+public record DmlColumn(
+    String column,
+    String nativeType,
+    boolean comparable,
+    String castCollation,
+    String boundCastType) {
+
+  /** A column with a native type, comparable or not, cast with a collation or without. */
+  public DmlColumn(String column, String nativeType, boolean comparable, String castCollation) {
+    this(column, nativeType, comparable, castCollation, null);
+  }
+
+  /** A column with a native type, comparable or not, cast without a collation. */
+  public DmlColumn(String column, String nativeType, boolean comparable) {
+    this(column, nativeType, comparable, null);
+  }
 
   /** A column with a native type, comparable. */
   public DmlColumn(String column, String nativeType) {
-    this(column, nativeType, true);
+    this(column, nativeType, true, null);
   }
 
   /** A column without a native type, for dialects that don't cast their parameters. */
   public static DmlColumn of(String column) {
-    return new DmlColumn(column, null, true);
+    return new DmlColumn(column, null, true, null, null);
+  }
+
+  /**
+   * @return this column, with its parameter in a derived table cast to the given type
+   */
+  public DmlColumn withBoundCastType(String type) {
+    return new DmlColumn(column, nativeType, comparable, castCollation, type);
   }
 }

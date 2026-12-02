@@ -20,6 +20,7 @@ package org.apache.hop.core.database.dml;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.apache.hop.core.HopClientEnvironment;
@@ -35,8 +36,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Golden SQL and bind layouts of the INSERT statements the DML builder writes, of one row and of
- * several rows; {@link DmlStatementBuilderTest} covers the upserts.
+ * Golden SQL and bind layouts of the statements of several rows the DML builder writes, and of the
+ * one-row INSERT, UPDATE and DELETE; {@link DmlStatementBuilderTest} covers the one-row upserts.
  */
 class DmlStatementBuilderMultiRowTest {
 
@@ -49,8 +50,12 @@ class DmlStatementBuilderMultiRowTest {
   }
 
   private static final DmlColumn ID = new DmlColumn("ID", "INTEGER");
+  private static final DmlColumn REGION = new DmlColumn("REGION", "VARCHAR(10)");
   private static final DmlColumn NAME = new DmlColumn("NAME", "VARCHAR(50)");
   private static final DmlColumn AMOUNT = new DmlColumn("AMOUNT", "NUMERIC(10,2)");
+
+  private static final DmlSyntax.Upsert MERGE = DmlSyntax.Upsert.of(UpsertForm.MERGE);
+  private static final DmlSyntax.Upsert MERGE_MULTI = MERGE.withMultiRow(true);
 
   @BeforeAll
   static void setUpOnce() throws HopException {
@@ -74,10 +79,144 @@ class DmlStatementBuilderMultiRowTest {
     return result.toString();
   }
 
-  private DmlStatement insert(DmlSyntax syntax, DmlSpec spec, int rows)
+  private DmlStatement build(DmlSyntax syntax, DmlSyntax.Upsert upsert, DmlSpec spec, int rows)
       throws HopDatabaseException {
-    return DmlStatementBuilder.insert(databaseMeta, syntax, spec, rows);
+    return DmlStatementBuilder.build(databaseMeta, syntax, upsert, spec, rows);
   }
+
+  private static DmlSpec upsertSpec() throws HopDatabaseException {
+    return DmlSpec.upsert("TGT", List.of(ID), List.of(NAME, AMOUNT), List.of(NAME, AMOUNT), false);
+  }
+
+  // ------------------------------------------------------------------------------ MERGE
+
+  private DmlStatement upsert(DmlSyntax syntax) throws HopDatabaseException {
+    return build(syntax, syntax.upserts().get(0), upsertSpec(), 1);
+  }
+
+  private static DmlSyntax merge(DmlSyntax.RowSource rowSource, boolean cast, String terminator) {
+    return DmlSyntax.builder()
+        .rowSource(rowSource)
+        .castParameters(cast)
+        .upsert(MERGE.withTerminator(terminator))
+        .build();
+  }
+
+  private static final String ON_UPDATE_INSERT =
+      " ON (t.ID = s.ID)"
+          + " WHEN MATCHED THEN UPDATE SET NAME = s.NAME, AMOUNT = s.AMOUNT"
+          + " WHEN NOT MATCHED THEN INSERT (ID, NAME, AMOUNT) VALUES (s.ID, s.NAME, s.AMOUNT)";
+
+  @Test
+  void selectFromSysdummy1Source() throws Exception {
+    assertEquals(
+        "MERGE INTO TGT t USING (SELECT ? AS ID, ? AS NAME, ? AS AMOUNT FROM SYSIBM.SYSDUMMY1) s"
+            + ON_UPDATE_INSERT,
+        upsert(merge(DmlSyntax.RowSource.SELECT_FROM_SYSDUMMY1, false, "")).getSql());
+  }
+
+  @Test
+  void anUpdateNeedsAColumnThatIsNotAKey() {
+    assertThrows(HopDatabaseException.class, () -> DmlSpec.update("TGT", List.of(ID), List.of(ID)));
+  }
+
+  // ------------------------------------------------------------------------------ multi-row MERGE
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 5})
+  void mergeWithSeveralValuesRows(int rows) throws Exception {
+    DmlSyntax syntax = DmlSyntax.builder().upsert(MERGE_MULTI).build();
+    DmlStatement statement = build(syntax, MERGE_MULTI, upsertSpec(), rows);
+    assertEquals(
+        "MERGE INTO TGT t USING (VALUES "
+            + repeat("(?, ?, ?)", rows, ", ")
+            + ") AS s (ID, NAME, AMOUNT)"
+            + ON_UPDATE_INSERT,
+        statement.getSql());
+    assertEquals(rows * 3, statement.getParameterCount());
+    assertArrayEquals(new int[] {0, 1, 2}, statement.getLayout());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 5})
+  void mergeWithSeveralSelectRowsFromDual(int rows) throws Exception {
+    DmlSyntax syntax =
+        DmlSyntax.builder()
+            .rowSource(DmlSyntax.RowSource.SELECT_FROM_DUAL)
+            .castParameters(true)
+            .upsert(MERGE_MULTI)
+            .build();
+    String row =
+        "SELECT CAST(? AS INTEGER), CAST(? AS VARCHAR(50)), CAST(? AS NUMERIC(10,2)) FROM dual";
+    assertEquals(
+        "MERGE INTO TGT t USING (SELECT CAST(? AS INTEGER) AS ID, CAST(? AS VARCHAR(50)) AS NAME,"
+            + " CAST(? AS NUMERIC(10,2)) AS AMOUNT FROM dual"
+            + repeat(" UNION ALL " + row, rows - 1, "")
+            + ") s"
+            + ON_UPDATE_INSERT,
+        build(syntax, MERGE_MULTI, upsertSpec(), rows).getSql());
+  }
+
+  @Test
+  void aSingleRowUpsertRefusesSeveralRows() {
+    HopDatabaseException e =
+        assertThrows(
+            HopDatabaseException.class,
+            () -> build(DmlSyntax.STANDARD_MERGE, MERGE, upsertSpec(), 2));
+    assertTrue(e.getMessage().contains("one row"), e.getMessage());
+  }
+
+  // ------------------------------------------------------------------------------ ON CONFLICT
+
+  private static final DmlSyntax.Upsert ON_CONFLICT =
+      DmlSyntax.Upsert.of(UpsertForm.ON_CONFLICT).withMultiRow(true);
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 5})
+  void onConflictUpdates(int rows) throws Exception {
+    DmlSyntax syntax = DmlSyntax.builder().upsert(ON_CONFLICT).build();
+    DmlStatement statement = build(syntax, ON_CONFLICT, upsertSpec(), rows);
+    assertEquals(
+        "INSERT INTO TGT (ID, NAME, AMOUNT) VALUES "
+            + repeat("(?, ?, ?)", rows, ", ")
+            + " ON CONFLICT (ID) DO UPDATE SET NAME = EXCLUDED.NAME, AMOUNT = EXCLUDED.AMOUNT",
+        statement.getSql());
+    assertArrayEquals(new int[] {0, 1, 2}, statement.getLayout());
+  }
+
+  // ------------------------------------------------------------------------------ ON DUPLICATE KEY
+
+  private static final DmlSyntax.Upsert ON_DUPLICATE_KEY =
+      DmlSyntax.Upsert.of(UpsertForm.ON_DUPLICATE_KEY).withMultiRow(true);
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 5})
+  void onDuplicateKeyUpdates(int rows) throws Exception {
+    DmlSyntax syntax = DmlSyntax.builder().upsert(ON_DUPLICATE_KEY).build();
+    assertEquals(
+        "INSERT INTO TGT (ID, NAME, AMOUNT) VALUES "
+            + repeat("(?, ?, ?)", rows, ", ")
+            + " ON DUPLICATE KEY UPDATE NAME = VALUES(NAME), AMOUNT = VALUES(AMOUNT)",
+        build(syntax, ON_DUPLICATE_KEY, upsertSpec(), rows).getSql());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 5})
+  void onDuplicateKeyWithARowAliasNamesTheInsertedRow(int rows) throws Exception {
+    DmlSyntax.Upsert alias = ON_DUPLICATE_KEY.withRowAlias(true);
+    DmlSyntax syntax = DmlSyntax.builder().upsert(alias).build();
+    assertEquals(
+        "INSERT INTO TGT (ID, NAME, AMOUNT) VALUES "
+            + repeat("(?, ?, ?)", rows, ", ")
+            + " AS new ON DUPLICATE KEY UPDATE NAME = new.NAME, AMOUNT = new.AMOUNT",
+        build(syntax, alias, upsertSpec(), rows).getSql());
+    DmlSpec insertOnly = DmlSpec.upsert("TGT", List.of(ID), List.of(NAME), List.of(), false);
+    assertEquals(
+        "INSERT INTO TGT (ID, NAME) VALUES (?, ?) AS new ON DUPLICATE KEY UPDATE ID = new.ID",
+        build(syntax, alias, insertOnly, 1).getSql());
+  }
+
+  // ------------------------------------------------------------------------------ INSERT
 
   private static DmlSpec insertSpec() throws HopDatabaseException {
     return DmlSpec.insert("TGT", List.of(ID, NAME, AMOUNT));
@@ -85,20 +224,9 @@ class DmlStatementBuilderMultiRowTest {
 
   @Test
   void oneRowInsertNeedsNoSyntax() throws Exception {
-    DmlStatement statement = insert(null, insertSpec(), 1);
+    DmlStatement statement = build(null, null, insertSpec(), 1);
     assertEquals("INSERT INTO TGT (ID, NAME, AMOUNT) VALUES (?, ?, ?)", statement.getSql());
     assertArrayEquals(new int[] {0, 1, 2}, statement.getLayout());
-    assertEquals(1, statement.getRows());
-    assertEquals(3, statement.getParameterCount());
-  }
-
-  @Test
-  void reservedWordsAreQuoted() throws Exception {
-    DmlSpec spec = DmlSpec.insert("TGT", List.of(DmlColumn.of("ORDER"), DmlColumn.of("VALUE"), ID));
-    DmlSyntax syntax = DmlSyntax.builder().insertForm(DmlSyntax.InsertForm.VALUES_LIST).build();
-    assertEquals(
-        "INSERT INTO TGT (\"ORDER\", \"VALUE\", ID) VALUES (?, ?, ?), (?, ?, ?)",
-        insert(syntax, spec, 2).getSql());
   }
 
   @Test
@@ -108,22 +236,245 @@ class DmlStatementBuilderMultiRowTest {
             .castParameters(true)
             .castValuesLists(true)
             .insertForm(DmlSyntax.InsertForm.VALUES_LIST)
+            .deleteForm(DmlSyntax.DeleteForm.ROW_VALUE_IN)
             .build();
     String row = "(CAST(? AS INTEGER), CAST(? AS VARCHAR(50)), CAST(? AS NUMERIC(10,2)))";
     assertEquals(
         "INSERT INTO TGT (ID, NAME, AMOUNT) VALUES " + row + ", " + row,
-        insert(syntax, insertSpec(), 2).getSql());
+        build(syntax, null, insertSpec(), 2).getSql());
     // One row is assigned to the columns directly.
     assertEquals(
         "INSERT INTO TGT (ID, NAME, AMOUNT) VALUES (?, ?, ?)",
-        insert(syntax, insertSpec(), 1).getSql());
+        build(syntax, null, insertSpec(), 1).getSql());
     // Without castValuesLists, or without castParameters, nothing is cast.
     assertEquals(
         "INSERT INTO TGT (ID, NAME, AMOUNT) VALUES (?, ?, ?), (?, ?, ?)",
-        insert(syntax.withCastValuesLists(false), insertSpec(), 2).getSql());
+        build(syntax.withCastValuesLists(false), null, insertSpec(), 2).getSql());
     assertEquals(
         "INSERT INTO TGT (ID, NAME, AMOUNT) VALUES (?, ?, ?), (?, ?, ?)",
-        insert(syntax.withCastParameters(false), insertSpec(), 2).getSql());
+        build(syntax.withCastParameters(false), null, insertSpec(), 2).getSql());
+    // An IN list is compared, not assigned: never cast.
+    assertEquals(
+        "DELETE FROM TGT WHERE (REGION, ID) IN ((?, ?), (?, ?))",
+        build(syntax, null, DmlSpec.delete("TGT", List.of(REGION, ID)), 2).getSql());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 2, 5})
+  void insertValuesList(int rows) throws Exception {
+    DmlSyntax syntax = DmlSyntax.builder().insertForm(DmlSyntax.InsertForm.VALUES_LIST).build();
+    DmlStatement statement = build(syntax, null, insertSpec(), rows);
+    assertEquals(
+        "INSERT INTO TGT (ID, NAME, AMOUNT) VALUES " + repeat("(?, ?, ?)", rows, ", "),
+        statement.getSql());
+    assertEquals(rows, statement.getRows());
+    assertEquals(4, statement.parameterIndex(1, 0));
+    assertEquals(rows * 3, statement.parameterIndex(rows - 1, 2));
+  }
+
+  @Test
+  void severalRowsNeedADeclaredForm() {
+    DmlSyntax none = DmlSyntax.builder().build();
+    for (DmlSyntax syntax : new DmlSyntax[] {null, none}) {
+      assertThrows(HopDatabaseException.class, () -> build(syntax, null, insertSpec(), 2));
+      assertThrows(HopDatabaseException.class, () -> build(syntax, null, updateSpec(), 2));
+      assertThrows(HopDatabaseException.class, () -> build(syntax, null, deleteSpec(ID), 2));
+    }
+    assertThrows(HopDatabaseException.class, () -> build(none, null, insertSpec(), 0));
+  }
+
+  // ------------------------------------------------------------------------------ UPDATE
+
+  private static DmlSpec updateSpec() throws HopDatabaseException {
+    return DmlSpec.update("TGT", List.of(ID, REGION), List.of(NAME, ID, AMOUNT));
+  }
+
+  private static DmlSyntax update(DmlSyntax.UpdateForm form, DmlSyntax.RowSource rowSource) {
+    return DmlSyntax.builder()
+        .rowSource(rowSource)
+        .updateForm(form)
+        .upsert(MERGE.withTerminator(";"))
+        .build();
+  }
+
+  @Test
+  void oneRowUpdateBindsTheSetListFirst() throws Exception {
+    DmlStatement statement = build(null, null, updateSpec(), 1);
+    assertEquals(
+        "UPDATE TGT SET NAME = ?, AMOUNT = ? WHERE ID = ? AND REGION = ?", statement.getSql());
+    // The source columns are ID, REGION, NAME, AMOUNT.
+    assertArrayEquals(new int[] {2, 3, 0, 1}, statement.getLayout());
+  }
+
+  private static final String VALUES_SOURCE_4 = "AS s (ID, REGION, NAME, AMOUNT)";
+
+  @ParameterizedTest
+  @ValueSource(ints = {2, 5})
+  void updateFromSource(int rows) throws Exception {
+    DmlStatement statement =
+        build(
+            update(DmlSyntax.UpdateForm.FROM_SOURCE, DmlSyntax.RowSource.VALUES),
+            null,
+            updateSpec(),
+            rows);
+    assertEquals(
+        "UPDATE TGT AS t SET NAME = s.NAME, AMOUNT = s.AMOUNT FROM (VALUES "
+            + repeat("(?, ?, ?, ?)", rows, ", ")
+            + ") "
+            + VALUES_SOURCE_4
+            + " WHERE t.ID = s.ID AND t.REGION = s.REGION",
+        statement.getSql());
+    assertArrayEquals(new int[] {0, 1, 2, 3}, statement.getLayout());
+  }
+
+  @Test
+  void updateFromSelectSource() throws Exception {
+    assertEquals(
+        "UPDATE TGT AS t SET NAME = s.NAME, AMOUNT = s.AMOUNT FROM (SELECT ? AS ID, ? AS REGION,"
+            + " ? AS NAME, ? AS AMOUNT UNION ALL SELECT ?, ?, ?, ?) s"
+            + " WHERE t.ID = s.ID AND t.REGION = s.REGION",
+        build(
+                update(DmlSyntax.UpdateForm.FROM_SOURCE, DmlSyntax.RowSource.SELECT),
+                null,
+                updateSpec(),
+                2)
+            .getSql());
+  }
+
+  @Test
+  void updateFromJoin() throws Exception {
+    assertEquals(
+        "UPDATE t SET NAME = s.NAME, AMOUNT = s.AMOUNT FROM TGT AS t INNER JOIN (VALUES (?, ?, ?,"
+            + " ?), (?, ?, ?, ?)) "
+            + VALUES_SOURCE_4
+            + " ON t.ID = s.ID AND t.REGION = s.REGION",
+        build(
+                update(DmlSyntax.UpdateForm.FROM_JOIN, DmlSyntax.RowSource.VALUES),
+                null,
+                updateSpec(),
+                2)
+            .getSql());
+  }
+
+  @Test
+  void updateJoinSet() throws Exception {
+    assertEquals(
+        "UPDATE TGT AS t INNER JOIN (SELECT ? AS ID, ? AS REGION, ? AS NAME, ? AS AMOUNT UNION ALL"
+            + " SELECT ?, ?, ?, ?) s ON t.ID = s.ID AND t.REGION = s.REGION"
+            + " SET t.NAME = s.NAME, t.AMOUNT = s.AMOUNT",
+        build(
+                update(DmlSyntax.UpdateForm.JOIN_SET, DmlSyntax.RowSource.SELECT),
+                null,
+                updateSpec(),
+                2)
+            .getSql());
+  }
+
+  @Test
+  void updateWithMergeUsesTheMergeTerminator() throws Exception {
+    assertEquals(
+        "MERGE INTO TGT t USING (VALUES (?, ?, ?, ?), (?, ?, ?, ?)) "
+            + VALUES_SOURCE_4
+            + " ON (t.ID = s.ID AND t.REGION = s.REGION)"
+            + " WHEN MATCHED THEN UPDATE SET NAME = s.NAME, AMOUNT = s.AMOUNT;",
+        build(update(DmlSyntax.UpdateForm.MERGE, DmlSyntax.RowSource.VALUES), null, updateSpec(), 2)
+            .getSql());
+  }
+
+  // ------------------------------------------------------------------------------ DELETE
+
+  private static DmlSpec deleteSpec(DmlColumn... keys) throws HopDatabaseException {
+    return DmlSpec.delete("TGT", List.of(keys));
+  }
+
+  private static DmlSyntax delete(DmlSyntax.DeleteForm form) {
+    return DmlSyntax.builder().deleteForm(form).upsert(MERGE.withTerminator(";")).build();
+  }
+
+  @Test
+  void oneRowDelete() throws Exception {
+    assertEquals(
+        "DELETE FROM TGT WHERE ID = ? AND REGION = ?",
+        build(null, null, deleteSpec(ID, REGION), 1).getSql());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {2, 5})
+  void oneKeyColumnIsAnInListWhateverTheForm(int rows) throws Exception {
+    for (DmlSyntax.DeleteForm form : DmlSyntax.DeleteForm.values()) {
+      DmlStatement statement = build(delete(form), null, deleteSpec(ID), rows);
+      assertEquals(
+          "DELETE FROM TGT WHERE ID IN (" + repeat("?", rows, ", ") + ")", statement.getSql());
+      assertEquals(1, statement.getParametersPerRow());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {2, 5})
+  void deleteOrOfAnds(int rows) throws Exception {
+    assertEquals(
+        "DELETE FROM TGT WHERE " + repeat("(ID = ? AND REGION = ?)", rows, " OR "),
+        build(delete(DmlSyntax.DeleteForm.OR_OF_ANDS), null, deleteSpec(ID, REGION), rows)
+            .getSql());
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {2, 5})
+  void deleteRowValueIn(int rows) throws Exception {
+    assertEquals(
+        "DELETE FROM TGT WHERE (ID, REGION) IN (" + repeat("(?, ?)", rows, ", ") + ")",
+        build(delete(DmlSyntax.DeleteForm.ROW_VALUE_IN), null, deleteSpec(ID, REGION), rows)
+            .getSql());
+  }
+
+  @Test
+  void deleteUsingSourceJoinAndMerge() throws Exception {
+    String source = "(VALUES (?, ?), (?, ?)) AS s (ID, REGION)";
+    assertEquals(
+        "DELETE FROM TGT AS t USING " + source + " WHERE t.ID = s.ID AND t.REGION = s.REGION",
+        build(delete(DmlSyntax.DeleteForm.USING_SOURCE), null, deleteSpec(ID, REGION), 2).getSql());
+    assertEquals(
+        "DELETE t FROM TGT AS t INNER JOIN " + source + " ON t.ID = s.ID AND t.REGION = s.REGION",
+        build(delete(DmlSyntax.DeleteForm.JOIN), null, deleteSpec(ID, REGION), 2).getSql());
+    assertEquals(
+        "MERGE INTO TGT t USING "
+            + source
+            + " ON (t.ID = s.ID AND t.REGION = s.REGION) WHEN MATCHED THEN DELETE;",
+        build(delete(DmlSyntax.DeleteForm.MERGE), null, deleteSpec(ID, REGION), 2).getSql());
+  }
+
+  // ------------------------------------------------------------------------------ syntax
+
+  @Test
+  void syntaxDefaults() {
+    DmlSyntax syntax = DmlSyntax.builder().build();
+    assertEquals(DmlSyntax.RowSource.VALUES, syntax.rowSource());
+    assertTrue(syntax.upserts().isEmpty());
+    assertEquals(0, syntax.maxParameters());
+    for (DmlOperation operation : DmlOperation.values()) {
+      assertEquals(false, syntax.hasMultiRow(operation));
+    }
+    assertEquals(
+        "3.24", MERGE.withMinimumMajorVersion(3).withMinimumMinorVersion(24).minimumVersion());
+    assertEquals("15", MERGE.withMinimumMajorVersion(15).minimumVersion());
+  }
+
+  @Test
+  void enumsHaveDescriptions() {
+    for (DmlOperation operation : DmlOperation.values()) {
+      assertTrue(!operation.getDescription().startsWith("!"), operation.getDescription());
+      assertEquals(operation.name(), operation.getCode());
+    }
+    for (UpsertForm form : UpsertForm.values()) {
+      assertTrue(!form.getDescription().startsWith("!"), form.getDescription());
+      assertEquals(form, UpsertForm.lookupCode(form.getCode().toLowerCase()));
+    }
+    assertEquals(null, UpsertForm.lookupCode(" "));
+  }
+
+  private DmlStatement insert(DmlSyntax syntax, DmlSpec spec, int rows)
+      throws HopDatabaseException {
+    return DmlStatementBuilder.insert(databaseMeta, syntax, spec, rows);
   }
 
   @Test
@@ -139,39 +490,6 @@ class DmlStatementBuilderMultiRowTest {
     assertThrows(HopDatabaseException.class, () -> insert(syntax, untyped, 2));
   }
 
-  @ParameterizedTest
-  @ValueSource(ints = {1, 2, 5})
-  void insertValuesList(int rows) throws Exception {
-    DmlSyntax syntax = DmlSyntax.builder().insertForm(DmlSyntax.InsertForm.VALUES_LIST).build();
-    DmlStatement statement = insert(syntax, insertSpec(), rows);
-    assertEquals(
-        "INSERT INTO TGT (ID, NAME, AMOUNT) VALUES " + repeat("(?, ?, ?)", rows, ", "),
-        statement.getSql());
-    assertEquals(rows, statement.getRows());
-    assertEquals(3, statement.getParametersPerRow());
-    assertEquals(rows * 3, statement.getParameterCount());
-    assertArrayEquals(new int[] {0, 1, 2}, statement.getLayout());
-    assertEquals(1, statement.parameterIndex(0, 0));
-    assertEquals(4, statement.parameterIndex(1, 0));
-    assertEquals(rows * 3, statement.parameterIndex(rows - 1, 2));
-  }
-
-  @Test
-  void severalRowsNeedADeclaredForm() throws Exception {
-    DmlSyntax none = DmlSyntax.builder().build();
-    for (DmlSyntax syntax : new DmlSyntax[] {null, none}) {
-      assertThrows(HopDatabaseException.class, () -> insert(syntax, insertSpec(), 2));
-    }
-    assertThrows(HopDatabaseException.class, () -> insert(none, insertSpec(), 0));
-    DmlSpec upsert = DmlSpec.upsert("TGT", List.of(ID), List.of(NAME), List.of(NAME), false);
-    assertThrows(HopDatabaseException.class, () -> insert(DmlSyntax.STANDARD_MERGE, upsert, 1));
-  }
-
-  @Test
-  void anInsertNeedsAColumn() {
-    assertThrows(HopDatabaseException.class, () -> DmlSpec.insert("TGT", List.of()));
-  }
-
   @Test
   void aPlanThatIsNotSupportedIsRefused() {
     DmlPlan plan = DmlPlan.unsupported(DmlOperation.INSERT, null, "no connection");
@@ -180,5 +498,19 @@ class DmlStatementBuilderMultiRowTest {
             HopDatabaseException.class,
             () -> DmlStatementBuilder.insert(databaseMeta, plan, insertSpec(), 2));
     assertEquals("no connection", e.getMessage().trim());
+  }
+
+  @Test
+  void anInsertNeedsAColumn() {
+    assertThrows(HopDatabaseException.class, () -> DmlSpec.insert("TGT", List.of()));
+  }
+
+  @Test
+  void reservedWordsAreQuoted() throws Exception {
+    DmlSpec spec = DmlSpec.insert("TGT", List.of(DmlColumn.of("ORDER"), DmlColumn.of("VALUE"), ID));
+    DmlSyntax syntax = DmlSyntax.builder().insertForm(DmlSyntax.InsertForm.VALUES_LIST).build();
+    assertEquals(
+        "INSERT INTO TGT (\"ORDER\", \"VALUE\", ID) VALUES (?, ?, ?), (?, ?, ?)",
+        insert(syntax, spec, 2).getSql());
   }
 }

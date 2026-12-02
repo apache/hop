@@ -23,6 +23,8 @@ import java.util.List;
 import lombok.Getter;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.batch.BatchSupport;
+import org.apache.hop.core.database.batch.IRowBatch;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.batch.RecoverableBatch;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
@@ -55,8 +57,12 @@ public class UpdateData extends BaseTransformData implements ITransformData {
    */
   public boolean recoveredBatches;
 
-  /** The batch of {@link #recoveredBatches}, created with the UPDATE statement on the first row. */
-  public RecoverableBatch batch;
+  /**
+   * The batch of {@link #recoveredBatches}, created with the UPDATE statement on the first row: a
+   * {@link RecoverableBatch} of one row per statement, or a {@link MultiRowBatch} when several rows
+   * go into one UPDATE.
+   */
+  public IRowBatch batch;
 
   /** The UPDATE statement, to prepare it again when the driver closed it after a failed batch. */
   public String updateSql;

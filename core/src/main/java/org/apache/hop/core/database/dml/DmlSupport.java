@@ -38,8 +38,10 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
 
 /**
- * Picks the upsert form for a connection, and how many rows go into one INSERT. Transforms ask this
- * instead of reading the dialect's {@link DmlSyntax} themselves.
+ * Picks the upsert form for a connection, and how many rows go into one statement. Transforms ask
+ * this instead of reading the dialect's {@link DmlSyntax} themselves.
+ *
+ * <p>INSERT, UPDATE and DELETE always work, one row per statement at least.
  *
  * <p>An upsert needs a declared {@link UpsertForm}: the one asked for, or else the first declared
  * one that qualifies. A form qualifies when the server is at least its minimum version, and, for
@@ -47,12 +49,15 @@ import org.apache.hop.i18n.BaseMessages;
  * key columns; {@link UpsertForm#ON_DUPLICATE_KEY} also needs that to be the table's only unique
  * index, because it reacts to any of them. Both can only update columns they insert.
  *
- * <p>Several rows per INSERT ({@link #planStatements(DatabaseMeta, DatabaseMetaData, DmlSpec, int,
- * IVariables)}) are only used when the dialect declares a {@link DmlSyntax.InsertForm}, when they
- * are not switched off ({@link #multiRowDisabledReason}) and when the open connection doesn't rule
- * them out for the target table ({@link IDatabase#getMultiRowDmlRefusal}). The rows per statement
- * are capped by the dialect's maximum rows and parameters per statement, and the statements by the
- * connection's maximum bytes per statement ({@link IDatabase#getMaxDmlStatementBytes}).
+ * <p>Several rows per statement ({@link #planStatements(DatabaseMeta, DatabaseMetaData, DmlSpec,
+ * String, String, Options)}) are only used when the dialect declares a multi-row form for the
+ * operation (for an upsert: the chosen form is declared multi-row), when they are not switched off
+ * ({@link #multiRowDisabledReason}), when the caller does not need the update count of every row
+ * (except for an INSERT: a statement of several rows reports one count for all of them), and when
+ * the open connection doesn't rule them out for the target table ({@link
+ * IDatabase#getMultiRowDmlRefusal}). The rows per statement are capped by the dialect's maximum
+ * rows and parameters per statement, and the statements by the connection's maximum bytes per
+ * statement ({@link IDatabase#getMaxDmlStatementBytes}).
  *
  * <p>Without a connection (a dialog, a pipeline check) only the dialect is checked; a driver that
  * can't tell its version gets the benefit of the doubt.
@@ -97,6 +102,23 @@ public final class DmlSupport {
     return null;
   }
 
+  /**
+   * What the caller of {@link #planStatements(DatabaseMeta, DatabaseMetaData, DmlSpec, String,
+   * String, Options)} wants.
+   *
+   * @param form the upsert form to use, or null to let the dialect's preference decide
+   * @param rowsPerStatement the rows per statement asked for; 1 or less is one row
+   * @param perRowCounts true when the caller needs the update count of each row, for example to
+   *     tell an update from an insert
+   */
+  public record Options(UpsertForm form, int rowsPerStatement, boolean perRowCounts) {
+
+    /** One row per statement, with the given upsert form or the dialect's preference. */
+    public static Options singleRow(UpsertForm form) {
+      return new Options(form, 1, false);
+    }
+  }
+
   /** What the unique indexes of a table say about a set of key columns. */
   public enum UniqueKey {
     /** The primary key or a unique index is on exactly the key columns, and no other exists. */
@@ -130,6 +152,25 @@ public final class DmlSupport {
       return BaseMessages.getString(PKG, "DmlSupport.Error.FormNotDeclared", database, form.name());
     }
     return null;
+  }
+
+  /**
+   * Checks the dialect only, without a connection: for dialogs and pipeline checks.
+   *
+   * @param databaseMeta the connection
+   * @param operation the statement to write
+   * @param form the upsert form asked for, or null for the dialect's preference
+   * @return why the operation can't be written on this database, or null if it can; an INSERT,
+   *     UPDATE or DELETE always can
+   */
+  public static String unsupportedReason(
+      DatabaseMeta databaseMeta, DmlOperation operation, UpsertForm form) {
+    if (operation == DmlOperation.UPSERT) {
+      return unsupportedReason(databaseMeta, form);
+    }
+    return databaseMeta == null
+        ? BaseMessages.getString(PKG, "DmlSupport.Error.NoConnection")
+        : null;
   }
 
   /**
@@ -204,9 +245,35 @@ public final class DmlSupport {
   }
 
   /**
-   * Chooses the rows per INSERT for a connection, checking the connection's option only: see {@link
-   * #planStatements(DatabaseMeta, DatabaseMetaData, DmlSpec, int, IVariables)}, which transforms
-   * call with themselves as the variables.
+   * Chooses the forms of a statement for a connection and a table: the upsert form of an UPSERT,
+   * chosen as {@link #plan(DatabaseMeta, DatabaseMetaData, DmlSpec, String, String, UpsertForm)}
+   * does, and the rows per statement.
+   *
+   * @param databaseMeta the connection
+   * @param metaData the metadata of the open connection, for the server version, the indexes of the
+   *     table and the session; null to check the dialect only
+   * @param spec what the statements do
+   * @param schema the schema of the target table, unquoted; null or empty for the default
+   * @param table the target table, unquoted
+   * @param options what the caller wants; null for one row per statement and the dialect's
+   *     preference
+   * @return the plan; {@code DmlPlan.getUnsupportedReason()} says why when nothing fits, {@code
+   *     DmlPlan.getNote()} why fewer rows per statement are written than were asked for
+   */
+  public static DmlPlan planStatements(
+      DatabaseMeta databaseMeta,
+      DatabaseMetaData metaData,
+      DmlSpec spec,
+      String schema,
+      String table,
+      Options options)
+      throws HopDatabaseException {
+    return planStatements(databaseMeta, metaData, spec, schema, table, options, null);
+  }
+
+  /**
+   * Chooses the rows per INSERT for a connection and a table, as {@link
+   * #planStatements(DatabaseMeta, DatabaseMetaData, DmlSpec, int, IVariables)} without variables.
    */
   public static DmlPlan planStatements(
       DatabaseMeta databaseMeta, DatabaseMetaData metaData, DmlSpec spec, int rowsPerStatement)
@@ -225,13 +292,12 @@ public final class DmlSupport {
    * @param databaseMeta the connection
    * @param metaData the metadata of the open connection, for the session and the target table; null
    *     to check the dialect only
-   * @param spec what the statements do: an INSERT
+   * @param spec what the statements do: an INSERT, UPDATE or DELETE (an upsert needs its table, see
+   *     {@link #planStatements(DatabaseMeta, DatabaseMetaData, DmlSpec, String, String, Options,
+   *     IVariables)})
    * @param rowsPerStatement the rows per statement asked for; 1 or less is one row
    * @param variables resolves {@link Const#HOP_DATABASE_MULTI_ROW_DML}; null to only check the
    *     connection's option
-   * @return the plan; {@code DmlPlan.getUnsupportedReason()} says why when nothing fits, {@code
-   *     DmlPlan.getNote()} why fewer rows per statement are written than were asked for
-   * @throws HopDatabaseException when the spec is not an INSERT
    */
   public static DmlPlan planStatements(
       DatabaseMeta databaseMeta,
@@ -240,12 +306,43 @@ public final class DmlSupport {
       int rowsPerStatement,
       IVariables variables)
       throws HopDatabaseException {
+    return planStatements(
+        databaseMeta,
+        metaData,
+        spec,
+        null,
+        null,
+        new Options(null, rowsPerStatement, false),
+        variables);
+  }
+
+  /**
+   * As {@link #planStatements(DatabaseMeta, DatabaseMetaData, DmlSpec, String, String, Options)},
+   * and also honours {@link Const#HOP_DATABASE_MULTI_ROW_DML}: transforms call this one, with
+   * themselves as the variables.
+   *
+   * @param variables resolves {@link Const#HOP_DATABASE_MULTI_ROW_DML}; null to only check the
+   *     connection's option
+   */
+  public static DmlPlan planStatements(
+      DatabaseMeta databaseMeta,
+      DatabaseMetaData metaData,
+      DmlSpec spec,
+      String schema,
+      String table,
+      Options options,
+      IVariables variables)
+      throws HopDatabaseException {
     DmlOperation operation = spec.getOperation();
-    if (operation != DmlOperation.INSERT) {
-      throw new HopDatabaseException(
-          "Only an INSERT can be planned with several rows per statement, not " + operation);
-    }
-    if (databaseMeta == null) {
+    UpsertForm requested = options == null ? null : options.form();
+    DmlSyntax.Upsert upsert = null;
+    if (operation == DmlOperation.UPSERT) {
+      DmlPlan upsertPlan = plan(databaseMeta, metaData, spec, schema, table, requested);
+      if (!upsertPlan.isSupported()) {
+        return upsertPlan;
+      }
+      upsert = upsertPlan.getUpsert();
+    } else if (databaseMeta == null) {
       return DmlPlan.unsupported(
           operation, null, BaseMessages.getString(PKG, "DmlSupport.Error.NoConnection"));
     }
@@ -253,27 +350,42 @@ public final class DmlSupport {
     DmlSyntax syntax = dialect.getDmlSyntax();
     String database = databaseMeta.getPluginName();
 
-    int asked = Math.max(1, rowsPerStatement);
+    int asked = options == null ? 1 : Math.max(1, options.rowsPerStatement());
     if (asked == 1) {
-      return DmlPlan.singleRow(operation, syntax, null);
+      return DmlPlan.singleRow(operation, syntax, upsert, null);
     }
     String disabled = multiRowDisabledReason(databaseMeta, variables);
     if (disabled != null) {
-      return DmlPlan.singleRow(operation, syntax, disabled);
+      return DmlPlan.singleRow(operation, syntax, upsert, disabled);
     }
-    if (syntax == null || syntax.insertForm() == null) {
+    boolean multiRow =
+        syntax != null
+            && (operation == DmlOperation.UPSERT
+                ? upsert.multiRow()
+                : syntax.hasMultiRow(operation));
+    if (!multiRow) {
       return DmlPlan.singleRow(
           operation,
           syntax,
+          upsert,
           BaseMessages.getString(
               PKG, "DmlSupport.Note.NoMultiRowForm", database, operation.name()));
     }
+    if (options.perRowCounts() && operation != DmlOperation.INSERT) {
+      return DmlPlan.singleRow(
+          operation,
+          syntax,
+          upsert,
+          BaseMessages.getString(PKG, "DmlSupport.Note.PerRowCounts", operation.name()));
+    }
+
     Connection connection = connection(metaData);
     String refusal = connection == null ? null : dialect.getMultiRowDmlRefusal(connection, spec);
     if (refusal != null) {
       return DmlPlan.singleRow(
           operation,
           syntax,
+          upsert,
           BaseMessages.getString(
               PKG, "DmlSupport.Note.SessionRefusesMultiRow", database, operation.name(), refusal));
     }
@@ -286,8 +398,9 @@ public final class DmlSupport {
           BaseMessages.getString(PKG, "DmlSupport.Note.MaxRows", database, Integer.toString(rows));
     }
     if (syntax.maxParameters() > 0) {
-      int perRow = Math.max(1, spec.getSourceColumns().size());
-      int fit = Math.max(1, syntax.maxParameters() / perRow);
+      int perRow =
+          DmlStatementBuilder.build(databaseMeta, syntax, upsert, spec, 2).getParametersPerRow();
+      int fit = Math.max(1, syntax.maxParameters() / Math.max(1, perRow));
       if (rows > fit) {
         rows = fit;
         note =
@@ -301,10 +414,10 @@ public final class DmlSupport {
       }
     }
     if (rows <= 1) {
-      return DmlPlan.singleRow(operation, syntax, note);
+      return DmlPlan.singleRow(operation, syntax, upsert, note);
     }
     long maxBytes = connection == null ? 0 : dialect.getMaxDmlStatementBytes(connection);
-    return DmlPlan.multiRow(operation, syntax, rows, maxBytes, note);
+    return DmlPlan.multiRow(operation, syntax, upsert, rows, maxBytes, note);
   }
 
   /**

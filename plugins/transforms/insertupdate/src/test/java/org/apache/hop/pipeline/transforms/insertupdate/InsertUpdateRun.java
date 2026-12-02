@@ -22,7 +22,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.TreeSet;
 import java.util.function.Consumer;
@@ -34,6 +36,7 @@ import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.map.DatabaseConnectionMap;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LoggingObject;
@@ -116,6 +119,8 @@ final class InsertUpdateRun {
   private IAfterInit afterInit = (transform, data) -> {};
   private boolean watchCommits;
   private String connectionGroup;
+  private String rowsPerStatement;
+  private final Map<String, String> variables = new LinkedHashMap<>();
 
   private InsertUpdateRun(DatabaseMeta databaseMeta) {
     this.databaseMeta = databaseMeta;
@@ -150,6 +155,21 @@ final class InsertUpdateRun {
   /** Sets the variable HOP_DATABASE_BATCH_RECOVERY for the run; null (the default) leaves it. */
   InsertUpdateRun recovery(String recovery) {
     this.recovery = recovery;
+    return this;
+  }
+
+  /**
+   * Sets "Rows per statement"; by default the transform has what a new one gets, {@link
+   * InsertUpdateMeta#DEFAULT_ROWS_PER_STATEMENT}.
+   */
+  InsertUpdateRun rowsPerStatement(int rowsPerStatement) {
+    this.rowsPerStatement = Integer.toString(rowsPerStatement);
+    return this;
+  }
+
+  /** Sets a variable on the transform before init. */
+  InsertUpdateRun variable(String name, String value) {
+    variables.put(name, value);
     return this;
   }
 
@@ -193,6 +213,24 @@ final class InsertUpdateRun {
     boolean initialized;
     boolean recoveredBatches;
     boolean useSavepoints;
+
+    /** The class of the INSERT batch, and of the UPDATE batch, of the recovered batches. */
+    String insertBatchClass;
+
+    String updateBatchClass;
+
+    /** The most rows one INSERT statement, and one UPDATE statement, of the batches carried. */
+    int insertRowsPerStatement;
+
+    int updateRowsPerStatement;
+
+    /**
+     * The statements the INSERT batch, and the UPDATE batch, ran when they are multi-row batches;
+     * -1 otherwise.
+     */
+    long insertStatements = -1;
+
+    long updateStatements = -1;
 
     final List<Object[]> output = new ArrayList<>();
     IRowMeta outputRowMeta;
@@ -309,6 +347,9 @@ final class InsertUpdateRun {
     meta.setConnection(databaseMeta.getName());
     meta.setCommitSize(Integer.toString(commitSize));
     meta.setUseBatchUpdate(batch);
+    if (rowsPerStatement != null) {
+      meta.setRowsPerStatement(rowsPerStatement);
+    }
     InsertUpdateLookupField lookup = meta.getInsertUpdateLookupField();
     lookup.setSchemaName("");
     lookup.setTableName("target");
@@ -401,6 +442,7 @@ final class InsertUpdateRun {
     if (recovery != null) {
       transform.setVariable("HOP_DATABASE_BATCH_RECOVERY", recovery);
     }
+    variables.forEach(transform::setVariable);
     if (connectionGroup != null) {
       transform.getExtensionDataMap().put(Const.CONNECTION_GROUP, connectionGroup);
     }
@@ -427,6 +469,20 @@ final class InsertUpdateRun {
       transform.setErrors(1);
       transform.stopAll();
     } finally {
+      if (data.insertBatch != null) {
+        result.insertBatchClass = data.insertBatch.getClass().getSimpleName();
+        result.insertRowsPerStatement = data.insertBatch.getRowsPerStatement();
+        if (data.insertBatch instanceof MultiRowBatch multiRow) {
+          result.insertStatements = multiRow.getStatements();
+        }
+      }
+      if (data.updateBatch != null) {
+        result.updateBatchClass = data.updateBatch.getClass().getSimpleName();
+        result.updateRowsPerStatement = data.updateBatch.getRowsPerStatement();
+        if (data.updateBatch instanceof MultiRowBatch multiRow) {
+          result.updateStatements = multiRow.getStatements();
+        }
+      }
       transform.dispose();
       if (connectionGroup != null) {
         endTransaction(transform.getErrors() == 0);

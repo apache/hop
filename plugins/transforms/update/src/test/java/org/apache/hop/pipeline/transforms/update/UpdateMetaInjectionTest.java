@@ -20,8 +20,10 @@ package org.apache.hop.pipeline.transforms.update;
 import org.apache.hop.core.injection.BaseMetadataInjectionTestJunit5;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
+/** Every option of the Update transform can be set by metadata injection. */
 class UpdateMetaInjectionTest extends BaseMetadataInjectionTestJunit5<UpdateMeta> {
   @RegisterExtension
   static RestoreHopEngineEnvironmentExtension env = new RestoreHopEngineEnvironmentExtension();
@@ -29,5 +31,24 @@ class UpdateMetaInjectionTest extends BaseMetadataInjectionTestJunit5<UpdateMeta
   @BeforeEach
   void setup() throws Exception {
     setup(new UpdateMeta());
+  }
+
+  @Test
+  void injectsEveryOption() throws Exception {
+    check("CONNECTIONNAME", () -> meta.getConnection());
+    check("COMMIT_SIZE", () -> meta.getCommitSizeVar());
+    check("BATCH_UPDATE", () -> meta.isUseBatchUpdate());
+    check("ROWS_PER_STATEMENT", () -> meta.getRowsPerStatement());
+    check("SKIP_LOOKUP", () -> meta.isSkipLookup());
+    check("IGNORE_LOOKUP_FAILURE", () -> meta.isErrorIgnored());
+    check("FLAG_FIELD", () -> meta.getIgnoreFlagField());
+    check("SCHEMA_NAME", () -> meta.getLookupField().getSchemaName());
+    check("TABLE_NAME", () -> meta.getLookupField().getTableName());
+    check("KEY_STREAM", () -> meta.getLookupField().getLookupKeys().get(0).getKeyStream());
+    check("KEY_LOOKUP", () -> meta.getLookupField().getLookupKeys().get(0).getKeyLookup());
+    check("KEY_CONDITION", () -> meta.getLookupField().getLookupKeys().get(0).getKeyCondition());
+    check("KEY_STREAM2", () -> meta.getLookupField().getLookupKeys().get(0).getKeyStream2());
+    check("UPDATE_LOOKUP", () -> meta.getLookupField().getUpdateFields().get(0).getUpdateLookup());
+    check("UPDATE_STREAM", () -> meta.getLookupField().getUpdateFields().get(0).getUpdateStream());
   }
 }

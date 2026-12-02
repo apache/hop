@@ -22,19 +22,23 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.batch.BatchSupport;
 import org.apache.hop.core.database.batch.MultiRowBatch;
+import org.apache.hop.core.database.batch.PendingKeys;
 import org.apache.hop.core.exception.HopDatabaseException;
+import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 
 /**
- * The INSERT statements of one {@link DmlSpec} on one connection, for every number of rows a {@link
+ * The statements of one {@link DmlSpec} on one connection, for every number of rows a {@link
  * MultiRowBatch} asks for: built once per size with {@link DmlStatementBuilder}, prepared on the
- * connection and bound from bind rows that hold one value per source column.
+ * connection and bound from bind rows that hold one value per source column .
  */
 public final class DmlStatements implements MultiRowBatch.IStatements {
 
@@ -56,12 +60,14 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
   private final DmlSpec spec;
   private final Connection connection;
   private final IParameterSetter setter;
+  private final int[] keyIndexes;
+  private final IRowMeta bindRowMeta;
   private final Map<Integer, DmlStatement> built = new HashMap<>();
 
   /**
    * @param databaseMeta the connection, for quoting
    * @param plan the chosen forms, with the rows per statement
-   * @param spec what the statements do: an INSERT
+   * @param spec what the statements do
    * @param connection the open connection to prepare the statements on
    * @param setter sets one parameter from one value of a bind row
    */
@@ -71,23 +77,43 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
       DmlSpec spec,
       Connection connection,
       IParameterSetter setter) {
-    if (spec.getOperation() != DmlOperation.INSERT) {
-      throw new IllegalArgumentException("Only an INSERT carries several rows: " + spec);
-    }
+    this(databaseMeta, plan, spec, connection, setter, null);
+  }
+
+  /**
+   * @param databaseMeta the connection, for quoting
+   * @param plan the chosen forms, with the rows per statement
+   * @param spec what the statements do
+   * @param connection the open connection to prepare the statements on
+   * @param setter sets one parameter from one value of a bind row
+   * @param bindRowMeta one value per source column of the spec, in that order, to read the keys of
+   *     lazy or indexed values with; null when the bind rows hold normal values only
+   */
+  public DmlStatements(
+      DatabaseMeta databaseMeta,
+      DmlPlan plan,
+      DmlSpec spec,
+      Connection connection,
+      IParameterSetter setter,
+      IRowMeta bindRowMeta) {
     this.databaseMeta = databaseMeta;
     this.plan = plan;
     this.spec = spec;
     this.connection = connection;
     this.setter = setter;
+    this.keyIndexes = spec.getOperation() == DmlOperation.INSERT ? null : spec.getKeyIndexes();
+    this.bindRowMeta = bindRowMeta;
   }
 
   /**
    * The statements on an open {@link Database}, bound the way Hop binds every value: through the
-   * dialect's value bindings.
+   * dialect's value bindings. Key parameters that the dialect casts get the type their value is
+   * bound with, see {@link DmlSpec#withKeysCastAsBound}, so that a key matches the rows it matches
+   * in the one-row statement.
    *
    * @param database the connected database
    * @param plan the chosen forms, with the rows per statement
-   * @param spec what the statements do: an INSERT
+   * @param spec what the statements do
    * @param bindRowMeta one value per source column of the spec, in that order
    */
   public static DmlStatements of(
@@ -97,10 +123,12 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
     return new DmlStatements(
         database.getDatabaseMeta(),
         plan,
-        spec,
+        spec.withKeysCastAsBound(database.getDatabaseMeta().getIDatabase(), bindRowMeta)
+            .withParametersCastAsBound(database.getDatabaseMeta().getIDatabase(), bindRowMeta),
         database.getConnection(),
         (statement, parameterIndex, sourceIndex, value) ->
-            writer.setValue(statement, sourceIndex, value, parameterIndex));
+            writer.setValue(statement, sourceIndex, value, parameterIndex),
+        bindRowMeta);
   }
 
   /**
@@ -120,7 +148,7 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
   public DmlStatement statement(int rows) throws HopDatabaseException {
     DmlStatement statement = built.get(rows);
     if (statement == null) {
-      statement = DmlStatementBuilder.insert(databaseMeta, plan, spec, rows);
+      statement = DmlStatementBuilder.build(databaseMeta, plan, spec, rows);
       built.put(rows, statement);
     }
     return statement;
@@ -237,10 +265,41 @@ public final class DmlStatements implements MultiRowBatch.IStatements {
       throws HopDatabaseException {
     DmlStatement dml = statement(rows);
     int perRow = dml.getParametersPerRow();
+    int first = row * perRow + 1;
     for (int position = 0; position < perRow; position++) {
       int sourceIndex = dml.sourceIndex(position);
-      setter.set(statement, dml.parameterIndex(row, position), sourceIndex, bindRow[sourceIndex]);
+      setter.set(statement, first + position, sourceIndex, bindRow[sourceIndex]);
     }
+  }
+
+  /**
+   * The key of a bind row as {@link PendingKeys} compares keys: lazy and indexed values read
+   * through the bind row meta, text without case, accents and surrounding spaces. Two keys that are
+   * equal here but not in the database only close a chunk early; two that differ here but are equal
+   * in the database would put the same row twice in one statement.
+   */
+  @Override
+  public Object keyOf(Object[] bindRow) {
+    if (keyIndexes == null) {
+      return null;
+    }
+    if (bindRowMeta != null) {
+      try {
+        return PendingKeys.key(bindRowMeta, bindRow, keyIndexes);
+      } catch (HopValueException e) {
+        // The row fails when its values are bound: compare what it holds.
+      }
+    }
+    List<Object> key = new ArrayList<>(keyIndexes.length);
+    for (int index : keyIndexes) {
+      key.add(PendingKeys.normalize(bindRow[index]));
+    }
+    return key;
+  }
+
+  @Override
+  public boolean isOneCountPerRow() {
+    return spec.getOperation() == DmlOperation.INSERT;
   }
 
   public DmlPlan getPlan() {

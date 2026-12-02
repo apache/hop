@@ -1,0 +1,449 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0062-merge-into-table-multi-row</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>13 rows through Merge into table on SQL Server 2022 with an error hop and commit size 5, 3 of them refused by the database, once with 100 rows per statement and once with 1, both with batch updates. Exactly those rows have to reach the error stream; every other row has to be merged and reported once on the main output.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/11/28 12:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/11/28 12:00:00.000</modified_date>
+  </info>
+  <notepads>
+  </notepads>
+  <order>
+    <hop>
+      <from>13 rows, 3 too long (100 rows per statement)</from>
+      <to>Merge, 100 rows per statement</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Merge, 100 rows per statement</from>
+      <to>Rejects (100 rows per statement)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Merge, 100 rows per statement</from>
+      <to>Written (100 rows per statement)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>13 rows, 3 too long (1 row per statement)</from>
+      <to>Merge, 1 row per statement</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Merge, 1 row per statement</from>
+      <to>Rejects (1 row per statement)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Merge, 1 row per statement</from>
+      <to>Written (1 row per statement)</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>13 rows, 3 too long (100 rows per statement)</name>
+    <type>DataGrid</type>
+    <description>13 rows at commit size 5: updates of existing keys, inserts, a key repeated within a commit window, and 3 labels too long for their column: in the middle of the first window, at the first row of the second and at the last row of the final partial window. Some keys have characters outside the code page of the database's default collation; the key column has a UTF-8 collation.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <data>
+      <line><item>k0</item><item>a</item></line>
+      <line><item>Ωμέγα</item><item>new</item></line>
+      <line><item>k1</item><item>far too long</item></line>
+      <line><item>日本</item><item>new</item></line>
+      <line><item>k0</item><item>b</item></line>
+      <line><item>k2</item><item>far too long</item></line>
+      <line><item>k3</item><item>a</item></line>
+      <line><item>Ωμέγα</item><item>newer</item></line>
+      <line><item>k4</item><item>a</item></line>
+      <line><item>한국어</item><item>a</item></line>
+      <line><item>k5</item><item>a</item></line>
+      <line><item>日本</item><item>newer</item></line>
+      <line><item>k6</item><item>far too long</item></line>
+    </data>
+    <fields>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>CODE</name>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>LABEL</name>
+        <type>String</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>112</xloc>
+      <yloc>144</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Merge, 100 rows per statement</name>
+    <type>MergeIntoTable</type>
+    <description>Merge into table, batch updates on, commit size 5, 100 rows per statement, an error hop. The upserts of a commit window are statements of several rows; a repeated key closes a statement. The connection's validated batch failure contract works out a failed batch, and the statements that failed are run again row by row: the refused rows go to the error hop with code MIT002. The MERGE source casts every character parameter with the collation of its column, so a key outside the database's code page still matches its row.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mssql-2022</connection>
+    <schema/>
+    <table>HOP_MIT_MR_TARGET</table>
+    <commit>5</commit>
+    <use_batch>Y</use_batch>
+    <rows_per_statement>100</rows_per_statement>
+    <upsert_form>AUTOMATIC</upsert_form>
+    <update_existing>Y</update_existing>
+    <update_only_changed>N</update_only_changed>
+    <keys>
+      <key>
+        <stream_name>CODE</stream_name>
+        <column_name>CODE</column_name>
+      </key>
+    </keys>
+    <values>
+      <value>
+        <stream_name>LABEL</stream_name>
+        <column_name>LABEL</column_name>
+        <update>Y</update>
+      </value>
+    </values>
+    <attributes/>
+    <GUI>
+      <xloc>320</xloc>
+      <yloc>144</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Written (100 rows per statement)</name>
+    <type>TableOutput</type>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <commit>1000</commit>
+    <connection>mssql-2022</connection>
+    <fields>
+      <field>
+        <column_name>CODE</column_name>
+        <stream_name>CODE</stream_name>
+      </field>
+      <field>
+        <column_name>LABEL</column_name>
+        <stream_name>LABEL</stream_name>
+      </field>
+    </fields>
+    <ignore_errors>N</ignore_errors>
+    <only_when_have_rows>N</only_when_have_rows>
+    <return_field/>
+    <return_keys>N</return_keys>
+    <schema/>
+    <specify_fields>Y</specify_fields>
+    <table>HOP_MIT_MR_WRITTEN</table>
+    <tablename_field/>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>Y</tablename_in_table>
+    <truncate>N</truncate>
+    <use_batch>N</use_batch>
+    <attributes/>
+    <GUI>
+      <xloc>544</xloc>
+      <yloc>80</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Rejects (100 rows per statement)</name>
+    <type>TableOutput</type>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <commit>1000</commit>
+    <connection>mssql-2022</connection>
+    <fields>
+      <field>
+        <column_name>CODE</column_name>
+        <stream_name>CODE</stream_name>
+      </field>
+      <field>
+        <column_name>LABEL</column_name>
+        <stream_name>LABEL</stream_name>
+      </field>
+      <field>
+        <column_name>ERR_DESC</column_name>
+        <stream_name>ERR_DESC</stream_name>
+      </field>
+      <field>
+        <column_name>ERR_CODE</column_name>
+        <stream_name>ERR_CODES</stream_name>
+      </field>
+    </fields>
+    <ignore_errors>N</ignore_errors>
+    <only_when_have_rows>N</only_when_have_rows>
+    <return_field/>
+    <return_keys>N</return_keys>
+    <schema/>
+    <specify_fields>Y</specify_fields>
+    <table>HOP_MIT_MR_REJECTS</table>
+    <tablename_field/>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>Y</tablename_in_table>
+    <truncate>N</truncate>
+    <use_batch>N</use_batch>
+    <attributes/>
+    <GUI>
+      <xloc>544</xloc>
+      <yloc>208</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>13 rows, 3 too long (1 row per statement)</name>
+    <type>DataGrid</type>
+    <description>13 rows at commit size 5: updates of existing keys, inserts, a key repeated within a commit window, and 3 labels too long for their column: in the middle of the first window, at the first row of the second and at the last row of the final partial window. Some keys have characters outside the code page of the database's default collation; the key column has a UTF-8 collation.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <data>
+      <line><item>k0</item><item>a</item></line>
+      <line><item>Ωμέγα</item><item>new</item></line>
+      <line><item>k1</item><item>far too long</item></line>
+      <line><item>日本</item><item>new</item></line>
+      <line><item>k0</item><item>b</item></line>
+      <line><item>k2</item><item>far too long</item></line>
+      <line><item>k3</item><item>a</item></line>
+      <line><item>Ωμέγα</item><item>newer</item></line>
+      <line><item>k4</item><item>a</item></line>
+      <line><item>한국어</item><item>a</item></line>
+      <line><item>k5</item><item>a</item></line>
+      <line><item>日本</item><item>newer</item></line>
+      <line><item>k6</item><item>far too long</item></line>
+    </data>
+    <fields>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>CODE</name>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>LABEL</name>
+        <type>String</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>112</xloc>
+      <yloc>464</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Merge, 1 row per statement</name>
+    <type>MergeIntoTable</type>
+    <description>Merge into table, batch updates on, commit size 5, 1 row per statement, an error hop. Every upsert is a statement of its own in a recovered batch, as before: the refused rows go to the error hop with code MIT002. The MERGE source casts every character parameter with the collation of its column, so a key outside the database's code page still matches its row.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mssql-2022</connection>
+    <schema/>
+    <table>HOP_MIT_ONE_TARGET</table>
+    <commit>5</commit>
+    <use_batch>Y</use_batch>
+    <rows_per_statement>1</rows_per_statement>
+    <upsert_form>AUTOMATIC</upsert_form>
+    <update_existing>Y</update_existing>
+    <update_only_changed>N</update_only_changed>
+    <keys>
+      <key>
+        <stream_name>CODE</stream_name>
+        <column_name>CODE</column_name>
+      </key>
+    </keys>
+    <values>
+      <value>
+        <stream_name>LABEL</stream_name>
+        <column_name>LABEL</column_name>
+        <update>Y</update>
+      </value>
+    </values>
+    <attributes/>
+    <GUI>
+      <xloc>320</xloc>
+      <yloc>464</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Written (1 row per statement)</name>
+    <type>TableOutput</type>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <commit>1000</commit>
+    <connection>mssql-2022</connection>
+    <fields>
+      <field>
+        <column_name>CODE</column_name>
+        <stream_name>CODE</stream_name>
+      </field>
+      <field>
+        <column_name>LABEL</column_name>
+        <stream_name>LABEL</stream_name>
+      </field>
+    </fields>
+    <ignore_errors>N</ignore_errors>
+    <only_when_have_rows>N</only_when_have_rows>
+    <return_field/>
+    <return_keys>N</return_keys>
+    <schema/>
+    <specify_fields>Y</specify_fields>
+    <table>HOP_MIT_ONE_WRITTEN</table>
+    <tablename_field/>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>Y</tablename_in_table>
+    <truncate>N</truncate>
+    <use_batch>N</use_batch>
+    <attributes/>
+    <GUI>
+      <xloc>544</xloc>
+      <yloc>400</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Rejects (1 row per statement)</name>
+    <type>TableOutput</type>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <commit>1000</commit>
+    <connection>mssql-2022</connection>
+    <fields>
+      <field>
+        <column_name>CODE</column_name>
+        <stream_name>CODE</stream_name>
+      </field>
+      <field>
+        <column_name>LABEL</column_name>
+        <stream_name>LABEL</stream_name>
+      </field>
+      <field>
+        <column_name>ERR_DESC</column_name>
+        <stream_name>ERR_DESC</stream_name>
+      </field>
+      <field>
+        <column_name>ERR_CODE</column_name>
+        <stream_name>ERR_CODES</stream_name>
+      </field>
+    </fields>
+    <ignore_errors>N</ignore_errors>
+    <only_when_have_rows>N</only_when_have_rows>
+    <return_field/>
+    <return_keys>N</return_keys>
+    <schema/>
+    <specify_fields>Y</specify_fields>
+    <table>HOP_MIT_ONE_REJECTS</table>
+    <tablename_field/>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>Y</tablename_in_table>
+    <truncate>N</truncate>
+    <use_batch>N</use_batch>
+    <attributes/>
+    <GUI>
+      <xloc>544</xloc>
+      <yloc>528</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+    <error>
+      <source_transform>Merge, 100 rows per statement</source_transform>
+      <target_transform>Rejects (100 rows per statement)</target_transform>
+      <is_enabled>Y</is_enabled>
+      <nr_valuename>ERR_COUNT</nr_valuename>
+      <descriptions_valuename>ERR_DESC</descriptions_valuename>
+      <fields_valuename>ERR_FIELDS</fields_valuename>
+      <codes_valuename>ERR_CODES</codes_valuename>
+      <max_errors/>
+      <max_pct_errors/>
+      <min_pct_rows/>
+    </error>
+    <error>
+      <source_transform>Merge, 1 row per statement</source_transform>
+      <target_transform>Rejects (1 row per statement)</target_transform>
+      <is_enabled>Y</is_enabled>
+      <nr_valuename>ERR_COUNT</nr_valuename>
+      <descriptions_valuename>ERR_DESC</descriptions_valuename>
+      <fields_valuename>ERR_FIELDS</fields_valuename>
+      <codes_valuename>ERR_CODES</codes_valuename>
+      <max_errors/>
+      <max_pct_errors/>
+      <min_pct_rows/>
+    </error>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>

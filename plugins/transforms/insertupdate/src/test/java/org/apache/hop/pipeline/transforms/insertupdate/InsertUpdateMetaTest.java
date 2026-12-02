@@ -134,7 +134,8 @@ class InsertUpdateMetaTest {
   void setUpLoadSave() throws Exception {
 
     List<String> attributes =
-        Arrays.asList("connection", "lookup", "commit", "update_bypassed", "use_batch");
+        Arrays.asList(
+            "connection", "lookup", "commit", "update_bypassed", "use_batch", "rows_per_statement");
 
     Map<String, String> getterMap =
         new HashMap<>() {
@@ -144,6 +145,7 @@ class InsertUpdateMetaTest {
             put("commit", "getCommitSize");
             put("update_bypassed", "isUpdateBypassed");
             put("use_batch", "isUseBatchUpdate");
+            put("rows_per_statement", "getRowsPerStatement");
           }
         };
     Map<String, String> setterMap =
@@ -154,6 +156,7 @@ class InsertUpdateMetaTest {
             put("commit", "setCommitSize");
             put("update_bypassed", "setUpdateBypassed");
             put("use_batch", "setUseBatchUpdate");
+            put("rows_per_statement", "setRowsPerStatement");
           }
         };
 
@@ -261,6 +264,48 @@ class InsertUpdateMetaTest {
     InsertUpdateMeta meta = new InsertUpdateMeta();
     meta.setDefault();
     assertFalse(meta.isUseBatchUpdate());
+  }
+
+  /**
+   * A new transform asks for 100 rows per statement, which only apply with "Use batch updates"; a
+   * transform loaded without the option writes one row per statement.
+   */
+  @Test
+  void testRowsPerStatement() throws Exception {
+    InsertUpdateMeta meta = new InsertUpdateMeta();
+    meta.setDefault();
+    assertEquals(InsertUpdateMeta.DEFAULT_ROWS_PER_STATEMENT, meta.getRowsPerStatement());
+    assertEquals(100, meta.getRowsPerStatement(new Variables()));
+    assertFalse(meta.isUseBatchUpdate());
+
+    InsertUpdateMeta loaded = new InsertUpdateMeta();
+    loaded.loadXml(
+        XmlHandler.loadXmlString(
+            "<transform><commit>10</commit><use_batch>Y</use_batch></transform>", "transform"),
+        null);
+    assertEquals(1, loaded.getRowsPerStatement(new Variables()));
+
+    Variables variables = new Variables();
+    variables.setVariable("ROWS", "25");
+    meta.setRowsPerStatement("${ROWS}");
+    assertEquals(25, meta.getRowsPerStatement(variables));
+    meta.setRowsPerStatement("nonsense");
+    assertEquals(1, meta.getRowsPerStatement(variables));
+    meta.setRowsPerStatement("0");
+    assertEquals(1, meta.getRowsPerStatement(variables));
+
+    meta.setRowsPerStatement("42");
+    String xml = meta.getXml();
+    assertTrue(xml.contains("<rows_per_statement>42</rows_per_statement>"), xml);
+    InsertUpdateMeta copy = new InsertUpdateMeta();
+    copy.loadXml(
+        XmlHandler.loadXmlString(
+            XmlHandler.openTag(TransformMeta.XML_TAG)
+                + xml
+                + XmlHandler.closeTag(TransformMeta.XML_TAG),
+            TransformMeta.XML_TAG),
+        null);
+    assertEquals("42", copy.getRowsPerStatement());
   }
 
   @Test

@@ -24,15 +24,20 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.batch.BatchSupport;
 import org.apache.hop.core.database.batch.IBatchRowListener;
+import org.apache.hop.core.database.batch.IRowBatch;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.batch.RecoverableBatch;
 import org.apache.hop.core.database.dml.DmlColumn;
 import org.apache.hop.core.database.dml.DmlColumns;
+import org.apache.hop.core.database.dml.DmlPlan;
 import org.apache.hop.core.database.dml.DmlSpec;
 import org.apache.hop.core.database.dml.DmlStatementBuilder;
+import org.apache.hop.core.database.dml.DmlStatements;
 import org.apache.hop.core.database.dml.DmlSupport;
 import org.apache.hop.core.database.dml.DmlSyntax;
 import org.apache.hop.core.database.dml.UpsertForm;
@@ -40,6 +45,7 @@ import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.i18n.BaseMessages;
@@ -57,6 +63,11 @@ import org.apache.hop.pipeline.transform.TransformMeta;
  * the database has committed or refused it. Otherwise every row runs as a statement of its own,
  * behind a savepoint on a database where a failed statement aborts the transaction and the
  * transform has an error hop.
+ *
+ * <p>In batch mode, with <i>Rows per statement</i> above 1 and an upsert form the dialect declares
+ * for several rows, one statement upserts several rows ({@link MultiRowBatch}): a key that repeats
+ * closes the statement, so the rows still apply in input order, and a failed statement is run again
+ * row by row. Each row still gets its own verdict, so the counters stay exact.
  *
  * <p>JDBC reports one count per statement, the same for an insert and for an update, so every
  * merged row is counted as written (lines output); inserts and updates can't be told apart.
@@ -204,14 +215,18 @@ public class MergeIntoTable extends BaseTransform<MergeIntoTableMeta, MergeIntoT
       meta.getFields(data.outputRowMeta, getTransformName(), null, null, this, metadataProvider);
       prepareMerge(getInputRowMeta());
       if (data.batchMode) {
+        data.multiRowPlan = multiRowPlan();
         data.batch =
-            RecoverableBatch.of(
-                    data.db,
-                    data.prepStatement,
-                    (statement, bindRow) -> data.db.setValues(data.bindRowMeta, bindRow, statement),
-                    data.batchSupport)
-                .withStatementFactory(
-                    () -> data.db.getConnection().prepareStatement(data.statement.getSql()));
+            data.multiRowPlan != null
+                ? multiRowBatch()
+                : RecoverableBatch.of(
+                        data.db,
+                        data.prepStatement,
+                        (statement, bindRow) ->
+                            data.db.setValues(data.bindRowMeta, bindRow, statement),
+                        data.batchSupport)
+                    .withStatementFactory(
+                        () -> data.db.getConnection().prepareStatement(data.statement.getSql()));
       }
     }
 
@@ -265,7 +280,15 @@ public class MergeIntoTable extends BaseTransform<MergeIntoTableMeta, MergeIntoT
    */
   private boolean batchRow(Object[] r, Object[] bindRow) throws HopException {
     try {
-      data.batch.add(bindRow, r);
+      if (data.multiRowPlan == null) {
+        data.batch.add(bindRow, r);
+      } else {
+        // A multi-row batch binds its rows when it is sent. Binding the row to the one-row
+        // statement now, without running it, finds a value that can't be bound when the row
+        // arrives, with the same error, as with one row per statement.
+        data.db.setValues(data.bindRowMeta, bindRow, data.prepStatement);
+        data.batch.add(multiRowBindRow(r), r);
+      }
     } catch (HopDatabaseException e) {
       // The row could not even be bound, so it never reached the batch. The rows before it are
       // passed on first, so every row leaves in its turn.
@@ -397,6 +420,8 @@ public class MergeIntoTable extends BaseTransform<MergeIntoTableMeta, MergeIntoT
       throw new HopException(data.plan.getUnsupportedReason());
     }
     data.statement = DmlStatementBuilder.upsert(databaseMeta, data.plan, spec);
+    data.spec = spec;
+    data.streamIndexes = streamIndexes;
     // ON DUPLICATE KEY doesn't compare: MySQL leaves an unchanged row alone on its own.
     List<DmlColumn> uncomparable = spec.getUncomparableSetColumns();
     if (onlyChanged
@@ -432,6 +457,115 @@ public class MergeIntoTable extends BaseTransform<MergeIntoTableMeta, MergeIntoT
           BaseMessages.getString(PKG, "MergeIntoTable.Exception.Prepare", data.statement.getSql()),
           e);
     }
+  }
+
+  /**
+   * The plan of the upsert statements of several rows, asked on the first row in batch mode; null
+   * when every statement carries one row, and the detailed log then says why.
+   *
+   * <p>Merge into table counts every merged row as written, insert or update alike, and never reads
+   * the update count of a row: a statement of several rows, which only reports a total, keeps the
+   * counters exact. The plan is therefore made without per-row counts.
+   */
+  private DmlPlan multiRowPlan() {
+    int asked = meta.getRowsPerStatement(this);
+    if (asked <= 1) {
+      return null;
+    }
+    DatabaseMeta databaseMeta = data.db.getDatabaseMeta();
+    String schema = resolve(meta.getSchemaName());
+    String table = resolve(meta.getTableName());
+    String reason = null;
+    DmlPlan plan = null;
+    try {
+      if (!data.db.getDatabaseMetaData().supportsTransactions()) {
+        // A failed statement of several rows could not be taken back to rerun its rows.
+        reason = BaseMessages.getString(PKG, "MergeIntoTable.Log.NoTransactions");
+      } else {
+        // The form chosen for the one-row statement, so that both statements do the same.
+        plan =
+            DmlSupport.planStatements(
+                databaseMeta,
+                data.db.getDatabaseMetaData(),
+                data.spec,
+                schema,
+                table,
+                new DmlSupport.Options(data.plan.getUpsert().form(), asked, false),
+                this);
+        if (!plan.isSupported() || plan.getRowsPerStatement() <= 1) {
+          reason = plan.isSupported() ? plan.getNote() : plan.getUnsupportedReason();
+          plan = null;
+        } else if (!data.plan.getUpsert().equals(plan.getUpsert())) {
+          reason = BaseMessages.getString(PKG, "MergeIntoTable.Log.OtherUpsertForm");
+          plan = null;
+        }
+      }
+    } catch (SQLException | HopDatabaseException e) {
+      reason = e.getMessage();
+      plan = null;
+    }
+    if (isDetailed()) {
+      if (plan == null) {
+        logDetailed(
+            BaseMessages.getString(
+                PKG,
+                "MergeIntoTable.Log.OneRowPerStatement",
+                table,
+                Integer.toString(asked),
+                Const.NVL(reason, "")));
+      } else {
+        logDetailed(
+            BaseMessages.getString(
+                PKG,
+                "MergeIntoTable.Log.RowsPerStatement",
+                Integer.toString(plan.getRowsPerStatement()),
+                table));
+        if (plan.getMaxStatementBytes() > 0) {
+          logDetailed(
+              BaseMessages.getString(
+                  PKG,
+                  "MergeIntoTable.Log.MaxStatementBytes",
+                  Long.toString(plan.getMaxStatementBytes())));
+        }
+        if (plan.getNote() != null) {
+          logDetailed(
+              BaseMessages.getString(
+                  PKG, "MergeIntoTable.Log.FewerRowsPerStatement", plan.getNote()));
+        }
+      }
+    }
+    return plan;
+  }
+
+  /**
+   * The values of a row in the order of the spec's source columns, as the multi-row batch binds
+   * them.
+   */
+  private Object[] multiRowBindRow(Object[] r) {
+    Object[] row = new Object[data.multiRowIndexes.length];
+    for (int i = 0; i < row.length; i++) {
+      row[i] = r[data.multiRowIndexes[i]];
+    }
+    return row;
+  }
+
+  /**
+   * The batch of upsert statements of several rows. Its statements bind a row in the order of the
+   * spec's source columns. The one-row statement stays open: every row is bound to it when it
+   * arrives, and the batch prepares its own statements.
+   */
+  private IRowBatch multiRowBatch() throws HopException {
+    List<DmlColumn> sources = data.spec.getSourceColumns();
+    int[] indexes = new int[sources.size()];
+    IRowMeta rowMeta = new RowMeta();
+    for (int i = 0; i < indexes.length; i++) {
+      indexes[i] = data.streamIndexes.get(upper(sources.get(i).column()));
+      IValueMeta valueMeta = getInputRowMeta().getValueMeta(indexes[i]);
+      rowMeta.addValueMeta(valueMeta.clone());
+    }
+    data.multiRowIndexes = indexes;
+    return DmlStatements.of(data.db, data.multiRowPlan, data.spec, rowMeta)
+        .newBatch(data.db, data.batchSupport);
   }
 
   private static int streamIndex(IRowMeta inputRowMeta, String streamField)
@@ -508,8 +642,12 @@ public class MergeIntoTable extends BaseTransform<MergeIntoTableMeta, MergeIntoT
         try {
           data.batch.flushOrFail(batchRowListener());
         } catch (HopDatabaseException e) {
-          logError(
-              BaseMessages.getString(PKG, "MergeIntoTable.Log.ErrorInTransform") + e.getMessage());
+          // Should a multi-row batch still find a value it can't bind when it is sent: say which.
+          String message =
+              e instanceof MultiRowBatch.UnboundRowException && e.getCause() != null
+                  ? e.getMessage() + ": " + e.getCause().getMessage()
+                  : e.getMessage();
+          logError(BaseMessages.getString(PKG, "MergeIntoTable.Log.ErrorInTransform") + message);
           logError(
               BaseMessages.getString(
                   PKG, "MergeIntoTable.Log.BatchDiscarded", String.valueOf(pending)));
@@ -521,7 +659,9 @@ public class MergeIntoTable extends BaseTransform<MergeIntoTableMeta, MergeIntoT
       }
     } finally {
       // A driver that closed the statement after a failed batch got a new one from the batch.
-      data.prepStatement = data.batch.getStatement();
+      if (data.batch instanceof RecoverableBatch recoverable) {
+        data.prepStatement = recoverable.getStatement();
+      }
     }
     return true;
   }
@@ -538,6 +678,16 @@ public class MergeIntoTable extends BaseTransform<MergeIntoTableMeta, MergeIntoT
       public void rowRejected(Object[] outputRow, String message, boolean attempted)
           throws HopException {
         putError(getInputRowMeta(), outputRow, 1, message, null, attempted ? "MIT002" : "MIT003");
+      }
+
+      /**
+       * A row of several rows per statement whose values can't be bound, found when the batch is
+       * sent. Every row is bound to the one-row statement when it arrives, so this is a fallback:
+       * the error code of a row that can't be bound when it arrives.
+       */
+      @Override
+      public void rowNotBound(Object[] outputRow, HopDatabaseException error) throws HopException {
+        putError(getInputRowMeta(), outputRow, 1, error.toString(), null, "MIT001");
       }
     };
   }
@@ -582,7 +732,9 @@ public class MergeIntoTable extends BaseTransform<MergeIntoTableMeta, MergeIntoT
         }
       }
       data.batch.close();
-      data.prepStatement = data.batch.getStatement();
+      if (data.batch instanceof RecoverableBatch recoverable) {
+        data.prepStatement = recoverable.getStatement();
+      }
     }
     commit(true);
     super.dispose();

@@ -21,15 +21,29 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.UnaryOperator;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.batch.BatchSupport;
 import org.apache.hop.core.database.batch.IBatchRowListener;
+import org.apache.hop.core.database.batch.IRowBatch;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.batch.PendingKeys;
 import org.apache.hop.core.database.batch.RecoverableBatch;
+import org.apache.hop.core.database.dml.DmlColumn;
+import org.apache.hop.core.database.dml.DmlColumns;
+import org.apache.hop.core.database.dml.DmlOperation;
+import org.apache.hop.core.database.dml.DmlPlan;
+import org.apache.hop.core.database.dml.DmlSpec;
+import org.apache.hop.core.database.dml.DmlStatements;
+import org.apache.hop.core.database.dml.DmlSupport;
+import org.apache.hop.core.database.dml.DmlSyntax;
 import org.apache.hop.core.exception.HopDatabaseBatchException;
 import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
@@ -37,6 +51,7 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -565,20 +580,32 @@ public class InsertUpdate extends BaseTransform<InsertUpdateMeta, InsertUpdateDa
   /**
    * Creates the recovered batches on the INSERT and the UPDATE statement. Some drivers (DuckDB)
    * close a statement when its batch fails; a batch then prepares it again.
+   *
+   * <p>With more than one row per statement asked for, each of them is a {@link MultiRowBatch} when
+   * the database has a multi-row form of the statement and the statement fits one; otherwise it is
+   * the {@link RecoverableBatch} on the one-row statement, as with one row per statement.
    */
   private void createRecoveredBatches() throws HopException {
     prepareRowKeys();
     data.insertSql =
         data.db.getInsertStatement(
             resolve(meta.getSchemaName()), resolve(meta.getTableName()), data.insertRowMeta);
-    data.insertBatch =
-        RecoverableBatch.of(
-                data.db,
-                data.db.getPrepStatementInsert(),
-                (statement, bindRow) -> data.db.setValues(data.insertRowMeta, bindRow, statement),
-                data.batchSupport)
-            .withStatementFactory(() -> data.db.prepareSql(data.insertSql));
+    int asked = meta.getRowsPerStatement(this);
+    String noMultiRow = asked > 1 ? whyNoMultiRowStatements() : null;
+    data.insertBatch = multiRowInsertBatch(asked, noMultiRow);
+    if (data.insertBatch == null) {
+      data.insertBatch =
+          RecoverableBatch.of(
+                  data.db,
+                  data.db.getPrepStatementInsert(),
+                  (statement, bindRow) -> data.db.setValues(data.insertRowMeta, bindRow, statement),
+                  data.batchSupport)
+              .withStatementFactory(() -> data.db.prepareSql(data.insertSql));
+    }
     if (data.prepStatementUpdate != null) {
+      data.updateBatch = multiRowUpdateBatch(asked, noMultiRow);
+    }
+    if (data.prepStatementUpdate != null && data.updateBatch == null) {
       String sql = data.updateSql;
       data.updateBatch =
           RecoverableBatch.of(
@@ -597,6 +624,271 @@ public class InsertUpdate extends BaseTransform<InsertUpdateMeta, InsertUpdateDa
   }
 
   /**
+   * Why neither statement can carry several rows on this connection.
+   *
+   * @return the reason, or null when the statements may
+   */
+  private String whyNoMultiRowStatements() {
+    try {
+      if (!data.db.getDatabaseMetaData().supportsTransactions()) {
+        return BaseMessages.getString(PKG, "InsertUpdate.MultiRow.NoTransactions");
+      }
+    } catch (HopDatabaseException | SQLException e) {
+      return e.getMessage();
+    }
+    return null;
+  }
+
+  /**
+   * The INSERT batch with several rows per statement: the columns of the one-row INSERT, in its
+   * order, so that a bind row of the one-row statement binds the multi-row one as it is.
+   *
+   * @param asked the rows per statement asked for
+   * @param reason why no statement may carry several rows, or null
+   * @return the batch, or null to insert one row per statement
+   */
+  private IRowBatch multiRowInsertBatch(int asked, String reason) {
+    if (asked <= 1) {
+      return null;
+    }
+    DmlSpec spec = null;
+    if (reason == null) {
+      List<String> columns = List.of(data.insertRowMeta.getFieldNames());
+      DmlSyntax syntax = dmlSyntax();
+      try {
+        // SQL Server types a VALUES list of several rows from its parameters, so it casts them
+        spec =
+            DmlSpec.insert(
+                data.schemaTable,
+                dmlColumns(
+                    columns,
+                    syntax != null && syntax.castParameters() && syntax.castValuesLists()));
+        if (spec.getSourceColumns().size() != columns.size()) {
+          reason = BaseMessages.getString(PKG, "InsertUpdate.MultiRow.SameColumnTwice");
+        } else if (!Utils.isEmpty(
+            data.db
+                .getDatabaseMeta()
+                .getIDatabase()
+                .getSqlInsertClauseBeforeFields(this, spec.getQuotedTable()))) {
+          reason = BaseMessages.getString(PKG, "InsertUpdate.MultiRow.ClauseBeforeFields");
+        }
+      } catch (HopDatabaseException e) {
+        // The one-row INSERT needs no column types, so it still runs
+        reason =
+            BaseMessages.getString(
+                PKG, "InsertUpdate.MultiRow.ColumnTypes", data.schemaTable, e.getMessage());
+      }
+    }
+    return multiRowBatch(DmlOperation.INSERT, spec, data.insertRowMeta, null, asked, reason);
+  }
+
+  /**
+   * The UPDATE batch with several rows per statement, when the one-row UPDATE fits a multi-row one:
+   * every key condition is '=' on a column of its own, and the UPDATE sets no key column, except
+   * from its own key field when that can't change the value the row was matched with. The bind row
+   * of the one-row UPDATE (the columns it sets, then the key values) is mapped onto the multi-row
+   * statement's (the keys, then the columns it sets).
+   *
+   * @param asked the rows per statement asked for
+   * @param refusal why no statement may carry several rows, or null
+   * @return the batch, or null to update one row per statement
+   */
+  private IRowBatch multiRowUpdateBatch(int asked, String refusal) {
+    if (asked <= 1) {
+      return null;
+    }
+    String reason = refusal;
+    List<InsertUpdateKeyField> keyFields = meta.getInsertUpdateLookupField().getLookupKeys();
+    List<InsertUpdateValue> valueFields = meta.getInsertUpdateLookupField().getValueFields();
+    int keyCount = keyFields.size();
+    int setCount = data.updateParameterRowMeta.size() - keyCount;
+    List<String> keyColumns = new ArrayList<>();
+    List<String> setColumns = new ArrayList<>();
+    List<Integer> layout = new ArrayList<>();
+    Map<String, Integer> keyByColumn = new HashMap<>();
+    for (int k = 0; reason == null && k < keyCount; k++) {
+      InsertUpdateKeyField keyField = keyFields.get(k);
+      String condition = Const.NVL(keyField.getKeyCondition(), "").trim();
+      if (!"=".equals(condition)) {
+        reason =
+            BaseMessages.getString(
+                PKG, "InsertUpdate.MultiRow.KeyCondition", keyField.getKeyLookup(), condition);
+      } else if (keyByColumn.put(upper(keyField.getKeyLookup()), k) != null) {
+        reason =
+            BaseMessages.getString(
+                PKG, "InsertUpdate.MultiRow.KeyComparedTwice", keyField.getKeyLookup());
+      } else {
+        keyColumns.add(keyField.getKeyLookup());
+        // With '=' only, the key values follow the values the UPDATE sets, one per key
+        layout.add(setCount + k);
+      }
+    }
+    int parameter = 0;
+    for (int i = 0; reason == null && i < valueFields.size(); i++) {
+      InsertUpdateValue valueField = valueFields.get(i);
+      if (!valueField.isUpdate()) {
+        continue;
+      }
+      Integer key = keyByColumn.get(upper(valueField.getUpdateLookup()));
+      if (key == null) {
+        setColumns.add(valueField.getUpdateLookup());
+        layout.add(parameter);
+      } else if (data.valuenrs[i] != data.keynrs[key]
+          || !keepsItsValue(getInputRowMeta().getValueMeta(data.valuenrs[i]))) {
+        reason =
+            BaseMessages.getString(
+                PKG,
+                "InsertUpdate.MultiRow.KeyColumnUpdated",
+                valueField.getUpdateLookup(),
+                valueField.getUpdateStream());
+      }
+      // else: the key column is set to the value it was matched with, which leaves it as it is
+      parameter++;
+    }
+    if (reason == null && setColumns.isEmpty()) {
+      reason = BaseMessages.getString(PKG, "InsertUpdate.MultiRow.OnlyKeysUpdated");
+    }
+    DmlSpec spec = null;
+    if (reason == null) {
+      DmlSyntax syntax = dmlSyntax();
+      List<String> columns = new ArrayList<>(keyColumns);
+      columns.addAll(setColumns);
+      try {
+        List<DmlColumn> dmlColumns = dmlColumns(columns, syntax != null && syntax.castParameters());
+        spec =
+            DmlSpec.update(
+                data.schemaTable,
+                dmlColumns.subList(0, keyColumns.size()),
+                dmlColumns.subList(keyColumns.size(), dmlColumns.size()));
+        if (spec.getSourceColumns().size() != columns.size()) {
+          reason = BaseMessages.getString(PKG, "InsertUpdate.MultiRow.SameColumnTwice");
+        }
+      } catch (HopDatabaseException e) {
+        reason =
+            BaseMessages.getString(
+                PKG, "InsertUpdate.MultiRow.ColumnTypes", data.schemaTable, e.getMessage());
+      }
+    }
+    int[] positions = ArrayUtils.toPrimitive(layout.toArray(new Integer[0]));
+    IRowMeta bindRowMeta = new RowMeta();
+    if (reason == null) {
+      for (int position : positions) {
+        bindRowMeta.addValueMeta(data.updateParameterRowMeta.getValueMeta(position).clone());
+      }
+    }
+    return multiRowBatch(
+        DmlOperation.UPDATE,
+        spec,
+        bindRowMeta,
+        updateRow -> {
+          Object[] bindRow = new Object[positions.length];
+          for (int s = 0; s < positions.length; s++) {
+            bindRow[s] = updateRow[positions[s]];
+          }
+          return bindRow;
+        },
+        asked,
+        reason);
+  }
+
+  /**
+   * Whether setting a key column to the value of the key field it was just matched with leaves it
+   * as it is: for numbers, dates and booleans. A text value can be equal to the stored one and
+   * still differ from it, in case or in trailing spaces, so that the one-row UPDATE changes it.
+   */
+  private static boolean keepsItsValue(IValueMeta valueMeta) {
+    return valueMeta.isNumeric() || valueMeta.isDate() || valueMeta.isBoolean();
+  }
+
+  /**
+   * Plans the statements of a spec and opens a multi-row batch on them, logging in detail how many
+   * rows per statement are written, or why one.
+   *
+   * @param mapping turns a bind row of the one-row statement into one of the spec; null when they
+   *     are the same
+   * @param reason why the statement can't carry several rows, or null to ask the database
+   * @return the batch, or null to write one row per statement
+   */
+  private IRowBatch multiRowBatch(
+      DmlOperation operation,
+      DmlSpec spec,
+      IRowMeta bindRowMeta,
+      UnaryOperator<Object[]> mapping,
+      int asked,
+      String reason) {
+    String why = reason;
+    if (why == null) {
+      try {
+        // Insert/Update decides by its lookup whether a row is inserted or updated, so it needs no
+        // update count per row
+        DmlPlan plan =
+            DmlSupport.planStatements(
+                data.db.getDatabaseMeta(),
+                data.db.getDatabaseMetaData(),
+                spec,
+                resolve(meta.getSchemaName()),
+                resolve(meta.getTableName()),
+                new DmlSupport.Options(null, asked, false),
+                this);
+        if (!plan.isSupported() || plan.getRowsPerStatement() <= 1) {
+          why = Const.NVL(plan.isSupported() ? plan.getNote() : plan.getUnsupportedReason(), "");
+        } else {
+          MultiRowBatch batch =
+              DmlStatements.of(data.db, plan, spec, bindRowMeta)
+                  .newBatch(data.db, data.batchSupport);
+          if (mapping != null) {
+            batch.withBindRowMapping(mapping);
+          }
+          if (isDetailed()) {
+            logDetailed(
+                BaseMessages.getString(
+                    PKG,
+                    "InsertUpdate.Log.MultiRow",
+                    operation.name(),
+                    Integer.toString(plan.getRowsPerStatement()),
+                    Utils.isEmpty(plan.getNote()) ? "" : ": " + plan.getNote()));
+          }
+          return batch;
+        }
+      } catch (HopDatabaseException e) {
+        // The one-row statement still runs
+        why = e.getMessage();
+      }
+    }
+    if (isDetailed()) {
+      logDetailed(
+          BaseMessages.getString(
+              PKG,
+              "InsertUpdate.Log.OneRowPerStatement",
+              operation.name(),
+              Integer.toString(asked),
+              why));
+    }
+    return null;
+  }
+
+  private DmlSyntax dmlSyntax() {
+    return data.db.getDatabaseMeta().getIDatabase().getDmlSyntax();
+  }
+
+  /**
+   * The columns as the statements need them: with their native types, read from the table, when the
+   * dialect casts the parameters; as named otherwise.
+   */
+  private List<DmlColumn> dmlColumns(List<String> columns, boolean typed)
+      throws HopDatabaseException {
+    if (typed) {
+      return DmlColumns.fromTable(
+          data.db, resolve(meta.getSchemaName()), resolve(meta.getTableName()), columns);
+    }
+    return columns.stream().map(DmlColumn::of).toList();
+  }
+
+  private static String upper(String column) {
+    return Const.NVL(column, "").toUpperCase(Locale.ROOT);
+  }
+
+  /**
    * Adds the insert or update of a row to its recovered batch. The row waits in {@link
    * InsertUpdateData#pendingRows} until the batch has run, and its key in {@link
    * InsertUpdateData#pendingKeys}: the key it is looked up by, and the key it has after its write.
@@ -604,7 +896,16 @@ public class InsertUpdate extends BaseTransform<InsertUpdateMeta, InsertUpdateDa
   private void addToRecoveredBatch(PendingRow.Kind kind, Object[] row, Object[] bindRow)
       throws HopException {
     boolean insert = kind == PendingRow.Kind.INSERT;
-    RecoverableBatch batch = insert ? data.insertBatch : data.updateBatch;
+    IRowBatch batch = insert ? data.insertBatch : data.updateBatch;
+    if (batch instanceof MultiRowBatch) {
+      // A multi-row batch binds its rows only when it is written. Binding the row to the one-row
+      // statement now fails as it does there, on a value that can't be bound: the row goes to the
+      // error hop with ISU001 in its place, or stops the transform before the batches run.
+      data.db.setValues(
+          insert ? data.insertRowMeta : data.updateParameterRowMeta,
+          bindRow,
+          insert ? data.db.getPrepStatementInsert() : data.prepStatementUpdate);
+    }
     batch.add(bindRow, row);
     PendingRow pending = PendingRow.batched(kind, row);
     (insert ? data.insertBuffer : data.updateBuffer).add(pending);
@@ -747,8 +1048,8 @@ public class InsertUpdate extends BaseTransform<InsertUpdateMeta, InsertUpdateDa
     releasePendingRows();
   }
 
-  private void flushRecoveredBatch(
-      RecoverableBatch batch, List<PendingRow> buffer, String failureMessage) throws HopException {
+  private void flushRecoveredBatch(IRowBatch batch, List<PendingRow> buffer, String failureMessage)
+      throws HopException {
     if (batch == null || batch.isEmpty()) {
       return;
     }
@@ -762,8 +1063,8 @@ public class InsertUpdate extends BaseTransform<InsertUpdateMeta, InsertUpdateDa
       throw new HopDatabaseBatchException(
           BaseMessages.getString(PKG, failureMessage, data.schemaTable), e);
     } finally {
-      if (data.updateBatch != null) {
-        data.prepStatementUpdate = data.updateBatch.getStatement();
+      if (data.updateBatch instanceof RecoverableBatch recoverable) {
+        data.prepStatementUpdate = recoverable.getStatement();
       }
     }
   }
@@ -784,6 +1085,15 @@ public class InsertUpdate extends BaseTransform<InsertUpdateMeta, InsertUpdateDa
       @Override
       public void rowRejected(Object[] outputRow, String message, boolean attempted) {
         buffer.get(settled++).fail(message, null, attempted ? CONST_ISU002 : CONST_ISU003);
+      }
+
+      /**
+       * A value of a multi-row batch's row that can't be bound: as when it fails on the one-row
+       * statement, the row failed on its own.
+       */
+      @Override
+      public void rowNotBound(Object[] outputRow, HopDatabaseException error) {
+        buffer.get(settled++).fail(error.toString(), null, CONST_ISU001);
       }
     };
   }
@@ -1140,10 +1450,17 @@ public class InsertUpdate extends BaseTransform<InsertUpdateMeta, InsertUpdateDa
           }
         }
         if (dispose) {
-          if (data.insertBatch != null
-              && data.insertBatch.getStatement() != data.db.getPrepStatementInsert()) {
+          if (data.insertBatch instanceof RecoverableBatch recoverable
+              && recoverable.getStatement() != data.db.getPrepStatementInsert()) {
             // The batch prepared the INSERT again after the driver closed the first one
-            data.db.closePreparedStatement(data.insertBatch.getStatement());
+            data.db.closePreparedStatement(recoverable.getStatement());
+          }
+          // A multi-row batch closes the statements it prepared
+          if (data.insertBatch instanceof MultiRowBatch) {
+            data.insertBatch.close();
+          }
+          if (data.updateBatch instanceof MultiRowBatch) {
+            data.updateBatch.close();
           }
           data.db.closeUpdate();
           data.db.closeInsert();

@@ -68,6 +68,7 @@ To find which values the database would reject before writing, put xref:pipeline
 |Target table|The table every row is merged into. *Browse...* opens the database explorer to pick the schema and the table.
 |Commit size|The number of rows written before a commit, and the size of a batch. The default is 1000. With 0 or empty every row is committed on its own (auto-commit), without batches.
 |Use batch updates|Send the statements in batches of the commit size instead of one at a time. On for a new transform. See <<batches,Batches and error handling>>.
+|Rows per statement|With batch updates, the number of rows one upsert statement carries, on a database type that declares the chosen upsert statement for several rows and whose failed batches are recovered. 100 for a new transform; a transform saved before this option existed writes one row per statement. Variables are allowed. See <<multirow,Several rows per statement>>.
 |Update existing rows|Update a row whose key is already in the table. Switch it off to only insert rows with a new key and leave existing rows alone.
 |Update only changed rows|Update an existing row only when at least one of its updated columns differs from the incoming value. NULLs compare as equal. Ignored when existing rows are not updated. When an updated column has a type the database can't compare with `<>` (a CLOB or BLOB, XML, PostgreSQL `json`, `citext` or a geometric type, SQL Server `text`, `ntext` or `image`, Oracle `LONG`, ...), whether a row changed can't be told: every existing row is updated, and the log says so.
 |===
@@ -116,8 +117,29 @@ Without batches, a refused row goes to the error hop with error code `MIT001`.
 With an error hop, on databases where a failed statement aborts the whole transaction (PostgreSQL and similar), every row runs inside its own savepoint, so a refused row only takes back itself.
 On a connection without savepoints (DuckDB), with an error hop every row is committed on its own instead, so a refused row is rolled back without the rows before it.
 
+[[multirow]]
+== Several rows per statement
+
+With batch updates on a recovered connection (see above) and *Rows per statement* above 1, one upsert statement carries several rows: a `MERGE` whose source holds several rows, or an `INSERT ... VALUES (...), (...)` with its `ON CONFLICT` or `ON DUPLICATE KEY UPDATE`.
+This is done on the database types that declare their upsert statement for several rows and whose failed batches have been checked: PostgreSQL (`MERGE` and `ON CONFLICT`), Microsoft SQL Server (native), MySQL, Oracle, H2 and DuckDB.
+The statement is the same upsert as for one row, with the same keys, inserted and updated columns and the same *Update only changed rows* condition.
+
+* A key that appears again within the rows of a statement closes that statement, so the rows still apply in input order: the first row inserts the key, a later one updates it, as with one row per statement. `ON CONFLICT` and SQL Server's `MERGE` would refuse a statement that changes the same row twice.
+* A remainder shorter than the rows per statement is sent as a few statements of smaller sizes, and a database's limits on rows or parameters per statement lower the rows per statement where needed. On MySQL a statement also has to fit in the server's `max_allowed_packet`.
+* When a statement of several rows fails, its rows are run again one by one, so with an error hop exactly the refused rows go there (error code `MIT002`) and the other rows are committed and passed on, in input order. Without an error hop the transform stops and the failed batch is rolled back.
+* A value that can't be bound to the statement is found when its row arrives, as with one row per statement: the rows before it are written first, then the row goes to the error hop with error code `MIT001`, or, without an error hop, the transform stops at that row.
+* The metrics stay exact: every row still gets its own verdict, and every merged row is counted as written whatever the statement reports.
+* Statement-level triggers fire once per statement and see all of its rows (every trigger on SQL Server, `FOR EACH STATEMENT` triggers elsewhere); row-level triggers still fire once per row. A trigger that expects one row per statement needs *Rows per statement* 1.
+
+One row per statement is used, as before, without batch updates (or wherever batches are not used, see above), on a database without transactions, when the database type declares the upsert statement for one row only (DB2), on MySQL outside strict SQL mode or into a table without transactions, or when the database's limit on parameters leaves room for one row only.
+The detailed log says which, and how many rows per statement are used.
+
+To go back to one row per statement without changing any transform, tick *Write one row per statement* on the *Advanced* tab of the connection, or set the variable `HOP_DATABASE_MULTI_ROW_DML` to `DISABLED` for every connection.
+`HOP_DATABASE_BATCH_RECOVERY=LEGACY` does the same, because several rows per statement are only written where failed batches are recovered; it also switches the recovered batches off, so every row runs as a statement of its own.
+*Rows per statement* 1 does it for one transform.
+
 The parameters of a `MERGE` are cast to the column types on databases that need it (PostgreSQL, SQL Server, DB2). The cast never cuts or rounds a value: a value too long or too precise for its column is refused, or rounded by the column, exactly as by a plain `INSERT` or `UPDATE`. A large object keeps the length of its column (DB2 would otherwise read `CLOB` as `CLOB(1M)`).
 
 == Metadata injection
 
-Every option can be injected: `CONNECTION_NAME`, `SCHEMA_NAME`, `TABLE_NAME`, `COMMIT_SIZE`, `USE_BATCH`, `UPSERT_FORM` (`AUTOMATIC`, `MERGE`, `ON_CONFLICT` or `ON_DUPLICATE_KEY`), `UPDATE_EXISTING`, `UPDATE_ONLY_CHANGED`, the `KEYS` group (`KEY_STREAM_FIELD`, `KEY_TABLE_COLUMN`) and the `VALUES` group (`VALUE_STREAM_FIELD`, `VALUE_TABLE_COLUMN`, `VALUE_UPDATE`).
+Every option can be injected: `CONNECTION_NAME`, `SCHEMA_NAME`, `TABLE_NAME`, `COMMIT_SIZE`, `USE_BATCH`, `ROWS_PER_STATEMENT`, `UPSERT_FORM` (`AUTOMATIC`, `MERGE`, `ON_CONFLICT` or `ON_DUPLICATE_KEY`), `UPDATE_EXISTING`, `UPDATE_ONLY_CHANGED`, the `KEYS` group (`KEY_STREAM_FIELD`, `KEY_TABLE_COLUMN`) and the `VALUES` group (`VALUE_STREAM_FIELD`, `VALUE_TABLE_COLUMN`, `VALUE_UPDATE`).

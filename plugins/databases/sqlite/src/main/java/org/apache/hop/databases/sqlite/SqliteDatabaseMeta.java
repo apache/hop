@@ -378,10 +378,12 @@ public class SqliteDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
 
   /**
    * SQLite has no MERGE. It has {@code INSERT ... ON CONFLICT ... DO UPDATE} since 3.24, which
-   * needs a primary key or unique index on exactly the key columns. It inserts several rows with
-   * one {@code VALUES} list; 32766 is its default maximum number of parameters since 3.32, and a
-   * statement carries at most 500 rows, the most a test ran. The driver bundles its own SQLite,
-   * which is newer than all of these. Checked by {@code SqliteMergeTest} and {@code SqliteDmlTest}.
+   * needs a primary key or unique index on exactly the key columns, multi-row {@code VALUES} lists,
+   * {@code UPDATE ... FROM} since 3.33 and row value {@code IN} lists since 3.15. It can't name the
+   * columns of a {@code VALUES} derived table, so derived tables are written as {@code SELECT ...
+   * UNION ALL SELECT ...}, which SQLite allows 500 terms of. 32766 is its default maximum number of
+   * parameters since 3.32. The driver bundles its own SQLite, which is newer than all of these.
+   * Checked by {@code SqliteMergeTest} and {@code SqliteDmlTest}.
    *
    * <p>Only declared for this dialect itself, not for the ones that extend it.
    */
@@ -391,11 +393,15 @@ public class SqliteDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
       return null;
     }
     return DmlSyntax.builder()
+        .rowSource(DmlSyntax.RowSource.SELECT)
         .upsert(
             DmlSyntax.Upsert.of(UpsertForm.ON_CONFLICT)
+                .withMultiRow(true)
                 .withMinimumMajorVersion(3)
                 .withMinimumMinorVersion(24))
         .insertForm(DmlSyntax.InsertForm.VALUES_LIST)
+        .updateForm(DmlSyntax.UpdateForm.FROM_SOURCE)
+        .deleteForm(DmlSyntax.DeleteForm.ROW_VALUE_IN)
         .maxParameters(32766)
         .maxRowsPerStatement(500)
         .build();

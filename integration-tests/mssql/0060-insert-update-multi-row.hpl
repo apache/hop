@@ -1,0 +1,394 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0060-insert-update-multi-row</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>243 rows through Insert/Update on SQL Server 2022 with batch updates, an error hop and commit size 60, inserts and updates interleaved, seven of them refused by the database, once at 100 rows per INSERT and UPDATE statement and once at 1. Exactly those seven have to reach the error stream; every other row has to be written and reported once on the main output, in tables that end up the same both ways.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/11/28 12:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/11/28 12:00:00.000</modified_date>
+  </info>
+  <notepads>
+  </notepads>
+  <order>
+    <hop>
+      <from>243 rows, seven bad</from>
+      <to>Insert update, 100 rows per statement</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>243 rows, seven bad</from>
+      <to>Insert update, 1 row per statement</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Insert update, 100 rows per statement</from>
+      <to>Written</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Insert update, 100 rows per statement</from>
+      <to>Rejects</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Insert update, 1 row per statement</from>
+      <to>Written, 1 row per statement</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Insert update, 1 row per statement</from>
+      <to>Rejects, 1 row per statement</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>243 rows, seven bad</name>
+    <type>TableInput</type>
+    <description>243 rows on a table that holds the even ids 0-200 as 'old': ids 0-240 once each, so even ids up to 200 are updated and the others inserted, then id 10 and id 11 once more with 'newer'. Seven set the label to 'bad', which the table's check constraint refuses: updates of ids 2, 120 and 150, inserts of ids 5, 59, 121 and 179; they fall into the first and third commit windows of 60 rows, the second and fourth are clean. Id 8 needs no change. The rows are copied to both Insert/Update transforms.</description>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mssql-2022</connection>
+    <sql>WITH g AS (
+  SELECT TOP 241 CAST(ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) - 1 AS BIGINT) AS n FROM sys.all_objects
+)
+SELECT ID, LABEL FROM (
+  SELECT n AS SEQ, n AS ID,
+         CAST(CASE WHEN n IN (2, 5, 59, 120, 121, 150, 179) THEN 'bad' WHEN n = 8 THEN 'old' ELSE 'new' END AS VARCHAR(20)) AS LABEL
+  FROM g
+  UNION ALL SELECT 241, 10, 'newer'
+  UNION ALL SELECT 242, 11, 'newer'
+) s ORDER BY SEQ</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>N</variables_active>
+    <use_named_parameters>N</use_named_parameters>
+    <specify_fields>N</specify_fields>
+    <validate_specified_fields>N</validate_specified_fields>
+    <attributes/>
+    <GUI>
+      <xloc>112</xloc>
+      <yloc>304</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Insert update, 100 rows per statement</name>
+    <type>InsertUpdate</type>
+    <description>Use batch updates on, an error hop, commit size 60, 100 rows per statement: the inserts of a commit window go out as INSERT statements of several rows, the updates as UPDATE statements of several rows. A statement with a refused row is run again row by row, so only the refused rows go to the error hop, with code ISU002.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mssql-2022</connection>
+    <commit>60</commit>
+    <update_bypassed>N</update_bypassed>
+    <use_batch>Y</use_batch>
+    <rows_per_statement>100</rows_per_statement>
+    <lookup>
+      <schema/>
+      <table>HOP_IU_MR_TARGET</table>
+      <key>
+        <name>ID</name>
+        <field>ID</field>
+        <condition>=</condition>
+        <name2/>
+      </key>
+      <value>
+        <name>ID</name>
+        <rename>ID</rename>
+        <update>N</update>
+      </value>
+      <value>
+        <name>LABEL</name>
+        <rename>LABEL</rename>
+        <update>Y</update>
+      </value>
+    </lookup>
+    <attributes/>
+    <GUI>
+      <xloc>352</xloc>
+      <yloc>144</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Insert update, 1 row per statement</name>
+    <type>InsertUpdate</type>
+    <description>The same at 1 row per statement: the recovered batches of one-row statements, as before. The refused rows go to the error hop with code ISU002.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mssql-2022</connection>
+    <commit>60</commit>
+    <update_bypassed>N</update_bypassed>
+    <use_batch>Y</use_batch>
+    <rows_per_statement>1</rows_per_statement>
+    <lookup>
+      <schema/>
+      <table>HOP_IU_MR1_TARGET</table>
+      <key>
+        <name>ID</name>
+        <field>ID</field>
+        <condition>=</condition>
+        <name2/>
+      </key>
+      <value>
+        <name>ID</name>
+        <rename>ID</rename>
+        <update>N</update>
+      </value>
+      <value>
+        <name>LABEL</name>
+        <rename>LABEL</rename>
+        <update>Y</update>
+      </value>
+    </lookup>
+    <attributes/>
+    <GUI>
+      <xloc>352</xloc>
+      <yloc>464</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Written</name>
+    <type>TableOutput</type>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <commit>1000</commit>
+    <connection>mssql-2022</connection>
+    <fields>
+      <field>
+        <column_name>ID</column_name>
+        <stream_name>ID</stream_name>
+      </field>
+      <field>
+        <column_name>LABEL</column_name>
+        <stream_name>LABEL</stream_name>
+      </field>
+    </fields>
+    <ignore_errors>N</ignore_errors>
+    <only_when_have_rows>N</only_when_have_rows>
+    <return_field/>
+    <return_keys>N</return_keys>
+    <schema/>
+    <specify_fields>Y</specify_fields>
+    <table>HOP_IU_MR_WRITTEN</table>
+    <tablename_field/>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>Y</tablename_in_table>
+    <truncate>N</truncate>
+    <use_batch>N</use_batch>
+    <attributes/>
+    <GUI>
+      <xloc>592</xloc>
+      <yloc>80</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Rejects</name>
+    <type>TableOutput</type>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <commit>1000</commit>
+    <connection>mssql-2022</connection>
+    <fields>
+      <field>
+        <column_name>ID</column_name>
+        <stream_name>ID</stream_name>
+      </field>
+      <field>
+        <column_name>LABEL</column_name>
+        <stream_name>LABEL</stream_name>
+      </field>
+      <field>
+        <column_name>ERR_DESC</column_name>
+        <stream_name>ERR_DESC</stream_name>
+      </field>
+      <field>
+        <column_name>ERR_CODE</column_name>
+        <stream_name>ERR_CODES</stream_name>
+      </field>
+    </fields>
+    <ignore_errors>N</ignore_errors>
+    <only_when_have_rows>N</only_when_have_rows>
+    <return_field/>
+    <return_keys>N</return_keys>
+    <schema/>
+    <specify_fields>Y</specify_fields>
+    <table>HOP_IU_MR_REJECTS</table>
+    <tablename_field/>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>Y</tablename_in_table>
+    <truncate>N</truncate>
+    <use_batch>N</use_batch>
+    <attributes/>
+    <GUI>
+      <xloc>592</xloc>
+      <yloc>208</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Written, 1 row per statement</name>
+    <type>TableOutput</type>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <commit>1000</commit>
+    <connection>mssql-2022</connection>
+    <fields>
+      <field>
+        <column_name>ID</column_name>
+        <stream_name>ID</stream_name>
+      </field>
+      <field>
+        <column_name>LABEL</column_name>
+        <stream_name>LABEL</stream_name>
+      </field>
+    </fields>
+    <ignore_errors>N</ignore_errors>
+    <only_when_have_rows>N</only_when_have_rows>
+    <return_field/>
+    <return_keys>N</return_keys>
+    <schema/>
+    <specify_fields>Y</specify_fields>
+    <table>HOP_IU_MR1_WRITTEN</table>
+    <tablename_field/>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>Y</tablename_in_table>
+    <truncate>N</truncate>
+    <use_batch>N</use_batch>
+    <attributes/>
+    <GUI>
+      <xloc>592</xloc>
+      <yloc>400</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Rejects, 1 row per statement</name>
+    <type>TableOutput</type>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <commit>1000</commit>
+    <connection>mssql-2022</connection>
+    <fields>
+      <field>
+        <column_name>ID</column_name>
+        <stream_name>ID</stream_name>
+      </field>
+      <field>
+        <column_name>LABEL</column_name>
+        <stream_name>LABEL</stream_name>
+      </field>
+      <field>
+        <column_name>ERR_DESC</column_name>
+        <stream_name>ERR_DESC</stream_name>
+      </field>
+      <field>
+        <column_name>ERR_CODE</column_name>
+        <stream_name>ERR_CODES</stream_name>
+      </field>
+    </fields>
+    <ignore_errors>N</ignore_errors>
+    <only_when_have_rows>N</only_when_have_rows>
+    <return_field/>
+    <return_keys>N</return_keys>
+    <schema/>
+    <specify_fields>Y</specify_fields>
+    <table>HOP_IU_MR1_REJECTS</table>
+    <tablename_field/>
+    <tablename_in_field>N</tablename_in_field>
+    <tablename_in_table>Y</tablename_in_table>
+    <truncate>N</truncate>
+    <use_batch>N</use_batch>
+    <attributes/>
+    <GUI>
+      <xloc>592</xloc>
+      <yloc>528</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+    <error>
+      <source_transform>Insert update, 100 rows per statement</source_transform>
+      <target_transform>Rejects</target_transform>
+      <is_enabled>Y</is_enabled>
+      <nr_valuename>ERR_COUNT</nr_valuename>
+      <descriptions_valuename>ERR_DESC</descriptions_valuename>
+      <fields_valuename>ERR_FIELDS</fields_valuename>
+      <codes_valuename>ERR_CODES</codes_valuename>
+      <max_errors/>
+      <max_pct_errors/>
+      <min_pct_rows/>
+    </error>
+    <error>
+      <source_transform>Insert update, 1 row per statement</source_transform>
+      <target_transform>Rejects, 1 row per statement</target_transform>
+      <is_enabled>Y</is_enabled>
+      <nr_valuename>ERR_COUNT</nr_valuename>
+      <descriptions_valuename>ERR_DESC</descriptions_valuename>
+      <fields_valuename>ERR_FIELDS</fields_valuename>
+      <codes_valuename>ERR_CODES</codes_valuename>
+      <max_errors/>
+      <max_pct_errors/>
+      <min_pct_rows/>
+    </error>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>

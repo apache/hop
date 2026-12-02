@@ -25,6 +25,8 @@ import java.util.Set;
 import lombok.Getter;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.batch.BatchSupport;
+import org.apache.hop.core.database.batch.IRowBatch;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.batch.PendingKeys;
 import org.apache.hop.core.database.batch.RecoverableBatch;
 import org.apache.hop.core.row.IRowMeta;
@@ -74,14 +76,19 @@ public class InsertUpdateData extends BaseTransformData implements ITransformDat
    */
   public boolean recoveredBatches;
 
-  /** The INSERT batch of {@link #recoveredBatches}, created on the first row. */
-  public RecoverableBatch insertBatch;
+  /**
+   * The INSERT batch of {@link #recoveredBatches}, created on the first row: a {@link
+   * RecoverableBatch} on the one-row INSERT, or a {@link MultiRowBatch} when several rows per
+   * statement are asked for and the database has a multi-row INSERT.
+   */
+  public IRowBatch insertBatch;
 
   /**
-   * The UPDATE batch of {@link #recoveredBatches}, created on the first row; null when updates are
+   * The UPDATE batch of {@link #recoveredBatches}, created on the first row, a {@link
+   * RecoverableBatch} or a {@link MultiRowBatch} as {@link #insertBatch}; null when updates are
    * bypassed.
    */
-  public RecoverableBatch updateBatch;
+  public IRowBatch updateBatch;
 
   /** The INSERT statement, to prepare it again when the driver closed it after a failed batch. */
   public String insertSql;
