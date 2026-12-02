@@ -45,9 +45,6 @@ import org.apache.spark.sql.functions;
  */
 public class SparkUniqueRowsByHashSetHandler extends SparkBaseTransformHandler {
 
-  /** Column that keeps the order the rows came in while they are shuffled. */
-  static final String ROW_NR_COLUMN = "__hop_unique_rows_row_nr";
-
   private final SparkGenericTransformHandler genericHandler;
 
   public SparkUniqueRowsByHashSetHandler(SparkGenericTransformHandler genericHandler) {
@@ -105,12 +102,7 @@ public class SparkUniqueRowsByHashSetHandler extends SparkBaseTransformHandler {
       keyColumns.add(column(key));
     }
 
-    Dataset<Row> placed =
-        input
-            .withColumn(ROW_NR_COLUMN, functions.monotonically_increasing_id())
-            .repartition(keyColumns.toArray(new Column[0]))
-            .sortWithinPartitions(functions.col(ROW_NR_COLUMN))
-            .drop(ROW_NR_COLUMN);
+    Dataset<Row> placed = keysTogetherInOrder(input, keyColumns);
     log.logBasic(
         "Unique Rows By Hashset '"
             + transformMeta.getName()

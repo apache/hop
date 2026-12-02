@@ -300,7 +300,9 @@ public class HopPipelineMetaToSparkConverter {
     // before register() can skip it
     register(SparkConst.MEMORY_GROUP_BY_PLUGIN_ID, () -> new SparkMemoryGroupByHandler());
     register(SparkConst.MERGE_JOIN_PLUGIN_ID, () -> new SparkMergeJoinHandler());
-    register(SparkConst.UNIQUE_ROWS_PLUGIN_ID, () -> new SparkUniqueRowsHandler());
+    register(
+        SparkConst.UNIQUE_ROWS_PLUGIN_ID,
+        () -> new SparkUniqueRowsHandler(genericTransformHandler));
     register(SparkConst.SORT_ROWS_PLUGIN_ID, () -> new SparkSortRowsHandler());
     register(SparkConst.SPARK_FILE_INPUT_PLUGIN_ID, () -> new SparkFileInputHandler());
     register(SparkConst.SPARK_FILE_OUTPUT_PLUGIN_ID, () -> new SparkFileOutputHandler());
@@ -405,6 +407,16 @@ public class HopPipelineMetaToSparkConverter {
           }
         }
         boolean nativeHandler = handler != genericTransformHandler;
+        if (nativeHandler && transformMeta.isDoingErrorHandling() && !handler.supportsErrorHops()) {
+          // A native handler has no rows with errors to hand on: the error transform would read
+          // the transform's output instead
+          throw new HopException(
+              "Transform '"
+                  + transformMeta.getName()
+                  + "' runs natively on Spark, which has no error hop: remove the error hop or run"
+                  + " the pipeline on the Local engine. plugin id="
+                  + pluginId);
+        }
 
         Dataset<Row> input = null;
         IRowMeta rowMeta;

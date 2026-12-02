@@ -1,0 +1,941 @@
+id,stateCode,state,errorCount,errorDescriptions,errorFields,errorCodes
+20,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+23,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+25,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+26,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+30,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+31,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+33,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+34,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+35,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+36,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+37,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+39,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+42,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+43,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+44,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+46,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+51,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+52,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+53,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+54,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+58,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+61,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+62,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+63,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+64,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+66,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+68,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+69,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+70,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+74,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+75,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+76,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+78,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+80,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+81,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+82,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+83,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+84,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+85,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+87,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+88,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+89,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+90,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+91,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+92,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+93,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+94,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+95,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+96,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+97,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+98,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+99,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+100,NM,NEW MEXICO,1,Duplicate state,stateCode,UNRH001
+101,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+102,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+104,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+105,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+106,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+109,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+110,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+111,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+113,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+114,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+115,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+116,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+117,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+118,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+119,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+120,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+121,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+122,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+123,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+124,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+125,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+126,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+127,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+128,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+129,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+130,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+133,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+134,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+135,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+136,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+137,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+139,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+140,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+141,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+142,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+143,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+144,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+145,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+147,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+148,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+149,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+150,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+151,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+152,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+153,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+154,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+155,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+156,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+157,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+158,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+159,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+160,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+161,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+162,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+163,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+164,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+165,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+166,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+167,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+168,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+169,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+170,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+171,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+172,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+173,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+174,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+175,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+177,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+178,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+180,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+181,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+182,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+183,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+184,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+185,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+186,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+187,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+188,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+189,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+190,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+191,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+192,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+193,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+194,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+195,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+196,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+197,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+198,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+199,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+200,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+201,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+202,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+203,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+204,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+205,NM,NEW MEXICO,1,Duplicate state,stateCode,UNRH001
+206,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+207,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+208,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+209,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+210,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+211,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+212,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+213,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+214,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+215,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+216,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+217,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+218,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+219,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+220,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+221,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+222,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+223,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+224,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+225,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+226,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+227,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+228,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+229,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+230,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+231,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+232,NM,NEW MEXICO,1,Duplicate state,stateCode,UNRH001
+233,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+234,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+235,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+236,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+237,NM,NEW MEXICO,1,Duplicate state,stateCode,UNRH001
+238,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+239,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+240,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+241,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+242,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+243,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+244,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+245,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+246,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+247,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+248,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+249,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+251,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+252,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+253,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+254,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+255,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+256,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+257,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+258,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+259,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+260,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+261,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+262,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+263,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+264,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+265,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+266,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+267,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+268,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+269,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+270,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+271,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+272,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+273,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+274,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+275,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+276,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+277,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+278,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+279,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+280,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+281,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+282,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+283,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+284,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+285,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+286,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+287,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+288,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+289,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+290,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+291,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+292,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+293,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+294,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+295,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+296,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+297,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+298,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+299,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+300,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+301,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+302,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+303,NM,NEW MEXICO,1,Duplicate state,stateCode,UNRH001
+304,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+305,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+306,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+307,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+308,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+309,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+310,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+311,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+312,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+313,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+314,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+315,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+316,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+317,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+318,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+319,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+320,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+321,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+322,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+323,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+324,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+325,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+326,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+327,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+328,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+329,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+330,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+331,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+332,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+333,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+334,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+335,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+336,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+337,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+338,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+339,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+340,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+341,SC,SOUTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+343,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+344,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+345,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+346,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+347,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+348,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+349,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+350,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+351,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+352,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+353,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+354,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+355,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+356,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+357,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+358,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+359,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+360,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+361,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+362,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+363,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+364,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+365,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+366,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+367,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+368,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+369,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+370,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+371,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+372,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+373,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+374,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+375,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+376,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+377,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+378,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+379,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+380,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+381,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+382,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+383,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+384,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+385,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+386,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+387,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+388,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+389,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+390,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+391,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+392,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+393,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+394,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+395,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+396,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+397,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+398,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+399,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+400,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+401,SC,SOUTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+402,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+403,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+404,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+405,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+406,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+407,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+408,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+409,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+410,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+411,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+412,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+413,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+414,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+415,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+416,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+417,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+418,SC,SOUTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+419,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+420,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+421,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+422,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+423,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+424,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+425,SC,SOUTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+426,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+427,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+428,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+429,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+430,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+431,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+432,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+433,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+434,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+435,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+436,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+437,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+438,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+439,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+440,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+441,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+442,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+443,NM,NEW MEXICO,1,Duplicate state,stateCode,UNRH001
+444,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+445,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+446,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+447,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+448,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+449,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+450,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+451,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+452,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+453,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+454,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+455,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+456,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+457,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+458,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+459,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+460,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+461,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+462,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+463,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+464,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+465,NM,NEW MEXICO,1,Duplicate state,stateCode,UNRH001
+466,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+467,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+468,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+469,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+470,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+471,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+472,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+473,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+474,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+475,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+476,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+477,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+478,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+479,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+480,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+481,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+482,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+483,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+484,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+485,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+486,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+487,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+488,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+489,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+490,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+491,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+492,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+493,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+494,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+496,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+497,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+498,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+499,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+500,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+501,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+502,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+503,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+504,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+505,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+506,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+507,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+508,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+509,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+510,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+511,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+512,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+513,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+514,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+515,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+516,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+517,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+518,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+519,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+520,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+521,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+522,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+523,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+524,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+525,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+526,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+527,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+528,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+529,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+530,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+531,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+532,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+533,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+534,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+535,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+536,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+537,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+538,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+539,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+540,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+541,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+542,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+543,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+544,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+545,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+546,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+547,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+548,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+549,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+550,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+551,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+552,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+553,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+554,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+555,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+556,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+557,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+558,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+559,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+560,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+561,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+562,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+563,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+564,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+565,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+566,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+567,SC,SOUTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+568,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+569,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+570,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+571,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+572,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+573,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+574,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+575,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+576,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+577,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+578,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+579,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+580,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+581,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+582,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+583,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+584,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+585,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+586,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+587,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+588,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+589,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+590,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+591,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+592,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+593,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+594,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+595,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+596,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+597,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+598,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+599,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+600,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+601,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+602,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+603,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+604,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+605,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+606,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+607,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+608,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+609,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+610,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+611,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+612,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+613,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+614,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+615,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+616,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+617,NM,NEW MEXICO,1,Duplicate state,stateCode,UNRH001
+618,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+619,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+620,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+621,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+622,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+623,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+624,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+625,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+626,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+627,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+628,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+629,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+630,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+631,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+632,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+633,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+634,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+635,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+636,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+637,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+638,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+639,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+640,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+641,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+642,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+643,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+644,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+645,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+646,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+647,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+648,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+649,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+650,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+651,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+652,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+653,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+654,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+655,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+656,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+657,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+658,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+659,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+660,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+661,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+662,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+663,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+664,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+665,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+666,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+667,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+668,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+669,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+670,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+671,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+672,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+673,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+674,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+675,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+676,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+677,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+678,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+679,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+680,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+681,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+682,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+683,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+684,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+685,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+686,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+687,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+688,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+689,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+690,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+691,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+692,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+693,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+694,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+695,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+696,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+697,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+698,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+699,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+700,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+701,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+702,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+703,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+704,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+705,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+706,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+707,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+708,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+709,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+710,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+711,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+712,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+713,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+714,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+715,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+716,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+717,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+718,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+719,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+720,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+721,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+722,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+723,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+724,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+725,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+726,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+727,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+728,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+729,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+730,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+731,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+732,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+733,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+734,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+735,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+736,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+737,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+738,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+739,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+740,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+741,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+742,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+743,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+744,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+745,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+746,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+747,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+748,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+749,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+750,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+751,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+752,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+753,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+754,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+755,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+756,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+757,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+758,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+759,IN,INDIANA,1,Duplicate state,stateCode,UNRH001
+760,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+761,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+762,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+763,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+764,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+765,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+766,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+767,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+768,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+769,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+770,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+771,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+772,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+773,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+774,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+775,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+776,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+777,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+778,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+779,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+780,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+781,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+782,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+783,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+784,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+785,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+786,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+787,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+788,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+789,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+790,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+791,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+792,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+793,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+794,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+795,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+796,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+797,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+798,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+799,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+800,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+801,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+802,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+803,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+804,CO,COLORADO,1,Duplicate state,stateCode,UNRH001
+805,PR,PUERTO RICO,1,Duplicate state,stateCode,UNRH001
+806,MS,MISSISSIPPI,1,Duplicate state,stateCode,UNRH001
+807,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+808,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+809,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+810,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+811,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+812,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+813,ND,NORTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+814,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+815,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+816,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+817,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+818,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+819,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+820,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+821,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+822,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+823,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+824,AR,ARKANSAS,1,Duplicate state,stateCode,UNRH001
+825,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+826,NC,NORTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+827,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+828,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+829,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+830,NM,NEW MEXICO,1,Duplicate state,stateCode,UNRH001
+831,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+832,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+833,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+834,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+835,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+836,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+837,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+838,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+839,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+840,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+841,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+842,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+843,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+844,WY,WYOMING,1,Duplicate state,stateCode,UNRH001
+845,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+846,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+847,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+848,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+849,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+850,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+851,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+852,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+853,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+854,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+855,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+856,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+857,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+858,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+859,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+860,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+861,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+862,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+863,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+864,SC,SOUTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+865,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+866,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+867,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+868,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+869,KY,KENTUCKY,1,Duplicate state,stateCode,UNRH001
+870,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+871,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+872,AL,ALABAMA,1,Duplicate state,stateCode,UNRH001
+873,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+874,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+875,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+876,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+877,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+878,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+879,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+880,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+881,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+882,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+883,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+884,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+885,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+886,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+887,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+888,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+889,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+890,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+891,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+892,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+893,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+894,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+895,HI,HAWAII,1,Duplicate state,stateCode,UNRH001
+896,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+897,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+898,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+899,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+900,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+901,SC,SOUTH CAROLINA,1,Duplicate state,stateCode,UNRH001
+902,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+903,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+904,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+905,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+906,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+907,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+908,PW,PALAU,1,Duplicate state,stateCode,UNRH001
+909,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+910,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+911,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+912,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+913,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+914,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+915,AK,ALASKA,1,Duplicate state,stateCode,UNRH001
+916,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+917,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+918,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+919,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+920,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+921,VI,VIRGIN ISLANDS,1,Duplicate state,stateCode,UNRH001
+922,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+923,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+924,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+925,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+926,CT,CONNECTICUT,1,Duplicate state,stateCode,UNRH001
+927,MT,MONTANA,1,Duplicate state,stateCode,UNRH001
+928,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+929,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+930,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+931,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+932,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+933,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+934,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+935,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+936,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+937,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+938,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+939,FM,FEDERATED STATES OF MICRONESIA,1,Duplicate state,stateCode,UNRH001
+940,NY,NEW YORK,1,Duplicate state,stateCode,UNRH001
+941,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+942,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+943,MP,NORTHERN MARIANA ISLANDS,1,Duplicate state,stateCode,UNRH001
+944,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+945,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+946,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+947,RI,RHODE ISLAND,1,Duplicate state,stateCode,UNRH001
+948,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+949,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+950,MN,MINNESOTA,1,Duplicate state,stateCode,UNRH001
+951,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+952,IL,ILLINOIS,1,Duplicate state,stateCode,UNRH001
+953,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+954,MO,MISSOURI,1,Duplicate state,stateCode,UNRH001
+955,IA,IOWA,1,Duplicate state,stateCode,UNRH001
+956,WA,WASHINGTON,1,Duplicate state,stateCode,UNRH001
+957,NJ,NEW JERSEY,1,Duplicate state,stateCode,UNRH001
+958,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+959,PA,PENNSYLVANIA,1,Duplicate state,stateCode,UNRH001
+960,GA,GEORGIA,1,Duplicate state,stateCode,UNRH001
+961,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+962,MH,MARSHALL ISLANDS,1,Duplicate state,stateCode,UNRH001
+963,VA,VIRGINIA,1,Duplicate state,stateCode,UNRH001
+964,VT,VERMONT,1,Duplicate state,stateCode,UNRH001
+965,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+966,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+967,AZ,ARIZONA,1,Duplicate state,stateCode,UNRH001
+968,AS,AMERICAN SAMOA,1,Duplicate state,stateCode,UNRH001
+969,NH,NEW HAMPSHIRE,1,Duplicate state,stateCode,UNRH001
+970,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+971,NV,NEVADA,1,Duplicate state,stateCode,UNRH001
+972,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+973,SD,SOUTH DAKOTA,1,Duplicate state,stateCode,UNRH001
+974,FL,FLORIDA,1,Duplicate state,stateCode,UNRH001
+975,UT,UTAH,1,Duplicate state,stateCode,UNRH001
+976,ME,MAINE,1,Duplicate state,stateCode,UNRH001
+977,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+978,GU,GUAM,1,Duplicate state,stateCode,UNRH001
+979,ID,IDAHO,1,Duplicate state,stateCode,UNRH001
+980,WV,WEST VIRGINIA,1,Duplicate state,stateCode,UNRH001
+981,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+982,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+983,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+984,OR,OREGON,1,Duplicate state,stateCode,UNRH001
+985,MA,MASSACHUSETTS,1,Duplicate state,stateCode,UNRH001
+986,DC,DISTRICT OF COLUMBIA,1,Duplicate state,stateCode,UNRH001
+987,LA,LOUISIANA,1,Duplicate state,stateCode,UNRH001
+988,DE,DELAWARE,1,Duplicate state,stateCode,UNRH001
+989,WI,WISCONSIN,1,Duplicate state,stateCode,UNRH001
+990,KS,KANSAS,1,Duplicate state,stateCode,UNRH001
+991,OK,OKLAHOMA,1,Duplicate state,stateCode,UNRH001
+992,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001
+993,undefined,undefined,1,Duplicate state,stateCode,UNRH001
+994,MD,MARYLAND,1,Duplicate state,stateCode,UNRH001
+995,TN,TENNESSEE,1,Duplicate state,stateCode,UNRH001
+996,OH,OHIO,1,Duplicate state,stateCode,UNRH001
+997,CA,CALIFORNIA,1,Duplicate state,stateCode,UNRH001
+998,MI,MICHIGAN,1,Duplicate state,stateCode,UNRH001
+999,TX,TEXAS,1,Duplicate state,stateCode,UNRH001
+1000,NE,NEBRASKA,1,Duplicate state,stateCode,UNRH001

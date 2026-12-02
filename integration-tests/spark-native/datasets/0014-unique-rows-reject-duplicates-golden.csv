@@ -1,0 +1,941 @@
+id,stateCode,state,cnt,errorCount,errorDescriptions,errorFields,errorCodes
+42,AK,ALASKA,1,1,Duplicate state,stateCode,UNR001
+111,AK,ALASKA,2,1,Duplicate state,stateCode,UNR001
+124,AK,ALASKA,3,1,Duplicate state,stateCode,UNR001
+218,AK,ALASKA,4,1,Duplicate state,stateCode,UNR001
+263,AK,ALASKA,5,1,Duplicate state,stateCode,UNR001
+468,AK,ALASKA,6,1,Duplicate state,stateCode,UNR001
+482,AK,ALASKA,7,1,Duplicate state,stateCode,UNR001
+536,AK,ALASKA,8,1,Duplicate state,stateCode,UNR001
+555,AK,ALASKA,9,1,Duplicate state,stateCode,UNR001
+576,AK,ALASKA,10,1,Duplicate state,stateCode,UNR001
+583,AK,ALASKA,11,1,Duplicate state,stateCode,UNR001
+689,AK,ALASKA,12,1,Duplicate state,stateCode,UNR001
+732,AK,ALASKA,13,1,Duplicate state,stateCode,UNR001
+833,AK,ALASKA,14,1,Duplicate state,stateCode,UNR001
+862,AK,ALASKA,15,1,Duplicate state,stateCode,UNR001
+874,AK,ALASKA,16,1,Duplicate state,stateCode,UNR001
+877,AK,ALASKA,17,1,Duplicate state,stateCode,UNR001
+915,AK,ALASKA,18,1,Duplicate state,stateCode,UNR001
+247,AL,ALABAMA,1,1,Duplicate state,stateCode,UNR001
+325,AL,ALABAMA,2,1,Duplicate state,stateCode,UNR001
+344,AL,ALABAMA,3,1,Duplicate state,stateCode,UNR001
+386,AL,ALABAMA,4,1,Duplicate state,stateCode,UNR001
+519,AL,ALABAMA,5,1,Duplicate state,stateCode,UNR001
+544,AL,ALABAMA,6,1,Duplicate state,stateCode,UNR001
+565,AL,ALABAMA,7,1,Duplicate state,stateCode,UNR001
+571,AL,ALABAMA,8,1,Duplicate state,stateCode,UNR001
+608,AL,ALABAMA,9,1,Duplicate state,stateCode,UNR001
+656,AL,ALABAMA,10,1,Duplicate state,stateCode,UNR001
+703,AL,ALABAMA,11,1,Duplicate state,stateCode,UNR001
+851,AL,ALABAMA,12,1,Duplicate state,stateCode,UNR001
+872,AL,ALABAMA,13,1,Duplicate state,stateCode,UNR001
+152,AR,ARKANSAS,1,1,Duplicate state,stateCode,UNR001
+187,AR,ARKANSAS,2,1,Duplicate state,stateCode,UNR001
+245,AR,ARKANSAS,3,1,Duplicate state,stateCode,UNR001
+254,AR,ARKANSAS,4,1,Duplicate state,stateCode,UNR001
+321,AR,ARKANSAS,5,1,Duplicate state,stateCode,UNR001
+335,AR,ARKANSAS,6,1,Duplicate state,stateCode,UNR001
+351,AR,ARKANSAS,7,1,Duplicate state,stateCode,UNR001
+400,AR,ARKANSAS,8,1,Duplicate state,stateCode,UNR001
+433,AR,ARKANSAS,9,1,Duplicate state,stateCode,UNR001
+435,AR,ARKANSAS,10,1,Duplicate state,stateCode,UNR001
+504,AR,ARKANSAS,11,1,Duplicate state,stateCode,UNR001
+511,AR,ARKANSAS,12,1,Duplicate state,stateCode,UNR001
+540,AR,ARKANSAS,13,1,Duplicate state,stateCode,UNR001
+644,AR,ARKANSAS,14,1,Duplicate state,stateCode,UNR001
+680,AR,ARKANSAS,15,1,Duplicate state,stateCode,UNR001
+717,AR,ARKANSAS,16,1,Duplicate state,stateCode,UNR001
+800,AR,ARKANSAS,17,1,Duplicate state,stateCode,UNR001
+817,AR,ARKANSAS,18,1,Duplicate state,stateCode,UNR001
+824,AR,ARKANSAS,19,1,Duplicate state,stateCode,UNR001
+63,AS,AMERICAN SAMOA,1,1,Duplicate state,stateCode,UNR001
+128,AS,AMERICAN SAMOA,2,1,Duplicate state,stateCode,UNR001
+193,AS,AMERICAN SAMOA,3,1,Duplicate state,stateCode,UNR001
+365,AS,AMERICAN SAMOA,4,1,Duplicate state,stateCode,UNR001
+380,AS,AMERICAN SAMOA,5,1,Duplicate state,stateCode,UNR001
+412,AS,AMERICAN SAMOA,6,1,Duplicate state,stateCode,UNR001
+447,AS,AMERICAN SAMOA,7,1,Duplicate state,stateCode,UNR001
+505,AS,AMERICAN SAMOA,8,1,Duplicate state,stateCode,UNR001
+616,AS,AMERICAN SAMOA,9,1,Duplicate state,stateCode,UNR001
+623,AS,AMERICAN SAMOA,10,1,Duplicate state,stateCode,UNR001
+753,AS,AMERICAN SAMOA,11,1,Duplicate state,stateCode,UNR001
+784,AS,AMERICAN SAMOA,12,1,Duplicate state,stateCode,UNR001
+911,AS,AMERICAN SAMOA,13,1,Duplicate state,stateCode,UNR001
+968,AS,AMERICAN SAMOA,14,1,Duplicate state,stateCode,UNR001
+180,AZ,ARIZONA,1,1,Duplicate state,stateCode,UNR001
+261,AZ,ARIZONA,2,1,Duplicate state,stateCode,UNR001
+323,AZ,ARIZONA,3,1,Duplicate state,stateCode,UNR001
+339,AZ,ARIZONA,4,1,Duplicate state,stateCode,UNR001
+399,AZ,ARIZONA,5,1,Duplicate state,stateCode,UNR001
+410,AZ,ARIZONA,6,1,Duplicate state,stateCode,UNR001
+503,AZ,ARIZONA,7,1,Duplicate state,stateCode,UNR001
+655,AZ,ARIZONA,8,1,Duplicate state,stateCode,UNR001
+712,AZ,ARIZONA,9,1,Duplicate state,stateCode,UNR001
+726,AZ,ARIZONA,10,1,Duplicate state,stateCode,UNR001
+790,AZ,ARIZONA,11,1,Duplicate state,stateCode,UNR001
+878,AZ,ARIZONA,12,1,Duplicate state,stateCode,UNR001
+944,AZ,ARIZONA,13,1,Duplicate state,stateCode,UNR001
+967,AZ,ARIZONA,14,1,Duplicate state,stateCode,UNR001
+25,CA,CALIFORNIA,1,1,Duplicate state,stateCode,UNR001
+26,CA,CALIFORNIA,2,1,Duplicate state,stateCode,UNR001
+44,CA,CALIFORNIA,3,1,Duplicate state,stateCode,UNR001
+135,CA,CALIFORNIA,4,1,Duplicate state,stateCode,UNR001
+177,CA,CALIFORNIA,5,1,Duplicate state,stateCode,UNR001
+181,CA,CALIFORNIA,6,1,Duplicate state,stateCode,UNR001
+272,CA,CALIFORNIA,7,1,Duplicate state,stateCode,UNR001
+304,CA,CALIFORNIA,8,1,Duplicate state,stateCode,UNR001
+308,CA,CALIFORNIA,9,1,Duplicate state,stateCode,UNR001
+422,CA,CALIFORNIA,10,1,Duplicate state,stateCode,UNR001
+561,CA,CALIFORNIA,11,1,Duplicate state,stateCode,UNR001
+600,CA,CALIFORNIA,12,1,Duplicate state,stateCode,UNR001
+731,CA,CALIFORNIA,13,1,Duplicate state,stateCode,UNR001
+756,CA,CALIFORNIA,14,1,Duplicate state,stateCode,UNR001
+807,CA,CALIFORNIA,15,1,Duplicate state,stateCode,UNR001
+912,CA,CALIFORNIA,16,1,Duplicate state,stateCode,UNR001
+919,CA,CALIFORNIA,17,1,Duplicate state,stateCode,UNR001
+997,CA,CALIFORNIA,18,1,Duplicate state,stateCode,UNR001
+76,CO,COLORADO,1,1,Duplicate state,stateCode,UNR001
+165,CO,COLORADO,2,1,Duplicate state,stateCode,UNR001
+167,CO,COLORADO,3,1,Duplicate state,stateCode,UNR001
+199,CO,COLORADO,4,1,Duplicate state,stateCode,UNR001
+258,CO,COLORADO,5,1,Duplicate state,stateCode,UNR001
+280,CO,COLORADO,6,1,Duplicate state,stateCode,UNR001
+281,CO,COLORADO,7,1,Duplicate state,stateCode,UNR001
+292,CO,COLORADO,8,1,Duplicate state,stateCode,UNR001
+449,CO,COLORADO,9,1,Duplicate state,stateCode,UNR001
+543,CO,COLORADO,10,1,Duplicate state,stateCode,UNR001
+547,CO,COLORADO,11,1,Duplicate state,stateCode,UNR001
+552,CO,COLORADO,12,1,Duplicate state,stateCode,UNR001
+563,CO,COLORADO,13,1,Duplicate state,stateCode,UNR001
+588,CO,COLORADO,14,1,Duplicate state,stateCode,UNR001
+624,CO,COLORADO,15,1,Duplicate state,stateCode,UNR001
+667,CO,COLORADO,16,1,Duplicate state,stateCode,UNR001
+804,CO,COLORADO,17,1,Duplicate state,stateCode,UNR001
+329,CT,CONNECTICUT,1,1,Duplicate state,stateCode,UNR001
+361,CT,CONNECTICUT,2,1,Duplicate state,stateCode,UNR001
+362,CT,CONNECTICUT,3,1,Duplicate state,stateCode,UNR001
+398,CT,CONNECTICUT,4,1,Duplicate state,stateCode,UNR001
+405,CT,CONNECTICUT,5,1,Duplicate state,stateCode,UNR001
+596,CT,CONNECTICUT,6,1,Duplicate state,stateCode,UNR001
+613,CT,CONNECTICUT,7,1,Duplicate state,stateCode,UNR001
+626,CT,CONNECTICUT,8,1,Duplicate state,stateCode,UNR001
+661,CT,CONNECTICUT,9,1,Duplicate state,stateCode,UNR001
+663,CT,CONNECTICUT,10,1,Duplicate state,stateCode,UNR001
+733,CT,CONNECTICUT,11,1,Duplicate state,stateCode,UNR001
+802,CT,CONNECTICUT,12,1,Duplicate state,stateCode,UNR001
+926,CT,CONNECTICUT,13,1,Duplicate state,stateCode,UNR001
+58,DC,DISTRICT OF COLUMBIA,1,1,Duplicate state,stateCode,UNR001
+89,DC,DISTRICT OF COLUMBIA,2,1,Duplicate state,stateCode,UNR001
+150,DC,DISTRICT OF COLUMBIA,3,1,Duplicate state,stateCode,UNR001
+236,DC,DISTRICT OF COLUMBIA,4,1,Duplicate state,stateCode,UNR001
+251,DC,DISTRICT OF COLUMBIA,5,1,Duplicate state,stateCode,UNR001
+256,DC,DISTRICT OF COLUMBIA,6,1,Duplicate state,stateCode,UNR001
+317,DC,DISTRICT OF COLUMBIA,7,1,Duplicate state,stateCode,UNR001
+369,DC,DISTRICT OF COLUMBIA,8,1,Duplicate state,stateCode,UNR001
+392,DC,DISTRICT OF COLUMBIA,9,1,Duplicate state,stateCode,UNR001
+556,DC,DISTRICT OF COLUMBIA,10,1,Duplicate state,stateCode,UNR001
+632,DC,DISTRICT OF COLUMBIA,11,1,Duplicate state,stateCode,UNR001
+676,DC,DISTRICT OF COLUMBIA,12,1,Duplicate state,stateCode,UNR001
+771,DC,DISTRICT OF COLUMBIA,13,1,Duplicate state,stateCode,UNR001
+792,DC,DISTRICT OF COLUMBIA,14,1,Duplicate state,stateCode,UNR001
+986,DC,DISTRICT OF COLUMBIA,15,1,Duplicate state,stateCode,UNR001
+188,DE,DELAWARE,1,1,Duplicate state,stateCode,UNR001
+417,DE,DELAWARE,2,1,Duplicate state,stateCode,UNR001
+452,DE,DELAWARE,3,1,Duplicate state,stateCode,UNR001
+481,DE,DELAWARE,4,1,Duplicate state,stateCode,UNR001
+489,DE,DELAWARE,5,1,Duplicate state,stateCode,UNR001
+501,DE,DELAWARE,6,1,Duplicate state,stateCode,UNR001
+564,DE,DELAWARE,7,1,Duplicate state,stateCode,UNR001
+653,DE,DELAWARE,8,1,Duplicate state,stateCode,UNR001
+659,DE,DELAWARE,9,1,Duplicate state,stateCode,UNR001
+693,DE,DELAWARE,10,1,Duplicate state,stateCode,UNR001
+697,DE,DELAWARE,11,1,Duplicate state,stateCode,UNR001
+751,DE,DELAWARE,12,1,Duplicate state,stateCode,UNR001
+760,DE,DELAWARE,13,1,Duplicate state,stateCode,UNR001
+768,DE,DELAWARE,14,1,Duplicate state,stateCode,UNR001
+825,DE,DELAWARE,15,1,Duplicate state,stateCode,UNR001
+837,DE,DELAWARE,16,1,Duplicate state,stateCode,UNR001
+988,DE,DELAWARE,17,1,Duplicate state,stateCode,UNR001
+70,FL,FLORIDA,1,1,Duplicate state,stateCode,UNR001
+96,FL,FLORIDA,2,1,Duplicate state,stateCode,UNR001
+125,FL,FLORIDA,3,1,Duplicate state,stateCode,UNR001
+178,FL,FLORIDA,4,1,Duplicate state,stateCode,UNR001
+202,FL,FLORIDA,5,1,Duplicate state,stateCode,UNR001
+212,FL,FLORIDA,6,1,Duplicate state,stateCode,UNR001
+269,FL,FLORIDA,7,1,Duplicate state,stateCode,UNR001
+296,FL,FLORIDA,8,1,Duplicate state,stateCode,UNR001
+320,FL,FLORIDA,9,1,Duplicate state,stateCode,UNR001
+346,FL,FLORIDA,10,1,Duplicate state,stateCode,UNR001
+389,FL,FLORIDA,11,1,Duplicate state,stateCode,UNR001
+479,FL,FLORIDA,12,1,Duplicate state,stateCode,UNR001
+630,FL,FLORIDA,13,1,Duplicate state,stateCode,UNR001
+662,FL,FLORIDA,14,1,Duplicate state,stateCode,UNR001
+681,FL,FLORIDA,15,1,Duplicate state,stateCode,UNR001
+748,FL,FLORIDA,16,1,Duplicate state,stateCode,UNR001
+765,FL,FLORIDA,17,1,Duplicate state,stateCode,UNR001
+897,FL,FLORIDA,18,1,Duplicate state,stateCode,UNR001
+974,FL,FLORIDA,19,1,Duplicate state,stateCode,UNR001
+227,FM,FEDERATED STATES OF MICRONESIA,1,1,Duplicate state,stateCode,UNR001
+462,FM,FEDERATED STATES OF MICRONESIA,2,1,Duplicate state,stateCode,UNR001
+474,FM,FEDERATED STATES OF MICRONESIA,3,1,Duplicate state,stateCode,UNR001
+533,FM,FEDERATED STATES OF MICRONESIA,4,1,Duplicate state,stateCode,UNR001
+534,FM,FEDERATED STATES OF MICRONESIA,5,1,Duplicate state,stateCode,UNR001
+570,FM,FEDERATED STATES OF MICRONESIA,6,1,Duplicate state,stateCode,UNR001
+651,FM,FEDERATED STATES OF MICRONESIA,7,1,Duplicate state,stateCode,UNR001
+702,FM,FEDERATED STATES OF MICRONESIA,8,1,Duplicate state,stateCode,UNR001
+795,FM,FEDERATED STATES OF MICRONESIA,9,1,Duplicate state,stateCode,UNR001
+846,FM,FEDERATED STATES OF MICRONESIA,10,1,Duplicate state,stateCode,UNR001
+939,FM,FEDERATED STATES OF MICRONESIA,11,1,Duplicate state,stateCode,UNR001
+30,GA,GEORGIA,1,1,Duplicate state,stateCode,UNR001
+51,GA,GEORGIA,2,1,Duplicate state,stateCode,UNR001
+81,GA,GEORGIA,3,1,Duplicate state,stateCode,UNR001
+109,GA,GEORGIA,4,1,Duplicate state,stateCode,UNR001
+113,GA,GEORGIA,5,1,Duplicate state,stateCode,UNR001
+271,GA,GEORGIA,6,1,Duplicate state,stateCode,UNR001
+421,GA,GEORGIA,7,1,Duplicate state,stateCode,UNR001
+705,GA,GEORGIA,8,1,Duplicate state,stateCode,UNR001
+794,GA,GEORGIA,9,1,Duplicate state,stateCode,UNR001
+835,GA,GEORGIA,10,1,Duplicate state,stateCode,UNR001
+893,GA,GEORGIA,11,1,Duplicate state,stateCode,UNR001
+918,GA,GEORGIA,12,1,Duplicate state,stateCode,UNR001
+960,GA,GEORGIA,13,1,Duplicate state,stateCode,UNR001
+82,GU,GUAM,1,1,Duplicate state,stateCode,UNR001
+208,GU,GUAM,2,1,Duplicate state,stateCode,UNR001
+259,GU,GUAM,3,1,Duplicate state,stateCode,UNR001
+318,GU,GUAM,4,1,Duplicate state,stateCode,UNR001
+332,GU,GUAM,5,1,Duplicate state,stateCode,UNR001
+426,GU,GUAM,6,1,Duplicate state,stateCode,UNR001
+496,GU,GUAM,7,1,Duplicate state,stateCode,UNR001
+569,GU,GUAM,8,1,Duplicate state,stateCode,UNR001
+727,GU,GUAM,9,1,Duplicate state,stateCode,UNR001
+736,GU,GUAM,10,1,Duplicate state,stateCode,UNR001
+773,GU,GUAM,11,1,Duplicate state,stateCode,UNR001
+808,GU,GUAM,12,1,Duplicate state,stateCode,UNR001
+818,GU,GUAM,13,1,Duplicate state,stateCode,UNR001
+839,GU,GUAM,14,1,Duplicate state,stateCode,UNR001
+876,GU,GUAM,15,1,Duplicate state,stateCode,UNR001
+906,GU,GUAM,16,1,Duplicate state,stateCode,UNR001
+970,GU,GUAM,17,1,Duplicate state,stateCode,UNR001
+978,GU,GUAM,18,1,Duplicate state,stateCode,UNR001
+110,HI,HAWAII,1,1,Duplicate state,stateCode,UNR001
+143,HI,HAWAII,2,1,Duplicate state,stateCode,UNR001
+222,HI,HAWAII,3,1,Duplicate state,stateCode,UNR001
+279,HI,HAWAII,4,1,Duplicate state,stateCode,UNR001
+302,HI,HAWAII,5,1,Duplicate state,stateCode,UNR001
+355,HI,HAWAII,6,1,Duplicate state,stateCode,UNR001
+376,HI,HAWAII,7,1,Duplicate state,stateCode,UNR001
+378,HI,HAWAII,8,1,Duplicate state,stateCode,UNR001
+432,HI,HAWAII,9,1,Duplicate state,stateCode,UNR001
+491,HI,HAWAII,10,1,Duplicate state,stateCode,UNR001
+497,HI,HAWAII,11,1,Duplicate state,stateCode,UNR001
+593,HI,HAWAII,12,1,Duplicate state,stateCode,UNR001
+619,HI,HAWAII,13,1,Duplicate state,stateCode,UNR001
+672,HI,HAWAII,14,1,Duplicate state,stateCode,UNR001
+691,HI,HAWAII,15,1,Duplicate state,stateCode,UNR001
+734,HI,HAWAII,16,1,Duplicate state,stateCode,UNR001
+749,HI,HAWAII,17,1,Duplicate state,stateCode,UNR001
+763,HI,HAWAII,18,1,Duplicate state,stateCode,UNR001
+783,HI,HAWAII,19,1,Duplicate state,stateCode,UNR001
+834,HI,HAWAII,20,1,Duplicate state,stateCode,UNR001
+895,HI,HAWAII,21,1,Duplicate state,stateCode,UNR001
+500,IA,IOWA,1,1,Duplicate state,stateCode,UNR001
+517,IA,IOWA,2,1,Duplicate state,stateCode,UNR001
+553,IA,IOWA,3,1,Duplicate state,stateCode,UNR001
+585,IA,IOWA,4,1,Duplicate state,stateCode,UNR001
+602,IA,IOWA,5,1,Duplicate state,stateCode,UNR001
+633,IA,IOWA,6,1,Duplicate state,stateCode,UNR001
+654,IA,IOWA,7,1,Duplicate state,stateCode,UNR001
+711,IA,IOWA,8,1,Duplicate state,stateCode,UNR001
+788,IA,IOWA,9,1,Duplicate state,stateCode,UNR001
+904,IA,IOWA,10,1,Duplicate state,stateCode,UNR001
+914,IA,IOWA,11,1,Duplicate state,stateCode,UNR001
+931,IA,IOWA,12,1,Duplicate state,stateCode,UNR001
+955,IA,IOWA,13,1,Duplicate state,stateCode,UNR001
+121,ID,IDAHO,1,1,Duplicate state,stateCode,UNR001
+367,ID,IDAHO,2,1,Duplicate state,stateCode,UNR001
+522,ID,IDAHO,3,1,Duplicate state,stateCode,UNR001
+531,ID,IDAHO,4,1,Duplicate state,stateCode,UNR001
+629,ID,IDAHO,5,1,Duplicate state,stateCode,UNR001
+678,ID,IDAHO,6,1,Duplicate state,stateCode,UNR001
+735,ID,IDAHO,7,1,Duplicate state,stateCode,UNR001
+799,ID,IDAHO,8,1,Duplicate state,stateCode,UNR001
+823,ID,IDAHO,9,1,Duplicate state,stateCode,UNR001
+828,ID,IDAHO,10,1,Duplicate state,stateCode,UNR001
+859,ID,IDAHO,11,1,Duplicate state,stateCode,UNR001
+900,ID,IDAHO,12,1,Duplicate state,stateCode,UNR001
+979,ID,IDAHO,13,1,Duplicate state,stateCode,UNR001
+314,IL,ILLINOIS,1,1,Duplicate state,stateCode,UNR001
+368,IL,ILLINOIS,2,1,Duplicate state,stateCode,UNR001
+498,IL,ILLINOIS,3,1,Duplicate state,stateCode,UNR001
+559,IL,ILLINOIS,4,1,Duplicate state,stateCode,UNR001
+594,IL,ILLINOIS,5,1,Duplicate state,stateCode,UNR001
+685,IL,ILLINOIS,6,1,Duplicate state,stateCode,UNR001
+692,IL,ILLINOIS,7,1,Duplicate state,stateCode,UNR001
+724,IL,ILLINOIS,8,1,Duplicate state,stateCode,UNR001
+827,IL,ILLINOIS,9,1,Duplicate state,stateCode,UNR001
+870,IL,ILLINOIS,10,1,Duplicate state,stateCode,UNR001
+885,IL,ILLINOIS,11,1,Duplicate state,stateCode,UNR001
+952,IL,ILLINOIS,12,1,Duplicate state,stateCode,UNR001
+33,IN,INDIANA,1,1,Duplicate state,stateCode,UNR001
+84,IN,INDIANA,2,1,Duplicate state,stateCode,UNR001
+129,IN,INDIANA,3,1,Duplicate state,stateCode,UNR001
+151,IN,INDIANA,4,1,Duplicate state,stateCode,UNR001
+190,IN,INDIANA,5,1,Duplicate state,stateCode,UNR001
+248,IN,INDIANA,6,1,Duplicate state,stateCode,UNR001
+253,IN,INDIANA,7,1,Duplicate state,stateCode,UNR001
+353,IN,INDIANA,8,1,Duplicate state,stateCode,UNR001
+490,IN,INDIANA,9,1,Duplicate state,stateCode,UNR001
+527,IN,INDIANA,10,1,Duplicate state,stateCode,UNR001
+535,IN,INDIANA,11,1,Duplicate state,stateCode,UNR001
+592,IN,INDIANA,12,1,Duplicate state,stateCode,UNR001
+646,IN,INDIANA,13,1,Duplicate state,stateCode,UNR001
+665,IN,INDIANA,14,1,Duplicate state,stateCode,UNR001
+708,IN,INDIANA,15,1,Duplicate state,stateCode,UNR001
+709,IN,INDIANA,16,1,Duplicate state,stateCode,UNR001
+710,IN,INDIANA,17,1,Duplicate state,stateCode,UNR001
+745,IN,INDIANA,18,1,Duplicate state,stateCode,UNR001
+759,IN,INDIANA,19,1,Duplicate state,stateCode,UNR001
+97,KS,KANSAS,1,1,Duplicate state,stateCode,UNR001
+115,KS,KANSAS,2,1,Duplicate state,stateCode,UNR001
+168,KS,KANSAS,3,1,Duplicate state,stateCode,UNR001
+210,KS,KANSAS,4,1,Duplicate state,stateCode,UNR001
+216,KS,KANSAS,5,1,Duplicate state,stateCode,UNR001
+270,KS,KANSAS,6,1,Duplicate state,stateCode,UNR001
+371,KS,KANSAS,7,1,Duplicate state,stateCode,UNR001
+420,KS,KANSAS,8,1,Duplicate state,stateCode,UNR001
+434,KS,KANSAS,9,1,Duplicate state,stateCode,UNR001
+545,KS,KANSAS,10,1,Duplicate state,stateCode,UNR001
+546,KS,KANSAS,11,1,Duplicate state,stateCode,UNR001
+578,KS,KANSAS,12,1,Duplicate state,stateCode,UNR001
+581,KS,KANSAS,13,1,Duplicate state,stateCode,UNR001
+743,KS,KANSAS,14,1,Duplicate state,stateCode,UNR001
+868,KS,KANSAS,15,1,Duplicate state,stateCode,UNR001
+977,KS,KANSAS,16,1,Duplicate state,stateCode,UNR001
+990,KS,KANSAS,17,1,Duplicate state,stateCode,UNR001
+166,KY,KENTUCKY,1,1,Duplicate state,stateCode,UNR001
+175,KY,KENTUCKY,2,1,Duplicate state,stateCode,UNR001
+194,KY,KENTUCKY,3,1,Duplicate state,stateCode,UNR001
+231,KY,KENTUCKY,4,1,Duplicate state,stateCode,UNR001
+327,KY,KENTUCKY,5,1,Duplicate state,stateCode,UNR001
+352,KY,KENTUCKY,6,1,Duplicate state,stateCode,UNR001
+463,KY,KENTUCKY,7,1,Duplicate state,stateCode,UNR001
+521,KY,KENTUCKY,8,1,Duplicate state,stateCode,UNR001
+539,KY,KENTUCKY,9,1,Duplicate state,stateCode,UNR001
+615,KY,KENTUCKY,10,1,Duplicate state,stateCode,UNR001
+647,KY,KENTUCKY,11,1,Duplicate state,stateCode,UNR001
+698,KY,KENTUCKY,12,1,Duplicate state,stateCode,UNR001
+707,KY,KENTUCKY,13,1,Duplicate state,stateCode,UNR001
+713,KY,KENTUCKY,14,1,Duplicate state,stateCode,UNR001
+725,KY,KENTUCKY,15,1,Duplicate state,stateCode,UNR001
+747,KY,KENTUCKY,16,1,Duplicate state,stateCode,UNR001
+869,KY,KENTUCKY,17,1,Duplicate state,stateCode,UNR001
+80,LA,LOUISIANA,1,1,Duplicate state,stateCode,UNR001
+140,LA,LOUISIANA,2,1,Duplicate state,stateCode,UNR001
+163,LA,LOUISIANA,3,1,Duplicate state,stateCode,UNR001
+225,LA,LOUISIANA,4,1,Duplicate state,stateCode,UNR001
+230,LA,LOUISIANA,5,1,Duplicate state,stateCode,UNR001
+294,LA,LOUISIANA,6,1,Duplicate state,stateCode,UNR001
+374,LA,LOUISIANA,7,1,Duplicate state,stateCode,UNR001
+413,LA,LOUISIANA,8,1,Duplicate state,stateCode,UNR001
+437,LA,LOUISIANA,9,1,Duplicate state,stateCode,UNR001
+470,LA,LOUISIANA,10,1,Duplicate state,stateCode,UNR001
+486,LA,LOUISIANA,11,1,Duplicate state,stateCode,UNR001
+524,LA,LOUISIANA,12,1,Duplicate state,stateCode,UNR001
+566,LA,LOUISIANA,13,1,Duplicate state,stateCode,UNR001
+597,LA,LOUISIANA,14,1,Duplicate state,stateCode,UNR001
+611,LA,LOUISIANA,15,1,Duplicate state,stateCode,UNR001
+625,LA,LOUISIANA,16,1,Duplicate state,stateCode,UNR001
+750,LA,LOUISIANA,17,1,Duplicate state,stateCode,UNR001
+907,LA,LOUISIANA,18,1,Duplicate state,stateCode,UNR001
+934,LA,LOUISIANA,19,1,Duplicate state,stateCode,UNR001
+987,LA,LOUISIANA,20,1,Duplicate state,stateCode,UNR001
+95,MA,MASSACHUSETTS,1,1,Duplicate state,stateCode,UNR001
+153,MA,MASSACHUSETTS,2,1,Duplicate state,stateCode,UNR001
+164,MA,MASSACHUSETTS,3,1,Duplicate state,stateCode,UNR001
+214,MA,MASSACHUSETTS,4,1,Duplicate state,stateCode,UNR001
+360,MA,MASSACHUSETTS,5,1,Duplicate state,stateCode,UNR001
+450,MA,MASSACHUSETTS,6,1,Duplicate state,stateCode,UNR001
+514,MA,MASSACHUSETTS,7,1,Duplicate state,stateCode,UNR001
+595,MA,MASSACHUSETTS,8,1,Duplicate state,stateCode,UNR001
+605,MA,MASSACHUSETTS,9,1,Duplicate state,stateCode,UNR001
+621,MA,MASSACHUSETTS,10,1,Duplicate state,stateCode,UNR001
+649,MA,MASSACHUSETTS,11,1,Duplicate state,stateCode,UNR001
+675,MA,MASSACHUSETTS,12,1,Duplicate state,stateCode,UNR001
+739,MA,MASSACHUSETTS,13,1,Duplicate state,stateCode,UNR001
+838,MA,MASSACHUSETTS,14,1,Duplicate state,stateCode,UNR001
+938,MA,MASSACHUSETTS,15,1,Duplicate state,stateCode,UNR001
+958,MA,MASSACHUSETTS,16,1,Duplicate state,stateCode,UNR001
+985,MA,MASSACHUSETTS,17,1,Duplicate state,stateCode,UNR001
+20,MD,MARYLAND,1,1,Duplicate state,stateCode,UNR001
+78,MD,MARYLAND,2,1,Duplicate state,stateCode,UNR001
+99,MD,MARYLAND,3,1,Duplicate state,stateCode,UNR001
+249,MD,MARYLAND,4,1,Duplicate state,stateCode,UNR001
+260,MD,MARYLAND,5,1,Duplicate state,stateCode,UNR001
+459,MD,MARYLAND,6,1,Duplicate state,stateCode,UNR001
+464,MD,MARYLAND,7,1,Duplicate state,stateCode,UNR001
+467,MD,MARYLAND,8,1,Duplicate state,stateCode,UNR001
+510,MD,MARYLAND,9,1,Duplicate state,stateCode,UNR001
+721,MD,MARYLAND,10,1,Duplicate state,stateCode,UNR001
+772,MD,MARYLAND,11,1,Duplicate state,stateCode,UNR001
+780,MD,MARYLAND,12,1,Duplicate state,stateCode,UNR001
+791,MD,MARYLAND,13,1,Duplicate state,stateCode,UNR001
+832,MD,MARYLAND,14,1,Duplicate state,stateCode,UNR001
+880,MD,MARYLAND,15,1,Duplicate state,stateCode,UNR001
+948,MD,MARYLAND,16,1,Duplicate state,stateCode,UNR001
+994,MD,MARYLAND,17,1,Duplicate state,stateCode,UNR001
+87,ME,MAINE,1,1,Duplicate state,stateCode,UNR001
+91,ME,MAINE,2,1,Duplicate state,stateCode,UNR001
+246,ME,MAINE,3,1,Duplicate state,stateCode,UNR001
+268,ME,MAINE,4,1,Duplicate state,stateCode,UNR001
+277,ME,MAINE,5,1,Duplicate state,stateCode,UNR001
+285,ME,MAINE,6,1,Duplicate state,stateCode,UNR001
+391,ME,MAINE,7,1,Duplicate state,stateCode,UNR001
+416,ME,MAINE,8,1,Duplicate state,stateCode,UNR001
+453,ME,MAINE,9,1,Duplicate state,stateCode,UNR001
+666,ME,MAINE,10,1,Duplicate state,stateCode,UNR001
+766,ME,MAINE,11,1,Duplicate state,stateCode,UNR001
+786,ME,MAINE,12,1,Duplicate state,stateCode,UNR001
+848,ME,MAINE,13,1,Duplicate state,stateCode,UNR001
+875,ME,MAINE,14,1,Duplicate state,stateCode,UNR001
+892,ME,MAINE,15,1,Duplicate state,stateCode,UNR001
+928,ME,MAINE,16,1,Duplicate state,stateCode,UNR001
+937,ME,MAINE,17,1,Duplicate state,stateCode,UNR001
+976,ME,MAINE,18,1,Duplicate state,stateCode,UNR001
+114,MH,MARSHALL ISLANDS,1,1,Duplicate state,stateCode,UNR001
+196,MH,MARSHALL ISLANDS,2,1,Duplicate state,stateCode,UNR001
+255,MH,MARSHALL ISLANDS,3,1,Duplicate state,stateCode,UNR001
+283,MH,MARSHALL ISLANDS,4,1,Duplicate state,stateCode,UNR001
+428,MH,MARSHALL ISLANDS,5,1,Duplicate state,stateCode,UNR001
+631,MH,MARSHALL ISLANDS,6,1,Duplicate state,stateCode,UNR001
+645,MH,MARSHALL ISLANDS,7,1,Duplicate state,stateCode,UNR001
+660,MH,MARSHALL ISLANDS,8,1,Duplicate state,stateCode,UNR001
+664,MH,MARSHALL ISLANDS,9,1,Duplicate state,stateCode,UNR001
+829,MH,MARSHALL ISLANDS,10,1,Duplicate state,stateCode,UNR001
+831,MH,MARSHALL ISLANDS,11,1,Duplicate state,stateCode,UNR001
+930,MH,MARSHALL ISLANDS,12,1,Duplicate state,stateCode,UNR001
+962,MH,MARSHALL ISLANDS,13,1,Duplicate state,stateCode,UNR001
+234,MI,MICHIGAN,1,1,Duplicate state,stateCode,UNR001
+243,MI,MICHIGAN,2,1,Duplicate state,stateCode,UNR001
+363,MI,MICHIGAN,3,1,Duplicate state,stateCode,UNR001
+366,MI,MICHIGAN,4,1,Duplicate state,stateCode,UNR001
+636,MI,MICHIGAN,5,1,Duplicate state,stateCode,UNR001
+671,MI,MICHIGAN,6,1,Duplicate state,stateCode,UNR001
+894,MI,MICHIGAN,7,1,Duplicate state,stateCode,UNR001
+951,MI,MICHIGAN,8,1,Duplicate state,stateCode,UNR001
+966,MI,MICHIGAN,9,1,Duplicate state,stateCode,UNR001
+998,MI,MICHIGAN,10,1,Duplicate state,stateCode,UNR001
+147,MN,MINNESOTA,1,1,Duplicate state,stateCode,UNR001
+170,MN,MINNESOTA,2,1,Duplicate state,stateCode,UNR001
+238,MN,MINNESOTA,3,1,Duplicate state,stateCode,UNR001
+275,MN,MINNESOTA,4,1,Duplicate state,stateCode,UNR001
+276,MN,MINNESOTA,5,1,Duplicate state,stateCode,UNR001
+288,MN,MINNESOTA,6,1,Duplicate state,stateCode,UNR001
+379,MN,MINNESOTA,7,1,Duplicate state,stateCode,UNR001
+396,MN,MINNESOTA,8,1,Duplicate state,stateCode,UNR001
+407,MN,MINNESOTA,9,1,Duplicate state,stateCode,UNR001
+411,MN,MINNESOTA,10,1,Duplicate state,stateCode,UNR001
+446,MN,MINNESOTA,11,1,Duplicate state,stateCode,UNR001
+456,MN,MINNESOTA,12,1,Duplicate state,stateCode,UNR001
+483,MN,MINNESOTA,13,1,Duplicate state,stateCode,UNR001
+484,MN,MINNESOTA,14,1,Duplicate state,stateCode,UNR001
+513,MN,MINNESOTA,15,1,Duplicate state,stateCode,UNR001
+528,MN,MINNESOTA,16,1,Duplicate state,stateCode,UNR001
+532,MN,MINNESOTA,17,1,Duplicate state,stateCode,UNR001
+770,MN,MINNESOTA,18,1,Duplicate state,stateCode,UNR001
+882,MN,MINNESOTA,19,1,Duplicate state,stateCode,UNR001
+891,MN,MINNESOTA,20,1,Duplicate state,stateCode,UNR001
+899,MN,MINNESOTA,21,1,Duplicate state,stateCode,UNR001
+950,MN,MINNESOTA,22,1,Duplicate state,stateCode,UNR001
+54,MO,MISSOURI,1,1,Duplicate state,stateCode,UNR001
+94,MO,MISSOURI,2,1,Duplicate state,stateCode,UNR001
+106,MO,MISSOURI,3,1,Duplicate state,stateCode,UNR001
+127,MO,MISSOURI,4,1,Duplicate state,stateCode,UNR001
+186,MO,MISSOURI,5,1,Duplicate state,stateCode,UNR001
+266,MO,MISSOURI,6,1,Duplicate state,stateCode,UNR001
+406,MO,MISSOURI,7,1,Duplicate state,stateCode,UNR001
+423,MO,MISSOURI,8,1,Duplicate state,stateCode,UNR001
+499,MO,MISSOURI,9,1,Duplicate state,stateCode,UNR001
+682,MO,MISSOURI,10,1,Duplicate state,stateCode,UNR001
+688,MO,MISSOURI,11,1,Duplicate state,stateCode,UNR001
+701,MO,MISSOURI,12,1,Duplicate state,stateCode,UNR001
+775,MO,MISSOURI,13,1,Duplicate state,stateCode,UNR001
+801,MO,MISSOURI,14,1,Duplicate state,stateCode,UNR001
+820,MO,MISSOURI,15,1,Duplicate state,stateCode,UNR001
+821,MO,MISSOURI,16,1,Duplicate state,stateCode,UNR001
+923,MO,MISSOURI,17,1,Duplicate state,stateCode,UNR001
+954,MO,MISSOURI,18,1,Duplicate state,stateCode,UNR001
+102,MP,NORTHERN MARIANA ISLANDS,1,1,Duplicate state,stateCode,UNR001
+119,MP,NORTHERN MARIANA ISLANDS,2,1,Duplicate state,stateCode,UNR001
+136,MP,NORTHERN MARIANA ISLANDS,3,1,Duplicate state,stateCode,UNR001
+184,MP,NORTHERN MARIANA ISLANDS,4,1,Duplicate state,stateCode,UNR001
+229,MP,NORTHERN MARIANA ISLANDS,5,1,Duplicate state,stateCode,UNR001
+241,MP,NORTHERN MARIANA ISLANDS,6,1,Duplicate state,stateCode,UNR001
+319,MP,NORTHERN MARIANA ISLANDS,7,1,Duplicate state,stateCode,UNR001
+324,MP,NORTHERN MARIANA ISLANDS,8,1,Duplicate state,stateCode,UNR001
+444,MP,NORTHERN MARIANA ISLANDS,9,1,Duplicate state,stateCode,UNR001
+587,MP,NORTHERN MARIANA ISLANDS,10,1,Duplicate state,stateCode,UNR001
+604,MP,NORTHERN MARIANA ISLANDS,11,1,Duplicate state,stateCode,UNR001
+740,MP,NORTHERN MARIANA ISLANDS,12,1,Duplicate state,stateCode,UNR001
+853,MP,NORTHERN MARIANA ISLANDS,13,1,Duplicate state,stateCode,UNR001
+867,MP,NORTHERN MARIANA ISLANDS,14,1,Duplicate state,stateCode,UNR001
+936,MP,NORTHERN MARIANA ISLANDS,15,1,Duplicate state,stateCode,UNR001
+943,MP,NORTHERN MARIANA ISLANDS,16,1,Duplicate state,stateCode,UNR001
+35,MS,MISSISSIPPI,1,1,Duplicate state,stateCode,UNR001
+173,MS,MISSISSIPPI,2,1,Duplicate state,stateCode,UNR001
+185,MS,MISSISSIPPI,3,1,Duplicate state,stateCode,UNR001
+201,MS,MISSISSIPPI,4,1,Duplicate state,stateCode,UNR001
+359,MS,MISSISSIPPI,5,1,Duplicate state,stateCode,UNR001
+375,MS,MISSISSIPPI,6,1,Duplicate state,stateCode,UNR001
+520,MS,MISSISSIPPI,7,1,Duplicate state,stateCode,UNR001
+573,MS,MISSISSIPPI,8,1,Duplicate state,stateCode,UNR001
+614,MS,MISSISSIPPI,9,1,Duplicate state,stateCode,UNR001
+806,MS,MISSISSIPPI,10,1,Duplicate state,stateCode,UNR001
+137,MT,MONTANA,1,1,Duplicate state,stateCode,UNR001
+144,MT,MONTANA,2,1,Duplicate state,stateCode,UNR001
+155,MT,MONTANA,3,1,Duplicate state,stateCode,UNR001
+198,MT,MONTANA,4,1,Duplicate state,stateCode,UNR001
+228,MT,MONTANA,5,1,Duplicate state,stateCode,UNR001
+262,MT,MONTANA,6,1,Duplicate state,stateCode,UNR001
+267,MT,MONTANA,7,1,Duplicate state,stateCode,UNR001
+354,MT,MONTANA,8,1,Duplicate state,stateCode,UNR001
+364,MT,MONTANA,9,1,Duplicate state,stateCode,UNR001
+460,MT,MONTANA,10,1,Duplicate state,stateCode,UNR001
+477,MT,MONTANA,11,1,Duplicate state,stateCode,UNR001
+480,MT,MONTANA,12,1,Duplicate state,stateCode,UNR001
+493,MT,MONTANA,13,1,Duplicate state,stateCode,UNR001
+502,MT,MONTANA,14,1,Duplicate state,stateCode,UNR001
+650,MT,MONTANA,15,1,Duplicate state,stateCode,UNR001
+778,MT,MONTANA,16,1,Duplicate state,stateCode,UNR001
+803,MT,MONTANA,17,1,Duplicate state,stateCode,UNR001
+927,MT,MONTANA,18,1,Duplicate state,stateCode,UNR001
+23,NC,NORTH CAROLINA,1,1,Duplicate state,stateCode,UNR001
+52,NC,NORTH CAROLINA,2,1,Duplicate state,stateCode,UNR001
+53,NC,NORTH CAROLINA,3,1,Duplicate state,stateCode,UNR001
+105,NC,NORTH CAROLINA,4,1,Duplicate state,stateCode,UNR001
+159,NC,NORTH CAROLINA,5,1,Duplicate state,stateCode,UNR001
+195,NC,NORTH CAROLINA,6,1,Duplicate state,stateCode,UNR001
+299,NC,NORTH CAROLINA,7,1,Duplicate state,stateCode,UNR001
+381,NC,NORTH CAROLINA,8,1,Duplicate state,stateCode,UNR001
+393,NC,NORTH CAROLINA,9,1,Duplicate state,stateCode,UNR001
+451,NC,NORTH CAROLINA,10,1,Duplicate state,stateCode,UNR001
+466,NC,NORTH CAROLINA,11,1,Duplicate state,stateCode,UNR001
+575,NC,NORTH CAROLINA,12,1,Duplicate state,stateCode,UNR001
+580,NC,NORTH CAROLINA,13,1,Duplicate state,stateCode,UNR001
+638,NC,NORTH CAROLINA,14,1,Duplicate state,stateCode,UNR001
+826,NC,NORTH CAROLINA,15,1,Duplicate state,stateCode,UNR001
+74,ND,NORTH DAKOTA,1,1,Duplicate state,stateCode,UNR001
+149,ND,NORTH DAKOTA,2,1,Duplicate state,stateCode,UNR001
+200,ND,NORTH DAKOTA,3,1,Duplicate state,stateCode,UNR001
+264,ND,NORTH DAKOTA,4,1,Duplicate state,stateCode,UNR001
+291,ND,NORTH DAKOTA,5,1,Duplicate state,stateCode,UNR001
+334,ND,NORTH DAKOTA,6,1,Duplicate state,stateCode,UNR001
+472,ND,NORTH DAKOTA,7,1,Duplicate state,stateCode,UNR001
+525,ND,NORTH DAKOTA,8,1,Duplicate state,stateCode,UNR001
+529,ND,NORTH DAKOTA,9,1,Duplicate state,stateCode,UNR001
+537,ND,NORTH DAKOTA,10,1,Duplicate state,stateCode,UNR001
+609,ND,NORTH DAKOTA,11,1,Duplicate state,stateCode,UNR001
+640,ND,NORTH DAKOTA,12,1,Duplicate state,stateCode,UNR001
+813,ND,NORTH DAKOTA,13,1,Duplicate state,stateCode,UNR001
+142,NE,NEBRASKA,1,1,Duplicate state,stateCode,UNR001
+172,NE,NEBRASKA,2,1,Duplicate state,stateCode,UNR001
+182,NE,NEBRASKA,3,1,Duplicate state,stateCode,UNR001
+312,NE,NEBRASKA,4,1,Duplicate state,stateCode,UNR001
+345,NE,NEBRASKA,5,1,Duplicate state,stateCode,UNR001
+356,NE,NEBRASKA,6,1,Duplicate state,stateCode,UNR001
+373,NE,NEBRASKA,7,1,Duplicate state,stateCode,UNR001
+390,NE,NEBRASKA,8,1,Duplicate state,stateCode,UNR001
+415,NE,NEBRASKA,9,1,Duplicate state,stateCode,UNR001
+518,NE,NEBRASKA,10,1,Duplicate state,stateCode,UNR001
+558,NE,NEBRASKA,11,1,Duplicate state,stateCode,UNR001
+579,NE,NEBRASKA,12,1,Duplicate state,stateCode,UNR001
+601,NE,NEBRASKA,13,1,Duplicate state,stateCode,UNR001
+668,NE,NEBRASKA,14,1,Duplicate state,stateCode,UNR001
+718,NE,NEBRASKA,15,1,Duplicate state,stateCode,UNR001
+744,NE,NEBRASKA,16,1,Duplicate state,stateCode,UNR001
+836,NE,NEBRASKA,17,1,Duplicate state,stateCode,UNR001
+992,NE,NEBRASKA,18,1,Duplicate state,stateCode,UNR001
+1000,NE,NEBRASKA,19,1,Duplicate state,stateCode,UNR001
+34,NH,NEW HAMPSHIRE,1,1,Duplicate state,stateCode,UNR001
+145,NH,NEW HAMPSHIRE,2,1,Duplicate state,stateCode,UNR001
+148,NH,NEW HAMPSHIRE,3,1,Duplicate state,stateCode,UNR001
+295,NH,NEW HAMPSHIRE,4,1,Duplicate state,stateCode,UNR001
+316,NH,NEW HAMPSHIRE,5,1,Duplicate state,stateCode,UNR001
+395,NH,NEW HAMPSHIRE,6,1,Duplicate state,stateCode,UNR001
+508,NH,NEW HAMPSHIRE,7,1,Duplicate state,stateCode,UNR001
+557,NH,NEW HAMPSHIRE,8,1,Duplicate state,stateCode,UNR001
+577,NH,NEW HAMPSHIRE,9,1,Duplicate state,stateCode,UNR001
+635,NH,NEW HAMPSHIRE,10,1,Duplicate state,stateCode,UNR001
+694,NH,NEW HAMPSHIRE,11,1,Duplicate state,stateCode,UNR001
+841,NH,NEW HAMPSHIRE,12,1,Duplicate state,stateCode,UNR001
+969,NH,NEW HAMPSHIRE,13,1,Duplicate state,stateCode,UNR001
+141,NJ,NEW JERSEY,1,1,Duplicate state,stateCode,UNR001
+160,NJ,NEW JERSEY,2,1,Duplicate state,stateCode,UNR001
+161,NJ,NEW JERSEY,3,1,Duplicate state,stateCode,UNR001
+162,NJ,NEW JERSEY,4,1,Duplicate state,stateCode,UNR001
+215,NJ,NEW JERSEY,5,1,Duplicate state,stateCode,UNR001
+424,NJ,NEW JERSEY,6,1,Duplicate state,stateCode,UNR001
+461,NJ,NEW JERSEY,7,1,Duplicate state,stateCode,UNR001
+538,NJ,NEW JERSEY,8,1,Duplicate state,stateCode,UNR001
+574,NJ,NEW JERSEY,9,1,Duplicate state,stateCode,UNR001
+618,NJ,NEW JERSEY,10,1,Duplicate state,stateCode,UNR001
+643,NJ,NEW JERSEY,11,1,Duplicate state,stateCode,UNR001
+699,NJ,NEW JERSEY,12,1,Duplicate state,stateCode,UNR001
+815,NJ,NEW JERSEY,13,1,Duplicate state,stateCode,UNR001
+842,NJ,NEW JERSEY,14,1,Duplicate state,stateCode,UNR001
+902,NJ,NEW JERSEY,15,1,Duplicate state,stateCode,UNR001
+957,NJ,NEW JERSEY,16,1,Duplicate state,stateCode,UNR001
+100,NM,NEW MEXICO,1,1,Duplicate state,stateCode,UNR001
+205,NM,NEW MEXICO,2,1,Duplicate state,stateCode,UNR001
+232,NM,NEW MEXICO,3,1,Duplicate state,stateCode,UNR001
+237,NM,NEW MEXICO,4,1,Duplicate state,stateCode,UNR001
+303,NM,NEW MEXICO,5,1,Duplicate state,stateCode,UNR001
+443,NM,NEW MEXICO,6,1,Duplicate state,stateCode,UNR001
+465,NM,NEW MEXICO,7,1,Duplicate state,stateCode,UNR001
+617,NM,NEW MEXICO,8,1,Duplicate state,stateCode,UNR001
+830,NM,NEW MEXICO,9,1,Duplicate state,stateCode,UNR001
+36,NV,NEVADA,1,1,Duplicate state,stateCode,UNR001
+62,NV,NEVADA,2,1,Duplicate state,stateCode,UNR001
+85,NV,NEVADA,3,1,Duplicate state,stateCode,UNR001
+93,NV,NEVADA,4,1,Duplicate state,stateCode,UNR001
+118,NV,NEVADA,5,1,Duplicate state,stateCode,UNR001
+206,NV,NEVADA,6,1,Duplicate state,stateCode,UNR001
+217,NV,NEVADA,7,1,Duplicate state,stateCode,UNR001
+402,NV,NEVADA,8,1,Duplicate state,stateCode,UNR001
+403,NV,NEVADA,9,1,Duplicate state,stateCode,UNR001
+429,NV,NEVADA,10,1,Duplicate state,stateCode,UNR001
+431,NV,NEVADA,11,1,Duplicate state,stateCode,UNR001
+448,NV,NEVADA,12,1,Duplicate state,stateCode,UNR001
+492,NV,NEVADA,13,1,Duplicate state,stateCode,UNR001
+526,NV,NEVADA,14,1,Duplicate state,stateCode,UNR001
+554,NV,NEVADA,15,1,Duplicate state,stateCode,UNR001
+628,NV,NEVADA,16,1,Duplicate state,stateCode,UNR001
+781,NV,NEVADA,17,1,Duplicate state,stateCode,UNR001
+811,NV,NEVADA,18,1,Duplicate state,stateCode,UNR001
+822,NV,NEVADA,19,1,Duplicate state,stateCode,UNR001
+924,NV,NEVADA,20,1,Duplicate state,stateCode,UNR001
+941,NV,NEVADA,21,1,Duplicate state,stateCode,UNR001
+946,NV,NEVADA,22,1,Duplicate state,stateCode,UNR001
+971,NV,NEVADA,23,1,Duplicate state,stateCode,UNR001
+66,NY,NEW YORK,1,1,Duplicate state,stateCode,UNR001
+122,NY,NEW YORK,2,1,Duplicate state,stateCode,UNR001
+154,NY,NEW YORK,3,1,Duplicate state,stateCode,UNR001
+157,NY,NEW YORK,4,1,Duplicate state,stateCode,UNR001
+220,NY,NEW YORK,5,1,Duplicate state,stateCode,UNR001
+221,NY,NEW YORK,6,1,Duplicate state,stateCode,UNR001
+455,NY,NEW YORK,7,1,Duplicate state,stateCode,UNR001
+471,NY,NEW YORK,8,1,Duplicate state,stateCode,UNR001
+542,NY,NEW YORK,9,1,Duplicate state,stateCode,UNR001
+572,NY,NEW YORK,10,1,Duplicate state,stateCode,UNR001
+599,NY,NEW YORK,11,1,Duplicate state,stateCode,UNR001
+627,NY,NEW YORK,12,1,Duplicate state,stateCode,UNR001
+637,NY,NEW YORK,13,1,Duplicate state,stateCode,UNR001
+657,NY,NEW YORK,14,1,Duplicate state,stateCode,UNR001
+670,NY,NEW YORK,15,1,Duplicate state,stateCode,UNR001
+754,NY,NEW YORK,16,1,Duplicate state,stateCode,UNR001
+812,NY,NEW YORK,17,1,Duplicate state,stateCode,UNR001
+852,NY,NEW YORK,18,1,Duplicate state,stateCode,UNR001
+920,NY,NEW YORK,19,1,Duplicate state,stateCode,UNR001
+940,NY,NEW YORK,20,1,Duplicate state,stateCode,UNR001
+506,OH,OHIO,1,1,Duplicate state,stateCode,UNR001
+568,OH,OHIO,2,1,Duplicate state,stateCode,UNR001
+598,OH,OHIO,3,1,Duplicate state,stateCode,UNR001
+642,OH,OHIO,4,1,Duplicate state,stateCode,UNR001
+679,OH,OHIO,5,1,Duplicate state,stateCode,UNR001
+761,OH,OHIO,6,1,Duplicate state,stateCode,UNR001
+798,OH,OHIO,7,1,Duplicate state,stateCode,UNR001
+888,OH,OHIO,8,1,Duplicate state,stateCode,UNR001
+949,OH,OHIO,9,1,Duplicate state,stateCode,UNR001
+981,OH,OHIO,10,1,Duplicate state,stateCode,UNR001
+996,OH,OHIO,11,1,Duplicate state,stateCode,UNR001
+31,OK,OKLAHOMA,1,1,Duplicate state,stateCode,UNR001
+39,OK,OKLAHOMA,2,1,Duplicate state,stateCode,UNR001
+64,OK,OKLAHOMA,3,1,Duplicate state,stateCode,UNR001
+104,OK,OKLAHOMA,4,1,Duplicate state,stateCode,UNR001
+117,OK,OKLAHOMA,5,1,Duplicate state,stateCode,UNR001
+189,OK,OKLAHOMA,6,1,Duplicate state,stateCode,UNR001
+265,OK,OKLAHOMA,7,1,Duplicate state,stateCode,UNR001
+274,OK,OKLAHOMA,8,1,Duplicate state,stateCode,UNR001
+419,OK,OKLAHOMA,9,1,Duplicate state,stateCode,UNR001
+427,OK,OKLAHOMA,10,1,Duplicate state,stateCode,UNR001
+436,OK,OKLAHOMA,11,1,Duplicate state,stateCode,UNR001
+441,OK,OKLAHOMA,12,1,Duplicate state,stateCode,UNR001
+516,OK,OKLAHOMA,13,1,Duplicate state,stateCode,UNR001
+620,OK,OKLAHOMA,14,1,Duplicate state,stateCode,UNR001
+622,OK,OKLAHOMA,15,1,Duplicate state,stateCode,UNR001
+641,OK,OKLAHOMA,16,1,Duplicate state,stateCode,UNR001
+757,OK,OKLAHOMA,17,1,Duplicate state,stateCode,UNR001
+764,OK,OKLAHOMA,18,1,Duplicate state,stateCode,UNR001
+782,OK,OKLAHOMA,19,1,Duplicate state,stateCode,UNR001
+843,OK,OKLAHOMA,20,1,Duplicate state,stateCode,UNR001
+873,OK,OKLAHOMA,21,1,Duplicate state,stateCode,UNR001
+883,OK,OKLAHOMA,22,1,Duplicate state,stateCode,UNR001
+898,OK,OKLAHOMA,23,1,Duplicate state,stateCode,UNR001
+913,OK,OKLAHOMA,24,1,Duplicate state,stateCode,UNR001
+991,OK,OKLAHOMA,25,1,Duplicate state,stateCode,UNR001
+169,OR,OREGON,1,1,Duplicate state,stateCode,UNR001
+331,OR,OREGON,2,1,Duplicate state,stateCode,UNR001
+475,OR,OREGON,3,1,Duplicate state,stateCode,UNR001
+512,OR,OREGON,4,1,Duplicate state,stateCode,UNR001
+606,OR,OREGON,5,1,Duplicate state,stateCode,UNR001
+690,OR,OREGON,6,1,Duplicate state,stateCode,UNR001
+845,OR,OREGON,7,1,Duplicate state,stateCode,UNR001
+849,OR,OREGON,8,1,Duplicate state,stateCode,UNR001
+887,OR,OREGON,9,1,Duplicate state,stateCode,UNR001
+972,OR,OREGON,10,1,Duplicate state,stateCode,UNR001
+984,OR,OREGON,11,1,Duplicate state,stateCode,UNR001
+203,PA,PENNSYLVANIA,1,1,Duplicate state,stateCode,UNR001
+209,PA,PENNSYLVANIA,2,1,Duplicate state,stateCode,UNR001
+239,PA,PENNSYLVANIA,3,1,Duplicate state,stateCode,UNR001
+287,PA,PENNSYLVANIA,4,1,Duplicate state,stateCode,UNR001
+307,PA,PENNSYLVANIA,5,1,Duplicate state,stateCode,UNR001
+430,PA,PENNSYLVANIA,6,1,Duplicate state,stateCode,UNR001
+549,PA,PENNSYLVANIA,7,1,Duplicate state,stateCode,UNR001
+603,PA,PENNSYLVANIA,8,1,Duplicate state,stateCode,UNR001
+704,PA,PENNSYLVANIA,9,1,Duplicate state,stateCode,UNR001
+737,PA,PENNSYLVANIA,10,1,Duplicate state,stateCode,UNR001
+779,PA,PENNSYLVANIA,11,1,Duplicate state,stateCode,UNR001
+860,PA,PENNSYLVANIA,12,1,Duplicate state,stateCode,UNR001
+905,PA,PENNSYLVANIA,13,1,Duplicate state,stateCode,UNR001
+959,PA,PENNSYLVANIA,14,1,Duplicate state,stateCode,UNR001
+183,PR,PUERTO RICO,1,1,Duplicate state,stateCode,UNR001
+240,PR,PUERTO RICO,2,1,Duplicate state,stateCode,UNR001
+273,PR,PUERTO RICO,3,1,Duplicate state,stateCode,UNR001
+310,PR,PUERTO RICO,4,1,Duplicate state,stateCode,UNR001
+358,PR,PUERTO RICO,5,1,Duplicate state,stateCode,UNR001
+440,PR,PUERTO RICO,6,1,Duplicate state,stateCode,UNR001
+686,PR,PUERTO RICO,7,1,Duplicate state,stateCode,UNR001
+687,PR,PUERTO RICO,8,1,Duplicate state,stateCode,UNR001
+776,PR,PUERTO RICO,9,1,Duplicate state,stateCode,UNR001
+793,PR,PUERTO RICO,10,1,Duplicate state,stateCode,UNR001
+805,PR,PUERTO RICO,11,1,Duplicate state,stateCode,UNR001
+37,PW,PALAU,1,1,Duplicate state,stateCode,UNR001
+46,PW,PALAU,2,1,Duplicate state,stateCode,UNR001
+68,PW,PALAU,3,1,Duplicate state,stateCode,UNR001
+330,PW,PALAU,4,1,Duplicate state,stateCode,UNR001
+343,PW,PALAU,5,1,Duplicate state,stateCode,UNR001
+458,PW,PALAU,6,1,Duplicate state,stateCode,UNR001
+719,PW,PALAU,7,1,Duplicate state,stateCode,UNR001
+723,PW,PALAU,8,1,Duplicate state,stateCode,UNR001
+816,PW,PALAU,9,1,Duplicate state,stateCode,UNR001
+840,PW,PALAU,10,1,Duplicate state,stateCode,UNR001
+847,PW,PALAU,11,1,Duplicate state,stateCode,UNR001
+855,PW,PALAU,12,1,Duplicate state,stateCode,UNR001
+861,PW,PALAU,13,1,Duplicate state,stateCode,UNR001
+865,PW,PALAU,14,1,Duplicate state,stateCode,UNR001
+908,PW,PALAU,15,1,Duplicate state,stateCode,UNR001
+98,RI,RHODE ISLAND,1,1,Duplicate state,stateCode,UNR001
+219,RI,RHODE ISLAND,2,1,Duplicate state,stateCode,UNR001
+370,RI,RHODE ISLAND,3,1,Duplicate state,stateCode,UNR001
+394,RI,RHODE ISLAND,4,1,Duplicate state,stateCode,UNR001
+485,RI,RHODE ISLAND,5,1,Duplicate state,stateCode,UNR001
+509,RI,RHODE ISLAND,6,1,Duplicate state,stateCode,UNR001
+550,RI,RHODE ISLAND,7,1,Duplicate state,stateCode,UNR001
+607,RI,RHODE ISLAND,8,1,Duplicate state,stateCode,UNR001
+610,RI,RHODE ISLAND,9,1,Duplicate state,stateCode,UNR001
+674,RI,RHODE ISLAND,10,1,Duplicate state,stateCode,UNR001
+683,RI,RHODE ISLAND,11,1,Duplicate state,stateCode,UNR001
+722,RI,RHODE ISLAND,12,1,Duplicate state,stateCode,UNR001
+746,RI,RHODE ISLAND,13,1,Duplicate state,stateCode,UNR001
+762,RI,RHODE ISLAND,14,1,Duplicate state,stateCode,UNR001
+797,RI,RHODE ISLAND,15,1,Duplicate state,stateCode,UNR001
+810,RI,RHODE ISLAND,16,1,Duplicate state,stateCode,UNR001
+903,RI,RHODE ISLAND,17,1,Duplicate state,stateCode,UNR001
+910,RI,RHODE ISLAND,18,1,Duplicate state,stateCode,UNR001
+947,RI,RHODE ISLAND,19,1,Duplicate state,stateCode,UNR001
+341,SC,SOUTH CAROLINA,1,1,Duplicate state,stateCode,UNR001
+401,SC,SOUTH CAROLINA,2,1,Duplicate state,stateCode,UNR001
+418,SC,SOUTH CAROLINA,3,1,Duplicate state,stateCode,UNR001
+425,SC,SOUTH CAROLINA,4,1,Duplicate state,stateCode,UNR001
+567,SC,SOUTH CAROLINA,5,1,Duplicate state,stateCode,UNR001
+864,SC,SOUTH CAROLINA,6,1,Duplicate state,stateCode,UNR001
+901,SC,SOUTH CAROLINA,7,1,Duplicate state,stateCode,UNR001
+61,SD,SOUTH DAKOTA,1,1,Duplicate state,stateCode,UNR001
+88,SD,SOUTH DAKOTA,2,1,Duplicate state,stateCode,UNR001
+139,SD,SOUTH DAKOTA,3,1,Duplicate state,stateCode,UNR001
+223,SD,SOUTH DAKOTA,4,1,Duplicate state,stateCode,UNR001
+333,SD,SOUTH DAKOTA,5,1,Duplicate state,stateCode,UNR001
+336,SD,SOUTH DAKOTA,6,1,Duplicate state,stateCode,UNR001
+338,SD,SOUTH DAKOTA,7,1,Duplicate state,stateCode,UNR001
+347,SD,SOUTH DAKOTA,8,1,Duplicate state,stateCode,UNR001
+438,SD,SOUTH DAKOTA,9,1,Duplicate state,stateCode,UNR001
+457,SD,SOUTH DAKOTA,10,1,Duplicate state,stateCode,UNR001
+530,SD,SOUTH DAKOTA,11,1,Duplicate state,stateCode,UNR001
+551,SD,SOUTH DAKOTA,12,1,Duplicate state,stateCode,UNR001
+706,SD,SOUTH DAKOTA,13,1,Duplicate state,stateCode,UNR001
+796,SD,SOUTH DAKOTA,14,1,Duplicate state,stateCode,UNR001
+819,SD,SOUTH DAKOTA,15,1,Duplicate state,stateCode,UNR001
+854,SD,SOUTH DAKOTA,16,1,Duplicate state,stateCode,UNR001
+866,SD,SOUTH DAKOTA,17,1,Duplicate state,stateCode,UNR001
+973,SD,SOUTH DAKOTA,18,1,Duplicate state,stateCode,UNR001
+582,TN,TENNESSEE,1,1,Duplicate state,stateCode,UNR001
+715,TN,TENNESSEE,2,1,Duplicate state,stateCode,UNR001
+752,TN,TENNESSEE,3,1,Duplicate state,stateCode,UNR001
+755,TN,TENNESSEE,4,1,Duplicate state,stateCode,UNR001
+863,TN,TENNESSEE,5,1,Duplicate state,stateCode,UNR001
+879,TN,TENNESSEE,6,1,Duplicate state,stateCode,UNR001
+884,TN,TENNESSEE,7,1,Duplicate state,stateCode,UNR001
+890,TN,TENNESSEE,8,1,Duplicate state,stateCode,UNR001
+965,TN,TENNESSEE,9,1,Duplicate state,stateCode,UNR001
+995,TN,TENNESSEE,10,1,Duplicate state,stateCode,UNR001
+83,TX,TEXAS,1,1,Duplicate state,stateCode,UNR001
+90,TX,TEXAS,2,1,Duplicate state,stateCode,UNR001
+134,TX,TEXAS,3,1,Duplicate state,stateCode,UNR001
+213,TX,TEXAS,4,1,Duplicate state,stateCode,UNR001
+252,TX,TEXAS,5,1,Duplicate state,stateCode,UNR001
+306,TX,TEXAS,6,1,Duplicate state,stateCode,UNR001
+384,TX,TEXAS,7,1,Duplicate state,stateCode,UNR001
+612,TX,TEXAS,8,1,Duplicate state,stateCode,UNR001
+639,TX,TEXAS,9,1,Duplicate state,stateCode,UNR001
+787,TX,TEXAS,10,1,Duplicate state,stateCode,UNR001
+857,TX,TEXAS,11,1,Duplicate state,stateCode,UNR001
+896,TX,TEXAS,12,1,Duplicate state,stateCode,UNR001
+935,TX,TEXAS,13,1,Duplicate state,stateCode,UNR001
+983,TX,TEXAS,14,1,Duplicate state,stateCode,UNR001
+999,TX,TEXAS,15,1,Duplicate state,stateCode,UNR001
+130,UT,UTAH,1,1,Duplicate state,stateCode,UNR001
+156,UT,UTAH,2,1,Duplicate state,stateCode,UNR001
+171,UT,UTAH,3,1,Duplicate state,stateCode,UNR001
+191,UT,UTAH,4,1,Duplicate state,stateCode,UNR001
+207,UT,UTAH,5,1,Duplicate state,stateCode,UNR001
+284,UT,UTAH,6,1,Duplicate state,stateCode,UNR001
+309,UT,UTAH,7,1,Duplicate state,stateCode,UNR001
+357,UT,UTAH,8,1,Duplicate state,stateCode,UNR001
+397,UT,UTAH,9,1,Duplicate state,stateCode,UNR001
+478,UT,UTAH,10,1,Duplicate state,stateCode,UNR001
+696,UT,UTAH,11,1,Duplicate state,stateCode,UNR001
+741,UT,UTAH,12,1,Duplicate state,stateCode,UNR001
+886,UT,UTAH,13,1,Duplicate state,stateCode,UNR001
+889,UT,UTAH,14,1,Duplicate state,stateCode,UNR001
+909,UT,UTAH,15,1,Duplicate state,stateCode,UNR001
+932,UT,UTAH,16,1,Duplicate state,stateCode,UNR001
+953,UT,UTAH,17,1,Duplicate state,stateCode,UNR001
+975,UT,UTAH,18,1,Duplicate state,stateCode,UNR001
+75,VA,VIRGINIA,1,1,Duplicate state,stateCode,UNR001
+197,VA,VIRGINIA,2,1,Duplicate state,stateCode,UNR001
+204,VA,VIRGINIA,3,1,Duplicate state,stateCode,UNR001
+289,VA,VIRGINIA,4,1,Duplicate state,stateCode,UNR001
+328,VA,VIRGINIA,5,1,Duplicate state,stateCode,UNR001
+372,VA,VIRGINIA,6,1,Duplicate state,stateCode,UNR001
+385,VA,VIRGINIA,7,1,Duplicate state,stateCode,UNR001
+414,VA,VIRGINIA,8,1,Duplicate state,stateCode,UNR001
+445,VA,VIRGINIA,9,1,Duplicate state,stateCode,UNR001
+548,VA,VIRGINIA,10,1,Duplicate state,stateCode,UNR001
+560,VA,VIRGINIA,11,1,Duplicate state,stateCode,UNR001
+562,VA,VIRGINIA,12,1,Duplicate state,stateCode,UNR001
+648,VA,VIRGINIA,13,1,Duplicate state,stateCode,UNR001
+677,VA,VIRGINIA,14,1,Duplicate state,stateCode,UNR001
+716,VA,VIRGINIA,15,1,Duplicate state,stateCode,UNR001
+728,VA,VIRGINIA,16,1,Duplicate state,stateCode,UNR001
+774,VA,VIRGINIA,17,1,Duplicate state,stateCode,UNR001
+789,VA,VIRGINIA,18,1,Duplicate state,stateCode,UNR001
+963,VA,VIRGINIA,19,1,Duplicate state,stateCode,UNR001
+43,VI,VIRGIN ISLANDS,1,1,Duplicate state,stateCode,UNR001
+211,VI,VIRGIN ISLANDS,2,1,Duplicate state,stateCode,UNR001
+278,VI,VIRGIN ISLANDS,3,1,Duplicate state,stateCode,UNR001
+298,VI,VIRGIN ISLANDS,4,1,Duplicate state,stateCode,UNR001
+315,VI,VIRGIN ISLANDS,5,1,Duplicate state,stateCode,UNR001
+350,VI,VIRGIN ISLANDS,6,1,Duplicate state,stateCode,UNR001
+383,VI,VIRGIN ISLANDS,7,1,Duplicate state,stateCode,UNR001
+469,VI,VIRGIN ISLANDS,8,1,Duplicate state,stateCode,UNR001
+634,VI,VIRGIN ISLANDS,9,1,Duplicate state,stateCode,UNR001
+658,VI,VIRGIN ISLANDS,10,1,Duplicate state,stateCode,UNR001
+777,VI,VIRGIN ISLANDS,11,1,Duplicate state,stateCode,UNR001
+916,VI,VIRGIN ISLANDS,12,1,Duplicate state,stateCode,UNR001
+921,VI,VIRGIN ISLANDS,13,1,Duplicate state,stateCode,UNR001
+123,VT,VERMONT,1,1,Duplicate state,stateCode,UNR001
+224,VT,VERMONT,2,1,Duplicate state,stateCode,UNR001
+226,VT,VERMONT,3,1,Duplicate state,stateCode,UNR001
+257,VT,VERMONT,4,1,Duplicate state,stateCode,UNR001
+293,VT,VERMONT,5,1,Duplicate state,stateCode,UNR001
+305,VT,VERMONT,6,1,Duplicate state,stateCode,UNR001
+326,VT,VERMONT,7,1,Duplicate state,stateCode,UNR001
+408,VT,VERMONT,8,1,Duplicate state,stateCode,UNR001
+586,VT,VERMONT,9,1,Duplicate state,stateCode,UNR001
+591,VT,VERMONT,10,1,Duplicate state,stateCode,UNR001
+700,VT,VERMONT,11,1,Duplicate state,stateCode,UNR001
+720,VT,VERMONT,12,1,Duplicate state,stateCode,UNR001
+850,VT,VERMONT,13,1,Duplicate state,stateCode,UNR001
+925,VT,VERMONT,14,1,Duplicate state,stateCode,UNR001
+964,VT,VERMONT,15,1,Duplicate state,stateCode,UNR001
+69,WA,WASHINGTON,1,1,Duplicate state,stateCode,UNR001
+120,WA,WASHINGTON,2,1,Duplicate state,stateCode,UNR001
+192,WA,WASHINGTON,3,1,Duplicate state,stateCode,UNR001
+233,WA,WASHINGTON,4,1,Duplicate state,stateCode,UNR001
+286,WA,WASHINGTON,5,1,Duplicate state,stateCode,UNR001
+300,WA,WASHINGTON,6,1,Duplicate state,stateCode,UNR001
+337,WA,WASHINGTON,7,1,Duplicate state,stateCode,UNR001
+454,WA,WASHINGTON,8,1,Duplicate state,stateCode,UNR001
+584,WA,WASHINGTON,9,1,Duplicate state,stateCode,UNR001
+684,WA,WASHINGTON,10,1,Duplicate state,stateCode,UNR001
+695,WA,WASHINGTON,11,1,Duplicate state,stateCode,UNR001
+814,WA,WASHINGTON,12,1,Duplicate state,stateCode,UNR001
+858,WA,WASHINGTON,13,1,Duplicate state,stateCode,UNR001
+871,WA,WASHINGTON,14,1,Duplicate state,stateCode,UNR001
+922,WA,WASHINGTON,15,1,Duplicate state,stateCode,UNR001
+929,WA,WASHINGTON,16,1,Duplicate state,stateCode,UNR001
+956,WA,WASHINGTON,17,1,Duplicate state,stateCode,UNR001
+101,WI,WISCONSIN,1,1,Duplicate state,stateCode,UNR001
+126,WI,WISCONSIN,2,1,Duplicate state,stateCode,UNR001
+235,WI,WISCONSIN,3,1,Duplicate state,stateCode,UNR001
+340,WI,WISCONSIN,4,1,Duplicate state,stateCode,UNR001
+541,WI,WISCONSIN,5,1,Duplicate state,stateCode,UNR001
+652,WI,WISCONSIN,6,1,Duplicate state,stateCode,UNR001
+669,WI,WISCONSIN,7,1,Duplicate state,stateCode,UNR001
+714,WI,WISCONSIN,8,1,Duplicate state,stateCode,UNR001
+742,WI,WISCONSIN,9,1,Duplicate state,stateCode,UNR001
+809,WI,WISCONSIN,10,1,Duplicate state,stateCode,UNR001
+856,WI,WISCONSIN,11,1,Duplicate state,stateCode,UNR001
+881,WI,WISCONSIN,12,1,Duplicate state,stateCode,UNR001
+917,WI,WISCONSIN,13,1,Duplicate state,stateCode,UNR001
+933,WI,WISCONSIN,14,1,Duplicate state,stateCode,UNR001
+945,WI,WISCONSIN,15,1,Duplicate state,stateCode,UNR001
+989,WI,WISCONSIN,16,1,Duplicate state,stateCode,UNR001
+92,WV,WEST VIRGINIA,1,1,Duplicate state,stateCode,UNR001
+116,WV,WEST VIRGINIA,2,1,Duplicate state,stateCode,UNR001
+133,WV,WEST VIRGINIA,3,1,Duplicate state,stateCode,UNR001
+242,WV,WEST VIRGINIA,4,1,Duplicate state,stateCode,UNR001
+282,WV,WEST VIRGINIA,5,1,Duplicate state,stateCode,UNR001
+290,WV,WEST VIRGINIA,6,1,Duplicate state,stateCode,UNR001
+297,WV,WEST VIRGINIA,7,1,Duplicate state,stateCode,UNR001
+301,WV,WEST VIRGINIA,8,1,Duplicate state,stateCode,UNR001
+409,WV,WEST VIRGINIA,9,1,Duplicate state,stateCode,UNR001
+439,WV,WEST VIRGINIA,10,1,Duplicate state,stateCode,UNR001
+442,WV,WEST VIRGINIA,11,1,Duplicate state,stateCode,UNR001
+487,WV,WEST VIRGINIA,12,1,Duplicate state,stateCode,UNR001
+515,WV,WEST VIRGINIA,13,1,Duplicate state,stateCode,UNR001
+523,WV,WEST VIRGINIA,14,1,Duplicate state,stateCode,UNR001
+590,WV,WEST VIRGINIA,15,1,Duplicate state,stateCode,UNR001
+729,WV,WEST VIRGINIA,16,1,Duplicate state,stateCode,UNR001
+730,WV,WEST VIRGINIA,17,1,Duplicate state,stateCode,UNR001
+767,WV,WEST VIRGINIA,18,1,Duplicate state,stateCode,UNR001
+942,WV,WEST VIRGINIA,19,1,Duplicate state,stateCode,UNR001
+961,WV,WEST VIRGINIA,20,1,Duplicate state,stateCode,UNR001
+980,WV,WEST VIRGINIA,21,1,Duplicate state,stateCode,UNR001
+158,WY,WYOMING,1,1,Duplicate state,stateCode,UNR001
+174,WY,WYOMING,2,1,Duplicate state,stateCode,UNR001
+311,WY,WYOMING,3,1,Duplicate state,stateCode,UNR001
+322,WY,WYOMING,4,1,Duplicate state,stateCode,UNR001
+377,WY,WYOMING,5,1,Duplicate state,stateCode,UNR001
+382,WY,WYOMING,6,1,Duplicate state,stateCode,UNR001
+387,WY,WYOMING,7,1,Duplicate state,stateCode,UNR001
+404,WY,WYOMING,8,1,Duplicate state,stateCode,UNR001
+473,WY,WYOMING,9,1,Duplicate state,stateCode,UNR001
+476,WY,WYOMING,10,1,Duplicate state,stateCode,UNR001
+494,WY,WYOMING,11,1,Duplicate state,stateCode,UNR001
+507,WY,WYOMING,12,1,Duplicate state,stateCode,UNR001
+758,WY,WYOMING,13,1,Duplicate state,stateCode,UNR001
+785,WY,WYOMING,14,1,Duplicate state,stateCode,UNR001
+844,WY,WYOMING,15,1,Duplicate state,stateCode,UNR001
+244,undefined,undefined,1,1,Duplicate state,stateCode,UNR001
+313,undefined,undefined,2,1,Duplicate state,stateCode,UNR001
+348,undefined,undefined,3,1,Duplicate state,stateCode,UNR001
+349,undefined,undefined,4,1,Duplicate state,stateCode,UNR001
+388,undefined,undefined,5,1,Duplicate state,stateCode,UNR001
+488,undefined,undefined,6,1,Duplicate state,stateCode,UNR001
+589,undefined,undefined,7,1,Duplicate state,stateCode,UNR001
+673,undefined,undefined,8,1,Duplicate state,stateCode,UNR001
+738,undefined,undefined,9,1,Duplicate state,stateCode,UNR001
+769,undefined,undefined,10,1,Duplicate state,stateCode,UNR001
+982,undefined,undefined,11,1,Duplicate state,stateCode,UNR001
+993,undefined,undefined,12,1,Duplicate state,stateCode,UNR001
