@@ -35,6 +35,7 @@ import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.batch.BatchSupport;
 import org.apache.hop.core.database.batch.IRowBatch;
 import org.apache.hop.core.database.batch.RecoverableBatch;
+import org.apache.hop.core.database.batch.RecoverableRowWindow;
 import org.apache.hop.core.database.dml.DmlPlan;
 import org.apache.hop.core.database.dml.DmlSpec;
 import org.apache.hop.core.row.IRowMeta;
@@ -92,6 +93,16 @@ public class TableOutputData extends BaseTransformData implements ITransformData
 
   /** The INSERT of each table of the multi-row batches, made on its first row. */
   public Map<String, DmlSpec> insertSpecs = new HashMap<>();
+
+  /**
+   * Row by row with an error hop on a database where a failed statement aborts the transaction
+   * (PostgreSQL and look-alikes): every row is executed at once and passed on when its window is
+   * committed; a failing row makes the window roll back and replay. Null otherwise.
+   */
+  public RecoverableRowWindow window;
+
+  /** The INSERT statement of {@link #window} per target table, keyed like the statements. */
+  public Map<String, RecoverableRowWindow.Target> windowTargets = new HashMap<>();
 
   /**
    * The values bound to the prepared statement for each row in {@link #batchBuffer}, in the same

@@ -24,6 +24,7 @@ import java.sql.DriverManager;
 import org.apache.hop.core.database.batch.BatchContractProbe;
 import org.apache.hop.core.database.batch.BatchFailureContract;
 import org.apache.hop.junit.batch.RealDriverBatchScenario;
+import org.apache.hop.junit.batch.RealDriverRowWindowScenario;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -58,6 +59,26 @@ class DuckDBBatchContractTest {
       RealDriverBatchScenario.run(connection, "RECOVER_FIRST", contract, 100, 0);
       RealDriverBatchScenario.run(connection, "RECOVER_SPREAD", contract, 100, 3, 37, 38, 99);
       RealDriverBatchScenario.run(connection, "RECOVER_CLEAN", contract, 100);
+    }
+  }
+
+  /**
+   * Row by row with an error hop: the rows reported as written by a {@link
+   * org.apache.hop.core.database.batch.RecoverableRowWindow} are exactly those in the table, bad
+   * row first, last or in the middle of a window.
+   */
+  @ParameterizedTest
+  @EnumSource(
+      value = BatchFailureContract.class,
+      names = {"LOSES_WHOLE_BATCH", "UNKNOWN"})
+  void rowWindowMatchesWhatTheTableHolds(BatchFailureContract contract) throws Exception {
+    try (Connection connection = DriverManager.getConnection(URL)) {
+      RealDriverRowWindowScenario.run(connection, "WINDOW_FIRST", contract, 100, 10, 0);
+      RealDriverRowWindowScenario.run(
+          connection, "WINDOW_SPREAD", contract, 100, 10, 3, 9, 37, 38, 99);
+      RealDriverRowWindowScenario.Outcome clean =
+          RealDriverRowWindowScenario.run(connection, "WINDOW_CLEAN", contract, 100, 10);
+      assertEquals(100, clean.executions(), "one execution per clean row");
     }
   }
 }

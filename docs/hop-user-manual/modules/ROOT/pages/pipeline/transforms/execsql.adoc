@@ -51,7 +51,7 @@ image:transforms/execute-sql-script-dialog-general-tab.png[Execute SQL script Ge
 Leave empty or set to `0` to run in auto-commit mode: every row is committed on its own and passed on right away.
 With a number N the rows run in a transaction that is committed every N rows and once more at the end, and rolled back when the transform fails or is stopped.
 Rows are passed on to the next transform only after the transaction they ran in is committed, so a row that is rolled back is never passed on.
-With an error hop, on a database where a failed statement aborts the transaction (for example PostgreSQL), each row runs behind a savepoint: only the failing row is undone and sent to the error hop, the other rows of its transaction are still committed.
+With an error hop, on a database where a failed statement aborts the transaction (for example PostgreSQL), only the failing row is undone and sent to the error hop, the other rows of its transaction are still committed; see <<error-hop-aborting,An error hop on PostgreSQL and look-alikes>>.
 Variables like `+${COMMIT_SIZE}+` are allowed.
 |Field to contain insert stats|Optional: If you want to get an additional field in our stream with the number or records that where inserted, please define the field name here.
 |Field to contain update stats|Same as insert stats, but for updated rows.
@@ -62,6 +62,28 @@ Variables like `+${COMMIT_SIZE}+` are allowed.
 The counts come from the number of affected rows the JDBC driver reports for each statement, attributed by the statement's verb (also behind a `WITH` clause). `MERGE`, `UPSERT` and `REPLACE` statements report a single count for the rows they inserted, updated and deleted together; that count is reported as updated rows. Rows returned by `SELECT` statements count as read rows, except when the SQL is sent as a single statement.
 
 The same counts show up in the transform's own metrics: read rows as input (I), inserted rows as output (O), updated and deleted rows as updated (U).
+
+[[error-hop-aborting]]
+=== An error hop on PostgreSQL and look-alikes
+
+With a commit size and an error hop, on a database where a failed statement aborts the whole transaction, such as PostgreSQL:
+
+* a single INSERT, UPDATE, DELETE or MERGE whose text is the same for every row (bind parameters, or no `?` at all) runs in a row window, on a database whose driver's behaviour with a failed batch has been measured (PostgreSQL is one; see xref:pipeline/transforms/tableoutput.adoc#row-window[Table Output]).
+Every row runs right away, without a savepoint.
+When a row fails, the rows before it in the same transaction are rolled back, sent again as one batch and committed, and only the failing row goes to the error hop.
+A clean row costs nothing extra.
+The counts of a row sent again are those of the batch; a driver that reports no count for a batched row (PostgreSQL with `reWriteBatchedInserts`, for one) counts it as one row.
+A row that is sent again can use up an extra sequence value and fire a non-transactional trigger again;
+* other SQL (a script of several statements, text in which `?` is replaced by field values, a query, DDL, or a statement with a RETURNING or OUTPUT clause) runs each row behind a savepoint, so only the failing row is undone.
+That costs a round trip more for every row.
+
+Either way a row and its counts are passed on only once its transaction is committed, and when the transform fails or is stopped the open transaction is rolled back and its rows are not passed on.
+
+A savepoint per row is still used on a connection shared by a transactional pipeline, and on every database whose driver's behaviour with a failed batch has not been measured.
+To go back to a savepoint per row on a measured database:
+
+* set *When a batch fails, the driver* on the *Advanced* tab of the connection to *As before*, or
+* set the variable `HOP_DATABASE_BATCH_RECOVERY` to `LEGACY`, for every connection.
 
 == SQL
 

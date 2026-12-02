@@ -1,0 +1,399 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-0067-execute-sql-row-window</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>Execute SQL on PostgreSQL, executed for each row with bind parameters, an error hop and commit size 5: twelve INSERTs, three of them duplicate keys, and twelve UPDATEs, three of them with a label too long for the column, one in the middle of the first commit window, one at the first position of the second and one at the end of the final partial window. Once with the defaults, where PostgreSQL's validated batch failure contract runs the rows in a row window without a savepoint per row, and once with the run configuration local-batch-recovery-legacy, which sets HOP_DATABASE_BATCH_RECOVERY=LEGACY and keeps a savepoint per row. Asserts for both statements and both runs that exactly the three bad rows reach the error stream with code ExecSql001 and the statement error description, that the nine other rows are written, committed and reported once with a count of one row, and that the bad rows are left as they were.</description>
+  <extended_description/>
+  <workflow_version/>
+  <created_user>-</created_user>
+  <created_date>2026/12/02 12:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/12/02 12:00:00.000</modified_date>
+  <parameters>
+    </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description/>
+      <type>SPECIAL</type>
+      <attributes/>
+      <DayOfMonth>1</DayOfMonth>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>50</xloc>
+      <yloc>50</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Init tables</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>DROP TABLE IF EXISTS hop_es_rw_win_ins_target;
+DROP TABLE IF EXISTS hop_es_rw_win_ins_written;
+DROP TABLE IF EXISTS hop_es_rw_win_ins_rejects;
+CREATE TABLE hop_es_rw_win_ins_rejects (id BIGINT, label VARCHAR(20), err_desc TEXT, err_code VARCHAR(20));
+DROP TABLE IF EXISTS hop_es_rw_win_upd_target;
+DROP TABLE IF EXISTS hop_es_rw_win_upd_written;
+DROP TABLE IF EXISTS hop_es_rw_win_upd_rejects;
+CREATE TABLE hop_es_rw_win_upd_rejects (id BIGINT, label VARCHAR(20), err_desc TEXT, err_code VARCHAR(20));
+CREATE TABLE hop_es_rw_win_ins_target (id BIGINT NOT NULL PRIMARY KEY, label VARCHAR(5));
+CREATE TABLE hop_es_rw_win_ins_written (id BIGINT, label VARCHAR(20), inserted BIGINT);
+INSERT INTO hop_es_rw_win_ins_target (id, label) VALUES (2, 'seed'), (5, 'seed'), (11, 'seed');
+CREATE TABLE hop_es_rw_win_upd_target (id BIGINT NOT NULL PRIMARY KEY, label VARCHAR(5));
+CREATE TABLE hop_es_rw_win_upd_written (id BIGINT, label VARCHAR(20), updated BIGINT);
+INSERT INTO hop_es_rw_win_upd_target (id, label) SELECT g, 'old' FROM generate_series(0, 11) g;
+DROP TABLE IF EXISTS hop_es_rw_leg_ins_target;
+DROP TABLE IF EXISTS hop_es_rw_leg_ins_written;
+DROP TABLE IF EXISTS hop_es_rw_leg_ins_rejects;
+CREATE TABLE hop_es_rw_leg_ins_rejects (id BIGINT, label VARCHAR(20), err_desc TEXT, err_code VARCHAR(20));
+DROP TABLE IF EXISTS hop_es_rw_leg_upd_target;
+DROP TABLE IF EXISTS hop_es_rw_leg_upd_written;
+DROP TABLE IF EXISTS hop_es_rw_leg_upd_rejects;
+CREATE TABLE hop_es_rw_leg_upd_rejects (id BIGINT, label VARCHAR(20), err_desc TEXT, err_code VARCHAR(20));
+CREATE TABLE hop_es_rw_leg_ins_target (id BIGINT NOT NULL PRIMARY KEY, label VARCHAR(5));
+CREATE TABLE hop_es_rw_leg_ins_written (id BIGINT, label VARCHAR(20), inserted BIGINT);
+INSERT INTO hop_es_rw_leg_ins_target (id, label) VALUES (2, 'seed'), (5, 'seed'), (11, 'seed');
+CREATE TABLE hop_es_rw_leg_upd_target (id BIGINT NOT NULL PRIMARY KEY, label VARCHAR(5));
+CREATE TABLE hop_es_rw_leg_upd_written (id BIGINT, label VARCHAR(20), updated BIGINT);
+INSERT INTO hop_es_rw_leg_upd_target (id, label) SELECT g, 'old' FROM generate_series(0, 11) g;</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>F</sendOneStatement>
+      <connection>unit-test-db</connection>
+      <parallel>N</parallel>
+      <xloc>224</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>0067 with the row window</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0067-execute-sql-row-window.hpl</filename>
+      <logext/>
+      <logfile/>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <parameter>
+          <name>PREFIX</name>
+          <stream_name/>
+          <value>hop_es_rw_win</value>
+        </parameter>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>432</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>0067 with HOP_DATABASE_BATCH_RECOVERY=LEGACY</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0067-execute-sql-row-window.hpl</filename>
+      <logext/>
+      <logfile/>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <parameter>
+          <name>PREFIX</name>
+          <stream_name/>
+          <value>hop_es_rw_leg</value>
+        </parameter>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local-batch-recovery-legacy</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>640</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>every row on exactly one stream</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>DO $$
+DECLARE
+  n BIGINT;
+BEGIN
+
+  -- row window, INSERT: twelve rows went in; twelve rows have to come out on exactly one of the two streams.
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_es_rw_win_ins_written UNION ALL SELECT id FROM hop_es_rw_win_ins_rejects) s;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'row window, INSERT: rows on the main output plus rows on the error stream: got %, expected 12', n;
+  END IF;
+
+  -- row window, INSERT: the rejects are exactly the three duplicate keys.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_ins_rejects;
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'row window, INSERT: rows on the error stream: got %, expected 3', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_ins_rejects WHERE id IN (2, 5, 11);
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'row window, INSERT: rejected rows that are the duplicate keys: got %, expected 3', n;
+  END IF;
+
+  -- row window, INSERT: every reject carries code ExecSql001 and the description it always had.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_ins_rejects WHERE err_code = 'ExecSql001' AND err_desc LIKE '%Couldn''t execute SQL%';
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'row window, INSERT: rejects with code ExecSql001 and the statement error description: got %, expected 3', n;
+  END IF;
+
+  -- row window, INSERT: the nine other rows are on the main output, each once, with a count of one row.
+  SELECT COUNT(*) INTO n FROM (SELECT DISTINCT id FROM hop_es_rw_win_ins_written WHERE id IN (0, 1, 3, 4, 6, 7, 8, 9, 10) AND inserted = 1) d;
+  IF n &lt;&gt; 9 THEN
+    RAISE EXCEPTION 'row window, INSERT: rows on the main output with a count of 1: got %, expected 9', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_es_rw_win_ins_written GROUP BY id HAVING COUNT(*) &gt; 1) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'row window, INSERT: rows on the main output more than once: got %, expected 0', n;
+  END IF;
+
+  -- row window, INSERT: the table holds the nine written rows, and the three others as they were.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_ins_target;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'row window, INSERT: rows in the target table: got %, expected 12', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_ins_target WHERE label = 'new' AND id IN (0, 1, 3, 4, 6, 7, 8, 9, 10);
+  IF n &lt;&gt; 9 THEN
+    RAISE EXCEPTION 'row window, INSERT: written rows in the target table: got %, expected 9', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_ins_target WHERE label = 'seed' AND id IN (2, 5, 11);
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'row window, INSERT: rows left as they were: got %, expected 3', n;
+  END IF;
+
+  -- row window, UPDATE: twelve rows went in; twelve rows have to come out on exactly one of the two streams.
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_es_rw_win_upd_written UNION ALL SELECT id FROM hop_es_rw_win_upd_rejects) s;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'row window, UPDATE: rows on the main output plus rows on the error stream: got %, expected 12', n;
+  END IF;
+
+  -- row window, UPDATE: the rejects are exactly the three labels too long.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_upd_rejects;
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'row window, UPDATE: rows on the error stream: got %, expected 3', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_upd_rejects WHERE id IN (2, 5, 11);
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'row window, UPDATE: rejected rows that are the labels too long: got %, expected 3', n;
+  END IF;
+
+  -- row window, UPDATE: every reject carries code ExecSql001 and the description it always had.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_upd_rejects WHERE err_code = 'ExecSql001' AND err_desc LIKE '%Couldn''t execute SQL%';
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'row window, UPDATE: rejects with code ExecSql001 and the statement error description: got %, expected 3', n;
+  END IF;
+
+  -- row window, UPDATE: the nine other rows are on the main output, each once, with a count of one row.
+  SELECT COUNT(*) INTO n FROM (SELECT DISTINCT id FROM hop_es_rw_win_upd_written WHERE id IN (0, 1, 3, 4, 6, 7, 8, 9, 10) AND updated = 1) d;
+  IF n &lt;&gt; 9 THEN
+    RAISE EXCEPTION 'row window, UPDATE: rows on the main output with a count of 1: got %, expected 9', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_es_rw_win_upd_written GROUP BY id HAVING COUNT(*) &gt; 1) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'row window, UPDATE: rows on the main output more than once: got %, expected 0', n;
+  END IF;
+
+  -- row window, UPDATE: the table holds the nine written rows, and the three others as they were.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_upd_target;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'row window, UPDATE: rows in the target table: got %, expected 12', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_upd_target WHERE label = 'new' AND id IN (0, 1, 3, 4, 6, 7, 8, 9, 10);
+  IF n &lt;&gt; 9 THEN
+    RAISE EXCEPTION 'row window, UPDATE: written rows in the target table: got %, expected 9', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_win_upd_target WHERE label = 'old' AND id IN (2, 5, 11);
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'row window, UPDATE: rows left as they were: got %, expected 3', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: twelve rows went in; twelve rows have to come out on exactly one of the two streams.
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_es_rw_leg_ins_written UNION ALL SELECT id FROM hop_es_rw_leg_ins_rejects) s;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: rows on the main output plus rows on the error stream: got %, expected 12', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: the rejects are exactly the three duplicate keys.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_ins_rejects;
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: rows on the error stream: got %, expected 3', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_ins_rejects WHERE id IN (2, 5, 11);
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: rejected rows that are the duplicate keys: got %, expected 3', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: every reject carries code ExecSql001 and the description it always had.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_ins_rejects WHERE err_code = 'ExecSql001' AND err_desc LIKE '%Couldn''t execute SQL%';
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: rejects with code ExecSql001 and the statement error description: got %, expected 3', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: the nine other rows are on the main output, each once, with a count of one row.
+  SELECT COUNT(*) INTO n FROM (SELECT DISTINCT id FROM hop_es_rw_leg_ins_written WHERE id IN (0, 1, 3, 4, 6, 7, 8, 9, 10) AND inserted = 1) d;
+  IF n &lt;&gt; 9 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: rows on the main output with a count of 1: got %, expected 9', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_es_rw_leg_ins_written GROUP BY id HAVING COUNT(*) &gt; 1) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: rows on the main output more than once: got %, expected 0', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: the table holds the nine written rows, and the three others as they were.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_ins_target;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: rows in the target table: got %, expected 12', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_ins_target WHERE label = 'new' AND id IN (0, 1, 3, 4, 6, 7, 8, 9, 10);
+  IF n &lt;&gt; 9 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: written rows in the target table: got %, expected 9', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_ins_target WHERE label = 'seed' AND id IN (2, 5, 11);
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, INSERT: rows left as they were: got %, expected 3', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: twelve rows went in; twelve rows have to come out on exactly one of the two streams.
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_es_rw_leg_upd_written UNION ALL SELECT id FROM hop_es_rw_leg_upd_rejects) s;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: rows on the main output plus rows on the error stream: got %, expected 12', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: the rejects are exactly the three labels too long.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_upd_rejects;
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: rows on the error stream: got %, expected 3', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_upd_rejects WHERE id IN (2, 5, 11);
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: rejected rows that are the labels too long: got %, expected 3', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: every reject carries code ExecSql001 and the description it always had.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_upd_rejects WHERE err_code = 'ExecSql001' AND err_desc LIKE '%Couldn''t execute SQL%';
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: rejects with code ExecSql001 and the statement error description: got %, expected 3', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: the nine other rows are on the main output, each once, with a count of one row.
+  SELECT COUNT(*) INTO n FROM (SELECT DISTINCT id FROM hop_es_rw_leg_upd_written WHERE id IN (0, 1, 3, 4, 6, 7, 8, 9, 10) AND updated = 1) d;
+  IF n &lt;&gt; 9 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: rows on the main output with a count of 1: got %, expected 9', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_es_rw_leg_upd_written GROUP BY id HAVING COUNT(*) &gt; 1) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: rows on the main output more than once: got %, expected 0', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: the table holds the nine written rows, and the three others as they were.
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_upd_target;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: rows in the target table: got %, expected 12', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_upd_target WHERE label = 'new' AND id IN (0, 1, 3, 4, 6, 7, 8, 9, 10);
+  IF n &lt;&gt; 9 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: written rows in the target table: got %, expected 9', n;
+  END IF;
+  SELECT COUNT(*) INTO n FROM hop_es_rw_leg_upd_target WHERE label = 'old' AND id IN (2, 5, 11);
+  IF n &lt;&gt; 3 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY, UPDATE: rows left as they were: got %, expected 3', n;
+  END IF;
+END
+$$;</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>T</sendOneStatement>
+      <connection>unit-test-db</connection>
+      <parallel>N</parallel>
+      <xloc>848</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Init tables</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Init tables</from>
+      <to>0067 with the row window</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0067 with the row window</from>
+      <to>0067 with HOP_DATABASE_BATCH_RECOVERY=LEGACY</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0067 with HOP_DATABASE_BATCH_RECOVERY=LEGACY</from>
+      <to>every row on exactly one stream</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes/>
+</workflow>
