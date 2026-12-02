@@ -78,6 +78,7 @@ import org.apache.hop.spark.pipeline.handler.SparkMergeJoinHandler;
 import org.apache.hop.spark.pipeline.handler.SparkNormaliserHandler;
 import org.apache.hop.spark.pipeline.handler.SparkNullIfHandler;
 import org.apache.hop.spark.pipeline.handler.SparkNumberRangeHandler;
+import org.apache.hop.spark.pipeline.handler.SparkParquetInputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkRegexEvalHandler;
 import org.apache.hop.spark.pipeline.handler.SparkReplaceStringHandler;
 import org.apache.hop.spark.pipeline.handler.SparkRowGeneratorHandler;
@@ -368,6 +369,7 @@ public class HopPipelineMetaToSparkConverter {
     register(SparkConst.SELECT_VALUES_PLUGIN_ID, () -> new SparkSelectValuesHandler());
     register(SparkConst.SCHEMA_MAPPING_PLUGIN_ID, () -> new SparkSchemaMappingHandler());
     register(SparkConst.NORMALISER_PLUGIN_ID, () -> new SparkNormaliserHandler());
+    register(SparkConst.PARQUET_INPUT_PLUGIN_ID, () -> new SparkParquetInputHandler());
     register(SparkConst.REPLACE_STRING_PLUGIN_ID, () -> new SparkReplaceStringHandler());
     register(SparkConst.STRING_OPERATIONS_PLUGIN_ID, () -> new SparkStringOperationsHandler());
     register(SparkConst.APPEND_PLUGIN_ID, () -> new SparkAppendHandler());

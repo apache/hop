@@ -66,4 +66,5 @@
     <folder>../../transforms/detectlastrow</folder>
     <folder>../../transforms/schemamapping</folder>
     <folder>../../transforms/normaliser</folder>
+    <folder>../../tech/parquet</folder>
 </dependencies>
