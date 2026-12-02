@@ -60,6 +60,12 @@ public class WorkflowRunConfiguration extends HopMetadataBase implements Cloneab
 
   @HopMetadataProperty protected boolean defaultSelection;
 
+  /** When set, log the workflow description at Basic level at the start of the run. */
+  @Getter
+  @Setter
+  @HopMetadataProperty(defaultBoolean = false)
+  private boolean logDescriptionAtStart;
+
   public WorkflowRunConfiguration() {}
 
   public WorkflowRunConfiguration(
@@ -85,6 +91,7 @@ public class WorkflowRunConfiguration extends HopMetadataBase implements Cloneab
       this.engineRunConfiguration = c.engineRunConfiguration.clone();
     }
     this.defaultSelection = c.defaultSelection;
+    this.logDescriptionAtStart = c.logDescriptionAtStart;
   }
 
   @Override

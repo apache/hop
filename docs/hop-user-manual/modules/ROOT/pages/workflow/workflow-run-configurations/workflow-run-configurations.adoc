@@ -45,6 +45,7 @@ The tab contains the name, description and the dropdown list for the workflow en
 |Option|Description
 |Name|The name you want to use for this workflow run configuration.
 |Description|A description you want to use for this workflow run configuration (optional).
+|Log description at start|When enabled, log the description and extended description at Basic level when the workflow starts, if either is set. Off by default. The description is logged by the local, single-threaded and replay engines; for remote runs, the run configuration used on the server decides.
 |Execution information location|The xref:metadata-types/execution-information-location.adoc[] to use with this workflow run configuration.
 |Engine type
 a|

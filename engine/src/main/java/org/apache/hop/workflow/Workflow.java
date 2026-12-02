@@ -31,6 +31,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileName;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
@@ -567,6 +568,14 @@ public abstract class Workflow extends Variables
       HopEnvironment.setExecutionInformation(this);
 
       log.logBasic(BaseMessages.getString(PKG, CONST_WORKFLOW_STARTED));
+
+      if (workflowRunConfiguration != null && workflowRunConfiguration.isLogDescriptionAtStart()) {
+        String text = StringUtils.trimToNull(resolve(workflowMeta.getDescription()));
+        String more = StringUtils.trimToNull(resolve(workflowMeta.getExtendedDescription()));
+        if (text != null || more != null) {
+          log.logBasic(text == null ? more : more == null ? text : text + Const.CR + more);
+        }
+      }
 
       // Engine-compatibility deep gate (backstop). The CLI/GUI surface-level gates fire before the
       // run-config dialog, but nested executions (ActionWorkflow, WorkflowExecutor, ...) all funnel
