@@ -718,14 +718,15 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
 
         break;
       case AREA_OPERATOR:
+        // An operator sits between two conditions: the one above it moves below the other one.
+        final int upperCondition = getNrOperator(screen) - 1;
         MenuItem miDown = new MenuItem(mPop, SWT.PUSH);
         miDown.setText(BaseMessages.getString(PKG, "ConditionEditor.MoveDown"));
         miDown.addSelectionListener(
             new SelectionAdapter() {
               @Override
               public void widgetSelected(SelectionEvent e) {
-                // Move a condition down!
-                // oper_nr = 1 : means move down
+                activeCondition.moveConditionDown(upperCondition);
                 setModified();
                 widget.redraw();
               }
