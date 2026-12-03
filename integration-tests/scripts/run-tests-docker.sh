@@ -427,6 +427,23 @@ write_surefire_env_failure() {
 EOF
 }
 
+# Stop a finished project's containers, drop their volumes and remove their images, so they do not
+# pile up on the agent's disk until the end of the run. hop-base-image and hop-beam-image stay:
+# every project runs on them.
+cleanup_project() {
+  local file="${DOCKER_FILES_DIR}/integration-tests-$1.yaml"
+  if [ ! -f "${file}" ]; then
+    return
+  fi
+  PROJECT_NAME="" docker compose -f "${file}" down --volumes --remove-orphans
+  for image in $(PROJECT_NAME="" docker compose -f "${file}" config --images 2>/dev/null | sort -u); do
+    case "${image}" in
+    hop-base-image | hop-beam-image) ;;
+    *) docker rmi "${image}" || true ;;
+    esac
+  done
+}
+
 # Loop over project folders
 for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
 
@@ -528,6 +545,10 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
         "Could not start docker environment for ${PROJECT_NAME} (compose exit ${COMPOSE_EXIT}). Check docker compose logs above."
     fi
   fi
+
+  if [ "${KEEP_IMAGES}" != "true" ]; then
+    cleanup_project "${PROJECT_NAME}"
+  fi
 done
 
 echo "Keep images value: ${KEEP_IMAGES}"
@@ -535,7 +556,7 @@ echo "Keep images value: ${KEEP_IMAGES}"
 if [ ! "${KEEP_IMAGES}" = "true" ]; then
   for d in "${EXECUTED_COMPOSE_FILES[@]}"; do
     echo "Removing: " $d
-    PROJECT_NAME="" docker compose -f $d down --rmi all --remove-orphans
+    PROJECT_NAME="" docker compose -f $d down --rmi all --volumes --remove-orphans
   done
 fi
 

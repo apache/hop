@@ -110,18 +110,6 @@ limitations under the License.
       <attributes_hac/>
     </action>
     <action>
-      <name>Wait for delivery and ingestion</name>
-      <description/>
-      <type>DELAY</type>
-      <attributes/>
-      <maximumTimeout>15</maximumTimeout>
-      <scaletime>0</scaletime>
-      <parallel>N</parallel>
-      <xloc>688</xloc>
-      <yloc>48</yloc>
-      <attributes_hac/>
-    </action>
-    <action>
       <name>Check the lineage</name>
       <description>Checks the datasets Marquez and the DataHub stand-in have for the pipeline and the SQL action</description>
       <type>SHELL</type>
@@ -169,13 +157,6 @@ limitations under the License.
     </hop>
     <hop>
       <from>0017-openlineage-sql-group.hpl</from>
-      <to>Wait for delivery and ingestion</to>
-      <enabled>Y</enabled>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-    </hop>
-    <hop>
-      <from>Wait for delivery and ingestion</from>
       <to>Check the lineage</to>
       <enabled>Y</enabled>
       <evaluation>Y</evaluation>

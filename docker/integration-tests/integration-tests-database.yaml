@@ -23,6 +23,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mysql:
+        condition: service_healthy
       ssh:
         condition: service_started
       ssh-jump:
@@ -78,7 +80,7 @@ services:
     ports:
       - "5432"
     healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      test: [ "CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres" ]
       interval: 20s
       timeout: 10s
       retries: 6
@@ -100,6 +102,15 @@ services:
       # files. INTO OUTFILE refuses to overwrite a file, so it has to be empty on every start, also
       # when KEEP_IMAGES=true makes compose reuse the container.
       - /var/lib/mysql-files:mode=1777
+    # Over TCP on purpose: on first start the image runs a temporary server for its setup that
+    # only listens on the socket, then restarts it. A socket ping passes on that temporary server
+    # and lets the tests connect while it is restarting.
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --protocol=TCP -uroot -pmy-secret-pw --silent" ]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 120s
 
 networks:
   # internal: no route out of the compose project, and no member of the default network on it.
