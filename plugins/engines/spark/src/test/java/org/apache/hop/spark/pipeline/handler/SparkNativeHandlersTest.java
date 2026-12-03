@@ -266,7 +266,7 @@ class SparkNativeHandlersTest {
     inputMeta.addValueMeta(new ValueMetaString("code"));
     inputMeta.addValueMeta(new ValueMetaInteger("n"));
 
-    new SparkUniqueRowsHandler()
+    new SparkUniqueRowsHandler(new SparkGenericTransformHandler())
         .handleTransform(
             LogChannel.GENERAL,
             new Variables(),
@@ -341,7 +341,7 @@ class SparkNativeHandlersTest {
     inputMeta.addValueMeta(new ValueMetaInteger("n"));
     inputMeta.addValueMeta(new ValueMetaString("code"));
 
-    new SparkUniqueRowsHandler()
+    new SparkUniqueRowsHandler(new SparkGenericTransformHandler())
         .handleTransform(
             LogChannel.GENERAL,
             new Variables(),

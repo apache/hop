@@ -1,0 +1,81 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "state",
+          "data_set_field": "state"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode"
+      ],
+      "data_set_name": "0014-unique-rows-reject-ok-golden",
+      "transform_name": "verify ok"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "state",
+          "data_set_field": "state"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        },
+        {
+          "transform_field": "errorCount",
+          "data_set_field": "errorCount"
+        },
+        {
+          "transform_field": "errorDescriptions",
+          "data_set_field": "errorDescriptions"
+        },
+        {
+          "transform_field": "errorFields",
+          "data_set_field": "errorFields"
+        },
+        {
+          "transform_field": "errorCodes",
+          "data_set_field": "errorCodes"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0014-unique-rows-reject-duplicates-golden",
+      "transform_name": "verify duplicates"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0014-unique-rows-reject-validation UNIT",
+  "description": "Unique rows and its rejected duplicates on Spark",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0014-unique-rows-reject-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

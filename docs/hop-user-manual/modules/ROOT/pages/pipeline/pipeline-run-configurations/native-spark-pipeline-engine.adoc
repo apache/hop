@@ -423,6 +423,15 @@ Some numbers still count per partition:
 * The row counters in scripts: `rowNumber` in *Script* and `getProcessCount()` in *JavaScript* count the rows of the partition.
 * *Write to log* with a row limit logs that many rows of every partition.
 
+==== Error hops
+
+A transform with an xref:pipeline/errorhandling.adoc[error hop] sends its rows with errors to the transform the error hop leads to, as on the local engine, with the error fields the hop defines.
+A transform that runs as a Hop transform on every partition hands its error rows on as one more output, next to its other rows.
+It doesn't run in a chain with its neighbours.
+Unique rows and Unique rows by hashset run as Hop transforms when they redirect their duplicates: Spark first brings the rows with the same fields to compare to one partition, in the order they came in. For Unique rows that gives the local engine's duplicates when the input is sorted, as the transform expects.
+
+The error limits of the error hop (maximum number of errors, maximum percentage of errors) count per partition, as they count per copy of a transform on the local engine.
+
 ==== Partitioning
 
 A xref:pipeline/partitioning.adoc[partitioned] transform gets its input shuffled first, so it doesn't run in a chain with its neighbours:
@@ -521,7 +530,7 @@ Other:
 Some transforms work, but not with every kind of value or hop:
 
 * Values of type JSON, UUID, Graph and Vector can't be converted to Spark rows.
-* Error hops are not supported, and a transform can only have several outgoing hops when they are target streams (for example the true and false outputs of Filter Rows).
+* A transform can only have several outgoing hops when they are target streams (for example the true and false outputs of Filter Rows) or an error hop.
 * Transforms of separately installed plugins (Kafka, Mail) can fail to load inside Spark's generated code.
 
 A transform marked *maybe* on its page has no test that shows it works on the native Spark engine, mostly because it needs an outside service.

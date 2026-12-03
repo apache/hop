@@ -1,0 +1,65 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "state",
+          "data_set_field": "state"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0012-error-hop-ok-golden",
+      "transform_name": "verify ok"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "errorCodes",
+          "data_set_field": "errorCodes"
+        },
+        {
+          "transform_field": "errorFields",
+          "data_set_field": "errorFields"
+        },
+        {
+          "transform_field": "count_all",
+          "data_set_field": "count_all"
+        },
+        {
+          "transform_field": "min_id",
+          "data_set_field": "min_id"
+        },
+        {
+          "transform_field": "max_id",
+          "data_set_field": "max_id"
+        }
+      ],
+      "field_order": [
+        "errorCodes"
+      ],
+      "data_set_name": "0013-error-hop-group-by-golden",
+      "transform_name": "verify summary"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0013-error-hop-group-by-validation UNIT",
+  "description": "The main output and the error rows grouped on their error code",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0013-error-hop-group-by-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

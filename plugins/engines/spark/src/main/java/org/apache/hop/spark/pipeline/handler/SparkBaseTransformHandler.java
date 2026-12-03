@@ -17,6 +17,7 @@
 
 package org.apache.hop.spark.pipeline.handler;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -29,10 +30,15 @@ import org.apache.hop.spark.core.SparkNativeMetricsListener;
 import org.apache.hop.spark.core.SparkTransformMetricsAccumulator;
 import org.apache.hop.spark.pipeline.ISparkPipelineTransformHandler;
 import org.apache.hop.spark.pipeline.SparkPersistedDatasets;
+import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
+import org.apache.spark.sql.functions;
 
 public abstract class SparkBaseTransformHandler implements ISparkPipelineTransformHandler {
+
+  /** Column that keeps the order the rows came in while {@link #keysTogetherInOrder} shuffles. */
+  private static final String KEYS_TOGETHER_ROW_NR = "__hop_keys_together_row_nr";
 
   private SparkTransformMetricsAccumulator metricsAccumulator;
   private SparkNativeMetricsListener metricsListener;
@@ -125,5 +131,17 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
       PipelineMeta pipelineMeta)
       throws HopException {
     HopSparkUtil.loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+  }
+
+  /**
+   * The rows with equal keys on one partition, in the order they came in: for a Hop transform that
+   * compares a row with the ones before it, run on every partition.
+   */
+  protected static Dataset<Row> keysTogetherInOrder(Dataset<Row> input, List<Column> keys) {
+    return input
+        .withColumn(KEYS_TOGETHER_ROW_NR, functions.monotonically_increasing_id())
+        .repartition(keys.toArray(new Column[0]))
+        .sortWithinPartitions(functions.col(KEYS_TOGETHER_ROW_NR))
+        .drop(KEYS_TOGETHER_ROW_NR);
   }
 }

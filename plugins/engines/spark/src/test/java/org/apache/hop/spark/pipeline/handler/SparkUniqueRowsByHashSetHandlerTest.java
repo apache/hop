@@ -42,6 +42,7 @@ import org.apache.hop.pipeline.transforms.injector.InjectorField;
 import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
 import org.apache.hop.pipeline.transforms.uniquerowsbyhashset.UniqueRowsByHashSetMeta;
 import org.apache.hop.pipeline.transforms.uniquerowsbyhashset.UniqueRowsByHashSetMeta.CompareField;
+import org.apache.hop.spark.core.HopSparkUtil;
 import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
@@ -172,6 +173,27 @@ class SparkUniqueRowsByHashSetHandlerTest {
       // The first row of key k<i> is row i, as on the local engine
       assertEquals("k" + i, unique.get(i).getString(0));
       assertEquals(i, unique.get(i).getLong(1));
+    }
+  }
+
+  @Test
+  void rejectedDuplicatesGoToTheErrorHop() throws Exception {
+    Map<String, Dataset<Row>> datasets = run(true);
+
+    assertEquals(KEYS, datasets.get("unique").count());
+    List<Row> duplicates =
+        datasets
+            .get(HopSparkUtil.createTargetTupleId("unique", "duplicates"))
+            .orderBy("n")
+            .collectAsList();
+    assertEquals(ROWS - KEYS, duplicates.size());
+    for (int i = 0; i < duplicates.size(); i++) {
+      Row row = duplicates.get(i);
+      // Every row after the first of its key, in the order they came in
+      assertEquals(KEYS + i, row.getLong(1));
+      assertEquals("k" + (row.getLong(1) % KEYS), row.getString(0));
+      assertEquals(1L, row.getLong(2));
+      assertEquals("duplicate", row.getString(3));
     }
   }
 }

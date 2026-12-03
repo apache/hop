@@ -36,6 +36,7 @@ import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
 import org.apache.hop.spark.core.HopMapPartitionsFn;
+import org.apache.hop.spark.core.HopSparkErrorRows;
 import org.apache.hop.spark.core.HopSparkRowConverter;
 import org.apache.hop.spark.core.HopSparkUtil;
 import org.apache.hop.spark.core.SparkExecutionDataAccumulator;
@@ -257,6 +258,17 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     return false;
   }
 
+  /**
+   * @return the transform the error hop of {@code transformMeta} leads to, null without error
+   *     handling
+   */
+  static TransformMeta errorTarget(TransformMeta transformMeta) {
+    if (!transformMeta.isDoingErrorHandling()) {
+      return null;
+    }
+    return transformMeta.getTransformErrorMeta().getTargetTransform();
+  }
+
   private void handle(
       ILogChannel log,
       IVariables variables,
@@ -285,16 +297,12 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     transformMeta.getTransform().searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
     List<String> targetNames = resolveTargetTransformNames(transformMeta);
 
-    List<TransformMeta> nextTransforms = pipelineMeta.findNextTransforms(lastMeta);
-    if (transformMeta.isDoingErrorHandling()) {
-      throw new HopException(
-          "Transform '"
-              + transformMeta.getName()
-              + "' sends rows with errors to an error hop, which the native Spark engine does not"
-              + " support: the error rows would need a stream of their own. Validate in a"
-              + " transform that writes a result field and route the rows with Filter Rows"
-              + " instead. plugin id="
-              + transformMeta.getTransformPluginId());
+    // Rows with errors go to the error hop's transform: a target stream of their own, with the
+    // layout of an error row (the fields the transform passed plus the error fields)
+    TransformMeta errorTargetMeta = errorTarget(transformMeta);
+    List<TransformMeta> nextTransforms = new ArrayList<>(pipelineMeta.findNextTransforms(lastMeta));
+    if (errorTargetMeta != null) {
+      nextTransforms.remove(errorTargetMeta);
     }
     // Several outgoing hops that copy the rows: every next transform reads the same Dataset
     boolean copiesToSeveral =
@@ -396,9 +404,18 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
       outputRowMeta = new org.apache.hop.core.row.RowMeta();
     }
     StructType payloadSchema = HopSparkRowConverter.toStructType(outputRowMeta);
-    boolean multiTarget = !targetNames.isEmpty();
+    IRowMeta errorRowMeta =
+        errorTargetMeta == null
+            ? null
+            : pipelineMeta.getTransformFields(variables, transformMeta, errorTargetMeta, null);
+    boolean multiTarget = !targetNames.isEmpty() || errorTargetMeta != null;
     StructType mapPartitionsSchema =
-        multiTarget ? HopSparkRowConverter.toTaggedStructType(outputRowMeta) : payloadSchema;
+        multiTarget
+            ? HopSparkRowConverter.toTaggedStructType(
+                errorRowMeta == null
+                    ? outputRowMeta
+                    : HopSparkErrorRows.combinedRowMeta(outputRowMeta, errorRowMeta))
+            : payloadSchema;
 
     String transformMetaXml =
         XmlHandler.openTag(TransformMeta.XML_TAG)
@@ -432,6 +449,11 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
             runConfigName != null ? runConfigName : runConfigurationName,
             parentLogChannelId,
             dataSamplersJson);
+    if (errorTargetMeta != null) {
+      mapFn.setErrorHandling(
+          HopMapPartitionsFn.ErrorHandling.of(
+              transformMeta.getTransformErrorMeta(), JsonRowMeta.toJson(errorRowMeta)));
+    }
     if (!followers.isEmpty()) {
       List<HopMapPartitionsFn.FusedStage> stages = new ArrayList<>();
       TransformMeta previous = transformMeta;
@@ -524,20 +546,21 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     } else {
       // Main key may be empty when all rows are routed to named targets (Filter/Switch)
       Dataset<Row> mainBranch =
-          taggedOrPlain
-              .filter(
+          HopSparkErrorRows.outputColumns(
+              taggedOrPlain.filter(
                   taggedOrPlain
                       .col(HopSparkUtil.TARGET_TAG_COLUMN)
-                      .equalTo(HopSparkUtil.MAIN_TARGET_TAG))
-              .drop(HopSparkUtil.TARGET_TAG_COLUMN);
+                      .equalTo(HopSparkUtil.MAIN_TARGET_TAG)),
+              outputRowMeta);
       transformDatasetMap.put(transformMeta.getName(), mainBranch);
       transformDatasetMap.put(
           HopSparkUtil.createSharedOutputId(transformMeta.getName()), taggedOrPlain);
       for (String targetName : targetNames) {
         Dataset<Row> branch =
-            taggedOrPlain
-                .filter(taggedOrPlain.col(HopSparkUtil.TARGET_TAG_COLUMN).equalTo(targetName))
-                .drop(HopSparkUtil.TARGET_TAG_COLUMN);
+            HopSparkErrorRows.outputColumns(
+                taggedOrPlain.filter(
+                    taggedOrPlain.col(HopSparkUtil.TARGET_TAG_COLUMN).equalTo(targetName)),
+                outputRowMeta);
         String tupleId = HopSparkUtil.createTargetTupleId(transformMeta.getName(), targetName);
         transformDatasetMap.put(tupleId, branch);
         log.logBasic(
@@ -547,6 +570,25 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
                 + targetName
                 + "' key="
                 + tupleId);
+      }
+      if (errorTargetMeta != null) {
+        Dataset<Row> errorBranch =
+            HopSparkErrorRows.errorColumns(
+                taggedOrPlain.filter(
+                    taggedOrPlain
+                        .col(HopSparkUtil.TARGET_TAG_COLUMN)
+                        .equalTo(HopSparkErrorRows.errorTag(errorTargetMeta.getName()))),
+                outputRowMeta,
+                errorRowMeta);
+        transformDatasetMap.put(
+            HopSparkUtil.createTargetTupleId(transformMeta.getName(), errorTargetMeta.getName()),
+            errorBranch);
+        log.logBasic(
+            "Error rows of '"
+                + transformMeta.getName()
+                + "' → '"
+                + errorTargetMeta.getName()
+                + "'");
       }
     }
     log.logBasic(

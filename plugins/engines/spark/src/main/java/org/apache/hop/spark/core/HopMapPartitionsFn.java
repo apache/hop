@@ -64,6 +64,7 @@ import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.ITransform;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.RowAdapter;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformMetaDataCombi;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
@@ -95,6 +96,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
 
   /** Publish progress at least every this many milliseconds. */
   private static final long METRICS_TIME_INTERVAL_MS = 1000L;
+
+  /** The placeholder of the main output in a mini-pipeline whose transform has an error hop. */
+  static final String MAIN_OUTPUT_TRANSFORM_NAME = "_HOP_MAIN_OUTPUT_";
 
   private final List<SparkVariableValue> variableValues;
   private final String metastoreJson;
@@ -144,6 +148,60 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
 
   public void setInputSchemaJson(String inputSchemaJson) {
     this.inputSchemaJson = inputSchemaJson;
+  }
+
+  /**
+   * The error handling of the transform: where its rows with errors go and which fields describe
+   * the errors. Null without an error hop.
+   */
+  private ErrorHandling errorHandling;
+
+  public void setErrorHandling(ErrorHandling errorHandling) {
+    this.errorHandling = errorHandling;
+  }
+
+  /** The error hop of a transform, for the partitions: its settings and the error row layout. */
+  public record ErrorHandling(
+      String targetName,
+      String nrErrorsValueName,
+      String errorDescriptionsValueName,
+      String errorFieldsValueName,
+      String errorCodesValueName,
+      String maxErrors,
+      String maxPercentErrors,
+      String minPercentRows,
+      String errorRowMetaJson)
+      implements Serializable {
+
+    public static ErrorHandling of(TransformErrorMeta errorMeta, String errorRowMetaJson) {
+      return new ErrorHandling(
+          errorMeta.getTargetTransform().getName(),
+          errorMeta.getNrErrorsValueName(),
+          errorMeta.getErrorDescriptionsValueName(),
+          errorMeta.getErrorFieldsValueName(),
+          errorMeta.getErrorCodesValueName(),
+          errorMeta.getMaxErrors(),
+          errorMeta.getMaxPercentErrors(),
+          errorMeta.getMinPercentRows(),
+          errorRowMetaJson);
+    }
+
+    /** The error handling of {@code source} in the mini-pipeline, to {@code target}. */
+    TransformErrorMeta toErrorMeta(TransformMeta source, TransformMeta target) {
+      TransformErrorMeta errorMeta =
+          new TransformErrorMeta(
+              source,
+              target,
+              nrErrorsValueName,
+              errorDescriptionsValueName,
+              errorFieldsValueName,
+              errorCodesValueName);
+      errorMeta.setMaxErrors(maxErrors);
+      errorMeta.setMaxPercentErrors(maxPercentErrors);
+      errorMeta.setMinPercentRows(minPercentRows);
+      errorMeta.setEnabled(true);
+      return errorMeta;
+    }
   }
 
   /** Run {@code stages} after this transform, in the same mini-pipeline. */
@@ -455,7 +513,15 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
               ? JsonRowMeta.fromJson(inputRowMetaJson)
               : new org.apache.hop.core.row.RowMeta();
       IRowMeta outputRowMeta = JsonRowMeta.fromJson(outputRowMetaJson);
-      final PartitionCodec<I, O> codec = codecFactory.create(inputRowMeta, outputRowMeta);
+      // With an error hop every Spark row has room for the output and the error fields
+      final IRowMeta errorRowMeta =
+          errorHandling == null ? null : JsonRowMeta.fromJson(errorHandling.errorRowMetaJson());
+      final PartitionCodec<I, O> codec =
+          codecFactory.create(
+              inputRowMeta,
+              errorRowMeta == null
+                  ? outputRowMeta
+                  : HopSparkErrorRows.combinedRowMeta(outputRowMeta, errorRowMeta));
 
       PipelineMeta pipelineMeta = new PipelineMeta();
       pipelineMeta.setName(transformName);
@@ -494,9 +560,21 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                 pipelineMeta, infoTransforms.get(i), infoRowMetas.get(i), 200, 350 + 150 * i));
       }
 
+      // The transforms whose rows this partition hands to Spark, and the tag of each: the target
+      // streams, and with an error hop the main output and the rows with errors
+      List<String> captureTransforms = new ArrayList<>(targetTransforms);
+      List<String> captureTags = new ArrayList<>(targetTransforms);
+      if (errorHandling != null) {
+        if (targetTransforms.isEmpty()) {
+          captureTransforms.add(MAIN_OUTPUT_TRANSFORM_NAME);
+          captureTags.add(HopSparkUtil.MAIN_TARGET_TAG);
+        }
+        captureTransforms.add(errorHandling.targetName());
+        captureTags.add(HopSparkErrorRows.errorTag(errorHandling.targetName()));
+      }
       int targetLocationY = 200;
       List<TransformMeta> targetTransformMetas = new ArrayList<>();
-      for (String targetTransform : targetTransforms) {
+      for (String targetTransform : captureTransforms) {
         DummyMeta dummyMeta = new DummyMeta();
         TransformMeta targetTransformMeta = new TransformMeta(targetTransform, dummyMeta);
         targetTransformMeta.setLocation(600, targetLocationY);
@@ -570,6 +648,11 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       }
       for (TransformMeta targetTransformMeta : targetTransformMetas) {
         pipelineMeta.addPipelineHop(new PipelineHopMeta(transformMeta, targetTransformMeta));
+      }
+      if (errorHandling != null) {
+        TransformMeta errorTargetMeta = pipelineMeta.findTransform(errorHandling.targetName());
+        transformMeta.setTransformErrorMeta(
+            errorHandling.toErrorMeta(transformMeta, errorTargetMeta));
       }
 
       // After injectors exist so Stream Lookup "from" can bind to the info injector by name
@@ -694,7 +777,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       // Untagged main-path capture (no target streams) or per-target capture lists (Beam pattern)
       List<Object[]> resultRows = new ArrayList<>();
       List<List<Object[]>> targetResultRowsList = new ArrayList<>();
-      final boolean multiTarget = !targetTransforms.isEmpty();
+      final boolean multiTarget = !captureTransforms.isEmpty();
       // Plain case: one main input, no info or target streams — rows go through a one-slot
       // handler straight into the Spark output queue; no Injector, row sets or executor loop.
       final boolean direct =
@@ -722,16 +805,34 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
               }
             });
       } else {
-        for (String targetTransform : targetTransforms) {
+        for (int t = 0; t < captureTransforms.size(); t++) {
           List<Object[]> targetResultRows = new ArrayList<>();
           targetResultRowsList.add(targetResultRows);
-          TransformMetaDataCombi targetCombi = findCombi(pipeline, targetTransform);
+          TransformMetaDataCombi targetCombi = findCombi(pipeline, captureTransforms.get(t));
+          boolean errorRows = errorHandling != null && t == captureTransforms.size() - 1;
+          final int outputSize = outputRowMeta.size();
           targetCombi.transform.addRowListener(
               new RowAdapter() {
+                /** The layout the field indexes below were found for. */
+                private IRowMeta mappedRowMeta;
+
+                private int[] fieldIndexes;
+
                 @Override
                 public void rowReadEvent(IRowMeta rowMeta, Object[] row)
                     throws HopTransformException {
-                  targetResultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row));
+                  Object[] normal = HopSparkRowConverter.toNormalStorage(rowMeta, row);
+                  if (!errorRows) {
+                    targetResultRows.add(normal);
+                    return;
+                  }
+                  // By name: the error fields follow the fields the transform passed
+                  if (fieldIndexes == null || rowMeta != mappedRowMeta) {
+                    fieldIndexes = HopSparkErrorRows.fieldIndexes(errorRowMeta, rowMeta);
+                    mappedRowMeta = rowMeta;
+                  }
+                  targetResultRows.add(
+                      HopSparkErrorRows.toCombined(outputSize, fieldIndexes, normal));
                 }
               });
         }
@@ -785,7 +886,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
         // external input
         rows =
             new PartitionIterator<O>(
-                codec, multiTarget, targetTransforms, resultRows, targetResultRowsList) {
+                codec, multiTarget, captureTags, resultRows, targetResultRowsList) {
               private boolean more = true;
 
               @Override
@@ -835,7 +936,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
         }
         rows =
             new PartitionIterator<O>(
-                codec, multiTarget, targetTransforms, resultRows, targetResultRowsList) {
+                codec, multiTarget, captureTags, resultRows, targetResultRowsList) {
               private boolean more = true;
               private long contentRows = 0;
 
@@ -858,7 +959,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       } else if (direct) {
         rows =
             new PartitionIterator<O>(
-                codec, multiTarget, targetTransforms, resultRows, targetResultRowsList) {
+                codec, multiTarget, captureTags, resultRows, targetResultRowsList) {
               private boolean more = true;
               private boolean batchCompleted = false;
 
@@ -925,7 +1026,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       } else {
         rows =
             new PartitionIterator<O>(
-                codec, multiTarget, targetTransforms, resultRows, targetResultRowsList) {
+                codec, multiTarget, captureTags, resultRows, targetResultRowsList) {
               private boolean inputDrained = false;
               private boolean more = true;
 
