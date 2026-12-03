@@ -1519,6 +1519,10 @@ public class PostgreSqlDatabaseMeta extends BaseDatabaseMeta implements IDatabas
    * <p>One statement takes at most 65535 parameters, the limit of the wire protocol that pgjdbc
    * enforces.
    *
+   * <p>An UPDATE of several rows can return a column of its source ({@code RETURNING
+   * s.hop_row_number}), which tells which of its rows changed a record, also when a row matches
+   * several records.
+   *
    * <p>Checked against PostgreSQL 18 and 14 by {@code PostgreSqlMergeIT}, {@code PostgreSqlCastIT}
    * and {@code PostgreSqlDmlIT}. Only declared for this dialect itself: the dialects that extend it
    * (Greenplum, CockroachDB, Redshift, ...) talk to other servers.
@@ -1540,6 +1544,7 @@ public class PostgreSqlDatabaseMeta extends BaseDatabaseMeta implements IDatabas
         .insertForm(DmlSyntax.InsertForm.VALUES_LIST)
         .updateForm(DmlSyntax.UpdateForm.FROM_SOURCE)
         .deleteForm(DmlSyntax.DeleteForm.USING_SOURCE)
+        .updateReturnsSource(true)
         .maxParameters(65535)
         .build();
   }

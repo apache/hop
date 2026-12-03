@@ -21,10 +21,12 @@ import java.io.Serial;
 import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -70,9 +72,10 @@ import org.apache.hop.core.util.Utils;
  *
  * {@link #flush(IBatchRowListener)} sends the statements of every chunk in input order, as one JDBC
  * batch per run of statements of the same size, then commits. A row is reported with the update
- * count it is known to have: 1 for a row of a multi-row INSERT, its own count for a statement of
- * one row, and {@link Statement#SUCCESS_NO_INFO} (-2) for a row of a multi-row UPDATE, DELETE or
- * upsert, whose statement only reports a total.
+ * count it is known to have: 1 for a row of a multi-row INSERT and its own count for a statement of
+ * one row. The rows of a multi-row UPDATE, DELETE or upsert, whose statement only reports a total,
+ * are reported together with that total ({@link IBatchRowListener#rowsWritten}), which by default
+ * reports each of them with {@link Statement#SUCCESS_NO_INFO} (-2).
  *
  * <h2>Failure</h2>
  *
@@ -95,6 +98,25 @@ import org.apache.hop.core.util.Utils;
  *       wrong hint costs time only: a re-sent statement that fails again sends every remaining row
  *       through the one-row path.
  * </ul>
+ *
+ * <h2>Statement counts</h2>
+ *
+ * A caller that counts the rows a statement of several rows changed ({@link
+ * #withStatementCounts()}) gets the count of every statement through {@link
+ * IBatchRowListener#rowsWritten}. Such a count is only taken when it can be the total of the
+ * statement's rows: from 0 to the rows it carries. A driver that reports {@link
+ * Statement#SUCCESS_NO_INFO} for it, or a larger count, makes the flush roll back what it wrote and
+ * write its rows again one row per statement, each with a count of its own; every later flush of
+ * the batch writes one row per statement as well ({@link #isStatementCountsUnknown()}). The same
+ * holds for the statements that ran before a failed one in a recovered flush.
+ *
+ * <h2>Changed rows</h2>
+ *
+ * Statements that return the number of every row that changed a record ({@link #withChangedRows()})
+ * say it of each row, also when a row matches several records: each statement of several rows is
+ * executed on its own with {@code executeQuery}, and every row is reported with a count of 1 when
+ * its number came back, 0 otherwise. A statement of one row returns nothing and reports its update
+ * count.
  *
  * <p>The preconditions are those of {@link RecoverableBatch}: no connection group, no auto-commit,
  * and nothing else written on the connection between flushes. On a connection without transactions,
@@ -184,6 +206,9 @@ public class MultiRowBatch implements IRowBatch {
     private final int size;
     private int count = Statement.SUCCESS_NO_INFO;
 
+    /** With {@link #withChangedRows()}: the rows, from 0, whose number the statement returned. */
+    private BitSet changed;
+
     private Piece(int start, int size) {
       this.start = start;
       this.size = size;
@@ -201,14 +226,31 @@ public class MultiRowBatch implements IRowBatch {
     private final boolean prefixApplied;
     private final Exception failure;
 
+    /**
+     * Nothing failed: a statement's update count can't be the total of its rows, see {@link
+     * #withStatementCounts()}.
+     */
+    private final boolean unknownCount;
+
     private PieceFailure(
         int runStart, int runEnd, int failedPiece, boolean prefixApplied, Exception failure) {
+      this(runStart, runEnd, failedPiece, prefixApplied, failure, false);
+    }
+
+    private PieceFailure(
+        int runStart,
+        int runEnd,
+        int failedPiece,
+        boolean prefixApplied,
+        Exception failure,
+        boolean unknownCount) {
       super(failure.getMessage(), failure, false, false);
       this.runStart = runStart;
       this.runEnd = runEnd;
       this.failedPiece = failedPiece;
       this.prefixApplied = prefixApplied;
       this.failure = failure;
+      this.unknownCount = unknownCount;
     }
   }
 
@@ -233,6 +275,21 @@ public class MultiRowBatch implements IRowBatch {
   private final long maxStatementBytes;
 
   private final boolean keyed;
+
+  /** The caller needs the update count of every statement, see {@link #withStatementCounts()}. */
+  private boolean statementCounts;
+
+  /**
+   * The statements of several rows return the rows that changed, see {@link #withChangedRows()}.
+   */
+  private boolean changedRows;
+
+  /**
+   * A statement of several rows reported a count that can't be its rows' total: every flush since
+   * writes one row per statement.
+   */
+  private boolean statementCountsUnknown;
+
   private RecoverableBatch.IFailedEntryLocator failedEntryLocator;
   private UnaryOperator<Object[]> bindRowMapping;
 
@@ -321,6 +378,47 @@ public class MultiRowBatch implements IRowBatch {
       RecoverableBatch.IFailedEntryLocator failedEntryLocator) {
     this.failedEntryLocator = failedEntryLocator;
     return this;
+  }
+
+  /**
+   * Gives every statement of several rows to {@link IBatchRowListener#rowsWritten} with an update
+   * count from 0 to its rows, never {@link Statement#SUCCESS_NO_INFO} nor more than its rows: a
+   * flush in which a statement reports such a count is written again one row per statement, and so
+   * is every later flush (see the class comment). For a caller that counts the rows that changed
+   * something, with statements in which each row matches one record at most. A flush then always
+   * starts from a savepoint, also one that doesn't recover a failure, so that it can roll back what
+   * it wrote; without savepoints it commits first.
+   *
+   * @return this batch
+   */
+  public MultiRowBatch withStatementCounts() {
+    this.statementCounts = true;
+    return this;
+  }
+
+  /**
+   * For statements of several rows that return the number, from 1 to their rows, of every row that
+   * changed a record, see {@link
+   * org.apache.hop.core.database.dml.DmlSpec#withRowNumbersReturned()}: each such statement is
+   * executed on its own with {@code executeQuery}, and every row is reported to {@link
+   * IBatchRowListener#rowWritten(Object[], int)} with a count of 1 when its number came back, 0
+   * otherwise. A statement of one row returns nothing and reports its update count. For a caller
+   * that counts the rows that changed something, with statements in which a row may match several
+   * records. Not together with {@link #withStatementCounts()}.
+   *
+   * @return this batch
+   */
+  public MultiRowBatch withChangedRows() {
+    this.changedRows = true;
+    return this;
+  }
+
+  /**
+   * @return true when, with {@link #withStatementCounts()}, a statement of several rows reported a
+   *     count that can't be its rows' total, so that the batch writes one row per statement since
+   */
+  public boolean isStatementCountsUnknown() {
+    return statementCountsUnknown;
   }
 
   /**
@@ -453,10 +551,10 @@ public class MultiRowBatch implements IRowBatch {
     }
     closeChunk();
     try {
-      if (recover) {
+      if (recover || statementCounts) {
         protectEarlierWork();
       }
-      if (rowsPerStatement == 1) {
+      if (rowsPerStatement == 1 || statementCountsUnknown) {
         singleRows(0, bindRows.size(), listener, recover);
         return;
       }
@@ -468,6 +566,14 @@ public class MultiRowBatch implements IRowBatch {
           executePieces(pieces, from, pieces.size());
           commit();
         } catch (PieceFailure failure) {
+          if (failure.unknownCount) {
+            // Nothing failed, but a count can't be its statement's total: write the rows of this
+            // flush again one row per statement, each with a count of its own.
+            statementCountsUnknown = true;
+            rollback();
+            singleRows(pieces.get(from).start, bindRows.size(), listener, recover);
+            return;
+          }
           if (!recover) {
             rollbackQuietly();
             throw failed(failure.failure);
@@ -512,7 +618,11 @@ public class MultiRowBatch implements IRowBatch {
       List<Piece> pieces, int from, PieceFailure failure, IBatchRowListener listener)
       throws HopException {
     int failed = failure.failedPiece;
-    boolean intact = failed >= 0 && failure.prefixApplied && !abortsTransaction(failure);
+    boolean intact =
+        failed >= 0
+            && failure.prefixApplied
+            && !abortsTransaction(failure)
+            && (!statementCounts || countsKnown(pieces, from, failed));
     if (failed < 0 && failedEntryLocator != null && failure.failure instanceof SQLException sql) {
       int hint = failedEntryLocator.locate(sql);
       if (hint >= 0 && hint < failure.runEnd - failure.runStart) {
@@ -534,6 +644,9 @@ public class MultiRowBatch implements IRowBatch {
         } catch (PieceFailure | SQLException e) {
           // What worked a moment ago fails now, or the hint was wrong: trust nothing and send
           // every remaining row on its own.
+          if (e instanceof PieceFailure pieceFailure && pieceFailure.unknownCount) {
+            statementCountsUnknown = true;
+          }
           rollback();
           singleRows(pieces.get(from).start, bindRows.size(), listener, true);
           return pieces.size();
@@ -666,7 +779,8 @@ public class MultiRowBatch implements IRowBatch {
       } catch (HopDatabaseException e) {
         throw new PieceFailure(i, end, i, true, e);
       }
-      if (end - i == 1 || contract == BatchFailureContract.NO_BATCH_SUPPORT) {
+      // A statement that returns its changed rows is run on its own, as a query.
+      if (end - i == 1 || contract == BatchFailureContract.NO_BATCH_SUPPORT || changedRows) {
         for (int p = i; p < end; p++) {
           executeOne(statement, pieces.get(p), p);
         }
@@ -686,11 +800,75 @@ public class MultiRowBatch implements IRowBatch {
     try {
       executions++;
       statementsExecuted++;
-      piece.count = statement.executeUpdate();
+      if (changedRows && piece.size > 1) {
+        piece.changed = changedRows(statement, piece);
+        piece.count = piece.changed.cardinality();
+      } else {
+        piece.count = statement.executeUpdate();
+      }
     } catch (SQLException e) {
       // The statement failed on its own; abortsTransaction() says whether it took more with it.
       throw new PieceFailure(index, index + 1, index, true, e);
     }
+    if (statementCounts && !countKnown(piece)) {
+      throw unknownCount(index, index + 1, index, piece);
+    }
+  }
+
+  /**
+   * Runs a statement that returns the number of every row that changed a record; a row that matched
+   * several records comes back once for each.
+   *
+   * @return the rows of the piece, from 0, that changed a record
+   * @throws SQLException when the statement fails or returns a number outside its rows
+   */
+  private static BitSet changedRows(PreparedStatement statement, Piece piece) throws SQLException {
+    BitSet changed = new BitSet(piece.size);
+    try (ResultSet returned = statement.executeQuery()) {
+      while (returned.next()) {
+        int number = returned.getInt(1);
+        if (number < 1 || number > piece.size) {
+          throw new SQLException(
+              "A statement of " + piece.size + " rows returned the row number " + number);
+        }
+        changed.set(number - 1);
+      }
+    }
+    return changed;
+  }
+
+  /**
+   * @return true when the piece's count can be the total of its rows: from 0 to its rows
+   */
+  private static boolean countKnown(Piece piece) {
+    return piece.count >= 0 && piece.count <= piece.size;
+  }
+
+  /**
+   * @return true when every piece of {@code [from, to)} has a count that can be its rows' total
+   */
+  private static boolean countsKnown(List<Piece> pieces, int from, int to) {
+    for (int p = from; p < to; p++) {
+      if (!countKnown(pieces.get(p))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private static PieceFailure unknownCount(int runStart, int runEnd, int index, Piece piece) {
+    return new PieceFailure(
+        runStart,
+        runEnd,
+        index,
+        true,
+        new HopDatabaseException(
+            "The update count "
+                + piece.count
+                + " of a statement of "
+                + piece.size
+                + " rows can't be the total of its rows"),
+        true);
   }
 
   private void executeRun(PreparedStatement statement, List<Piece> pieces, int from, int to)
@@ -713,7 +891,7 @@ public class MultiRowBatch implements IRowBatch {
       statement.clearBatch();
     } catch (SQLException e) {
       clearBatchQuietly(statement);
-      throw runFailure(from, to, e);
+      throw runFailure(pieces, from, to, e);
     }
     // A count belongs to a piece only when there is one per statement. A driver that folds the
     // statements of a batch into fewer ones (pgjdbc's reWriteBatchedInserts) may report fewer
@@ -722,13 +900,26 @@ public class MultiRowBatch implements IRowBatch {
     for (int p = from; p < to; p++) {
       pieces.get(p).count = aligned ? counts[p - from] : Statement.SUCCESS_NO_INFO;
     }
+    if (statementCounts) {
+      for (int p = from; p < to; p++) {
+        if (!countKnown(pieces.get(p))) {
+          throw unknownCount(from, to, p, pieces.get(p));
+        }
+      }
+    }
   }
 
-  /** Works out from the update counts, when they can be trusted, which piece of a run failed. */
-  private PieceFailure runFailure(int from, int to, SQLException e) {
+  /**
+   * Works out from the update counts, when they can be trusted, which piece of a run failed, and
+   * keeps the counts of the pieces before it that the transaction still holds.
+   */
+  private PieceFailure runFailure(List<Piece> pieces, int from, int to, SQLException e) {
     int size = to - from;
     int[] counts = e instanceof BatchUpdateException bue ? bue.getUpdateCounts() : null;
     if (counts != null && contract == BatchFailureContract.KEEPS_PREFIX && counts.length < size) {
+      for (int i = 0; i < counts.length; i++) {
+        pieces.get(from + i).count = counts[i];
+      }
       return new PieceFailure(from, to, from + counts.length, true, e);
     }
     if (counts != null
@@ -746,6 +937,9 @@ public class MultiRowBatch implements IRowBatch {
         }
       }
       if (failed >= 0) {
+        for (int i = 0; i < failed; i++) {
+          pieces.get(from + i).count = counts[i];
+        }
         return new PieceFailure(from, to, from + failed, !laterApplied, e);
       }
     }
@@ -771,12 +965,20 @@ public class MultiRowBatch implements IRowBatch {
     }
     for (int p = from; p < to; p++) {
       Piece piece = pieces.get(p);
-      int count;
-      if (piece.size == 1) {
-        count = piece.count;
-      } else {
-        count = statements.isOneCountPerRow() ? 1 : Statement.SUCCESS_NO_INFO;
+      if (piece.changed != null) {
+        for (int r = 0; r < piece.size; r++) {
+          listener.rowWritten(outputRows.get(piece.start + r), piece.changed.get(r) ? 1 : 0);
+        }
+        continue;
       }
+      if (piece.size > 1 && !statements.isOneCountPerRow()) {
+        // Only the statement's total is known.
+        listener.rowsWritten(
+            new ArrayList<>(outputRows.subList(piece.start, piece.start + piece.size)),
+            piece.count);
+        continue;
+      }
+      int count = piece.size == 1 ? piece.count : 1;
       for (int r = piece.start; r < piece.start + piece.size; r++) {
         listener.rowWritten(outputRows.get(r), count);
       }

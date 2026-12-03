@@ -35,6 +35,7 @@ import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.database.batch.MultiRowBatch;
 import org.apache.hop.core.database.map.DatabaseConnectionMap;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogLevel;
@@ -200,6 +201,13 @@ final class UpdateRun {
 
     /** The most rows one statement of the recovered batch carried; 0 without one. */
     int rowsPerStatement;
+
+    /**
+     * With a {@link MultiRowBatch}: the statements it executed and its limit in bytes, 0 for none.
+     */
+    long statements;
+
+    long maxStatementBytes;
 
     final List<Object[]> output = new ArrayList<>();
     IRowMeta outputRowMeta;
@@ -441,6 +449,10 @@ final class UpdateRun {
       if (data.batch != null) {
         result.batchClass = data.batch.getClass().getSimpleName();
         result.rowsPerStatement = data.batch.getRowsPerStatement();
+        if (data.batch instanceof MultiRowBatch multiRow) {
+          result.statements = multiRow.getStatements();
+          result.maxStatementBytes = multiRow.getMaxStatementBytes();
+        }
       }
       transform.dispose();
       if (connectionGroup != null) {

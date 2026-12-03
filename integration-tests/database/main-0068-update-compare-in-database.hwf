@@ -1,0 +1,327 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-0068-update-compare-in-database</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>Update on PostgreSQL with "Compare in database" and "Ignore lookup failure", batch updates, 100 rows per statement, an error hop and commit size 4: twelve rows, three of them unchanged (one with a NULL amount), a value set to NULL and a NULL set to a value, a key that comes twice in one commit window, a key that is not in the table and a row the check constraint refuses. Once with the defaults, where PostgreSQL's recovered batches let the UPDATE compare the values without a lookup, several rows per statement on the primary key, and once with the run configuration local-batch-recovery-legacy, which sets HOP_DATABASE_BATCH_RECOVERY=LEGACY so that the lookup runs as before. Asserts for both that the refused row alone reaches the error stream (code UPD002 with the defaults, UPD001 behind a savepoint per row with LEGACY), that every other row is passed on once, that the table holds the last value of every key, and, with a trigger, that the database changed exactly the records that differ.</description>
+  <extended_description/>
+  <workflow_version/>
+  <created_user>-</created_user>
+  <created_date>2026/12/02 12:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/12/02 12:00:00.000</modified_date>
+  <parameters>
+    </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description/>
+      <type>SPECIAL</type>
+      <attributes/>
+      <DayOfMonth>1</DayOfMonth>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>50</xloc>
+      <yloc>50</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Init tables</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>DROP TABLE IF EXISTS hop_upd_cmp_def_target;
+DROP TABLE IF EXISTS hop_upd_cmp_def_written;
+DROP TABLE IF EXISTS hop_upd_cmp_def_rejects;
+DROP TABLE IF EXISTS hop_upd_cmp_def_touched;
+CREATE TABLE hop_upd_cmp_def_target (id BIGINT NOT NULL PRIMARY KEY, label VARCHAR(20), amount BIGINT CHECK (amount &gt;= 0));
+CREATE TABLE hop_upd_cmp_def_written (id BIGINT, label VARCHAR(20), amount BIGINT);
+CREATE TABLE hop_upd_cmp_def_rejects (id BIGINT, label VARCHAR(20), amount BIGINT, err_desc TEXT, err_code VARCHAR(20));
+CREATE TABLE hop_upd_cmp_def_touched (id BIGINT);
+INSERT INTO hop_upd_cmp_def_target (id, label, amount) VALUES (0, 'old', 0), (1, 'old', 10), (2, 'old', 20), (3, 'old', 30), (4, 'old', NULL), (5, 'old', NULL), (6, 'old', 60), (7, 'old', 70), (8, 'old', 80), (9, 'old', 90);
+CREATE OR REPLACE FUNCTION hop_upd_cmp_def_touch() RETURNS trigger AS $$
+BEGIN
+  INSERT INTO hop_upd_cmp_def_touched (id) VALUES (NEW.id);
+  RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER hop_upd_cmp_def_touch AFTER UPDATE ON hop_upd_cmp_def_target FOR EACH ROW EXECUTE FUNCTION hop_upd_cmp_def_touch();
+DROP TABLE IF EXISTS hop_upd_cmp_leg_target;
+DROP TABLE IF EXISTS hop_upd_cmp_leg_written;
+DROP TABLE IF EXISTS hop_upd_cmp_leg_rejects;
+DROP TABLE IF EXISTS hop_upd_cmp_leg_touched;
+CREATE TABLE hop_upd_cmp_leg_target (id BIGINT NOT NULL PRIMARY KEY, label VARCHAR(20), amount BIGINT CHECK (amount &gt;= 0));
+CREATE TABLE hop_upd_cmp_leg_written (id BIGINT, label VARCHAR(20), amount BIGINT);
+CREATE TABLE hop_upd_cmp_leg_rejects (id BIGINT, label VARCHAR(20), amount BIGINT, err_desc TEXT, err_code VARCHAR(20));
+CREATE TABLE hop_upd_cmp_leg_touched (id BIGINT);
+INSERT INTO hop_upd_cmp_leg_target (id, label, amount) VALUES (0, 'old', 0), (1, 'old', 10), (2, 'old', 20), (3, 'old', 30), (4, 'old', NULL), (5, 'old', NULL), (6, 'old', 60), (7, 'old', 70), (8, 'old', 80), (9, 'old', 90);
+CREATE OR REPLACE FUNCTION hop_upd_cmp_leg_touch() RETURNS trigger AS $$
+BEGIN
+  INSERT INTO hop_upd_cmp_leg_touched (id) VALUES (NEW.id);
+  RETURN NEW;
+END
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER hop_upd_cmp_leg_touch AFTER UPDATE ON hop_upd_cmp_leg_target FOR EACH ROW EXECUTE FUNCTION hop_upd_cmp_leg_touch();</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>T</sendOneStatement>
+      <connection>unit-test-db</connection>
+      <parallel>N</parallel>
+      <xloc>224</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>0068 with the defaults</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0068-update-compare-in-database.hpl</filename>
+      <logext/>
+      <logfile/>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <parameter>
+          <name>PREFIX</name>
+          <stream_name/>
+          <value>hop_upd_cmp_def</value>
+        </parameter>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>432</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>0068 with HOP_DATABASE_BATCH_RECOVERY=LEGACY</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0068-update-compare-in-database.hpl</filename>
+      <logext/>
+      <logfile/>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <parameter>
+          <name>PREFIX</name>
+          <stream_name/>
+          <value>hop_upd_cmp_leg</value>
+        </parameter>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local-batch-recovery-legacy</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>640</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>every row on exactly one stream, only changed rows written</name>
+      <description/>
+      <type>SQL</type>
+      <attributes/>
+      <sql>DO $$
+DECLARE
+  n BIGINT;
+BEGIN
+
+  -- compare in database: twelve rows went in; twelve rows have to come out on exactly one of the two streams.
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_upd_cmp_def_written UNION ALL SELECT id FROM hop_upd_cmp_def_rejects) s;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'compare in database: rows on the main output plus rows on the error stream: got %, expected 12', n;
+  END IF;
+
+  -- compare in database: the only reject is ID 2, which the check constraint refuses.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_def_rejects;
+  IF n &lt;&gt; 1 THEN
+    RAISE EXCEPTION 'compare in database: rows on the error stream: got %, expected 1', n;
+  END IF;
+
+  -- compare in database: the reject carries code UPD002, the code of a row refused in a recovered batch.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_def_rejects WHERE id = 2 AND amount = -1 AND err_code = 'UPD002';
+  IF n &lt;&gt; 1 THEN
+    RAISE EXCEPTION 'compare in database: rejects of ID 2 with code UPD002: got %, expected 1', n;
+  END IF;
+
+  -- compare in database: every other row is passed on once: the unchanged rows and the key that is not in the table too.
+  SELECT COUNT(*) INTO n FROM (SELECT id, label, COALESCE(amount, -99) FROM hop_upd_cmp_def_written EXCEPT ALL SELECT * FROM (VALUES (0::BIGINT, 'old', 0::BIGINT), (1, 'new', 10), (3, 'old', -99), (6, 'first', 60), (4, 'old', 40), (6, 'new', 60), (5, 'old', -99), (99, 'new', 1), (7, 'new', 70), (8, 'old', 80), (9, 'new', 90)) v (id, label, amount)) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'compare in database: rows on the main output that are not an input row or are there twice: got %, expected 0', n;
+  END IF;
+
+  -- compare in database: eleven rows on the main output.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_def_written;
+  IF n &lt;&gt; 11 THEN
+    RAISE EXCEPTION 'compare in database: rows on the main output: got %, expected 11', n;
+  END IF;
+
+  -- compare in database: the table holds the last value of every key; ID 2 is untouched.
+  SELECT COUNT(*) INTO n FROM (SELECT id, label, COALESCE(amount, -99) FROM hop_upd_cmp_def_target EXCEPT SELECT * FROM (VALUES (0::BIGINT, 'old', 0::BIGINT), (1, 'new', 10), (2, 'old', 20), (3, 'old', -99), (4, 'old', 40), (5, 'old', -99), (6, 'new', 60), (7, 'new', 70), (8, 'old', 80), (9, 'new', 90)) v (id, label, amount)) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'compare in database: rows in the target table with other values: got %, expected 0', n;
+  END IF;
+
+  -- compare in database: ten rows in the table.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_def_target;
+  IF n &lt;&gt; 10 THEN
+    RAISE EXCEPTION 'compare in database: rows in the target table: got %, expected 10', n;
+  END IF;
+
+  -- compare in database: the database changed exactly the rows that differ: 1, 3, 4, 6 twice, 7 and 9, nothing else.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_def_touched;
+  IF n &lt;&gt; 7 THEN
+    RAISE EXCEPTION 'compare in database: records changed by an UPDATE: got %, expected 7', n;
+  END IF;
+
+  -- compare in database: no unchanged row and no refused row was written.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_def_touched WHERE id NOT IN (1, 3, 4, 6, 7, 9);
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'compare in database: records changed that did not differ: got %, expected 0', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY: twelve rows went in; twelve rows have to come out on exactly one of the two streams.
+  SELECT COUNT(*) INTO n FROM (SELECT id FROM hop_upd_cmp_leg_written UNION ALL SELECT id FROM hop_upd_cmp_leg_rejects) s;
+  IF n &lt;&gt; 12 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows on the main output plus rows on the error stream: got %, expected 12', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY: the only reject is ID 2, which the check constraint refuses.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_leg_rejects;
+  IF n &lt;&gt; 1 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows on the error stream: got %, expected 1', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY: the reject carries code UPD001, as a row behind a savepoint always did.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_leg_rejects WHERE id = 2 AND amount = -1 AND err_code = 'UPD001';
+  IF n &lt;&gt; 1 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rejects of ID 2 with code UPD001: got %, expected 1', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY: every other row is passed on once: the unchanged rows and the key that is not in the table too.
+  SELECT COUNT(*) INTO n FROM (SELECT id, label, COALESCE(amount, -99) FROM hop_upd_cmp_leg_written EXCEPT ALL SELECT * FROM (VALUES (0::BIGINT, 'old', 0::BIGINT), (1, 'new', 10), (3, 'old', -99), (6, 'first', 60), (4, 'old', 40), (6, 'new', 60), (5, 'old', -99), (99, 'new', 1), (7, 'new', 70), (8, 'old', 80), (9, 'new', 90)) v (id, label, amount)) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows on the main output that are not an input row or are there twice: got %, expected 0', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY: eleven rows on the main output.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_leg_written;
+  IF n &lt;&gt; 11 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows on the main output: got %, expected 11', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY: the table holds the last value of every key; ID 2 is untouched.
+  SELECT COUNT(*) INTO n FROM (SELECT id, label, COALESCE(amount, -99) FROM hop_upd_cmp_leg_target EXCEPT SELECT * FROM (VALUES (0::BIGINT, 'old', 0::BIGINT), (1, 'new', 10), (2, 'old', 20), (3, 'old', -99), (4, 'old', 40), (5, 'old', -99), (6, 'new', 60), (7, 'new', 70), (8, 'old', 80), (9, 'new', 90)) v (id, label, amount)) d;
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows in the target table with other values: got %, expected 0', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY: ten rows in the table.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_leg_target;
+  IF n &lt;&gt; 10 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows in the target table: got %, expected 10', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY: the database changed exactly the rows that differ: 1, 3, 4, 6 twice, 7 and 9, nothing else.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_leg_touched;
+  IF n &lt;&gt; 7 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: records changed by an UPDATE: got %, expected 7', n;
+  END IF;
+
+  -- HOP_DATABASE_BATCH_RECOVERY=LEGACY: no unchanged row and no refused row was written.
+  SELECT COUNT(*) INTO n FROM hop_upd_cmp_leg_touched WHERE id NOT IN (1, 3, 4, 6, 7, 9);
+  IF n &lt;&gt; 0 THEN
+    RAISE EXCEPTION 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: records changed that did not differ: got %, expected 0', n;
+  END IF;
+END
+$$;</sql>
+      <useVariableSubstitution>F</useVariableSubstitution>
+      <sqlfromfile>F</sqlfromfile>
+      <sqlfilename/>
+      <sendOneStatement>T</sendOneStatement>
+      <connection>unit-test-db</connection>
+      <parallel>N</parallel>
+      <xloc>848</xloc>
+      <yloc>48</yloc>
+      <attributes_hac/>
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Init tables</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Init tables</from>
+      <to>0068 with the defaults</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0068 with the defaults</from>
+      <to>0068 with HOP_DATABASE_BATCH_RECOVERY=LEGACY</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0068 with HOP_DATABASE_BATCH_RECOVERY=LEGACY</from>
+      <to>every row on exactly one stream, only changed rows written</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes/>
+</workflow>

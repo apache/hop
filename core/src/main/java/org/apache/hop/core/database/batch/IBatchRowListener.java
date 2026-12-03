@@ -17,6 +17,8 @@
 
 package org.apache.hop.core.database.batch;
 
+import java.sql.Statement;
+import java.util.List;
 import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
 
@@ -52,6 +54,27 @@ public interface IBatchRowListener {
    */
   default void rowWritten(Object[] outputRow, int updateCount) throws HopException {
     rowWritten(outputRow);
+  }
+
+  /**
+   * The rows of one statement of several rows are committed to the database, together: a {@link
+   * MultiRowBatch} reports the rows of a multi-row UPDATE, DELETE or upsert here, whose statement
+   * only reports one update count for all of them. The default reports each row to {@link
+   * #rowWritten(Object[], int)} with {@link Statement#SUCCESS_NO_INFO}, as a row whose own count is
+   * not known.
+   *
+   * <p>The count is the statement's own: the records it changed in all, or {@link
+   * Statement#SUCCESS_NO_INFO} when the driver didn't say. It is the number of rows that changed
+   * something only when each row can match one record at most; with {@link
+   * MultiRowBatch#withStatementCounts()} it is never negative nor more than the rows.
+   *
+   * @param outputRows the output rows that were added with the rows of the statement, in order
+   * @param updateCount the update count of the statement, or {@link Statement#SUCCESS_NO_INFO}
+   */
+  default void rowsWritten(List<Object[]> outputRows, int updateCount) throws HopException {
+    for (Object[] outputRow : outputRows) {
+      rowWritten(outputRow, Statement.SUCCESS_NO_INFO);
+    }
   }
 
   /**

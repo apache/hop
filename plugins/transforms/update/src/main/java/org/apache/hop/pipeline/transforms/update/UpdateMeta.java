@@ -99,6 +99,19 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
   private boolean skipLookup;
 
   /**
+   * Compare the values in the database instead of looking them up first: no SELECT runs, and the
+   * UPDATE only touches a row whose update fields differ from the input (NULL-safe). A key that is
+   * not found and a row that is unchanged both update nothing, so they can't be told apart: this
+   * needs "skip lookup" or "ignore lookup failure" without a flag field, see {@link
+   * #getCompareInDatabaseConflict()}.
+   */
+  @HopMetadataProperty(
+      key = "compare_in_database",
+      injectionKeyDescription = "UpdateMeta.Injection.CompareInDatabase",
+      injectionKey = "COMPARE_IN_DATABASE")
+  private boolean compareInDatabase;
+
+  /**
    * Flag to indicate the use of batch updates, enabled by default but disabled for backward
    * compatibility
    */
@@ -173,6 +186,27 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
 
     lookupField.setSchemaName("");
     lookupField.setTableName(BaseMessages.getString(PKG, "UpdateMeta.DefaultTableName"));
+  }
+
+  /**
+   * "Compare in database" can't tell a key that is not found from a row that is unchanged: both
+   * update nothing. Without "skip lookup" the transform would otherwise report a missing key as an
+   * error, or flag it in the flag field, so those combinations are refused rather than silently
+   * changing what happens to such a row.
+   *
+   * @return the message key of the conflict, or null when the options can be used together
+   */
+  public String getCompareInDatabaseConflict() {
+    if (!compareInDatabase || skipLookup) {
+      return null;
+    }
+    if (!errorIgnored) {
+      return "UpdateMeta.CheckResult.CompareInDatabaseNeedsIgnoredLookupFailure";
+    }
+    if (!Utils.isEmpty(ignoreFlagField)) {
+      return "UpdateMeta.CheckResult.CompareInDatabaseWithoutFlagField";
+    }
+    return null;
   }
 
   @Override
@@ -450,6 +484,15 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
               BaseMessages.getString(PKG, "UpdateMeta.CheckResult.MissingKeyFields"),
               transformMeta);
       remarks.add(cr);
+    }
+
+    String compareConflict = getCompareInDatabaseConflict();
+    if (compareConflict != null) {
+      remarks.add(
+          new CheckResult(
+              ICheckResult.TYPE_RESULT_ERROR,
+              BaseMessages.getString(PKG, compareConflict),
+              transformMeta));
     }
 
     // See if we have input streams leading to this transform!

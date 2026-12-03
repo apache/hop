@@ -55,6 +55,12 @@ import org.apache.hop.core.exception.HopDatabaseException;
  */
 public final class DmlStatementBuilder {
 
+  /**
+   * The column of the source of an UPDATE that numbers its rows 1, 2, ..., and that the statement
+   * returns for every row that changed a record, see {@link DmlSpec#withRowNumbersReturned()}.
+   */
+  public static final String ROW_NUMBER_COLUMN = "hop_row_number";
+
   /** The alias of the inserted row in {@code INSERT ... AS new ON DUPLICATE KEY UPDATE}. */
   static final String ROW_ALIAS = "new";
 
@@ -211,7 +217,9 @@ public final class DmlStatementBuilder {
     DmlStatement update() throws HopDatabaseException {
       List<DmlColumn> keys = spec.getKeys();
       List<DmlColumn> set = spec.getSetColumns();
-      if (rows == 1) {
+      // The plain UPDATE of one row has no source row to compare with: an update of changed rows
+      // only takes the form of several rows for one row too.
+      if (rows == 1 && !spec.isUpdateOnlyChanged()) {
         StringBuilder sql = new StringBuilder("UPDATE ").append(table).append(" SET ");
         for (int i = 0; i < set.size(); i++) {
           sql.append(i == 0 ? "" : ", ").append(quote(set.get(i))).append(" = ?");
@@ -224,26 +232,58 @@ public final class DmlStatementBuilder {
         throw noForm("UPDATE");
       }
       List<DmlColumn> columns = concat(keys, set);
-      String source = source(columns);
+      // A statement of several rows on a key that is not unique says which of its rows changed a
+      // record by returning their numbers; one row has its update count.
+      boolean returning = spec.isReturningRowNumbers() && rows > 1;
+      if (returning
+          && (form != DmlSyntax.UpdateForm.FROM_SOURCE || !syntax.updateReturnsSource())) {
+        throw new HopDatabaseException(
+            "The database declares no UPDATE of several rows that returns its rows");
+      }
+      String source = source(columns, returning);
+      // With an update of changed rows only, a matched row whose set columns all hold the new
+      // values is left alone, so the update count counts the rows that changed.
+      String changed = spec.isUpdateOnlyChanged() ? changedCondition(set, "s") : null;
       StringBuilder sql = new StringBuilder();
       switch (form) {
         case FROM_SOURCE -> {
           sql.append("UPDATE ").append(table).append(" AS t SET ").append(setFrom(set, "", "s"));
           sql.append(" FROM ").append(source).append(" WHERE ").append(keyMatch(keys));
+          if (changed != null) {
+            sql.append(" AND ").append(changed);
+          }
+          if (returning) {
+            sql.append(" RETURNING s.").append(ROW_NUMBER_COLUMN);
+          }
         }
         case FROM_JOIN -> {
           sql.append("UPDATE t SET ").append(setFrom(set, "", "s"));
           sql.append(" FROM ").append(table).append(" AS t INNER JOIN ").append(source);
           sql.append(" ON ").append(keyMatch(keys));
+          if (changed != null) {
+            sql.append(" WHERE ").append(changed);
+          }
         }
         case JOIN_SET -> {
           sql.append("UPDATE ").append(table).append(" AS t INNER JOIN ").append(source);
           sql.append(" ON ").append(keyMatch(keys));
           sql.append(" SET ").append(setFrom(set, "t.", "s"));
+          if (changed != null) {
+            sql.append(" WHERE ").append(changed);
+          }
         }
         case MERGE -> {
-          sql.append(mergeHead(source, keys));
-          sql.append(" WHEN MATCHED THEN UPDATE SET ").append(setFrom(set, "", "s"));
+          DmlSyntax.Upsert merge = syntax.upsert(UpsertForm.MERGE);
+          boolean updateWhere =
+              merge != null && merge.changedCondition() == DmlSyntax.ChangedCondition.UPDATE_WHERE;
+          sql.append(mergeHead(source, keys)).append(" WHEN MATCHED");
+          if (changed != null && !updateWhere) {
+            sql.append(" AND ").append(changed);
+          }
+          sql.append(" THEN UPDATE SET ").append(setFrom(set, "", "s"));
+          if (changed != null && updateWhere) {
+            sql.append(" WHERE ").append(changed);
+          }
           sql.append(mergeTerminator());
         }
       }
@@ -430,17 +470,43 @@ public final class DmlStatementBuilder {
      * asks for them.
      */
     private String source(List<DmlColumn> columns) throws HopDatabaseException {
+      return source(columns, false);
+    }
+
+    /**
+     * @param numbered true to start every row with its number, 1 to the rows of the statement, in
+     *     the column {@link #ROW_NUMBER_COLUMN}: only with a {@code VALUES} source
+     */
+    private String source(List<DmlColumn> columns, boolean numbered) throws HopDatabaseException {
       StringBuilder source = new StringBuilder("(");
+      if (numbered) {
+        if (syntax.rowSource() != DmlSyntax.RowSource.VALUES) {
+          throw new HopDatabaseException("Only a VALUES source numbers its rows");
+        }
+        for (DmlColumn column : columns) {
+          if (ROW_NUMBER_COLUMN.equalsIgnoreCase(column.column())) {
+            throw new HopDatabaseException(
+                "The column " + column.column() + " has the name of the source's row numbers");
+          }
+        }
+      }
       if (syntax.rowSource() == DmlSyntax.RowSource.VALUES) {
         source.append("VALUES ");
         for (int r = 0; r < rows; r++) {
           source.append(r == 0 ? "(" : ", (");
+          if (numbered) {
+            source.append(r + 1).append(", ");
+          }
           for (int i = 0; i < columns.size(); i++) {
             source.append(i == 0 ? "" : ", ").append(parameter(columns.get(i)));
           }
           source.append(')');
         }
-        source.append(") AS s (").append(names(columns)).append(')');
+        source.append(") AS s (");
+        if (numbered) {
+          source.append(ROW_NUMBER_COLUMN).append(", ");
+        }
+        source.append(names(columns)).append(')');
         return source.toString();
       }
       for (int r = 0; r < rows; r++) {

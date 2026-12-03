@@ -21,6 +21,7 @@ import java.lang.reflect.Proxy;
 import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -29,8 +30,10 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.IntBinaryOperator;
 import org.apache.hop.core.exception.HopDatabaseException;
 
 /**
@@ -46,7 +49,12 @@ final class FakeMultiRowDatabase {
 
   enum Mode {
     INSERT,
-    UPSERT
+    UPSERT,
+    /**
+     * An UPDATE of changed rows only: a row whose key is in the table with another value changes it
+     * and counts one; a row whose key is missing, or whose value is the same, counts zero.
+     */
+    UPDATE_CHANGED
   }
 
   private final BatchFailureContract behaviour;
@@ -64,9 +72,15 @@ final class FakeMultiRowDatabase {
   private int commitFailures;
   private boolean closeOnFailure;
   private boolean foldCounts;
+  private IntBinaryOperator multiRowCounts;
+  private boolean returnEachRowTwice;
+
+  /** The rows, from 1, that changed a record in the last statement applied. */
+  private final List<Integer> lastChangedRows = new ArrayList<>();
 
   int executeBatchCalls;
   int executeUpdateCalls;
+  int executeQueryCalls;
   int commits;
   int rollbacks;
   final List<Integer> preparedSizes = new ArrayList<>();
@@ -117,6 +131,24 @@ final class FakeMultiRowDatabase {
     return this;
   }
 
+  /**
+   * Reports another count for every statement of several rows that succeeds: the operator gets the
+   * real count and the rows of the statement.
+   */
+  FakeMultiRowDatabase multiRowCounts(IntBinaryOperator counts) {
+    this.multiRowCounts = counts;
+    return this;
+  }
+
+  /**
+   * executeQuery returns the number of every changed row twice, as an UPDATE does for a row that
+   * matched two records.
+   */
+  FakeMultiRowDatabase returnEachRowTwice() {
+    returnEachRowTwice = true;
+    return this;
+  }
+
   Map<Object, Object> committed() {
     return committed;
   }
@@ -132,25 +164,41 @@ final class FakeMultiRowDatabase {
     }
     Map<Object, Object> next = new LinkedHashMap<>(working);
     Set<Object> seen = new HashSet<>();
+    List<Integer> changedRows = new ArrayList<>();
+    int changed = 0;
     for (Object[] row : rows) {
       Object key = row[0];
       if (failing.contains(key) || key == null) {
         throw fail("invalid key " + key);
       }
-      if (mode == Mode.UPSERT && !seen.add(key)) {
+      if (mode != Mode.INSERT && !seen.add(key)) {
         throw fail("statement affects row " + key + " a second time");
       }
       if (mode == Mode.INSERT && next.containsKey(key)) {
         throw fail("duplicate key " + key);
       }
+      if (mode == Mode.UPDATE_CHANGED) {
+        if (next.containsKey(key) && !Objects.equals(next.get(key), row[1])) {
+          next.put(key, row[1]);
+          changed++;
+          changedRows.add(seen.size());
+        }
+        continue;
+      }
       next.put(key, row[1]);
+      changed++;
     }
     working = next;
+    lastChangedRows.clear();
+    lastChangedRows.addAll(changedRows);
     statementSizes.add(rows.size());
     if (!transactional) {
       committed = new LinkedHashMap<>(working);
     }
-    return rows.size();
+    if (multiRowCounts != null && rows.size() > 1) {
+      return multiRowCounts.applyAsInt(changed, rows.size());
+    }
+    return changed;
   }
 
   private SQLException fail(String message) {
@@ -298,6 +346,16 @@ final class FakeMultiRowDatabase {
                     throw e;
                   }
                 }
+                case "executeQuery" -> {
+                  executeQueryCalls++;
+                  try {
+                    apply(rows(parameters));
+                  } catch (SQLException e) {
+                    closed[0] = closeOnFailure;
+                    throw e;
+                  }
+                  yield returnedRows();
+                }
                 case "isClosed" -> closed[0];
                 case "close" -> {
                   closed[0] = true;
@@ -306,6 +364,29 @@ final class FakeMultiRowDatabase {
                 default -> throw new UnsupportedOperationException(name);
               };
             });
+  }
+
+  /** The numbers of the rows the last statement changed, as an UPDATE ... RETURNING gives them. */
+  private ResultSet returnedRows() {
+    List<Integer> numbers = new ArrayList<>();
+    for (int number : lastChangedRows) {
+      numbers.add(number);
+      if (returnEachRowTwice) {
+        numbers.add(number);
+      }
+    }
+    int[] position = {-1};
+    return (ResultSet)
+        Proxy.newProxyInstance(
+            getClass().getClassLoader(),
+            new Class<?>[] {ResultSet.class},
+            (proxy, method, args) ->
+                switch (method.getName()) {
+                  case "next" -> ++position[0] < numbers.size();
+                  case "getInt" -> numbers.get(position[0]);
+                  case "close" -> null;
+                  default -> throw new UnsupportedOperationException(method.getName());
+                });
   }
 
   private static List<Object[]> rows(Object[] parameters) {

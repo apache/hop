@@ -25,6 +25,7 @@ import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -53,7 +54,26 @@ final class SimulatedBatchDriver {
      * Stops at the failed row, keeps the rows before it, and throws an SQLException without any
      * update counts. SQLite does this.
      */
-    PREFIX_WITHOUT_COUNTS
+    PREFIX_WITHOUT_COUNTS,
+
+    /**
+     * Runs a statement of several rows as the database does, but reports {@link
+     * Statement#SUCCESS_NO_INFO} as its update count, as a driver may that rewrites or folds
+     * statements. Statements of one row are left alone.
+     */
+    MULTI_ROW_NO_INFO,
+
+    /**
+     * Runs a statement of several rows as the database does, but reports more records than it has
+     * rows, as a trigger that counts its own updates could make it. Statements of one row are left
+     * alone.
+     */
+    MULTI_ROW_TOO_MANY;
+
+    /** Only the update counts of statements of several rows change, not how a batch fails. */
+    boolean countsOnly() {
+      return this == MULTI_ROW_NO_INFO || this == MULTI_ROW_TOO_MANY;
+    }
   }
 
   private SimulatedBatchDriver() {}
@@ -65,8 +85,9 @@ final class SimulatedBatchDriver {
           if (method.getName().equals("prepareStatement")
               && args != null
               && args[0] instanceof String sql
-              && sql.trim().toUpperCase(Locale.ROOT).startsWith("UPDATE")) {
-            return statement((PreparedStatement) result, shape);
+              && sql.trim().toUpperCase(Locale.ROOT).startsWith("UPDATE")
+              && (!shape.countsOnly() || rowsOf(sql) > 1)) {
+            return statement((PreparedStatement) result, shape, rowsOf(sql));
           }
           return result;
         };
@@ -77,8 +98,13 @@ final class SimulatedBatchDriver {
             handler);
   }
 
-  private static PreparedStatement statement(PreparedStatement real, Shape shape) {
-    BatchStatement batch = new BatchStatement(real, shape);
+  /** The rows of a statement: the rows of its VALUES list, 1 for a plain UPDATE. */
+  private static int rowsOf(String sql) {
+    return sql.split("\\), \\(", -1).length;
+  }
+
+  private static PreparedStatement statement(PreparedStatement real, Shape shape, int rows) {
+    BatchStatement batch = new BatchStatement(real, shape, rows);
     return (PreparedStatement)
         Proxy.newProxyInstance(
             SimulatedBatchDriver.class.getClassLoader(),
@@ -101,16 +127,40 @@ final class SimulatedBatchDriver {
   private static final class BatchStatement {
     private final PreparedStatement real;
     private final Shape shape;
+    private final int rows;
     private List<Call> parameters = new ArrayList<>();
     private final List<List<Call>> batch = new ArrayList<>();
 
-    private BatchStatement(PreparedStatement real, Shape shape) {
+    private BatchStatement(PreparedStatement real, Shape shape, int rows) {
       this.real = real;
       this.shape = shape;
+      this.rows = rows;
+    }
+
+    /** The count a counts-only shape reports instead of the real one. */
+    private int reported(int count) {
+      if (count < 0) {
+        return count;
+      }
+      return shape == Shape.MULTI_ROW_NO_INFO ? Statement.SUCCESS_NO_INFO : rows + count + 1;
     }
 
     private Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
       String name = method.getName();
+      if (shape.countsOnly()) {
+        Object result = SimulatedBatchDriver.invoke(real, method, args);
+        if (name.equals("executeUpdate") && (args == null || args.length == 0)) {
+          return reported((Integer) result);
+        }
+        if (name.equals("executeBatch")) {
+          int[] counts = ((int[]) result).clone();
+          for (int i = 0; i < counts.length; i++) {
+            counts[i] = reported(counts[i]);
+          }
+          return counts;
+        }
+        return result;
+      }
       if (isParameterSetter(method, args)) {
         parameters.add(new Call(method, args));
         return SimulatedBatchDriver.invoke(real, method, args);

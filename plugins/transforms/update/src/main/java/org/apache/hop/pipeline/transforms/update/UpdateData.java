@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.update;
 
 import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
@@ -64,6 +65,25 @@ public class UpdateData extends BaseTransformData implements ITransformData {
    */
   public IRowBatch batch;
 
+  /**
+   * "Compare in database" is used: asked for, and {@link #recoveredBatches} is on. No lookup runs;
+   * the UPDATE compares the values itself, and its update count tells an updated row from a skipped
+   * one.
+   */
+  public boolean compareInDatabase;
+
+  /**
+   * With "compare in database" and several rows per statement: the rows of the current flush that
+   * changed something and those that didn't, counted from the update count of their statements, see
+   * {@link PendingRow#writtenInStatement()}.
+   */
+  public long statementRowsUpdated;
+
+  public long statementRowsSkipped;
+
+  /** The log already says that the statement counts were unknown, see {@code MultiRowBatch}. */
+  public boolean statementCountsFallbackLogged;
+
   /** The UPDATE statement, to prepare it again when the driver closed it after a failed batch. */
   public String updateSql;
 
@@ -96,6 +116,17 @@ public class UpdateData extends BaseTransformData implements ITransformData {
 
     private String errorMessage;
     private String errorFields;
+
+    /**
+     * The update count the batch reported for the row, {@link Statement#SUCCESS_NO_INFO} if none.
+     */
+    private int updateCount = Statement.SUCCESS_NO_INFO;
+
+    /**
+     * The row went in with others in one statement, which only reports a count for all of them: the
+     * row is counted from that count, not from its own.
+     */
+    private boolean writtenInStatement;
 
     /** Set when the row goes to the error hop. */
     private String errorCode;
@@ -130,6 +161,16 @@ public class UpdateData extends BaseTransformData implements ITransformData {
 
     public boolean isFailed() {
       return errorCode != null;
+    }
+
+    /** The row is in the database, with this update count. */
+    public void written(int updateCount) {
+      this.updateCount = updateCount;
+    }
+
+    /** The row is in the database, written by a statement of several rows. */
+    public void writtenInStatement() {
+      this.writtenInStatement = true;
     }
 
     /** Sends the row to the error hop instead of the output. */

@@ -57,6 +57,10 @@ import lombok.With;
  *     this is not null
  * @param maxParameters the most parameters one statement may have, 0 for no limit
  * @param maxRowsPerStatement the most rows one statement may carry, 0 for no limit
+ * @param updateReturnsSource whether an UPDATE of several rows in the form {@link
+ *     UpdateForm#FROM_SOURCE} can return a column of its source with {@code RETURNING}, so that one
+ *     statement tells which of its rows changed a record, see {@link
+ *     DmlSpec#withRowNumbersReturned()}: PostgreSQL
  */
 @Builder(toBuilder = true)
 @With
@@ -69,7 +73,8 @@ public record DmlSyntax(
     UpdateForm updateForm,
     DeleteForm deleteForm,
     int maxParameters,
-    int maxRowsPerStatement) {
+    int maxRowsPerStatement,
+    boolean updateReturnsSource) {
 
   public DmlSyntax {
     rowSource = rowSource == null ? RowSource.VALUES : rowSource;
@@ -80,7 +85,7 @@ public record DmlSyntax(
 
   /** A syntax with upserts only, one row per statement. */
   public DmlSyntax(RowSource rowSource, boolean castParameters, List<Upsert> upserts) {
-    this(rowSource, castParameters, upserts, false, null, null, null, 0, 0);
+    this(rowSource, castParameters, upserts, false, null, null, null, 0, 0, false);
   }
 
   /**
