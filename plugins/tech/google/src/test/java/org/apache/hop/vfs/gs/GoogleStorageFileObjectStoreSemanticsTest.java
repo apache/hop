@@ -67,6 +67,17 @@ class GoogleStorageFileObjectStoreSemanticsTest {
   /** The bucket's objects: name to content. */
   private final TreeMap<String, byte[]> objects = new TreeMap<>();
 
+  /**
+   * Whether the bucket has a hierarchical namespace, and its folders: in such a bucket a folder is
+   * a resource of its own, which an empty folder only is.
+   */
+  private boolean hierarchicalNamespace;
+
+  private final TreeSet<String> folders = new TreeSet<>();
+
+  /** The query of every objects.list request. */
+  private final List<Map<String, String>> listQueries = new ArrayList<>();
+
   /** The Range header of every media download, "null" when there was none. */
   private final List<String> ranges = new ArrayList<>();
 
@@ -124,9 +135,23 @@ class GoogleStorageFileObjectStoreSemanticsTest {
       }
       String rest = path.substring(at + bucketPrefix.length());
       if (rest.isEmpty()) {
-        json(exchange, 200, "{\"kind\":\"storage#bucket\",\"name\":\"" + BUCKET + "\"}");
+        json(
+            exchange,
+            200,
+            "{\"kind\":\"storage#bucket\",\"name\":\""
+                + BUCKET
+                + "\",\"hierarchicalNamespace\":{\"enabled\":"
+                + hierarchicalNamespace
+                + "}}");
       } else if (rest.equals("/o")) {
-        json(exchange, 200, list(query.getOrDefault("prefix", ""), query.get("delimiter")));
+        listQueries.add(query);
+        json(
+            exchange,
+            200,
+            list(
+                query.getOrDefault("prefix", ""),
+                query.get("delimiter"),
+                "true".equals(query.get("includeFoldersAsPrefixes"))));
       } else if (rest.startsWith("/o/")) {
         String name = decode(rest.substring(3));
         byte[] content = objects.get(name);
@@ -179,8 +204,11 @@ class GoogleStorageFileObjectStoreSemanticsTest {
         + "\",\"generation\":\"1\",\"metageneration\":\"1\"}";
   }
 
-  /** Objects.list with a delimiter: direct objects as items, deeper names as prefixes. */
-  private String list(String prefix, String delimiter) {
+  /**
+   * Objects.list with a delimiter: direct objects as items, deeper names as prefixes. Folders of a
+   * hierarchical namespace are prefixes too, but only when asked for: GCS leaves an empty one out.
+   */
+  private String list(String prefix, String delimiter, boolean includeFolders) {
     List<String> items = new ArrayList<>();
     TreeSet<String> prefixes = new TreeSet<>();
     for (Map.Entry<String, byte[]> entry : objects.entrySet()) {
@@ -193,6 +221,14 @@ class GoogleStorageFileObjectStoreSemanticsTest {
         prefixes.add(quote(name.substring(0, slash + 1)));
       } else {
         items.add(object(name, entry.getValue()));
+      }
+    }
+    if (includeFolders && delimiter != null) {
+      for (String folder : folders) {
+        if (folder.startsWith(prefix)
+            && folder.indexOf(delimiter, prefix.length()) == folder.length() - 1) {
+          prefixes.add(quote(folder));
+        }
       }
     }
     return "{\"kind\":\"storage#objects\",\"items\":["
@@ -370,6 +406,34 @@ class GoogleStorageFileObjectStoreSemanticsTest {
     }
     assertTrue(
         ranges.stream().noneMatch(r -> r.startsWith("bytes=0-")), "nothing read from 0: " + ranges);
+  }
+
+  /** An empty folder of a hierarchical namespace bucket holds no object: issue #9859. */
+  @Test
+  void findsAnEmptyFolderOfAHierarchicalNamespaceBucket() throws Exception {
+    hierarchicalNamespace = true;
+    folders.add("data/");
+    folders.add("data/empty/");
+    put("data/file.txt", "x");
+
+    FileObject empty = resolve("data/empty");
+
+    assertTrue(empty.exists(), unhandled.toString());
+    assertEquals(FileType.FOLDER, empty.getType());
+    assertEquals(
+        new TreeSet<>(List.of("empty", "file.txt")),
+        new TreeSet<>(names(resolve("data").getChildren())));
+  }
+
+  @Test
+  void asksAFlatBucketForObjectsOnly() throws Exception {
+    put("data/sub/file.txt", "x");
+
+    assertTrue(resolve("data/sub").exists(), unhandled.toString());
+    assertEquals(List.of("sub"), names(resolve("data").getChildren()));
+    assertTrue(
+        listQueries.stream().noneMatch(q -> q.containsKey("includeFoldersAsPrefixes")),
+        listQueries.toString());
   }
 
   @Test
