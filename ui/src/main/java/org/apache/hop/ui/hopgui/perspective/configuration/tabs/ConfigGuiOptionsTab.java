@@ -123,6 +123,7 @@ public class ConfigGuiOptionsTab {
   private Button wEnableInfiniteMove;
   private Button wDisableZoomScrolling;
   private Button wMetricsOnTransforms;
+  private Button wShowDescriptions;
   private final Map<CanvasToolTip, Button> wCanvasToolTips = new EnumMap<>(CanvasToolTip.class);
   private Button wHideMenuBar;
   private Button wShowTableViewToolbar;
@@ -794,6 +795,17 @@ public class ConfigGuiOptionsTab {
             margin);
     lastCanvasControl = wMetricsOnTransforms;
 
+    // Show the descriptions of transforms and actions on the canvas?
+    wShowDescriptions =
+        createCheckbox(
+            canvasContent,
+            "EnterOptionsDialog.ShowCanvasDescriptions.Label",
+            "EnterOptionsDialog.ShowCanvasDescriptions.ToolTip",
+            props.isShowingCanvasDescriptions(),
+            lastCanvasControl,
+            margin);
+    lastCanvasControl = wShowDescriptions;
+
     // The tooltips of the canvas, one checkbox per kind, in a group of their own
     createCanvasToolTipsGroup(canvasContent, lastCanvasControl, margin);
 
@@ -1392,6 +1404,7 @@ public class ConfigGuiOptionsTab {
     props.setInfiniteCanvasMoveEnabled(wEnableInfiniteMove.getSelection());
     props.setZoomScrollingDisabled(wDisableZoomScrolling.getSelection());
     props.setShowingMetricsAboveRunningTransforms(wMetricsOnTransforms.getSelection());
+    props.setShowingCanvasDescriptions(wShowDescriptions.getSelection());
     wCanvasToolTips.forEach(
         (toolTip, button) -> props.setCanvasToolTipShown(toolTip, button.getSelection()));
     // On macOS (and other non-Windows), dark mode follows system; persist system theme, not

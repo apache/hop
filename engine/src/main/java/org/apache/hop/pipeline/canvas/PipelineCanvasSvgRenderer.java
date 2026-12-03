@@ -67,6 +67,7 @@ public final class PipelineCanvasSvgRenderer {
     public Map<String, RowBuffer> outputRowsMap;
     public Map<String, RowBuffer> outputHopRowsMap;
     public boolean drawingBorderAroundName;
+    public boolean showingDescriptions;
     public String mouseOverName;
     public NoteLinkHit mouseOverNoteLink;
     public Map<String, Object> stateMap;
@@ -142,6 +143,7 @@ public final class PipelineCanvasSvgRenderer {
       pipelinePainter.setShowingNavigationView(ctx.showingNavigationView);
       pipelinePainter.setScreenMagnification(ctx.screenMagnification);
       pipelinePainter.setShowOriginBoundary(ctx.showOriginBoundary);
+      pipelinePainter.setShowingDescriptions(ctx.showingDescriptions);
       pipelinePainter.setShowingSelectedTransformMetrics(ctx.showingSelectedTransformMetrics);
 
       pipelinePainter.drawPipelineImage();

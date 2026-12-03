@@ -30,6 +30,10 @@ public class DiagramExportOptions {
   private String format;
   private float magnification = 1.0f;
   private boolean includeNotes = true;
+
+  /** Draw the description of each transform or action below its name. */
+  private boolean includeDescriptions;
+
   private String theme;
   private String direction;
   private DiagramLayoutPolicy layoutPolicy = DiagramLayoutPolicy.NONE;

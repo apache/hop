@@ -54,7 +54,8 @@ public class WorkflowSvgDiagramExporter extends BaseDiagramExporter<WorkflowMeta
             DiagramExportPreparation.prepare(
                 workflowMeta, options, context != null ? context.getVariables() : null),
             magnification,
-            context != null ? context.getVariables() : null);
+            context != null ? context.getVariables() : null,
+            options != null && options.isIncludeDescriptions());
 
     if (options != null && options.getTargetFilename() != null) {
       writeToTarget(options.getTargetFilename(), svgXml, context);

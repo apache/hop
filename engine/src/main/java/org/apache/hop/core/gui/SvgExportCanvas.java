@@ -87,6 +87,31 @@ public final class SvgExportCanvas {
     bounds.include(nameX, nameY, text.x, text.y);
   }
 
+  /**
+   * Include an icon, its label and, when {@code showingDescriptions} is set, the description drawn
+   * below the label. Without a drawn description, a non-empty description adds the information icon
+   * instead.
+   */
+  public static void includeNode(
+      Bounds bounds,
+      IGc gc,
+      Point location,
+      String name,
+      String description,
+      boolean showingDescriptions,
+      int iconSize) {
+    boolean hasDescription = description != null && !description.isEmpty();
+    boolean drawn = showingDescriptions && hasDescription && !description.isBlank();
+    includeNode(bounds, gc, location, name, hasDescription && !drawn, iconSize);
+    if (drawn) {
+      Point loc = location == null ? new Point(50, 50) : location;
+      DescriptionLayout.Box box = DescriptionLayout.layout(gc, description, loc, name, iconSize);
+      if (box != null) {
+        bounds.include(box.x(), box.y(), box.width(), box.height());
+      }
+    }
+  }
+
   /** Include a note at the size it is painted, plus the border stroke. */
   public static void includeNote(Bounds bounds, Point location, Point drawnSize) {
     if (location == null || drawnSize == null) {

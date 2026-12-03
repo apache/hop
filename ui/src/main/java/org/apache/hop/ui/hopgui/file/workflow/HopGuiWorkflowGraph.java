@@ -4341,6 +4341,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
     context.noteFontHeight = propsUi.getNoteFont().getHeight();
     context.zoomFactor = propsUi.getZoomFactor();
     context.drawingBorderAroundName = propsUi.isBorderDrawnAroundCanvasNames();
+    context.showingDescriptions = propsUi.isShowingCanvasDescriptions();
     context.mouseOverName = mouseOverName;
     context.mouseOverNoteLink = mouseOverNoteLink;
     context.magnification = (float) (magnification * PropsUi.getNativeZoomFactor());
@@ -4420,6 +4421,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
       workflowPainter.setScreenMagnification(magnification);
       workflowPainter.setShowingNavigationView(!PropsUi.getInstance().isHideViewportEnabled());
       workflowPainter.setShowOriginBoundary(PropsUi.getInstance().isInfiniteCanvasMoveEnabled());
+      workflowPainter.setShowingDescriptions(PropsUi.getInstance().isShowingCanvasDescriptions());
 
       try {
         workflowPainter.drawWorkflow();

@@ -37,7 +37,6 @@ import org.apache.hop.core.layout.LayoutGraph;
 import org.apache.hop.core.layout.LayoutPosition;
 import org.apache.hop.core.layout.NodeBounds;
 import org.apache.hop.core.svg.HopSvgGraphics2D;
-import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.PipelineSvgPainter;
@@ -110,7 +109,8 @@ public final class DiagramExportPreparation {
             hop -> hop.getToTransform(),
             node -> {
               final var bounds = new SvgExportCanvas.Bounds();
-              PipelineSvgPainter.includeTransformBounds(bounds, gc, node);
+              PipelineSvgPainter.includeTransformBounds(
+                  bounds, gc, node, options.isIncludeDescriptions());
               return relativeBounds(bounds, node.getLocation());
             },
             (node, position) -> node.setLocation(position.getX(), position.getY()),
@@ -173,13 +173,8 @@ public final class DiagramExportPreparation {
             hop -> hop.getToAction(),
             node -> {
               final var bounds = new SvgExportCanvas.Bounds();
-              SvgExportCanvas.includeNode(
-                  bounds,
-                  gc,
-                  node.getLocation(),
-                  node.getName(),
-                  node.getAction() != null && !Utils.isEmpty(node.getDescription()),
-                  SvgExportCanvas.ICON_SIZE);
+              WorkflowSvgPainter.includeActionBounds(
+                  bounds, gc, node, options.isIncludeDescriptions());
               return relativeBounds(bounds, node.getLocation());
             },
             (node, position) -> node.setLocation(position.getX(), position.getY()),

@@ -178,6 +178,14 @@ public class WorkflowPainter extends BasePainter<WorkflowHopMeta, ActionMeta> {
       drawNote(notePad);
     }
 
+    // The descriptions of the actions, below the hops and the icons
+    if (showingDescriptions) {
+      for (ActionMeta actionMeta : workflowMeta.getActions()) {
+        drawDescription(
+            actionMeta.getDescription(), actionMeta.getLocation(), actionMeta.getName());
+      }
+    }
+
     // Second draw the hops on top of it...
     gc.setFont(EFont.GRAPH);
     for (WorkflowHopMeta hop : workflowMeta.getWorkflowHops()) {
@@ -390,7 +398,8 @@ public class WorkflowPainter extends BasePainter<WorkflowHopMeta, ActionMeta> {
 
     // Show an information icon in the upper left corner of the action...
     //
-    if (!Utils.isEmpty(actionMeta.getDescription())) {
+    String description = actionMeta.getDescription();
+    if (!Utils.isEmpty(description) && !isDescriptionDrawn(description)) {
       int xInfo = x - (miniIconSize / 2) - 1;
       int yInfo = y - (miniIconSize / 2) - 1;
       gc.drawImage(EImage.INFO_DISABLED, xInfo, yInfo, magnification);

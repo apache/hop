@@ -113,6 +113,12 @@ public class DiagramExportCommand implements Runnable, IHopCommand, IHasHopMetad
   private boolean includeNotes = true;
 
   @Option(
+      names = {"--include-descriptions"},
+      description =
+          "Show the description of each transform and action below its name (SVG, default: false)")
+  private boolean includeDescriptions;
+
+  @Option(
       names = {"--layout-policy"},
       description = "Automatic layout policy: ${COMPLETION-CANDIDATES} (default: NONE)")
   private DiagramLayoutPolicy layoutPolicy = DiagramLayoutPolicy.NONE;
@@ -238,6 +244,7 @@ public class DiagramExportCommand implements Runnable, IHopCommand, IHasHopMetad
     DiagramExportOptions options = new DiagramExportOptions(targetFile, targetFmt);
     options.setMagnification(magnification);
     options.setIncludeNotes(includeNotes);
+    options.setIncludeDescriptions(includeDescriptions);
     options.setLayoutPolicy(layoutPolicy);
     options.setLayoutAlgorithm(layoutAlgorithm);
 
@@ -332,6 +339,7 @@ public class DiagramExportCommand implements Runnable, IHopCommand, IHasHopMetad
         DiagramExportOptions options = new DiagramExportOptions(targetPath, targetFmt);
         options.setMagnification(magnification);
         options.setIncludeNotes(includeNotes);
+        options.setIncludeDescriptions(includeDescriptions);
         options.setLayoutPolicy(layoutPolicy);
         options.setLayoutAlgorithm(layoutAlgorithm);
 

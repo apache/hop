@@ -77,6 +77,8 @@ public class DiagramExportDialog extends Dialog {
     this.variables = variables;
     this.metadataProvider = metadataProvider;
     this.model = new DiagramExportDialogModel(subject, defaultFilename);
+    // Export what the canvas shows
+    this.model.setIncludeDescriptions(PropsUi.getInstance().isShowingCanvasDescriptions());
   }
 
   public boolean open() {

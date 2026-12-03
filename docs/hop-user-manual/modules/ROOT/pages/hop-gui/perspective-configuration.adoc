@@ -226,6 +226,8 @@ a|Transforms, actions, hops and notes show their actions in a pop-up menu with a
 
 |Metrics above selected running transforms?|While a pipeline runs, draw its metrics above the transforms that are selected.|yes
 
+|Show descriptions of transforms and actions?|Draw the description of each transform and action below its name, in small grey text behind the hops and icons. Long descriptions are cut off after three lines; the tooltip of the icon shows them in full. Below 70% zoom the descriptions are hidden and the information icon shows again. *View → Show or hide descriptions* switches this option too. *File → Export diagram* includes the descriptions by default while this option is on.|no
+
 |Tooltips
 a|One checkbox per kind of tooltip the canvas shows when the mouse rests on something. Untick one to stop only that kind. *Show tooltip when hovering over a hop or Action/Transform*, in the *Tooltips* section of the General tab, switches all of them off at once.
 

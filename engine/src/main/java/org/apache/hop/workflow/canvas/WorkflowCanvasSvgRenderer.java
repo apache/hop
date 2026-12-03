@@ -59,6 +59,7 @@ public final class WorkflowCanvasSvgRenderer {
     public int noteFontHeight;
     public double zoomFactor;
     public boolean drawingBorderAroundName;
+    public boolean showingDescriptions;
     public String mouseOverName;
     public org.apache.hop.core.gui.markdown.NoteLinkHit mouseOverNoteLink;
     public float magnification;
@@ -131,6 +132,7 @@ public final class WorkflowCanvasSvgRenderer {
       workflowPainter.setShowingNavigationView(ctx.showingNavigationView);
       workflowPainter.setScreenMagnification(ctx.screenMagnification);
       workflowPainter.setShowOriginBoundary(ctx.showOriginBoundary);
+      workflowPainter.setShowingDescriptions(ctx.showingDescriptions);
 
       workflowPainter.drawWorkflow();
 

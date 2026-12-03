@@ -59,6 +59,7 @@ import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.dialog.EnterStringDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.security.HopSecurityUi;
@@ -221,6 +222,8 @@ public class HopWebUserFilePlugin {
           DiagramExportService.getInstance().findExporter(subject, "SVG");
       if (exporter != null) {
         DiagramExportOptions options = new DiagramExportOptions(null, "SVG");
+        // Download what the canvas shows
+        options.setIncludeDescriptions(PropsUi.getInstance().isShowingCanvasDescriptions());
         IExportContext context =
             new ExportContext(
                 variables,

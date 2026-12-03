@@ -59,6 +59,7 @@ hop export --list-exporters
 |`--layout-policy <policy>`|Automatic layout for SVG: `NONE` (default), `ALWAYS` or `ON_MISSING`. See <<_automatic_layout,Automatic layout>>.
 |`--layout-algorithm <algorithm>`|`LAYERED` (default) or `GRID`. Ignored when the layout policy is `NONE`.
 |`-in`, `--include-notes`|Notes are included by default. Use `-in=false` to leave them out of the diagram. Giving `-in` without a value also leaves them out.
+|`--include-descriptions`|Draw the description of each transform and action below its name, as Hop Gui does with *View → Show or hide descriptions*. SVG only. Off by default.
 |`--list-exporters`|List the exporters in this installation, with their format and file extension.
 |`-j`, `--project <name>`|Enable a project first, so that variables such as `+${PROJECT_HOME}+` can be used in the file names.
 |`-e`, `--environment <name>`|Enable an environment, and its project, first.
