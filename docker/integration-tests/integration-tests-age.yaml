@@ -34,7 +34,7 @@ services:
       - POSTGRES_PASSWORD=hop_password
       - POSTGRES_DB=hop
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U hop -d hop"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hop -d hop"]
       interval: 10s
       timeout: 10s
       retries: 12

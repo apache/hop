@@ -19,8 +19,9 @@
 
 Usage: python3 -I 0017-openlineage-sql-group-validate.py <Marquez URL> <DataHub stand-in URL>
 
-The sinks deliver on a background thread, so this waits up to a minute until everything expected
-has arrived before it judges. Exit code 0 when all is as expected, 1 otherwise.
+The sinks deliver on a background thread, at the pace Marquez stores the events, which on a busy CI
+agent falls minutes behind. So this waits up to five minutes until everything expected has arrived
+before it judges. Exit code 0 when all is as expected, 1 otherwise.
 """
 
 import json
@@ -119,7 +120,7 @@ def problems():
 
 
 def main():
-    deadline = time.time() + 60
+    deadline = time.time() + 300
     found = problems()
     while found and time.time() < deadline:
         time.sleep(2)
