@@ -18,6 +18,7 @@
 package org.apache.hop.ai.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -192,8 +193,9 @@ class AiChatFactoryTest {
   }
 
   @Test
-  void anthropicDefaultModelIsCurrentAndTakesTheDefaultTemperature() throws Exception {
+  void aProviderWithoutModelStillUsesTheBuiltInDefaultAndSendsNoTemperature() throws Exception {
     AiProvider provider = new AiProvider();
+    provider.setName("claude");
     AnthropicProvider backend = new AnthropicProvider();
     backend.setPluginId("anthropic");
     provider.setProvider(backend);
@@ -201,9 +203,52 @@ class AiChatFactoryTest {
 
     LanguageModelChatMeta meta = AiChatFactory.toLanguageModelChatMeta(provider, new Variables());
 
+    // Providers saved without a model keep working.
     assertEquals("claude-sonnet-4-6", meta.getAnthropicModelName());
-    // The Temperature field defaults to 0.3 and is sent, so the default model must accept it.
+    // A new provider has no temperature, so the parameter is left off and the model's own default
+    // applies. Some models reject temperature altogether.
+    assertNull(meta.getAnthropicTemperature());
+  }
+
+  @Test
+  void aSavedTemperatureIsStillSent() throws Exception {
+    AiProvider provider = new AiProvider();
+    AnthropicProvider backend = new AnthropicProvider();
+    backend.setPluginId("anthropic");
+    provider.setProvider(backend);
+    provider.setApiKey("claude-key");
+    provider.setModelName("claude-opus-4-5");
+    provider.setTemperature("0.3");
+
+    LanguageModelChatMeta meta = AiChatFactory.toLanguageModelChatMeta(provider, new Variables());
+
+    assertEquals("claude-opus-4-5", meta.getAnthropicModelName());
     assertEquals(0.3, meta.getAnthropicTemperature());
+  }
+
+  @Test
+  void anUnknownModelIsNamedWithTheWayToPickAnother() {
+    HopException error =
+        AiChatFactory.requestFailed(
+            new RuntimeException(
+                "{\"type\":\"error\",\"error\":{\"type\":\"not_found_error\","
+                    + "\"message\":\"model: claude-3-5-sonnet-20240620\"}}"),
+            "claude-3-5-sonnet-20240620",
+            "claude");
+
+    assertTrue(error instanceof AiUserException, error.getClass().getName());
+    assertTrue(error.getMessage().contains("'claude-3-5-sonnet-20240620'"), error.getMessage());
+    assertTrue(error.getMessage().contains("'claude'"), error.getMessage());
+    assertTrue(error.getMessage().contains("Refresh models"), error.getMessage());
+  }
+
+  @Test
+  void otherFailuresKeepTheProviderMessage() {
+    HopException error =
+        AiChatFactory.requestFailed(new RuntimeException("Connection refused"), "m", "p");
+
+    assertFalse(error instanceof AiUserException);
+    assertTrue(error.getMessage().contains("Connection refused"), error.getMessage());
   }
 
   @Test
@@ -458,6 +503,54 @@ class AiChatFactoryTest {
     assertEquals("gpt-inline", overlaid.getOpenAiModelName());
     assertEquals(0.9, overlaid.getOpenAiTemperature());
     assertEquals(12, overlaid.getOpenAiTimeout());
+  }
+
+  @Test
+  void overlayNamedProviderUsesTheTransformModelOverride() throws Exception {
+    MemoryMetadataProvider metadata = new MemoryMetadataProvider();
+    AiProvider provider = new AiProvider();
+    OpenAiProvider backend = new OpenAiProvider();
+    backend.setPluginId("openai");
+    provider.setName("prod-openai");
+    provider.setProvider(backend);
+    provider.setApiKey("sk-prod");
+    provider.setModelName("gpt-4o");
+    metadata.getSerializer(AiProvider.class).save(provider);
+
+    LanguageModelChatMeta source = new LanguageModelChatMeta();
+    source.setDefault();
+    Variables variables = new Variables();
+    variables.setVariable("MODEL", "gpt-4.1-mini");
+
+    LanguageModelChatMeta overlaid =
+        AiChatFactory.overlayNamedProvider(source, "prod-openai", "${MODEL}", variables, metadata);
+    assertEquals("gpt-4.1-mini", overlaid.getOpenAiModelName());
+
+    LanguageModelChatMeta noOverride =
+        AiChatFactory.overlayNamedProvider(source, "prod-openai", "", variables, metadata);
+    assertEquals("gpt-4o", noOverride.getOpenAiModelName());
+  }
+
+  @Test
+  void overlayWithoutAnyModelFallsBackToTheBuiltInDefault() throws Exception {
+    MemoryMetadataProvider metadata = new MemoryMetadataProvider();
+    AiProvider provider = new AiProvider();
+    OpenAiProvider backend = new OpenAiProvider();
+    backend.setPluginId("openai");
+    provider.setName("no-model");
+    provider.setProvider(backend);
+    provider.setApiKey("sk");
+    provider.setModelName("");
+    metadata.getSerializer(AiProvider.class).save(provider);
+
+    // A new transform names no model of its own any more.
+    LanguageModelChatMeta source = new LanguageModelChatMeta();
+    source.setDefault();
+    assertEquals("", source.getOpenAiModelName());
+
+    LanguageModelChatMeta overlaid =
+        AiChatFactory.overlayNamedProvider(source, "no-model", new Variables(), metadata);
+    assertEquals(backend.getDefaultModelName(), overlaid.getOpenAiModelName());
   }
 
   @Test

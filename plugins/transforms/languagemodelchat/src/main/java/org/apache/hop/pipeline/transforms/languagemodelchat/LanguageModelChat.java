@@ -49,6 +49,7 @@ import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModel;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelFacade;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelNotFound;
 
 public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, LanguageModelChatData> {
   public static final int OVER_ALLOCATE_SIZE = 10;
@@ -359,7 +360,12 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
       } catch (Exception e) {
         inferenceTime = between(inferenceStart, now()).toMillis();
         finishReason = "ERROR";
-        output = e.getMessage();
+        output =
+            ModelNotFound.describe(e, resolve(model.getName()), resolve(meta.getAiProviderName()));
+        if (ModelNotFound.isModelNotFound(e)) {
+          // The output explains what to do; keep what the provider said for the log.
+          logDetailed(i18n("LanguageModelChat.ModelNotFound.ProviderAnswer", e.getMessage()));
+        }
       }
     }
 

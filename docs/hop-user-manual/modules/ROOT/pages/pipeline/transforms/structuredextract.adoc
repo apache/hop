@@ -67,7 +67,7 @@ A row whose input text is empty is passed on with the new fields left empty, and
 
 |Transform name|Name of the transform, unique within the pipeline.
 |AI provider|The AI provider serving the model.
-|Model|Optional. Overrides the provider's model for this transform only. Accepts variables.
+|Model|Optional. Overrides the provider's model for this transform only. The list shows the models the provider serves. Accepts variables.
 |Input field|Field holding the text to read fields out of.
 |Extra instructions|Optional. Added to the instruction sent with every row, for anything the field descriptions cannot say: which language the text is in, how to treat ambiguity, what to do with multiple candidates.
 |===

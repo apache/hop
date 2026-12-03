@@ -21,6 +21,7 @@ import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.request.json.JsonSchema;
+import org.apache.hop.ai.engine.AiChatFactory;
 import org.apache.hop.ai.engine.AiChatModelFactory;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
@@ -30,6 +31,7 @@ import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelNotFound;
 
 /** Reads entities and relationships out of a text with a chat model, one output row each. */
 public class ExtractGraph extends BaseTransform<ExtractGraphMeta, ExtractGraphData> {
@@ -152,6 +154,10 @@ public class ExtractGraph extends BaseTransform<ExtractGraphMeta, ExtractGraphDa
     try {
       return data.model.chat(request.build()).aiMessage().text();
     } catch (Exception e) {
+      if (ModelNotFound.isModelNotFound(e)) {
+        throw AiChatFactory.requestFailed(
+            e, data.model.defaultRequestParameters().modelName(), resolve(meta.getAiProvider()));
+      }
       throw new HopException(BaseMessages.getString(PKG, "ExtractGraph.Error.Calling"), e);
     }
   }

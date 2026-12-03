@@ -84,7 +84,7 @@ Entities without a name and relationships without a source or target carry nothi
 
 |Transform name|Name of the transform, unique within the pipeline.
 |AI provider|The AI provider whose CHAT model reads the text.
-|Model name|Optional. Overrides the provider's CHAT model for this transform only. Accepts variables.
+|Model name|Optional. Overrides the provider's CHAT model for this transform only. The list shows the models the provider serves. Accepts variables.
 |Text field|Field holding the text to read the graph from.
 |Entity types|Optional comma separated list of the only entity types allowed. Accepts variables.
 |Relationship types|Optional comma separated list of the only relationship types allowed. Accepts variables.

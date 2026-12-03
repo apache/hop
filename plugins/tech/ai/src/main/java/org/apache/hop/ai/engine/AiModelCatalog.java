@@ -19,7 +19,6 @@ package org.apache.hop.ai.engine;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.langchain4j.model.anthropic.AnthropicModelCatalog;
 import dev.langchain4j.model.catalog.ModelCatalog;
 import dev.langchain4j.model.catalog.ModelDescription;
 import dev.langchain4j.model.catalog.ModelType;
@@ -31,10 +30,13 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.hop.ai.metadata.AiProvider;
 import org.apache.hop.ai.provider.IAiChatProvider;
 import org.apache.hop.ai.provider.IAiProvider;
@@ -44,6 +46,7 @@ import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
 
 /**
  * Live model-id lists for {@link AiProvider}. Uses langchain4j {@code ModelCatalog} where it exists
@@ -54,19 +57,153 @@ public final class AiModelCatalog {
 
   public static final int MAX_MODELS = 500;
 
+  static final String ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1";
+
+  /** The API version Language Model Chat sends; see {@code LanguageModelChatMeta}. */
+  static final String ANTHROPIC_VERSION = "2023-06-01";
+
+  /** How long a listed set of models is reused before the provider is asked again. */
+  static final Duration CACHE_TTL = Duration.ofMinutes(15);
+
   private static final Class<?> PKG = AiModelCatalog.class;
+
+  private record CachedList(
+      List<String> names, Map<String, AiModelInfo> infos, long listedAtMillis) {
+
+    boolean isFresh() {
+      return System.currentTimeMillis() - listedAtMillis < CACHE_TTL.toMillis();
+    }
+  }
+
+  /**
+   * Model lists by provider type, URL and key, so every model combo in Hop offers what the AI
+   * provider editor or another combo already fetched, without asking the provider again.
+   */
+  private static final Map<String, CachedList> CACHE = new ConcurrentHashMap<>();
+
+  /**
+   * When listing a provider's models last failed for {@link #modelInfo}, so a provider that cannot
+   * be reached is not asked again on every call.
+   */
+  private static final Map<String, Long> INFO_FAILURES = new ConcurrentHashMap<>();
 
   private AiModelCatalog() {}
 
+  /**
+   * The models of the AI provider with this name, from the provider itself. A list fetched in the
+   * last {@link #CACHE_TTL} is reused.
+   *
+   * <p>Language Model Chat calls this by reflection, so keep the signature.
+   */
+  public static List<String> listModelNames(
+      String providerName, IVariables variables, IHopMetadataProvider metadataProvider)
+      throws HopException {
+    if (Utils.isEmpty(providerName)) {
+      throw new AiUserException(BaseMessages.getString(PKG, "AiModelCatalog.NoProvider"));
+    }
+    AiProvider provider = AiProviderLoader.load(resolve(variables, providerName), metadataProvider);
+    String key = cacheKey(provider, variables);
+    CachedList cached = CACHE.get(key);
+    if (cached != null && cached.isFresh()) {
+      return cached.names();
+    }
+    return listModelNames(provider, variables);
+  }
+
+  /**
+   * Models already listed for this provider, without contacting it. Empty when none were listed
+   * yet, or the list is older than {@link #CACHE_TTL}.
+   */
+  public static List<String> cachedModelNames(AiProvider provider, IVariables variables) {
+    if (provider == null || !provider.hasProviderType()) {
+      return List.of();
+    }
+    CachedList cached = CACHE.get(cacheKey(provider, variables));
+    if (cached == null || !cached.isFresh()) {
+      return List.of();
+    }
+    return cached.names();
+  }
+
+  /**
+   * What the provider reports about a model, or null when it reports nothing or cannot be asked.
+   * Only Anthropic reports anything; the list is fetched when it is not cached, once per {@link
+   * #CACHE_TTL}, also when that fails.
+   */
+  public static AiModelInfo modelInfo(AiProvider provider, IVariables variables, String model) {
+    if (provider == null
+        || !provider.hasProviderType()
+        || Utils.isEmpty(model)
+        || !"ANTHROPIC".equals(provider.getHopModelType())) {
+      return null;
+    }
+    String key = cacheKey(provider, variables);
+    CachedList cached = CACHE.get(key);
+    if (cached == null || !cached.isFresh()) {
+      Long failedAt = INFO_FAILURES.get(key);
+      if (failedAt != null && System.currentTimeMillis() - failedAt < CACHE_TTL.toMillis()) {
+        return null;
+      }
+      try {
+        listModelNames(provider, variables);
+      } catch (Exception e) {
+        INFO_FAILURES.put(key, System.currentTimeMillis());
+        return null;
+      }
+      cached = CACHE.get(key);
+    }
+    return cached == null ? null : cached.infos().get(model);
+  }
+
+  static void clearCache() {
+    CACHE.clear();
+    INFO_FAILURES.clear();
+  }
+
+  /**
+   * Type, URL and a hash of the key: a provider edited to point somewhere else, or to use another
+   * account, gets its own list. The key itself is not kept.
+   */
+  public static String cacheKey(AiProvider provider, IVariables variables) {
+    IAiProvider backend = provider.getProvider();
+    String baseUrl = resolve(variables, provider.getBaseUrl());
+    if (Utils.isEmpty(baseUrl) && backend != null) {
+      baseUrl = Const.NVL(backend.getDefaultBaseUrl(), "");
+    }
+    String apiKey = resolve(variables, provider.getApiKey());
+    return provider.getPluginId()
+        + "|"
+        + stripTrailingSlash(baseUrl)
+        + "|"
+        + Integer.toHexString(apiKey.hashCode());
+  }
+
+  /** The models of this provider, from the provider itself. The list is cached. */
   public static List<String> listModelNames(AiProvider provider, IVariables variables)
+      throws HopException {
+    List<AiModelInfo> models = fetchModels(provider, variables);
+    Map<String, AiModelInfo> infos = new LinkedHashMap<>();
+    for (AiModelInfo model : models) {
+      infos.put(model.name(), model);
+    }
+    List<String> names = uniqueSorted(new ArrayList<>(infos.keySet()));
+    String key = cacheKey(provider, variables);
+    CACHE.put(
+        key, new CachedList(List.copyOf(names), Map.copyOf(infos), System.currentTimeMillis()));
+    INFO_FAILURES.remove(key);
+    return names;
+  }
+
+  private static List<AiModelInfo> fetchModels(AiProvider provider, IVariables variables)
       throws HopException {
     if (provider == null || !provider.hasProviderType()) {
       throw new AiUserException(BaseMessages.getString(PKG, "AiModelCatalog.NoType"));
     }
     IAiProvider backend = provider.getProvider();
     if (backend instanceof IAiChatProvider chatProvider) {
-      return chatProvider.listModelNames(
-          variables, timeoutOf(resolve(variables, provider.getTimeoutSeconds())));
+      return namesOnly(
+          chatProvider.listModelNames(
+              variables, timeoutOf(resolve(variables, provider.getTimeoutSeconds()))));
     }
     String hopType = Const.NVL(backend.getHopModelType(), "OPEN_AI");
     if ("HUGGING_FACE".equals(hopType)) {
@@ -82,29 +219,25 @@ public final class AiModelCatalog {
     }
     Duration timeout = timeoutOf(provider.getTimeoutSeconds());
     try {
-      List<String> names =
+      List<AiModelInfo> models =
           switch (hopType) {
-            case "OLLAMA" -> listOllama(baseUrl, timeout);
-            case "ANTHROPIC" ->
-                namesFromCatalog(
-                    AnthropicModelCatalog.builder()
-                        .apiKey(apiKey)
-                        .baseUrl(emptyToNull(baseUrl))
-                        .timeout(timeout)
-                        .build());
+            case "OLLAMA" -> namesOnly(listOllama(baseUrl, timeout));
+            // langchain4j's AnthropicModelCatalog drops the capabilities, so read the list here.
+            case "ANTHROPIC" -> listAnthropic(baseUrl, apiKey, timeout);
             case "MISTRAL" ->
-                namesFromCatalog(
-                    MistralAiModelCatalog.builder()
-                        .apiKey(apiKey)
-                        .baseUrl(emptyToNull(baseUrl))
-                        .timeout(timeout)
-                        .build());
-            default -> listOpenAiFamily(baseUrl, apiKey, timeout);
+                namesOnly(
+                    namesFromCatalog(
+                        MistralAiModelCatalog.builder()
+                            .apiKey(apiKey)
+                            .baseUrl(emptyToNull(baseUrl))
+                            .timeout(timeout)
+                            .build()));
+            default -> namesOnly(listOpenAiFamily(baseUrl, apiKey, timeout));
           };
-      if (names.isEmpty()) {
+      if (models.isEmpty()) {
         throw new AiUserException(BaseMessages.getString(PKG, "AiModelCatalog.NoModels"));
       }
-      return names;
+      return models;
     } catch (HopException e) {
       throw e;
     } catch (Exception e) {
@@ -164,7 +297,7 @@ public final class AiModelCatalog {
 
   static List<String> listOllama(String baseUrl, Duration timeout) throws Exception {
     String root = stripKnownSuffix(Const.NVL(baseUrl, "http://localhost:11434"), "/v1", "/api");
-    String body = httpGet(root + "/api/tags", null, timeout);
+    String body = httpGet(root + "/api/tags", (String) null, timeout);
     return parseOllamaTags(body);
   }
 
@@ -176,6 +309,68 @@ public final class AiModelCatalog {
     String root = stripTrailingSlash(baseUrl);
     String body = httpGet(root + "/models", apiKey, timeout);
     return parseOpenAiModels(body);
+  }
+
+  private static List<AiModelInfo> namesOnly(List<String> names) {
+    List<AiModelInfo> models = new ArrayList<>();
+    for (String name : names) {
+      models.add(new AiModelInfo(name, null, null, null, null));
+    }
+    return models;
+  }
+
+  /** Anthropic's Models API, page by page. Retired models are not listed. */
+  static List<AiModelInfo> listAnthropic(String baseUrl, String apiKey, Duration timeout)
+      throws Exception {
+    String root = stripTrailingSlash(Const.NVL(emptyToNull(baseUrl), ANTHROPIC_BASE_URL));
+    List<AiModelInfo> models = new ArrayList<>();
+    String after = null;
+    do {
+      String url = root + "/models?limit=1000" + (after == null ? "" : "&after_id=" + after);
+      JsonNode page =
+          HopJson.newMapper()
+              .readTree(
+                  httpGet(
+                      url,
+                      Map.of(
+                          "x-api-key",
+                          Const.NVL(apiKey, ""),
+                          "anthropic-version",
+                          ANTHROPIC_VERSION),
+                      timeout));
+      List<AiModelInfo> pageModels = parseAnthropicModels(page);
+      models.addAll(pageModels);
+      // A page without models cannot move the listing on, whatever has_more says.
+      after =
+          page.path("has_more").asBoolean(false) && !pageModels.isEmpty()
+              ? text(page, "last_id")
+              : null;
+    } while (!Utils.isEmpty(after) && models.size() < MAX_MODELS);
+    return models;
+  }
+
+  static List<AiModelInfo> parseAnthropicModels(JsonNode page) {
+    List<AiModelInfo> models = new ArrayList<>();
+    JsonNode data = page != null ? page.get("data") : null;
+    if (data == null || !data.isArray()) {
+      return models;
+    }
+    for (JsonNode model : data) {
+      String id = text(model, "id");
+      if (Utils.isEmpty(id)) {
+        continue;
+      }
+      JsonNode structured = model.path("capabilities").path("structured_outputs").path("supported");
+      JsonNode maxTokens = model.path("max_tokens");
+      models.add(
+          new AiModelInfo(
+              id,
+              structured.isBoolean() ? structured.asBoolean() : null,
+              maxTokens.isInt() && maxTokens.asInt() > 0 ? maxTokens.asInt() : null,
+              emptyToNull(text(model, "lifecycle")),
+              emptyToNull(text(model, "retires_at"))));
+    }
+    return models;
   }
 
   static List<String> parseOllamaTags(String json) throws Exception {
@@ -211,15 +406,27 @@ public final class AiModelCatalog {
   }
 
   static String httpGet(String url, String bearerToken, Duration timeout) throws Exception {
-    HttpClient client = HttpClient.newBuilder().connectTimeout(timeout).build();
+    return httpGet(
+        url,
+        Utils.isEmpty(bearerToken) ? Map.of() : Map.of("Authorization", "Bearer " + bearerToken),
+        timeout);
+  }
+
+  static String httpGet(String url, Map<String, String> headers, Duration timeout)
+      throws Exception {
+    // HTTP/1.1: a plain http:// request otherwise asks to upgrade to h2c, which some servers
+    // refuse.
+    HttpClient client =
+        HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(timeout)
+            .build();
     HttpRequest.Builder builder =
         HttpRequest.newBuilder(URI.create(url))
             .timeout(timeout)
             .GET()
             .header("Accept", "application/json");
-    if (!Utils.isEmpty(bearerToken)) {
-      builder.header("Authorization", "Bearer " + bearerToken);
-    }
+    headers.forEach(builder::header);
     HttpResponse<String> response =
         client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     int status = response.statusCode();

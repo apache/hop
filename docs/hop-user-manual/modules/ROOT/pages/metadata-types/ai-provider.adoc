@@ -27,7 +27,18 @@ Objects are managed in the Metadata perspective and stored as JSON under:
 
 `metadata/ai-provider/`
 
-Use *Refresh models* to load model ids from the provider (OpenAI-compatible `/models`, Anthropic and Mistral catalogs, Ollama `/api/tags`, or the GitHub Copilot CLI). Hugging Face has no list API; type a router model id. The combo stays editable so you can enter a name that is not in the list.
+== Choosing a model
+
+The *Model name* list shows the models the provider serves. Hop asks the provider the first time you click the field, and *Refresh models* asks again (OpenAI-compatible `/models`, Anthropic and Mistral catalogs, Ollama `/api/tags`, or the GitHub Copilot CLI). Hugging Face has no list API; type a router model id. The combo stays editable so you can enter a name that is not in the list, or a variable.
+
+Providers retire models every few months, so Hop does not pick a model for you. A new provider starts without one: choose it from the list.
+The model in the table below is only a suggestion. A provider saved without a model, for example one created with an earlier Hop version, still uses that built-in model. Hop then shows a warning when you save it, and writes the model it uses to the log. The built-in model changes in later Hop releases.
+
+When a provider no longer serves the model, the error names the model and the AI provider. Open the provider, use *Refresh models* and choose another one.
+
+Anthropic also reports what each model can do. Hop uses that for Anthropic providers: the AI Assistant, Structured extract and Extract graph only hold a model to a JSON schema when it supports structured outputs, and *Max output tokens* is lowered to the most the model accepts. When Anthropic is retiring the model, *Test* says so with the date, and Hop writes it to the log once when the model is used.
+
+The xref:pipeline/transforms/languagemodelchat.adoc[Language model chat], xref:pipeline/transforms/structuredextract.adoc[Structured extract] and xref:pipeline/transforms/extractgraph.adoc[Extract graph] transforms and the xref:hop-gui/perspective-ai-advisor.adoc[AI Assistant] use the provider's model, and can name another model of the same provider. Their *Model* field lists the models the provider serves in the same way.
 
 Use the *Test* button in the editor to send a short health-check prompt.
 
@@ -41,6 +52,7 @@ See xref:hop-gui/perspective-ai-advisor.adoc#secrets-and-personal-information[Se
 
 The xref:pipeline/transforms/languagemodelchat.adoc[Language model chat] transform can optionally select a named AI Provider.
 The provider's type, base URL, API key, chat model, timeout, temperature, max output tokens and thinking then take precedence over the transform's inline values; an inline value is only used when the provider leaves that field empty.
+The *Model* field next to the provider on the transform overrides the provider's chat model.
 With an Ollama provider, the context size always comes from the provider (16384 when it is empty), and an Anthropic provider without *Max output tokens* sends 4096 rather than the transform's value.
 In particular, a temperature set on the provider overrides the temperature on every transform that uses it, so leave *Temperature* empty here if transforms need their own.
 Input/output mapping, mock mode, proxy and retries stay on the transform.
@@ -49,7 +61,7 @@ See xref:pipeline/transforms/languagemodelchat.adoc#ai-provider-precedence[AI Pr
 == Provider types
 
 |===
-|Type |Default base URL |Default model |API key
+|Type |Default base URL |Suggested model |API key
 
 |OpenAI
 |`https://api.openai.com/v1`
@@ -160,7 +172,8 @@ Saving checks that a provider type is selected and that the numbers are valid; v
 |HTTP timeout for completions.
 
 |Temperature
-|Sampling temperature, when the provider supports it. When set, it overrides the temperature configured on a Language Model Chat transform that uses this provider.
+|Sampling temperature, when the provider supports it. Empty by default: the parameter is not sent and the model's own default applies. Providers saved with a value keep it.
+Some models reject a temperature: newer Anthropic models, OpenAI's reasoning models, and every Anthropic model from API version `2026-10-21` on. When a provider refuses one for that reason, Hop asks again without temperature, top P and top K, leaves them out for that model for the rest of the session, and writes that to the log. Clear the field to avoid the extra call. When set, it overrides the temperature configured on a Language Model Chat transform that uses this provider.
 
 |Context size (tokens)
 |How many tokens the model can read at once: prompt, conversation history and answer together.
@@ -226,7 +239,7 @@ Each row pairs a role with a model name:
 
 A transform never asks which role to use: it needs one kind of model and looks up that role. Point a chat transform and an embedding transform at the same provider and each finds its own model.
 
-Use at most one row per role, since that is what makes the lookup unambiguous. An embedding transform that needs a different model than the provider's default for its role can override it on the transform itself. Language Model Chat works the other way round: the provider's `CHAT` model wins, and the model name on the transform is only used when the provider has none.
+Use at most one row per role, since that is what makes the lookup unambiguous. An embedding transform that needs a different model than the provider's default for its role can override it on the transform itself. Language Model Chat works the same way through its *Model* field next to the provider. The model names in the transform's own settings per model type are only used when the provider has no model.
 
 === Relationship to Model name
 

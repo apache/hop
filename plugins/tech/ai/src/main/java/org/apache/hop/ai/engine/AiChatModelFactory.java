@@ -30,10 +30,12 @@ import org.apache.hop.ai.metadata.AiProvider;
 import org.apache.hop.ai.provider.IAiChatProvider;
 import org.apache.hop.ai.providers.OpenAiProvider;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.SamplingFallbackChatModel;
 
 /**
  * Builds a langchain4j chat model from an {@link AiProvider}.
@@ -79,18 +81,46 @@ public final class AiChatModelFactory {
 
     String model = Utils.isEmpty(modelName) ? chatModelName(provider, variables) : modelName;
     if (Utils.isEmpty(model)) {
-      model = settings.backend().getDefaultModelName();
+      model = AiChatFactory.builtInModelName(provider);
     }
     if (Utils.isEmpty(model)) {
       throw new AiUserException(
           BaseMessages.getString(PKG, "AiChatModelFactory.NoModel", provider.getName()));
     }
 
+    String chosen = model;
+    AiModelInfo info = AiModelCatalog.modelInfo(provider, variables, chosen);
+    AiChatFactory.warnIfRetiring(provider, info);
+    if (SamplingFallbackChatModel.rejectsSampling(settings.type(), chosen)) {
+      return buildModel(settings, chosen, info, true);
+    }
+    return SamplingFallbackChatModel.wrap(
+        settings.type(),
+        chosen,
+        buildModel(settings, chosen, info, false),
+        () -> {
+          try {
+            return buildModel(settings, chosen, info, true);
+          } catch (HopException e) {
+            return null;
+          }
+        },
+        LogChannel.GENERAL);
+  }
+
+  /**
+   * @param info what the provider reports about the model, or null
+   * @param withoutSampling leave out the temperature: the model rejected it earlier
+   */
+  private static ChatModel buildModel(
+      AiProviderSettings settings, String model, AiModelInfo info, boolean withoutSampling)
+      throws HopException {
+    Double temperature = withoutSampling ? null : settings.temperature();
     return switch (settings.type()) {
-      case "OLLAMA" -> ollamaModel(settings, model);
-      case "OPEN_AI" -> openAiModel(settings, model);
-      case "ANTHROPIC" -> anthropicModel(settings, model);
-      case "MISTRAL" -> mistralModel(settings, model);
+      case "OLLAMA" -> ollamaModel(settings, model, temperature);
+      case "OPEN_AI" -> openAiModel(settings, model, temperature);
+      case "ANTHROPIC" -> anthropicModel(settings, model, info, temperature);
+      case "MISTRAL" -> mistralModel(settings, model, temperature);
       default ->
           throw new HopException(
               BaseMessages.getString(PKG, "AiChatModelFactory.UnsupportedType", settings.type()));
@@ -121,7 +151,8 @@ public final class AiChatModelFactory {
    * Other OpenAI compatible endpoints (Gemini, Grok, custom servers) differ in which schema
    * keywords they accept, so they declare nothing and get the fields in the prompt instead.
    */
-  private static ChatModel ollamaModel(AiProviderSettings settings, String model) {
+  private static ChatModel ollamaModel(
+      AiProviderSettings settings, String model, Double temperature) {
     OllamaChatModel.OllamaChatModelBuilder builder =
         OllamaChatModel.builder()
             .baseUrl(settings.baseUrl())
@@ -130,8 +161,8 @@ public final class AiChatModelFactory {
     if (settings.timeout() != null) {
       builder.timeout(settings.timeout());
     }
-    if (settings.temperature() != null) {
-      builder.temperature(settings.temperature());
+    if (temperature != null) {
+      builder.temperature(temperature);
     }
     if (settings.contextSize() != null) {
       builder.numCtx(settings.contextSize());
@@ -148,30 +179,44 @@ public final class AiChatModelFactory {
     return builder.build();
   }
 
-  /** Anthropic holds the model to a schema with its structured outputs. It requires a limit. */
-  private static ChatModel anthropicModel(AiProviderSettings settings, String model) {
+  /**
+   * Anthropic holds the model to a schema with its structured outputs, on the models whose
+   * capabilities say so. It requires an output limit, which may not exceed the model's.
+   */
+  private static ChatModel anthropicModel(
+      AiProviderSettings settings, String model, AiModelInfo info, Double temperature) {
     AnthropicChatModel.AnthropicChatModelBuilder builder =
         AnthropicChatModel.builder()
             .modelName(model)
             .apiKey(settings.apiKey())
-            .supportedCapabilities(Capability.RESPONSE_FORMAT_JSON_SCHEMA)
-            .maxTokens(
-                settings.maxOutputTokens() != null
-                    ? settings.maxOutputTokens()
-                    : AiProviderSettings.DEFAULT_ANTHROPIC_MAX_OUTPUT_TOKENS);
+            .maxTokens(anthropicMaxTokens(settings.maxOutputTokens(), info));
+    if (info == null || !Boolean.FALSE.equals(info.structuredOutputs())) {
+      builder.supportedCapabilities(Capability.RESPONSE_FORMAT_JSON_SCHEMA);
+    }
     if (!Utils.isEmpty(settings.baseUrl())) {
       builder.baseUrl(settings.baseUrl());
     }
     if (settings.timeout() != null) {
       builder.timeout(settings.timeout());
     }
-    if (settings.temperature() != null) {
-      builder.temperature(settings.temperature());
+    if (temperature != null) {
+      builder.temperature(temperature);
     }
     return builder.build();
   }
 
-  private static ChatModel mistralModel(AiProviderSettings settings, String model) {
+  /** The configured limit or the default, capped at what the model accepts when that is known. */
+  static int anthropicMaxTokens(Integer configured, AiModelInfo info) {
+    int limit =
+        configured != null ? configured : AiProviderSettings.DEFAULT_ANTHROPIC_MAX_OUTPUT_TOKENS;
+    if (info != null && info.maxOutputTokens() != null && info.maxOutputTokens() < limit) {
+      return info.maxOutputTokens();
+    }
+    return limit;
+  }
+
+  private static ChatModel mistralModel(
+      AiProviderSettings settings, String model, Double temperature) {
     MistralAiChatModel.MistralAiChatModelBuilder builder =
         MistralAiChatModel.builder()
             .modelName(model)
@@ -183,8 +228,8 @@ public final class AiChatModelFactory {
     if (settings.timeout() != null) {
       builder.timeout(settings.timeout());
     }
-    if (settings.temperature() != null) {
-      builder.temperature(settings.temperature());
+    if (temperature != null) {
+      builder.temperature(temperature);
     }
     if (settings.maxOutputTokens() != null) {
       builder.maxTokens(settings.maxOutputTokens());
@@ -192,7 +237,8 @@ public final class AiChatModelFactory {
     return builder.build();
   }
 
-  private static ChatModel openAiModel(AiProviderSettings settings, String model) {
+  private static ChatModel openAiModel(
+      AiProviderSettings settings, String model, Double temperature) {
     OpenAiChatModel.OpenAiChatModelBuilder builder = OpenAiChatModel.builder().modelName(model);
     if (settings.backend() instanceof OpenAiProvider) {
       // Without strict, OpenAI drops additionalProperties and does not hold the model to the
@@ -208,8 +254,8 @@ public final class AiChatModelFactory {
     if (settings.timeout() != null) {
       builder.timeout(settings.timeout());
     }
-    if (settings.temperature() != null) {
-      builder.temperature(settings.temperature());
+    if (temperature != null) {
+      builder.temperature(temperature);
     }
     if (settings.maxOutputTokens() != null) {
       builder.maxTokens(settings.maxOutputTokens());

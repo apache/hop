@@ -49,6 +49,10 @@ public class AiAdvisorSession {
   private String advisorPluginId = "";
   private String scenarioId = "";
   private String providerName = "";
+
+  /** The model to ask instead of the provider's chat model; empty asks the provider's. */
+  private String modelName = "";
+
   private String location = AiAdvisorLocations.PERSPECTIVE;
   private String areaLabel = "";
   private String artifactName = "";

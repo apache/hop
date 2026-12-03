@@ -63,6 +63,8 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 @GuiPlugin(classLoaderGroup = "hop-ai")
 public class ExtractGraphMeta extends BaseTransformMeta<ExtractGraph, ExtractGraphData> {
 
+  public static final String WIDGET_AI_PROVIDER = "aiProvider";
+  public static final String WIDGET_MODEL_NAME = "modelName";
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "EXTRACT_GRAPH_DIALOG_OPTIONS";
   public static final String WIDGET_INPUT_FIELD = "EXTRACT_GRAPH_INPUT_FIELD";
 
@@ -80,6 +82,7 @@ public class ExtractGraphMeta extends BaseTransformMeta<ExtractGraph, ExtractGra
 
   @GuiWidgetElement(
       order = "0100",
+      id = WIDGET_AI_PROVIDER,
       type = GuiElementType.METADATA,
       metadata = AiProvider.class,
       label = "i18n::ExtractGraph.aiProvider.Label",
@@ -96,7 +99,8 @@ public class ExtractGraphMeta extends BaseTransformMeta<ExtractGraph, ExtractGra
 
   @GuiWidgetElement(
       order = "0200",
-      type = GuiElementType.TEXT,
+      id = WIDGET_MODEL_NAME,
+      type = GuiElementType.COMBO,
       label = "i18n::ExtractGraph.modelName.Label",
       toolTip = "i18n::ExtractGraph.modelName.Tooltip",
       variables = true,

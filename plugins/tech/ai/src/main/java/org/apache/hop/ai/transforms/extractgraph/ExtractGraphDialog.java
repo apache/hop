@@ -16,6 +16,7 @@
  */
 package org.apache.hop.ai.transforms.extractgraph;
 
+import org.apache.hop.ai.ui.AiModelComboLoader;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.Utils;
@@ -26,6 +27,7 @@ import org.apache.hop.ui.core.dialog.BaseDialog;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgetsAdapter;
 import org.apache.hop.ui.core.widget.ComboVar;
+import org.apache.hop.ui.core.widget.MetaSelectionLine;
 import org.apache.hop.ui.pipeline.transform.BaseTransformDialog;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Control;
@@ -76,6 +78,7 @@ public class ExtractGraphDialog extends BaseTransformDialog {
         });
 
     setFieldComboValues();
+    attachModelList();
     loading = false;
     input.setChanged(changed);
 
@@ -88,6 +91,18 @@ public class ExtractGraphDialog extends BaseTransformDialog {
    * Stream field names cannot come from {@code comboValuesMethod}, which is handed only a log
    * channel and a metadata provider, so the input field combo is filled once the widgets exist.
    */
+  /** The model list shows the models of the selected AI provider. */
+  private void attachModelList() {
+    if (widgets.getWidgetsMap().get(ExtractGraphMeta.WIDGET_AI_PROVIDER)
+        instanceof MetaSelectionLine<?> provider) {
+      AiModelComboLoader.attach(
+          widgets.getWidgetsMap().get(ExtractGraphMeta.WIDGET_MODEL_NAME),
+          provider::getText,
+          variables,
+          metadataProvider);
+    }
+  }
+
   private void setFieldComboValues() {
     try {
       IRowMeta fields = pipelineMeta.getPrevTransformFields(variables, transformName);

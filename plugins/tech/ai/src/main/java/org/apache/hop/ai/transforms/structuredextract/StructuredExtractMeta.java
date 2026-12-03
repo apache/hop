@@ -59,6 +59,8 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 public class StructuredExtractMeta
     extends BaseTransformMeta<StructuredExtract, StructuredExtractData> {
 
+  public static final String WIDGET_AI_PROVIDER = "aiProvider";
+  public static final String WIDGET_MODEL_NAME = "modelName";
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "STRUCTURED_EXTRACT_DIALOG_OPTIONS";
   public static final String WIDGET_INPUT_FIELD = "STRUCTURED_EXTRACT_INPUT_FIELD";
 
@@ -69,6 +71,7 @@ public class StructuredExtractMeta
 
   @GuiWidgetElement(
       order = "0100",
+      id = WIDGET_AI_PROVIDER,
       type = GuiElementType.METADATA,
       metadata = AiProvider.class,
       label = "i18n::StructuredExtract.aiProvider.Label",
@@ -85,7 +88,8 @@ public class StructuredExtractMeta
 
   @GuiWidgetElement(
       order = "0200",
-      type = GuiElementType.TEXT,
+      id = WIDGET_MODEL_NAME,
+      type = GuiElementType.COMBO,
       label = "i18n::StructuredExtract.modelName.Label",
       toolTip = "i18n::StructuredExtract.modelName.Tooltip",
       variables = true,

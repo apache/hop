@@ -171,6 +171,23 @@ class AiProviderTest {
   }
 
   @Test
+  void withChatModelReplacesOnlyTheChatModel() {
+    AiProvider provider = new AiProvider();
+    provider.setName("p");
+    provider.setModelName("chat-a");
+    provider.getModels().add(new AiProviderModel(AiModelRole.CHAT, "chat-b"));
+    provider.getModels().add(new AiProviderModel(AiModelRole.EMBEDDING, "embed"));
+
+    AiProvider copy = provider.withChatModel("chat-c");
+
+    assertEquals("chat-c", copy.resolveModelName(AiModelRole.CHAT));
+    assertEquals("embed", copy.resolveModelName(AiModelRole.EMBEDDING));
+    assertEquals("p", copy.getName());
+    // The original is untouched.
+    assertEquals("chat-b", provider.resolveModelName(AiModelRole.CHAT));
+  }
+
+  @Test
   void applyProviderDefaultsFillsEmptyFields() {
     AiProvider provider = new AiProvider();
     OllamaProvider backend = new OllamaProvider();

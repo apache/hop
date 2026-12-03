@@ -31,10 +31,14 @@ import org.apache.hop.ai.advisor.AiProposal;
 import org.apache.hop.ai.advisor.AiProposalValidation;
 import org.apache.hop.ai.advisors.AiAdvisorInclusions;
 import org.apache.hop.ai.advisors.pipeline.PipelineAiAdvisor;
+import org.apache.hop.ai.metadata.AiModelRole;
+import org.apache.hop.ai.metadata.AiProvider;
+import org.apache.hop.ai.providers.OllamaProvider;
 import org.apache.hop.ai.session.AiAdvisorSession;
 import org.apache.hop.ai.session.AiAdvisorTurn;
 import org.apache.hop.ai.ui.AiAdvisorSessionPane;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.junit.jupiter.api.Test;
 
@@ -221,5 +225,28 @@ class AiAdvisorEngineTest {
     assertTrue(AiAdvisorEngine.mentionsProposals("see the hop_proposals block"));
     assertTrue(AiAdvisorEngine.mentionsProposals("- **transformPluginId**: `Dummy`"));
     assertFalse(AiAdvisorEngine.mentionsProposals("This pipeline reads orders."));
+  }
+
+  @Test
+  void theSessionModelReplacesTheProviderModel() throws Exception {
+    MemoryMetadataProvider metadata = new MemoryMetadataProvider();
+    AiProvider provider = new AiProvider();
+    provider.setName("local");
+    OllamaProvider backend = new OllamaProvider();
+    backend.setPluginId("ollama");
+    provider.setProvider(backend);
+    provider.setModelName("qwen3");
+    metadata.getSerializer(AiProvider.class).save(provider);
+
+    AiAdvisorSession session = new AiAdvisorSession();
+    session.setProviderName("local");
+    assertEquals(
+        "qwen3",
+        AiAdvisorEngine.loadProvider(session, metadata).resolveModelName(AiModelRole.CHAT));
+
+    session.setModelName("llama3.3");
+    assertEquals(
+        "llama3.3",
+        AiAdvisorEngine.loadProvider(session, metadata).resolveModelName(AiModelRole.CHAT));
   }
 }

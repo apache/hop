@@ -15,20 +15,14 @@
  * limitations under the License.
  */
 
-package org.apache.hop.pipeline.transforms.languagemodelchat.internals;
+package org.apache.hop.ai.engine;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+/** Lets tests in other packages start without the model lists of earlier tests. */
+public final class AiModelCatalogTestAccess {
 
-import org.junit.jupiter.api.Test;
+  private AiModelCatalogTestAccess() {}
 
-class LanguageModelChatModelNameTest {
-
-  @Test
-  void everyEnumHasModelId() {
-    for (LanguageModelChatModelName n : LanguageModelChatModelName.values()) {
-      assertNotNull(n.toString());
-      assertFalse(n.toString().isBlank());
-    }
+  public static void clearCache() {
+    AiModelCatalog.clearCache();
   }
 }

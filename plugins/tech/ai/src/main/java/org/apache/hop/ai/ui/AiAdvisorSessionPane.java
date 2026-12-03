@@ -112,6 +112,7 @@ public class AiAdvisorSessionPane extends Composite {
   private Combo wAdvisor;
   private Combo wScenario;
   private MetaSelectionLine<AiProvider> wProvider;
+  private Combo wModel;
   private Composite sharingPanel;
   private Composite sharingHeader;
   private Button wSharingToggle;
@@ -812,7 +813,7 @@ public class AiAdvisorSessionPane extends Composite {
     wProvider.setLayoutData(
         new FormDataBuilder()
             .left(wScenario, margin)
-            .right()
+            .right(82, -margin)
             .top(wAdvisor, 0, SWT.CENTER)
             .result());
     wProvider.addModifyListener(
@@ -825,11 +826,40 @@ public class AiAdvisorSessionPane extends Composite {
             return;
           }
           session.setProviderName(name);
+          // A model of one provider means nothing to another.
+          session.setModelName("");
+          setModelText("");
           if (providerExists(name)) {
             store.setLastProviderName(name);
           }
           store.fireChanged();
         });
+
+    // Empty asks the provider's own model. The list is the provider's, fetched on first use.
+    Label wlModel = new Label(this, SWT.LEFT);
+    wlModel.setText(BaseMessages.getString(PKG, "AiAdvisor.Model.Label"));
+    PropsUi.setLook(wlModel);
+    wlModel.setLayoutData(
+        new FormDataBuilder().left(wProvider, margin).top(wAdvisor, 0, SWT.CENTER).result());
+    wModel = new Combo(this, SWT.BORDER);
+    PropsUi.setLook(wModel);
+    wModel.setToolTipText(BaseMessages.getString(PKG, "AiAdvisor.Model.Tooltip"));
+    wModel.setLayoutData(
+        new FormDataBuilder().left(wlModel, margin).right().top(wAdvisor, 0, SWT.CENTER).result());
+    wModel.addListener(
+        SWT.Modify,
+        e -> {
+          if (updatingUi || session == null) {
+            return;
+          }
+          String model = Const.NVL(wModel.getText(), "").trim();
+          if (!model.equals(Const.NVL(session.getModelName(), ""))) {
+            session.setModelName(model);
+            store.fireChanged();
+          }
+        });
+    AiModelComboLoader.attachByName(
+        wModel, wProvider::getText, host.getVariables(), host::getMetadataProvider);
 
     // Shown when AI Help was opened on a transform or action; its settings go with each question.
     wFocus = new Link(this, SWT.NONE);
@@ -1201,7 +1231,8 @@ public class AiAdvisorSessionPane extends Composite {
   }
 
   private void setInputEnabled(boolean enabled) {
-    for (Control control : new Control[] {wAdvisor, wScenario, wProvider, sharingPanel, wPrompt}) {
+    for (Control control :
+        new Control[] {wAdvisor, wScenario, wProvider, wModel, sharingPanel, wPrompt}) {
       if (control != null && !control.isDisposed()) {
         control.setEnabled(enabled);
       }
@@ -1318,6 +1349,13 @@ public class AiAdvisorSessionPane extends Composite {
       // A name from another project, or a provider that was deleted or renamed. Leaving it in the
       // combo would make Edit fail on an element that does not exist.
       wProvider.setText("");
+    }
+    setModelText(session != null ? session.getModelName() : "");
+  }
+
+  private void setModelText(String model) {
+    if (wModel != null && !wModel.isDisposed()) {
+      wModel.setText(Const.NVL(model, ""));
     }
   }
 

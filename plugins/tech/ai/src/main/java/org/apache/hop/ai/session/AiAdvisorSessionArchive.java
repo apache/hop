@@ -133,6 +133,7 @@ public final class AiAdvisorSessionArchive {
     map.put("advisorPluginId", session.getAdvisorPluginId());
     map.put("scenarioId", session.getScenarioId());
     map.put("providerName", session.getProviderName());
+    map.put("modelName", session.getModelName());
     map.put(CONST_LOCATION, session.getLocation());
     map.put("areaLabel", session.getAreaLabel());
     map.put("artifactName", session.getArtifactName());
@@ -205,6 +206,7 @@ public final class AiAdvisorSessionArchive {
     session.setAdvisorPluginId(text(map, "advisorPluginId"));
     session.setScenarioId(text(map, "scenarioId"));
     session.setProviderName(text(map, "providerName"));
+    session.setModelName(text(map, "modelName"));
     if (!Utils.isEmpty(text(map, CONST_LOCATION))) {
       session.setLocation(text(map, CONST_LOCATION));
     }

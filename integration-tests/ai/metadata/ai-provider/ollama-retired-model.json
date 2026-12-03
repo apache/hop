@@ -1,0 +1,11 @@
+{
+  "modelName": "hop-it-retired-model",
+  "baseUrl": "http://ollama:11434",
+  "apiKey": "Encrypted ",
+  "provider": {
+    "ollama": {}
+  },
+  "name": "ollama-retired-model",
+  "temperature": "",
+  "timeoutSeconds": "120"
+}

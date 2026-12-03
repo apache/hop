@@ -30,6 +30,8 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.output.TokenUsage;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import org.apache.hop.ai.metadata.AiModelRole;
 import org.apache.hop.ai.metadata.AiProvider;
@@ -39,13 +41,17 @@ import org.apache.hop.ai.provider.AiChatResponse;
 import org.apache.hop.ai.provider.IAiChatProvider;
 import org.apache.hop.ai.provider.IAiProvider;
 import org.apache.hop.ai.providers.OpenAiProvider;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transforms.languagemodelchat.LanguageModelChatMeta;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModel;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelFacade;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelNotFound;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.OllamaThink;
 
 /** Maps {@link AiProvider} metadata onto Language Model Chat and runs a completion. */
@@ -93,6 +99,25 @@ public final class AiChatFactory {
       IVariables variables,
       IHopMetadataProvider metadataProvider)
       throws HopException {
+    return overlayNamedProvider(source, providerName, null, variables, metadataProvider);
+  }
+
+  /**
+   * Clone {@code source} and overlay connection fields from the named AI Provider. Empty provider
+   * fields leave the transform's inline values in place.
+   *
+   * <p>Language Model Chat calls this by reflection, so keep the signature.
+   *
+   * @param modelName the model to use instead of the provider's chat model, or empty for the
+   *     provider's
+   */
+  public static LanguageModelChatMeta overlayNamedProvider(
+      LanguageModelChatMeta source,
+      String providerName,
+      String modelName,
+      IVariables variables,
+      IHopMetadataProvider metadataProvider)
+      throws HopException {
     if (source == null) {
       throw new HopException(BaseMessages.getString(PKG, "AiChatFactory.NoChatMeta"));
     }
@@ -109,8 +134,19 @@ public final class AiChatFactory {
       throw new AiUserException(
           BaseMessages.getString(PKG, "AiChatFactory.ProviderNotFound", name));
     }
+    String override = resolve(variables, modelName);
+    if (!Utils.isEmpty(override)) {
+      provider = provider.withChatModel(override);
+    }
     LanguageModelChatMeta copy = (LanguageModelChatMeta) source.clone();
     applyConnection(copy, provider, variables, false);
+    // No model on the provider or the transform: the provider type's built-in default, as before.
+    if (Utils.isEmpty(resolve(variables, new LanguageModel(copy).getName()))) {
+      String builtIn = builtInModelName(provider);
+      if (!Utils.isEmpty(builtIn)) {
+        applyConnection(copy, provider.withChatModel(builtIn), variables, false);
+      }
+    }
     return copy;
   }
 
@@ -142,7 +178,7 @@ public final class AiChatFactory {
     }
     String modelName = resolve(variables, provider.resolveModelName(AiModelRole.CHAT));
     if (Utils.isEmpty(modelName) && useProviderDefaults) {
-      modelName = backend.getDefaultModelName();
+      modelName = builtInModelName(provider);
     }
     String apiKey = resolve(variables, provider.getApiKey());
     Double temperature = parseTemperature(resolve(variables, provider.getTemperature()));
@@ -307,6 +343,10 @@ public final class AiChatFactory {
           response.durationMs());
     }
     LanguageModelChatMeta meta = toLanguageModelChatMeta(provider, variables);
+    warnIfRetiring(
+        provider,
+        AiModelCatalog.modelInfo(
+            provider, variables, resolve(variables, new LanguageModel(meta).getName())));
     if (jsonOnly) {
       if ("OLLAMA".equals(provider.getHopModelType())) {
         meta.setOllamaFormat("json");
@@ -336,8 +376,8 @@ public final class AiChatFactory {
           positive(usage != null ? usage.outputTokenCount() : null),
           durationMs);
     } catch (Exception e) {
-      throw new HopException(
-          BaseMessages.getString(PKG, CONST_AI_CHAT_FACTORY_REQUEST_FAILED, e.getMessage()), e);
+      throw requestFailed(
+          e, resolve(variables, new LanguageModel(meta).getName()), provider.getName());
     } catch (Error e) {
       // ServiceConfigurationError (langchain4j SPI) is an Error, not an Exception.
       throw new HopException(
@@ -398,11 +438,46 @@ public final class AiChatFactory {
           positive(usage != null ? usage.inputTokenCount() : null),
           positive(usage != null ? usage.outputTokenCount() : null),
           durationMs);
-    } catch (Exception | Error e) {
+    } catch (Exception e) {
+      throw requestFailed(e, model.defaultRequestParameters().modelName(), provider.getName());
+    } catch (Error e) {
       throw new HopException(
           BaseMessages.getString(PKG, CONST_AI_CHAT_FACTORY_REQUEST_FAILED, e.getMessage()), e);
     }
   }
+
+  /**
+   * The exception for a failed call. When the provider does not know the model, the message names
+   * the model and says how to choose another one, and the AI Assistant shows it without a stack
+   * trace.
+   *
+   * @param modelName the model the call asked for
+   * @param providerName the AI provider it came from
+   */
+  public static HopException requestFailed(Throwable e, String modelName, String providerName) {
+    if (ModelNotFound.isModelNotFound(e)) {
+      return new AiUserException(ModelNotFound.message(modelName, providerName), e);
+    }
+    return new HopException(
+        BaseMessages.getString(PKG, CONST_AI_CHAT_FACTORY_REQUEST_FAILED, e.getMessage()), e);
+  }
+
+  /**
+   * The model a provider with an empty Model field uses: the provider type's built-in default.
+   * Providers saved that way keep working; the AI provider editor warns when one is saved without a
+   * model. Logged once per provider, so the model in use can be found.
+   */
+  static String builtInModelName(AiProvider provider) {
+    String model =
+        provider.getProvider() != null ? provider.getProvider().getDefaultModelName() : "";
+    if (!Utils.isEmpty(model) && LOGGED_BUILT_IN_MODELS.add(provider.getName() + "|" + model)) {
+      LogChannel.GENERAL.logBasic(
+          BaseMessages.getString(PKG, "AiChatFactory.BuiltInModel", provider.getName(), model));
+    }
+    return Const.NVL(model, "");
+  }
+
+  private static final Set<String> LOGGED_BUILT_IN_MODELS = ConcurrentHashMap.newKeySet();
 
   static Integer positive(Integer value) {
     if (value == null || value < 0) {
@@ -419,10 +494,35 @@ public final class AiChatFactory {
     // The model that answered: a CHAT row in Models per role replaces Model name.
     String model = resolve(variables, provider.resolveModelName(AiModelRole.CHAT));
     if (Utils.isEmpty(model)) {
-      model = provider.getProvider().getDefaultModelName();
+      model = builtInModelName(provider);
+    }
+    String connected =
+        BaseMessages.getString(
+            PKG, "AiChatFactory.Connected", provider.getPluginName(), model, response.trim());
+    String retiring = retiringMessage(AiModelCatalog.modelInfo(provider, variables, model));
+    return retiring == null ? connected : connected + "\n\n" + retiring;
+  }
+
+  private static final Set<String> WARNED_RETIRING_MODELS = ConcurrentHashMap.newKeySet();
+
+  /** Log once per model that the provider is retiring it, while it still works. */
+  static void warnIfRetiring(AiProvider provider, AiModelInfo info) {
+    String message = retiringMessage(info);
+    if (message != null && WARNED_RETIRING_MODELS.add(provider.getName() + "|" + info.name())) {
+      LogChannel.GENERAL.logBasic(message);
+    }
+  }
+
+  /** What to tell the user about a model its provider is retiring, or null. */
+  static String retiringMessage(AiModelInfo info) {
+    if (info == null || !info.isRetiring()) {
+      return null;
+    }
+    if (Utils.isEmpty(info.retiresAt())) {
+      return BaseMessages.getString(PKG, "AiChatFactory.ModelRetiring", info.name());
     }
     return BaseMessages.getString(
-        PKG, "AiChatFactory.Connected", provider.getPluginName(), model, response.trim());
+        PKG, "AiChatFactory.ModelRetiringOn", info.name(), info.retiresAt());
   }
 
   public static void validate(AiProvider provider) throws HopException {

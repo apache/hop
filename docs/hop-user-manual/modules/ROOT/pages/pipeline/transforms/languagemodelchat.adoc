@@ -43,6 +43,9 @@ The following parameters are applicable to all language model selections.
 | AI Provider (optional)
 | Named xref:metadata-types/ai-provider.adoc[AI Provider] metadata from the Metadata perspective. When set, the provider's connection settings (provider type, base URL, API key, chat model, timeout, temperature) take precedence over the inline values below, which are only used for fields the provider leaves empty. See <<ai-provider-precedence>>. Input/output mapping, mock mode, proxy and retries stay on this transform. Leave blank to use only the inline fields. Requires the `hop-tech-ai` plugin. Do not paste live API keys on this transform or on the provider: use an environment variable or a xref:metadata-types/variable-resolver/index.adoc[variable resolver].
 
+| Model (optional)
+| The model to use instead of the AI provider's chat model. The list shows the models the provider serves: Hop asks the provider the first time you click the field. Leave it empty to use the provider's model. You can type a name that is not in the list, or a variable. Only used with an AI provider.
+
 | Input JSON Chat
 | When enabled, uses the chat completion JSON format (system, assistant, user messages). When disabled, treats the input as plain text. See "Chat Completion" section for more details.
 
@@ -90,10 +93,10 @@ When *AI Provider* is set, the transform starts from its own settings and then c
 | The provider's *API key* if set, otherwise the inline key (for Hugging Face, the access token) of the provider's model type.
 
 | Model name
-| The provider's `CHAT` model: its `CHAT` row under *Models per role*, or else its *Model name*. If both are empty, the inline model name of the provider's model type. For Hugging Face, the provider's *Base URL* is used as the model id when it has no model name.
+| The *Model* on this transform if set. Otherwise the provider's `CHAT` model: its `CHAT` row under *Models per role*, or else its *Model name*. If both are empty, the inline model name of the provider's model type, and if that is empty too, the provider type's built-in model (see xref:metadata-types/ai-provider.adoc#_choosing_a_model[Choosing a model]). For Hugging Face, the provider's *Base URL* is used as the model id when it has no model name.
 
 | Temperature
-| The provider's *Temperature* if set, otherwise the inline temperature. A provider temperature always overrides the inline one, even when the inline value was chosen on purpose. Once the provider field holds anything, including a variable that resolves to nothing, it counts as set: a value that is not a number is sent as `0.3`, not replaced by the inline temperature.
+| The provider's *Temperature* if it holds a number once variables are resolved, otherwise the inline temperature. A provider temperature always overrides the inline one, even when the inline value was chosen on purpose. New providers have no temperature.
 
 | Timeout
 | The provider's *Timeout (seconds)* if it resolves to a whole number, otherwise the inline timeout.
@@ -154,10 +157,10 @@ Below is a table detailing parameters specific to individual language model APIs
 |Option |Description
 
 |API/Endpoint URL
-|Specifies the identifier (e.g., URL, model ID, or image ID) used to access and interact with models provided by services like OpenAI, Anthropic, Mistral, Ollama, or Hugging Face. For Hugging Face, a model id is sent to the Hugging Face inference router, a URL is called as a dedicated inference endpoint.
+|Specifies the identifier (e.g., URL, model ID, or image ID) used to access and interact with models provided by services like OpenAI, Anthropic, Mistral, Ollama, or Hugging Face. For Hugging Face, a model id is sent to the Hugging Face inference router, a URL is called as a dedicated inference endpoint. A new transform has no model: without an AI provider, enter the model name here. When the provider no longer serves the model, the output field holds a message that names the model and says how to choose another one, and the finish reason is `ERROR`.
 
 |Temperature
-|Controls the randomness of the output: high values lead to more diverse text (creative/inventive), while low values produce more focused and deterministic responses. The value typically ranges between 0 and 1 but can exceed this range depending on the model. Note: Unless intentional, it is generally best to adjust only one parameter; either temperature or Top-P/K, rather than multiple simultaneously.
+|Controls the randomness of the output: high values lead to more diverse text (creative/inventive), while low values produce more focused and deterministic responses. The value typically ranges between 0 and 1 but can exceed this range depending on the model. Note: Unless intentional, it is generally best to adjust only one parameter; either temperature or Top-P/K, rather than multiple simultaneously. Some models reject temperature, top P and top K. When the provider refuses them for that reason, the transform asks again without them and leaves them out for that model for the rest of the Hop session; the log says so.
 
 |Max New Tokens
 |Sets a limit on how many tokens the model may generate in one response.

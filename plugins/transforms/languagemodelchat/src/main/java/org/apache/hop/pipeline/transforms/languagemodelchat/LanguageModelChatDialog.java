@@ -30,9 +30,13 @@ import static org.eclipse.swt.SWT.RESIZE;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Supplier;
+import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.ITransformDialog;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.AiPluginClasses;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.CancelButton;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.CompositeParameters.Builder;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.GeneralSettingsComposite;
@@ -48,6 +52,7 @@ import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.models.
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.models.OpenAiComposite;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgetsAdapter;
+import org.apache.hop.ui.core.widget.MetaSelectionLine;
 import org.apache.hop.ui.pipeline.transform.BaseTransformDialog;
 import org.eclipse.swt.layout.FormAttachment;
 import org.eclipse.swt.layout.FormData;
@@ -59,6 +64,8 @@ import org.eclipse.swt.widgets.Shell;
 
 public class LanguageModelChatDialog extends BaseTransformDialog
     implements ITransformDialog, PopulateInputsAdapter {
+
+  private static final String MODEL_COMBO_LOADER_CLASS = "org.apache.hop.ai.ui.AiModelComboLoader";
 
   private final LanguageModelChatMeta input;
   private Collection<IDialogComposite> composites;
@@ -130,7 +137,10 @@ public class LanguageModelChatDialog extends BaseTransformDialog
         });
     widgets.createCompositeWidgets(
         input, null, shell, LanguageModelChatMeta.GUI_PLUGIN_ELEMENT_PARENT_ID, tnc.control());
-    Control last = widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_AI_PROVIDER);
+    Control last = widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_MODEL_NAME);
+    if (last == null) {
+      last = widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_AI_PROVIDER);
+    }
     if (last == null) {
       last = tnc.control();
     }
@@ -167,11 +177,35 @@ public class LanguageModelChatDialog extends BaseTransformDialog
 
     populateInputs(modelComposite);
     widgets.setWidgetsContents(input, shell, LanguageModelChatMeta.GUI_PLUGIN_ELEMENT_PARENT_ID);
+    attachModelList();
 
     // Open dialog and return the transformed name
     defaultShellHandling(shell, c -> ok(), c -> cancel());
 
     return transformName;
+  }
+
+  /**
+   * Fill the Model list with the models of the selected AI provider. That code lives in the AI
+   * plugin, which this transform does not depend on; without it the field is plain text.
+   */
+  private void attachModelList() {
+    Control model = widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_MODEL_NAME);
+    Control provider = widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_AI_PROVIDER);
+    if (model == null || !(provider instanceof MetaSelectionLine<?> line)) {
+      return;
+    }
+    Supplier<String> providerName = line::getText;
+    try {
+      AiPluginClasses.load(MODEL_COMBO_LOADER_CLASS)
+          .getMethod(
+              "attach", Control.class, Supplier.class, IVariables.class, IHopMetadataProvider.class)
+          .invoke(null, model, providerName, variables, metadataProvider);
+    } catch (ClassNotFoundException e) {
+      // No AI plugin: no provider to list models for.
+    } catch (Exception e) {
+      LogChannel.UI.logError("Unable to list the models of the AI provider", e);
+    }
   }
 
   public void setTransformName(String transformName) {

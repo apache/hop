@@ -581,6 +581,9 @@ public final class AiAdvisorEngine {
       throw new AiUserException(
           BaseMessages.getString(PKG, "AiAdvisorEngine.ProviderNotFound", name));
     }
+    if (!Utils.isEmpty(session.getModelName())) {
+      provider = provider.withChatModel(session.getModelName());
+    }
     return provider;
   }
 

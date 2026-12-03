@@ -18,6 +18,7 @@ package org.apache.hop.ai.transforms.structuredextract;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.hop.ai.ui.AiModelComboLoader;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.IRowMeta;
@@ -31,6 +32,7 @@ import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgetsAdapter;
 import org.apache.hop.ui.core.widget.ColumnInfo;
 import org.apache.hop.ui.core.widget.ComboVar;
+import org.apache.hop.ui.core.widget.MetaSelectionLine;
 import org.apache.hop.ui.core.widget.TableView;
 import org.apache.hop.ui.pipeline.transform.BaseTransformDialog;
 import org.eclipse.swt.SWT;
@@ -110,12 +112,25 @@ public class StructuredExtractDialog extends BaseTransformDialog {
 
     setFieldComboValues();
     populateFields();
+    attachModelList();
     loading = false;
     input.setChanged(changed);
 
     focusTransformName();
     BaseDialog.defaultShellHandling(shell, c -> ok(), c -> cancel());
     return transformName;
+  }
+
+  /** The model list shows the models of the selected AI provider. */
+  private void attachModelList() {
+    if (widgets.getWidgetsMap().get(StructuredExtractMeta.WIDGET_AI_PROVIDER)
+        instanceof MetaSelectionLine<?> provider) {
+      AiModelComboLoader.attach(
+          widgets.getWidgetsMap().get(StructuredExtractMeta.WIDGET_MODEL_NAME),
+          provider::getText,
+          variables,
+          metadataProvider);
+    }
   }
 
   private void addFieldsTable(Composite parent) {
