@@ -32,6 +32,8 @@ import java.util.List;
 import java.util.Map;
 import org.apache.batik.anim.dom.SAXSVGDocumentFactory;
 import org.apache.batik.util.XMLResourceDescriptor;
+import org.apache.hop.core.gui.AreaOwner;
+import org.apache.hop.core.gui.AreaOwner.AreaType;
 import org.apache.hop.core.gui.CanvasSvgRenderResult;
 import org.apache.hop.core.gui.DPoint;
 import org.apache.hop.core.gui.Point;
@@ -251,6 +253,70 @@ class PipelineCanvasSvgRendererTest {
     context.pipeline = pipeline;
     context.transformLogMap = transformLogMap;
     return PipelineCanvasSvgRenderer.render(context);
+  }
+
+  @Test
+  void descriptionsAreDrawnBelowTheNameWhenShown() throws Exception {
+    CanvasSvgRenderResult result = renderWithDescription(true, 1.0f);
+
+    assertTrue(result.getSvg().contains("Match incoming applications"), result.getSvg());
+    // The text replaces the information icon and is not a click target of its own
+    assertFalse(hasAreaType(result, AreaType.TRANSFORM_INFO_ICON));
+    assertEquals(
+        List.of(AreaType.TRANSFORM_ICON, AreaType.TRANSFORM_NAME),
+        result.getAreaOwners().stream().map(AreaOwner::getAreaType).toList());
+  }
+
+  @Test
+  void descriptionsAreNotDrawnByDefault() throws Exception {
+    CanvasSvgRenderResult result = renderWithDescription(false, 1.0f);
+
+    assertFalse(result.getSvg().contains("Match incoming applications"), result.getSvg());
+    assertTrue(hasAreaType(result, AreaType.TRANSFORM_INFO_ICON));
+  }
+
+  @Test
+  void descriptionsAreNotDrawnWhenZoomedOut() throws Exception {
+    CanvasSvgRenderResult result = renderWithDescription(true, 0.5f);
+
+    assertFalse(result.getSvg().contains("Match incoming applications"), result.getSvg());
+    assertTrue(hasAreaType(result, AreaType.TRANSFORM_INFO_ICON));
+  }
+
+  @Test
+  void blankDescriptionKeepsTheInformationIcon() throws Exception {
+    CanvasSvgRenderResult result = renderWithDescription(true, 1.0f, "   ");
+
+    assertTrue(hasAreaType(result, AreaType.TRANSFORM_INFO_ICON));
+  }
+
+  private static CanvasSvgRenderResult renderWithDescription(
+      boolean showingDescriptions, float screenMagnification) throws Exception {
+    return renderWithDescription(
+        showingDescriptions,
+        screenMagnification,
+        "Match incoming applications with existing Jira tickets.");
+  }
+
+  private static CanvasSvgRenderResult renderWithDescription(
+      boolean showingDescriptions, float screenMagnification, String description) throws Exception {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("descriptions");
+
+    TransformMeta transform = new TransformMeta();
+    transform.setName("Match with Jira");
+    transform.setDescription(description);
+    transform.setLocation(100, 100);
+    pipelineMeta.addTransform(transform);
+
+    PipelineCanvasSvgRenderer.Context context = baseContext(pipelineMeta);
+    context.showingDescriptions = showingDescriptions;
+    context.screenMagnification = screenMagnification;
+    return PipelineCanvasSvgRenderer.render(context);
+  }
+
+  private static boolean hasAreaType(CanvasSvgRenderResult result, AreaType areaType) {
+    return result.getAreaOwners().stream().anyMatch(owner -> owner.getAreaType() == areaType);
   }
 
   private static PipelineCanvasSvgRenderer.Context baseContext(PipelineMeta pipelineMeta) {

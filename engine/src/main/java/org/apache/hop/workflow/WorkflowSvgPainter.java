@@ -23,11 +23,11 @@ import java.util.List;
 import org.apache.hop.core.NotePadMeta;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.DPoint;
+import org.apache.hop.core.gui.IGc;
 import org.apache.hop.core.gui.Point;
 import org.apache.hop.core.gui.SvgExportCanvas;
 import org.apache.hop.core.gui.SvgGc;
 import org.apache.hop.core.svg.HopSvgGraphics2D;
-import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.workflow.action.ActionMeta;
 
@@ -35,6 +35,19 @@ public class WorkflowSvgPainter {
 
   public static String generateWorkflowSvg(
       WorkflowMeta workflowMeta, float magnification, IVariables variables) throws HopException {
+    return generateWorkflowSvg(workflowMeta, magnification, variables, false);
+  }
+
+  /**
+   * @param showingDescriptions draw the description of each action below its name, as the canvas
+   *     does when descriptions are shown
+   */
+  public static String generateWorkflowSvg(
+      WorkflowMeta workflowMeta,
+      float magnification,
+      IVariables variables,
+      boolean showingDescriptions)
+      throws HopException {
     try {
       float mag = magnification > 0f ? magnification : 1f;
       int margin = SvgExportCanvas.MARGIN;
@@ -44,16 +57,11 @@ public class WorkflowSvgPainter {
       SvgGc gc = new SvgGc(graphics2D, area, SvgExportCanvas.ICON_SIZE, 0, 0);
       WorkflowPainter workflowPainter = createPainter(workflowMeta, gc, area, variables);
       workflowPainter.setMagnification(mag);
+      workflowPainter.setShowingDescriptions(showingDescriptions);
 
       SvgExportCanvas.Bounds bounds = new SvgExportCanvas.Bounds();
       for (ActionMeta action : workflowMeta.getActions()) {
-        SvgExportCanvas.includeNode(
-            bounds,
-            gc,
-            action.getLocation(),
-            action.getName(),
-            action.getAction() != null && !Utils.isEmpty(action.getDescription()),
-            SvgExportCanvas.ICON_SIZE);
+        includeActionBounds(bounds, gc, action, showingDescriptions);
       }
       for (NotePadMeta note : workflowMeta.getNotes()) {
         SvgExportCanvas.includeNote(
@@ -71,6 +79,22 @@ public class WorkflowSvgPainter {
     } catch (Exception e) {
       throw new HopException("Unable to generate SVG for workflow " + workflowMeta.getName(), e);
     }
+  }
+
+  /** Includes the painted action footprint, with its description when that is drawn. */
+  public static void includeActionBounds(
+      final SvgExportCanvas.Bounds bounds,
+      final IGc gc,
+      final ActionMeta action,
+      final boolean showingDescriptions) {
+    SvgExportCanvas.includeNode(
+        bounds,
+        gc,
+        action.getLocation(),
+        action.getName(),
+        action.getDescription(),
+        showingDescriptions,
+        SvgExportCanvas.ICON_SIZE);
   }
 
   /** Measures notes with the same fonts, wrapping, and image context used by SVG rendering. */

@@ -646,6 +646,7 @@ public class WorkflowExecutionViewer extends BaseExecutionViewer
       workflowPainter.setMaximum(maximum);
       workflowPainter.setShowingNavigationView(true);
       workflowPainter.setScreenMagnification(magnification);
+      workflowPainter.setShowingDescriptions(propsUi.isShowingCanvasDescriptions());
 
       // See if we can get status' information for the actions...
       //

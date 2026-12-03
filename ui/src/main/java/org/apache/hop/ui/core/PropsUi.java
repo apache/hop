@@ -106,6 +106,7 @@ public class PropsUi extends Props {
       "GraphExtraViewVerticalOrientation";
   private static final String DISABLE_ZOOM_SCROLLING = "DisableZoomScrolling";
   private static final String METRICS_ABOVE_SELECTED_TRANSFORMS = "MetricsAboveSelectedTransforms";
+  private static final String SHOW_CANVAS_DESCRIPTIONS = "ShowCanvasDescriptions";
   private static final String ENABLE_INFINITE_CANVAS_MOVE = "EnableInfiniteCanvasMove";
   private static final String REMEMBER_DIALOG_POSITIONS = "RememberDialogPositions";
   private static final String RESET_DIALOG_POSITIONS_ON_RESTART = "ResetDialogPositionsOnRestart";
@@ -1685,6 +1686,15 @@ public class PropsUi extends Props {
 
   public void setShowingMetricsAboveRunningTransforms(boolean enabled) {
     setProperty(METRICS_ABOVE_SELECTED_TRANSFORMS, enabled ? YES : NO);
+  }
+
+  /** Show the descriptions of transforms and actions below their name on the canvas. */
+  public boolean isShowingCanvasDescriptions() {
+    return YES.equalsIgnoreCase(getProperty(SHOW_CANVAS_DESCRIPTIONS, NO));
+  }
+
+  public void setShowingCanvasDescriptions(boolean enabled) {
+    setProperty(SHOW_CANVAS_DESCRIPTIONS, enabled ? YES : NO);
   }
 
   public boolean isInfiniteCanvasMoveEnabled() {

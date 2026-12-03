@@ -334,6 +334,14 @@ public class PipelinePainter extends BasePainter<PipelineHopMeta, TransformMeta>
       drawNote(notePad);
     }
 
+    // The descriptions of the transforms, below the hops and the icons
+    if (showingDescriptions) {
+      for (TransformMeta transformMeta : pipelineMeta.getTransforms()) {
+        drawDescription(
+            transformMeta.getDescription(), transformMeta.getLocation(), transformMeta.getName());
+      }
+    }
+
     // Second draw the hops on top of it...
     gc.setFont(EFont.GRAPH);
     for (PipelineHopMeta hop : pipelineMeta.getPipelineHops()) {
@@ -730,7 +738,8 @@ public class PipelinePainter extends BasePainter<PipelineHopMeta, TransformMeta>
   private void drawTransformInformationIndicator(TransformMeta transformMeta) throws HopException {
     // Show an information icon in the upper left corner of the transform...
     //
-    if (!Utils.isEmpty(transformMeta.getDescription())) {
+    String description = transformMeta.getDescription();
+    if (!Utils.isEmpty(description) && !isDescriptionDrawn(description)) {
       Point pt = transformMeta.getLocation();
       if (pt == null) {
         pt = new Point(50, 50);

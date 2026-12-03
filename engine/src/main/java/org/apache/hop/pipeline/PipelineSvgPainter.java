@@ -30,7 +30,6 @@ import org.apache.hop.core.gui.Point;
 import org.apache.hop.core.gui.SvgExportCanvas;
 import org.apache.hop.core.gui.SvgGc;
 import org.apache.hop.core.svg.HopSvgGraphics2D;
-import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.partition.PartitionSchema;
 import org.apache.hop.pipeline.transform.TransformMeta;
@@ -40,6 +39,26 @@ public class PipelineSvgPainter {
   public static String generatePipelineSvg(
       PipelineMeta pipelineMeta, float magnification, IVariables variables) throws HopException {
     return generatePipelineSvg(pipelineMeta, magnification, variables, new DPoint(0, 0), 1.0f);
+  }
+
+  /**
+   * @param showingDescriptions draw the description of each transform below its name, as the canvas
+   *     does when descriptions are shown
+   */
+  public static String generatePipelineSvg(
+      PipelineMeta pipelineMeta,
+      float magnification,
+      IVariables variables,
+      boolean showingDescriptions)
+      throws HopException {
+    return generatePipelineSvg(
+        pipelineMeta,
+        magnification,
+        variables,
+        new DPoint(0, 0),
+        1.0f,
+        SvgExportCanvas.MARGIN,
+        showingDescriptions);
   }
 
   public static String generatePipelineSvg(
@@ -61,6 +80,23 @@ public class PipelineSvgPainter {
       float zoomFactor,
       int extraSize)
       throws HopException {
+    return generatePipelineSvg(
+        pipelineMeta, magnification, variables, offset, zoomFactor, extraSize, false);
+  }
+
+  /**
+   * @param showingDescriptions draw the description of each transform below its name, as the canvas
+   *     does when descriptions are shown
+   */
+  public static String generatePipelineSvg(
+      PipelineMeta pipelineMeta,
+      float magnification,
+      IVariables variables,
+      DPoint offset,
+      float zoomFactor,
+      int extraSize,
+      boolean showingDescriptions)
+      throws HopException {
     try {
       float mag = magnification > 0f ? magnification : 1f;
       int margin = Math.max(0, extraSize);
@@ -71,10 +107,11 @@ public class PipelineSvgPainter {
       PipelinePainter pipelinePainter =
           createPainter(pipelineMeta, gc, area, variables, zoomFactor);
       pipelinePainter.setMagnification(mag);
+      pipelinePainter.setShowingDescriptions(showingDescriptions);
 
       SvgExportCanvas.Bounds bounds = new SvgExportCanvas.Bounds();
       for (TransformMeta transform : pipelineMeta.getTransforms()) {
-        includeTransformBounds(bounds, gc, transform);
+        includeTransformBounds(bounds, gc, transform, showingDescriptions);
       }
       for (NotePadMeta note : pipelineMeta.getNotes()) {
         SvgExportCanvas.includeNote(
@@ -142,12 +179,22 @@ public class PipelineSvgPainter {
   /** Includes the complete painted transform footprint, also used by export layout. */
   public static void includeTransformBounds(
       final SvgExportCanvas.Bounds bounds, final IGc gc, final TransformMeta transform) {
+    includeTransformBounds(bounds, gc, transform, false);
+  }
+
+  /** Includes the painted transform footprint, with its description when that is drawn. */
+  public static void includeTransformBounds(
+      final SvgExportCanvas.Bounds bounds,
+      final IGc gc,
+      final TransformMeta transform,
+      final boolean showingDescriptions) {
     SvgExportCanvas.includeNode(
         bounds,
         gc,
         transform.getLocation(),
         transform.getName(),
-        !Utils.isEmpty(transform.getDescription()),
+        transform.getDescription(),
+        showingDescriptions,
         SvgExportCanvas.ICON_SIZE);
     includeTransformDecorations(bounds, gc, transform);
   }

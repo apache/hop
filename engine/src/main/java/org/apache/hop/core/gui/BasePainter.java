@@ -55,6 +55,12 @@ public abstract class BasePainter<H extends BaseHopMeta<?>, P extends IBaseMeta>
 
   protected boolean drawingBorderAroundName;
 
+  /** Draw the description of each transform or action below its name. */
+  protected boolean showingDescriptions;
+
+  /** Below this zoom level descriptions are too small to read and are not drawn. */
+  public static final float DESCRIPTION_MIN_ZOOM = 0.7f;
+
   protected double zoomFactor;
 
   protected Point area;
@@ -442,6 +448,55 @@ public abstract class BasePainter<H extends BaseHopMeta<?>, P extends IBaseMeta>
 
   protected Point real2screen(int x, int y) {
     return new Point((int) (x + offset.x), (int) (y + offset.y));
+  }
+
+  /**
+   * Whether the description of a transform or action is drawn on the canvas. When it is, the
+   * information icon that points to it is not needed.
+   */
+  protected boolean isDescriptionDrawn(String description) {
+    return showingDescriptions
+        && description != null
+        && !description.isBlank()
+        && screenMagnification >= DESCRIPTION_MIN_ZOOM;
+  }
+
+  /**
+   * Draws the description of a transform or action in muted text below its name. Painters call this
+   * after the notes and before the hops, so hops and icons are drawn on top of it. It is not an
+   * area owner: clicks and drags go to whatever lies below or on top of it.
+   *
+   * @param description the description
+   * @param location the location of the icon, null for the default location
+   * @param name the name drawn below the icon
+   */
+  protected void drawDescription(String description, Point location, String name) {
+    if (!isDescriptionDrawn(description)) {
+      return;
+    }
+    Point pt = location == null ? new Point(50, 50) : location;
+    DescriptionLayout.Box box =
+        DescriptionLayout.layout(gc, description, real2screen(pt.x, pt.y), name, iconSize);
+    if (box == null) {
+      return;
+    }
+
+    int alpha = gc.getAlpha();
+    gc.setAlpha(200);
+    gc.setBackground(EColor.LIGHTGRAY);
+    gc.fillRoundRectangle(
+        box.x(), box.y(), box.width(), box.height(), CORNER_RADIUS_5, CORNER_RADIUS_5);
+    gc.setAlpha(alpha);
+
+    gc.setFont(EFont.SMALL);
+    gc.setForeground(EColor.DARKGRAY);
+    int centerX = box.x() + box.width() / 2;
+    int top = box.y() + DescriptionLayout.PADDING;
+    for (int i = 0; i < box.lines().size(); i++) {
+      String line = box.lines().get(i);
+      gc.drawText(line, centerX - gc.textExtent(line).x / 2, top + i * box.lineHeight(), true);
+    }
+    gc.setFont(EFont.GRAPH);
   }
 
   protected Point magnifyPoint(Point p) {

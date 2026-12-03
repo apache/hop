@@ -270,6 +270,9 @@ public class HopGui
   /** View → Show or hide the bottom panel. */
   public static final String ID_MAIN_MENU_VIEW_BOTTOM_PANEL = "25020-menu-view-bottom-panel";
 
+  /** View → Show or hide the descriptions of transforms and actions on the canvas. */
+  public static final String ID_MAIN_MENU_VIEW_DESCRIPTIONS = "25030-menu-view-descriptions";
+
   public static final String ID_MAIN_MENU_RUN_PARENT_ID = "30000-menu-run";
   public static final String ID_MAIN_MENU_RUN_START = "30010-menu-run-execute";
   public static final String ID_MAIN_MENU_RUN_PAUSE = "30030-menu-run-pause";
@@ -2026,6 +2029,22 @@ public class HopGui
   public void menuViewShowOrHideBottomPanel() {
     if (terminalPanel != null) {
       terminalPanel.toggleDock();
+    }
+  }
+
+  /** Show or hide the descriptions of transforms and actions below their name on the canvas. */
+  @GuiMenuElement(
+      root = HopGui.ID_MAIN_MENU,
+      id = ID_MAIN_MENU_VIEW_DESCRIPTIONS,
+      label = "i18n::HopGui.Menu.View.ShowOrHideDescriptions",
+      image = "ui/images/info.svg",
+      parentId = HopGui.ID_MAIN_MENU_VIEW_PARENT_ID)
+  public void menuViewShowOrHideDescriptions() {
+    PropsUi propsUi = PropsUi.getInstance();
+    propsUi.setShowingCanvasDescriptions(!propsUi.isShowingCanvasDescriptions());
+    IHopFileTypeHandler handler = getActiveFileTypeHandler();
+    if (handler != null) {
+      handler.redraw();
     }
   }
 

@@ -48,6 +48,7 @@ public class DiagramExportDialogModel {
   public static final String WIDGET_FILENAME = "diagram-export-filename";
   public static final String WIDGET_MAGNIFICATION = "diagram-export-magnification";
   public static final String WIDGET_INCLUDE_NOTES = "diagram-export-include-notes";
+  public static final String WIDGET_INCLUDE_DESCRIPTIONS = "diagram-export-include-descriptions";
   public static final String WIDGET_LAYOUT_POLICY = "diagram-export-layout-policy";
   public static final String WIDGET_LAYOUT_ALGORITHM = "diagram-export-layout-algorithm";
 
@@ -103,6 +104,18 @@ public class DiagramExportDialogModel {
       group = "i18n::DiagramExportDialog.Group.ExportSettings")
   @HopMetadataProperty
   private boolean includeNotes = true;
+
+  @GuiWidgetElement(
+      id = WIDGET_INCLUDE_DESCRIPTIONS,
+      order = "0450",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::DiagramExportDialog.IncludeDescriptions.Label",
+      toolTip = "i18n::DiagramExportDialog.IncludeDescriptions.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::DiagramExportDialog.Group.ExportSettings")
+  @HopMetadataProperty
+  private boolean includeDescriptions;
 
   @GuiWidgetElement(
       id = WIDGET_LAYOUT_POLICY,
@@ -214,6 +227,7 @@ public class DiagramExportDialogModel {
       options.setMagnification(1.0f);
     }
     options.setIncludeNotes(includeNotes);
+    options.setIncludeDescriptions(includeDescriptions);
     options.setLayoutPolicy(layoutPolicy);
     options.setLayoutAlgorithm(layoutAlgorithm);
     return options;

@@ -789,6 +789,7 @@ public class PipelineExecutionViewer extends BaseExecutionViewer
       pipelinePainter.setMaximum(maximum);
       pipelinePainter.setShowingNavigationView(true);
       pipelinePainter.setScreenMagnification(magnification);
+      pipelinePainter.setShowingDescriptions(propsUi.isShowingCanvasDescriptions());
       pipelinePainter.setTransformLogMap(buildTransformErrorMap());
 
       try {

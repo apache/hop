@@ -108,12 +108,15 @@ class DiagramExportDialogModelTest {
 
     model.setMagnification("2.0");
     model.setIncludeNotes(false);
+    assertFalse(model.toOptions().isIncludeDescriptions());
+    model.setIncludeDescriptions(true);
 
     DiagramExportOptions options = model.toOptions();
     assertEquals("/tmp/test-pipeline.mmd", options.getTargetFilename());
     assertEquals(DiagramExportFormat.MERMAID.getId(), options.getFormat());
     assertEquals(2.0f, options.getMagnification());
     assertFalse(options.isIncludeNotes());
+    assertTrue(options.isIncludeDescriptions());
   }
 
   @Test

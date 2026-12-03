@@ -5450,6 +5450,7 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
     context.outputRowsMap = outputRowsMap;
     context.outputHopRowsMap = outputHopRowsMap;
     context.drawingBorderAroundName = propsUi.isBorderDrawnAroundCanvasNames();
+    context.showingDescriptions = propsUi.isShowingCanvasDescriptions();
     context.mouseOverName = mouseOverName;
     context.mouseOverNoteLink = mouseOverNoteLink;
     context.stateMap = stateMap;
@@ -5526,6 +5527,7 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
       pipelinePainter.setScreenMagnification(magnification);
       pipelinePainter.setShowingNavigationView(!PropsUi.getInstance().isHideViewportEnabled());
       pipelinePainter.setShowOriginBoundary(PropsUi.getInstance().isInfiniteCanvasMoveEnabled());
+      pipelinePainter.setShowingDescriptions(PropsUi.getInstance().isShowingCanvasDescriptions());
       pipelinePainter.setShowingSelectedTransformMetrics(
           PropsUi.getInstance().isShowingMetricsAboveRunningTransforms());
 
