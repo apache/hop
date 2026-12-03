@@ -130,17 +130,8 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
         this.blob = storage.get(bucketName, bucketPath);
         String parent = getParentFolder(bucketPath);
         String child = lastPathElement(stripTrailingSlash(bucketPath));
-        Page<Blob> page;
-        if (!parent.isEmpty()) {
-          page =
-              storage.list(
-                  bucketName,
-                  BlobListOption.currentDirectory(),
-                  BlobListOption.prefix(parent + "/"));
-
-        } else {
-          page = storage.list(bucketName, BlobListOption.currentDirectory());
-        }
+        Page<Blob> page =
+            storage.list(bucketName, listOptions(parent.isEmpty() ? "" : parent + "/"));
         for (Blob b : page.iterateAll()) {
           if (lastPathElement(stripTrailingSlash(b.getName())).equals(child)) {
             this.blob = b;
@@ -286,14 +277,7 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
       } else {
         prefix = "";
       }
-      Page<Blob> page;
-      if (!prefix.isEmpty()) {
-        page =
-            storage.list(
-                bucketName, BlobListOption.currentDirectory(), BlobListOption.prefix(prefix));
-      } else {
-        page = storage.list(bucketName, BlobListOption.currentDirectory());
-      }
+      Page<Blob> page = storage.list(bucketName, listOptions(prefix));
       Map<String, GoogleStorageListCache.ChildInfo> cacheEntries = new LinkedHashMap<>();
       for (Blob b : page.iterateAll()) {
         if (stripTrailingSlash(b.getName()).equals(stripTrailingSlash(bucketPath))) {
@@ -373,6 +357,23 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
     } catch (NotFoundException e) {
       // Not an HNS folder, skip.
     }
+  }
+
+  /**
+   * The options to list one level below a prefix ("" for the bucket root). In a bucket with a
+   * hierarchical namespace a folder is a resource of its own: an empty one holds no object, so it
+   * is only listed when folders are asked for too.
+   */
+  private BlobListOption[] listOptions(String prefix) {
+    List<BlobListOption> options = new ArrayList<>();
+    options.add(BlobListOption.currentDirectory());
+    if (!prefix.isEmpty()) {
+      options.add(BlobListOption.prefix(prefix));
+    }
+    if (isHnsEnabled()) {
+      options.add(BlobListOption.includeFolders(true));
+    }
+    return options.toArray(new BlobListOption[0]);
   }
 
   private boolean isHnsEnabled() {
@@ -486,14 +487,7 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
       } else {
         prefix = "";
       }
-      Page<Blob> page;
-      if (!prefix.isEmpty()) {
-        page =
-            storage.list(
-                bucketName, BlobListOption.currentDirectory(), BlobListOption.prefix(prefix));
-      } else {
-        page = storage.list(bucketName, BlobListOption.currentDirectory());
-      }
+      Page<Blob> page = storage.list(bucketName, listOptions(prefix));
       Map<String, GoogleStorageListCache.ChildInfo> cacheEntries = new LinkedHashMap<>();
       for (Blob b : page.iterateAll()) {
         if (stripTrailingSlash(b.getName()).equals(stripTrailingSlash(bucketPath))) {
