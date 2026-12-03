@@ -27,6 +27,7 @@ import com.fasterxml.jackson.core.JsonParser;
 import org.apache.hop.ai.provider.AiProviderPlugin;
 import org.apache.hop.ai.provider.AiProviderPluginType;
 import org.apache.hop.ai.providers.OllamaProvider;
+import org.apache.hop.ai.providers.OpenAiProvider;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.exception.HopException;
@@ -50,6 +51,9 @@ class AiProviderSerializationTest {
     PluginRegistry.getInstance()
         .registerPluginClass(
             OllamaProvider.class.getName(), AiProviderPluginType.class, AiProviderPlugin.class);
+    PluginRegistry.getInstance()
+        .registerPluginClass(
+            OpenAiProvider.class.getName(), AiProviderPluginType.class, AiProviderPlugin.class);
     JsonMetadataProvider metadataProvider =
         new JsonMetadataProvider(
             new HopTwoWayPasswordEncoder(),
@@ -128,6 +132,42 @@ class AiProviderSerializationTest {
                 + "\"modelName\":\"qwen3\",\"thinking\":\"${AI_THINKING}\"}");
 
     assertEquals("${AI_THINKING}", parser.getJsonObject(provider).get("thinking"));
+  }
+
+  @Test
+  void aSavedTemperatureIsKeptAndANewProviderHasNone() throws Exception {
+    AiProvider saved =
+        load(
+            "{\"name\":\"local\",\"provider\":{\"ollama\":{}},"
+                + "\"modelName\":\"qwen3\",\"temperature\":\"0.3\"}");
+    assertEquals("0.3", saved.getTemperature());
+    assertEquals("0.3", parser.getJsonObject(saved).get("temperature"));
+
+    assertEquals("", new AiProvider().getTemperature());
+  }
+
+  @Test
+  void aNewProviderGetsNoBuiltInModel() throws Exception {
+    AiProvider provider = new AiProvider();
+    provider.setProviderType("Ollama");
+
+    assertEquals("http://localhost:11434", provider.getBaseUrl());
+    assertEquals("", provider.getModelName());
+    // The built-in default is still offered as a suggestion.
+    assertTrue(provider.getModelNameChoices(null, null).contains("llama3.2"));
+  }
+
+  @Test
+  void changingTheTypeDropsTheOldBuiltInModelButKeepsAChosenOne() throws Exception {
+    AiProvider builtIn =
+        load("{\"name\":\"a\",\"provider\":{\"ollama\":{}},\"modelName\":\"llama3.2\"}");
+    builtIn.setProviderType("OpenAI");
+    assertEquals("", builtIn.getModelName());
+
+    AiProvider chosen =
+        load("{\"name\":\"b\",\"provider\":{\"ollama\":{}},\"modelName\":\"my-model\"}");
+    chosen.setProviderType("OpenAI");
+    assertEquals("my-model", chosen.getModelName());
   }
 
   private static AiProvider load(String json) throws Exception {

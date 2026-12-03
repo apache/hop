@@ -115,6 +115,9 @@ public class LanguageModelFacade {
   private final ILogChannel log;
   private ChatModel model;
 
+  /** Build without temperature, top P and top K: the model rejected them. */
+  private boolean withoutSampling;
+
   public LanguageModelFacade(IVariables variables, LanguageModelChatMeta meta) {
     this(variables, meta, LogChannel.GENERAL);
   }
@@ -144,6 +147,26 @@ public class LanguageModelFacade {
   }
 
   private void createModel() {
+    String type = lm.getType().name();
+    String name = resolve(lm.getName());
+    withoutSampling = SamplingFallbackChatModel.rejectsSampling(type, name);
+    ChatModel built = buildModel();
+    model =
+        withoutSampling
+            ? built
+            : SamplingFallbackChatModel.wrap(
+                type,
+                name,
+                built,
+                () -> {
+                  withoutSampling = true;
+                  return buildModel();
+                },
+                log);
+  }
+
+  private ChatModel buildModel() {
+    ChatModel model = null;
     switch (lm.getType()) {
       case OPEN_AI:
         model = createOpenAiModel();
@@ -161,6 +184,12 @@ public class LanguageModelFacade {
         model = createHuggingFaceModel();
         break;
     }
+    return model;
+  }
+
+  /** A sampling parameter, or null when the model does not accept them. */
+  private <T> T sampling(T value) {
+    return withoutSampling ? null : value;
   }
 
   private String resolve(String param) {
@@ -236,8 +265,8 @@ public class LanguageModelFacade {
     String modelName = resolve(meta.getOpenAiModelName());
     String responseFormat = resolve(meta.getOpenAiResponseFormat());
     String user = resolve(meta.getOpenAiUser());
-    Double temperature = meta.getOpenAiTemperature();
-    Double topP = meta.getOpenAiTopP();
+    Double temperature = sampling(meta.getOpenAiTemperature());
+    Double topP = sampling(meta.getOpenAiTopP());
     Double presencePenalty = meta.getOpenAiPresencePenalty();
     Double frequencyPenalty = meta.getOpenAiFrequencyPenalty();
     Integer maxTokens = meta.getOpenAiMaxTokens();
@@ -280,7 +309,7 @@ public class LanguageModelFacade {
             ApiKeyProvider.HUGGING_FACE,
             HuggingFaceClient.isDedicatedEndpoint(modelResource) ? modelResource : null);
     Integer timeout = meta.getHuggingFaceTimeout();
-    Double temperature = meta.getHuggingFaceTemperature();
+    Double temperature = sampling(meta.getHuggingFaceTemperature());
     Integer maxNewTokens = meta.getHuggingFaceMaxNewTokens();
 
     boolean returnFullText = meta.isHuggingFaceReturnFullText();
@@ -314,9 +343,9 @@ public class LanguageModelFacade {
       }
     }
 
-    Double temperature = meta.getOllamaTemperature();
-    Double topP = meta.getOllamaTopP();
-    Integer topK = meta.getOllamaTopK();
+    Double temperature = sampling(meta.getOllamaTemperature());
+    Double topP = sampling(meta.getOllamaTopP());
+    Integer topK = sampling(meta.getOllamaTopK());
     Double repeatPenalty = meta.getOllamaRepeatPenalty();
     Integer seed = meta.getOllamaSeed();
     Integer numPredict = meta.getOllamaNumPredict();
@@ -353,9 +382,9 @@ public class LanguageModelFacade {
     String apiKey = resolveApiKey(meta.getAnthropicApiKey(), ApiKeyProvider.ANTHROPIC, baseUrl);
     String version = resolve(meta.getAnthropicVersion());
     String modelName = resolve(meta.getAnthropicModelName());
-    Double temperature = meta.getAnthropicTemperature();
-    Double topP = meta.getAnthropicTopP();
-    Integer topK = meta.getAnthropicTopK();
+    Double temperature = sampling(meta.getAnthropicTemperature());
+    Double topP = sampling(meta.getAnthropicTopP());
+    Integer topK = sampling(meta.getAnthropicTopK());
     Integer maxTokens = meta.getAnthropicMaxTokens();
     Integer timeout = meta.getAnthropicTimeout();
     Integer maxRetries = meta.getAnthropicMaxRetries();
@@ -384,8 +413,8 @@ public class LanguageModelFacade {
     String baseUrl = resolve(meta.getMistralBaseUrl());
     String apiKey = resolveApiKey(meta.getMistralApiKey(), ApiKeyProvider.MISTRAL, baseUrl);
     String modelName = resolve(meta.getMistralModelName());
-    Double temperature = meta.getMistralTemperature();
-    Double topP = meta.getMistralTopP();
+    Double temperature = sampling(meta.getMistralTemperature());
+    Double topP = sampling(meta.getMistralTopP());
     Integer maxTokens = meta.getMistralMaxTokens();
     Integer randomSeed = meta.getMistralRandomSeed();
     String responseFormat = resolve(meta.getMistralResponseFormat());

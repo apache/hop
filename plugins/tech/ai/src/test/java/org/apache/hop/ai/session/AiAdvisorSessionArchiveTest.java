@@ -37,6 +37,7 @@ class AiAdvisorSessionArchiveTest {
     session.setAdvisorPluginId("pipeline-advisor");
     session.setLocation(AiAdvisorLocations.PIPELINE_GRAPH);
     session.setProviderName("ollama");
+    session.setModelName("qwen3:14b");
     session.setArtifact(new Object());
     session.setArtifactFilename("/project/orders.hpl");
     session.setFocusNodeName("Read orders");
@@ -68,6 +69,7 @@ class AiAdvisorSessionArchiveTest {
     assertEquals("orders", restored.getTitle());
     assertEquals(AiAdvisorLocations.PIPELINE_GRAPH, restored.getLocation());
     assertEquals("ollama", restored.getProviderName());
+    assertEquals("qwen3:14b", restored.getModelName());
     assertNull(restored.getArtifact(), "the file is found again when it is opened");
     assertEquals("/project/orders.hpl", restored.getArtifactFilename());
     assertEquals("Read orders", restored.getFocusNodeName());

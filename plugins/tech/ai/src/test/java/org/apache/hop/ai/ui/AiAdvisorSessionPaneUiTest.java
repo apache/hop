@@ -27,9 +27,12 @@ import org.apache.hop.ai.advisor.AiAdvisorPlugin;
 import org.apache.hop.ai.advisor.AiAdvisorPluginType;
 import org.apache.hop.ai.advisors.pipeline.PipelineAiAdvisor;
 import org.apache.hop.ai.config.HopAiConfigSingleton;
+import org.apache.hop.ai.engine.AiModelCatalogTestAccess;
 import org.apache.hop.ai.metadata.AiProvider;
 import org.apache.hop.ai.session.AiAdvisorSession;
 import org.apache.hop.ai.session.AiAdvisorSessionStore;
+import org.apache.hop.ai.testing.ModelListUiSupport;
+import org.apache.hop.ai.testing.ModelListUiSupport.StubOllama;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
@@ -45,6 +48,7 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Label;
@@ -55,7 +59,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** The session pane as the user sees it: hints, Send feedback, the focus line and Sharing. */
+/**
+ * The session pane as the user sees it: hints, Send feedback, the focus line, Sharing and the
+ * model.
+ */
 @Tag("uitest")
 class AiAdvisorSessionPaneUiTest extends SwtBotTestBase {
 
@@ -63,6 +70,7 @@ class AiAdvisorSessionPaneUiTest extends SwtBotTestBase {
   static void init() throws Exception {
     HopGuiEnvironment.init();
     HopAiConfigSingleton.getConfig().setAiEnabled(true);
+    ModelListUiSupport.registerAiProviderTypes();
     PluginRegistry.addPluginType(AiAdvisorPluginType.getInstance());
     if (PluginRegistry.getInstance()
             .findPluginWithId(AiAdvisorPluginType.class, PipelineAiAdvisor.ID)
@@ -395,6 +403,101 @@ class AiAdvisorSessionPaneUiTest extends SwtBotTestBase {
         });
   }
 
+  @Test
+  void theModelIsTheSessionsAndAnotherProviderClearsIt() throws Exception {
+    MemoryMetadataProvider metadata = new MemoryMetadataProvider();
+    metadata.getSerializer(AiProvider.class).save(ModelListUiSupport.ollama("first", "", ""));
+    metadata.getSerializer(AiProvider.class).save(ModelListUiSupport.ollama("second", "", ""));
+    AtomicReference<AiAdvisorSessionPane> pane = new AtomicReference<>();
+    AtomicReference<AiAdvisorSession> session = new AtomicReference<>();
+    withScene(
+        shell -> {
+          pane.set(newPane(shell, metadata));
+          session.set(pipelineSession(null));
+          session.get().setProviderName("first");
+          session.get().setModelName("qwen-a");
+          pane.get().showSession(session.get());
+        },
+        bot -> {
+          Combo model = onUi(() -> modelCombo(pane.get()));
+          assertEquals("qwen-a", ModelListUiSupport.textOf(model));
+
+          ModelListUiSupport.setText(model, "qwen-b");
+          assertEquals("qwen-b", session.get().getModelName(), "the next question uses it");
+
+          ModelListUiSupport.runOnUi(
+              () -> find(pane.get(), MetaSelectionLine.class).setText("second"));
+          assertEquals("second", session.get().getProviderName());
+          assertEquals("", ModelListUiSupport.textOf(model), "a model of first means nothing here");
+          assertEquals("", session.get().getModelName());
+        });
+  }
+
+  @Test
+  void eachSessionShowsItsOwnModel() throws Exception {
+    MemoryMetadataProvider metadata = new MemoryMetadataProvider();
+    metadata.getSerializer(AiProvider.class).save(ModelListUiSupport.ollama("first", "", ""));
+    AtomicReference<AiAdvisorSessionPane> pane = new AtomicReference<>();
+    AtomicReference<AiAdvisorSession> chosen = new AtomicReference<>();
+    AtomicReference<AiAdvisorSession> providerDefault = new AtomicReference<>();
+    withScene(
+        shell -> {
+          pane.set(newPane(shell, metadata));
+          chosen.set(pipelineSession(null));
+          chosen.get().setProviderName("first");
+          chosen.get().setModelName("qwen-a");
+          providerDefault.set(pipelineSession(null));
+          providerDefault.get().setProviderName("first");
+          pane.get().showSession(chosen.get());
+        },
+        bot -> {
+          Combo model = onUi(() -> modelCombo(pane.get()));
+          ModelListUiSupport.runOnUi(() -> pane.get().showSession(providerDefault.get()));
+          assertEquals("", ModelListUiSupport.textOf(model));
+          ModelListUiSupport.runOnUi(() -> pane.get().showSession(chosen.get()));
+          assertEquals("qwen-a", ModelListUiSupport.textOf(model));
+          assertEquals("", providerDefault.get().getModelName(), "showing it changed nothing");
+        });
+  }
+
+  @Test
+  void theModelListIsTheSelectedProvidersOwn() throws Exception {
+    AiModelCatalogTestAccess.clearCache();
+    try (StubOllama server = new StubOllama("qwen-a", "qwen-b")) {
+      MemoryMetadataProvider metadata = new MemoryMetadataProvider();
+      metadata
+          .getSerializer(AiProvider.class)
+          .save(ModelListUiSupport.ollama("local", server.url(), ""));
+      AtomicReference<AiAdvisorSessionPane> pane = new AtomicReference<>();
+      withScene(
+          shell -> {
+            pane.set(newPane(shell, metadata));
+            AiAdvisorSession session = pipelineSession(null);
+            session.setProviderName("local");
+            pane.get().showSession(session);
+          },
+          bot -> {
+            Combo model = onUi(() -> modelCombo(pane.get()));
+            assertEquals(0, server.requests(), "showing the pane asks the provider nothing");
+            ModelListUiSupport.focus(model);
+            ModelListUiSupport.waitFor(
+                () -> ModelListUiSupport.itemsOf(model).contains("qwen-b"), "the models listed");
+            assertEquals("", ModelListUiSupport.textOf(model), "listing the models chooses none");
+          });
+    }
+  }
+
+  @Test
+  void withoutASessionNoModelCanBeChosen() {
+    AtomicReference<AiAdvisorSessionPane> pane = new AtomicReference<>();
+    withScene(
+        shell -> {
+          pane.set(newPane(shell));
+          pane.get().showSession(null);
+        },
+        bot -> assertFalse(onUi(() -> modelCombo(pane.get()).isEnabled())));
+  }
+
   // Helpers
 
   private static MemoryMetadataProvider providerWithContextSize(String contextSize)
@@ -447,6 +550,14 @@ class AiAdvisorSessionPaneUiTest extends SwtBotTestBase {
       }
     }
     return "";
+  }
+
+  private static Combo modelCombo(AiAdvisorSessionPane pane) {
+    String tooltip = message("AiAdvisor.Model.Tooltip");
+    return findAll(pane, Combo.class).stream()
+        .filter(combo -> tooltip.equals(combo.getToolTipText()))
+        .findFirst()
+        .orElseThrow();
   }
 
   private static String message(String key) {

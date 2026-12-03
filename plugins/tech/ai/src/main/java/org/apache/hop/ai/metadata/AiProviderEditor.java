@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.hop.ai.engine.AiModelCatalog;
 import org.apache.hop.ai.provider.IAiProvider;
+import org.apache.hop.ai.ui.AiModelComboLoader;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
@@ -165,7 +166,23 @@ public class AiProviderEditor extends MetadataEditor<AiProvider> {
     Control[] children = parent.getChildren();
     widgetsArea = children[children.length - 1];
     widgets.setWidgetsListener(changeListener);
+    // A new provider gets its model from the provider's own list, fetched when the field is used.
+    AiModelComboLoader.attachProvider(
+        widgets.getWidgetsMap().get(AiProvider.WIDGET_MODEL_NAME),
+        this::currentContent,
+        manager.getVariables());
     parent.layout(true, true);
+  }
+
+  /** The provider as the editor shows it now, or null when the fields cannot be read. */
+  private AiProvider currentContent() {
+    try {
+      AiProvider meta = new AiProvider(getMetadata());
+      getWidgetsContent(meta);
+      return meta;
+    } catch (Exception e) {
+      return null;
+    }
   }
 
   private void createProviderWidgets(Composite composite, IAiProvider backend) {
@@ -356,6 +373,24 @@ public class AiProviderEditor extends MetadataEditor<AiProvider> {
               + String.join("\n", problems));
     }
     super.save();
+    warnBuiltInModel(check);
+  }
+
+  /**
+   * A provider without a model uses its type's built-in default, which goes out of date when the
+   * vendor retires it. It still saves and works, as before; the user is told which model it uses. A
+   * warning, not a question: the editor dialog closes after save whatever this returns.
+   */
+  private void warnBuiltInModel(AiProvider check) {
+    IAiProvider backend = check.getProvider();
+    String builtIn = backend != null ? backend.getDefaultModelName() : "";
+    if (Utils.isEmpty(builtIn) || !Utils.isEmpty(check.resolveModelName(AiModelRole.CHAT))) {
+      return;
+    }
+    MessageBox box = new MessageBox(parent.getShell(), SWT.ICON_WARNING | SWT.OK);
+    box.setText(BaseMessages.getString(PKG, "AiProviderEditor.NoModel.Title"));
+    box.setMessage(BaseMessages.getString(PKG, "AiProviderEditor.NoModel.Message", builtIn));
+    box.open();
   }
 
   public void test() {

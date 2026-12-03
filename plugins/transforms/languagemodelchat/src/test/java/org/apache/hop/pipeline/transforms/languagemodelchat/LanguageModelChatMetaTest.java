@@ -18,12 +18,21 @@
 package org.apache.hop.pipeline.transforms.languagemodelchat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.core.ICheckResult;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -67,6 +76,70 @@ class LanguageModelChatMetaTest {
     assertEquals(4, copy.getParallelism());
     assertEquals(0.2, copy.getOpenAiTemperature());
     assertEquals(512, copy.getOpenAiMaxTokens());
+  }
+
+  @Test
+  void theModelOverrideSurvivesASave() throws Exception {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setAiProviderName("claude");
+    meta.setModelName("${CHAT_MODEL}");
+
+    LanguageModelChatMeta copy = fromXml(meta.getXml());
+
+    assertEquals("claude", copy.getAiProviderName());
+    assertEquals("${CHAT_MODEL}", copy.getModelName());
+  }
+
+  @Test
+  void aSavedModelLoadsAsItWasSaved() throws Exception {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setModelType(ModelType.ANTHROPIC.code());
+    meta.setAnthropicModelName("claude-sonnet-5");
+
+    assertEquals("claude-sonnet-5", fromXml(meta.getXml()).getAnthropicModelName());
+  }
+
+  @Test
+  void aTransformWithoutModelIsReported() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setModelType(ModelType.OPEN_AI.code());
+
+    assertTrue(hasNoModelRemark(check(meta)));
+
+    meta.setOpenAiModelName("gpt-4.1-mini");
+    assertFalse(hasNoModelRemark(check(meta)));
+
+    // A mock does not call a model.
+    meta.setOpenAiModelName("");
+    meta.setMock(true);
+    assertFalse(hasNoModelRemark(check(meta)));
+  }
+
+  private static List<ICheckResult> check(LanguageModelChatMeta meta) {
+    List<ICheckResult> remarks = new ArrayList<>();
+    meta.check(
+        remarks,
+        new PipelineMeta(),
+        new TransformMeta("chat", meta),
+        new RowMeta(),
+        new String[] {"input"},
+        new String[0],
+        null,
+        new Variables(),
+        new MemoryMetadataProvider());
+    return remarks;
+  }
+
+  private static boolean hasNoModelRemark(List<ICheckResult> remarks) {
+    String noModel =
+        BaseMessages.getString(
+            LanguageModelChatMeta.class, "LanguageModelChatMeta.CheckResult.NoModel");
+    return remarks.stream()
+        .anyMatch(
+            r -> r.getType() == ICheckResult.TYPE_RESULT_ERROR && noModel.equals(r.getText()));
   }
 
   private LanguageModelChatMeta fromXml(String xml) throws Exception {

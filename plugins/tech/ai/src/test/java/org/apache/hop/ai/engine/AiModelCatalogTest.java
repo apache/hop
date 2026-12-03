@@ -29,6 +29,7 @@ import dev.langchain4j.model.catalog.ModelType;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.hop.ai.metadata.AiProvider;
 import org.apache.hop.ai.provider.AiChatRequest;
 import org.apache.hop.ai.provider.AiChatResponse;
@@ -38,6 +39,8 @@ import org.apache.hop.ai.providers.HuggingFaceProvider;
 import org.apache.hop.ai.providers.OpenAiProvider;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.junit.jupiter.api.Test;
 
 class AiModelCatalogTest {
@@ -171,8 +174,58 @@ class AiModelCatalogTest {
     assertTrue(error.getMessage().toLowerCase().contains("provider type"));
   }
 
+  @Test
+  void aListedProviderIsServedFromTheCache() throws Exception {
+    AiModelCatalog.clearCache();
+    MemoryMetadataProvider metadata = new MemoryMetadataProvider();
+    AiProvider provider = new AiProvider();
+    provider.setName("native");
+    NativeChatProvider backend = new NativeChatProvider();
+    backend.setPluginId("native");
+    provider.setProvider(backend);
+    metadata.getSerializer(AiProvider.class).save(provider);
+    Variables variables = new Variables();
+
+    // Opening a dialog shows what was listed before and does not contact the provider.
+    assertTrue(AiModelCatalog.cachedModelNames(provider, variables).isEmpty());
+    assertEquals(0, backend.calls.get());
+
+    assertEquals(
+        List.of("copilot-model"), AiModelCatalog.listModelNames("native", variables, metadata));
+    assertEquals(
+        List.of("copilot-model"), AiModelCatalog.listModelNames("native", variables, metadata));
+    assertEquals(1, backend.calls.get());
+    assertEquals(List.of("copilot-model"), AiModelCatalog.cachedModelNames(provider, variables));
+
+    // Pointing the provider somewhere else is a different list.
+    AiProvider elsewhere = new AiProvider(provider);
+    elsewhere.setBaseUrl("http://other:1234");
+    assertTrue(AiModelCatalog.cachedModelNames(elsewhere, variables).isEmpty());
+  }
+
+  @Test
+  void theCacheKeyDoesNotHoldTheApiKey() {
+    AiProvider provider = new AiProvider();
+    OpenAiProvider backend = new OpenAiProvider();
+    backend.setPluginId("openai");
+    provider.setProvider(backend);
+    provider.setApiKey("sk-secret-value");
+
+    assertFalse(AiModelCatalog.cacheKey(provider, new Variables()).contains("sk-secret-value"));
+  }
+
+  @Test
+  void listingByNameNeedsAProvider() {
+    assertThrows(
+        HopException.class,
+        () -> AiModelCatalog.listModelNames("", new Variables(), new MemoryMetadataProvider()));
+  }
+
   private static final class NativeChatProvider extends BaseAiProvider implements IAiChatProvider {
     private Duration timeout;
+
+    /** Shared by clones, which is what a metadata provider may hand back. */
+    private final AtomicInteger calls = new AtomicInteger();
 
     private NativeChatProvider() {
       setRequiresApiKey(false);
@@ -186,6 +239,7 @@ class AiModelCatalogTest {
     @Override
     public List<String> listModelNames(IVariables variables, Duration timeout) {
       this.timeout = timeout;
+      calls.incrementAndGet();
       return List.of("copilot-model");
     }
   }

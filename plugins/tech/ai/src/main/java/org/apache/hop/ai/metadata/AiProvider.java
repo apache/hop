@@ -139,7 +139,11 @@ public class AiProvider extends HopMetadataBase implements IHopMetadata {
       groupOrder = "20",
       label = "i18n::AiProvider.Temperature.Label",
       toolTip = "i18n::AiProvider.Temperature.Tooltip")
-  private String temperature = "0.3";
+  /**
+   * Empty leaves the parameter off the request, so the model's own default applies. Some models
+   * reject the parameter altogether. Providers saved with a value keep it.
+   */
+  private String temperature = "";
 
   /**
    * The model's context window in tokens. Ollama loads the model with this window ({@code
@@ -297,8 +301,12 @@ public class AiProvider extends HopMetadataBase implements IHopMetadata {
   }
 
   /**
-   * Replace the backend plugin. Empty URL/model fields pick up the new plugin defaults; filled
-   * fields are kept.
+   * Replace the backend plugin. An empty base URL, or the old type's default, becomes the new
+   * type's default URL; a filled one is kept.
+   *
+   * <p>The model is not filled in: the built-in default of a type goes out of date when the vendor
+   * retires the model. The editor offers the models the provider lists instead. A model that was
+   * the old type's built-in default is cleared, as it belongs to the old type.
    */
   public void setProviderType(String pluginNameOrId) throws HopException {
     IAiProvider loaded = AiProviderPlugins.load(pluginNameOrId);
@@ -306,18 +314,24 @@ public class AiProvider extends HopMetadataBase implements IHopMetadata {
       if (Utils.isEmpty(baseUrl) || baseUrl.equals(provider.getDefaultBaseUrl())) {
         baseUrl = loaded.getDefaultBaseUrl();
       }
-      if (Utils.isEmpty(modelName) || modelName.equals(provider.getDefaultModelName())) {
-        modelName = loaded.getDefaultModelName();
+      if (!Utils.isEmpty(modelName) && modelName.equals(provider.getDefaultModelName())) {
+        modelName = "";
       }
-    } else {
-      if (Utils.isEmpty(baseUrl)) {
-        baseUrl = loaded.getDefaultBaseUrl();
-      }
-      if (Utils.isEmpty(modelName)) {
-        modelName = loaded.getDefaultModelName();
-      }
+    } else if (Utils.isEmpty(baseUrl)) {
+      baseUrl = loaded.getDefaultBaseUrl();
     }
     this.provider = loaded;
+  }
+
+  /**
+   * A copy that uses {@code chatModelName} as its chat model: a transform or the AI Assistant that
+   * overrides the provider's model. Models for the other roles stay.
+   */
+  public AiProvider withChatModel(String chatModelName) {
+    AiProvider copy = new AiProvider(this);
+    copy.setModelName(chatModelName);
+    copy.getModels().removeIf(model -> model == null || model.getRole() == AiModelRole.CHAT);
+    return copy;
   }
 
   public void applyProviderDefaults() {
@@ -411,8 +425,8 @@ public class AiProvider extends HopMetadataBase implements IHopMetadata {
   }
 
   /**
-   * Initial combo items only (current value and plugin default). Live ids are loaded with Refresh
-   * models in the editor.
+   * Initial combo items only: the current value, and the type's built-in default as a suggestion.
+   * The editor adds the models the provider lists.
    */
   public List<String> getModelNameChoices(ILogChannel log, IHopMetadataProvider metadataProvider) {
     List<String> items = new ArrayList<>();

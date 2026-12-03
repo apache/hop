@@ -21,13 +21,6 @@ import static org.apache.hop.core.ICheckResult.TYPE_RESULT_ERROR;
 import static org.apache.hop.core.ICheckResult.TYPE_RESULT_OK;
 import static org.apache.hop.core.util.Utils.isEmpty;
 import static org.apache.hop.i18n.BaseMessages.getString;
-import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelChatModelName.ANTHROPIC_CLAUDE_HAIKU_4_5;
-import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelChatModelName.ANTHROPIC_CLAUDE_SONNET_5;
-import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelChatModelName.HUGGING_FACE_LLAMA3_3_70B_INSTRUCT;
-import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelChatModelName.MISTRAL_LARGE_LATEST;
-import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelChatModelName.OLLAMA_QWEN3;
-import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelChatModelName.OPENAI_GPT_5_6_LUNA;
-import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelChatModelName.OPENAI_GPT_6_ASTRA;
 import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType.OPEN_AI;
 
 import java.util.List;
@@ -51,6 +44,7 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModel;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.OllamaThink;
 
 @Transform(
@@ -71,6 +65,7 @@ public class LanguageModelChatMeta
 
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "LanguageModelChatMeta.Widgets";
   public static final String WIDGET_AI_PROVIDER = "0100-ai-provider";
+  public static final String WIDGET_MODEL_NAME = "0110-model-name";
 
   /**
    * The environment variables the key fields default to. Pipelines written before the defaults
@@ -101,6 +96,21 @@ public class LanguageModelChatMeta
       toolTip = "i18n::LanguageModelChatDialog.AiProvider.Tooltip")
   private String aiProviderName = "";
 
+  /**
+   * The model to use instead of the AI provider's chat model. Empty uses the provider's. Only
+   * applies with an AI provider; without one the model is set per provider type below.
+   */
+  @HopMetadataProperty
+  @GuiWidgetElement(
+      id = WIDGET_MODEL_NAME,
+      order = "0110",
+      type = GuiElementType.COMBO,
+      variables = true,
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      label = "i18n::LanguageModelChatDialog.ModelName.Label",
+      toolTip = "i18n::LanguageModelChatDialog.ModelName.Tooltip")
+  private String modelName = "";
+
   @HopMetadataProperty private String inputField = "input";
   @HopMetadataProperty private boolean inputChatJson = false;
   @HopMetadataProperty private boolean outputChatJson = false;
@@ -118,7 +128,7 @@ public class LanguageModelChatMeta
   private String openAiApiKey = DEFAULT_OPENAI_API_KEY;
 
   @HopMetadataProperty private String openAiOrganizationId;
-  @HopMetadataProperty private String openAiModelName = OPENAI_GPT_6_ASTRA.toString();
+  @HopMetadataProperty private String openAiModelName = "";
   @HopMetadataProperty private Double openAiTemperature = 0.7;
   @HopMetadataProperty private Double openAiTopP;
   // TODO private List<String> openAiStop;
@@ -143,8 +153,7 @@ public class LanguageModelChatMeta
   @HopMetadataProperty(password = true)
   private String huggingFaceAccessToken = DEFAULT_HUGGING_FACE_ACCESS_TOKEN;
 
-  @HopMetadataProperty
-  private String huggingFaceModelId = HUGGING_FACE_LLAMA3_3_70B_INSTRUCT.toString();
+  @HopMetadataProperty private String huggingFaceModelId = "";
 
   @HopMetadataProperty private Integer huggingFaceTimeout = 15;
   @HopMetadataProperty private Double huggingFaceTemperature;
@@ -158,7 +167,7 @@ public class LanguageModelChatMeta
   @HopMetadataProperty(password = true)
   private String mistralApiKey = DEFAULT_MISTRAL_API_KEY;
 
-  @HopMetadataProperty private String mistralModelName = MISTRAL_LARGE_LATEST.toString();
+  @HopMetadataProperty private String mistralModelName = "";
   @HopMetadataProperty private Double mistralTemperature;
   @HopMetadataProperty private Double mistralTopP;
   @HopMetadataProperty private Integer mistralMaxTokens;
@@ -172,7 +181,7 @@ public class LanguageModelChatMeta
 
   // Ollama
   @HopMetadataProperty private String ollamaImageEndpoint;
-  @HopMetadataProperty private String ollamaModelName = OLLAMA_QWEN3.toString();
+  @HopMetadataProperty private String ollamaModelName = "";
   @HopMetadataProperty private Double ollamaTemperature;
   @HopMetadataProperty private Integer ollamaTopK;
   @HopMetadataProperty private Double ollamaTopP;
@@ -197,7 +206,7 @@ public class LanguageModelChatMeta
 
   @HopMetadataProperty private String anthropicVersion = "2023-06-01";
 
-  @HopMetadataProperty private String anthropicModelName = ANTHROPIC_CLAUDE_SONNET_5.toString();
+  @HopMetadataProperty private String anthropicModelName = "";
 
   @HopMetadataProperty private Double anthropicTemperature;
   @HopMetadataProperty private Double anthropicTopP;
@@ -216,6 +225,7 @@ public class LanguageModelChatMeta
   @Override
   public void setDefault() {
     aiProviderName = "";
+    modelName = "";
     inputField = "input";
     inputChatJson = false;
     outputChatJson = false;
@@ -228,7 +238,7 @@ public class LanguageModelChatMeta
 
     openAiBaseUrl = "https://api.openai.com/v1";
     openAiApiKey = DEFAULT_OPENAI_API_KEY;
-    openAiModelName = OPENAI_GPT_5_6_LUNA.toString();
+    openAiModelName = "";
     openAiResponseFormat = "text";
     openAiTemperature = 0.7;
     openAiTimeout = 60;
@@ -240,14 +250,14 @@ public class LanguageModelChatMeta
     openAiLogResponses = false;
 
     huggingFaceAccessToken = DEFAULT_HUGGING_FACE_ACCESS_TOKEN;
-    huggingFaceModelId = HUGGING_FACE_LLAMA3_3_70B_INSTRUCT.toString();
+    huggingFaceModelId = "";
     huggingFaceTimeout = 15;
     huggingFaceReturnFullText = false;
     huggingFaceWaitForModel = true;
 
     mistralBaseUrl = "https://api.mistral.ai/v1";
     mistralApiKey = DEFAULT_MISTRAL_API_KEY;
-    mistralModelName = MISTRAL_LARGE_LATEST.toString();
+    mistralModelName = "";
     mistralSafePrompt = true;
     mistralTimeout = 60;
     mistralLogRequests = false;
@@ -255,14 +265,14 @@ public class LanguageModelChatMeta
     mistralMaxRetries = 3;
 
     ollamaImageEndpoint = "";
-    ollamaModelName = OLLAMA_QWEN3.toString();
+    ollamaModelName = "";
     ollamaTimeout = 60;
     ollamaMaxRetries = 3;
 
     anthropicBaseUrl = "https://api.anthropic.com/v1/";
     anthropicApiKey = DEFAULT_ANTHROPIC_API_KEY;
     anthropicVersion = "2023-06-01";
-    anthropicModelName = ANTHROPIC_CLAUDE_HAIKU_4_5.toString();
+    anthropicModelName = "";
     anthropicMaxTokens = 1024;
     anthropicTimeout = 15;
     anthropicMaxRetries = 3;
@@ -366,15 +376,17 @@ public class LanguageModelChatMeta
     }
     remarks.add(cr);
 
+    LanguageModelChatMeta resolved = this;
     if (!isEmpty(aiProviderName)) {
       try {
-        LanguageModelChatAiProviderSupport.resolve(this, variables, metadataProvider);
+        resolved = LanguageModelChatAiProviderSupport.resolve(this, variables, metadataProvider);
         cr =
             new CheckResult(
                 TYPE_RESULT_OK,
                 getString(PKG, "LanguageModelChatMeta.CheckResult.AiProviderOK"),
                 transformMeta);
       } catch (Exception e) {
+        resolved = null;
         cr =
             new CheckResult(
                 TYPE_RESULT_ERROR,
@@ -382,6 +394,15 @@ public class LanguageModelChatMeta
                 transformMeta);
       }
       remarks.add(cr);
+    }
+
+    // No built-in model list any more: a transform without an AI provider names its model.
+    if (resolved != null && !mock && namesNoModel(resolved, variables)) {
+      remarks.add(
+          new CheckResult(
+              TYPE_RESULT_ERROR,
+              getString(PKG, "LanguageModelChatMeta.CheckResult.NoModel"),
+              transformMeta));
     }
 
     // See if we have input streams leading to this transform!
@@ -399,6 +420,17 @@ public class LanguageModelChatMeta
               transformMeta);
     }
     remarks.add(cr);
+  }
+
+  /** Whether this configuration names no model for its model type. */
+  private static boolean namesNoModel(LanguageModelChatMeta meta, IVariables variables) {
+    try {
+      String name = new LanguageModel(meta).getName();
+      return isEmpty(name) || isEmpty(variables.resolve(name));
+    } catch (IllegalArgumentException | NullPointerException e) {
+      // No or an unknown model type, which is reported on its own.
+      return false;
+    }
   }
 
   @Override

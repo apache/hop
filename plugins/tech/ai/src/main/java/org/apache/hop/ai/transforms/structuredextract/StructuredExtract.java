@@ -24,6 +24,7 @@ import dev.langchain4j.model.chat.request.ResponseFormat;
 import dev.langchain4j.model.chat.request.json.JsonSchema;
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.hop.ai.engine.AiChatFactory;
 import org.apache.hop.ai.engine.AiChatModelFactory;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
@@ -33,6 +34,7 @@ import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelNotFound;
 
 /** Pulls named, typed fields out of a text field using a language model. */
 public class StructuredExtract extends BaseTransform<StructuredExtractMeta, StructuredExtractData> {
@@ -126,6 +128,10 @@ public class StructuredExtract extends BaseTransform<StructuredExtractMeta, Stru
     try {
       return data.model.chat(request).aiMessage().text();
     } catch (Exception e) {
+      if (ModelNotFound.isModelNotFound(e)) {
+        throw AiChatFactory.requestFailed(
+            e, data.model.defaultRequestParameters().modelName(), resolve(meta.getAiProvider()));
+      }
       throw new HopException(BaseMessages.getString(PKG, "StructuredExtract.Error.Calling"), e);
     }
   }

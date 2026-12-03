@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
@@ -267,6 +268,63 @@ class LanguageModelFacadeChatTest {
     assertEquals("four", response.aiMessage().text());
     assertTrue(compactRequestBody().contains("\"max_new_tokens\":10"), lastRequestBody.get());
     assertTrue(compactRequestBody().contains("\"wait_for_model\":true"), lastRequestBody.get());
+  }
+
+  /**
+   * A model that rejects temperature (claude-opus-4-7, or any model on Anthropic API version
+   * 2026-10-21) is asked again without it, and later calls leave it out from the start.
+   */
+  @Test
+  void aModelThatRejectsTemperatureIsAskedAgainWithoutIt() throws Exception {
+    SamplingFallbackChatModel.forgetAll();
+    List<String> bodies = new CopyOnWriteArrayList<>();
+    server.createContext(
+        "/v1/messages",
+        exchange -> {
+          String body;
+          try (InputStream in = exchange.getRequestBody()) {
+            body = new String(in.readAllBytes(), UTF_8);
+          }
+          bodies.add(body);
+          boolean rejected = body.contains("\"temperature\"");
+          byte[] bytes =
+              (rejected
+                      ? "{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\","
+                          + "\"message\":\"`temperature` is deprecated for this model.\"}}"
+                      : "{\"id\":\"msg-1\",\"type\":\"message\",\"role\":\"assistant\","
+                          + "\"model\":\"claude-new\",\"content\":[{\"type\":\"text\","
+                          + "\"text\":\"four\"}],\"stop_reason\":\"end_turn\","
+                          + "\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}")
+                  .getBytes(UTF_8);
+          exchange.getResponseHeaders().add("Content-Type", "application/json");
+          exchange.sendResponseHeaders(rejected ? 400 : 200, bytes.length);
+          exchange.getResponseBody().write(bytes);
+          exchange.close();
+        });
+
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setModelType(ModelType.ANTHROPIC.code());
+    meta.setAnthropicBaseUrl(baseUrl + "/v1/");
+    meta.setAnthropicApiKey("test-key");
+    meta.setAnthropicModelName("claude-new");
+    meta.setAnthropicTemperature(0.3);
+    meta.setAnthropicTopK(5);
+
+    assertEquals("four", chat(meta, "two plus two").aiMessage().text());
+    assertEquals(2, bodies.size(), bodies.toString());
+    assertTrue(bodies.get(0).contains("\"temperature\""), bodies.get(0));
+    assertFalse(bodies.get(1).contains("temperature"), bodies.get(1));
+    assertFalse(bodies.get(1).contains("top_k"), bodies.get(1));
+
+    // A new transform copy, or the next run in this Hop, does not try again.
+    assertEquals("four", chat(meta, "two plus two").aiMessage().text());
+    assertEquals(3, bodies.size());
+    assertFalse(bodies.get(2).contains("temperature"), bodies.get(2));
+
+    // Another model at the same provider still gets its temperature.
+    meta.setAnthropicModelName("claude-other");
+    chat(meta, "two plus two");
+    assertTrue(bodies.get(3).contains("\"temperature\""), bodies.get(3));
   }
 
   private ChatResponse chat(LanguageModelChatMeta meta, String message) {

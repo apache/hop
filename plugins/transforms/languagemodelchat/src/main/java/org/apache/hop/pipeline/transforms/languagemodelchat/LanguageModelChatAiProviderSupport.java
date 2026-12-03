@@ -22,6 +22,7 @@ import java.lang.reflect.Method;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.AiPluginClasses;
 
 /**
  * Applies a named AI Provider metadata object onto {@link LanguageModelChatMeta} without a compile
@@ -42,16 +43,23 @@ public final class LanguageModelChatAiProviderSupport {
       return meta;
     }
     try {
-      Class<?> factory = Class.forName(FACTORY_CLASS);
+      Class<?> factory = AiPluginClasses.load(FACTORY_CLASS);
       Method overlay =
           factory.getMethod(
               OVERLAY_METHOD,
               LanguageModelChatMeta.class,
               String.class,
+              String.class,
               IVariables.class,
               IHopMetadataProvider.class);
       return (LanguageModelChatMeta)
-          overlay.invoke(null, meta, meta.getAiProviderName(), variables, metadataProvider);
+          overlay.invoke(
+              null,
+              meta,
+              meta.getAiProviderName(),
+              meta.getModelName(),
+              variables,
+              metadataProvider);
     } catch (ClassNotFoundException e) {
       throw new HopException(
           "Named AI Provider '" + meta.getAiProviderName() + "' requires the hop-tech-ai plugin.",
