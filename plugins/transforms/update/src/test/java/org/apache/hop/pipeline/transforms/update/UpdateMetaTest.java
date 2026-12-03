@@ -104,6 +104,7 @@ class UpdateMetaTest implements IInitializer<ITransformMeta> {
             "error_ignored",
             "ignore_flag_field",
             "skip_lookup",
+            "compare_in_database",
             "use_batch",
             "rows_per_statement");
 
@@ -116,6 +117,7 @@ class UpdateMetaTest implements IInitializer<ITransformMeta> {
             put("error_ignored", "isErrorIgnored");
             put("ignore_flag_field", "getIgnoreFlagField");
             put("skip_lookup", "isSkipLookup");
+            put("compare_in_database", "isCompareInDatabase");
             put("use_batch", "isUseBatchUpdate");
             put("rows_per_statement", "getRowsPerStatement");
           }
@@ -129,6 +131,7 @@ class UpdateMetaTest implements IInitializer<ITransformMeta> {
             put("error_ignored", "setErrorIgnored");
             put("ignore_flag_field", "setIgnoreFlagField");
             put("skip_lookup", "setSkipLookup");
+            put("compare_in_database", "setCompareInDatabase");
             put("use_batch", "setUseBatchUpdate");
             put("rows_per_statement", "setRowsPerStatement");
           }

@@ -40,6 +40,7 @@ class UpdateMetaInjectionTest extends BaseMetadataInjectionTestJunit5<UpdateMeta
     check("BATCH_UPDATE", () -> meta.isUseBatchUpdate());
     check("ROWS_PER_STATEMENT", () -> meta.getRowsPerStatement());
     check("SKIP_LOOKUP", () -> meta.isSkipLookup());
+    check("COMPARE_IN_DATABASE", () -> meta.isCompareInDatabase());
     check("IGNORE_LOOKUP_FAILURE", () -> meta.isErrorIgnored());
     check("FLAG_FIELD", () -> meta.getIgnoreFlagField());
     check("SCHEMA_NAME", () -> meta.getLookupField().getSchemaName());

@@ -105,6 +105,16 @@ public class UpdateDialog extends BaseTransformDialog {
 
   private Button wSkipLookup;
 
+  private Button wCompareInDatabase;
+
+  /**
+   * "Ignore lookup failure" and the flag field as they were before the user switched on "compare in
+   * database", to put back when it is switched off again; null while nothing is kept.
+   */
+  private Boolean errorIgnoredBeforeCompare;
+
+  private String flagFieldBeforeCompare;
+
   /** List of ColumnInfo that should have the field names of the selected database table */
   private final List<ColumnInfo> tableFieldColumns = new ArrayList<>();
 
@@ -351,7 +361,34 @@ public class UpdateDialog extends BaseTransformDialog {
           @Override
           public void widgetSelected(SelectionEvent e) {
             input.setChanged();
-            setActiveIgnoreLookup();
+            lookupOptionChanged();
+          }
+        });
+
+    Label wlCompareInDatabase = new Label(composite, SWT.RIGHT);
+    wlCompareInDatabase.setText(
+        BaseMessages.getString(PKG, "UpdateDialog.CompareInDatabase.Label"));
+    PropsUi.setLook(wlCompareInDatabase);
+    FormData fdlCompareInDatabase = new FormData();
+    fdlCompareInDatabase.left = new FormAttachment(0, 0);
+    fdlCompareInDatabase.top = new FormAttachment(wSkipLookup, margin);
+    fdlCompareInDatabase.right = new FormAttachment(middle, -margin);
+    wlCompareInDatabase.setLayoutData(fdlCompareInDatabase);
+    wCompareInDatabase = new Button(composite, SWT.CHECK);
+    wCompareInDatabase.setToolTipText(
+        BaseMessages.getString(PKG, "UpdateDialog.CompareInDatabase.Tooltip"));
+    PropsUi.setLook(wCompareInDatabase);
+    FormData fdCompareInDatabase = new FormData();
+    fdCompareInDatabase.left = new FormAttachment(middle, 0);
+    fdCompareInDatabase.top = new FormAttachment(wlCompareInDatabase, 0, SWT.CENTER);
+    fdCompareInDatabase.right = new FormAttachment(100, 0);
+    wCompareInDatabase.setLayoutData(fdCompareInDatabase);
+    wCompareInDatabase.addSelectionListener(
+        new SelectionAdapter() {
+          @Override
+          public void widgetSelected(SelectionEvent e) {
+            input.setChanged();
+            lookupOptionChanged();
           }
         });
 
@@ -360,7 +397,7 @@ public class UpdateDialog extends BaseTransformDialog {
     PropsUi.setLook(wlErrorIgnored);
     FormData fdlErrorIgnored = new FormData();
     fdlErrorIgnored.left = new FormAttachment(0, 0);
-    fdlErrorIgnored.top = new FormAttachment(wSkipLookup, margin);
+    fdlErrorIgnored.top = new FormAttachment(wCompareInDatabase, margin);
     fdlErrorIgnored.right = new FormAttachment(middle, -margin);
     wlErrorIgnored.setLayoutData(fdlErrorIgnored);
     wErrorIgnored = new Button(composite, SWT.CHECK);
@@ -384,14 +421,14 @@ public class UpdateDialog extends BaseTransformDialog {
     PropsUi.setLook(wlIgnoreFlagField);
     FormData fdlIgnoreFlagField = new FormData();
     fdlIgnoreFlagField.left = new FormAttachment(wErrorIgnored, margin);
-    fdlIgnoreFlagField.top = new FormAttachment(wSkipLookup, margin);
+    fdlIgnoreFlagField.top = new FormAttachment(wCompareInDatabase, margin);
     wlIgnoreFlagField.setLayoutData(fdlIgnoreFlagField);
     wIgnoreFlagField = new Text(composite, SWT.SINGLE | SWT.LEFT | SWT.BORDER);
     PropsUi.setLook(wIgnoreFlagField);
     wIgnoreFlagField.addModifyListener(lsMod);
     FormData fdIgnoreFlagField = new FormData();
     fdIgnoreFlagField.left = new FormAttachment(wlIgnoreFlagField, margin);
-    fdIgnoreFlagField.top = new FormAttachment(wSkipLookup, margin);
+    fdIgnoreFlagField.top = new FormAttachment(wCompareInDatabase, margin);
     fdIgnoreFlagField.right = new FormAttachment(100, 0);
     wIgnoreFlagField.setLayoutData(fdIgnoreFlagField);
   }
@@ -698,15 +735,59 @@ public class UpdateDialog extends BaseTransformDialog {
     }
   }
 
+  /**
+   * The user switched "skip lookup" or "compare in database" on or off. "Compare in database" can't
+   * tell a key that is not found from an unchanged row, so while it is used it switches "ignore
+   * lookup failure" on and clears the flag field, the only combination {@link
+   * UpdateMeta#getCompareInDatabaseConflict()} accepts. The values the user had are kept and put
+   * back when it is no longer used.
+   */
+  private void lookupOptionChanged() {
+    boolean comparing = wCompareInDatabase.getSelection() && !wSkipLookup.getSelection();
+    if (comparing && errorIgnoredBeforeCompare == null) {
+      errorIgnoredBeforeCompare = wErrorIgnored.getSelection();
+      flagFieldBeforeCompare = wIgnoreFlagField.getText();
+      wErrorIgnored.setSelection(true);
+      wIgnoreFlagField.setText("");
+    } else if (!comparing && errorIgnoredBeforeCompare != null) {
+      wErrorIgnored.setSelection(errorIgnoredBeforeCompare);
+      wIgnoreFlagField.setText(flagFieldBeforeCompare);
+      errorIgnoredBeforeCompare = null;
+      flagFieldBeforeCompare = null;
+    }
+    setActiveIgnoreLookup();
+  }
+
+  /**
+   * Without a lookup the lookup failure options don't apply. "Skip lookup" clears them. With
+   * "compare in database" they are disabled, unless they hold a combination it doesn't accept, as a
+   * transform saved elsewhere can: they stay as they are and can be edited, and the transform check
+   * says what is wrong. Opening the dialog changes nothing.
+   */
   public void setActiveIgnoreLookup() {
     if (wSkipLookup.getSelection()) {
       wErrorIgnored.setSelection(false);
       wIgnoreFlagField.setText("");
     }
-    wErrorIgnored.setEnabled(!wSkipLookup.getSelection());
-    wlErrorIgnored.setEnabled(!wSkipLookup.getSelection());
-    wlIgnoreFlagField.setEnabled(!wSkipLookup.getSelection() && wErrorIgnored.getSelection());
-    wIgnoreFlagField.setEnabled(!wSkipLookup.getSelection() && wErrorIgnored.getSelection());
+    boolean editable = isLookupFailureEditable();
+    wErrorIgnored.setEnabled(editable);
+    wlErrorIgnored.setEnabled(editable);
+    wlIgnoreFlagField.setEnabled(editable && wErrorIgnored.getSelection());
+    wIgnoreFlagField.setEnabled(editable && wErrorIgnored.getSelection());
+  }
+
+  /**
+   * True when "ignore lookup failure" and the flag field can be edited: every row is looked up, or
+   * "compare in database" is used with values it doesn't accept, which the user has to change.
+   */
+  private boolean isLookupFailureEditable() {
+    if (wSkipLookup.getSelection()) {
+      return false;
+    }
+    if (!wCompareInDatabase.getSelection()) {
+      return true;
+    }
+    return !wErrorIgnored.getSelection() || !Utils.isEmpty(wIgnoreFlagField.getText());
   }
 
   protected void setComboBoxes() {
@@ -721,8 +802,11 @@ public class UpdateDialog extends BaseTransformDialog {
   }
 
   public void setFlags() {
-    wlIgnoreFlagField.setEnabled(wErrorIgnored.getSelection());
-    wIgnoreFlagField.setEnabled(wErrorIgnored.getSelection());
+    boolean editable = isLookupFailureEditable();
+    wErrorIgnored.setEnabled(editable);
+    wlErrorIgnored.setEnabled(editable);
+    wlIgnoreFlagField.setEnabled(editable && wErrorIgnored.getSelection());
+    wIgnoreFlagField.setEnabled(editable && wErrorIgnored.getSelection());
 
     // Rows per statement only apply to batch updates.
     wlRowsPerStatement.setEnabled(wBatch.getSelection());
@@ -806,6 +890,7 @@ public class UpdateDialog extends BaseTransformDialog {
     wBatch.setSelection(input.isUseBatchUpdate());
     wRowsPerStatement.setText(Const.NVL(input.getRowsPerStatement(), ""));
     wSkipLookup.setSelection(input.isSkipLookup());
+    wCompareInDatabase.setSelection(input.isCompareInDatabase());
     wErrorIgnored.setSelection(input.isErrorIgnored());
     if (input.getIgnoreFlagField() != null) {
       wIgnoreFlagField.setText(input.getIgnoreFlagField());
@@ -881,6 +966,7 @@ public class UpdateDialog extends BaseTransformDialog {
     inf.setUseBatchUpdate(wBatch.getSelection());
     inf.setRowsPerStatement(wRowsPerStatement.getText());
     inf.setSkipLookup(wSkipLookup.getSelection());
+    inf.setCompareInDatabase(wCompareInDatabase.getSelection());
 
     if (log.isDebug()) {
       logDebug(BaseMessages.getString(PKG, "UpdateDialog.Log.FoundKeys", nrkeys + ""));

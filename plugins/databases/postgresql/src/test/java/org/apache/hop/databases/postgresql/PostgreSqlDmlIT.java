@@ -28,9 +28,11 @@ import java.sql.BatchUpdateException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -121,6 +123,52 @@ class PostgreSqlDmlIT {
       System.out.println(server + ": " + connection.getMetaData().getDatabaseProductVersion());
       RealDriverDmlScenario.run(connection, databaseMeta(rewrite), "dml_test", rowsPerStatement)
           .forEach(sql -> System.out.println(server + ": " + sql));
+    }
+  }
+
+  /**
+   * An UPDATE of changed rows only that returns its rows, on a key that is not unique: a row that
+   * changes two records comes back twice, an unchanged row and a missing key not at all.
+   */
+  @ParameterizedTest
+  @CsvSource({"postgres:18", "postgres:14"})
+  void anUpdateReturnsTheRowsThatChanged(String image) throws Exception {
+    DmlSpec spec =
+        DmlSpec.update(
+                "dml_returning",
+                List.of(new DmlColumn("id", "int8")),
+                List.of(new DmlColumn("name", "varchar")),
+                true)
+            .withRowNumbersReturned();
+    String sql =
+        DmlStatementBuilder.build(
+                databaseMeta(false), new PostgreSqlDatabaseMeta().getDmlSyntax(), null, spec, 3)
+            .getSql();
+    try (Connection connection = connect(image, false);
+        Statement setUp = connection.createStatement()) {
+      setUp.execute("DROP TABLE IF EXISTS dml_returning");
+      setUp.execute("CREATE TABLE dml_returning (id BIGINT, name VARCHAR(20))");
+      setUp.execute(
+          "INSERT INTO dml_returning VALUES (1, 'a'), (1, 'b'), (2, 'x'), (3, 'c'), (3, NULL)");
+      List<Integer> returned = new ArrayList<>();
+      try (PreparedStatement update = connection.prepareStatement(sql)) {
+        // Row 1 changes both records of key 1, row 2 nothing, row 3 a key that is not there.
+        Object[] parameters = {1L, "z", 2L, "x", 4L, "q"};
+        for (int i = 0; i < parameters.length; i++) {
+          update.setObject(i + 1, parameters[i]);
+        }
+        try (ResultSet rows = update.executeQuery()) {
+          while (rows.next()) {
+            returned.add(rows.getInt(1));
+          }
+        }
+      }
+      assertEquals(List.of(1, 1), returned, sql);
+      try (ResultSet rows =
+          setUp.executeQuery("SELECT count(*) FROM dml_returning WHERE name = 'z'")) {
+        assertTrue(rows.next());
+        assertEquals(2, rows.getInt(1));
+      }
     }
   }
 

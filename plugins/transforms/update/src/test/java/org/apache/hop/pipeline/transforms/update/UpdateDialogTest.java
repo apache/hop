@@ -81,7 +81,8 @@ class UpdateDialogTest extends SwtBotTestBase {
   // Check boxes in creation order, all on the General tab.
   private static final int BATCH_CHECK = 0;
   private static final int SKIP_LOOKUP_CHECK = 1;
-  private static final int ERROR_IGNORED_CHECK = 2;
+  private static final int COMPARE_IN_DATABASE_CHECK = 2;
+  private static final int ERROR_IGNORED_CHECK = 3;
 
   // Grid layout: column 0 holds the row number, the mapped columns follow.
   private static final int KEY_TABLE_FIELD_COLUMN = 1;
@@ -262,6 +263,116 @@ class UpdateDialogTest extends SwtBotTestBase {
     assertFalse(meta.isUseBatchUpdate());
     assertEquals("", meta.getRowsPerStatement());
     assertEquals(1, meta.getRowsPerStatement(new Variables()));
+  }
+
+  /**
+   * "Compare in database" can't tell a missing key from an unchanged row: the dialog switches
+   * "ignore lookup failure" on, clears the flag field and disables both, which is the only
+   * combination the transform accepts.
+   */
+  @Test
+  void compareInDatabaseIgnoresLookupFailuresAndClearsTheFlagField() throws Exception {
+    UpdateMeta meta =
+        metaWith(
+            List.of(new UpdateKeyField("id_stream", "id", "=", "")),
+            List.of(new UpdateField("name", "name_stream")));
+    meta.setErrorIgnored(false);
+    meta.setIgnoreFlagField("was_found");
+
+    withDialog(
+        openerFor(meta),
+        bot -> {
+          SWTBot dialog = dialogBot(bot);
+          assertFalse(dialog.checkBox(COMPARE_IN_DATABASE_CHECK).isChecked(), "precondition");
+
+          dialog.checkBox(COMPARE_IN_DATABASE_CHECK).click();
+
+          assertTrue(dialog.checkBox(ERROR_IGNORED_CHECK).isChecked());
+          assertFalse(dialog.checkBox(ERROR_IGNORED_CHECK).isEnabled());
+          assertEquals("", dialog.text(FLAG_FIELD_TEXT).getText());
+          assertFalse(dialog.text(FLAG_FIELD_TEXT).isEnabled());
+
+          dialog.button(buttonLabel("System.Button.OK")).click();
+        });
+
+    assertTrue(meta.isCompareInDatabase());
+    assertFalse(meta.isSkipLookup());
+    assertTrue(meta.isErrorIgnored());
+    assertEquals("", meta.getIgnoreFlagField());
+    assertEquals(null, meta.getCompareInDatabaseConflict());
+  }
+
+  /**
+   * Switching "compare in database" off again puts back the lookup failure options the user had
+   * before switching it on: the flag field name is not lost.
+   */
+  @Test
+  void compareInDatabaseSwitchedOffAgainRestoresTheLookupFailureOptions() throws Exception {
+    UpdateMeta meta =
+        metaWith(
+            List.of(new UpdateKeyField("id_stream", "id", "=", "")),
+            List.of(new UpdateField("name", "name_stream")));
+    meta.setErrorIgnored(false);
+    meta.setIgnoreFlagField("was_found");
+
+    withDialog(
+        openerFor(meta),
+        bot -> {
+          SWTBot dialog = dialogBot(bot);
+
+          dialog.checkBox(COMPARE_IN_DATABASE_CHECK).click();
+          assertTrue(dialog.checkBox(ERROR_IGNORED_CHECK).isChecked());
+          assertEquals("", dialog.text(FLAG_FIELD_TEXT).getText());
+
+          dialog.checkBox(COMPARE_IN_DATABASE_CHECK).click();
+
+          assertFalse(dialog.checkBox(ERROR_IGNORED_CHECK).isChecked());
+          assertTrue(dialog.checkBox(ERROR_IGNORED_CHECK).isEnabled());
+          assertEquals("was_found", dialog.text(FLAG_FIELD_TEXT).getText());
+
+          dialog.button(buttonLabel("System.Button.OK")).click();
+        });
+
+    assertFalse(meta.isCompareInDatabase());
+    assertFalse(meta.isErrorIgnored());
+    assertEquals("was_found", meta.getIgnoreFlagField());
+  }
+
+  /**
+   * A transform saved elsewhere (metadata injection, an edited file) can hold "compare in database"
+   * with options it doesn't accept. Opening the dialog doesn't change them: they stay editable, and
+   * OK without changes saves them as they were, for the transform check to report.
+   */
+  @Test
+  void openingAConflictingCompareInDatabaseKeepsItsValues() throws Exception {
+    UpdateMeta meta =
+        metaWith(
+            List.of(new UpdateKeyField("id_stream", "id", "=", "")),
+            List.of(new UpdateField("name", "name_stream")));
+    meta.setCompareInDatabase(true);
+    meta.setErrorIgnored(true);
+    meta.setIgnoreFlagField("was_found");
+
+    withDialog(
+        openerFor(meta),
+        bot -> {
+          SWTBot dialog = dialogBot(bot);
+
+          assertTrue(dialog.checkBox(COMPARE_IN_DATABASE_CHECK).isChecked());
+          assertTrue(dialog.checkBox(ERROR_IGNORED_CHECK).isChecked());
+          assertTrue(dialog.checkBox(ERROR_IGNORED_CHECK).isEnabled());
+          assertEquals("was_found", dialog.text(FLAG_FIELD_TEXT).getText());
+          assertTrue(dialog.text(FLAG_FIELD_TEXT).isEnabled());
+
+          dialog.button(buttonLabel("System.Button.OK")).click();
+        });
+
+    assertTrue(meta.isCompareInDatabase());
+    assertTrue(meta.isErrorIgnored());
+    assertEquals("was_found", meta.getIgnoreFlagField());
+    assertEquals(
+        "UpdateMeta.CheckResult.CompareInDatabaseWithoutFlagField",
+        meta.getCompareInDatabaseConflict());
   }
 
   /** Rows the user blanked out are dropped rather than saved as empty keys/fields. */

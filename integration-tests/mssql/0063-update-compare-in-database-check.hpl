@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0063-update-compare-in-database-check</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Checks what the 0063-update-compare-in-database.hpl pipeline wrote and reported, one row per check; a row whose count is not the expected one aborts the pipeline.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/03 12:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/03 12:00:00.000</modified_date>
+  </info>
+  <notepads>
+  </notepads>
+  <order>
+    <hop>
+      <from>Checks</from>
+      <to>got &lt;&gt; expected?</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>got &lt;&gt; expected?</from>
+      <to>Abort</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>got &lt;&gt; expected?</from>
+      <to>ok</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>Checks</name>
+    <type>TableInput</type>
+    <description>One row per check: what the tables hold and what they should.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>mssql-2022</connection>
+    <sql>SELECT 'compare in database: rows on the main output plus rows on the error stream' AS chk, (SELECT COUNT(*) FROM (SELECT ID FROM HOP_UPD_CMP_DEF_WRITTEN UNION ALL SELECT ID FROM HOP_UPD_CMP_DEF_REJECTS) s) AS got, 12 AS expected
+UNION ALL
+SELECT 'compare in database: rows on the error stream' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_DEF_REJECTS) AS got, 1 AS expected
+UNION ALL
+SELECT 'compare in database: rejects of ID 2 with code UPD002' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_DEF_REJECTS WHERE ID = 2 AND AMOUNT = -1 AND ERR_CODE = 'UPD002') AS got, 1 AS expected
+UNION ALL
+SELECT 'compare in database: rows on the main output' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_DEF_WRITTEN) AS got, 11 AS expected
+UNION ALL
+SELECT 'compare in database: rows on the main output that are not an input row' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_DEF_WRITTEN WHERE NOT ((ID = 0 AND LABEL = 'old' AND AMOUNT = 0) OR (ID = 1 AND LABEL = 'new' AND AMOUNT = 10) OR (ID = 3 AND LABEL = 'old' AND AMOUNT IS NULL) OR (ID = 6 AND LABEL = 'first' AND AMOUNT = 60) OR (ID = 4 AND LABEL = 'old' AND AMOUNT = 40) OR (ID = 6 AND LABEL = 'new' AND AMOUNT = 60) OR (ID = 5 AND LABEL = 'old' AND AMOUNT IS NULL) OR (ID = 99 AND LABEL = 'new' AND AMOUNT = 1) OR (ID = 7 AND LABEL = 'new' AND AMOUNT = 70) OR (ID = 8 AND LABEL = 'old' AND AMOUNT = 80) OR (ID = 9 AND LABEL = 'new' AND AMOUNT = 90))) AS got, 0 AS expected
+UNION ALL
+SELECT 'compare in database: different rows on the main output (every input row once)' AS chk, (SELECT COUNT(*) FROM (SELECT DISTINCT ID, LABEL, AMOUNT FROM HOP_UPD_CMP_DEF_WRITTEN) d) AS got, 11 AS expected
+UNION ALL
+SELECT 'compare in database: rows in the target table' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_DEF_TARGET) AS got, 10 AS expected
+UNION ALL
+SELECT 'compare in database: rows in the target table with other values than the last of their key' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_DEF_TARGET WHERE NOT ((ID = 0 AND LABEL = 'old' AND AMOUNT = 0) OR (ID = 1 AND LABEL = 'new' AND AMOUNT = 10) OR (ID = 2 AND LABEL = 'old' AND AMOUNT = 20) OR (ID = 3 AND LABEL = 'old' AND AMOUNT IS NULL) OR (ID = 4 AND LABEL = 'old' AND AMOUNT = 40) OR (ID = 5 AND LABEL = 'old' AND AMOUNT IS NULL) OR (ID = 6 AND LABEL = 'new' AND AMOUNT = 60) OR (ID = 7 AND LABEL = 'new' AND AMOUNT = 70) OR (ID = 8 AND LABEL = 'old' AND AMOUNT = 80) OR (ID = 9 AND LABEL = 'new' AND AMOUNT = 90))) AS got, 0 AS expected
+UNION ALL
+SELECT 'compare in database: records changed by an UPDATE' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_DEF_TOUCHED) AS got, 7 AS expected
+UNION ALL
+SELECT 'compare in database: records changed that did not differ' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_DEF_TOUCHED WHERE ID NOT IN (1, 3, 4, 6, 7, 9)) AS got, 0 AS expected
+UNION ALL
+SELECT 'compare in database: different records changed (1, 3, 4, 6, 7 and 9)' AS chk, (SELECT COUNT(*) FROM (SELECT DISTINCT ID FROM HOP_UPD_CMP_DEF_TOUCHED) d) AS got, 6 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows on the main output plus rows on the error stream' AS chk, (SELECT COUNT(*) FROM (SELECT ID FROM HOP_UPD_CMP_LEG_WRITTEN UNION ALL SELECT ID FROM HOP_UPD_CMP_LEG_REJECTS) s) AS got, 12 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows on the error stream' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_LEG_REJECTS) AS got, 1 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rejects of ID 2 with code UPD002' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_LEG_REJECTS WHERE ID = 2 AND AMOUNT = -1 AND ERR_CODE = 'UPD002') AS got, 1 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows on the main output' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_LEG_WRITTEN) AS got, 11 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows on the main output that are not an input row' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_LEG_WRITTEN WHERE NOT ((ID = 0 AND LABEL = 'old' AND AMOUNT = 0) OR (ID = 1 AND LABEL = 'new' AND AMOUNT = 10) OR (ID = 3 AND LABEL = 'old' AND AMOUNT IS NULL) OR (ID = 6 AND LABEL = 'first' AND AMOUNT = 60) OR (ID = 4 AND LABEL = 'old' AND AMOUNT = 40) OR (ID = 6 AND LABEL = 'new' AND AMOUNT = 60) OR (ID = 5 AND LABEL = 'old' AND AMOUNT IS NULL) OR (ID = 99 AND LABEL = 'new' AND AMOUNT = 1) OR (ID = 7 AND LABEL = 'new' AND AMOUNT = 70) OR (ID = 8 AND LABEL = 'old' AND AMOUNT = 80) OR (ID = 9 AND LABEL = 'new' AND AMOUNT = 90))) AS got, 0 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: different rows on the main output (every input row once)' AS chk, (SELECT COUNT(*) FROM (SELECT DISTINCT ID, LABEL, AMOUNT FROM HOP_UPD_CMP_LEG_WRITTEN) d) AS got, 11 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows in the target table' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_LEG_TARGET) AS got, 10 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: rows in the target table with other values than the last of their key' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_LEG_TARGET WHERE NOT ((ID = 0 AND LABEL = 'old' AND AMOUNT = 0) OR (ID = 1 AND LABEL = 'new' AND AMOUNT = 10) OR (ID = 2 AND LABEL = 'old' AND AMOUNT = 20) OR (ID = 3 AND LABEL = 'old' AND AMOUNT IS NULL) OR (ID = 4 AND LABEL = 'old' AND AMOUNT = 40) OR (ID = 5 AND LABEL = 'old' AND AMOUNT IS NULL) OR (ID = 6 AND LABEL = 'new' AND AMOUNT = 60) OR (ID = 7 AND LABEL = 'new' AND AMOUNT = 70) OR (ID = 8 AND LABEL = 'old' AND AMOUNT = 80) OR (ID = 9 AND LABEL = 'new' AND AMOUNT = 90))) AS got, 0 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: records changed by an UPDATE' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_LEG_TOUCHED) AS got, 7 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: records changed that did not differ' AS chk, (SELECT COUNT(*) FROM HOP_UPD_CMP_LEG_TOUCHED WHERE ID NOT IN (1, 3, 4, 6, 7, 9)) AS got, 0 AS expected
+UNION ALL
+SELECT 'HOP_DATABASE_BATCH_RECOVERY=LEGACY: different records changed (1, 3, 4, 6, 7 and 9)' AS chk, (SELECT COUNT(*) FROM (SELECT DISTINCT ID FROM HOP_UPD_CMP_LEG_TOUCHED) d) AS got, 6 AS expected</sql>
+    <limit>0</limit>
+    <lookup/>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>N</variables_active>
+    <specify_fields>N</specify_fields>
+    <validate_specified_fields>N</validate_specified_fields>
+    <attributes/>
+    <GUI>
+      <xloc>96</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>got &lt;&gt; expected?</name>
+    <type>FilterRows</type>
+    <description></description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <send_true_to>Abort</send_true_to>
+    <send_false_to>ok</send_false_to>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <leftvalue>got</leftvalue>
+        <function>&lt;&gt;</function>
+        <rightvalue>expected</rightvalue>
+      </condition>
+    </compare>
+    <attributes/>
+    <GUI>
+      <xloc>320</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Abort</name>
+    <type>Abort</type>
+    <description>A check failed: the row is logged.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <row_threshold>0</row_threshold>
+    <message>A 0063-update-compare-in-database check failed</message>
+    <always_log_rows>Y</always_log_rows>
+    <abort_option>ABORT_WITH_ERROR</abort_option>
+    <attributes/>
+    <GUI>
+      <xloc>544</xloc>
+      <yloc>48</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>ok</name>
+    <type>Dummy</type>
+    <description></description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <attributes/>
+    <GUI>
+      <xloc>544</xloc>
+      <yloc>144</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>

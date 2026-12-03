@@ -38,7 +38,8 @@ If the row is found the row in the table is updated.
 |Use batch updates?|Allows the use of batch updates.
 |Rows per statement|With batch updates, the number of rows one UPDATE statement carries, on a database type with an UPDATE of several rows whose failed batches are recovered (see below). 100 for a new transform; a transform saved before this option existed updates one row per statement. Variables are allowed.
 See <<multirow,Several rows per statement>>.
-|Skip lookup|Skips the row lookup.
+|Skip lookup|Skips the row lookup: every row is updated, whether its values changed or not.
+|Compare in database|Leaves out the lookup query and puts the comparison in the UPDATE itself, see <<compare-in-database>>.
 |Ignore lookup failure?|Allows the transform to skip lookup failures.
 |Flag field (key found)|Field which contains whether the key was found or not.
 |Connection|The database connection to which data is written.
@@ -115,6 +116,78 @@ The detailed log says which, and how many rows per statement are used.
 
 To go back to one row per statement without changing any transform, tick *Write one row per statement* on the *Advanced* tab of the connection, or set the variable `HOP_DATABASE_MULTI_ROW_DML` to `DISABLED` for every connection.
 `HOP_DATABASE_BATCH_RECOVERY=LEGACY` does the same, because several rows per statement are only written where failed batches are recovered.
+
+[[compare-in-database]]
+== Compare in database
+
+By default the transform runs a `SELECT` for every row to look up the current values, and only runs the `UPDATE` when one of them differs.
+That is one extra round trip per row.
+
+With *Compare in database* there is no lookup query.
+The `UPDATE` itself only touches a row whose update fields differ from the input, with a NULL-safe comparison per update field:
+
+[source,sql]
+----
+UPDATE target SET a = ?, b = ?
+WHERE key = ?
+AND ( ( a <> ? OR ( a IS NULL AND ? = 1 ) OR ( a IS NOT NULL AND ? = 0 ) )
+   OR ( b <> ? OR ( b IS NULL AND ? = 1 ) OR ( b IS NOT NULL AND ? = 0 ) ) )
+----
+
+The two extra parameters per field say whether the new value is set (1) or NULL (0), which works on every database, including those that can't type a parameter that is only tested with `IS NULL`.
+
+The update count of each row tells what happened: a row whose `UPDATE` changed something is counted as updated, a row whose `UPDATE` changed nothing is counted as skipped.
+Every row is passed on.
+A driver that reports no update count for a row (`SUCCESS_NO_INFO`) leaves it counted as updated.
+
+A key that is not found and a row that is unchanged both have an update count of 0, so without a lookup they can't be told apart: a key that is not found is counted as skipped, where a lookup counts it nowhere.
+That is why this option is refused (by the transform check and when the pipeline starts) unless *Skip lookup* or *Ignore lookup failure?* is on, and why the *Flag field (key found)* can't be used with it.
+The dialog switches *Ignore lookup failure?* on and clears the flag field when you select the option, and puts back what they held when you switch the option off again.
+If a missing key has to be an error or has to be flagged, keep the lookup.
+
+The option is used with batch updates on a database whose failed batches are recovered (see _Batches and error handling_ above).
+Everywhere else the rows are handled as without the option, and the log says so:
+
+* without batch updates, or with a commit size of 0;
+* on a database whose failed batches are not recovered;
+* with *When a batch fails, the driver* set to *As before* on the connection, or with `HOP_DATABASE_BATCH_RECOVERY=LEGACY`.
+
+With a failed batch, the rows that the database accepts are counted by the update count of the run that was committed, so the counters stay exact when a batch is recovered row by row.
+
+=== Several rows per statement
+
+With *Rows per statement* above 1 the comparison goes into the UPDATE of several rows (see _Several rows per statement_ above), for example on PostgreSQL and DuckDB:
+
+[source,sql]
+----
+UPDATE target AS t SET a = s.a, b = s.b
+FROM (VALUES (?, ?, ?, ?, ?, ?, ?), ...) s (key, a, b, a_set, b_set, ...)
+WHERE t.key = s.key
+AND ( ( t.a <> s.a OR ( t.a IS NULL AND s.a_set = 1 ) OR ( t.a IS NOT NULL AND s.a_set = 0 ) )
+   OR ( ... ) )
+----
+
+SQL Server and MySQL put the same condition in the `WHERE` of their join.
+Such a statement gives one update count for all of its rows, the number of records it changed.
+That number is only the number of rows that changed something when every row can match one record at most, so several rows go in one statement only when the key fields are exactly the columns of the primary key or of a unique index (or constraint) of the table.
+On any other key, or when the database doesn't say, every row gets a statement of its own and the detailed log says why.
+PostgreSQL is the exception: on such a key its statements of several rows number their rows and return the number of every row that changed a record (`RETURNING`), so each row is counted from that; each of those statements is run on its own rather than in a JDBC batch.
+The counters are exact either way: per statement, the records it changed are counted as updated and its other rows as skipped.
+
+A driver that reports no update count for a statement of several rows (`SUCCESS_NO_INFO`), or a count higher than its rows, can't give exact counters.
+The rows of that batch are then rolled back and written again one row per statement, and so is the rest of the run; the basic log says so once.
+
+To go back to one row per statement for this option too, use one of the ways in _Several rows per statement_ above: *Write one row per statement* on the connection, `HOP_DATABASE_MULTI_ROW_DML=DISABLED`, *Rows per statement* 1, or `HOP_DATABASE_BATCH_RECOVERY=LEGACY`, which also brings back the lookup.
+
+The database decides whether a value differs, not Hop:
+
+* With a case-insensitive collation (the default on MySQL and SQL Server, for example), `abc` and `ABC` are equal, so a change in case only is not written.
+* With an accent-insensitive collation, `e` and `é` are equal, so a change in accents only is not written. The default collation of MySQL 8, `utf8mb4_0900_ai_ci`, is one, and so is every SQL Server collation with `_AI` in its name.
+* SQL Server ignores trailing spaces when it compares text, and so do MySQL and MariaDB with a `PAD SPACE` collation (for example `utf8mb4_general_ci`): `abc` and `abc ` are equal, so a change in trailing spaces only is not written.
+* If such a change has to be written, give the column a binary or a case- and accent-sensitive collation, or keep the lookup: it compares the values in Hop.
+* With several rows per statement the values of the rows are compared as the database types the list of rows. SQL Server compares the text columns of that list in the collation of the target column. On MySQL the values of the list take the collation of the column they are compared with too, also for a column in another character set or collation than the connection (for example `utf8mb4_bin` or `latin1_general_cs`), with client-side and server-side prepared statements alike.
+* Columns that can't be compared with `<>`, such as BLOB and CLOB columns on several databases, can't be update fields with this option: the transform stops on the first row and says which column.
+* A value with more precision than the column (for example a timestamp with nanoseconds) can differ from the stored value every time; such rows are simply updated again.
 
 == Samples
 

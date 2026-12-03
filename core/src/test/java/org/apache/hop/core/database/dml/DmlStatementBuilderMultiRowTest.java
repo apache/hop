@@ -381,6 +381,185 @@ class DmlStatementBuilderMultiRowTest {
             .getSql());
   }
 
+  // ---------------------------------------------------------- UPDATE of changed rows only
+
+  private static DmlSpec changedSpec() throws HopDatabaseException {
+    return DmlSpec.update("TGT", List.of(ID, REGION), List.of(NAME, ID, AMOUNT), true);
+  }
+
+  /** NULL-safe "differs" of NAME and AMOUNT, between the target t and the source s. */
+  private static final String CHANGED =
+      "((t.NAME <> s.NAME OR (t.NAME IS NULL AND s.NAME IS NOT NULL)"
+          + " OR (t.NAME IS NOT NULL AND s.NAME IS NULL))"
+          + " OR (t.AMOUNT <> s.AMOUNT OR (t.AMOUNT IS NULL AND s.AMOUNT IS NOT NULL)"
+          + " OR (t.AMOUNT IS NOT NULL AND s.AMOUNT IS NULL)))";
+
+  /** The one-row statement has the same form, so that it compares the same way. */
+  @ParameterizedTest
+  @ValueSource(ints = {1, 3})
+  void changedRowsOnlyFromSource(int rows) throws Exception {
+    DmlStatement statement =
+        build(
+            update(DmlSyntax.UpdateForm.FROM_SOURCE, DmlSyntax.RowSource.VALUES),
+            null,
+            changedSpec(),
+            rows);
+    assertEquals(
+        "UPDATE TGT AS t SET NAME = s.NAME, AMOUNT = s.AMOUNT FROM (VALUES "
+            + repeat("(?, ?, ?, ?)", rows, ", ")
+            + ") "
+            + VALUES_SOURCE_4
+            + " WHERE t.ID = s.ID AND t.REGION = s.REGION AND "
+            + CHANGED,
+        statement.getSql());
+    assertArrayEquals(new int[] {0, 1, 2, 3}, statement.getLayout());
+  }
+
+  @Test
+  void changedRowsOnlyFromJoin() throws Exception {
+    assertEquals(
+        "UPDATE t SET NAME = s.NAME, AMOUNT = s.AMOUNT FROM TGT AS t INNER JOIN (VALUES (?, ?, ?,"
+            + " ?), (?, ?, ?, ?)) "
+            + VALUES_SOURCE_4
+            + " ON t.ID = s.ID AND t.REGION = s.REGION WHERE "
+            + CHANGED,
+        build(
+                update(DmlSyntax.UpdateForm.FROM_JOIN, DmlSyntax.RowSource.VALUES),
+                null,
+                changedSpec(),
+                2)
+            .getSql());
+  }
+
+  @Test
+  void changedRowsOnlyJoinSet() throws Exception {
+    assertEquals(
+        "UPDATE TGT AS t INNER JOIN (SELECT ? AS ID, ? AS REGION, ? AS NAME, ? AS AMOUNT UNION ALL"
+            + " SELECT ?, ?, ?, ?) s ON t.ID = s.ID AND t.REGION = s.REGION"
+            + " SET t.NAME = s.NAME, t.AMOUNT = s.AMOUNT WHERE "
+            + CHANGED,
+        build(
+                update(DmlSyntax.UpdateForm.JOIN_SET, DmlSyntax.RowSource.SELECT),
+                null,
+                changedSpec(),
+                2)
+            .getSql());
+  }
+
+  @Test
+  void changedRowsOnlyMerge() throws Exception {
+    assertEquals(
+        "MERGE INTO TGT t USING (VALUES (?, ?, ?, ?), (?, ?, ?, ?)) "
+            + VALUES_SOURCE_4
+            + " ON (t.ID = s.ID AND t.REGION = s.REGION)"
+            + " WHEN MATCHED AND "
+            + CHANGED
+            + " THEN UPDATE SET NAME = s.NAME, AMOUNT = s.AMOUNT;",
+        build(
+                update(DmlSyntax.UpdateForm.MERGE, DmlSyntax.RowSource.VALUES),
+                null,
+                changedSpec(),
+                2)
+            .getSql());
+  }
+
+  @Test
+  void changedRowsOnlyMergeWithTheConditionInTheUpdate() throws Exception {
+    DmlSyntax syntax =
+        DmlSyntax.builder()
+            .rowSource(DmlSyntax.RowSource.SELECT_FROM_DUAL)
+            .updateForm(DmlSyntax.UpdateForm.MERGE)
+            .upsert(MERGE.withChangedCondition(DmlSyntax.ChangedCondition.UPDATE_WHERE))
+            .build();
+    assertEquals(
+        "MERGE INTO TGT t USING (SELECT ? AS ID, ? AS REGION, ? AS NAME, ? AS AMOUNT FROM dual)"
+            + " s ON (t.ID = s.ID AND t.REGION = s.REGION)"
+            + " WHEN MATCHED THEN UPDATE SET NAME = s.NAME, AMOUNT = s.AMOUNT WHERE "
+            + CHANGED,
+        build(syntax, null, changedSpec(), 1).getSql());
+  }
+
+  @Test
+  void changedRowsOnlyNeedAnUpdateForm() {
+    assertThrows(HopDatabaseException.class, () -> build(null, null, changedSpec(), 1));
+  }
+
+  private static DmlSyntax returning() {
+    return update(DmlSyntax.UpdateForm.FROM_SOURCE, DmlSyntax.RowSource.VALUES)
+        .withUpdateReturnsSource(true);
+  }
+
+  /** Rows numbered in the source, and the numbers of the rows that changed a record returned. */
+  @Test
+  void changedRowsReturnTheirNumbers() throws Exception {
+    DmlStatement statement = build(returning(), null, changedSpec().withRowNumbersReturned(), 3);
+    assertEquals(
+        "UPDATE TGT AS t SET NAME = s.NAME, AMOUNT = s.AMOUNT FROM (VALUES (1, ?, ?, ?, ?), (2, ?,"
+            + " ?, ?, ?), (3, ?, ?, ?, ?)) AS s (hop_row_number, ID, REGION, NAME, AMOUNT)"
+            + " WHERE t.ID = s.ID AND t.REGION = s.REGION AND "
+            + CHANGED
+            + " RETURNING s.hop_row_number",
+        statement.getSql());
+    // The numbers are no parameters.
+    assertArrayEquals(new int[] {0, 1, 2, 3}, statement.getLayout());
+  }
+
+  /** A statement of one row has its update count, and returns nothing. */
+  @Test
+  void oneChangedRowReturnsNothing() throws Exception {
+    assertEquals(
+        build(returning(), null, changedSpec(), 1).getSql(),
+        build(returning(), null, changedSpec().withRowNumbersReturned(), 1).getSql());
+  }
+
+  /** Only a syntax that declares it returns the rows of an UPDATE. */
+  @Test
+  void returnedRowsNeedTheirDeclaration() throws Exception {
+    DmlSpec spec = changedSpec().withRowNumbersReturned();
+    assertThrows(
+        HopDatabaseException.class,
+        () ->
+            build(
+                update(DmlSyntax.UpdateForm.FROM_SOURCE, DmlSyntax.RowSource.VALUES),
+                null,
+                spec,
+                2));
+    assertThrows(
+        HopDatabaseException.class,
+        () ->
+            build(
+                update(DmlSyntax.UpdateForm.FROM_JOIN, DmlSyntax.RowSource.VALUES)
+                    .withUpdateReturnsSource(true),
+                null,
+                spec,
+                2));
+    assertThrows(
+        HopDatabaseException.class,
+        () -> DmlSpec.update("TGT", List.of(ID), List.of(NAME)).withRowNumbersReturned());
+  }
+
+  /** A column with the name of the row numbers would make the source ambiguous. */
+  @Test
+  void aColumnNamedAsTheRowNumbersIsRefused() throws Exception {
+    DmlSpec spec =
+        DmlSpec.update("TGT", List.of(ID), List.of(DmlColumn.of("HOP_ROW_NUMBER")), true)
+            .withRowNumbersReturned();
+    assertThrows(HopDatabaseException.class, () -> build(returning(), null, spec, 2));
+  }
+
+  /** A column that can't be compared: every matched row is updated, as an upsert does. */
+  @Test
+  void anUncomparableColumnUpdatesEveryMatchedRow() throws Exception {
+    DmlSpec spec =
+        DmlSpec.update(
+            "TGT", List.of(ID), List.of(NAME, new DmlColumn("NOTES", "CLOB", false)), true);
+    assertEquals(
+        "UPDATE TGT AS t SET NAME = s.NAME, NOTES = s.NOTES FROM (VALUES (?, ?, ?), (?, ?, ?))"
+            + " AS s (ID, NAME, NOTES) WHERE t.ID = s.ID",
+        build(update(DmlSyntax.UpdateForm.FROM_SOURCE, DmlSyntax.RowSource.VALUES), null, spec, 2)
+            .getSql());
+  }
+
   // ------------------------------------------------------------------------------ DELETE
 
   private static DmlSpec deleteSpec(DmlColumn... keys) throws HopDatabaseException {

@@ -62,11 +62,17 @@ public final class DmlSpec {
   private final List<DmlColumn> updated;
 
   /**
-   * Update a matched row only when one of the updated columns differs, comparing NULLs as equal.
-   * When a column of the SET list can't be compared, every matched row is updated, see {@link
-   * #getUncomparableSetColumns()}.
+   * Update a matched row only when one of the updated columns differs, comparing NULLs as equal: an
+   * upsert, or an UPDATE of several rows. When a column of the SET list can't be compared, every
+   * matched row is updated, see {@link #getUncomparableSetColumns()}.
    */
   private final boolean updateOnlyChanged;
+
+  /**
+   * An UPDATE of several rows numbers its rows 1, 2, ... in its source and returns the number of
+   * every row that changed a record, see {@link #withRowNumbersReturned()}.
+   */
+  private final boolean returningRowNumbers;
 
   /** Every column a bind row holds, keys first, each once. */
   private final List<DmlColumn> sourceColumns;
@@ -82,7 +88,20 @@ public final class DmlSpec {
       List<DmlColumn> updated,
       boolean updateOnlyChanged)
       throws HopDatabaseException {
+    this(operation, quotedTable, keys, inserted, updated, updateOnlyChanged, false);
+  }
+
+  private DmlSpec(
+      DmlOperation operation,
+      String quotedTable,
+      List<DmlColumn> keys,
+      List<DmlColumn> inserted,
+      List<DmlColumn> updated,
+      boolean updateOnlyChanged,
+      boolean returningRowNumbers)
+      throws HopDatabaseException {
     this.operation = operation;
+    this.returningRowNumbers = returningRowNumbers;
     this.quotedTable = quotedTable;
     this.keys = keys == null ? List.of() : List.copyOf(keys);
     this.inserted = inserted == null ? List.of() : List.copyOf(inserted);
@@ -144,7 +163,24 @@ public final class DmlSpec {
    */
   public static DmlSpec update(String quotedTable, List<DmlColumn> keys, List<DmlColumn> set)
       throws HopDatabaseException {
-    return new DmlSpec(DmlOperation.UPDATE, quotedTable, keys, List.of(), set, false);
+    return update(quotedTable, keys, set, false);
+  }
+
+  /**
+   * An UPDATE that, with {@code updateOnlyChanged}, leaves a matched row alone when none of the set
+   * columns differs, comparing NULLs as equal. Its update count then counts the rows that changed.
+   * The statements of such a spec are written in the dialect's {@link DmlSyntax.UpdateForm}, also
+   * for one row, see {@link DmlStatementBuilder}.
+   *
+   * @param quotedTable the target table, quoted and schema-qualified
+   * @param keys the columns that identify a row
+   * @param set the columns to update; key columns among them are left alone
+   * @param updateOnlyChanged true to update a matched row only when one of the set columns differs
+   */
+  public static DmlSpec update(
+      String quotedTable, List<DmlColumn> keys, List<DmlColumn> set, boolean updateOnlyChanged)
+      throws HopDatabaseException {
+    return new DmlSpec(DmlOperation.UPDATE, quotedTable, keys, List.of(), set, updateOnlyChanged);
   }
 
   /**
@@ -219,11 +255,31 @@ public final class DmlSpec {
       return this;
     }
     try {
-      return new DmlSpec(operation, quotedTable, typed, inserted, updated, updateOnlyChanged);
+      return new DmlSpec(
+          operation, quotedTable, typed, inserted, updated, updateOnlyChanged, returningRowNumbers);
     } catch (HopDatabaseException e) {
       // The same columns as this spec, which was valid.
       throw new IllegalStateException(e);
     }
+  }
+
+  /**
+   * An UPDATE of changed rows only, whose statements of several rows say which of their rows
+   * changed a record: the source numbers its rows 1, 2, ... and the statement returns the number of
+   * every row it matched, {@code RETURNING s.row}. An update count can't say that when a row
+   * matches several records, on a key that is not unique. Only for a database whose syntax declares
+   * {@link DmlSyntax#updateReturnsSource()}; a statement of one row is written without it and its
+   * update count says what it did. Run such a statement with {@code executeQuery}.
+   *
+   * @return a copy that returns the row numbers
+   * @throws HopDatabaseException when this is not an UPDATE of changed rows only
+   */
+  public DmlSpec withRowNumbersReturned() throws HopDatabaseException {
+    if (operation != DmlOperation.UPDATE || !updateOnlyChanged) {
+      throw new HopDatabaseException(
+          "Only an UPDATE of changed rows only returns the numbers of its rows");
+    }
+    return new DmlSpec(operation, quotedTable, keys, inserted, updated, true, true);
   }
 
   /**
@@ -259,7 +315,8 @@ public final class DmlSpec {
           castAsBound(keys, casts),
           castAsBound(inserted, casts),
           castAsBound(updated, casts),
-          updateOnlyChanged);
+          updateOnlyChanged,
+          returningRowNumbers);
     } catch (HopDatabaseException e) {
       // The same columns as this spec, which was valid.
       throw new IllegalStateException(e);
