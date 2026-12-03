@@ -99,12 +99,13 @@ With a commit size of 0, or on a connection shared by a transactional pipeline, 
 [[multirow]]
 == Several rows per statement
 
-With *Use batch updates* on and *Rows per statement* above 1, the insert batch and the update batch of a window are written as statements of several rows each: the inserts as `INSERT INTO t (a, b) VALUES (?, ?), (?, ?), ...`, the updates as one UPDATE that joins the table with the rows of the window (`UPDATE t SET b = s.b FROM (VALUES (?, ?), ...) s (a, b) WHERE t.a = s.a` on PostgreSQL, a join or a `MERGE` on other databases).
+With *Use batch updates* on and *Rows per statement* above 1, the insert batch and the update batch of a window are written as statements of several rows each: the inserts as `INSERT INTO t (a, b) VALUES (?, ?), (?, ?), ...`, the updates as one UPDATE that joins the table with the rows of the window (`UPDATE t SET b = s.b FROM (VALUES (?, ?), ...) s (a, b) WHERE t.a = s.a` on PostgreSQL and DuckDB, a join on SQL Server and MySQL).
 Every row is still looked up on its own, so the choice between an insert, an update and nothing to do is the same as with one row per statement, and so is everything listed above: the order of the rows, the inserts before the updates, a key that waits in a batch, the counters and the error codes.
 
 This is done on the database types whose statements of several rows have been checked.
-An INSERT of several rows is written on PostgreSQL, MySQL, Microsoft SQL Server, H2, DuckDB and Apache Derby; an UPDATE of several rows on PostgreSQL, MySQL, Microsoft SQL Server, Oracle and DuckDB.
-The other statement then writes one row per statement: on H2 and Derby the updates, on Oracle the inserts.
+An INSERT of several rows is written on PostgreSQL, MySQL, Microsoft SQL Server, H2, DuckDB and Apache Derby; an UPDATE of several rows on PostgreSQL, MySQL, Microsoft SQL Server and DuckDB.
+The other statement then writes one row per statement: on H2 and Derby the updates.
+Oracle writes both one row per statement: there a batch of one-row statements is faster than a statement of several rows.
 A remainder shorter than the rows per statement is sent as a few statements of smaller sizes, and a database's limits on rows or parameters per statement lower the rows per statement where needed.
 When a statement of several rows fails, its rows are run again one by one, so with an error hop exactly the refused rows go to the error hop (error code `ISU002`) and the others are committed; without one the transform stops as described above.
 A value that can't be bound to the statement fails when the row arrives, as with one row per statement: the row goes to the error hop with error code `ISU001`, or the transform stops.

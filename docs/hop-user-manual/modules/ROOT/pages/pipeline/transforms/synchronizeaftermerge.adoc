@@ -144,7 +144,7 @@ Each statement of each table writes one row per statement, as before, when:
 * the database type declares no such statement of several rows for it, or its limit on parameters leaves room for one row only.
 
 The detailed log says which, and how many rows per statement each statement of each table uses.
-The database types that declare these statements are listed in the development manual under "Creating a dialect": PostgreSQL, Microsoft SQL Server (native), MySQL and DuckDB declare all three, Oracle the update and the delete, H2 and Apache Derby the insert.
+The database types that declare these statements are listed in the development manual under "Creating a dialect": PostgreSQL, Microsoft SQL Server (native), MySQL and DuckDB declare all three, Oracle the delete, H2 and Apache Derby the insert.
 
 Statement-level triggers fire once per statement and see all of its rows; a trigger that expects one row per statement needs *Rows per statement* 1.
 

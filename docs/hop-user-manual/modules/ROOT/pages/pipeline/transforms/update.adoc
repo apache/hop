@@ -92,9 +92,9 @@ FROM (VALUES (?, ?, ?), (?, ?, ?)) s (id, name, amount)
 WHERE t.id = s.id
 ----
 
-SQL Server and MySQL join the target table with such a list of rows, and Oracle runs a `MERGE` with only `WHEN MATCHED`.
-This is done on the database types whose UPDATE of several rows and failed batches have been checked: PostgreSQL, MySQL, Microsoft SQL Server (native), Oracle and DuckDB.
-H2 and Apache Derby update one row per statement.
+SQL Server and MySQL join the target table with such a list of rows.
+This is done on the database types whose UPDATE of several rows and failed batches have been checked: PostgreSQL, MySQL, Microsoft SQL Server (native) and DuckDB.
+Oracle, H2 and Apache Derby update one row per statement; on Oracle a batch of one-row UPDATEs is faster than a statement of several rows.
 
 Several rows go in one statement, with a lookup per row and with *Skip lookup*, only when:
 
@@ -107,7 +107,7 @@ The rows keep their input order: when the same key comes again, the statement is
 
 When a statement of several rows fails, its rows are run again one by one, so with an error hop exactly the refused rows go to the error hop (error code `UPD002`) and the others are committed; without one the transform stops and the failed batch is rolled back.
 
-Statement-level triggers fire once per statement and see all of its rows: every trigger on SQL Server, `FOR EACH STATEMENT` triggers on PostgreSQL and triggers without `FOR EACH ROW` on Oracle.
+Statement-level triggers fire once per statement and see all of its rows: every trigger on SQL Server and `FOR EACH STATEMENT` triggers on PostgreSQL.
 A trigger that expects one row per UPDATE needs *Rows per statement* 1.
 Row-level triggers still fire once per row.
 
