@@ -55,6 +55,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.postgresql.PGConnection;
@@ -68,6 +69,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * of another ("savepoint does not exist", then "current transaction is aborted"), and one
  * transform's rollback undoes the rows another transform already wrote.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PostgreSqlSharedConnectionSavepointIT {
 
   private static final int ROWS = 3_000;

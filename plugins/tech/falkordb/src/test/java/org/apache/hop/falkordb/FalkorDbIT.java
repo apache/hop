@@ -54,12 +54,14 @@ import org.apache.hop.neo4j.execution.path.base.NeoExecutionViewerTabBase;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 /** Runs a FalkorDB graph database connection against a real FalkorDB server. */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class FalkorDbIT {
   private static GenericContainer<?> falkordb;
   private static FalkorDbGraphDatabase graphDatabase;

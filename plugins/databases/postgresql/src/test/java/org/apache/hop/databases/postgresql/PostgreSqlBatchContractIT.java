@@ -28,6 +28,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.batch.DialectContractCheck;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
@@ -37,6 +38,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * pgjdbc against PostgreSQL: with every option that could change it, a failed batch loses the whole
  * batch, as the dialect declares.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PostgreSqlBatchContractIT {
 
   private static PostgreSQLContainer<?> container;

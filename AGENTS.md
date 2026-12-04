@@ -38,6 +38,10 @@ concise — we will expand the sections below over time.
   (`import org.example.*`, `import static org.junit.jupiter.api.Assertions.*`).
   Checkstyle `AvoidStarImport` fails the build. Import each type and each
   static method by name. Drop an import that nothing in the file calls.
+- **Testcontainers:** a test class that starts a container carries
+  `@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")`
+  at class level. The Jenkins build sets `-DSkipTestContainers=true`; GitHub
+  Actions and local builds still run these tests.
 - **License headers:** every new source/text file needs the Apache License 2.0
   header — Apache RAT fails the build otherwise.
 - **Contributing & PRs:** see [CONTRIBUTING.md](./CONTRIBUTING.md).

@@ -36,6 +36,7 @@ import org.apache.hop.pipeline.transforms.sql.ExecSqlRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -49,6 +50,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * savepoint per row on the shared connection), for a parameterised INSERT and UPDATE. All three
  * must write the same rows, with the same counts, and send the same rows to the error hop.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class ExecSqlRowWindowPostgresIT {
 
   private static final int ROWS = 2_000;

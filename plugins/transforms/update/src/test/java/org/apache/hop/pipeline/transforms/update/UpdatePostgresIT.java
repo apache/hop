@@ -47,6 +47,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
@@ -57,6 +58,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * failing row may go to the error hop, the rows after it must still be updated. Also in a
  * transactional pipeline, where several transforms share one connection.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class UpdatePostgresIT {
 
   private static final String CONNECTION = "pg";

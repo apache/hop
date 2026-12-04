@@ -61,12 +61,14 @@ import org.apache.hop.neo4j.execution.path.base.NeoExecutionViewerTabBase;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 /** Runs an Apache AGE graph database connection against PostgreSQL with AGE. */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class AgeIT {
   private static GenericContainer<?> age;
   private static AgeGraphDatabase graphDatabase;

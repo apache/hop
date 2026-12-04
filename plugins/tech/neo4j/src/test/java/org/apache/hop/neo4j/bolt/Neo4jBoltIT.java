@@ -55,6 +55,7 @@ import org.apache.hop.neo4j.shared.NeoConnectionUtils;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.Neo4jContainer;
 import org.testcontainers.utility.DockerImageName;
@@ -65,6 +66,7 @@ import org.testcontainers.utility.DockerImageName;
  *
  * <p>Skipped when Docker is unavailable or the container cannot start in time.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class Neo4jBoltIT {
   private static Neo4jContainer<?> neo4j;
   private static GraphDatabaseMeta graphDatabaseMeta;

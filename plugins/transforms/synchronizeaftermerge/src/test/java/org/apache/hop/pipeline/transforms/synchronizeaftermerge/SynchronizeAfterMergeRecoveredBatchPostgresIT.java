@@ -51,6 +51,7 @@ import org.apache.hop.pipeline.transforms.synchronizeaftermerge.SynchronizeAfter
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -61,6 +62,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * batched, without a savepoint per row, and a failed batch is recovered: every row reaches exactly
  * one stream, in input order, after its commit.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class SynchronizeAfterMergeRecoveredBatchPostgresIT {
 
   @BeforeAll

@@ -42,6 +42,7 @@ import org.apache.hop.pipeline.transforms.update.UpdateRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -58,6 +59,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * was, which HOP_DATABASE_BATCH_RECOVERY=LEGACY still gives, and which PostgreSQL's look-alikes
  * still get: they declare no contract.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class UpdateBatchBehaviourPostgresIT {
 
   /** A dialect that extends PostgreSQL, as Greenplum, Redshift and CockroachDB do. */

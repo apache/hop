@@ -65,6 +65,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
@@ -75,6 +76,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * data type, the date modes under several regional settings, lazy-conversion numbers and client
  * encodings other than UTF-8 (issue 9678).
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PGBulkLoaderPostgresIT {
   private static final String LATIN1_DATABASE = "latin1db";
 

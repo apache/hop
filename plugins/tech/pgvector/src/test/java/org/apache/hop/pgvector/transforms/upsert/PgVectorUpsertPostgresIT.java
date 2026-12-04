@@ -53,6 +53,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
@@ -65,6 +66,7 @@ import org.testcontainers.utility.DockerImageName;
  * chunks around them must still be stored. Also in a transactional pipeline, where several
  * transforms share one connection.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PgVectorUpsertPostgresIT {
 
   private static final String CONNECTION = "pg";

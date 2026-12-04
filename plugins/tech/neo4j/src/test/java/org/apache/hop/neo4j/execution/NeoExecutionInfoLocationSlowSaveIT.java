@@ -52,6 +52,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.neo4j.driver.AuthTokens;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.GraphDatabase;
@@ -68,6 +69,7 @@ import org.testcontainers.utility.DockerImageName;
  * minutes. The test makes a save wait for as long as it wants: it holds a write lock on the
  * pipeline's Execution node in an open transaction, so the timer tick blocks inside Neo4j.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class NeoExecutionInfoLocationSlowSaveIT {
 
   private static final String PASSWORD = "hop-it-8808";

@@ -38,6 +38,7 @@ import org.apache.hop.junit.merge.RealDriverMergeScenario;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.testcontainers.DockerClientFactory;
@@ -56,6 +57,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
  * a running server with {@code -Dhop.db2.url=jdbc:db2://host:port/testdb} (user db2inst1, password
  * {@value #PASSWORD}).
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class DB2MergeIT {
 
   private static final String PASSWORD = "Hop_Db2_2026";

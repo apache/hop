@@ -35,6 +35,7 @@ import org.apache.hop.pipeline.transforms.delete.DeleteRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -50,6 +51,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * rows.
  */
 @EnabledIfSystemProperty(named = "hop.batch.benchmark", matches = "true")
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class DeleteMultiRowBenchmarkPostgresIT {
 
   private static final int ROWS = Integer.getInteger("hop.batch.benchmark.rows", 100_000);

@@ -36,6 +36,7 @@ import org.apache.hop.junit.dml.RealDriverCastScenario.Case;
 import org.apache.hop.junit.dml.RealDriverCastScenario.Outcome;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -52,6 +53,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
  * it runs emulated on ARM); run with {@code -Dhop.it.dml=true}.
  */
 @EnabledIfSystemProperty(named = "hop.it.dml", matches = "true")
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class MsSqlServerCastIT {
 
   private static final String PASSWORD = "Hop_Merge_2026!";

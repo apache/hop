@@ -46,6 +46,7 @@ import org.apache.hop.neo4j.logging.util.LoggingCore;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.neo4j.driver.AuthTokens;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.GraphDatabase;
@@ -70,6 +71,7 @@ import org.testcontainers.utility.DockerImageName;
  *
  * <p>Skipped when Docker is unavailable or the Neo4j container cannot start in time.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class NeoLoggingLineageIT {
 
   private static final String WORKFLOW_ID = "it-8704-workflow";

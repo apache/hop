@@ -40,6 +40,7 @@ import org.apache.hop.pipeline.transforms.delete.DeleteBatchBehaviourH2Test.Lega
 import org.apache.hop.pipeline.transforms.delete.DeleteRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -58,6 +59,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * connection still give, and which PostgreSQL's look-alikes still get: they declare no contract.
  * The other tests run on the default path as well.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class DeleteBatchBehaviourPostgresIT {
 
   /** A dialect that extends PostgreSQL, as Greenplum, Redshift and CockroachDB do. */

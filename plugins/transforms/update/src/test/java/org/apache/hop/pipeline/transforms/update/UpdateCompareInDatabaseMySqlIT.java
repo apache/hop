@@ -39,6 +39,7 @@ import org.apache.hop.pipeline.transforms.update.UpdateRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -56,6 +57,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
  * case-insensitive collation, columns with another collation than the connection's, and statements
  * cut by bytes under a low maxAllowedPacket. The driver is downloaded, as Hop does.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class UpdateCompareInDatabaseMySqlIT {
 
   private static final String PASSWORD = "hop-compare";

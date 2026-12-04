@@ -33,12 +33,14 @@ import org.apache.hop.core.vectorstore.VectorStoreConformance;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 /** The vector store conformance tests against a real Qdrant server. */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class QdrantVectorStoreIT extends VectorStoreConformance {
   private static final AtomicInteger COUNTER = new AtomicInteger();
   private static final IVariables variables = Variables.getADefaultVariableSpace();

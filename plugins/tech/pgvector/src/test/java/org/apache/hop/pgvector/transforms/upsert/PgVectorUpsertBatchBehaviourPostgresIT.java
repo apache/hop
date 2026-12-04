@@ -48,6 +48,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -73,6 +74,7 @@ import org.testcontainers.utility.DockerImageName;
  * was, which HOP_DATABASE_BATCH_RECOVERY=LEGACY still gives; the others hold on the default path
  * and with LEGACY alike. A test whose name says Buggy pins behaviour that is wrong.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PgVectorUpsertBatchBehaviourPostgresIT {
 
   static final String TABLE = "chunks";

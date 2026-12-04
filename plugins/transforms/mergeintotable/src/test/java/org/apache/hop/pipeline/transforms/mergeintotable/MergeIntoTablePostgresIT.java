@@ -33,6 +33,7 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.databases.postgresql.PostgreSqlDatabaseMeta;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -46,6 +47,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * UPDATE refuses it, and the other rows must be written. Needs Docker; run with {@code
  * -Dit.test=MergeIntoTablePostgresIT}.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class MergeIntoTablePostgresIT {
 
   private static PostgreSQLContainer<?> container;

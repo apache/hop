@@ -29,6 +29,7 @@ import org.apache.hop.pipeline.transforms.tableoutput.TableOutputRowWindowPins.M
 import org.apache.hop.pipeline.transforms.tableoutput.TableOutputRowWindowPins.Scenario;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.testcontainers.DockerClientFactory;
@@ -38,6 +39,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * Pins {@link TableOutputRowWindowPins} on PostgreSQL, where a failed statement really aborts the
  * transaction: the lines are the ones pinned on H2 by {@link TableOutputRowWindowPinTest}.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class TableOutputRowWindowPinPostgresIT {
 
   private static PostgreSQLContainer<?> container;

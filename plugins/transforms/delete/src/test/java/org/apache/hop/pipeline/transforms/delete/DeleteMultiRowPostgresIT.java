@@ -49,6 +49,7 @@ import org.apache.hop.pipeline.transforms.delete.DeleteRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -62,6 +63,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * USING} a derived table of cast parameters. Every row must reach exactly one stream, in input
  * order, after its commit, with the error codes and counters of one row per statement.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class DeleteMultiRowPostgresIT {
 
   private static PostgreSQLContainer<?> container;

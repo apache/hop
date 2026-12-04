@@ -47,6 +47,7 @@ import org.apache.hop.core.database.dml.UpsertForm;
 import org.apache.hop.junit.merge.RealDriverMergeScenario;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 
@@ -54,6 +55,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * Runs the declared MERGE syntax against PostgreSQL 18, and checks that PostgreSQL 14, which has no
  * MERGE, is refused by version. Needs Docker; run with {@code -Dtest=PostgreSqlMergeIT}.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PostgreSqlMergeIT {
 
   @BeforeAll

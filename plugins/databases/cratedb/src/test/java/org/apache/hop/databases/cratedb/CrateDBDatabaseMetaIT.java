@@ -31,12 +31,14 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.postgresql.util.PSQLException;
 import org.testcontainers.cratedb.CrateDBContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class CrateDBDatabaseMetaIT {
 
   @Container static CrateDBContainer crateDBContainer = new CrateDBContainer("crate");

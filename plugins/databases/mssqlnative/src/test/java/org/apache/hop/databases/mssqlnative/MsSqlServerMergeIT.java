@@ -44,6 +44,7 @@ import org.apache.hop.databases.mssql.MsSqlServerDatabaseMeta;
 import org.apache.hop.junit.merge.RealDriverMergeScenario;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -57,6 +58,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
  * {@code -Dtest=MsSqlServerMergeIT}.
  */
 @EnabledIfSystemProperty(named = "hop.it.dml", matches = "true")
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class MsSqlServerMergeIT {
 
   private static final String PASSWORD = "Hop_Merge_2026!";

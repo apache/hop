@@ -35,6 +35,7 @@ import org.apache.commons.vfs2.impl.DefaultFileSystemManager;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.vfs.azure.metadatatype.AzureMetadataType;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
@@ -45,6 +46,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * at Azurite. The fixtures are uploaded with the Blob API, not through the provider.
  */
 @Testcontainers(disabledWithoutDocker = true)
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class AzureProviderReadSuiteTest extends ProviderReadTestSuite {
 
   /** Azurite's well-known development account. */
