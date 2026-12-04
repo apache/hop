@@ -31,6 +31,7 @@ import org.apache.hop.neo4j.execution.path.base.NeoExecutionViewerTabBase;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.neo4j.driver.AuthTokens;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.GraphDatabase;
@@ -53,6 +54,7 @@ import org.testcontainers.utility.DockerImageName;
  * constrained CI agents). Unit tests in {@link HopNeo4jPerspectiveTest} still guard the Cypher
  * shape without Docker.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class ErrorPathCypherIT {
 
   private static Neo4jContainer<?> neo4j;

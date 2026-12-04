@@ -48,6 +48,7 @@ import org.apache.hop.junit.dml.RealDriverDmlScenario;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -62,6 +63,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * -Dhop.dml.benchmark=true} also times 100,000 rows of each operation, one row per statement
  * against 100.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PostgreSqlDmlIT {
 
   private static final Map<String, PostgreSQLContainer<?>> CONTAINERS = new HashMap<>();

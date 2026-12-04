@@ -40,6 +40,7 @@ import org.apache.hop.pipeline.transforms.update.UpdateRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -53,6 +54,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * passed on, and the counters come from the update counts, exact with several rows per statement on
  * the primary key or a unique index.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class UpdateCompareInDatabasePostgresIT {
 
   private static PostgreSQLContainer<?> container;

@@ -43,6 +43,7 @@ import org.apache.hop.pipeline.transforms.synchronizeaftermerge.SynchronizeAfter
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -55,6 +56,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * statement aborts the transaction, so a failed batch is rolled back and its statements before the
  * one that failed are sent again, and the rows of that one are run one by one.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class SynchronizeAfterMergeMultiRowPostgresIT {
 
   @BeforeAll

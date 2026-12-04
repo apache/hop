@@ -48,11 +48,13 @@ import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /** The vector store conformance tests against PostgreSQL with pgvector. */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PgVectorStoreIT extends VectorStoreConformance {
   private static final String CONNECTION = "pg";
   private static final AtomicInteger COUNTER = new AtomicInteger();

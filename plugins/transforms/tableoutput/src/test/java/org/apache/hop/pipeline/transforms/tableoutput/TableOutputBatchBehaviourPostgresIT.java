@@ -44,6 +44,7 @@ import org.apache.hop.pipeline.transforms.tableoutput.TableOutputRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -59,6 +60,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * row runs behind a savepoint, so the failed rows go to the error hop one by one with TOP001.
  * Without an error hop it batches, and a failed statement aborts the whole transaction.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class TableOutputBatchBehaviourPostgresIT {
 
   private static final String SELECT_TARGET = "SELECT id, name FROM target ORDER BY id";

@@ -31,6 +31,7 @@ import org.apache.commons.vfs2.ProviderReadTestSuite;
 import org.apache.commons.vfs2.ProviderTestFixtures;
 import org.apache.commons.vfs2.impl.DefaultFileSystemManager;
 import org.apache.hop.vfs.gs.config.GoogleCloudConfigSingleton;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
@@ -42,6 +43,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * emulator; the fixtures are uploaded with that client directly, not through the provider.
  */
 @Testcontainers(disabledWithoutDocker = true)
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class GoogleStorageProviderReadSuiteTest extends ProviderReadTestSuite {
 
   private static final String BUCKET = "hop-vfs-read-tests";

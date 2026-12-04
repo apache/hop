@@ -40,6 +40,7 @@ import org.apache.hop.pipeline.transforms.tableoutput.TableOutputRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -53,6 +54,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * must reach exactly one stream in input order, and the table must hold exactly the rows on the
  * main output, with and without pgjdbc's reWriteBatchedInserts.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class TableOutputRecoveredBatchPostgresIT {
 
   private static final String SELECT_TARGET = "SELECT id, name FROM target ORDER BY id";

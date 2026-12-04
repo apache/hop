@@ -50,6 +50,7 @@ import org.apache.hop.marketplace.resolve.MavenRepositoryClient;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.testcontainers.containers.GenericContainer;
@@ -76,6 +77,7 @@ import org.testcontainers.utility.DockerImageName;
     named = "marketplace.it",
     matches = "true",
     disabledReason = "Artifactory container is opt-in; run with -Dmarketplace.it=true")
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class JfrogArtifactoryBrowseIT {
 
   private static final DockerImageName IMAGE =

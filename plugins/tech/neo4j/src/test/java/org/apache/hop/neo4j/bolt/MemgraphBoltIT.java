@@ -69,6 +69,7 @@ import org.apache.hop.neo4j.shared.NeoHopData;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Session;
 import org.testcontainers.DockerClientFactory;
@@ -82,6 +83,7 @@ import org.testcontainers.utility.DockerImageName;
  *
  * <p>Skipped when Docker is unavailable or the container cannot start in time.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class MemgraphBoltIT {
   private static GenericContainer<?> memgraph;
   private static GraphDatabaseMeta graphDatabaseMeta;

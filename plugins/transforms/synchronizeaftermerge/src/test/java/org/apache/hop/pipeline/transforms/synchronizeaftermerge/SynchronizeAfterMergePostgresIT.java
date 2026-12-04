@@ -50,6 +50,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
@@ -66,6 +67,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * too long for its column, so its insert or update fails; a delete doesn't write the name and never
  * fails.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class SynchronizeAfterMergePostgresIT {
 
   private static final String CONNECTION = "pg";

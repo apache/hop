@@ -28,10 +28,12 @@ import org.apache.hop.junit.dates.DateWriteScenario;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /** Date values written through Hop are stored exactly as with a fresh calendar per value. */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PostgreSqlDateWriteIT {
 
   private static PostgreSQLContainer<?> container;

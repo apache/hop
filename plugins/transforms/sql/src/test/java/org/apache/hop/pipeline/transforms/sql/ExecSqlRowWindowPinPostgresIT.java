@@ -30,6 +30,7 @@ import org.apache.hop.pipeline.transforms.sql.ExecSqlRowWindowPins.Scenario;
 import org.apache.hop.pipeline.transforms.sql.ExecSqlRowWindowPins.Sql;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.testcontainers.DockerClientFactory;
@@ -39,6 +40,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * Pins {@link ExecSqlRowWindowPins} on PostgreSQL, where a failed statement really aborts the
  * transaction: the lines are the ones pinned on H2 by {@link ExecSqlRowWindowPinTest}.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class ExecSqlRowWindowPinPostgresIT {
 
   private static PostgreSQLContainer<?> container;

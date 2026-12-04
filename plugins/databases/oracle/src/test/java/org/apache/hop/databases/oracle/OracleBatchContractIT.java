@@ -30,6 +30,7 @@ import org.apache.hop.junit.batch.DownloadedJdbcDriver;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.GenericContainer;
@@ -40,6 +41,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
  * dialect declares. Runs with {@code -Dhop.it.batchContracts=true} and Docker.
  */
 @EnabledIfSystemProperty(named = "hop.it.batchContracts", matches = "true")
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class OracleBatchContractIT {
 
   private static final String PASSWORD = "HopContract1";

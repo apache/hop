@@ -39,6 +39,7 @@ import org.apache.hop.pipeline.transforms.update.UpdateRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -56,6 +57,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
  * field, and the limit of 2,098 parameters per statement. The image is amd64 only, so it runs
  * emulated on ARM.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class UpdateCompareInDatabaseMsSqlIT {
 
   private static final String PASSWORD = "Hop_Compare_2026!";

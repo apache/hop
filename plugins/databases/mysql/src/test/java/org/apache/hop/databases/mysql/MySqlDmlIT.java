@@ -60,6 +60,7 @@ import org.apache.hop.junit.dml.RealDriverDmlScenario;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -76,6 +77,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
  * with {@code -Dhop.it.dml=true}.
  */
 @EnabledIfSystemProperty(named = "hop.it.dml", matches = "true")
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class MySqlDmlIT {
 
   private static final String PASSWORD = "hop-dml";

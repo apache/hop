@@ -43,6 +43,7 @@ import org.apache.hop.pipeline.transforms.insertupdate.InsertUpdateRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -56,6 +57,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * path and with HOP_DATABASE_BATCH_RECOVERY=LEGACY, and both must give the same. The table holds
  * the odd ids, so the odd rows are updated and the even ones inserted.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class InsertUpdateBatchBehaviourPostgresIT {
 
   /** A dialect that extends PostgreSQL, as Greenplum, Redshift and CockroachDB do. */

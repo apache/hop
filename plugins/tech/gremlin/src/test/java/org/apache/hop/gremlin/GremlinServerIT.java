@@ -19,11 +19,13 @@ package org.apache.hop.gremlin;
 
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 /** The Gremlin tests on Apache TinkerPop Gremlin Server. */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class GremlinServerIT extends GremlinTestBase {
 
   @BeforeAll

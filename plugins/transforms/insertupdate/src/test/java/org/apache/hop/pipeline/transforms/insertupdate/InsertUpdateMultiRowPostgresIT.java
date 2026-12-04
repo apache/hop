@@ -55,6 +55,7 @@ import org.apache.hop.pipeline.transforms.insertupdate.InsertUpdateRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -68,6 +69,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * reaches exactly one stream, in input order, after its commit; the switches give one row per
  * statement again.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class InsertUpdateMultiRowPostgresIT {
 
   private static PostgreSQLContainer<?> container;

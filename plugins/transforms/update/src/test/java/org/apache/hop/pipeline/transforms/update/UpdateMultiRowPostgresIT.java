@@ -40,6 +40,7 @@ import org.apache.hop.pipeline.transforms.update.UpdateRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -51,6 +52,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * validated and whose UPDATE of several rows joins a VALUES list cast to the column types: the
  * scenarios of {@link UpdateRecoveredScenarios} with 1, 5 and 100 rows per statement.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class UpdateMultiRowPostgresIT {
 
   private static PostgreSQLContainer<?> container;

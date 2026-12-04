@@ -35,6 +35,7 @@ import org.apache.hop.pipeline.transforms.tableoutput.TableOutputRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.testcontainers.DockerClientFactory;
@@ -46,6 +47,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * (a savepoint per row) and in a transactional pipeline (a savepoint per row on the shared
  * connection). All three must write the same rows and send the same rows to the error hop.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class TableOutputRowWindowPostgresIT {
 
   private static final int ROWS = 2_000;

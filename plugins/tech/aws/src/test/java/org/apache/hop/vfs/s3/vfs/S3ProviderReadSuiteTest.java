@@ -29,6 +29,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.vfs.s3.metadata.S3AuthType;
 import org.apache.hop.vfs.s3.metadata.S3Meta;
 import org.apache.hop.vfs.s3.s3.vfs.S3FileProvider;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
@@ -46,6 +47,7 @@ import software.amazon.awssdk.services.s3.S3Client;
  * fixtures are uploaded with the AWS SDK, so the setup doesn't depend on the provider under test.
  */
 @Testcontainers(disabledWithoutDocker = true)
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class S3ProviderReadSuiteTest extends ProviderReadTestSuite {
 
   private static final String ACCESS_KEY = "ApacheHopAccessKey";

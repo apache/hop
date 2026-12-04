@@ -30,6 +30,7 @@ import org.apache.hop.pgvector.transforms.upsert.PgVectorUpsertRun.Result;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -42,6 +43,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * hop.batch.benchmark.commitSize} and {@code hop.batch.benchmark.dimensions}.
  */
 @EnabledIfSystemProperty(named = "hop.batch.benchmark", matches = "true")
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PgVectorUpsertBatchBenchmarkPostgresIT {
 
   private static final String TABLE = "chunks_benchmark";

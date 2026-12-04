@@ -33,6 +33,7 @@ import org.apache.hop.junit.dml.RealDriverCastScenario.Outcome;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.testcontainers.DockerClientFactory;
@@ -44,6 +45,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * does what the plain one-row INSERT or UPDATE does on the same column: store the same value, match
  * the same rows, or refuse the row. Needs Docker; run with {@code -Dit.test=PostgreSqlCastIT}.
  */
+@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")
 class PostgreSqlCastIT {
 
   private static PostgreSQLContainer<?> container;
