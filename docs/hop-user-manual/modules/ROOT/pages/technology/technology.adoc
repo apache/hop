@@ -42,3 +42,4 @@ The technologies supported by Hop currently include:
 ** xref:technology/neo4j/working-with-neo4j-data.adoc[Working with Neo4j data]
 * xref:technology/openlineage/index.adoc[OpenLineage]
 * xref:technology/redis/index.adoc[Redis]
+* xref:technology/relate/index.adoc[Relate]

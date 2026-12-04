@@ -170,6 +170,12 @@ plugins:
     description: Gremlin graph database connections (Gremlin Server, JanusGraph, Neptune), for the Neo4j plugin transforms
     installPath: plugins/tech/gremlin
     modulePath: plugins/tech/gremlin
+  - artifactId: hop-tech-relate
+    name: Relate
+    category: Technology
+    description: Relate embedded graph database connections (in memory or in a local file), for the Neo4j plugin transforms
+    installPath: plugins/tech/relate
+    modulePath: plugins/tech/relate
   - artifactId: hop-tech-azure
     name: Azure
     category: Technology

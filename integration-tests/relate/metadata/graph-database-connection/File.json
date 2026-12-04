@@ -1,0 +1,9 @@
+{
+  "graphDatabase": {
+    "RELATE": {
+      "location": "${java.io.tmpdir}/hop-relate-it/customers.rl",
+      "readOnly": false
+    }
+  },
+  "name": "File"
+}

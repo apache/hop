@@ -634,6 +634,7 @@ under the License.
 *** xref:technology/neo4j/working-with-neo4j-data.adoc[Working with Neo4j data]
 *** xref:technology/neo4j/neo4j-logging-schema.adoc[Neo4j Logging Schema]
 ** xref:technology/redis/index.adoc[Redis]
+** xref:technology/relate/index.adoc[Relate]
 ** xref:technology/google/index.adoc[Google]
 ** xref:technology/openlineage/index.adoc[OpenLineage]
 *** xref:technology/openlineage/dataset-identity.adoc[Dataset identity]
