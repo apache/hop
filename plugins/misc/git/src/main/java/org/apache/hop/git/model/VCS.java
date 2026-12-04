@@ -18,6 +18,7 @@
 package org.apache.hop.git.model;
 
 import org.apache.hop.ui.core.dialog.EnterUsernamePasswordDialog;
+import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.dialog.MessageBox;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.eclipse.swt.SWT;
@@ -34,8 +35,24 @@ public abstract class VCS {
 
   protected String directory;
 
+  /** Tells the user about something that went as expected. */
   void showMessageBox(String title, String message) {
-    MessageBox messageBox = new MessageBox(HopGui.getInstance().getShell(), SWT.OK);
+    showMessageBox(SWT.ICON_INFORMATION, title, message);
+  }
+
+  /** Tells the user that something went wrong, when there is no exception to show. */
+  void showError(String title, String message) {
+    showMessageBox(SWT.ICON_ERROR, title, message);
+  }
+
+  /** Tells the user that something went wrong and lets them look at the exception. */
+  void showError(String title, String message, Exception exception) {
+    new ErrorDialog(
+        HopGui.getInstance().getShell(), title, message == null ? "" : message, exception);
+  }
+
+  private void showMessageBox(int icon, String title, String message) {
+    MessageBox messageBox = new MessageBox(HopGui.getInstance().getShell(), icon | SWT.OK);
     messageBox.setText(title);
     messageBox.setMessage(message == null ? "" : message);
     messageBox.open();

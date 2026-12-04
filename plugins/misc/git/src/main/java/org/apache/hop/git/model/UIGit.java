@@ -51,7 +51,6 @@ import org.apache.hop.git.model.revision.GitObjectRevision;
 import org.apache.hop.git.model.revision.ObjectRevision;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.ui.core.dialog.EnterSelectionDialog;
-import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.eclipse.jgit.api.AddCommand;
 import org.eclipse.jgit.api.CloneCommand;
@@ -323,10 +322,10 @@ public class UIGit extends VCS {
       if (value.isEmpty()) {
         removeRemote();
       } else {
-        showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+        showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
       }
     } catch (GitAPIException e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
     }
   }
 
@@ -336,7 +335,7 @@ public class UIGit extends VCS {
     try {
       cmd.call();
     } catch (GitAPIException e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
     }
   }
 
@@ -870,7 +869,7 @@ public class UIGit extends VCS {
       String normalizedPattern = normalizePathForJGit(filepattern);
       git.rm().addFilepattern(normalizedPattern).call();
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
     }
   }
 
@@ -883,7 +882,7 @@ public class UIGit extends VCS {
     try {
       git.reset().setRef(name).setMode(type).call();
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
     }
   }
 
@@ -893,7 +892,7 @@ public class UIGit extends VCS {
       String normalizedPath = normalizePathForJGit(path);
       git.reset().addPath(normalizedPath).call();
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
     }
   }
 
@@ -904,7 +903,7 @@ public class UIGit extends VCS {
 
   public boolean rollback(String name) {
     if (hasUncommittedChanges()) {
-      showMessageBox(
+      showError(
           BaseMessages.getString(PKG, CONST_DIALOG_ERROR),
           BaseMessages.getString(PKG, "Git.Dialog.UncommittedChanges.Message"));
       return false;
@@ -926,7 +925,7 @@ public class UIGit extends VCS {
       git.reset().setRef(commit).call();
       return true;
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
     }
     return false;
   }
@@ -1319,16 +1318,52 @@ public class UIGit extends VCS {
               });
       if (sb.isEmpty()) {
         if (reportSuccess) {
-          showMessageBox(
-              BaseMessages.getString(PKG, "Dialog.Success"),
-              BaseMessages.getString(PKG, "Dialog.Success"));
+          reportPushSuccess(result);
         }
       } else {
         success = false;
-        showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), sb.toString());
+        showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), sb.toString());
       }
     }
     return success;
+  }
+
+  /**
+   * Tell the user what a push did: which branches and tags went to which remote, and which of them
+   * the remote already had. A bare "Success" left that to guesswork, and read the same when there
+   * was nothing to push at all.
+   */
+  private void reportPushSuccess(PushResult result) {
+    List<String> lines = new ArrayList<>();
+    boolean changed = false;
+    for (RemoteRefUpdate update : result.getRemoteUpdates()) {
+      String kind = update.getRemoteName().startsWith(Constants.R_TAGS) ? "Tag" : "Branch";
+      String outcome;
+      if (update.getStatus() == RemoteRefUpdate.Status.UP_TO_DATE) {
+        outcome = "UpToDate";
+      } else if (update.getStatus() == RemoteRefUpdate.Status.NON_EXISTING) {
+        outcome = "Gone";
+      } else {
+        outcome = update.isDelete() ? "Deleted" : "Pushed";
+        changed = true;
+      }
+      lines.add(
+          BaseMessages.getString(
+              PKG,
+              "UIGit.Dialog.Push." + kind + "." + outcome,
+              Repository.shortenRefName(update.getRemoteName())));
+    }
+    Collections.sort(lines);
+
+    showMessageBox(
+        BaseMessages.getString(
+            PKG,
+            changed ? "UIGit.Dialog.PushSuccessful.Header" : "UIGit.Dialog.NothingToPush.Header"),
+        BaseMessages.getString(
+            PKG,
+            "UIGit.Dialog.PushSuccessful.Message",
+            String.join("\n", lines),
+            result.getURI().toString()));
   }
 
   public String diff(String oldCommitId, String newCommitId) {
@@ -1449,7 +1484,7 @@ public class UIGit extends VCS {
           tokenProvider != null ? call.call(tokenProvider) : callRemote(uri, null, true, call);
       return cloned != null;
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
     }
     return false;
   }
@@ -1458,7 +1493,7 @@ public class UIGit extends VCS {
     try {
       git.checkout().setName(name).call();
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
     }
   }
 
@@ -1692,7 +1727,7 @@ public class UIGit extends VCS {
       git.add().addFilepattern(".gitignore").call();
 
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
     }
   }
 
@@ -1702,7 +1737,7 @@ public class UIGit extends VCS {
       checkoutBranch(getExpandedName(name, VCS.TYPE_BRANCH));
       return true;
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
       return false;
     }
   }
@@ -1720,7 +1755,7 @@ public class UIGit extends VCS {
       checkoutBranch(getExpandedName(name, VCS.TYPE_BRANCH));
       return true;
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
       return false;
     }
   }
@@ -1731,7 +1766,7 @@ public class UIGit extends VCS {
       // checkoutBranch(getExpandedName(newName, VCS.TYPE_BRANCH));
       return true;
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
       return false;
     }
   }
@@ -1744,7 +1779,7 @@ public class UIGit extends VCS {
           .call();
       return true;
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
       return false;
     }
   }
@@ -1797,7 +1832,7 @@ public class UIGit extends VCS {
 
       // TODO: get rid of message box
       //
-      showMessageBox(
+      showError(
           BaseMessages.getString(PKG, CONST_MERGE_FAILED_HEADER),
           getMergeFailureMessage(value, result));
 
@@ -1810,7 +1845,7 @@ public class UIGit extends VCS {
       // A fast-forward merge never starts when local changes are in the way. Explain that instead
       // of showing a stack trace.
       //
-      showMessageBox(
+      showError(
           BaseMessages.getString(PKG, CONST_MERGE_FAILED_HEADER),
           BaseMessages.getString(
               PKG,
@@ -2034,7 +2069,7 @@ public class UIGit extends VCS {
       git.tag().setName(name).call();
       return true;
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
       return false;
     }
   }
@@ -2045,7 +2080,7 @@ public class UIGit extends VCS {
       git.tag().setName(name).setObjectId(commit).call();
       return true;
     } catch (Exception e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
       return false;
     }
   }
@@ -2055,7 +2090,7 @@ public class UIGit extends VCS {
       git.tagDelete().setTags(getExpandedName(name, VCS.TYPE_TAG)).call();
       return true;
     } catch (GitAPIException e) {
-      showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
       return false;
     }
   }
@@ -2071,7 +2106,7 @@ public class UIGit extends VCS {
           try {
             return git.getRepository().findRef(Constants.R_REMOTES + name).getName();
           } catch (Exception e1) {
-            showMessageBox(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage());
+            showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
           }
         }
       default:
@@ -2202,8 +2237,10 @@ public class UIGit extends VCS {
 
   @VisibleForTesting
   void showAuthenticationError(TransportException e) {
-    new ErrorDialog(
-        HopGui.getInstance().getShell(), "Git Error", "Error Authenticating to Git service", e);
+    showError(
+        BaseMessages.getString(PKG, CONST_DIALOG_ERROR),
+        BaseMessages.getString(PKG, "UIGit.Dialog.AuthenticationFailed.Message"),
+        e);
   }
 
   // Safe: the stack trace goes to the local stderr only, never to a remote client
