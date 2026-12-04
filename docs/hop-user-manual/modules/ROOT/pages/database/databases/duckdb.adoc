@@ -28,7 +28,7 @@ DuckDB is an in-process SQL OLAP database management system.
 
 DuckDB support is a marketplace plugin: it is not part of the default Hop client.
 The plugin brings the DuckDB JDBC driver along, in `lib/jdbc`, so there is no separate driver to install.
-Every DuckDB connection needs that plugin.
+Every DuckDB connection, and the DuckDB Bulk Loader, need that plugin.
 
 * In Hop GUI, install the *DuckDB* plugin from the marketplace.
 * From the command line, run:
@@ -55,6 +55,10 @@ One thing to remember is about how DuckDB manages concurrency. The things to rem
 * Multiple processes can read from the database, but no processes can write. To set this behavior, remember to specify in the connection's options the property duckdb.read_only = true
 
 For details, please refer to https://duckdb.org/docs/api/java[DuckDB Java API documentation].
+
+== Loading large amounts of rows
+
+The xref:pipeline/transforms/duckdb-bulkloader.adoc[DuckDB Bulk Loader] transform loads rows with the DuckDB appender, which is much faster than INSERT statements, all of them or none.
 
 [cols="2*",options="header"]
 |===
