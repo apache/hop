@@ -19,16 +19,21 @@
 package org.apache.hop.git.diff;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
+import org.eclipse.jgit.diff.Edit;
+import org.eclipse.jgit.diff.HistogramDiff;
+import org.eclipse.jgit.diff.Sequence;
+import org.eclipse.jgit.diff.SequenceComparator;
 
+/**
+ * Compares two texts line by line. The lines are matched by the histogram diff of JGit, the
+ * algorithm git itself offers as {@code --histogram}; this class splits the texts into lines and
+ * turns the result into {@link Diff}s with the character positions the dialog needs.
+ */
 public final class TextDiff {
-
-  private static final int MAX_CHAIN_LENGTH = 64;
 
   @Getter @Setter private boolean ignoreWhiteSpaces = false;
 
@@ -40,158 +45,20 @@ public final class TextDiff {
     List<Line> leftLines = splitLines(leftText);
     List<Line> rightLines = splitLines(rightText);
 
-    return findDiffs(
-        new ArrayList<>(), leftLines, 0, leftLines.size(), rightLines, 0, rightLines.size());
-  }
-
-  private List<Diff> findDiffs(
-      List<Diff> diffs,
-      List<Line> leftLines,
-      int leftLineStart,
-      int leftLineEnd,
-      List<Line> rightLines,
-      int rightLineStart,
-      int rightLineEnd) {
-
-    while (leftLineStart < leftLineEnd && rightLineStart < rightLineEnd) {
-      Anchor anchor =
-          findLongestCommonAnchor(
-              leftLines, leftLineStart, leftLineEnd, rightLines, rightLineStart, rightLineEnd);
-
-      if (anchor == null) {
-        addDiff(
-            diffs, leftLines, leftLineStart, leftLineEnd, rightLines, rightLineStart, rightLineEnd);
-        return diffs;
-      }
-
-      if (anchor.leftIndex > leftLineStart || anchor.rightIndex > rightLineStart) {
-        findDiffs(
-            diffs,
-            leftLines,
-            leftLineStart,
-            anchor.leftIndex,
-            rightLines,
-            rightLineStart,
-            anchor.rightIndex);
-      }
-
-      // Here both sides are equal
-
-      leftLineStart = anchor.leftIndex + 1;
-      rightLineStart = anchor.rightIndex + 1;
-    }
-
-    if (leftLineStart < leftLineEnd || rightLineStart < rightLineEnd) {
+    List<Diff> diffs = new ArrayList<>();
+    for (Edit edit :
+        new HistogramDiff()
+            .diff(LineComparator.INSTANCE, new Lines(leftLines), new Lines(rightLines))) {
       addDiff(
-          diffs, leftLines, leftLineStart, leftLineEnd, rightLines, rightLineStart, rightLineEnd);
+          diffs,
+          leftLines,
+          edit.getBeginA(),
+          edit.getEndA(),
+          rightLines,
+          edit.getBeginB(),
+          edit.getEndB());
     }
-
     return diffs;
-  }
-
-  private Anchor findLongestCommonAnchor(
-      List<Line> leftLines,
-      int leftLineStart,
-      int leftLineEnd,
-      List<Line> rightLines,
-      int rightLineStart,
-      int rightLineEnd) {
-
-    // Forward direction: left to right
-    Map<Integer, List<Integer>> leftBuckets = new HashMap<>();
-
-    for (int i = leftLineStart; i < leftLineEnd; i++) {
-      Line line = leftLines.get(i);
-      List<Integer> positions = leftBuckets.computeIfAbsent(line.hash, k -> new ArrayList<>());
-      positions.add(i);
-    }
-
-    Anchor bestForward = null;
-
-    for (int j = rightLineStart; j < rightLineEnd; j++) {
-      Line line = rightLines.get(j);
-      List<Integer> positions = leftBuckets.get(line.hash);
-      if (positions == null) {
-        continue;
-      }
-      if (positions.size() > MAX_CHAIN_LENGTH) {
-        continue;
-      }
-
-      for (int i : positions) {
-        if (leftLines.get(i).hash != line.hash) {
-          continue;
-        }
-
-        int score = positions.size();
-        if (bestForward == null
-            || score < bestForward.score
-            || (score == bestForward.score && i < bestForward.leftIndex)
-            || (score == bestForward.score
-                && i == bestForward.leftIndex
-                && j < bestForward.rightIndex)) {
-          bestForward = new Anchor(i, j, score);
-        }
-      }
-    }
-
-    // Backward direction: right to left
-    Map<Integer, List<Integer>> rightBuckets = new HashMap<>();
-
-    for (int j = rightLineStart; j < rightLineEnd; j++) {
-      Line line = rightLines.get(j);
-      List<Integer> positions = rightBuckets.computeIfAbsent(line.hash, k -> new ArrayList<>());
-      positions.add(j);
-    }
-
-    Anchor bestBackward = null;
-
-    for (int i = leftLineStart; i < leftLineEnd; i++) {
-      Line line = leftLines.get(i);
-      List<Integer> positions = rightBuckets.get(line.hash);
-      if (positions == null) {
-        continue;
-      }
-      if (positions.size() > MAX_CHAIN_LENGTH) {
-        continue;
-      }
-
-      for (int j : positions) {
-        if (rightLines.get(j).hash != line.hash) {
-          continue;
-        }
-
-        int score = positions.size();
-        if (bestBackward == null
-            || score < bestBackward.score
-            || (score == bestBackward.score && i < bestBackward.leftIndex)
-            || (score == bestBackward.score
-                && i == bestBackward.leftIndex
-                && j < bestBackward.rightIndex)) {
-          bestBackward = new Anchor(i, j, score);
-        }
-      }
-    }
-
-    // Select the best anchor from both directions
-    if (bestForward == null) {
-      return bestBackward;
-    }
-    if (bestBackward == null) {
-      return bestForward;
-    }
-
-    // Prefer the anchor with lower score, or earlier position if scores are equal
-    if (bestForward.score < bestBackward.score
-        || (bestForward.score == bestBackward.score
-            && bestForward.leftIndex < bestBackward.leftIndex)
-        || (bestForward.score == bestBackward.score
-            && bestForward.leftIndex == bestBackward.leftIndex
-            && bestForward.rightIndex < bestBackward.rightIndex)) {
-      return bestForward;
-    }
-
-    return bestBackward;
   }
 
   private void addDiff(
@@ -261,8 +128,8 @@ public final class TextDiff {
   }
 
   /**
-   * Splits text into lines. Line comparison ignores leading and trailing whitespace, but preserves
-   * original positions and text content.
+   * Splits text into lines, whatever their line break. Each line keeps its position in the text and
+   * the key it is compared by.
    */
   private List<Line> splitLines(String text) {
     if (text == null || text.isEmpty()) {
@@ -272,43 +139,73 @@ public final class TextDiff {
     List<Line> lines = new ArrayList<>();
 
     int length = text.length();
-    int row = 0;
     int start = 0;
 
     for (int i = 0; i < length; i++) {
       char c = text.charAt(i);
       if (c == '\n' || c == '\r') {
+        lines.add(new Line(toKey(text.substring(start, i)), start, i));
         // Handle \r\n as single line break
         if (c == '\r' && i + 1 < length && text.charAt(i + 1) == '\n') {
-          String str = text.substring(start, i);
-          lines.add(new Line(str, row++, start, i, computeHash(str)));
-          start = i + 2;
           i++; // Skip the \n
-        } else {
-          String str = text.substring(start, i);
-          lines.add(new Line(str, row++, start, i, computeHash(str)));
-          start = i + 1;
         }
+        start = i + 1;
       }
     }
 
-    // Add final line if text doesn't end with newline
-    if (start <= length) {
-      String str = text.substring(start);
-      lines.add(new Line(str, row, start, length, computeHash(str)));
-    }
+    // The last line, which is empty when the text ends with a line break
+    lines.add(new Line(toKey(text.substring(start)), start, length));
 
     return lines;
   }
 
-  private int computeHash(String str) {
-    if (ignoreWhiteSpaces) {
-      str = StringUtils.normalizeSpace(str);
-    }
-    return str.hashCode();
+  /** What a line is compared by: its text, without the white space that is to be ignored. */
+  private String toKey(String str) {
+    return ignoreWhiteSpaces ? StringUtils.normalizeSpace(str) : str;
   }
 
-  private record Anchor(int leftIndex, int rightIndex, int score) {}
+  /**
+   * A line of a text.
+   *
+   * @param key what the line is compared by
+   * @param start the position of its first character in the text
+   * @param end the position after its last character, line break excluded
+   */
+  private record Line(String key, int start, int end) {}
 
-  private record Line(String text, int row, int start, int end, int hash) {}
+  /** The lines of a text, the way JGit wants to be handed them. */
+  private static final class Lines extends Sequence {
+    private final List<Line> lines;
+
+    private Lines(List<Line> lines) {
+      this.lines = lines;
+    }
+
+    @Override
+    public int size() {
+      return lines.size();
+    }
+
+    private String key(int index) {
+      return lines.get(index).key;
+    }
+  }
+
+  /**
+   * Two lines are equal when their keys are: the hash only tells JGit where to look, so two
+   * different lines with the same hash are still told apart.
+   */
+  private static final class LineComparator extends SequenceComparator<Lines> {
+    private static final LineComparator INSTANCE = new LineComparator();
+
+    @Override
+    public boolean equals(Lines left, int leftIndex, Lines right, int rightIndex) {
+      return left.key(leftIndex).equals(right.key(rightIndex));
+    }
+
+    @Override
+    public int hash(Lines lines, int index) {
+      return lines.key(index).hashCode();
+    }
+  }
 }

@@ -19,7 +19,9 @@
 package org.apache.hop.git.diff;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -197,6 +199,56 @@ public class TextDiffTest {
   void testNormalizeCarriageReturn() {
     List<Diff> diffs = diff("AAA\r\nBBB\nCCC\n", "AAA\nBBB\r\nCCC\r\n");
     assertEquals(0, diffs.size());
+  }
+
+  /** "Aa" and "BB" have the same hash code: the lines still differ. */
+  @Test
+  void testLinesWithTheSameHashAreNotEqual() {
+    assertEquals("fooAa = 1;".hashCode(), "fooBB = 1;".hashCode());
+
+    List<Diff> diffs = diff("AAA\nfooAa = 1;\nCCC", "AAA\nfooBB = 1;\nCCC");
+    assertEquals(1, diffs.size());
+
+    Diff diff = diffs.getFirst();
+    assertEquals(Diff.Type.CHANGE, diff.type());
+    assertEquals(1, diff.leftLineStart());
+    assertEquals(1, diff.leftLineCount());
+    assertEquals(1, diff.rightLineStart());
+    assertEquals(1, diff.rightLineCount());
+  }
+
+  /** A line moved down: the lines around it are not reported as changed. */
+  @Test
+  void testMovedLine() {
+    List<Diff> diffs = diff("AAA\nBBB\nCCC\nDDD\nEEE", "BBB\nCCC\nDDD\nAAA\nEEE");
+    assertEquals(2, diffs.size());
+
+    assertEquals(Diff.Type.DELETE, diffs.get(0).type());
+    assertEquals(0, diffs.get(0).leftLineStart());
+    assertEquals(1, diffs.get(0).leftLineCount());
+
+    assertEquals(Diff.Type.INSERT, diffs.get(1).type());
+    assertEquals(3, diffs.get(1).rightLineStart());
+    assertEquals(1, diffs.get(1).rightLineCount());
+  }
+
+  /** Thousands of lines with one change in the middle are compared in no time. */
+  @Test
+  void testLargeTexts() {
+    StringBuilder left = new StringBuilder();
+    StringBuilder right = new StringBuilder();
+    for (int i = 0; i < 50_000; i++) {
+      left.append("line ").append(i).append('\n');
+      right.append(i == 25_000 ? "changed" : "line " + i).append('\n');
+    }
+
+    List<Diff> diffs =
+        assertTimeoutPreemptively(
+            Duration.ofSeconds(10), () -> new TextDiff().diff(left.toString(), right.toString()));
+
+    assertEquals(1, diffs.size());
+    assertEquals(25_000, diffs.getFirst().leftLineStart());
+    assertEquals(1, diffs.getFirst().leftLineCount());
   }
 
   @Test
