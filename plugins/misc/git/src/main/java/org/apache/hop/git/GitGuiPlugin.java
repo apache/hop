@@ -1155,6 +1155,33 @@ public class GitGuiPlugin
     return files;
   }
 
+  /**
+   * The change git sees for a file. The files are kept under a path with forward slashes, which is
+   * not how the explorer names a file on Windows, so look a file up here rather than in {@code
+   * getChangedFiles()}.
+   *
+   * @param filename the absolute name of the file, written with either kind of slash
+   * @return the changed file, or null when the file is unchanged or the status is not known
+   */
+  public UIFile getChangedFile(String filename) {
+    if (changedFiles == null || filename == null) {
+      return null;
+    }
+    return changedFiles.get(getAbsoluteFilename(filename));
+  }
+
+  /**
+   * Whether git ignores a file.
+   *
+   * @param filename the absolute name of the file, written with either kind of slash
+   */
+  public boolean isIgnoredFile(String filename) {
+    if (ignoredFiles == null || filename == null) {
+      return false;
+    }
+    return ignoredFiles.containsKey(getAbsoluteFilename(filename));
+  }
+
   private void addFileStatus(
       UIGit.FileStatus status, Map<String, UIFile> changed, Map<String, String> ignored) {
     // Staged first: a file with unstaged changes on top of staged ones shows as unstaged

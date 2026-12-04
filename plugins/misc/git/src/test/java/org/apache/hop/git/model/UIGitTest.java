@@ -997,12 +997,35 @@ public class UIGitTest extends RepositoryTestCase {
     git.add().addFilepattern("Test.txt").call();
     git.commit().setMessage("Change on master").call();
 
-    // The merge conflicts: the .theirs copy comes from the tag and no error dialog is shown
-    assertTrue(uiGit.mergeBranch("v1", MergeStrategy.RECURSIVE));
+    // The merge conflicts, so it is not reported as merged: the .theirs copy comes from the tag
+    // and no error dialog is shown
+    assertFalse(uiGit.mergeBranch("v1", MergeStrategy.RECURSIVE));
     assertEquals("Change on feature", read(new File(db.getWorkTree(), "Test.txt.theirs")));
     verify(uiGit, never())
         .showMessageBox(
             eq(BaseMessages.getString(UIGit.PKG, UIGit.CONST_DIALOG_ERROR)), anyString());
+  }
+
+  /**
+   * A file changed on one branch and deleted on the other is a conflict in which one side has no
+   * content. The merge used to end in a NullPointerException on the copy of that side.
+   */
+  @Test
+  public void testMergeWithAFileDeletedOnTheOtherBranch() throws Exception {
+    initialCommit();
+    git.checkout().setCreateBranch(true).setName("feature").call();
+    git.rm().addFilepattern("Test.txt").call();
+    git.commit().setMessage("Delete on feature").call();
+    git.checkout().setName(Constants.MASTER).call();
+    writeTrashFile("Test.txt", "Change on master");
+    git.add().addFilepattern("Test.txt").call();
+    git.commit().setMessage("Change on master").call();
+
+    assertFalse(uiGit.mergeBranch("feature", MergeStrategy.RECURSIVE));
+
+    assertEquals(RepositoryState.MERGING, uiGit.getRepositoryState());
+    assertEquals("Change on master", read(new File(db.getWorkTree(), "Test.txt.ours")));
+    assertFalse(new File(db.getWorkTree(), "Test.txt.theirs").exists());
   }
 
   @Test
@@ -1396,7 +1419,7 @@ public class UIGitTest extends RepositoryTestCase {
     uiGit.addPathToIgnore("second.txt");
 
     assertEquals(
-        List.of("first.txt", "second.txt"), readLines(new File(db.getWorkTree(), ".gitignore")));
+        List.of("/first.txt", "/second.txt"), readLines(new File(db.getWorkTree(), ".gitignore")));
 
     // Both rules are understood by git, which is what the newline is there for
     //
@@ -1419,7 +1442,7 @@ public class UIGitTest extends RepositoryTestCase {
     uiGit.addPathToIgnore("added.txt");
 
     assertEquals(
-        List.of("existing.txt", "added.txt"), readLines(new File(db.getWorkTree(), ".gitignore")));
+        List.of("existing.txt", "/added.txt"), readLines(new File(db.getWorkTree(), ".gitignore")));
 
     Set<String> ignored = uiGit.getIgnored(null);
     assertTrue(ignored.toString(), ignored.contains("existing.txt"));
@@ -1435,7 +1458,60 @@ public class UIGitTest extends RepositoryTestCase {
     uiGit.addPathToIgnore("once.txt");
     uiGit.addPathToIgnore("once.txt");
 
-    assertEquals(List.of("once.txt"), readLines(new File(db.getWorkTree(), ".gitignore")));
+    assertEquals(List.of("/once.txt"), readLines(new File(db.getWorkTree(), ".gitignore")));
+  }
+
+  /**
+   * A rule covers the one file it was added for. A bare name matches at every depth, so ignoring a
+   * file in the root used to ignore every file of that name in the folders below.
+   */
+  @Test
+  public void testAddPathToIgnoreLeavesAFileOfTheSameNameInAnotherFolderAlone() throws Exception {
+    initialCommit();
+    writeTrashFile("notes.txt", "root");
+    writeTrashFile("sub/notes.txt", "nested");
+
+    uiGit.addPathToIgnore("notes.txt");
+
+    Set<String> ignored = uiGit.getIgnored(null);
+    assertTrue(ignored.toString(), ignored.contains("notes.txt"));
+    assertFalse(ignored.toString(), ignored.contains("sub/notes.txt"));
+    assertTrue(git.status().call().getUntracked().contains("sub/notes.txt"));
+  }
+
+  /**
+   * The characters of a glob, a comment and a negation are part of the name: the rule ignores that
+   * file and does not turn into a pattern over its neighbours.
+   */
+  @Test
+  public void testAddPathToIgnoreTakesSpecialCharactersLiterally() throws Exception {
+    initialCommit();
+    writeTrashFile("data[1].txt", "bracket");
+    writeTrashFile("data1.txt", "neighbour");
+    writeTrashFile("#draft.txt", "hash");
+    writeTrashFile("!important.txt", "bang");
+
+    uiGit.addPathToIgnore("data[1].txt");
+    uiGit.addPathToIgnore("#draft.txt");
+    uiGit.addPathToIgnore("!important.txt");
+
+    Set<String> ignored = uiGit.getIgnored(null);
+    assertTrue(ignored.toString(), ignored.contains("data[1].txt"));
+    assertTrue(ignored.toString(), ignored.contains("#draft.txt"));
+    assertTrue(ignored.toString(), ignored.contains("!important.txt"));
+    assertFalse(ignored.toString(), ignored.contains("data1.txt"));
+  }
+
+  /** A .gitignore from before the rules were anchored already covers the file: nothing is added. */
+  @Test
+  public void testAddPathToIgnoreKeepsARuleWrittenWithoutTheAnchor() throws Exception {
+    initialCommit();
+    writeTrashFile(".gitignore", "legacy.txt\n");
+    writeTrashFile("legacy.txt", "legacy");
+
+    uiGit.addPathToIgnore("legacy.txt");
+
+    assertEquals(List.of("legacy.txt"), readLines(new File(db.getWorkTree(), ".gitignore")));
   }
 
   /** A .gitignore written on Windows keeps its line endings instead of ending up mixed. */
@@ -1450,7 +1526,7 @@ public class UIGitTest extends RepositoryTestCase {
         new String(
             java.nio.file.Files.readAllBytes(new File(db.getWorkTree(), ".gitignore").toPath()),
             StandardCharsets.UTF_8);
-    assertEquals("existing.txt\r\nadded.txt\r\n", content);
+    assertEquals("existing.txt\r\n/added.txt\r\n", content);
   }
 
   /** The .gitignore is staged, so the new rule is part of the next commit. */
@@ -1502,7 +1578,9 @@ public class UIGitTest extends RepositoryTestCase {
     git.add().addFilepattern("Test.txt").call();
     RevCommit master = git.commit().setMessage("master commit").call();
 
-    assertTrue(uiGit.mergeBranch("develop", MergeStrategy.RECURSIVE));
+    // A merge which stops on conflicts is not reported as merged
+    //
+    assertFalse(uiGit.mergeBranch("develop", MergeStrategy.RECURSIVE));
     assertEquals(RepositoryState.MERGING, uiGit.getRepositoryState());
 
     // Resolve the conflict the way the commit perspective does: accept a side, then commit
@@ -1571,7 +1649,7 @@ public class UIGitTest extends RepositoryTestCase {
     git.add().addFilepattern("Test.txt").call();
     git.commit().setMessage("master commit").call();
 
-    assertTrue(uiGit.mergeBranch("develop", MergeStrategy.RECURSIVE));
+    assertFalse(uiGit.mergeBranch("develop", MergeStrategy.RECURSIVE));
     uiGit.add("Test.txt.ours");
 
     // Another file staged during the merge has to survive into the merge commit

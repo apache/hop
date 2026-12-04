@@ -955,18 +955,12 @@ public class GitInfoExplorerFileTypeHandler extends BaseExplorerFileTypeHandler
   }
 
   private String getStatusDescription(GitGuiPlugin guiPlugin) {
-
-    Map<String, UIFile> changedFiles = guiPlugin.getChangedFiles();
-    Map<String, String> ignoredFiles = guiPlugin.getIgnoredFiles();
-
-    UIFile file = changedFiles.get(explorerFile.getFilename());
+    // The plugin knows how its files are named: the name the explorer gives has backslashes on
+    // Windows, the status of git forward slashes.
+    //
+    UIFile file = guiPlugin.getChangedFile(explorerFile.getFilename());
     if (file == null) {
-      String ignored = ignoredFiles.get(explorerFile.getFilename());
-      if (ignored == null) {
-        return "Not changed";
-      } else {
-        return "Ignored";
-      }
+      return guiPlugin.isIgnoredFile(explorerFile.getFilename()) ? "Ignored" : "Not changed";
     } else {
       return switch (file.getChangeType()) {
         case ADD -> "Not added";
