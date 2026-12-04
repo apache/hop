@@ -1475,11 +1475,13 @@ public class GitGuiPlugin
       dialog.setLeftTitle(git.getShortenedName(oldCommitId));
       dialog.setLeftEditable(false);
       dialog.setRightTitle(git.getShortenedName(newCommitId));
-      dialog.setRightEditable(VCS.WORKINGTREE.equals(newCommitId));
-      if (dialog.open()) {
+      boolean workingTree = VCS.WORKINGTREE.equals(newCommitId);
+      dialog.setRightEditable(workingTree);
+      if (dialog.open() && workingTree) {
         String result = dialog.getRightContent();
 
-        // Save the file in case of changes
+        // Save the file in case of changes. Only the working tree can be edited: the right side
+        // of any other compare is the content of a commit, which must never reach the file.
         String path = this.getAbsoluteFilename(git.getDirectory(), filename);
         try (OutputStream outputStream = HopVfs.getOutputStream(path, false)) {
           outputStream.write(result.getBytes(StandardCharsets.UTF_8));

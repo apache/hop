@@ -396,14 +396,16 @@ public class TextDiffDialog extends Dialog {
   }
 
   private int getVerticalLocationAtLine(StyledText editor, int line) {
-    if (line < editor.getLineCount() - 1) {
-      int offsetAtLine = editor.getOffsetAtLine(line);
+    int lineCount = editor.getLineCount();
+    if (line < lineCount) {
+      int offsetAtLine = editor.getOffsetAtLine(Math.max(0, line));
       return editor.getLocationAtOffset(offsetAtLine).y;
     }
 
-    // Special case for the last line
-    int offsetAtLine = editor.getOffsetAtLine(line - 1);
-    return editor.getLocationAtOffset(offsetAtLine).y + editor.getBaseline() + 2;
+    // A diff can start just past the last line (rows inserted or deleted at the end of the file):
+    // there is no such line to ask the editor about, so use the bottom of the last one.
+    int offsetAtLine = editor.getOffsetAtLine(lineCount - 1);
+    return editor.getLocationAtOffset(offsetAtLine).y + editor.getLineHeight();
   }
 
   private StyledText createEditor(Composite parent, String content, boolean editable) {
@@ -558,6 +560,13 @@ public class TextDiffDialog extends Dialog {
       TextDiff textDiff = new TextDiff();
       textDiff.setIgnoreWhiteSpaces(ignoreWhiteSpaces);
       diffs = textDiff.diff(left, right);
+
+      // Editing, or ignoring white spaces, can leave fewer diffs than the one the user stepped to.
+      // Keep the position where it still exists, so that typing does not send the next step back
+      // to the top, and pull it back to the last diff otherwise: "previous" would step from a diff
+      // which is no longer in the list.
+      //
+      currentDiffIndex = Math.min(currentDiffIndex, diffs.size() - 1);
       diffs.forEach(
           diff -> {
             switch (diff.type()) {
@@ -670,10 +679,8 @@ public class TextDiffDialog extends Dialog {
       return;
     }
 
-    int leftOffsetAtLine = wLeftEditor.getOffsetAtLine(diff.leftLineStart());
-    Point leftLocation = wLeftEditor.getLocationAtOffset(leftOffsetAtLine);
-    int rightOffsetAtLine = wRightEditor.getOffsetAtLine(diff.rightLineStart());
-    Point rightLocation = wRightEditor.getLocationAtOffset(rightOffsetAtLine);
+    Point leftLocation = getLocationAtLine(wLeftEditor, diff.leftLineStart());
+    Point rightLocation = getLocationAtLine(wRightEditor, diff.rightLineStart());
 
     wLeftEditor.setTopPixel(Math.max(0, leftLocation.y - 20));
     wRightEditor.setTopPixel(Math.max(0, rightLocation.y - 20));
@@ -687,13 +694,40 @@ public class TextDiffDialog extends Dialog {
     }
   }
 
+  /**
+   * The location of a line to scroll to. A diff can start just past the last line, when rows are
+   * inserted or deleted at the end of the file: the editor has no such line and refuses to be asked
+   * about it, so the last line it has stands in.
+   */
+  private Point getLocationAtLine(StyledText editor, int line) {
+    int lastLine = editor.getLineCount() - 1;
+    int offsetAtLine = editor.getOffsetAtLine(Math.clamp(line, 0, lastLine));
+    return editor.getLocationAtOffset(offsetAtLine);
+  }
+
   private void ok() {
     if (!isDisposed(wLeftEditor) && !isDisposed(wRightEditor)) {
-      leftContent = wLeftEditor.getText();
-      rightContent = wRightEditor.getText();
-      modified = true;
+      // Only a side the user could edit, and did edit, counts as a modification. A read-only
+      // compare is closed with this same button, and reporting it as modified made the caller
+      // overwrite the working file with whatever the right side was showing.
+      String leftText = wLeftEditor.getText();
+      String rightText = wRightEditor.getText();
+      modified =
+          (leftEditable && isChanged(leftContent, leftText))
+              || (rightEditable && isChanged(rightContent, rightText));
+      if (leftEditable) {
+        leftContent = leftText;
+      }
+      if (rightEditable) {
+        rightContent = rightText;
+      }
     }
     dispose();
+  }
+
+  /** A missing file is shown as an empty editor, so leaving it empty is not a change. */
+  private static boolean isChanged(String original, String edited) {
+    return !(original == null ? "" : original).equals(edited);
   }
 
   private void cancel() {

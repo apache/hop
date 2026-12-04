@@ -74,7 +74,7 @@ public class DrawDiffOnWorkflowHopExtensionPoint
                 svgFile = new SvgFile("removed.svg", classLoader);
                 break;
               case CHANGED:
-                svgFile = new SvgFile("CHANGED.svg", classLoader);
+                svgFile = new SvgFile("changed.svg", classLoader);
                 break;
               default:
                 break;
