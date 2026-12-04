@@ -21,6 +21,9 @@
 # resolves dbt-core to whatever is newest, which has already meant pulling a beta dependency that
 # builds by downloading a wheel at install time. A red nightly should mean Hop broke, not that
 # dbt's dependency tree moved.
+# The Hop image runs Python 3.14, which dbt-core supports from 1.12 on. Ubuntu marks its Python
+# as externally managed (PEP 668), so even a --user install has to opt in with
+# --break-system-packages.
 services:
   integration_test_dbt:
     extends:
@@ -48,7 +51,8 @@ services:
       - bash
       - -c
       - >-
-        pip3 install --user --quiet dbt-core==1.9.4 dbt-postgres==1.9.0 openlineage-dbt==1.52.0 &&
+        pip3 install --user --quiet --break-system-packages
+        dbt-core==1.12.7 dbt-postgres==1.11.0 openlineage-dbt==1.52.0 &&
         export PATH=$$HOME/.local/bin:$$PATH &&
         dbt --version &&
         /files/scripts/run-tests.sh ${PROJECT_NAME}

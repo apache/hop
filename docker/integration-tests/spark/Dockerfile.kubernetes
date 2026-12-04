@@ -22,7 +22,7 @@
 #
 # Run configuration: master k8s://https://<api server>, deploy mode Cluster, and in the Spark config
 #   spark.kubernetes.container.image=hop-spark-kubernetes:4.1.4
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:21-jre-resolute
 
 ARG SPARK_VERSION=4.1.4
 ARG HADOOP_VERSION=3
