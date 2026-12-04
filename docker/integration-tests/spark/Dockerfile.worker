@@ -18,7 +18,7 @@
 # Spark standalone worker for Hop Beam integration tests.
 # Keep SPARK_VERSION in sync with Dockerfile.master (matrix-tested via compose build args).
 # Java 21 matches Hop's target bytecode (workers execute Hop transforms from the fat jar).
-FROM eclipse-temurin:21-jre-jammy
+FROM eclipse-temurin:21-jre-resolute
 
 ARG SPARK_VERSION=3.5.8
 ARG HADOOP_VERSION=3

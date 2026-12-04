@@ -15,7 +15,7 @@
 # limitations under the License.
 #
 
-FROM ubuntu:22.04
+FROM ubuntu:26.04
 LABEL maintainer="Apache Hop Team"
 
 # Argument Branch name, used to download correct version
@@ -63,8 +63,9 @@ RUN apt-get update \
   && apt-get clean \
   && sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen  \
   && locale-gen \
-  # Install parquet-tools from Python
-  && pip3 install parquet-tools
+  # Install parquet-tools from Python. Ubuntu marks the system Python as externally managed
+  # (PEP 668), which blocks a system-wide pip install unless explicitly allowed.
+  && PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install --no-cache-dir parquet-tools
 
 # Create the container identity from the host UID/GID that run-tests-docker.sh passes in, so
 # writes into the bind-mounted integration-tests/ tree land as the workspace owner.
@@ -73,7 +74,10 @@ RUN apt-get update \
 # already holds the requested ID instead of failing the build. Ownership is applied
 # numerically everywhere below for the same reason: the group *name* may resolve to a
 # different GID than the one the host asked for.
+# The base image ships an `ubuntu` user and group at UID/GID 1000, a member of adm, sudo and
+# other groups. Remove it first so the container user is created from scratch, without them.
 RUN set -eu; \
+  if getent passwd ubuntu >/dev/null; then userdel -r ubuntu 2>/dev/null; fi; \
   mkdir -p ${VOLUME_MOUNT_POINT}; \
   if ! getent group "${JENKINS_GID}" >/dev/null; then \
     groupadd -g "${JENKINS_GID}" "${JENKINS_GROUP}" 2>/dev/null \
