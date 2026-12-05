@@ -77,10 +77,10 @@ class RemotePluginCatalogTest {
     assertEquals(
         "hop-community-plugins",
         NexusRepositoryBrowser.extractRepositoryName(
-            "https://repository.data-hopper.com/repository/hop-community-plugins/"));
+            "https://nexus.example.com/repository/hop-community-plugins/"));
     assertEquals(
-        "https://repository.data-hopper.com",
+        "https://nexus.example.com",
         NexusRepositoryBrowser.extractNexusBase(
-            "https://repository.data-hopper.com/repository/hop-community-plugins/"));
+            "https://nexus.example.com/repository/hop-community-plugins/"));
   }
 }

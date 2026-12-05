@@ -68,17 +68,17 @@ class InstallCommandParsingTest {
     CommandLine.ParseResult parsed =
         commandLine.parseArgs(
             "--repo-url",
-            "https://repository.data-hopper.com/repository/hop-community-plugins/",
+            "https://nexus.example.com/repository/hop-community-plugins/",
             "--username",
             "testuser",
             "--password",
             "testpass",
             "--auth-type",
             "basic",
-            "org.hopper:hopper-edw:0.10.0");
-    assertEquals(List.of("org.hopper:hopper-edw:0.10.0"), parsed.matchedPositional(0).getValue());
+            "com.example:my-plugin:1.0.0");
+    assertEquals(List.of("com.example:my-plugin:1.0.0"), parsed.matchedPositional(0).getValue());
     assertEquals(
-        "https://repository.data-hopper.com/repository/hop-community-plugins/",
+        "https://nexus.example.com/repository/hop-community-plugins/",
         parsed.matchedOptionValue("--repo-url", null));
     assertEquals("testuser", parsed.matchedOptionValue("--username", null));
     assertEquals("testpass", parsed.matchedOptionValue("--password", null));

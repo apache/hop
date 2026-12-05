@@ -24,9 +24,9 @@ import lombok.Getter;
 import lombok.Setter;
 
 /**
- * How hopper-edw and Hop GUI plugins ask the AI Assistant workbench to open or reuse a session.
- * Fire {@code HopExtensionPoint.HopGuiAiAdvisorOpenSession} with this payload so callers do not
- * compile against {@code hop-tech-ai}.
+ * How Hop GUI plugins ask the AI Assistant workbench to open or reuse a session. Fire {@code
+ * HopExtensionPoint.HopGuiAiAdvisorOpenSession} with this payload so callers do not compile against
+ * {@code hop-tech-ai}.
  */
 @Getter
 @Setter
@@ -45,7 +45,7 @@ public class AiAdvisorOpenRequest {
 
   /**
    * When true, open a floating window so the subject (pipeline, vault model, …) stays visible.
-   * Pipeline/workflow toolbar Help sets this; hopper-edw graph toolbars should too.
+   * Pipeline/workflow toolbar Help sets this; other graph toolbars should too.
    */
   private boolean preferFloatingWindow;
 

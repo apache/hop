@@ -47,7 +47,8 @@ public class MarketplaceNotificationProviderTest {
     provider = new MarketplaceNotificationProvider();
     config = new MarketplaceConfig();
     MarketplaceRepository repository =
-        new MarketplaceRepository("putki", "Putki Marketplace", "https://example.com/repo", true);
+        new MarketplaceRepository(
+            "corporate", "Corporate Marketplace", "https://example.com/repo", true);
     repository.setHomepage("https://example.com");
     config.setRepositories(List.of(repository));
   }
@@ -58,12 +59,12 @@ public class MarketplaceNotificationProviderTest {
 
     Notification notification =
         provider.updateNotification(
-            available("putki-hubspot", "HubSpot", "2026.10"), HOP_HOME, config);
+            available("example-hubspot", "HubSpot", "2026.10"), HOP_HOME, config);
 
     assertNotNull(notification);
     assertEquals("HubSpot 2026.10 is available", notification.getTitle());
     assertTrue(notification.getMessage().contains("2026.09"));
-    assertTrue(notification.getMessage().contains("Putki Marketplace"));
+    assertTrue(notification.getMessage().contains("Corporate Marketplace"));
     // Installing the new version replaces the old one, so there is no need to uninstall first.
     assertFalse(notification.getMessage().toLowerCase().contains("uninstall"));
     assertEquals(NotificationCategory.PLUGIN, notification.getCategory());
@@ -78,7 +79,7 @@ public class MarketplaceNotificationProviderTest {
 
     assertNull(
         provider.updateNotification(
-            available("putki-hubspot", "HubSpot", "2026.10"), HOP_HOME, config));
+            available("example-hubspot", "HubSpot", "2026.10"), HOP_HOME, config));
   }
 
   @Test
@@ -88,7 +89,7 @@ public class MarketplaceNotificationProviderTest {
 
     assertNull(
         provider.updateNotification(
-            available("putki-hubspot", "HubSpot", "2026.09"), HOP_HOME, config));
+            available("example-hubspot", "HubSpot", "2026.09"), HOP_HOME, config));
   }
 
   @Test
@@ -97,7 +98,7 @@ public class MarketplaceNotificationProviderTest {
 
     assertNull(
         provider.updateNotification(
-            available("putki-hubspot", "HubSpot", "2026.10"), HOP_HOME, config));
+            available("example-hubspot", "HubSpot", "2026.10"), HOP_HOME, config));
   }
 
   @Test
@@ -109,19 +110,19 @@ public class MarketplaceNotificationProviderTest {
 
     assertNull(
         provider.updateNotification(
-            available("putki-hubspot", "HubSpot", "2026.10"), HOP_HOME, config));
+            available("example-hubspot", "HubSpot", "2026.10"), HOP_HOME, config));
   }
 
   @Test
   void testIdIdentifiesTheUpdateAndIsStable() {
     installed("2026.09");
-    OptionalPluginInfo available = available("putki-hubspot", "HubSpot", "2026.10");
+    OptionalPluginInfo available = available("example-hubspot", "HubSpot", "2026.10");
 
     String first = provider.updateNotification(available, HOP_HOME, config).getId();
     String second = provider.updateNotification(available, HOP_HOME, config).getId();
 
     assertEquals(first, second);
-    assertEquals("putki-hubspot-2026.10", first);
+    assertEquals("example-hubspot-2026.10", first);
   }
 
   @Test
@@ -129,15 +130,15 @@ public class MarketplaceNotificationProviderTest {
     installed("1.0");
 
     Notification notification =
-        provider.updateNotification(available("putki-hubspot", null, "2.0"), HOP_HOME, config);
+        provider.updateNotification(available("example-hubspot", null, "2.0"), HOP_HOME, config);
 
-    assertEquals("putki-hubspot 2.0 is available", notification.getTitle());
+    assertEquals("example-hubspot 2.0 is available", notification.getTitle());
   }
 
   @Test
   void testUnknownRepositoryLeavesTheNotificationWithoutALink() {
     installed("1.0");
-    OptionalPluginInfo available = available("putki-hubspot", "HubSpot", "2.0");
+    OptionalPluginInfo available = available("example-hubspot", "HubSpot", "2.0");
     available.setSource("a-repository-that-is-not-configured");
 
     Notification notification = provider.updateNotification(available, HOP_HOME, config);
@@ -174,7 +175,7 @@ public class MarketplaceNotificationProviderTest {
     provider.setReceiptReaderForTesting(
         (home, artifactId) -> {
           InstallReceipt receipt = new InstallReceipt();
-          receipt.setGroupId("io.putki");
+          receipt.setGroupId("com.example");
           receipt.setArtifactId(artifactId);
           receipt.setVersion(version);
           return receipt;
@@ -183,11 +184,11 @@ public class MarketplaceNotificationProviderTest {
 
   private OptionalPluginInfo available(String artifactId, String name, String version) {
     OptionalPluginInfo info = new OptionalPluginInfo();
-    info.setGroupId("io.putki");
+    info.setGroupId("com.example");
     info.setArtifactId(artifactId);
     info.setName(name);
     info.setVersion(version);
-    info.setSource("putki");
+    info.setSource("corporate");
     return info;
   }
 }

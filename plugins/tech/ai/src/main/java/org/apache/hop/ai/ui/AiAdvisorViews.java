@@ -40,10 +40,9 @@ import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 
 /**
- * Opens the AI workbench as a perspective, floating window, or bottom-dock tab. hopper-edw and Hop
- * GUI plugins in this JAR can call {@link #openSession(HopGui, AiAdvisorOpenRequest)}. Other
- * plugins should use {@code HopGui.openAiAdvisorSession} / {@code
- * HopExtensionPoint.HopGuiAiAdvisorOpenSession}.
+ * Opens the AI workbench as a perspective, floating window, or bottom-dock tab. Hop GUI plugins in
+ * this JAR can call {@link #openSession(HopGui, AiAdvisorOpenRequest)}. Other plugins should use
+ * {@code HopGui.openAiAdvisorSession} / {@code HopExtensionPoint.HopGuiAiAdvisorOpenSession}.
  */
 @GuiPlugin(classLoaderGroup = "hop-ai")
 public class AiAdvisorViews {

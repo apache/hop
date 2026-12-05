@@ -605,7 +605,7 @@ public class HopGui
 
   /**
    * Open or reuse an AI advisor session. No-op when {@code hop-tech-ai} is not installed. Other
-   * plugins (hopper-edw) should call this instead of compiling against the AI tech plugin.
+   * plugins should call this instead of compiling against the AI tech plugin.
    */
   public void openAiAdvisorSession(AiAdvisorOpenRequest request) throws HopException {
     ExtensionPointHandler.callExtensionPoint(

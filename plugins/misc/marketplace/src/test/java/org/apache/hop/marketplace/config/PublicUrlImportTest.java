@@ -100,7 +100,8 @@ class PublicUrlImportTest {
   }
 
   private static MarketplaceRepository claiming(boolean primary) {
-    MarketplaceRepository repo = new MarketplaceRepository("putki", "https://forge.example.org/");
+    MarketplaceRepository repo =
+        new MarketplaceRepository("corporate", "https://forge.example.org/");
     repo.setPrimary(primary);
     return repo;
   }
@@ -130,7 +131,7 @@ class PublicUrlImportTest {
   void reimportingTheRepositoryThatIsAlreadyPrimaryIsNotATakeover() throws Exception {
     MarketplaceConfig config = new MarketplaceConfig();
     config.addRepository(claiming(true));
-    config.setPrimary("putki");
+    config.setPrimary("corporate");
 
     // Same id, still primary: nothing is being taken over, so do not cry wolf.
     assertFalse(MarketplaceRepositoryDefinition.assess(config, claiming(true)).takesOverPrimary());

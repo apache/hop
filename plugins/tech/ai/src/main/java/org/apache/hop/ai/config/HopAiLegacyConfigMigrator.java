@@ -37,7 +37,7 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
 
 /**
- * Imports hopper-edw / older {@code hopAiConfig} API keys into an {@link AiProvider} metadata
+ * Imports API keys from the older {@code hopAiConfig} section into an {@link AiProvider} metadata
  * object and rewrites hop-config without those secrets.
  */
 public final class HopAiLegacyConfigMigrator {

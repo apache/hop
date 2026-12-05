@@ -96,13 +96,13 @@ class GitProviderQuirksWireMockTest {
                     .withBody(
                         json(
                             "{\"page\":1,\"pagelen\":100,\"size\":1,\"values\":["
-                                + "{\"slug\":\"putki-io\",\"name\":\"Putki\"}]}"))));
+                                + "{\"slug\":\"example-org\",\"name\":\"Example Org\"}]}"))));
 
     List<GitOrganizationInfo> orgs =
         new BitbucketRepositoryBrowser()
             .listOrganizations(wireMock.baseUrl(), GitAuth.forBasic("ada", "app-pass"));
 
-    assertEquals(List.of("putki-io"), orgs.stream().map(GitOrganizationInfo::getSlug).toList());
+    assertEquals(List.of("example-org"), orgs.stream().map(GitOrganizationInfo::getSlug).toList());
   }
 
   /**
@@ -113,7 +113,7 @@ class GitProviderQuirksWireMockTest {
   @Timeout(30)
   void bitbucketClosedPullRequestsAskForTheStatesThatActuallyExist() throws Exception {
     wireMock.stubFor(
-        get(urlPathEqualTo("/repositories/putki-io/putki-test/pullrequests"))
+        get(urlPathEqualTo("/repositories/example-org/example-repo/pullrequests"))
             .willReturn(
                 aResponse()
                     .withStatus(200)
@@ -125,15 +125,15 @@ class GitProviderQuirksWireMockTest {
     GitResourceReader reader =
         client.openReader(
             GitResourceType.PULL_REQUESTS,
-            "putki-io",
-            "putki-test",
+            "example-org",
+            "example-repo",
             new GitListOptions("closed", null, null, 10, 1));
     while (reader.hasNext()) {
       reader.next();
     }
 
     wireMock.verify(
-        getRequestedFor(urlPathEqualTo("/repositories/putki-io/putki-test/pullrequests"))
+        getRequestedFor(urlPathEqualTo("/repositories/example-org/example-repo/pullrequests"))
             .withQueryParam("state", equalTo("MERGED")));
     String requested = wireMock.getAllServeEvents().get(0).getRequest().getUrl();
     assertTrue(requested.contains("state=MERGED"), requested);
