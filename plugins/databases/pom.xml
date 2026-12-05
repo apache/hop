@@ -54,6 +54,7 @@
         <module>interbase</module>
         <module>iris</module>
         <module>kingbasees</module>
+        <module>kingbasees9</module>
         <module>mariadb</module>
         <module>monetdb</module>
         <module>mssql</module>
