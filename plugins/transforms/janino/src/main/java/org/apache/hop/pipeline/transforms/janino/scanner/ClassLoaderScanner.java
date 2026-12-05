@@ -23,6 +23,7 @@ import java.lang.reflect.Method;
 import java.net.JarURLConnection;
 import java.net.URL;
 import java.util.Collection;
+import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
@@ -48,35 +49,7 @@ public final class ClassLoaderScanner {
     // and requires a refiltering and iterating over all entries for a poor - almost always 0 - gain
     // final var archives = ClasspathArchive.archives(classLoader, urls);
     final var archives =
-        urls.stream()
-            .flatMap(
-                it ->
-                    switch (it.getProtocol()) {
-                      case "jar" -> {
-                        final var archive = new JarArchive(classLoader, it);
-                        yield !jarHasPackage(archive.getUrl(), jarFilter, packageName)
-                            ? Stream.<Archive>empty()
-                            : Stream.of(archive);
-                      }
-                      case "file" -> {
-                        try { // validate it is a jar else fallback on plain directory
-                          final var jarUrl = new URL("jar", "", it.toExternalForm() + "!/");
-                          final var juc = (JarURLConnection) jarUrl.openConnection();
-                          juc.getJarFile();
-                          final var archive = new JarArchive(classLoader, jarUrl);
-                          yield !jarHasPackage(archive.getUrl(), jarFilter, packageName)
-                              ? Stream.empty()
-                              : Stream.of(archive);
-                        } catch (final IOException e) {
-                          final var archive = new FileArchive(classLoader, it);
-                          yield !dirHasPackage(archive.getDir(), packageName)
-                              ? Stream.empty()
-                              : Stream.of(archive);
-                        }
-                      }
-                      default -> Stream.empty();
-                    })
-            .toList();
+        urls.stream().flatMap(it -> toArchive(classLoader, it, jarFilter, packageName)).toList();
 
     final var aggregated =
         new FilteredArchive(
@@ -98,6 +71,42 @@ public final class ClassLoaderScanner {
         }
       }
     }
+  }
+
+  private Stream<Archive> toArchive(
+      ClassLoader classLoader, URL url, Predicate<String> jarFilter, String packageName) {
+    try {
+      return switch (url.getProtocol()) {
+        case "jar" -> {
+          if (!isJarFileUrl(url) || !jarHasPackage(url, jarFilter, packageName)) {
+            yield Stream.empty();
+          }
+          yield Stream.of(new JarArchive(classLoader, url));
+        }
+        case "file" -> {
+          try { // validate it is a jar else fallback on plain directory
+            final var jarUrl = new URL("jar", "", url.toExternalForm() + "!/");
+            final var juc = (JarURLConnection) jarUrl.openConnection();
+            juc.getJarFile();
+            yield !jarHasPackage(jarUrl, jarFilter, packageName)
+                ? Stream.empty()
+                : Stream.of(new JarArchive(classLoader, jarUrl));
+          } catch (final IOException e) {
+            final var archive = new FileArchive(classLoader, url);
+            yield !dirHasPackage(archive.getDir(), packageName)
+                ? Stream.empty()
+                : Stream.of(archive);
+          }
+        }
+        default -> Stream.empty();
+      };
+    } catch (final RuntimeException e) {
+      return Stream.empty();
+    }
+  }
+
+  private boolean isJarFileUrl(URL url) {
+    return url.toExternalForm().toLowerCase(Locale.ROOT).startsWith("jar:file:");
   }
 
   private boolean jarHasPackage(URL location, Predicate<String> jarFilter, String packageName) {
