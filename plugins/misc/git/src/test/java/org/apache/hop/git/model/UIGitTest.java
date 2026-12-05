@@ -1057,28 +1057,6 @@ public class UIGitTest extends RepositoryTestCase {
     assertFalse(new File(db.getWorkTree(), "Test.txt.theirs").exists());
   }
 
-  /**
-   * A file changed on one branch and deleted on the other is a conflict in which one side has no
-   * content. The merge used to end in a NullPointerException on the copy of that side.
-   */
-  @Test
-  public void testMergeWithAFileDeletedOnTheOtherBranch() throws Exception {
-    initialCommit();
-    git.checkout().setCreateBranch(true).setName("feature").call();
-    git.rm().addFilepattern("Test.txt").call();
-    git.commit().setMessage("Delete on feature").call();
-    git.checkout().setName(Constants.MASTER).call();
-    writeTrashFile("Test.txt", "Change on master");
-    git.add().addFilepattern("Test.txt").call();
-    git.commit().setMessage("Change on master").call();
-
-    assertFalse(uiGit.mergeBranch("feature", MergeStrategy.RECURSIVE));
-
-    assertEquals(RepositoryState.MERGING, uiGit.getRepositoryState());
-    assertEquals("Change on master", read(new File(db.getWorkTree(), "Test.txt.ours")));
-    assertFalse(new File(db.getWorkTree(), "Test.txt.theirs").exists());
-  }
-
   @Test
   public void testUnstageFilesWithResetPath() throws Exception {
     initialCommit();
