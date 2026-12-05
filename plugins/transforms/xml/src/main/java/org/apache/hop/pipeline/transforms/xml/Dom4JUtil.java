@@ -38,6 +38,9 @@ public class Dom4JUtil {
 
   private Dom4JUtil() {}
 
+  // Safe: PROTECTIVE_FEATURES turns on secure processing and keeps external entities and DTDs
+  // out; a DOCTYPE is only read when all of them were applied
+  @SuppressWarnings("java:S2755")
   public static SAXReader getSAXReader() {
     SAXReader reader = new SAXReader();
     boolean protectedParser = true;

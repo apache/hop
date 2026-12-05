@@ -354,6 +354,9 @@ public class ActionFtpDelete extends ActionBase implements Cloneable, IAction, I
     return filename -> pattern.matcher(filename).matches();
   }
 
+  // Safe: the file names and the server's reply go back to the FTP server and into the log, never
+  // into an HTTP response; the Hop Server status pages HTML-escape log text
+  @SuppressWarnings("javasecurity:S5131")
   private void deleteFiles(
       List<String> filenames,
       FilenameSelector selector,

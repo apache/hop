@@ -51,8 +51,6 @@ public class RunThread implements Runnable {
     return null;
   }
 
-  // Safe: the stack trace goes to the local stderr only, never to a remote client
-  @SuppressWarnings("java:S4507")
   @Override
   public void run() {
     try (ExecutionScope executionScope = ExecutionContexts.activate(transform.getLogChannelId())) {
@@ -60,6 +58,8 @@ public class RunThread implements Runnable {
     }
   }
 
+  // Safe: the stack trace goes to the local stderr only, never to a remote client
+  @SuppressWarnings("java:S4507")
   private void runActivated() {
     Throwable failure = null;
     try {

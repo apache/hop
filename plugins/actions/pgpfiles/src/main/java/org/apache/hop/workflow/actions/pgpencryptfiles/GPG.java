@@ -804,12 +804,13 @@ public class GPG {
    * @param content data to write into the file
    * @throws HopException
    */
+  // Safe: Files.createTempFile creates an owner-only (0600) file on POSIX systems: it can hold the
+  // plain text to encrypt or sign and must not be readable by other OS users
+  @SuppressWarnings("java:S5443")
   private void createTempFile(String content) throws HopException {
     this.tmpFile = null;
 
     try {
-      // Files.createTempFile creates an owner-only (0600) file on POSIX systems: it can hold
-      // the plain text to encrypt or sign and must not be readable by other OS users.
       this.tmpFile = Files.createTempFile("GnuPG", null).toFile();
       if (log.isDebug()) {
         log.logDebug(BaseMessages.getString(PKG, "GPG.TempFileCreated", getTempFileName()));

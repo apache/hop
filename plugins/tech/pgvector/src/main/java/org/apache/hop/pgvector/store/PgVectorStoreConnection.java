@@ -188,6 +188,9 @@ public class PgVectorStoreConnection implements IVectorStoreConnection {
     }
   }
 
+  // Safe: the schema and table names are quoted as identifiers (PgVectorSqlBuilder.qualifiedTable)
+  // and the document ids are bound as a parameter
+  @SuppressWarnings("java:S2077")
   @Override
   public void deleteDocuments(String collection, List<String> documentIds) throws HopException {
     if (documentIds.isEmpty()) {

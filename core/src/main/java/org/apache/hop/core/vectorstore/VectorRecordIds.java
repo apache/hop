@@ -62,6 +62,9 @@ public final class VectorRecordIds {
   }
 
   /** A version 5 UUID of the name in {@link #NAMESPACE}, as in RFC 9562. */
+  // Safe: RFC 9562 prescribes SHA-1 for a version 5 UUID; the hash gives a stable record id and
+  // protects nothing
+  @SuppressWarnings("java:S4790")
   static UUID nameUuid(String name) {
     MessageDigest sha1;
     try {

@@ -33,6 +33,8 @@ public class CheckSumData extends BaseTransformData implements ITransformData {
   public IRowMeta outputRowMeta;
   public int nrInfields;
 
+  // Safe: every transform copy has its own data object and uses it from its own thread only
+  @SuppressWarnings("java:S9428")
   public MessageDigest digest;
 
   public String separator;
