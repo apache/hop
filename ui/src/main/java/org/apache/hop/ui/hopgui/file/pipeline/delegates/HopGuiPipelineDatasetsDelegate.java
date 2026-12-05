@@ -24,6 +24,7 @@ import org.apache.hop.core.SwtUniversalImage;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.tab.GuiTab;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.datacatalog.PipelineDatasets;
 import org.apache.hop.datacatalog.PipelineDatasets.TouchedDataset;
 import org.apache.hop.i18n.BaseMessages;
@@ -33,6 +34,7 @@ import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.gui.GuiResource;
 import org.apache.hop.ui.core.gui.GuiToolbarWidgets;
 import org.apache.hop.ui.core.gui.IToolbarContainer;
+import org.apache.hop.ui.hopgui.BackgroundThreadFacade;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.apache.hop.ui.hopgui.ToolbarFacade;
 import org.apache.hop.ui.hopgui.file.pipeline.HopGuiPipelineGraph;
@@ -45,6 +47,7 @@ import org.eclipse.swt.layout.FormData;
 import org.eclipse.swt.layout.FormLayout;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
+import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Listener;
 import org.eclipse.swt.widgets.Tree;
@@ -55,6 +58,10 @@ import org.eclipse.swt.widgets.TreeItem;
  * The Datasets tab of the execution results: the tables and files the transforms of the pipeline
  * declare they read and write, named the way lineage and the data catalogs name them. Nothing runs
  * and no database is asked for anything. Double-clicking a transform selects it on the canvas.
+ *
+ * <p>The list is only worked out while the tab is shown, and on a background thread: a transform
+ * may list files to declare them (Text file input with a wildcard on S3 or SFTP, for example), and
+ * doing that on the UI thread would freeze Hop GUI.
  */
 @GuiPlugin(description = "Pipeline Graph Datasets Delegate")
 public class HopGuiPipelineDatasetsDelegate {
@@ -68,6 +75,9 @@ public class HopGuiPipelineDatasetsDelegate {
 
   private final HopGuiPipelineGraph pipelineGraph;
   private Tree wTree;
+
+  /** Counts refreshes, on the UI thread, so a slow earlier one cannot overwrite a newer one. */
+  private int refreshCount;
 
   public HopGuiPipelineDatasetsDelegate(HopGui hopGui, HopGuiPipelineGraph pipelineGraph) {
     this.pipelineGraph = pipelineGraph;
@@ -128,7 +138,9 @@ public class HopGuiPipelineDatasetsDelegate {
     tabFolder.addListener(SWT.Selection, showListener);
     tab.addListener(SWT.Dispose, event -> tabFolder.removeListener(SWT.Selection, showListener));
 
-    refresh();
+    if (tabFolder.getSelection() == tab) {
+      refresh();
+    }
     return tab;
   }
 
@@ -142,8 +154,47 @@ public class HopGuiPipelineDatasetsDelegate {
       return;
     }
     PipelineMeta pipelineMeta = pipelineGraph.getPipelineMeta();
-    List<TouchedDataset> datasets = PipelineDatasets.of(pipelineMeta, pipelineGraph.getVariables());
+    IVariables variables = pipelineGraph.getVariables();
+    Display display = wTree.getDisplay();
+    int refresh = ++refreshCount;
 
+    showMessage(BaseMessages.getString(PKG, "PipelineDatasets.Loading"));
+    BackgroundThreadFacade.start(
+        () -> {
+          List<TouchedDataset> datasets;
+          try {
+            datasets = PipelineDatasets.of(pipelineMeta, variables);
+          } catch (Exception e) {
+            String message = BaseMessages.getString(PKG, "PipelineDatasets.Error", e.getMessage());
+            display.asyncExec(
+                () -> {
+                  if (isCurrent(refresh)) {
+                    showMessage(message);
+                  }
+                });
+            return;
+          }
+          display.asyncExec(
+              () -> {
+                if (isCurrent(refresh)) {
+                  fill(pipelineMeta, datasets);
+                }
+              });
+        },
+        "Hop pipeline datasets");
+  }
+
+  private boolean isCurrent(int refresh) {
+    return refresh == refreshCount && wTree != null && !wTree.isDisposed();
+  }
+
+  private void showMessage(String message) {
+    wTree.removeAll();
+    TreeItem item = new TreeItem(wTree, SWT.NONE);
+    item.setText(message);
+  }
+
+  private void fill(PipelineMeta pipelineMeta, List<TouchedDataset> datasets) {
     wTree.setRedraw(false);
     wTree.removeAll();
     if (datasets.isEmpty()) {

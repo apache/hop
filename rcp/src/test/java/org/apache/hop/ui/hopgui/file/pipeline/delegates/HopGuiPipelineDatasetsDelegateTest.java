@@ -19,6 +19,7 @@ package org.apache.hop.ui.hopgui.file.pipeline.delegates;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -28,6 +29,11 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
@@ -64,20 +70,25 @@ class HopGuiPipelineDatasetsDelegateTest extends SwtBotTestBase {
   /** A transform that declares the files it reads and writes. */
   private static final class FileTransformMeta extends BaseTransformMeta<ITransform, ITransformData>
       implements IDeclaresLineage {
-    private final List<Declaration> declarations;
+    private final Supplier<List<Declaration>> declarations;
 
-    private FileTransformMeta(Declaration... declarations) {
-      this.declarations = Arrays.asList(declarations);
+    private FileTransformMeta(Supplier<List<Declaration>> declarations) {
+      this.declarations = declarations;
     }
 
     @Override
     public List<Declaration> declaredLineage(IVariables variables, IRowMeta inputRowMeta) {
-      return declarations;
+      return declarations.get();
     }
   }
 
   private static TransformMeta transform(
       String name, IDeclaresLineage.Declaration... declarations) {
+    return transform(name, () -> Arrays.asList(declarations));
+  }
+
+  private static TransformMeta transform(
+      String name, Supplier<List<IDeclaresLineage.Declaration>> declarations) {
     return new TransformMeta("Dummy", name, new FileTransformMeta(declarations));
   }
 
@@ -89,13 +100,30 @@ class HopGuiPipelineDatasetsDelegateTest extends SwtBotTestBase {
     return new IDeclaresLineage.DeclaredFile(FileIoOperation.WRITE, file.getPath(), null);
   }
 
-  /** Builds the tab for this pipeline and gives the test its tree and the graph it talks to. */
+  /**
+   * Builds the tab for this pipeline, shows it, waits for the datasets and gives the test its tree
+   * and the graph it talks to.
+   */
   private void withTab(PipelineMeta pipelineMeta, TabTest test) {
+    withHiddenTab(
+        pipelineMeta,
+        (tabFolder, tab, graph) -> {
+          Tree tree = findTree(tab.getControl());
+          show(tabFolder, tab);
+          awaitDatasets(tree);
+          test.run(tree, graph);
+        });
+  }
+
+  /** Builds the tab for this pipeline without showing it. */
+  private void withHiddenTab(PipelineMeta pipelineMeta, HiddenTabTest test) {
     ensureDisplay();
     Shell shell = new Shell(display);
     shell.setLayout(new FillLayout());
     try {
       CTabFolder tabFolder = new CTabFolder(shell, SWT.NONE);
+      new CTabItem(tabFolder, SWT.NONE).setText("Logging");
+      tabFolder.setSelection(0);
       HopGuiPipelineGraph pipelineGraph = mock(HopGuiPipelineGraph.class);
       when(pipelineGraph.getPipelineMeta()).thenReturn(pipelineMeta);
       when(pipelineGraph.getVariables()).thenReturn(new Variables());
@@ -103,7 +131,7 @@ class HopGuiPipelineDatasetsDelegateTest extends SwtBotTestBase {
       CTabItem tab =
           new HopGuiPipelineDatasetsDelegate(null, pipelineGraph).addDatasetsTab(tabFolder);
 
-      test.run(findTree(tab.getControl()), pipelineGraph);
+      test.run(tabFolder, tab, pipelineGraph);
     } finally {
       shell.dispose();
     }
@@ -111,6 +139,42 @@ class HopGuiPipelineDatasetsDelegateTest extends SwtBotTestBase {
 
   private interface TabTest {
     void run(Tree tree, HopGuiPipelineGraph pipelineGraph);
+  }
+
+  private interface HiddenTabTest {
+    void run(CTabFolder tabFolder, CTabItem tab, HopGuiPipelineGraph pipelineGraph);
+  }
+
+  /** Selects the tab the way a click does: setSelection alone sends no event. */
+  private static void show(CTabFolder tabFolder, CTabItem tab) {
+    tabFolder.setSelection(tab);
+    Event event = new Event();
+    event.item = tab;
+    tabFolder.notifyListeners(SWT.Selection, event);
+  }
+
+  /** Runs the event loop until the background lookup has filled the tree. */
+  private static void awaitDatasets(Tree tree) {
+    long deadline = System.currentTimeMillis() + 10_000;
+    while (isLoading(tree)) {
+      assertTrue(System.currentTimeMillis() < deadline, "the datasets never arrived");
+      if (!display.readAndDispatch()) {
+        sleep(10);
+      }
+    }
+  }
+
+  private static boolean isLoading(Tree tree) {
+    return tree.getItemCount() == 1
+        && tree.getItem(0).getText().equals("Looking up the tables and files of the pipeline...");
+  }
+
+  private static void sleep(long millis) {
+    try {
+      Thread.sleep(millis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   private static Tree findTree(Control control) {
@@ -192,6 +256,98 @@ class HopGuiPipelineDatasetsDelegateTest extends SwtBotTestBase {
           assertFalse(other.isSelected());
           verify(graph).updateGui();
         });
+  }
+
+  @Test
+  void aHiddenTabDoesNotLookUpTheDatasets() {
+    AtomicInteger lookups = new AtomicInteger();
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.addTransform(
+        transform(
+            "Read customers",
+            () -> {
+              lookups.incrementAndGet();
+              return List.of();
+            }));
+
+    withHiddenTab(
+        pipelineMeta,
+        (tabFolder, tab, graph) -> {
+          assertEquals(0, lookups.get());
+          assertEquals(0, findTree(tab.getControl()).getItemCount());
+        });
+  }
+
+  @Test
+  void theDatasetsAreLookedUpOffTheUiThread() {
+    File input = temp.resolve("customers.csv").toFile();
+    AtomicReference<Thread> lookupThread = new AtomicReference<>();
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.addTransform(
+        transform(
+            "Read customers",
+            () -> {
+              lookupThread.set(Thread.currentThread());
+              return List.of(reads(input));
+            }));
+
+    withTab(
+        pipelineMeta,
+        (tree, graph) -> {
+          assertEquals(input.getAbsolutePath(), tree.getItem(0).getText(0));
+          assertNotSame(display.getThread(), lookupThread.get());
+        });
+  }
+
+  @Test
+  void aSlowEarlierLookupDoesNotOverwriteANewerOne() throws Exception {
+    File oldFile = temp.resolve("old.csv").toFile();
+    File newFile = temp.resolve("new.csv").toFile();
+    CountDownLatch firstLookupStarted = new CountDownLatch(1);
+    CountDownLatch releaseFirstLookup = new CountDownLatch(1);
+    AtomicInteger lookups = new AtomicInteger();
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.addTransform(
+        transform(
+            "Read file",
+            () -> {
+              if (lookups.incrementAndGet() == 1) {
+                firstLookupStarted.countDown();
+                await(releaseFirstLookup);
+                return List.of(reads(oldFile));
+              }
+              return List.of(reads(newFile));
+            }));
+
+    withHiddenTab(
+        pipelineMeta,
+        (tabFolder, tab, graph) -> {
+          Tree tree = findTree(tab.getControl());
+          show(tabFolder, tab);
+          await(firstLookupStarted);
+          show(tabFolder, tab);
+          awaitDatasets(tree);
+          assertEquals(newFile.getAbsolutePath(), tree.getItem(0).getText(0));
+
+          releaseFirstLookup.countDown();
+          long until = System.currentTimeMillis() + 500;
+          while (System.currentTimeMillis() < until) {
+            if (!display.readAndDispatch()) {
+              sleep(10);
+            }
+          }
+          assertEquals(1, tree.getItemCount());
+          assertEquals(newFile.getAbsolutePath(), tree.getItem(0).getText(0));
+        });
+  }
+
+  private static void await(CountDownLatch latch) {
+    try {
+      assertTrue(latch.await(10, TimeUnit.SECONDS), "timed out waiting for the lookup");
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError(e);
+    }
   }
 
   @Test
