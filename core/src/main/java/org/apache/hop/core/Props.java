@@ -19,6 +19,7 @@ package org.apache.hop.core;
 
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.config.HopConfig;
 import org.apache.hop.core.exception.HopException;
@@ -116,7 +117,15 @@ public class Props implements Cloneable {
     }
   }
 
+  /**
+   * Store a GUI property and save the configuration file. A value that is already stored is not
+   * saved again: Hop GUI sets its defaults on every start, and writing the whole file once for each
+   * of them gave a virus scanner or indexer that many chances to hold it open during a save.
+   */
   protected void setProperty(String key, String value) {
+    if (Objects.equals(HopConfig.getGuiProperty(key), value)) {
+      return;
+    }
     try {
       HopConfig.setGuiProperty(key, value);
       HopConfig.getInstance().saveToFile();
@@ -138,8 +147,9 @@ public class Props implements Cloneable {
     return value;
   }
 
+  /** Whether a GUI property with this key is stored, the way {@link #setProperty} stores it. */
   public boolean containsKey(String key) {
-    return HopConfig.getInstance().getConfigMap().containsKey(key);
+    return HopConfig.getGuiProperty(key) != null;
   }
 
   public void setUseDBCache(boolean use) {
