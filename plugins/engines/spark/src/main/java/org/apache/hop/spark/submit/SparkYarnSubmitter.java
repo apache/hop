@@ -247,6 +247,9 @@ public class SparkYarnSubmitter implements ISparkClusterSubmitter {
 
   static String emptyPropertiesFile() throws HopException {
     try {
+      // Safe: Files.createTempFile creates an owner-only (0600) file with a random name on POSIX
+      // systems, and this one stays empty
+      @SuppressWarnings("java:S5443")
       java.nio.file.Path file = java.nio.file.Files.createTempFile("hop-spark-submit", ".conf");
       file.toFile().deleteOnExit();
       return file.toString();

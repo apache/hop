@@ -144,7 +144,7 @@ jobs:
           node tools/sync-tokens.mjs
           node tools/sync-nav.mjs
           node tools/sync-vendor.mjs
-          npx antora --log-level=warn --log-failure-level=error --log-format=json \
+          node_modules/.bin/antora --log-level=warn --log-failure-level=error --log-format=json \
             --to-dir "$GITHUB_WORKSPACE/site" antora-playbook-hop.yml 2>&1 | tee antora.log
 
       # Antora does not check #fragments, and the website build runs a link
@@ -154,12 +154,14 @@ jobs:
       # the manuals are published as latest/. check:absolute is left out: the
       # manuals link with relative URLs, and the site pages' links to /manual/next/
       # cannot resolve in this build.
+      # The tools are run from node_modules/.bin, not with npx: npx would
+      # download a tool that is missing from package-lock.json instead of failing.
       - name: Check links
         working-directory: hop-website
         run: |
-          npx astro build
+          node_modules/.bin/astro build
           cp -r "$GITHUB_WORKSPACE/site/." public/
-          npx link-checker public --disable-external --mkdocs --allow-hash-href \
+          node_modules/.bin/link-checker public --disable-external --mkdocs --allow-hash-href \
             --url-ignore '^/' --url-ignore '^file:'
 
       # Error annotations on the offending .adoc lines, a job summary and, for a

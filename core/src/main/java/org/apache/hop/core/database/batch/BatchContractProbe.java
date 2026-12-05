@@ -96,6 +96,9 @@ public final class BatchContractProbe {
     }
   }
 
+  // Safe: the table name is the probe's own scratch table chosen by the calling code, never user
+  // input; the values are bound as parameters
+  @SuppressWarnings("java:S2077")
   private static Result run(Connection connection, String tableName) throws SQLException {
     try (PreparedStatement seed =
         connection.prepareStatement("INSERT INTO " + tableName + " (ID) VALUES (?)")) {
@@ -169,6 +172,9 @@ public final class BatchContractProbe {
     return true;
   }
 
+  // Safe: the table name is the probe's own scratch table chosen by the calling code, never user
+  // input
+  @SuppressWarnings("java:S2077")
   private static int countValidRows(Connection connection, String tableName) throws SQLException {
     int count = 0;
     try (Statement statement = connection.createStatement();

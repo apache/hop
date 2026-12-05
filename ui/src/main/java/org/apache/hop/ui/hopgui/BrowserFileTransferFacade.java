@@ -99,6 +99,9 @@ public abstract class BrowserFileTransferFacade {
 
   abstract boolean isSupportedInternal();
 
+  // Safe: Files.createTempFile creates an owner-only (0600) file with a random name on POSIX
+  // systems
+  @SuppressWarnings("java:S5443")
   Path createTempFileInternal(String prefix) throws IOException {
     return Files.createTempFile(prefix, ".tmp");
   }

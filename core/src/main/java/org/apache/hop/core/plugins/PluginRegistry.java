@@ -535,7 +535,9 @@ public class PluginRegistry {
    * @return the new instance
    * @throws HopPluginException when the instance cannot be created
    */
-  @SuppressWarnings("java:S1148") // the stack trace is printed as loadClass prints it
+  // The stack trace is printed as loadClass prints it.
+  // Safe: the stack trace goes to the local stderr only, never to a remote client
+  @SuppressWarnings({"java:S1148", "java:S4507"})
   public static <T> T newInstance(Constructor<? extends T> constructor) throws HopPluginException {
     try {
       return constructor.newInstance();

@@ -53,7 +53,9 @@ public class RunWorkflowTask implements Task {
    *
    * @return the outcome, with the exit code of Hop
    */
-  @SuppressWarnings("unchecked")
+  // Safe (java:S5443): Files.createTempFile creates owner-only (0600) files with a random name on
+  // POSIX systems
+  @SuppressWarnings({"unchecked", "java:S5443"})
   static Map<String, Object> run(Context context, Client client) throws Exception {
     BundleManifest bundle = HopBundleMain.bundle();
     HopWorkflowFile workflow = HopBundleMain.workflow(context.ti.dagId);

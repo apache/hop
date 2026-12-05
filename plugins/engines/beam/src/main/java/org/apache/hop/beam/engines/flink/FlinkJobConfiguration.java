@@ -85,6 +85,9 @@ final class FlinkJobConfiguration {
       throws HopException {
     try {
       JobID.fromHexString(jobId);
+      // Safe: Files.createTempDirectory creates an owner-only (0700) folder with a random name on
+      // POSIX systems
+      @SuppressWarnings("java:S5443")
       Path dir = Files.createTempDirectory("hop-flink-");
       if (sourceDir == null) {
         Path target = dir.resolve(GlobalConfiguration.FLINK_CONF_FILENAME);

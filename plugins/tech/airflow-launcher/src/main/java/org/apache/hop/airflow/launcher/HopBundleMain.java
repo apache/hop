@@ -70,6 +70,9 @@ public final class HopBundleMain {
    * leaves running (a connection pool, a timer) would keep the task running until Airflow's {@code
    * task_success_overtime} kills it. Exit as {@code hop run} does: 0, or 1 when serving failed.
    */
+  // Safe: the stack trace goes to the task's local stderr, which Airflow shows in the task log, as
+  // it does for an exception thrown from main
+  @SuppressWarnings("java:S4507")
   static void exitWhenServed(Served served, IntConsumer exit) {
     int exitCode = 0;
     try {

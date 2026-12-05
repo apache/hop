@@ -112,6 +112,9 @@ public class MainSpark {
     if (System.getProperty(Const.HOP_PLUGIN_BASE_FOLDERS) != null) {
       return;
     }
+    // Safe: Files.createTempDirectory creates an owner-only (0700) folder with a random name on
+    // POSIX systems, and this one stays empty
+    @SuppressWarnings("java:S5443")
     File noPlugins = Files.createTempDirectory("hop-spark-no-plugin-folders").toFile();
     noPlugins.deleteOnExit();
     System.setProperty(Const.HOP_PLUGIN_BASE_FOLDERS, noPlugins.getAbsolutePath());

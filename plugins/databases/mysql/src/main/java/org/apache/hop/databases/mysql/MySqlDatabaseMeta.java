@@ -1070,6 +1070,9 @@ public class MySqlDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
    * with {@code SHOW CREATE TABLE}, which also finds a temporary table. When the mode or the engine
    * can't be read, one row per statement is written.
    */
+  // Safe: the table name is the transform's target table, quoted and schema-qualified by the
+  // DmlSpec, the same table the transform writes to
+  @SuppressWarnings("java:S2077")
   @Override
   public String getMultiRowDmlRefusal(Connection connection, DmlSpec spec) {
     if (connection == null || spec == null) {

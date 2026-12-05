@@ -213,7 +213,10 @@ public class SharePointFileObject extends AbstractFileObject<SharePointFileSyste
     final String targetDriveId = requireDriveId();
     final String encodedPath = name().getEncodedItemPath();
 
-    // Microsoft Graph needs the size before the first byte is sent, so the content is buffered
+    // Microsoft Graph needs the size before the first byte is sent, so the content is buffered.
+    // Safe: Files.createTempFile creates an owner-only (0600) file with a random name on POSIX
+    // systems
+    @SuppressWarnings("java:S5443")
     final Path buffer = Files.createTempFile("hop-sharepoint-", ".tmp");
     return new FilterOutputStream(Files.newOutputStream(buffer)) {
       private boolean closed;
