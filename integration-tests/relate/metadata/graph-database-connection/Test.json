@@ -1,0 +1,9 @@
+{
+  "graphDatabase": {
+    "RELATE": {
+      "location": "${RELATE_STORE}",
+      "readOnly": false
+    }
+  },
+  "name": "Test"
+}

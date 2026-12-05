@@ -1,0 +1,9 @@
+{
+  "graphDatabase": {
+    "RELATE": {
+      "location": ":memory:",
+      "readOnly": false
+    }
+  },
+  "name": "Memory"
+}

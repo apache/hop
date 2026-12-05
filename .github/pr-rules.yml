@@ -35,7 +35,7 @@ Git:
       - any-glob-to-any-file: ['plugins/misc/git/**/*', 'plugins/tech/git-vfs/**/*']
 Graph Databases:
   - changed-files:
-      - any-glob-to-any-file: ['plugins/tech/age/**/*', 'plugins/tech/falkordb/**/*', 'plugins/tech/gremlin/**/*', 'plugins/tech/neo4j/**/*']
+      - any-glob-to-any-file: ['plugins/tech/age/**/*', 'plugins/tech/falkordb/**/*', 'plugins/tech/gremlin/**/*', 'plugins/tech/neo4j/**/*', 'plugins/tech/relate/**/*']
 Hop Gui:
   - changed-files:
       - any-glob-to-any-file: ['rap/**/*', 'rcp/**/*', 'ui/**/*']

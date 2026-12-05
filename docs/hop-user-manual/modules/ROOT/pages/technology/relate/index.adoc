@@ -1,0 +1,146 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:documentationPath: /technology/relate/
+:language: en_US
+:description: Apache Hop reads from and writes to Relate, the embedded graph database, in memory or in a local file.
+:page-marketplace: hop-tech-relate
+
+= Relate
+
+== Description
+
+https://github.com/relatedb/relate[Relate^] is an embedded graph database: it runs inside Hop, not on a server.
+The graph lives in memory, in a single `.rl` file or in a folder.
+Relate speaks Cypher 25, with the index, constraint and vector index syntax of Neo4j.
+
+Hop works with it through a xref:metadata-types/graphs/graph-database-connection.adoc[graph database connection] of the Relate type, from the optional Relate plugin.
+There is no server to install, no port and no password.
+
+Use it to:
+
+* build a graph, for example a knowledge graph with embeddings, and hand the file to an application or an AI agent which opens it with Relate,
+* work with a graph in the middle of a pipeline or a workflow, in memory,
+* develop and test pipelines for Neo4j without a server: the same Cypher, indexes and constraints work on both.
+
+== Platforms
+
+Relate comes with a native library for Linux, macOS and Windows on x64 and arm64.
+On Linux it needs the GNU C library: the Alpine based `apache/hop` Docker image can't load it.
+The Linux x64 library of Relate 1.5.0 needs glibc 2.39 or later, for example Ubuntu 24.04, Debian 13 or Fedora 40, see https://github.com/relatedb/relate/issues/1138[relatedb/relate#1138^].
+The library is unpacked to the cache folder of the user the first time it is used, `~/.cache/relate/native` on Linux. Set the system property `relate.native.cache`, for example in `HOP_OPTIONS`, to use another folder.
+
+To use Relate in a container, build an image on a recent glibc based distribution, with a Hop client which has the Relate plugin, for example:
+
+[source,dockerfile]
+----
+FROM eclipse-temurin:21-jre-resolute
+RUN apt-get update \
+  && apt-get install --assume-yes --no-install-recommends unzip \
+  && rm -rf /var/lib/apt/lists/*
+COPY hop-client.zip /tmp/
+RUN unzip -q /tmp/hop-client.zip -d /opt \
+  && rm /tmp/hop-client.zip
+ENV PATH=$PATH:/opt/hop
+----
+
+The user which runs Hop needs to be able to write to the cache folder, or to the folder in `relate.native.cache`.
+
+== Store location
+
+The *Store location* of the connection tells where the graph is:
+
+[options="header"]
+|===
+|Location |Store
+
+|`:memory:` or empty
+|In memory only. The graph is gone when the store closes, see below.
+
+|A file ending in `.rl`, for example `+'${PROJECT_HOME}/graph/knowledge.rl'+`
+|A single file.
+
+|Any other path
+|A folder with the graph and its write-ahead log.
+|===
+
+Files and folders are local: the Relate library reads and writes them itself, not through Apache Commons VFS.
+`file://` URLs work, other file systems like S3 don't.
+Hop creates the parent folder of a new store.
+
+== How long a store is open
+
+All the connections to the same store in one Hop process share it.
+
+* A file or folder store closes when its last connection closes. Everything is on disk then, and another process can open it.
+* An in-memory store is shared by the connections with the same connection name.
+It stays open while a pipeline or workflow runs which used it: a transform can write a graph which the next transform, or a pipeline later in the workflow, reads.
+It closes when the top-level pipeline or workflow finishes.
+Outside a running pipeline or workflow, for example when you test the connection, it closes with its last connection.
+
+== One writer at a time
+
+A store is open for writing in one process at a time.
+While Hop GUI, a `hop-run` or an application has it open for writing, another process can't open it for writing too.
+Other processes can open a folder store read only, with the *Read only* option: they see the graph as it was when they opened it.
+Relate doesn't open single `.rl` files read only.
+
+Within Hop, transforms and pipelines running at the same time can write to the same store.
+When two transactions change the same node, the second one fails and is retried, like the Neo4j driver retries its transactions.
+As on Neo4j, `MERGE` from parallel transforms or copies only finds the nodes of the others reliably with a unique constraint on the key, for example from the *Create indexes* option of xref:pipeline/transforms/graph-output.adoc[Graph output].
+
+== What works
+
+* xref:pipeline/transforms/graph-query.adoc[Graph query], including *Return graph*
+* xref:pipeline/transforms/graph-output.adoc[Graph output], including the validation against the graph model and its indexes
+* xref:pipeline/transforms/cypher-output.adoc[Cypher output]
+* xref:pipeline/transforms/cypher-builder.adoc[Cypher builder]
+* xref:pipeline/transforms/graph-vector-search.adoc[Graph vector search], on nodes and relationships
+* xref:pipeline/transforms/get-graph-schema.adoc[Get graph schema], from a sample of the graph
+* xref:pipeline/transforms/split-graph.adoc[Split graph] and xref:pipeline/transforms/generate-graph-csvs.adoc[Generate graph CSVs]
+* xref:workflow/actions/graph-script.adoc[Graph script]
+* xref:workflow/actions/graph-index.adoc[Graph index], including vector indexes, and xref:workflow/actions/graph-constraint.adoc[Graph constraint]
+* xref:workflow/actions/check-graph-database-connections.adoc[Check graph database connections]
+* Execution logging (`HOP_GRAPH_LOGGING_CONNECTION`), the xref:pipeline/transforms/get-graph-logging-info.adoc[Get graph logging info] transform and the xref:hop-gui/perspective-graph-logging.adoc[Graph logging perspective]
+* The xref:metadata-types/graphs/graph-database-location.adoc[graph database location] for execution information
+
+Logging and execution information write to the store while pipelines run.
+Use a store of their own: Hop has it open for writing as long as something logs to it.
+
+== What doesn't work
+
+* xref:pipeline/transforms/neo4j-import.adoc[Neo4j import]: it runs `neo4j-admin`.
+Load large graphs with Graph output, or with `LOAD CSV` in a Graph script.
+
+== Differences with Neo4j
+
+* Binary values are passed to Relate as Base64 strings, like on FalkorDB and Apache AGE.
+* Big numbers are passed as floating point numbers: Cypher has no decimal type.
+* Relate doesn't take time zones without a region, like `UTC`, `GMT` or `CET`: dates and times in those time zones are passed with their offset.
+Time zones like `Europe/Brussels` are kept.
+* Durations come back as ISO-8601 text, for example `P0M1DT7200S`, and points as the Cypher literal which creates them.
+* There are no users, roles or databases: a store is one graph.
+* The two token lookup indexes of a store are built in: `SHOW INDEXES` lists them, but they can't be dropped.
+* `CALL { ... } IN TRANSACTIONS` runs on its own, as on Neo4j: the Graph query transform and the Graph script action do that for you.
+
+== Look at a graph
+
+The Relate command line tool opens a store and serves it to the Neo4j browser:
+
+`relate serve --bolt 7687 --database ./graph/knowledge.rl`
+
+Close the store in Hop first: the tool opens it for writing.
+See the https://github.com/relatedb/relate[Relate documentation^] to install the tool.

@@ -1,0 +1,9 @@
+{
+  "variables": [
+    {
+      "name": "RELATE_STORE",
+      "value": "${java.io.tmpdir}/hop-relate-it/store",
+      "description": "The folder of the Relate store the tests write to"
+    }
+  ]
+}

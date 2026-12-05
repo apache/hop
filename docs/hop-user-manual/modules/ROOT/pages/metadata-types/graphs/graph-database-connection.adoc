@@ -16,7 +16,7 @@ under the License.
 ////
 :documentationPath: /metadata-types/graphs/
 :language: en_US
-:description: A graph database connection connects Apache Hop to a graph database that speaks Cypher or Gremlin, such as Neo4j, Memgraph, Amazon Neptune, FalkorDB or Apache AGE.
+:description: A graph database connection connects Apache Hop to a graph database that speaks Cypher or Gremlin, such as Neo4j, Memgraph, Amazon Neptune, FalkorDB, Apache AGE or Relate.
 :toc:
 :page-marketplace: hop-tech-neo4j
 :page-aliases: metadata-types/graph-database-connection.adoc
@@ -54,6 +54,10 @@ Memgraph only offers routing in its high availability setup.
 |PostgreSQL with the AGE extension, on port 5432, through the PostgreSQL JDBC driver which comes with Hop.
 One connection works with one AGE graph, which Hop can create when it doesn't exist.
 
+|Relate
+|Relate
+|None: Relate is embedded and runs inside Hop. The graph is in memory, in a single `.rl` file or in a folder, see xref:technology/relate/index.adoc[Relate].
+
 |Gremlin
 |Gremlin
 |The Apache TinkerPop driver, on port 8182: Apache TinkerPop Gremlin Server, JanusGraph or the Gremlin endpoint of Amazon Neptune.
@@ -69,7 +73,7 @@ When a Neo4j connection and a graph database connection have the same name, the 
 
 [options="header"]
 |===
-|Feature |Neo4j, Memgraph, Neptune |FalkorDB, Apache AGE |Gremlin
+|Feature |Neo4j, Memgraph, Neptune, Relate |FalkorDB, Apache AGE |Gremlin
 
 |Graph output transform
 |Yes
@@ -102,7 +106,7 @@ When a Neo4j connection and a graph database connection have the same name, the 
 |No: it builds Cypher
 
 |Graph index, Graph constraint actions
-|Neo4j and Memgraph
+|Neo4j, Memgraph and Relate
 |Indexes on FalkorDB. On Apache AGE, create PostgreSQL indexes on the label tables.
 |No: create indexes with the schema tools of the server
 
@@ -112,12 +116,12 @@ When a Neo4j connection and a graph database connection have the same name, the 
 |Yes
 
 |Get graph schema transform
-|Yes: Neo4j's schema procedures, Memgraph's SHOW SCHEMA INFO, a sample on Neptune
+|Yes: Neo4j's schema procedures, Memgraph's SHOW SCHEMA INFO, a sample on Neptune and Relate
 |Yes: the labels from the database, the properties from a sample
 |Yes, from a sample of the vertices and edges
 
 |Graph vector search transform
-|Neo4j and Memgraph
+|Neo4j, Memgraph and Relate
 |FalkorDB
 |No
 
@@ -160,6 +164,12 @@ Every on/off option has a variable alternative which, when set, overrides it, fo
 Server or IP address, port, graph name, username, password and whether to use TLS.
 Leave the username empty for the default user and the password empty when the server doesn't ask for one.
 
+=== Relate
+
+The store location and whether to open the store read only.
+The location is `:memory:` (or empty) for a graph in memory, a file ending in `.rl` for a single-file store, or a folder, for example `+'${PROJECT_HOME}/graph'+`.
+See xref:technology/relate/index.adoc[Relate] for how long stores stay open and who can write to them.
+
 === Gremlin
 
 Servers or IP addresses (several servers of a cluster separated by commas), port, traversal source (`g` by default), username, password, whether to use TLS, and the serializer: GraphBinary for current servers, GraphSON 3 or GraphSON 2 for older ones.
@@ -188,7 +198,7 @@ The database type determines which index and constraint statements are generated
 
 [options="header"]
 |===
-|Feature |Neo4j |Memgraph |Amazon Neptune |FalkorDB |Apache AGE
+|Feature |Neo4j |Memgraph |Amazon Neptune |FalkorDB |Apache AGE |Relate
 
 |Node indexes
 |Yes, named
@@ -196,6 +206,7 @@ The database type determines which index and constraint statements are generated
 |No, Neptune manages its indexes
 |Yes, unnamed: identified by label and properties
 |No, AGE indexes are PostgreSQL indexes
+|Yes, named
 
 |Relationship indexes
 |Yes
@@ -203,6 +214,7 @@ The database type determines which index and constraint statements are generated
 |No
 |Yes
 |No
+|Yes
 
 |Unique and existence constraints on nodes
 |Yes
@@ -210,6 +222,7 @@ The database type determines which index and constraint statements are generated
 |No
 |No
 |No
+|Yes
 
 |Node key constraints and relationship constraints
 |Yes
@@ -217,6 +230,7 @@ The database type determines which index and constraint statements are generated
 |No
 |No
 |No
+|Yes
 
 |Transactions
 |Yes
@@ -224,11 +238,13 @@ The database type determines which index and constraint statements are generated
 |Yes
 |No: every statement is committed on its own
 |Yes
+|Yes
 |===
 
 More differences to keep in mind:
 
 * *FalkorDB*: dates, times and binary values are passed to FalkorDB as ISO and Base64 strings.
+* *Relate*: binary values are passed as Base64 strings, and dates and times in a time zone without a region, like `UTC` or `CET`, with their offset. See xref:technology/relate/index.adoc#_differences_with_neo4j[Differences with Neo4j].
 * *Gremlin*: a vertex has one label, Graph Output uses the first label of a node.
 The binding names `id`, `label`, `key` and `value` are reserved by Gremlin servers: don't use them as parameter names.
 Amazon Neptune doesn't run scripts with bindings: on Neptune, use Graph Output, which doesn't need them.
@@ -256,40 +272,40 @@ The capabilities of the graph database types in this version of Hop:
 
 [options="header"]
 |===
-|Capability |Neo4j |Memgraph |Amazon Neptune |FalkorDB |Apache AGE |Gremlin
+|Capability |Neo4j |Memgraph |Amazon Neptune |FalkorDB |Apache AGE |Relate |Gremlin
 
 |`cypher`: the database runs Cypher
-|Yes |Yes |Yes |Yes |Yes |No
+|Yes |Yes |Yes |Yes |Yes |Yes |No
 
 |`supportingNodeIndexes`
-|Yes |Yes |No |Yes |No |No
+|Yes |Yes |No |Yes |No |Yes |No
 
 |`supportingRelationshipIndexes`
-|Yes |Yes |No |Yes |No |No
+|Yes |Yes |No |Yes |No |Yes |No
 
 |`supportingIndexes`: node or relationship indexes
-|Yes |Yes |No |Yes |No |No
+|Yes |Yes |No |Yes |No |Yes |No
 
 |`supportingConstraints`
-|Yes |Yes |No |No |No |No
+|Yes |Yes |No |No |No |Yes |No
 
 |`supportingVectorIndexes`
-|Yes |Yes |No |Yes |No |No
+|Yes |Yes |No |Yes |No |Yes |No
 
 |`supportingVectorSearch`: searching a vector index for the nearest nodes
-|Yes |Yes |No |Yes |No |No
+|Yes |Yes |No |Yes |No |Yes |No
 
 |`supportingRelationshipVectorSearch`: searching a vector index on relationships for the nearest relationships
-|Yes |Yes |No |Yes |No |No
+|Yes |Yes |No |Yes |No |Yes |No
 
 |`supportingSchemaIntrospection`: reading the labels, relationship types and properties
-|Yes |Yes |Yes |Yes |Yes |Yes
+|Yes |Yes |Yes |Yes |Yes |Yes |Yes
 
 |`supportingSchemaChangesInTransactions`: index and constraint changes run in a transaction
-|Yes |No |Yes |Yes |Yes |Yes
+|Yes |No |Yes |Yes |Yes |Yes |Yes
 
 |`supportingShortestPath`: the `shortestPath()` function
-|Yes |No |No |No |No |No
+|Yes |No |No |No |No |Yes |No
 |===
 
 The capability names are the names of the methods of the graph database dialect without `is`, for example `isSupportingVectorIndexes()` becomes `supportingVectorIndexes`.

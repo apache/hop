@@ -61,6 +61,7 @@
         <module>pgvector</module>
         <module>qdrant</module>
         <module>redis</module>
+        <module>relate</module>
         <module>salesforce</module>
         <module>sftp</module>
         <module>smb</module>
