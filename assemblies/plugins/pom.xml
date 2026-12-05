@@ -410,12 +410,6 @@
         </dependency>
         <dependency>
             <groupId>org.apache.hop</groupId>
-            <artifactId>hop-databases-duckdb</artifactId>
-            <version>${project.version}</version>
-            <type>zip</type>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.hop</groupId>
             <artifactId>hop-databases-exasol4</artifactId>
             <version>${project.version}</version>
             <type>zip</type>
@@ -1740,6 +1734,12 @@
                 <dependency>
                     <groupId>org.apache.hop</groupId>
                     <artifactId>hop-action-dbt</artifactId>
+                    <version>${project.version}</version>
+                    <type>zip</type>
+                </dependency>
+                <dependency>
+                    <groupId>org.apache.hop</groupId>
+                    <artifactId>hop-databases-duckdb</artifactId>
                     <version>${project.version}</version>
                     <type>zip</type>
                 </dependency>
