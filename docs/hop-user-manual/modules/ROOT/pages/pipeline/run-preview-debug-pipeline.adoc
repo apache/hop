@@ -76,6 +76,7 @@ The panel has these tabs:
 * *Logging*: the log of the pipeline.
 * *Metrics*: the metrics of each transform.
 * *Problems*: the results of the checks of the pipeline and of the linter.
+* *Datasets*: the tables and files the transforms of the pipeline read and write.
 * *Revisions*: the git history of the pipeline file, when Git is enabled.
 
 The same tabs are shown for a workflow, see xref:workflow/run-debug-workflow.adoc[Run and Debug a Workflow].
@@ -104,6 +105,15 @@ Double-click a remark to open the transform it is about.
 The toolbar of the tab can collapse and expand all remarks, and *Force refresh* clears the database cache and checks the pipeline again.
 
 image::hop-gui/pipeline/problems-pipeline.png[Problems pipeline,75%,align="left"]
+
+=== Datasets
+
+The Datasets tab lists the tables and files the transforms of the pipeline declare they read and write, each with the transforms that read it and the transforms that write it.
+The names are the ones lineage and the data catalogs use, so a table here can be found under the same name there.
+Nothing is run and no database is asked for anything: a transform only shows up when its settings tell which table or file it uses, not when that is only known at runtime, such as a file name that comes from a field.
+
+The tab is filled again each time it is shown; *Refresh* on its toolbar does the same after you change the pipeline.
+Double-click a transform to select it on the canvas.
 
 === Revisions
 
