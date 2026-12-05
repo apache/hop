@@ -117,6 +117,8 @@ public class UIGitTest extends RepositoryTestCase {
     git = new Git(db);
     uiGit = spy(new UIGit());
     doNothing().when(uiGit).showMessageBox(anyString(), anyString());
+    doNothing().when(uiGit).showError(anyString(), any());
+    doNothing().when(uiGit).showError(anyString(), any(), any());
     doNothing().when(uiGit).showAuthenticationError(any());
     // The metadata of whoever runs the tests is not read
     gitConnections.clear();
@@ -520,6 +522,33 @@ public class UIGitTest extends RepositoryTestCase {
     assertTrue(uiGit.hasStagedFiles());
     git.commit().setMessage("Merged").call();
     git2.close();
+  }
+
+  /**
+   * A push says what it did: which branch went to which remote, and that there was nothing to push
+   * when the remote already had it. Both used to read "Success".
+   */
+  @Test
+  public void testPushReportsWhatWasPushed() throws Exception {
+    URIish uri = new URIish(db2.getDirectory().toURI().toURL());
+    git.remoteAdd().setName(Constants.DEFAULT_REMOTE_NAME).setUri(uri).call();
+    git.commit().setMessage("initial commit").call();
+
+    ArgumentCaptor<String> header = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+
+    assertTrue(uiGit.push(VCS.TYPE_BRANCH, Constants.MASTER));
+    assertTrue(uiGit.push(VCS.TYPE_BRANCH, Constants.MASTER));
+
+    verify(uiGit, times(2)).showMessageBox(header.capture(), message.capture());
+
+    assertEquals("Push successful", header.getAllValues().get(0));
+    assertEquals("Branch 'master' was pushed.\n\nRemote: " + uri, message.getAllValues().get(0));
+
+    assertEquals("Nothing to push", header.getAllValues().get(1));
+    assertEquals(
+        "Branch 'master' is already up to date on the remote.\n\nRemote: " + uri,
+        message.getAllValues().get(1));
   }
 
   @Test
@@ -1002,8 +1031,30 @@ public class UIGitTest extends RepositoryTestCase {
     assertFalse(uiGit.mergeBranch("v1", MergeStrategy.RECURSIVE));
     assertEquals("Change on feature", read(new File(db.getWorkTree(), "Test.txt.theirs")));
     verify(uiGit, never())
-        .showMessageBox(
-            eq(BaseMessages.getString(UIGit.PKG, UIGit.CONST_DIALOG_ERROR)), anyString());
+        .showError(eq(BaseMessages.getString(UIGit.PKG, UIGit.CONST_DIALOG_ERROR)), any());
+    verify(uiGit, never()).showError(anyString(), any(), any());
+  }
+
+  /**
+   * A file changed on one branch and deleted on the other is a conflict in which one side has no
+   * content. The merge used to end in a NullPointerException on the copy of that side.
+   */
+  @Test
+  public void testMergeWithAFileDeletedOnTheOtherBranch() throws Exception {
+    initialCommit();
+    git.checkout().setCreateBranch(true).setName("feature").call();
+    git.rm().addFilepattern("Test.txt").call();
+    git.commit().setMessage("Delete on feature").call();
+    git.checkout().setName(Constants.MASTER).call();
+    writeTrashFile("Test.txt", "Change on master");
+    git.add().addFilepattern("Test.txt").call();
+    git.commit().setMessage("Change on master").call();
+
+    assertFalse(uiGit.mergeBranch("feature", MergeStrategy.RECURSIVE));
+
+    assertEquals(RepositoryState.MERGING, uiGit.getRepositoryState());
+    assertEquals("Change on master", read(new File(db.getWorkTree(), "Test.txt.ours")));
+    assertFalse(new File(db.getWorkTree(), "Test.txt.theirs").exists());
   }
 
   /**
@@ -1397,7 +1448,7 @@ public class UIGitTest extends RepositoryTestCase {
   /** The user needs to know which file is in the way and how to get past it. */
   private void assertMergeFailureExplained() {
     ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
-    verify(uiGit).showMessageBox(anyString(), message.capture());
+    verify(uiGit).showError(anyString(), message.capture());
 
     assertTrue(message.getValue(), message.getValue().contains("Test.txt"));
     assertTrue(
