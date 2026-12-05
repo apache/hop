@@ -22,8 +22,10 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.TreeSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.Props;
 import org.apache.hop.core.config.HopConfig;
@@ -67,7 +69,9 @@ import org.apache.hop.ui.util.EnvironmentUtils;
 import org.eclipse.jgit.api.CherryPickResult;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.ListBranchCommand;
+import org.eclipse.jgit.api.MergeResult;
 import org.eclipse.jgit.api.ResetCommand;
+import org.eclipse.jgit.api.RevertCommand;
 import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.RenameDetector;
 import org.eclipse.jgit.errors.MissingObjectException;
@@ -78,6 +82,7 @@ import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.merge.MergeStrategy;
+import org.eclipse.jgit.merge.ResolveMerger;
 import org.eclipse.jgit.revplot.PlotCommit;
 import org.eclipse.jgit.revplot.PlotWalk;
 import org.eclipse.jgit.revwalk.RevCommit;
@@ -997,8 +1002,47 @@ public class GitPerspective implements IHopPerspective {
       try {
         Git git = uigit.getGit();
         if (git != null) {
-          RevCommit revertCommit = git.revert().include(commit).call();
+          // A revert which did not go through does not throw: it returns no commit, and the
+          // command holds the reason. Without a message the history just refreshed, and the
+          // repository was left in the middle of a revert with nothing on screen to say so.
+          //
+          RevertCommand revert = git.revert().include(commit);
+          RevCommit revertCommit = revert.call();
+
+          String problem = null;
+          if (revertCommit == null) {
+            List<String> unmergedPaths = revert.getUnmergedPaths();
+            MergeResult failingResult = revert.getFailingResult();
+            if (unmergedPaths != null && !unmergedPaths.isEmpty()) {
+              problem =
+                  BaseMessages.getString(
+                      PKG,
+                      "GitGuiPlugin.Dialog.RevertCommitConflicts.Message",
+                      commit.getShortMessage(),
+                      String.join("\n", new TreeSet<>(unmergedPaths)));
+            } else {
+              Map<String, ResolveMerger.MergeFailureReason> failingPaths =
+                  failingResult == null ? null : failingResult.getFailingPaths();
+              problem =
+                  BaseMessages.getString(
+                      PKG,
+                      "GitGuiPlugin.Dialog.RevertCommitFailed.Message",
+                      commit.getShortMessage(),
+                      failingPaths == null
+                          ? ""
+                          : String.join("\n", new TreeSet<>(failingPaths.keySet())));
+            }
+          }
+
           refresh(true);
+
+          if (problem != null) {
+            MessageBox problemDialog = new MessageBox(getShell(), SWT.ICON_WARNING | SWT.OK);
+            problemDialog.setText(
+                BaseMessages.getString(PKG, CONST_GIT_GUI_PLUGIN_DIALOG_REVERT_COMMIT_HEADER));
+            problemDialog.setMessage(problem);
+            problemDialog.open();
+          }
         }
       } catch (Exception e) {
         new ErrorDialog(
@@ -1164,19 +1208,41 @@ public class GitPerspective implements IHopPerspective {
         if (git != null) {
           CherryPickResult result = git.cherryPick().include(commit).setNoCommit(false).call();
 
+          // A cherry-pick which did not go through does not throw: it reports why in its status.
+          // Without a message the history just refreshed, and the repository was left in the
+          // middle of a cherry-pick with nothing on screen to say so.
+          //
+          String problem = null;
           if (result.getStatus() == CherryPickResult.CherryPickStatus.CONFLICTING) {
-            MessageBox dialog = new MessageBox(getShell(), SWT.ICON_WARNING | SWT.YES | SWT.NO);
-            dialog.setText(
-                BaseMessages.getString(PKG, CONST_GIT_GUI_PLUGIN_DIALOG_CHERRY_PICK_COMMIT_HEADER));
-            dialog.setMessage(
+            // The failing paths are only filled in for a failed cherry-pick. The files in conflict
+            // are in the index.
+            problem =
                 BaseMessages.getString(
                     PKG,
                     "GitGuiPlugin.Dialog.CherryPickCommitConflicts.Message",
-                    commit,
-                    result.getFailingPaths()));
+                    commit.getShortMessage(),
+                    String.join("\n", new TreeSet<>(git.status().call().getConflicting())));
+          } else if (result.getStatus() == CherryPickResult.CherryPickStatus.FAILED) {
+            Map<String, ResolveMerger.MergeFailureReason> failingPaths = result.getFailingPaths();
+            problem =
+                BaseMessages.getString(
+                    PKG,
+                    "GitGuiPlugin.Dialog.CherryPickCommitFailed.Message",
+                    commit.getShortMessage(),
+                    failingPaths == null
+                        ? ""
+                        : String.join("\n", new TreeSet<>(failingPaths.keySet())));
           }
 
           refresh(true);
+
+          if (problem != null) {
+            MessageBox dialog = new MessageBox(getShell(), SWT.ICON_WARNING | SWT.OK);
+            dialog.setText(
+                BaseMessages.getString(PKG, CONST_GIT_GUI_PLUGIN_DIALOG_CHERRY_PICK_COMMIT_HEADER));
+            dialog.setMessage(problem);
+            dialog.open();
+          }
         }
       } catch (Exception e) {
         new ErrorDialog(

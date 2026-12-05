@@ -102,7 +102,7 @@ class GitGuiPluginFileStatusTest {
     makeFileOld();
 
     assertFalse(plugin.refreshFileStatus(filename));
-    assertNull(plugin.getChangedFiles().get(filename));
+    assertNull(plugin.getChangedFile(filename));
   }
 
   @Test
@@ -110,7 +110,7 @@ class GitGuiPluginFileStatusTest {
     Files.writeString(pipeline, "<pipeline><info/></pipeline>", StandardCharsets.UTF_8);
 
     assertTrue(plugin.refreshFileStatus(filename));
-    UIFile file = plugin.getChangedFiles().get(filename);
+    UIFile file = plugin.getChangedFile(filename);
     assertNotNull(file);
     assertEquals(ChangeType.MODIFY, file.getChangeType());
     assertFalse(file.isStaged());
@@ -120,7 +120,7 @@ class GitGuiPluginFileStatusTest {
   void aGitAddOutsideHopGuiIsPickedUp() throws Exception {
     Files.writeString(pipeline, "<pipeline><info/></pipeline>", StandardCharsets.UTF_8);
     plugin.refreshChangedFiles();
-    assertFalse(plugin.getChangedFiles().get(filename).isStaged());
+    assertFalse(plugin.getChangedFile(filename).isStaged());
 
     makeFileOld();
     try (Git git = Git.open(repositoryFolder.toFile())) {
@@ -128,7 +128,7 @@ class GitGuiPluginFileStatusTest {
     }
 
     assertTrue(plugin.refreshFileStatus(filename));
-    assertTrue(plugin.getChangedFiles().get(filename).isStaged());
+    assertTrue(plugin.getChangedFile(filename).isStaged());
   }
 
   @Test
@@ -138,7 +138,7 @@ class GitGuiPluginFileStatusTest {
       git.add().addFilepattern("pipeline.hpl").call();
     }
     plugin.refreshChangedFiles();
-    assertNotNull(plugin.getChangedFiles().get(filename));
+    assertNotNull(plugin.getChangedFile(filename));
 
     makeFileOld();
     try (Git git = Git.open(repositoryFolder.toFile())) {
@@ -146,7 +146,7 @@ class GitGuiPluginFileStatusTest {
     }
 
     assertTrue(plugin.refreshFileStatus(filename));
-    assertNull(plugin.getChangedFiles().get(filename));
+    assertNull(plugin.getChangedFile(filename));
   }
 
   @Test
@@ -171,13 +171,13 @@ class GitGuiPluginFileStatusTest {
     plugin.setGit(uiGit, project.toString());
     plugin.refreshChangedFiles();
 
-    assertNotNull(plugin.getChangedFiles().get(inProject));
-    assertNull(plugin.getChangedFiles().get(filename));
+    assertNotNull(plugin.getChangedFile(inProject));
+    assertNull(plugin.getChangedFile(filename));
 
     Map<String, UIFile> repositoryFiles = plugin.getRepositoryChangedFiles();
-    assertNotNull(repositoryFiles.get(inProject));
-    assertNotNull(repositoryFiles.get(filename));
-    assertNull(plugin.getChangedFiles().get(filename));
+    assertNotNull(repositoryFiles.get(inProject.replace('\\', '/')));
+    assertNotNull(repositoryFiles.get(filename.replace('\\', '/')));
+    assertNull(plugin.getChangedFile(filename));
   }
 
   @Test
@@ -187,7 +187,7 @@ class GitGuiPluginFileStatusTest {
     plugin.setGit(uiGit, repositoryFolder.toString());
     plugin.refreshChangedFiles();
 
-    assertNotNull(plugin.getChangedFiles().get(filename));
+    assertNotNull(plugin.getChangedFile(filename));
     // No second status: what the explorer has covers the whole repository already
     Map<String, UIFile> repositoryFiles = plugin.getRepositoryChangedFiles();
     assertSame(plugin.getChangedFiles(), repositoryFiles);

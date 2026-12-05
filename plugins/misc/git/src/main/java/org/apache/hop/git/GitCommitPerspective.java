@@ -268,7 +268,8 @@ public class GitCommitPerspective implements IHopPerspective {
           setMenuItemEnabled(menuWidgets, CONTEXT_MENU_ADD, !getSelectedUnstagedFiles().isEmpty());
           setMenuItemEnabled(
               menuWidgets, CONTEXT_MENU_UNSTAGE, !getSelectedStagedFiles().isEmpty());
-          setMenuItemEnabled(menuWidgets, CONTEXT_MENU_ADD_TO_GIT_IGNORE, !selectedFiles.isEmpty());
+          setMenuItemEnabled(
+              menuWidgets, CONTEXT_MENU_ADD_TO_GIT_IGNORE, getHighlightedFile() != null);
           setMenuItemEnabled(menuWidgets, CONTEXT_MENU_SHOW_TEXT_DIFF, !selectedFiles.isEmpty());
           setMenuItemEnabled(
               menuWidgets,
@@ -591,8 +592,11 @@ public class GitCommitPerspective implements IHopPerspective {
     if (!isInitialized()) {
       return;
     }
-    List<UIFile> files = getSelectedFiles();
-    if (files.isEmpty()) {
+    // Only the file the menu was opened on: every changed file is checked by default, so going by
+    // the check boxes would write all of them to .gitignore.
+    //
+    UIFile file = getHighlightedFile();
+    if (file == null) {
       return;
     }
 
@@ -600,9 +604,7 @@ public class GitCommitPerspective implements IHopPerspective {
     if (git == null) {
       return;
     }
-    for (UIFile file : files) {
-      git.addPathToIgnore(file.getName());
-    }
+    git.addPathToIgnore(file.getName());
 
     GitGuiPlugin.getInstance().beforeRefresh();
     refresh();
@@ -1069,6 +1071,18 @@ public class GitCommitPerspective implements IHopPerspective {
       return List.of();
     }
     return getSelectedFiles(wTree.getItems(), new ArrayList<>(), true);
+  }
+
+  /**
+   * The file on the highlighted row of the tree, whether it is checked or not.
+   *
+   * @return the file, or null when no row or a root node is highlighted
+   */
+  protected UIFile getHighlightedFile() {
+    if (wTree == null || wTree.isDisposed() || wTree.getSelectionCount() == 0) {
+      return null;
+    }
+    return wTree.getSelection()[0].getData() instanceof UIFile file ? file : null;
   }
 
   protected List<UIFile> getSelectedStagedFiles() {

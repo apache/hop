@@ -29,6 +29,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
@@ -1069,9 +1070,7 @@ public class UIGit extends VCS {
       names = getLocalBranches();
       esd =
           getEnterSelectionDialog(
-              names.toArray(new String[names.size()]),
-              "Select Branch",
-              "Select the branch to push...");
+              names.toArray(new String[0]), "Select Branch", "Select the branch to push...");
       name = esd.open();
       if (name == null) {
         return false;
@@ -1383,7 +1382,7 @@ public class UIGit extends VCS {
       return loader.openStream();
     } catch (MissingObjectException e) {
       throw new HopException(
-          "Unable to find file '" + normalizedFile + CONST_FOR_COMMIT_ID + commitId + "", e);
+          "Unable to find file '" + normalizedFile + CONST_FOR_COMMIT_ID + commitId, e);
     } catch (IncorrectObjectTypeException e) {
       throw new HopException(
           "Incorrect object type error for file '"
@@ -1621,28 +1620,61 @@ public class UIGit extends VCS {
   }
 
   /**
-   * Checks whether a .gitignore already holds a rule for the given path.
+   * Checks whether a .gitignore already holds one of the given rules, as a line of its own.
+   *
+   * <p>The lines are compared as text, after trimming: a pattern which happens to cover the same
+   * file, such as *.txt, does not count.
    *
    * @param gitIgnoreContent The content of the .gitignore file to be checked.
-   * @param path The path to verify against the .gitignore file.
-   * @return true if the path is already ignored; false otherwise.
+   * @param rules The rules to look for; one of them being there is enough.
+   * @return true if a line of the .gitignore equals one of the rules; false otherwise.
    */
-  private boolean isAlreadyIgnored(String gitIgnoreContent, String path) {
-    return gitIgnoreContent.lines().map(String::trim).anyMatch(line -> line.equals(path));
+  private boolean isAlreadyIgnored(String gitIgnoreContent, String... rules) {
+    return gitIgnoreContent
+        .lines()
+        .map(String::trim)
+        .anyMatch(line -> Arrays.asList(rules).contains(line));
+  }
+
+  /**
+   * Turns the path of one file into a .gitignore rule which matches that file and nothing else.
+   *
+   * <p>A path is not a rule. Written as it is, a name without a slash matches at every depth, so
+   * ignoring README.md in the root also ignored sub/README.md; the characters * ? [ ] are a glob;
+   * and a leading # or ! makes the line a comment or a negation. The leading slash anchors the rule
+   * to the folder of the .gitignore, and takes care of # and ! at the same time.
+   *
+   * @param relativePath The path relative to the root of the repository, with forward slashes
+   * @return The rule to write
+   */
+  static String toIgnoreRule(String relativePath) {
+    StringBuilder rule = new StringBuilder("/");
+    for (char c : relativePath.toCharArray()) {
+      if (c == '*' || c == '?' || c == '[' || c == ']') {
+        rule.append('\\');
+      }
+      rule.append(c);
+    }
+    return rule.toString();
   }
 
   public void addPathToIgnore(String path) {
     try {
-      String rule = normalizePathForJGit(path);
-      if (StringUtils.isBlank(rule)) {
+      String relativePath = normalizePathForJGit(path);
+      if (StringUtils.isBlank(relativePath)) {
         return;
       }
-      rule = rule.trim();
+      relativePath = relativePath.trim();
+      String rule = toIgnoreRule(relativePath);
 
       File gitIgnore = new File(getDirectory(), ".gitignore");
       String content =
           gitIgnore.exists() ? Files.readString(gitIgnore.toPath(), StandardCharsets.UTF_8) : "";
-      if (isAlreadyIgnored(content, rule)) {
+
+      // A .gitignore written before the rules were anchored holds the bare path. That line still
+      // covers this file, so there is nothing to add.
+      //
+      if (isAlreadyIgnored(content, rule, relativePath)) {
         return;
       }
 
@@ -1717,6 +1749,17 @@ public class UIGit extends VCS {
     }
   }
 
+  /**
+   * Merges a branch, tag or commit into the current branch.
+   *
+   * @param value the branch, tag or commit to merge in
+   * @param mergeStrategy the strategy to merge with
+   * @return true if the current branch now holds the merge. False if there was nothing to merge, if
+   *     the merge could not start, or if it stopped on conflicts; the user has been told why. After
+   *     conflicts the repository is left in the MERGING state, with an .ours and a .theirs copy
+   *     next to every file in conflict.
+   * @throws HopException if the merge failed for another reason
+   */
   public boolean mergeBranch(String value, MergeStrategy mergeStrategy) throws HopException {
     try {
       ObjectId obj = git.getRepository().resolve(value);
@@ -1739,12 +1782,16 @@ public class UIGit extends VCS {
         return true;
       }
 
-      boolean conflicting = result.getMergeStatus() == MergeStatus.CONFLICTING;
-      if (conflicting) {
+      if (result.getMergeStatus() == MergeStatus.CONFLICTING) {
+        // Only conflicts inside the content of a file are listed here. A merge can also stop on a
+        // file which is in the way of a folder, and then there is no list at all.
+        //
         Map<String, int[][]> conflicts = result.getConflicts();
-        for (String path : conflicts.keySet()) {
-          checkout(path, Constants.HEAD, CONST_OURS);
-          checkout(path, obj.getName(), CONST_THEIRS);
+        if (conflicts != null) {
+          for (String path : conflicts.keySet()) {
+            checkout(path, Constants.HEAD, CONST_OURS);
+            checkout(path, obj.getName(), CONST_THEIRS);
+          }
         }
       }
 
@@ -1754,7 +1801,11 @@ public class UIGit extends VCS {
           BaseMessages.getString(PKG, CONST_MERGE_FAILED_HEADER),
           getMergeFailureMessage(value, result));
 
-      return conflicting;
+      // A merge which stopped on conflicts is not merged: the repository is left in the middle of
+      // it, for the user to resolve and commit. Reporting it as merged made the callers follow the
+      // conflict message with one saying the merge or pull was successful.
+      //
+      return false;
     } catch (CheckoutConflictException e) {
       // A fast-forward merge never starts when local changes are in the way. Explain that instead
       // of showing a stack trace.
@@ -1874,11 +1925,15 @@ public class UIGit extends VCS {
 
   private void checkout(String path, String commitId, String postfix) throws HopException {
     String normalizedPath = normalizePathForJGit(path);
-    InputStream stream = open(normalizedPath, commitId);
     File file = new File(directory + Const.FILE_SEPARATOR + normalizedPath + postfix);
-    try {
+    try (InputStream stream = open(normalizedPath, commitId)) {
+      // The side of a merge which deleted the file has no content to copy: a file changed on one
+      // branch and deleted on the other is a conflict too.
+      //
+      if (stream == null) {
+        return;
+      }
       org.apache.commons.io.FileUtils.copyInputStreamToFile(stream, file);
-      stream.close();
     } catch (IOException e) {
       throw new HopException(
           "Error checking out file '"
