@@ -18,6 +18,9 @@
 
 package org.apache.hop.database.databricks;
 
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.util.Arrays;
 import java.util.List;
 import lombok.Getter;
@@ -203,6 +206,39 @@ public class DatabricksDatabaseMeta extends BaseDatabaseMeta implements IDatabas
     int digits = sized ? Math.min(length, MAX_DECIMAL_PRECISION) : MAX_DECIMAL_PRECISION;
     int scale = precision > 0 ? Math.min(precision, digits) : (sized ? 0 : DEFAULT_DECIMAL_SCALE);
     return "DECIMAL(" + digits + "," + scale + ")";
+  }
+
+  /**
+   * The Databricks driver reports a STRING column, which has no length, as a VARCHAR of its
+   * DefaultStringColumnLength, 255 unless the URL says otherwise. Taken as a length, that pads
+   * every value to 255 characters in a text file and cuts off anything longer, so a STRING gets no
+   * length.
+   */
+  @Override
+  public IValueMeta customizeValueFromSqlType(IValueMeta v, ResultSetMetaData rm, int index)
+      throws SQLException {
+    if (v != null
+        && rm != null
+        && v.isString()
+        && rm.getColumnType(index) == Types.VARCHAR
+        && "STRING".equalsIgnoreCase(rm.getColumnTypeName(index))) {
+      v.setLength(-1);
+      if (v.getStorageMetadata() != null) {
+        v.getStorageMetadata().setLength(-1);
+      }
+      return v;
+    }
+    return super.customizeValueFromSqlType(v, rm, index);
+  }
+
+  /**
+   * Every Databricks version has a TIMESTAMP, so a connection that never stored the option, such as
+   * one written outside the connection dialog, reads TIMESTAMP columns as Hop timestamps. Only an
+   * explicit choice in the dialog turns that off.
+   */
+  @Override
+  public boolean isSupportsTimestampDataType() {
+    return "Y".equalsIgnoreCase(getAttributeProperty(ATTRIBUTE_SUPPORTS_TIMESTAMP_DATA_TYPE, "Y"));
   }
 
   @Override
