@@ -90,7 +90,7 @@ That is how privacy-sensitive installs remove AI.
 |===
 
 Everything else is yours.
-Typical ids for hopper-edw-style plugins:
+Typical ids for a data modeling plugin:
 
 * `data-vault-graph`
 * `business-vault-graph`
@@ -495,7 +495,7 @@ The workbench combo lists advisors whose `locations()` match the session (plus a
 A `data-vault-graph` session does not offer the pipeline assistant.
 The unbound perspective lists every advisor.
 
-Do not put hopper-edw location ids in `AiAdvisorLocations`.
+Do not put location ids of other plugins in `AiAdvisorLocations`.
 
 == Privacy
 

@@ -40,7 +40,7 @@ class PluginDiscoveryResolveInstallTest {
 
   @Test
   void pickShortNameSubstringOnArtifact() throws Exception {
-    OptionalPluginInfo a = plugin("hop-datavault", "0.4.0-SNAPSHOT", "data-hopper-community");
+    OptionalPluginInfo a = plugin("hop-datavault", "0.4.0-SNAPSHOT", "example-community");
     OptionalPluginInfo chosen = PluginDiscovery.pickInstallMatch("datavault", List.of(a));
     assertEquals("hop-datavault", chosen.getArtifactId());
   }

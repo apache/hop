@@ -165,8 +165,8 @@ class GitLabRepositoryBrowser implements GitRepositoryBrowser {
     List<GitRepositoryInfo> result = new ArrayList<>();
     for (Object item : array) {
       JSONObject repo = (JSONObject) item;
-      // The API addresses a project by its path, not its display name: "Putki Test" lives at
-      // putki-io/putki-test. Storing the name here produced a 404 the moment the two differed.
+      // The API addresses a project by its path, not its display name: "Example Repo" lives at
+      // example-org/example-repo. Storing the name here produced a 404 the moment the two differed.
       String name = GitApiHttp.getString(repo, "path");
       if (name.isBlank()) {
         name = GitApiHttp.getString(repo, "name");

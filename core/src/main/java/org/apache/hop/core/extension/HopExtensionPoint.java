@@ -205,7 +205,7 @@ public enum HopExtensionPoint {
 
   /**
    * Open or reuse an AI advisor session. Payload is {@code AiAdvisorOpenRequest}. Listened to by
-   * {@code hop-tech-ai}; hopper-edw and other plugins fire this instead of depending on that JAR.
+   * {@code hop-tech-ai}; other plugins fire this instead of depending on that JAR.
    */
   HopGuiAiAdvisorOpenSession("Open an AI advisor session (AiAdvisorOpenRequest)"),
 

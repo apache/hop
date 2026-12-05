@@ -33,9 +33,9 @@ import org.junit.jupiter.api.Timeout;
 
 /**
  * The Browse dialog must hand back the identifier the API addresses a repository by, not the label
- * it shows a human. Picking "Putki Test" and then requesting {@code
- * /projects/putki-io%2FPutki+Test/repository/branches} is a 404, and the Browse button is precisely
- * the feature meant to stop a user guessing the identifier.
+ * it shows a human. Picking "Example Repo" and then requesting {@code
+ * /projects/example-org%2FExample+Repo/repository/branches} is a 404, and the Browse button is
+ * precisely the feature meant to stop a user guessing the identifier.
  */
 class GitRepositoryIdentifierWireMockTest {
 
@@ -64,14 +64,14 @@ class GitRepositoryIdentifierWireMockTest {
   @Timeout(30)
   void gitLabBrowseReturnsTheProjectPathNotItsDisplayName() throws Exception {
     wireMock.stubFor(
-        get(urlPathEqualTo("/groups/putki-io/projects"))
+        get(urlPathEqualTo("/groups/example-org/projects"))
             .willReturn(
                 aResponse()
                     .withStatus(200)
                     .withHeader("Content-Type", "application/json")
                     .withBody(
-                        "[{\"name\":\"Putki Test\",\"path\":\"putki-test\","
-                            + "\"path_with_namespace\":\"putki-io/putki-test\","
+                        "[{\"name\":\"Example Repo\",\"path\":\"example-repo\","
+                            + "\"path_with_namespace\":\"example-org/example-repo\","
                             + "\"description\":\"\",\"visibility\":\"private\","
                             + "\"last_activity_at\":\"2026-05-01T12:00:00Z\"}]")));
 
@@ -80,12 +80,12 @@ class GitRepositoryIdentifierWireMockTest {
             .listRepositories(
                 wireMock.baseUrl(),
                 GitAuth.forToken("t"),
-                new GitOrganizationInfo("putki-io", "putki-io", false),
+                new GitOrganizationInfo("example-org", "example-org", false),
                 null,
                 1);
 
     assertEquals(
-        List.of("putki-test"),
+        List.of("example-repo"),
         page.getRepositories().stream().map(GitRepositoryInfo::getName).toList());
   }
 
@@ -93,13 +93,13 @@ class GitRepositoryIdentifierWireMockTest {
   @Timeout(30)
   void bitbucketBrowseReturnsTheRepositorySlugNotItsDisplayName() throws Exception {
     wireMock.stubFor(
-        get(urlPathEqualTo("/repositories/putki-io"))
+        get(urlPathEqualTo("/repositories/example-org"))
             .willReturn(
                 aResponse()
                     .withStatus(200)
                     .withHeader("Content-Type", "application/json")
                     .withBody(
-                        "{\"values\":[{\"name\":\"Putki Test\",\"slug\":\"putki-test\","
+                        "{\"values\":[{\"name\":\"Example Repo\",\"slug\":\"example-repo\","
                             + "\"description\":\"\",\"is_private\":true,"
                             + "\"updated_on\":\"2026-05-01T12:00:00Z\"}]}")));
 
@@ -108,12 +108,12 @@ class GitRepositoryIdentifierWireMockTest {
             .listRepositories(
                 wireMock.baseUrl(),
                 GitAuth.forBasic("ada", "app-pass"),
-                new GitOrganizationInfo("putki-io", "putki-io", false),
+                new GitOrganizationInfo("example-org", "example-org", false),
                 null,
                 1);
 
     assertEquals(
-        List.of("putki-test"),
+        List.of("example-repo"),
         page.getRepositories().stream().map(GitRepositoryInfo::getName).toList());
   }
 
@@ -122,7 +122,7 @@ class GitRepositoryIdentifierWireMockTest {
    */
   @Test
   void urlEncodingIsPathSafeNotFormEncoded() {
-    assertEquals("Putki%20Test", GitApiHttp.urlEncode("Putki Test"));
-    assertEquals("putki-io%2Fputki-test", GitApiHttp.urlEncode("putki-io/putki-test"));
+    assertEquals("Example%20Repo", GitApiHttp.urlEncode("Example Repo"));
+    assertEquals("example-org%2Fexample-repo", GitApiHttp.urlEncode("example-org/example-repo"));
   }
 }

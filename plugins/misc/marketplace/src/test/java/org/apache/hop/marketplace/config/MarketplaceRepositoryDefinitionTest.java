@@ -120,25 +120,23 @@ class MarketplaceRepositoryDefinitionTest {
     MarketplaceConfig config = new MarketplaceConfig();
 
     MarketplaceRepository dataVault = new MarketplaceRepository();
-    dataVault.setId("data-hopper-community");
-    dataVault.setName("Data Hopper Community Plugins");
-    dataVault.setUrl("https://repository.data-hopper.com/repository/hop-community-plugins/");
+    dataVault.setId("example-community");
+    dataVault.setName("Example Community Plugins");
+    dataVault.setUrl("https://nexus.example.com/repository/hop-community-plugins/");
     dataVault.setBrowse(true);
     dataVault.setPlugins(List.of(plugin("org.apache.hop", "hop-datavault", "0.5.0", "2.18.1")));
     MarketplaceRepositoryDefinition.applyToConfig(config, dataVault, false);
 
     MarketplaceRepository pentaho = new MarketplaceRepository();
-    pentaho.setId("data-hopper-community");
-    pentaho.setName("Data Hopper Community Plugins");
-    pentaho.setUrl("https://repository.data-hopper.com/repository/hop-community-plugins/");
+    pentaho.setId("example-community");
+    pentaho.setName("Example Community Plugins");
+    pentaho.setUrl("https://nexus.example.com/repository/hop-community-plugins/");
     pentaho.setBrowse(true);
     pentaho.setPlugins(
-        List.of(
-            plugin(
-                "org.projectdatahopper.hop", "hop-pentaho-reporting-output", "1.0.0", "2.19.0")));
+        List.of(plugin("com.example.hop", "hop-pentaho-reporting-output", "1.0.0", "2.19.0")));
     MarketplaceRepositoryDefinition.applyToConfig(config, pentaho, false);
 
-    MarketplaceRepository found = config.findRepository("data-hopper-community");
+    MarketplaceRepository found = config.findRepository("example-community");
     assertEquals(2, found.getPlugins().size());
     assertEquals("hop-datavault", found.getPlugins().get(0).getArtifactId());
     assertEquals("hop-pentaho-reporting-output", found.getPlugins().get(1).getArtifactId());

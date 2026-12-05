@@ -83,23 +83,25 @@ class GiteaResourceClientWireMockTest {
   @Test
   void readsCommitsAndMapsTheNestedCommitObject() throws Exception {
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/bart/putki/commits"))
+        get(urlPathEqualTo("/repos/example-user/example-repo/commits"))
             .withQueryParam("page", equalTo("1"))
             .willReturn(
                 aResponse()
                     .withStatus(200)
                     .withBody(
-                        "[{\"sha\":\"cafe01\",\"html_url\":\"https://codeberg.org/bart/putki/commit/cafe01\","
+                        "[{\"sha\":\"cafe01\",\"html_url\":\"https://codeberg.org/example-user/example-repo/commit/cafe01\","
                             + "\"commit\":{\"message\":\"a commit\","
                             + "\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\","
                             + "\"date\":\"2026-05-01T12:00:00Z\"}}}]")));
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/bart/putki/commits"))
+        get(urlPathEqualTo("/repos/example-user/example-repo/commits"))
             .withQueryParam("page", equalTo("2"))
             .willReturn(aResponse().withStatus(200).withBody("[]")));
 
     List<GitResourceRecord> records =
-        drain(client.openReader(GitResourceType.COMMITS, "bart", "putki", options(1, 10)));
+        drain(
+            client.openReader(
+                GitResourceType.COMMITS, "example-user", "example-repo", options(1, 10)));
 
     assertEquals(1, records.size());
     assertEquals("gitea", records.get(0).getProvider());
@@ -111,14 +113,14 @@ class GiteaResourceClientWireMockTest {
   @Test
   void aFailedRequestMidPaginationAbortsInsteadOfTruncating() {
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/bart/putki/issues"))
+        get(urlPathEqualTo("/repos/example-user/example-repo/issues"))
             .withQueryParam("page", equalTo("1"))
             .willReturn(
                 aResponse()
                     .withStatus(200)
                     .withBody("[{\"id\":1,\"number\":1,\"title\":\"one\",\"state\":\"open\"}]")));
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/bart/putki/issues"))
+        get(urlPathEqualTo("/repos/example-user/example-repo/issues"))
             .withQueryParam("page", equalTo("2"))
             .willReturn(aResponse().withStatus(504)));
 
@@ -126,7 +128,9 @@ class GiteaResourceClientWireMockTest {
         assertThrows(
             GitPaginationException.class,
             () ->
-                drain(client.openReader(GitResourceType.ISSUES, "bart", "putki", options(1, 10))));
+                drain(
+                    client.openReader(
+                        GitResourceType.ISSUES, "example-user", "example-repo", options(1, 10))));
 
     assertTrue(e.getMessage().contains("Gitea pagination failed at page 2"));
   }
@@ -134,13 +138,14 @@ class GiteaResourceClientWireMockTest {
   @Test
   void sendsTheTokenHeaderStyleGiteaExpects() throws Exception {
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/bart/putki/commits"))
+        get(urlPathEqualTo("/repos/example-user/example-repo/commits"))
             .willReturn(aResponse().withStatus(200).withBody("[]")));
 
-    drain(client.openReader(GitResourceType.COMMITS, "bart", "putki", options(1, 1)));
+    drain(
+        client.openReader(GitResourceType.COMMITS, "example-user", "example-repo", options(1, 1)));
 
     wireMock.verify(
-        getRequestedFor(urlPathEqualTo("/repos/bart/putki/commits"))
+        getRequestedFor(urlPathEqualTo("/repos/example-user/example-repo/commits"))
             .withHeader("Authorization", equalTo("token gitea-token")));
   }
 
@@ -150,7 +155,11 @@ class GiteaResourceClientWireMockTest {
         assertThrows(
             HopException.class,
             () ->
-                client.openReader(GitResourceType.ISSUE_COMMENTS, "bart", "putki", options(10, 1)));
+                client.openReader(
+                    GitResourceType.ISSUE_COMMENTS,
+                    "example-user",
+                    "example-repo",
+                    options(10, 1)));
 
     assertTrue(e.getMessage().contains("not yet supported"));
   }

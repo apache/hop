@@ -118,7 +118,7 @@ install_jdbc_drivers() {
 # Driven by environment variables:
 #   HOP_PLUGINS_DOWNLOAD        comma-separated plugin coordinates, installed in one hop process:
 #                               short names, artifactId, artifactId:version, or groupId:artifactId:version
-#                               e.g. "org.hopper:hopper-edw:0.10.0,org.apache.hop:hop-tech-parquet:2.20.0"
+#                               e.g. "com.example:my-plugin:1.0.0,org.apache.hop:hop-tech-parquet:2.20.0"
 #   HOP_PLUGINS_MAVEN_REPO      optional Maven/Artifactory/Nexus base URL, tried first. Other
 #                               configured repositories are still used when a plugin is not there.
 #   HOP_PLUGINS_REPO_ID         repository id for that URL (default: corporate-repo). Credential

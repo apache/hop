@@ -296,7 +296,6 @@ do not wipe earlier plugins. Re-importing the same G:A refreshes that entry’s 
 
 GUI **Plugins** tab uses the same discovery as `query`.
 
-Sample: `src/main/samples/hop-marketplace-repo.community.example.yaml`
 
 **Which browse API** — set per repository with `browserType`:
 
@@ -545,64 +544,9 @@ rm -rf local-snapshots-dir && mkdir local-snapshots-dir
 
 `https://repository.apache.org/content/repositories/snapshots/org/apache/hop/hop-tech-parquet/`
 
-for a `.zip` under the SNAPSHOT folder. Private data-hopper deploys do **not** replace this check.
+for a `.zip` under the SNAPSHOT folder.
 
 Point marketplace at ASF snapshots when testing SNAPSHOT Hop builds from Apache CI.
-
-### SNAPSHOT to a private Nexus (e.g. data-hopper)
-
-For local or private builders (same idea as Jenkins deploy, different target), use
-a Maven server id + URL such as:
-
-```text
-https://repository.data-hopper.com/repository/apache-hop-plugins/
-```
-
-**Do not** put deploy passwords in the Hop git tree. Use env vars or `~/.m2/settings.xml`.
-
-**Fast path — optional plugin zips only** (recommended for marketplace work):
-
-```bash
-export HOP_DEPLOY_USER=hop_build
-export HOP_DEPLOY_PASSWORD='…'   # from your password manager
-export DATA_HOPPER_URL='https://repository.data-hopper.com/repository/apache-hop-plugins'
-./tools/deploy-snapshots-data-hopper.sh marketplace
-```
-
-**Jenkins-like full reactor** (jars + plugin zips; skips `assemblies/` hop-client module):
-
-```xml
-<!-- ~/.m2/settings.xml -->
-<server>
-  <id>apache-hop-plugins</id>
-  <username>hop_build</username>
-  <password>…</password>
-</server>
-```
-
-```bash
-./tools/deploy-snapshots-data-hopper.sh reactor
-# equivalent:
-# ./mvnw clean deploy -DskipTests -P=-assemblies \
-#   -DaltDeploymentRepository=apache-hop-plugins::default::https://repository.data-hopper.com/repository/apache-hop-plugins/
-```
-
-Then point Hop at the repo:
-
-```bash
-./hop marketplace repo add --id data-hopper \
-  --url https://repository.data-hopper.com/repository/apache-hop-plugins/ --primary
-./hop marketplace install hop-tech-parquet
-```
-
-Verify zips:
-
-```bash
-export NEXUS_REPO_URL='https://repository.data-hopper.com/repository/apache-hop-plugins/'
-./docker/marketplace-nexus/dummy-staging.sh --skip-publish
-```
-
-Official product defaults remain ASF public + Maven Central; private Nexus is optional.
 
 ### Local Nexus / Artifactory
 

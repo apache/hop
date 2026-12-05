@@ -35,10 +35,10 @@ import java.lang.annotation.Target;
  * </pre>
  *
  * {@link #locations()} are free-form ids. Hop ships {@link AiAdvisorLocations} for pipeline and
- * workflow graphs; hopper-edw (and any other plugin) adds its own, for example {@code
- * data-vault-graph}, {@code business-vault-graph}, {@code dimensional-graph}, {@code lineage-view}.
- * GUI entry points are separate {@code @GuiToolbarElement} / {@code @GuiContextAction} plugins that
- * call {@code HopGui.openAiAdvisorSession}.
+ * workflow graphs; any other plugin adds its own, for example {@code data-vault-graph}, {@code
+ * business-vault-graph}, {@code dimensional-graph}, {@code lineage-view}. GUI entry points are
+ * separate {@code @GuiToolbarElement} / {@code @GuiContextAction} plugins that call {@code
+ * HopGui.openAiAdvisorSession}.
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)

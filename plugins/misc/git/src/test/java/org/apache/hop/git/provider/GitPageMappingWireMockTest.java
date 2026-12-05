@@ -146,7 +146,7 @@ class GitPageMappingWireMockTest {
   @Timeout(30)
   void aGiteaPageThatMapsToNothingDoesNotEndTheRead() throws Exception {
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/putki-io/putki-test/issues"))
+        get(urlPathEqualTo("/repos/example-org/example-repo/issues"))
             .withQueryParam("page", equalTo("1"))
             .willReturn(
                 aResponse()
@@ -154,7 +154,7 @@ class GitPageMappingWireMockTest {
                     .withHeader("Content-Type", "application/json")
                     .withBody("[" + pullRequestInIssuesFeed(1) + "]")));
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/putki-io/putki-test/issues"))
+        get(urlPathEqualTo("/repos/example-org/example-repo/issues"))
             .withQueryParam("page", equalTo("2"))
             .willReturn(
                 aResponse()
@@ -162,7 +162,7 @@ class GitPageMappingWireMockTest {
                     .withHeader("Content-Type", "application/json")
                     .withBody("[" + issue(2, "gitea issue") + "]")));
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/putki-io/putki-test/issues"))
+        get(urlPathEqualTo("/repos/example-org/example-repo/issues"))
             .withQueryParam("page", equalTo("3"))
             .willReturn(
                 aResponse()
@@ -175,8 +175,8 @@ class GitPageMappingWireMockTest {
         drain(
             client.openReader(
                 GitResourceType.ISSUES,
-                "putki-io",
-                "putki-test",
+                "example-org",
+                "example-repo",
                 new GitListOptions("all", null, null, 1, 5)));
 
     assertTrue(
@@ -190,7 +190,7 @@ class GitPageMappingWireMockTest {
   @Timeout(30)
   void giteaPullRequestBranchesComeFromTheNestedRefs() throws Exception {
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/putki-io/putki-test/pulls"))
+        get(urlPathEqualTo("/repos/example-org/example-repo/pulls"))
             .withQueryParam("page", equalTo("1"))
             .willReturn(
                 aResponse()
@@ -203,7 +203,7 @@ class GitPageMappingWireMockTest {
                             + "\"head\":{\"ref\":\"docs-url-helper\"},"
                             + "\"base\":{\"ref\":\"forgejo\"}}]")));
     wireMock.stubFor(
-        get(urlPathEqualTo("/repos/putki-io/putki-test/pulls"))
+        get(urlPathEqualTo("/repos/example-org/example-repo/pulls"))
             .withQueryParam("page", equalTo("2"))
             .willReturn(
                 aResponse()
@@ -216,8 +216,8 @@ class GitPageMappingWireMockTest {
         drain(
             client.openReader(
                 GitResourceType.PULL_REQUESTS,
-                "putki-io",
-                "putki-test",
+                "example-org",
+                "example-repo",
                 new GitListOptions("all", null, null, 1, 5)));
 
     assertEquals(1, records.size());

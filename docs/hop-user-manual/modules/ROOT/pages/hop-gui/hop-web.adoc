@@ -350,7 +350,7 @@ Plugin installs affect the shared server installation for all Hop Web users; the
 The `hop marketplace` CLI on the host is not gated by Hop Web roles (use OS access control for that).
 
 Per-user audit data (open tabs, project history, and so on) is stored under `HOP_AUDIT_FOLDER/users/<username>/` when a principal is available.
-Usernames are sanitized for path safety (for example `mattcasters@gmail.com` becomes `mattcasters_gmail.com`).
+Usernames are sanitized for path safety (for example `user@example.com` becomes `user_example.com`).
 
 In the Docker image the default is `HOP_AUDIT_FOLDER=/tmp/hop-web-audit` (writable by the `hop` process without a bind mount).
 If the configured folder is not writable, Hop Web falls back to `${java.io.tmpdir}/hop-web-audit` and logs a warning.

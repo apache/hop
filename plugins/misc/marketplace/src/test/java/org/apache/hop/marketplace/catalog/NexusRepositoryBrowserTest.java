@@ -38,11 +38,11 @@ class NexusRepositoryBrowserTest {
   void nexusRepositoryPathIsBrowsable() {
     assertTrue(
         NexusRepositoryBrowser.isNexusBrowseUrl(
-            "https://repository.data-hopper.com/repository/hop-community-plugins/"));
+            "https://nexus.example.com/repository/hop-community-plugins/"));
     assertEquals(
         "hop-community-plugins",
         NexusRepositoryBrowser.extractRepositoryName(
-            "https://repository.data-hopper.com/repository/hop-community-plugins/"));
+            "https://nexus.example.com/repository/hop-community-plugins/"));
   }
 
   @Test

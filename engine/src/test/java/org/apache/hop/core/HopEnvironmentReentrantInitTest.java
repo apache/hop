@@ -34,9 +34,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * hopper-edw's {@code HopEnvironmentAfterInit} handler calls {@code HEnvironment.initEmbed()},
- * which calls {@link HopEnvironment#init()} again before the outer init future is completed.
- * Waiting on that future deadlocks hop-conf / hop-web startup.
+ * A plugin's {@code HopEnvironmentAfterInit} handler can call {@link HopEnvironment#init()} again
+ * before the outer init future is completed. Waiting on that future deadlocks hop-conf / hop-web
+ * startup.
  */
 class HopEnvironmentReentrantInitTest {
 

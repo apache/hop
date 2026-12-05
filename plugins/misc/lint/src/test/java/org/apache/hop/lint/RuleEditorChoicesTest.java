@@ -81,7 +81,7 @@ public class RuleEditorChoicesTest {
     }
   }
 
-  /** A Putki rule reads a Table Output's own truncateTable setting, and PUTKI-ENV-006 a port. */
+  /** A rule can read a Table Output's own truncateTable setting, and another one a port. */
   @Test
   void aFieldOrConditionTheEditorWouldNotSuggestIsKept() {
     List<String> fields = RuleTargetFields.getFieldChoices(RuleTarget.TRANSFORM, "truncateTable");

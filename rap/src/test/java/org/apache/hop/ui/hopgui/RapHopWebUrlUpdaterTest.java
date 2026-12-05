@@ -50,10 +50,10 @@ class RapHopWebUrlUpdaterTest {
     when(request.getServerName()).thenReturn("localhost");
     when(request.getServerPort()).thenReturn(8080);
     when(request.getHeader("X-Forwarded-Proto")).thenReturn("https");
-    when(request.getHeader("X-Forwarded-Host")).thenReturn("hop-web.data-hopper.com");
+    when(request.getHeader("X-Forwarded-Host")).thenReturn("hop-web.example.com");
     when(request.getHeader("X-Forwarded-Port")).thenReturn(null);
 
-    assertEquals("https://hop-web.data-hopper.com", RapHopWebUrlUpdater.publicOrigin(request));
+    assertEquals("https://hop-web.example.com", RapHopWebUrlUpdater.publicOrigin(request));
   }
 
   @Test
