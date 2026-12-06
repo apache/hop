@@ -15,6 +15,11 @@
 #   ./tools/install-wave1-plugins.sh [HOP_INSTALL_DIR]
 # Default install dir: assemblies/client/target/hop
 #
+# Bulk install selects the full-client safe set (plugins with fullClient != false) by default,
+# so it never installs mutually exclusive variants together (e.g. both
+# hop-tech-opentelemetry-light and hop-tech-opentelemetry-full).
+#   FULL_CLIENT unset or =1   install full-client safe set (excludes both OpenTelemetry variants)
+#   FULL_CLIENT=0             rejected explicitly instead of installing mutually exclusive variants
 # Requires plugin modules to have been packaged (*.zip under plugins/**/target/).
 #
 # HOP_PLUGIN_ZIP_DIR: optional flat directory of plugin zips, searched by file name when the
@@ -38,12 +43,31 @@ if [[ ! -x "${LIST_SCRIPT}" ]]; then
   chmod +x "${LIST_SCRIPT}" 2>/dev/null || true
 fi
 
+# Bulk install always resolves the direct publication list down to the full-client safe set,
+# so the mutually exclusive OpenTelemetry variants are never installed into the same client.
+# Distinguish the two allowed spellings from an explicit opt-out (FULL_CLIENT=0), which would
+# otherwise silently install every variant (e.g. both light and full OTel) into one install.
+case "${FULL_CLIENT:-}" in
+  "" | 1)
+    LIST_ARGS=("--zips" "--full-client")
+    ;;
+  0)
+    echo "FULL_CLIENT=0 is not supported: bulk install must not mix mutually exclusive plugin variants." >&2
+    echo "Leave FULL_CLIENT unset (default full-client safe set) or set FULL_CLIENT=1." >&2
+    exit 1
+    ;;
+  *)
+    echo "FULL_CLIENT must be unset, empty or 1 (got '${FULL_CLIENT}')." >&2
+    exit 1
+    ;;
+esac
+
 # `mapfile` is a bash 4+ builtin and macOS still ships bash 3.2, where it aborts the whole
 # script under `set -e` and no plugin ever gets installed. Read the list portably instead.
 PLUGINS=()
 while IFS= read -r entry; do
   [[ -n "${entry}" ]] && PLUGINS+=("${entry}")
-done < <("${LIST_SCRIPT}" --zips)
+done < <("${LIST_SCRIPT}" "${LIST_ARGS[@]}")
 
 installed=0
 skipped=0

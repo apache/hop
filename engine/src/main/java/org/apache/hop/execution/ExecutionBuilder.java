@@ -27,6 +27,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.logging.LogLevel;
+import org.apache.hop.core.logging.LoggingObjectType;
 import org.apache.hop.core.metadata.SerializableMetadataProvider;
 import org.apache.hop.core.parameters.INamedParameters;
 import org.apache.hop.core.parameters.UnknownParamException;
@@ -73,10 +74,12 @@ public final class ExecutionBuilder {
   /**
    * The pipeline or workflow that owns an execution. An action's logging parent is the action, and
    * a transform's logging parent is the transform. The stored parent is the workflow or pipeline
-   * that launcher belongs to.
+   * that launcher belongs to. CLI and GUI logging contexts are not executions.
    */
   public static String executionParentId(ILoggingObject loggingParent) {
-    if (loggingParent == null) {
+    if (loggingParent == null
+        || loggingParent.getObjectType() == LoggingObjectType.GENERAL
+        || loggingParent.getObjectType() == LoggingObjectType.HOP_GUI) {
       return null;
     }
     if (loggingParent instanceof IAction action && action.getParentWorkflow() != null) {

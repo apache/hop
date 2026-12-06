@@ -23,6 +23,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.ResultFile;
@@ -36,6 +38,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -1163,6 +1166,20 @@ public class ExcelWriterTransform
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    final String extension = meta.getFile() == null ? null : meta.getFile().getExtension();
+    if (extension != null) {
+      attributes.put("hop.transform.file.format", extension);
+    }
+    attributes.put(
+        "hop.transform.file.target_from_field",
+        meta.getFile() != null && meta.getFile().isFileNameInField());
+    attributes.put("hop.transform.excel.append", meta.isAppendLines());
+    attributes.put("hop.transform.excel.header", meta.isHeaderEnabled());
+    attributes.put("hop.transform.excel.footer", meta.isFooterEnabled());
+    attributes.put("hop.transform.excel.recalculate_formulas", meta.isForceFormulaRecalculation());
+    attributes.put("hop.transform.excel.preserve_styles", meta.isLeaveExistingStylesUnchanged());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       data.realSheetname = resolve(meta.getFile().getSheetname());
       data.realTemplateSheetName = resolve(meta.getTemplate().getTemplateSheetName());

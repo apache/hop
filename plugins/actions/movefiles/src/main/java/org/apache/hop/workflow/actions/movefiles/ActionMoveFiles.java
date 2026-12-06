@@ -41,6 +41,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -183,6 +184,25 @@ public class ActionMoveFiles extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.arguments.from_previous", isArgFromPrevious());
+            put(
+                "hop.files.arguments.configured.count",
+                (long) (getFilesToMove() == null ? 0 : getFilesToMove().size()));
+            put("hop.files.recursive", isIncludeSubfolders());
+            put("hop.files.simulation", isSimulate());
+            put("hop.files.empty_folders.move", isMoveEmptyFolders());
+            put("hop.files.destination.is_file", isDestinationIsAFile());
+            put("hop.files.destination.create_folder", isCreateDestinationFolder());
+            put("hop.files.structure.flatten", isDoNotKeepFolderStructure());
+            put("hop.files.result.add", isAddResultFilenames());
+            put("hop.files.success.condition", getSuccessCondition());
+          }
+        });
     List<RowMetaAndData> rows = result.getRows();
     RowMetaAndData resultRow = null;
     result.setNrErrors(1);

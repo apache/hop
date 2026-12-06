@@ -17,12 +17,15 @@
 
 package org.apache.hop.pipeline.transforms.creditcardvalidator;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -208,6 +211,15 @@ public class CreditCardValidator
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.validation.only_digits", meta.isOnlyDigits());
+    attributes.put("hop.transform.validation.bin_lookup", meta.isUseBinDatabase());
+    if (meta.isUseBinDatabase()) {
+      attributes.put(
+          "hop.transform.validation.bin_output_count",
+          (long) (meta.getOutputFields() == null ? 0 : meta.getOutputFields().size()));
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       if (Utils.isEmpty(meta.getResultFieldName())) {
         logError(BaseMessages.getString(PKG, "CreditCardValidator.Error.ResultFieldMissing"));

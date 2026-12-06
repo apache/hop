@@ -17,10 +17,12 @@
 
 package org.apache.hop.pipeline.transforms.nullif;
 
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -102,6 +104,12 @@ public class NullIf extends BaseTransform<NullIfMeta, NullIfData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.nullif.field.count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
 
     if (super.init()) {
       // Add init code here.

@@ -24,7 +24,9 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopException;
@@ -33,6 +35,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -184,6 +187,16 @@ public class JdbcMetadata extends BaseTransform<JdbcMetadataMeta, JdbcMetadataDa
   @Override
   public boolean init() {
     boolean result = true;
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.jdbc.arguments_from_fields", meta.isArgumentSourceFields());
+    attributes.put("hop.jdbc.remove_argument_fields", meta.isRemoveArgumentFields());
+    attributes.put(
+        "hop.jdbc.argument_count",
+        (long) (meta.getArguments() == null ? 0 : meta.getArguments().size()));
+    attributes.put(
+        "hop.jdbc.output_field_count",
+        (long) (meta.getOutputFields() == null ? 0 : meta.getOutputFields().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (!super.init()) return false;
 
     try {

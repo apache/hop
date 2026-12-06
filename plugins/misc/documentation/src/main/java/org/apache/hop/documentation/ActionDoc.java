@@ -26,6 +26,7 @@ import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
 import org.apache.hop.metadata.util.HopMetadataUtil;
@@ -65,6 +66,7 @@ public class ActionDoc extends ActionBase implements Cloneable, IAction {
       variables = false,
       label = "i18n::ActionDoc.Parameters.Label")
   @HopMetadataProperty
+  @ExecutionAttribute(key = "hop.documentation.include_parameters")
   private boolean includingParameters = true;
 
   @GuiWidgetElement(
@@ -74,6 +76,7 @@ public class ActionDoc extends ActionBase implements Cloneable, IAction {
       variables = false,
       label = "i18n::ActionDoc.Notes.Label")
   @HopMetadataProperty
+  @ExecutionAttribute(key = "hop.documentation.include_notes")
   private boolean includingNotes;
 
   @GuiWidgetElement(
@@ -83,6 +86,7 @@ public class ActionDoc extends ActionBase implements Cloneable, IAction {
       variables = false,
       label = "i18n::ActionDoc.Metadata.Label")
   @HopMetadataProperty
+  @ExecutionAttribute(key = "hop.documentation.include_metadata")
   private boolean includingMetadata = true;
 
   @GuiWidgetElement(
@@ -92,6 +96,7 @@ public class ActionDoc extends ActionBase implements Cloneable, IAction {
       variables = false,
       label = "i18n::ActionDoc.generateHtml.Label")
   @HopMetadataProperty
+  @ExecutionAttribute(key = "hop.documentation.generate_html")
   private boolean generateHtml = true;
 
   @GuiWidgetElement(
@@ -101,6 +106,7 @@ public class ActionDoc extends ActionBase implements Cloneable, IAction {
       variables = false,
       label = "i18n::ActionDoc.RemoveMarkdown.Label")
   @HopMetadataProperty
+  @ExecutionAttribute(key = "hop.documentation.remove_markdown")
   private boolean removeMarkdown = false;
 
   public ActionDoc() {

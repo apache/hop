@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.xml.xslt;
 
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.util.Map;
 import java.util.Properties;
 import javax.xml.XMLConstants;
 import javax.xml.transform.Source;
@@ -36,6 +37,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.HopVfsUriResolver;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -306,6 +308,20 @@ public class Xslt extends BaseTransform<XsltMeta, XsltData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.xslt.stylesheet_in_field",
+                meta.isXslFileFieldUse(),
+                "hop.xslt.field_contains_filename",
+                meta.isXslFieldIsAFile(),
+                "hop.xslt.configured_parameter_count",
+                (long) (meta.getParameters() == null ? 0 : meta.getParameters().size()),
+                "hop.xslt.configured_output_property_count",
+                (long)
+                    (meta.getOutputProperties() == null ? 0 : meta.getOutputProperties().size())));
+
     if (super.init()) {
       // Specify whether we have to deal with XSL filename
       data.xslIsAfile = !meta.isXslFileFieldUse() || meta.isXslFieldIsAFile();

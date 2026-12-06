@@ -35,6 +35,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.api.RelationalLineage;
 import org.apache.hop.lineage.model.RelationalIoOperation;
@@ -147,6 +148,7 @@ public class RedshiftBulkLoaderMeta
       injectionKey = "TRUNCATE_TABLE",
       injectionKeyDescription = "RedshiftBulkLoader.Injection.TruncateTable.Field",
       hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TRUNCATE)
+  @ExecutionAttribute(key = "hop.redshift.truncate_table")
   private boolean truncateTable;
 
   @HopMetadataProperty(
@@ -159,6 +161,7 @@ public class RedshiftBulkLoaderMeta
       key = "stream_to_s3",
       injectionKey = "STREAM_TO_S3",
       injectionKeyDescription = "")
+  @ExecutionAttribute(key = "hop.redshift.stream_to_s3_csv")
   private boolean streamToS3Csv = true;
 
   /** CSV: Trim whitespace */
@@ -188,6 +191,7 @@ public class RedshiftBulkLoaderMeta
 
   /** Do we explicitly select the fields to update in the database */
   @HopMetadataProperty(key = "specify_fields", injectionKeyDescription = "")
+  @ExecutionAttribute(key = "hop.redshift.specify_fields")
   private boolean specifyFields;
 
   @HopMetadataProperty(

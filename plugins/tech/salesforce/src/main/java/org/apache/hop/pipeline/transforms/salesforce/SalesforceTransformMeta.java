@@ -25,6 +25,7 @@ import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -75,6 +76,7 @@ public abstract class SalesforceTransformMeta<
       key = "useCompression",
       injectionKey = "USE_COMPRESSION",
       injectionKeyDescription = "SalesforceInputMeta.Injection.USE_COMPRESSION")
+  @ExecutionAttribute(key = "hop.salesforce.compression")
   private boolean compression;
 
   /** The Salesforce module */

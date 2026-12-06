@@ -72,6 +72,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.vfs.HopVfsNamespace;
 import org.apache.hop.core.vfs.HopVfsNamespaces;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.execution.failure.ExecutionFailures;
 import org.apache.hop.i18n.BaseMessages;
@@ -406,7 +407,7 @@ public abstract class Workflow extends Variables
         // release unused vfs connections, of the namespace this workflow resolved its files in
         HopVfs.freeUnusedResources(this);
 
-      } catch (HopException e) {
+      } catch (HopException | RuntimeException e) {
         result.setNrErrors(1);
         result.setResult(false);
         log.logError(
@@ -415,7 +416,15 @@ public abstract class Workflow extends Variables
         passRunFailureOn();
 
         emergencyWriteWorkflowTracker(result);
+        if (e instanceof RuntimeException unchecked) {
+          throw unchecked;
+        }
       } finally {
+        // Observational root terminal notification: fires once per execution attempt after
+        // failure classification and finished listeners, including listener failures. Listeners
+        // are fail-open; a failure here must never mask or replace the outcome below.
+        ExtensionPointHandler.observe(log, this, HopExtensionPoint.WorkflowExecutionFinished, this);
+
         // Only now: everything above can still touch files of this namespace, and closing it
         // invalidates every file object resolved through it.
         HopVfsNamespaces.restoreThread(previousVfsNamespace);
@@ -634,6 +643,15 @@ public abstract class Workflow extends Variables
 
       ExtensionPointHandler.callExtensionPoint(log, this, HopExtensionPoint.WorkflowStart.id, this);
 
+      return executeStartedWorkflow();
+    } finally {
+      log.snap(Metrics.METRIC_WORKFLOW_STOP);
+    }
+  }
+
+  private Result executeStartedWorkflow() throws HopException {
+    // Take a fresh activation after WorkflowStart without rebinding the startup scope.
+    try (final var scope = ExecutionContexts.activate(getLogChannelId())) {
       // Start the tracking...
       ActionResult jerStart =
           new ActionResult(
@@ -732,8 +750,6 @@ public abstract class Workflow extends Variables
       }
 
       return res;
-    } finally {
-      log.snap(Metrics.METRIC_WORKFLOW_STOP);
     }
   }
 
@@ -958,6 +974,16 @@ public abstract class Workflow extends Variables
 
     final String[] actionLogChannelHolder = new String[1];
 
+    // Terminal observation holders for the WorkflowActionExecutionFinished notification: the
+    // clone's outcome is captured here so the notification fires once on both the normal and the
+    // thrown path, and never for actions that were skipped before a clone existed.
+    boolean cloneEstablished = false;
+    Result cloneTerminalResult = null;
+    Throwable cloneTerminalThrowable = null;
+    boolean cloneFailed = false;
+    IAction terminalClone = null;
+    ExecutionFailure cloneFailure = null;
+
     WorkflowExecutionExtension extension =
         new WorkflowExecutionExtension(this, prevResult, actionMeta, true);
     ExtensionPointHandler.callExtensionPoint(
@@ -1013,12 +1039,32 @@ public abstract class Workflow extends Variables
         cloneAction.setMetadataProvider(metadataProvider);
         cloneAction.setParentWorkflow(this);
         cloneAction.setParentWorkflowMeta(this.getWorkflowMeta());
+        actionLogChannelHolder[0] = cloneAction.getLogChannel().getLogChannelId();
+        terminalClone = cloneAction;
+        cloneEstablished = true;
+
+        // Declarative execution attributes: publish direct-accessor action configuration before
+        // any listener or the action body runs. Computed attributes can merge in afterwards.
+        ExecutionAttributes.publish(cloneAction, cloneAction);
+
+        // Observational start notification for the actual execution clone, before any listener or
+        // the action body runs. Fail-open: it observes, it never decides the outcome. Keyed to the
+        // clone's own log channel id so concurrent actions of one workflow stay distinct.
+        try {
+          WorkflowExecutionExtension starting =
+              new WorkflowExecutionExtension(this, prevResult, actionMeta, true);
+          starting.actionLogChannelId = cloneAction.getLogChannel().getLogChannelId();
+          ExtensionPointHandler.observe(
+              log, this, HopExtensionPoint.WorkflowActionExecutionStarting, starting);
+        } catch (Throwable ignore) {
+          log.logError("Observational action start extension failed", ignore);
+        }
+
         try (final var scope =
             ExecutionContexts.activate(cloneAction.getLogChannel().getLogChannelId())) {
           final long start = System.currentTimeMillis();
 
           cloneAction.getLogChannel().logDetailed("Starting action");
-          actionLogChannelHolder[0] = cloneAction.getLogChannel().getLogChannelId();
           for (IActionListener actionListener : actionListeners) {
             actionListener.beforeExecution(this, actionMeta, cloneAction);
           }
@@ -1037,8 +1083,10 @@ public abstract class Workflow extends Variables
           final long errorsBefore = prevResult.getNrErrors();
           try {
             newResult = cloneAction.execute(prevResult, nr);
+            cloneTerminalResult = newResult;
           } catch (Throwable e) {
-            reportActionFailure(actionMeta, cloneAction, null, e, upstreamFailure);
+            cloneTerminalThrowable = e;
+            cloneFailure = reportActionFailure(actionMeta, cloneAction, null, e, upstreamFailure);
             throw e;
           } finally {
             releaseJoin(actionMeta);
@@ -1074,8 +1122,10 @@ public abstract class Workflow extends Variables
           addErrors((int) newResult.getNrErrors());
           ExecutionFailure actionFailure = null;
           if (actionFailed(errorsBefore, newResult, cloneAction)) {
+            cloneFailed = true;
             actionFailure =
                 reportActionFailure(actionMeta, cloneAction, newResult, null, upstreamFailure);
+            cloneFailure = actionFailure;
           }
           // Pass the failure on along the failure path, until an action recovers from it: ends
           // with a
@@ -1132,8 +1182,38 @@ public abstract class Workflow extends Variables
           ExtensionPointHandler.callExtensionPoint(
               log, this, HopExtensionPoint.WorkflowAfterActionExecution.id, extension);
         }
+      } catch (Throwable e) {
+        cloneTerminalThrowable = e;
+        throw e;
       } finally {
         Thread.currentThread().setContextClassLoader(cl);
+
+        // Observational terminal notification for the actual execution clone. It fires whether
+        // the action body completed normally or threw; actions skipped before a clone existed
+        // never dispatch. These listeners are fail-open: they observe; they never decide the
+        // outcome, and a listener failure must not mask or replace the action's own result or
+        // exception.
+        if (cloneEstablished) {
+          try {
+            WorkflowExecutionExtension terminal =
+                new WorkflowExecutionExtension(
+                    this, prevResult, actionMeta, extension.executeAction);
+            terminal.actionExecutionResult = cloneTerminalResult;
+            terminal.actionLogChannelId = actionLogChannelHolder[0];
+            terminal.throwable = cloneTerminalThrowable;
+            terminal.actionFailed = cloneFailed || cloneTerminalThrowable != null;
+            terminal.actionFailure = cloneFailure;
+            terminal.actionAttributes = ExecutionAttributes.snapshot(terminalClone);
+            terminal.exportableActionAttributes =
+                ExecutionAttributes.exportableSnapshot(terminalClone);
+            terminal.actionPluginId = terminalClone.getPluginId();
+            ExtensionPointHandler.observe(
+                log, this, HopExtensionPoint.WorkflowActionExecutionFinished, terminal);
+          } catch (Throwable ignore) {
+            // Observational: never mask the outcome, never prevent restoration.
+            log.logError("Observational action terminal extension failed", ignore);
+          }
+        }
       }
     }
 

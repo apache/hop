@@ -45,6 +45,7 @@ import org.apache.hop.core.row.value.ValueMetaBigNumber;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.row.value.ValueMetaTimestamp;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.lakehouse.LakeFormats;
 import org.apache.hop.lakehouse.iceberg.CommitCoordinator;
 import org.apache.hop.lakehouse.iceberg.IcebergRowReader;
@@ -509,6 +510,21 @@ class LakeTableOutputLocalTest {
    * The commit runs while the pipeline still reports itself as running: whoever polls the status
    * never sees "Finished" before the snapshot is in the table.
    */
+  @Test
+  void outputAttributesAreAvailableBeforeWritingRows() throws Exception {
+    final var meta = output(LakeTableOutputMeta.MODE_ERROR);
+    meta.setSaveMode(null);
+    final var pipelineMeta = new PipelineMeta();
+    pipelineMeta.addTransform(new TransformMeta("output", meta));
+    final var pipeline = new LocalPipelineEngine(pipelineMeta);
+    pipeline.setMetadataProvider(metadataProvider);
+    pipeline.prepareExecution();
+
+    final var attributes = ExecutionAttributes.snapshot(pipeline.getTransform("output", 0));
+    assertEquals(LakeTableInputMeta.MODE_PATH, attributes.get("hop.lakehouse.identifier_mode"));
+    assertFalse(attributes.containsKey("hop.lakehouse.save_mode"));
+  }
+
   @Test
   void statusIsNotFinishedBeforeTheSnapshotExists() throws Exception {
     java.util.concurrent.atomic.AtomicReference<String> seenWhenFinished =

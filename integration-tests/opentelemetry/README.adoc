@@ -1,0 +1,33 @@
+// Licensed to the Apache Software Foundation (ASF) under one
+// or more contributor license agreements.  See the NOTICE file
+// distributed with this work for additional information
+// regarding copyright ownership.  The ASF licenses this file
+// to you under the Apache License, Version 2.0 (the
+// "License"); you may not use this file except in compliance
+// with the License.  You may obtain a copy of the License at
+//
+//   http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+= OpenTelemetry integration tests
+
+Build the client and the Full OpenTelemetry plugin ZIP from the same reactor, then run from the repository root:
+
+[source,bash]
+----
+integration-tests/scripts/run-tests-docker.sh PROJECT_NAME=opentelemetry
+----
+
+The Docker harness mounts the Full plugin's `target` directory read-only.
+The tests install the matching ZIP into a temporary plugin directory for their child `hop-run` processes, without changing the shared IT client or requiring Marketplace access.
+
+`main-0001-spans.hwf` reads newline-delimited OTLP JSON from the collector's file exporter and checks the parent span IDs from `hop-run` through the workflow, pipeline action, child pipeline and both transforms.
+`main-0002-installed-not-enabled.hwf` uses the same workload with `b3` and an unreachable loopback endpoint in its workflow run configuration, without opting in to telemetry.
+It compares the median of three fresh CLI runs with the Full plugin installed against three without either OpenTelemetry variant, allowing three seconds for plugin discovery, JVM startup and CI scheduling jitter.
+It also fails on telemetry configuration warnings or exporter errors.

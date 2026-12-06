@@ -20,8 +20,11 @@ package org.apache.hop.pipeline.transforms.jsonoutput;
 import java.io.BufferedOutputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
@@ -33,6 +36,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoContentSchema;
@@ -220,6 +224,21 @@ public class JsonOutput extends BaseTransform<JsonOutputMeta, JsonOutputData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.json.output_field_count",
+        (long) (meta.getOutputFields() == null ? 0 : meta.getOutputFields().size()));
+    attributes.put("hop.json.append", meta.isFileAppended());
+    attributes.put("hop.json.add_to_result", meta.isAddToResult());
+    final String encoding = meta.getEncoding();
+    if (encoding != null) {
+      try {
+        attributes.put("hop.json.encoding", Charset.forName(encoding).name());
+      } catch (Exception e) {
+        // omit unresolved encoding
+      }
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
 

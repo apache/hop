@@ -28,13 +28,16 @@ import com.github.pemistahl.lingua.api.Language;
 import com.github.pemistahl.lingua.api.LanguageDetector;
 import com.github.pemistahl.lingua.api.LanguageDetectorBuilder;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.SortedMap;
 import java.util.concurrent.ExecutorService;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -95,6 +98,13 @@ public class DetectLanguage extends BaseTransform<DetectLanguageMeta, DetectLang
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.language.parallel", meta.isParallelism());
+    attributes.put("hop.transform.language.low_accuracy", meta.isLowAccuracy());
+    attributes.put(
+        "hop.transform.language.configured_count",
+        (long) (meta.getLanguages() == null ? 0 : meta.getLanguages().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (!super.init()) {
       return false;
     }

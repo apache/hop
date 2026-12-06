@@ -26,6 +26,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -88,6 +89,14 @@ public class ActionDeleteFile extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.fail_if_missing", isFailIfFileNotExists());
+          }
+        });
     Result result = previousResult;
     result.setResult(false);
 

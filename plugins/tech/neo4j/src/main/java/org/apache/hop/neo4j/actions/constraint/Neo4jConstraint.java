@@ -26,6 +26,7 @@ import org.apache.hop.core.graph.GraphConstraintDefinition;
 import org.apache.hop.core.graph.GraphObjectType;
 import org.apache.hop.core.graph.IGraphDialect;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.neo4j.actions.GraphSchemaUpdates;
@@ -67,6 +68,12 @@ public class Neo4jConstraint extends ActionBase implements IAction {
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.graph.constraint.update_count",
+            (long) (getConstraintUpdates() == null ? 0 : getConstraintUpdates().size())));
+
     // Success unless something goes wrong, whatever the result of the previous action
     result.setResult(true);
     GraphSchemaUpdates.execute(

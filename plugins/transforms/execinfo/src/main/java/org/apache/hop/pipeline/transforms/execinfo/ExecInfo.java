@@ -19,7 +19,9 @@
 package org.apache.hop.pipeline.transforms.execinfo;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.ICheckResult;
@@ -35,6 +37,7 @@ import org.apache.hop.execution.ExecutionDataSetMeta;
 import org.apache.hop.execution.ExecutionInfoLocation;
 import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionType;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -353,6 +356,11 @@ public class ExecInfo extends BaseTransform<ExecInfoMeta, ExecInfoData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    if (meta.getOperationType() != null) {
+      attributes.put("hop.transform.execution_info.operation", meta.getOperationType().name());
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     // Get a list of remarks.
     // Any negative remark is an error
     //

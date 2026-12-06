@@ -28,6 +28,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -314,6 +315,7 @@ public class SalesforceInsert
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(this, java.util.Map.of("hop.salesforce.operation", "insert"));
 
     if (super.init()) {
       try {

@@ -26,6 +26,7 @@ import org.apache.hop.core.annotations.ActionTransformType;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -139,6 +140,12 @@ public class ActionMql extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result result, int nr) {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.mongodb.command.external_file", isUseExternalFile(),
+            "hop.mongodb.command.variable_substitution", isUseVariableSubstitution(),
+            "hop.mongodb.command.fail_on_write_errors", isFailOnWriteErrors()));
 
     result.setNrErrors(0);
 

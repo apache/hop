@@ -18,6 +18,7 @@ package org.apache.hop.pipeline.transforms.randomvalue;
 
 import java.security.NoSuchAlgorithmException;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 import javax.crypto.KeyGenerator;
@@ -31,6 +32,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.util.Uuid4Util;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -237,6 +239,13 @@ public class RandomValue extends BaseTransform<RandomValueMeta, RandomValueData>
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.random_value.field.count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
+
     if (!super.init()) {
       return false;
     }

@@ -50,6 +50,12 @@ public @interface HopMetadataProperty {
   boolean storeWithName() default false;
 
   /**
+   * Store a list as a JSON string so older metadata readers can safely ignore the property. The
+   * JSON reader still accepts a native array for this property.
+   */
+  boolean storeListAsJsonString() default false;
+
+  /**
    * For enums: store and retrieve this value not with the name of the enum but with a "code"
    * property. Make sure your enum implements {@link IEnumHasCode} and has method getCode() to
    * recognize it.

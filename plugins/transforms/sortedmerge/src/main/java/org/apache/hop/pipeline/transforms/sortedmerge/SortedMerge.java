@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.sortedmerge;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.exception.HopException;
@@ -27,6 +28,7 @@ import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -261,6 +263,17 @@ public class SortedMerge extends BaseTransform<SortedMergeMeta, SortedMergeData>
       }
     }
     return values.toString();
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.sorted_merge.key.count",
+                (long) (meta.getMergeFields() == null ? 0 : meta.getMergeFields().size())));
+    return super.init();
   }
 
   @Override

@@ -20,7 +20,9 @@ package org.apache.hop.pipeline.transforms.excelinput;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -43,6 +45,7 @@ import org.apache.hop.core.spreadsheet.KCellType;
 import org.apache.hop.core.util.EnvUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -934,6 +937,22 @@ public class ExcelInput extends BaseTransform<ExcelInputMeta, ExcelInputData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.transform.file.reader_type",
+        meta.getSpreadSheetType() == null ? null : meta.getSpreadSheetType().name());
+    attributes.put("hop.transform.file.source_from_stream", meta.isAcceptingFilenames());
+    attributes.put("hop.transform.excel.header", meta.isStartsWithHeader());
+    attributes.put("hop.transform.excel.strict_types", meta.isStrictTypes());
+    attributes.put("hop.transform.excel.ignore_empty_rows", meta.isIgnoreEmptyRows());
+    attributes.put("hop.transform.excel.stop_on_empty", meta.isStopOnEmpty());
+    attributes.put("hop.transform.excel.ignore_errors", meta.isErrorIgnored());
+    attributes.put("hop.transform.excel.skip_error_rows", meta.isErrorLineSkipped());
+    attributes.put(
+        "hop.transform.excel.configured_sheet_count",
+        (long) (meta.getSheets() == null ? 0 : meta.getSheets().size()));
+    attributes.put("hop.transform.query.row_limit", meta.getRowLimit());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       initErrorHandling();

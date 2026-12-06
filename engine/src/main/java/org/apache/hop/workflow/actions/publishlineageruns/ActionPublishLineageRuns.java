@@ -27,6 +27,7 @@ import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.execution.ExecutionInfoLocation;
 import org.apache.hop.execution.LastPeriod;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageRunPublisher;
 import org.apache.hop.lineage.metadata.LineageSink;
@@ -122,6 +123,11 @@ public class ActionPublishLineageRuns extends ActionBase implements IAction {
   public Result execute(Result previousResult, int nr) {
     Result result = previousResult == null ? new Result() : previousResult;
     result.setResult(false);
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.engine.publish_lineage_runs_period",
+            (period == null ? LastPeriod.ONE_DAY : period).name()));
     try {
       LineageRunPublisher.Result published =
           new LineageRunPublisher(this, getMetadataProvider(), getLogChannel())

@@ -34,6 +34,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.pipeline.transforms.chunker.chunking.ChunkingStrategyType;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
@@ -63,6 +64,26 @@ class TextChunkerTest {
   @AfterEach
   void tearDown() {
     helper.cleanUp();
+  }
+
+  @Test
+  void initUsesDefaultStrategyWhenUnsetWithoutPublishingIt() {
+    TextChunkerMeta meta = new TextChunkerMeta();
+    meta.setDefault();
+    meta.setChunkingStrategy(null);
+    TextChunker transform =
+        new TextChunker(
+            helper.transformMeta,
+            meta,
+            new TextChunkerData(),
+            0,
+            helper.pipelineMeta,
+            helper.pipeline);
+
+    assertTrue(transform.init());
+    final var attributes = ExecutionAttributes.snapshot(transform);
+    assertFalse(attributes.containsKey("hop.text_chunker.strategy"));
+    assertEquals(meta.isIncludeMetadata(), attributes.get("hop.text_chunker.include_metadata"));
   }
 
   @Test

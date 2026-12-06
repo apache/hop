@@ -17,11 +17,13 @@
 
 package org.apache.hop.pipeline.transforms.ssh;
 
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -187,6 +189,14 @@ public class Ssh extends BaseTransform<SshMeta, SshData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.ssh.dynamic_command",
+                meta.isDynamicCommandField(),
+                "hop.ssh.private_key_auth",
+                meta.isUsePrivateKey()));
 
     if (super.init()) {
 

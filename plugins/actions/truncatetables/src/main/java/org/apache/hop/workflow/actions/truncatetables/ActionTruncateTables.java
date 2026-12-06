@@ -31,6 +31,7 @@ import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -126,6 +127,17 @@ public class ActionTruncateTables extends ActionBase implements Cloneable, IActi
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.action.truncate.from_previous", isArgFromPrevious());
+            put(
+                "hop.action.truncate.configured_entry_count",
+                (long) (getItems() == null ? 0 : getItems().size()));
+          }
+        });
     Result result = previousResult;
     List<RowMetaAndData> rows = result.getRows();
     RowMetaAndData resultRow = null;

@@ -34,6 +34,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -167,6 +168,13 @@ public class ActionSendNagiosPassiveCheck extends ActionBase implements Cloneabl
     int realResponseTimeOut = Const.toInt(resolve(responseTimeOut), DEFAULT_RESPONSE_TIME_OUT);
     int realConnectionTimeOut =
         Const.toInt(resolve(connectionTimeOut), DEFAULT_CONNECTION_TIME_OUT);
+    // Execution attributes
+    java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    attributes.put(
+        "hop.action.nagios.encryption_mode", encryptionMode == null ? null : encryptionMode.name());
+    attributes.put("hop.action.nagios.connection_timeout_ms", (long) realConnectionTimeOut);
+    attributes.put("hop.action.nagios.response_timeout_ms", (long) realResponseTimeOut);
+    ExecutionAttributes.merge(this, attributes);
 
     // Sender
     String realSenderServerName = resolve(senderServerName);

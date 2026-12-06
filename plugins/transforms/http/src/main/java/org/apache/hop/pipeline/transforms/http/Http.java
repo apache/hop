@@ -23,8 +23,11 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hc.client5.http.auth.AuthCache;
 import org.apache.hc.client5.http.auth.AuthScope;
@@ -54,6 +57,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.CredentialRedactor;
 import org.apache.hop.core.util.HttpClientManager;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
 import org.apache.hop.lineage.model.HttpDirection;
@@ -545,6 +549,18 @@ public class Http extends BaseTransform<HttpMeta, HttpData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.http.url_from_field", meta.isUrlInField());
+    attributes.put("hop.http.ignore_ssl", meta.isIgnoreSsl());
+    final String encoding = meta.getEncoding();
+    if (encoding != null) {
+      try {
+        attributes.put("hop.http.encoding", Charset.forName(encoding).name());
+      } catch (Exception e) {
+        // omit unresolved encoding
+      }
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       // get authentication settings once

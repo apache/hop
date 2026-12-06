@@ -21,6 +21,7 @@ package org.apache.hop.pipeline.transforms.script;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Date;
+import java.util.Map;
 import javax.script.Bindings;
 import javax.script.Compilable;
 import javax.script.CompiledScript;
@@ -40,6 +41,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -765,6 +767,15 @@ public class Script extends BaseTransform<ScriptMeta, ScriptData> implements ITr
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.script.script.count",
+                (long) (meta.getScripts() == null ? 0 : meta.getScripts().size()),
+                "hop.script.output_field.count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
+
     if (!super.init()) {
       return false;
     }

@@ -23,6 +23,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.failure.FailurePhase;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.Metrics;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.execution.context.ExecutionScope;
 import org.apache.hop.i18n.BaseMessages;
@@ -85,6 +86,10 @@ public class TransformInitThread implements Runnable {
     try {
       combi.transform.getLogChannel().snap(Metrics.METRIC_TRANSFORM_INIT_START);
 
+      // Declarative execution attributes: publish direct-accessor configuration before the
+      // component's own init() runs, so computed attributes can merge in afterwards.
+      ExecutionAttributes.publish(combi.transform, combi.meta);
+
       if (combi.transform.init()) {
         combi.data.setStatus(ComponentExecutionStatus.STATUS_IDLE);
         ok = true;
@@ -98,7 +103,8 @@ public class TransformInitThread implements Runnable {
           BaseMessages.getString(
               PKG, "Pipeline.Log.ErrorInitializingTransform", combi.transform.getTransformName()));
       log.logError(Const.getStackTracker(e));
-      // The error count stays as it was: the pipeline counts this failure itself
+      // The pipeline accounts for this exception in its own error count.
+      combi.initFailed = true;
       reportFailure(e);
     } finally {
       combi.transform.getLogChannel().snap(Metrics.METRIC_TRANSFORM_INIT_STOP);

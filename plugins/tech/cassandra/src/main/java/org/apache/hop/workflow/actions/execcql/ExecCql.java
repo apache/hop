@@ -41,6 +41,7 @@ import org.apache.hop.databases.cassandra.datastax.DriverConnection;
 import org.apache.hop.databases.cassandra.datastax.DriverCqlRowHandler;
 import org.apache.hop.databases.cassandra.datastax.TableMetaData;
 import org.apache.hop.databases.cassandra.metadata.CassandraConnection;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
@@ -68,6 +69,7 @@ public class ExecCql extends ActionBase implements IAction {
   private String script;
 
   @HopMetadataProperty(key = "replace_variables")
+  @ExecutionAttribute(key = "hop.cassandra.replace_variables")
   private boolean replacingVariables;
 
   public ExecCql() {

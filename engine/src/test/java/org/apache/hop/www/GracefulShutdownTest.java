@@ -21,9 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,6 +66,28 @@ class GracefulShutdownTest {
     servlet.doGet(request, response);
 
     verify(response).sendError(eq(HttpServletResponse.SC_SERVICE_UNAVAILABLE), anyString());
+  }
+
+  @Test
+  void directExecutionServletsRefuseNewWorkWhileShuttingDown() throws Exception {
+    HopServerSingleton.setServerShuttingDown(true);
+    final var pipelineMap = mock(PipelineMap.class);
+    final var workflowMap = mock(WorkflowMap.class);
+    final var pipeline = new ExecPipelineServlet(pipelineMap);
+    final var workflow = new ExecWorkflowServlet(workflowMap);
+    clearInvocations(pipelineMap, workflowMap);
+    final var request = mock(HttpServletRequest.class);
+    final var pipelineResponse = mock(HttpServletResponse.class);
+    final var workflowResponse = mock(HttpServletResponse.class);
+    when(request.getContextPath())
+        .thenReturn(ExecPipelineServlet.CONTEXT_PATH, ExecWorkflowServlet.CONTEXT_PATH);
+
+    pipeline.doGet(request, pipelineResponse);
+    workflow.doGet(request, workflowResponse);
+
+    verify(pipelineResponse).sendError(eq(HttpServletResponse.SC_SERVICE_UNAVAILABLE), anyString());
+    verify(workflowResponse).sendError(eq(HttpServletResponse.SC_SERVICE_UNAVAILABLE), anyString());
+    verifyNoInteractions(pipelineMap, workflowMap);
   }
 
   @Test

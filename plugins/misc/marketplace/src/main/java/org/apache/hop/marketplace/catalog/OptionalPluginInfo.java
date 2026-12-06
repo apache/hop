@@ -49,6 +49,21 @@ public class OptionalPluginInfo {
    */
   private String maxHopVersion;
 
+  /**
+   * Exclusive group identity ({@code groupId:artifactId} of the policy owner). Only one plugin of
+   * the same exclusive group may be installed at a time; installing a second one is rejected. For
+   * example the light and full OpenTelemetry variants both declare {@code org.apache.hop:
+   * opentelemetry}.
+   */
+  private String exclusiveGroup;
+
+  /**
+   * Whether the plugin is part of the bulk/full-client installation (default true). {@code false}
+   * selects it out of full-client environments; it does not hide the plugin from the catalog or
+   * publication.
+   */
+  private Boolean fullClient;
+
   public OptionalPluginInfo() {
     // Jackson / default
   }
@@ -61,5 +76,10 @@ public class OptionalPluginInfo {
     this.description = description;
     this.installPath = installPath;
     this.source = "apache";
+  }
+
+  /** Whether this plugin is part of full-client installations; absent means full-client. */
+  public boolean isFullClient() {
+    return fullClient == null || fullClient;
   }
 }

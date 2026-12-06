@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.streamlookup;
 import java.math.BigDecimal;
 import java.text.DateFormat;
 import java.util.Collections;
+import java.util.Map;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.RowMetaAndData;
 import org.apache.hop.core.exception.HopException;
@@ -33,6 +34,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -492,6 +494,25 @@ public class StreamLookup extends BaseTransform<StreamLookupMeta, StreamLookupDa
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.stream_lookup.key.count",
+                (long)
+                    (meta.getLookup() == null || meta.getLookup().getMatchKeys() == null
+                        ? 0
+                        : meta.getLookup().getMatchKeys().size()),
+                "hop.stream_lookup.return_field.count",
+                (long)
+                    (meta.getLookup() == null || meta.getLookup().getReturnValues() == null
+                        ? 0
+                        : meta.getLookup().getReturnValues().size()),
+                "hop.stream_lookup.preserve_memory",
+                meta.isMemoryPreservationActive(),
+                "hop.stream_lookup.sorted_list",
+                meta.isUsingSortedList()));
+
     if (super.init()) {
       data.readLookupValues = true;
       return true;

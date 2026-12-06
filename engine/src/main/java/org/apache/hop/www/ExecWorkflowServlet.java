@@ -89,6 +89,10 @@ public class ExecWorkflowServlet extends BaseHttpServlet implements IHopServerPl
       return;
     }
 
+    if (refuseIfShuttingDown(response)) {
+      return;
+    }
+
     if (log.isDebug()) {
       logDebug("Execute workflow requested");
     }
@@ -232,6 +236,7 @@ public class ExecWorkflowServlet extends BaseHttpServlet implements IHopServerPl
       workflow.setContainerId(serverObjectId);
 
       // Execute the workflow synchronously
+      ServerRequestObservation.associate(request, workflow);
       executeWorkflow(workflow);
 
       // Get logging output

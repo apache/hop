@@ -28,6 +28,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.file.IHasFilename;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
@@ -67,6 +68,11 @@ public class RunPipelineTests extends ActionBase implements IAction, Cloneable {
 
   @Override
   public Result execute(Result prevResult, int nr) throws HopException {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.testing.run_pipeline_tests_configured_count",
+            (long) (testNames == null ? 0 : testNames.size())));
 
     IHopMetadataSerializer<PipelineUnitTest> testSerializer =
         getMetadataProvider().getSerializer(PipelineUnitTest.class);

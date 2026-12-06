@@ -41,6 +41,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -182,6 +183,18 @@ public class ActionPGPDecryptFiles extends ActionBase implements Cloneable, IAct
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.action.pgp.from_previous", argFromPrevious);
+            put("hop.action.pgp.include_subfolders", includeSubFolders);
+            put(
+                "hop.action.pgp.configured_entry_count",
+                (long) (filesToDecrypt == null ? 0 : filesToDecrypt.size()));
+          }
+        });
     List<RowMetaAndData> rows = result.getRows();
     RowMetaAndData resultRow;
     result.setNrErrors(1);

@@ -31,10 +31,13 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.Serial;
 import java.math.BigDecimal;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.ResultFile;
@@ -50,6 +53,7 @@ import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -85,6 +89,27 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    if (meta.getOperationType() != null) {
+      attributes.put("hop.json.operation", meta.getOperationType().name());
+    }
+    attributes.put(
+        "hop.json.output_field_count",
+        (long) (meta.getOutputFields() == null ? 0 : meta.getOutputFields().size()));
+    attributes.put(
+        "hop.json.key_field_count",
+        (long) (meta.getKeyFields() == null ? 0 : meta.getKeyFields().size()));
+    attributes.put("hop.json.newline_delimited", meta.isNewlineDelimited());
+    attributes.put("hop.json.prettified", meta.isJsonPrettified());
+    final String encoding = meta.getEncoding();
+    if (encoding != null) {
+      try {
+        attributes.put("hop.json.encoding", Charset.forName(encoding).name());
+      } catch (Exception e) {
+        // omit unresolved encoding
+      }
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       // Output Value field is always required to output JSON resulting by looping over group keys

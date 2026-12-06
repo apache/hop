@@ -33,6 +33,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -287,6 +288,17 @@ public class ActionWaitForSql extends ActionBase implements Cloneable, IAction {
           logBasic("Check cycle time invalid, reset to " + iCycleTime);
         }
       }
+
+      // Execution attributes
+      java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+      attributes.put("hop.action.wait_sql.custom_sql", customSqlEnabled);
+      attributes.put("hop.action.wait_sql.maximum_timeout_s", (long) iMaximumTimeout);
+      attributes.put("hop.action.wait_sql.check_cycle_s", (long) iCycleTime);
+      attributes.put("hop.action.wait_sql.success_on_timeout", successOnTimeout);
+      attributes.put(
+          "hop.action.wait_sql.comparison_mode",
+          successCondition == null ? null : successCondition.name());
+      ExecutionAttributes.merge(this, attributes);
 
       if (iMaximumTimeout == 0) {
         if (isBasic()) {

@@ -20,8 +20,11 @@ package org.apache.hop.pipeline.transforms.loadfileinput;
 import com.google.common.annotations.VisibleForTesting;
 import java.io.BufferedInputStream;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
@@ -37,6 +40,7 @@ import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -493,6 +497,25 @@ public class LoadFileInput extends BaseTransform<LoadFileInputMeta, LoadFileInpu
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.dynamic", meta.isFileInField());
+    attributes.put(
+        "hop.files.configured_count",
+        (long) (meta.getInputFiles() == null ? 0 : meta.getInputFiles().size()));
+    attributes.put(
+        "hop.files.field_count",
+        (long) (meta.getInputFields() == null ? 0 : meta.getInputFields().size()));
+    attributes.put("hop.files.row_limit", meta.getRowLimit());
+    attributes.put("hop.files.ignore_empty", meta.isIgnoreEmptyFile());
+    final String encoding = meta.getEncoding();
+    if (encoding != null) {
+      try {
+        attributes.put("hop.files.encoding", Charset.forName(encoding).name());
+      } catch (Exception e) {
+        // omit unresolved encoding
+      }
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       if (!meta.isFileInField()) {

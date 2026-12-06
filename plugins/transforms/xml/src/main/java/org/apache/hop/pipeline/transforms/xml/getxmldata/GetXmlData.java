@@ -25,6 +25,7 @@ import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
@@ -48,6 +49,7 @@ import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.HttpClientManager;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
@@ -1157,6 +1159,20 @@ public class GetXmlData extends BaseTransform<GetXmlDataMeta, GetXmlDataData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.xml_input.in_fields",
+                meta.isInFields(),
+                "hop.xml_input.source_is_file",
+                meta.isAFile(),
+                "hop.xml_input.namespace_aware",
+                meta.isNameSpaceAware(),
+                "hop.xml_input.row_limit",
+                (long) meta.getRowLimit(),
+                "hop.xml_input.configured_field_count",
+                (long) (meta.getInputFields() == null ? 0 : meta.getInputFields().size())));
 
     if (super.init()) {
       data.rownr = 1L;

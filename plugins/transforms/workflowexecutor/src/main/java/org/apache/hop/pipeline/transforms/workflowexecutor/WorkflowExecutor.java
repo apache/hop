@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.workflowexecutor;
 import com.google.common.annotations.VisibleForTesting;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
@@ -36,6 +37,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.execution.ExecutionWait;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -508,6 +510,16 @@ public class WorkflowExecutor extends BaseTransform<WorkflowExecutorMeta, Workfl
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.workflow_executor.filename_in_field",
+                meta.isFilenameInField(),
+                "hop.workflow_executor.configured_parameter_count",
+                (long) (meta.getParameters() == null ? 0 : meta.getParameters().size()),
+                "hop.workflow_executor.inherit_variables",
+                meta.isInheritingAllVariables()));
 
     if (super.init()) {
       try {

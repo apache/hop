@@ -18,11 +18,13 @@
 package org.apache.hop.pipeline.transforms.filterrows;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.Condition;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
@@ -162,6 +164,14 @@ public class FilterRows extends BaseTransform<FilterRowsMeta, FilterRowsData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.transform.filter.true_target_configured",
+                !Utils.isEmpty(meta.getTrueTransformName()),
+                "hop.transform.filter.false_target_configured",
+                !Utils.isEmpty(meta.getFalseTransformName())));
 
     if (super.init()) {
       data.condition = meta.getCondition().clone();

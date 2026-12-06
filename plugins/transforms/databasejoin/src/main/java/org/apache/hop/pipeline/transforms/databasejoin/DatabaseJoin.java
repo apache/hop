@@ -20,7 +20,9 @@ package org.apache.hop.pipeline.transforms.databasejoin;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -32,6 +34,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageRelationalIoEmitter;
 import org.apache.hop.pipeline.Pipeline;
@@ -335,6 +338,15 @@ public class DatabaseJoin extends BaseTransform<DatabaseJoinMeta, DatabaseJoinDa
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.cache.enabled", meta.isCached());
+    attributes.put("hop.transform.cache.capacity", (long) meta.getCacheSize());
+    attributes.put("hop.transform.join.outer", meta.isOuterJoin());
+    attributes.put("hop.transform.query.row_limit", (long) meta.getRowLimit());
+    attributes.put(
+        "hop.transform.query.parameter_count",
+        (long) (meta.getParameters() == null ? 0 : meta.getParameters().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
 
       if (Utils.isEmpty(meta.getConnection())) {

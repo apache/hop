@@ -38,6 +38,7 @@ import org.apache.hop.core.exception.HopFileException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -199,6 +200,18 @@ public class ActionMssqlBulkLoad extends ActionBase {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.truncate_table", truncate,
+            "hop.database_component.fire_triggers", fireTriggers,
+            "hop.database_component.check_constraints", checkConstraints,
+            "hop.database_component.keep_nulls", keepNulls,
+            "hop.database_component.keep_identity", keepIdentity,
+            "hop.database_component.table_lock", tabLock,
+            "hop.database_component.max_errors", (long) maxErrors,
+            "hop.database_component.batch_size_rows", (long) batchSize,
+            "hop.database_component.rows_per_batch", (long) rowsPerBatch));
     String takeFirstNbrLines = "";
     String lineTerminatedby = "";
     String fieldTerminatedby = "";

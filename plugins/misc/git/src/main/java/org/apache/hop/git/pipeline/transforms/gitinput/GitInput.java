@@ -22,6 +22,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.git.provider.GitConnection;
 import org.apache.hop.git.provider.GitListOptions;
 import org.apache.hop.git.provider.GitResourceClient;
@@ -126,6 +127,19 @@ public class GitInput extends BaseTransform<GitInputMeta, GitInputData> {
     }
     data.pageSize = Const.toInt(resolve(meta.getPageSize()), GitListOptions.DEFAULT_PAGE_SIZE);
     data.maxPages = Const.toInt(resolve(meta.getMaxPages()), GitListOptions.DEFAULT_MAX_PAGES);
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.git.input_source",
+            data.source == null ? null : data.source.name(),
+            "hop.git.input_resource_type",
+            data.resourceType == null ? null : data.resourceType.name(),
+            "hop.git.input_page_size",
+            (long) data.pageSize,
+            "hop.git.input_max_pages",
+            (long) data.maxPages,
+            "hop.git.input_include_raw_json",
+            meta.isIncludeRawJson()));
 
     GitListOptions options =
         new GitListOptions(

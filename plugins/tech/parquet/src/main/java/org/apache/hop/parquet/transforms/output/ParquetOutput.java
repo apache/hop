@@ -26,6 +26,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,6 +43,7 @@ import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -91,6 +93,20 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
 
   @Override
   public boolean init() {
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put(
+        "hop.parquet.output.compression",
+        meta.getCompressionCodec() == null ? null : meta.getCompressionCodec().name());
+    attributes.put(
+        "hop.parquet.output.version", meta.getVersion() == null ? null : meta.getVersion().name());
+    attributes.put(
+        "hop.parquet.output.write_mode",
+        meta.getWriteMode() == null ? null : meta.getWriteMode().name());
+    attributes.put("hop.parquet.output.partitioned", meta.isPartitioning());
+    attributes.put(
+        "hop.parquet.output.partition_field_count",
+        (long) (meta.getPartitionFields() == null ? 0 : meta.getPartitionFields().size()));
+    ExecutionAttributes.merge(this, attributes);
 
     // Pre-calculate some values...
     //

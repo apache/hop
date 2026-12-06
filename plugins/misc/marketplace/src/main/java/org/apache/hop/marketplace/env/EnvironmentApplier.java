@@ -35,6 +35,7 @@ import org.apache.hop.marketplace.config.MarketplaceConfig;
 import org.apache.hop.marketplace.config.MarketplaceRepository;
 import org.apache.hop.marketplace.install.IInstallListener;
 import org.apache.hop.marketplace.install.InstallReceipt;
+import org.apache.hop.marketplace.install.PluginInstallConstraints;
 import org.apache.hop.marketplace.install.PluginInstaller;
 import org.apache.hop.marketplace.install.PluginUninstaller;
 import org.apache.hop.marketplace.resolve.MavenCoordinates;
@@ -57,6 +58,7 @@ public class EnvironmentApplier {
   }
 
   public EnvironmentDrift validate(HopInstallSpec env) throws HopException {
+    preflightExclusiveGroups(env, configFromEnv(env));
     EnvironmentDrift drift = new EnvironmentDrift();
     String defaultVersion = resolveEnvVersion(env);
 
@@ -102,6 +104,27 @@ public class EnvironmentApplier {
     return drift;
   }
 
+  /** Shared by validation and apply, before any downloads or pending activation. */
+  private void preflightExclusiveGroups(final HopInstallSpec env, final MarketplaceConfig config)
+      throws HopException {
+    final var candidates = new ArrayList<OptionalPluginInfo>();
+    for (final var ref : nullSafe(env.getPlugins())) {
+      if (StringUtils.isNotBlank(ref.getArtifactId())) {
+        final var groupId = StringUtils.defaultIfBlank(ref.getGroupId(), config.getGroupId());
+        candidates.add(OptionalPluginCatalog.lookup(groupId, ref.getArtifactId()));
+      }
+    }
+    final var conflict =
+        PluginInstallConstraints.batchConflictError(
+            PluginInstallConstraints.batchConflicts(
+                candidates,
+                PluginInstallConstraints.readInstalledVariants(hopHome, config.getGroupId(), log)),
+            "use the install spec");
+    if (conflict != null) {
+      throw conflict;
+    }
+  }
+
   /**
    * Install missing plugins/deps; optionally prune marketplace plugins not listed in the spec file.
    */
@@ -119,13 +142,15 @@ public class EnvironmentApplier {
     MarketplaceConfig config = configFromEnv(env);
     String defaultVersion = resolveEnvVersion(env);
     PluginInstaller installer = new PluginInstaller(log, hopHome, config);
-    installer.activateAllPending();
 
     // Every reference is one batch item, satisfied ones included: they complete instantly and keep
     // the bar monotonic, which is friendlier than a total that shrinks as we discover what is
     // already present.
     int totalItems = nullSafe(env.getPlugins()).size() + nullSafe(env.getDependencies()).size();
     int itemIndex = 0;
+
+    preflightExclusiveGroups(env, config);
+    installer.activateAllPending();
 
     Set<String> desiredArtifacts = new HashSet<>();
     for (HopInstallSpec.PluginRef ref : nullSafe(env.getPlugins())) {
@@ -155,7 +180,13 @@ public class EnvironmentApplier {
       if (needsInstall) {
         MavenCoordinates coords = new MavenCoordinates(groupId, ref.getArtifactId(), version);
         log.logBasic("Applying install spec: installing " + coords.gav());
-        installer.install(coords, true, null, null, progress);
+        installer.install(
+            coords,
+            true,
+            null,
+            null,
+            progress,
+            OptionalPluginCatalog.lookup(groupId, ref.getArtifactId()));
       } else {
         log.logBasic("Applying install spec: " + ref.getArtifactId() + " already satisfied");
       }

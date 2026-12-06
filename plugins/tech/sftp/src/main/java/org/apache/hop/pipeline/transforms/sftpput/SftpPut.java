@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.sftpput;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.LinkedHashMap;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
@@ -29,6 +30,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -52,6 +54,20 @@ public class SftpPut extends BaseTransform<SftpPutMeta, SftpPutData> {
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put("hop.sftp.put.input_stream", meta.isInputIsStream());
+    attributes.put("hop.sftp.put.create_remote_folder", meta.isCreateRemoteFolder());
+    attributes.put(
+        "hop.sftp.put.after_transfer",
+        meta.getAfterSftpPut() == null ? null : meta.getAfterSftpPut().name());
+    attributes.put("hop.sftp.put.create_destination_folder", meta.isCreateDestinationFolder());
+    attributes.put("hop.sftp.put.add_result_file", meta.isAddFilenameToResult());
+    ExecutionAttributes.merge(this, attributes);
+    return super.init();
   }
 
   @Override

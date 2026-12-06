@@ -30,6 +30,7 @@ import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.Pipeline;
@@ -57,6 +58,14 @@ public class MaskFields extends BaseTransform<MaskFieldsMeta, MaskFieldsData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.mask.field_rule_count",
+        (long) (meta.getFields() == null ? 0 : meta.getFields().size()));
+    attributes.put(
+        "hop.mask.tag_rule_count",
+        (long) (meta.getTagRules() == null ? 0 : meta.getTagRules().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (!super.init()) {
       return false;
     }

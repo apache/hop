@@ -18,9 +18,12 @@
 package org.apache.hop.pipeline.transforms.concatfields;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.util.StringUtil;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -131,6 +134,16 @@ public class ConcatFields extends BaseTransform<ConcatFieldsMeta, ConcatFieldsDa
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.transform.concat.configured_field_count",
+        (long) (meta.getOutputFields() == null ? 0 : meta.getOutputFields().size()));
+    attributes.put(
+        "hop.transform.concat.all_fields",
+        meta.getOutputFields() == null || meta.getOutputFields().isEmpty());
+    attributes.put("hop.transform.concat.force_enclosure", meta.isForceEnclosure());
+    attributes.put("hop.transform.concat.skip_empty", meta.isSkipValueEmpty());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     initStringDataFields();
     return super.init();

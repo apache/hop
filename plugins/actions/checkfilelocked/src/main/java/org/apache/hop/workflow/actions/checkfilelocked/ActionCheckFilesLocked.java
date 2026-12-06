@@ -32,6 +32,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.workflow.action.ActionBase;
@@ -92,6 +93,18 @@ public class ActionCheckFilesLocked extends ActionBase implements Cloneable, IAc
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.arguments.from_previous", isArgFromPrevious());
+            put("hop.files.recursive", isIncludeSubfolders());
+            put(
+                "hop.files.arguments.configured.count",
+                (long) (getCheckedFiles() == null ? 0 : getCheckedFiles().size()));
+          }
+        });
     List<RowMetaAndData> rows = previousResult.getRows();
     boolean oneFileLocked = false;
     previousResult.setResult(true);

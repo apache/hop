@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.surefirereport;
 
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -24,6 +25,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -296,6 +298,15 @@ public class SurefireReportOutput
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.surefire.duration_in_ms",
+                meta.isDurationInMilliseconds(),
+                "hop.surefire.fail_on_test_failure",
+                meta.isFailOnTestFailure()));
+
     if (super.init()) {
       if (Utils.isEmpty(meta.getTestNameField())) {
         logError(BaseMessages.getString(PKG, "SurefireReportOutput.Error.TestNameFieldMissing"));

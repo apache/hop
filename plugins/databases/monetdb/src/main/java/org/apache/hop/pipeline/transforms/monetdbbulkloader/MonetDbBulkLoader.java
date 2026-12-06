@@ -36,6 +36,7 @@ import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.util.StreamLogger;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.databases.monetdb.MonetDBDatabaseMeta;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -579,6 +580,11 @@ public class MonetDbBulkLoader extends BaseTransform<MonetDbBulkLoaderMeta, Mone
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.fully_quote_sql", meta.isFullyQuoteSQL(),
+            "hop.database_component.truncate_table", meta.isTruncate()));
     if (super.init()) {
 
       databaseMeta = getPipelineMeta().findDatabase(meta.getDbConnectionName(), variables);
@@ -622,6 +628,9 @@ public class MonetDbBulkLoader extends BaseTransform<MonetDbBulkLoaderMeta, Mone
       data.monetNumberMeta.setStringEncoding(encoding);
 
       data.bufferSize = Const.toIntExpanded(resolve(meta.getBufferSize()), 100000);
+      ExecutionAttributes.merge(
+          this,
+          java.util.Map.of("hop.database_component.buffer_size_rows", (long) data.bufferSize));
 
       // Allocate the buffer
       //

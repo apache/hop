@@ -32,6 +32,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.neo4j.core.data.GraphData;
 import org.apache.hop.neo4j.core.data.GraphPropertyDataType;
 import org.apache.hop.neo4j.model.GraphPropertyType;
@@ -63,6 +64,14 @@ public class Cypher extends BaseTransform<CypherMeta, CypherData> {
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.graph.query.read_only", meta.isReadOnly(),
+            "hop.graph.query.from_field", meta.isCypherFromField(),
+            "hop.graph.query.use_unwind", meta.isUsingUnwind(),
+            "hop.graph.query.return_graph", meta.isReturningGraph(),
+            "hop.graph.query.retry_on_disconnect", meta.isRetryingOnDisconnect()));
 
     // Is the transform getting input?
     //
@@ -83,6 +92,9 @@ public class Cypher extends BaseTransform<CypherMeta, CypherData> {
         // Not Bolt: work through the generic graph connection
         //
         data.batchSize = Const.toLongExpanded(resolve(meta.getBatchSize()), 1);
+        ExecutionAttributes.merge(
+            this, java.util.Map.of("hop.graph.query.batch_size", data.batchSize));
+
         data.attempts = 1 + Math.max(0, Const.toInt(resolve(meta.getNrRetriesOnError()), 0));
         data.graphConnection = graphConnection.connect(getLogChannel(), this);
         int attempts =

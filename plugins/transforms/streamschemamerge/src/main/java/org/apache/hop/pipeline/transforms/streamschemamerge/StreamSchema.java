@@ -19,12 +19,14 @@ package org.apache.hop.pipeline.transforms.streamschemamerge;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopPluginException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -70,6 +72,20 @@ public class StreamSchema extends BaseTransform<StreamSchemaMeta, StreamSchemaDa
    * @return true to indicate that the function should be called again, false if the transform is
    *     done
    */
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.stream_schema.configured_input.count",
+                (long)
+                    (meta.getTransformsToMerge() == null
+                        ? 0
+                        : meta.getTransformsToMerge().size())));
+    return super.init();
+  }
+
   @Override
   public boolean processRow() throws HopException {
     /*

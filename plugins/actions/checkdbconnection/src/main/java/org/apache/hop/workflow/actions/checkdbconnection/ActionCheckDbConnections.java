@@ -33,6 +33,7 @@ import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -88,6 +89,16 @@ public class ActionCheckDbConnections extends ActionBase implements Cloneable, I
 
   @Override
   public Result execute(Result result, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put(
+                "hop.db.connections.configured.count",
+                (long) (getConnections() == null ? 0 : getConnections().size()));
+          }
+        });
     result.setResult(true);
     int nrErrors = 0;
     int nrSuccess = 0;
@@ -193,6 +204,8 @@ public class ActionCheckDbConnections extends ActionBase implements Cloneable, I
     if (nrErrors > 0) {
       result.setNrErrors(nrErrors);
       result.setResult(false);
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.db.connections.succeeded.count", (long) nrSuccess));
     }
 
     if (isDetailed()) {

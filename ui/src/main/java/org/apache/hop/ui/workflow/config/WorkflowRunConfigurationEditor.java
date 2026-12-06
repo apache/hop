@@ -17,6 +17,7 @@
 
 package org.apache.hop.ui.workflow.config;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -28,11 +29,13 @@ import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.execution.ExecutionInfoLocation;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.metadata.LineageSink;
 import org.apache.hop.server.loadbalance.ILoadBalancingRunConfiguration;
 import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.config.OpenTelemetryRunConfigurationWidgets;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgetsAdapter;
@@ -48,6 +51,8 @@ import org.apache.hop.workflow.config.WorkflowRunConfiguration;
 import org.apache.hop.workflow.engine.IWorkflowEngine;
 import org.apache.hop.workflow.engine.WorkflowEnginePluginType;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.ScrolledComposite;
+import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.layout.FormAttachment;
 import org.eclipse.swt.layout.FormData;
 import org.eclipse.swt.layout.FormLayout;
@@ -80,8 +85,10 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
   private ComboVar wPluginType;
 
   private Composite wPluginSpecificComp;
+  private ScrolledComposite wsPluginSpecificComp;
   private GuiCompositeWidgets guiCompositeWidgets;
   private LoadBalancingRunConfigurationWidgets loadBalancingWidgets;
+  private OpenTelemetryRunConfigurationWidgets openTelemetryWidgets;
 
   private Map<String, IWorkflowEngineRunConfiguration> metaMap;
 
@@ -274,15 +281,26 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
 
     // Add a composite area
     //
-    wPluginSpecificComp = new Composite(parent, SWT.BACKGROUND);
+    // The standard area is bounded: a scrolled composite keeps the plugin widgets (including
+    // the OpenTelemetry group) reachable when the editor dialog is short.
+    //
+    ScrolledComposite wsPluginSpecificComp =
+        new ScrolledComposite(parent, SWT.V_SCROLL | SWT.H_SCROLL);
+    wsPluginSpecificComp.setLayout(new FillLayout());
+    FormData fdsPluginSpecificComp = new FormData();
+    fdsPluginSpecificComp.left = new FormAttachment(0, 0);
+    fdsPluginSpecificComp.right = new FormAttachment(100, 0);
+    fdsPluginSpecificComp.top = new FormAttachment(lastControl, margin);
+    fdsPluginSpecificComp.bottom = new FormAttachment(100, 0);
+    wsPluginSpecificComp.setLayoutData(fdsPluginSpecificComp);
+    this.wsPluginSpecificComp = wsPluginSpecificComp;
+
+    wPluginSpecificComp = new Composite(wsPluginSpecificComp, SWT.BACKGROUND);
     PropsUi.setLook(wPluginSpecificComp);
     wPluginSpecificComp.setLayout(new FormLayout());
-    FormData fdPluginSpecificComp = new FormData();
-    fdPluginSpecificComp.left = new FormAttachment(0, 0);
-    fdPluginSpecificComp.right = new FormAttachment(100, 0);
-    fdPluginSpecificComp.top = new FormAttachment(lastControl, margin);
-    fdPluginSpecificComp.bottom = new FormAttachment(100, 0);
-    wPluginSpecificComp.setLayoutData(fdPluginSpecificComp);
+    wsPluginSpecificComp.setContent(wPluginSpecificComp);
+    wsPluginSpecificComp.setExpandHorizontal(true);
+    wsPluginSpecificComp.setExpandVertical(true);
 
     // Add the plugin specific widgets
     //
@@ -316,6 +334,7 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
     }
     guiCompositeWidgets = null;
     loadBalancingWidgets = null;
+    openTelemetryWidgets = null;
 
     // Now add the run configuration plugin specific widgets
     //
@@ -328,6 +347,10 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
                 manager.getVariables(), manager.getMetadataProvider());
         loadBalancingWidgets.registerServersGroup(guiCompositeWidgets, e -> setChanged());
       }
+      openTelemetryWidgets =
+          new OpenTelemetryRunConfigurationWidgets(
+              manager.getVariables(), manager.getMetadataProvider());
+      openTelemetryWidgets.registerOpenTelemetryGroup(guiCompositeWidgets, e -> setChanged());
       guiCompositeWidgets.createCompositeWidgets(
           workingConfiguration.getEngineRunConfiguration(),
           null,
@@ -440,8 +463,23 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
               instanceof ILoadBalancingRunConfiguration loadBalancing) {
         loadBalancingWidgets.setServers(loadBalancing);
       }
+      if (openTelemetryWidgets != null) {
+        openTelemetryWidgets.load(workingConfiguration.getConfigurationVariables());
+      }
     } else {
       wPluginType.setText("");
+    }
+
+    // Size the scroll area to its content after the plugin widgets (and the OTel group) are
+    // rebuilt, also when the engine type was switched.
+    //
+    if (wsPluginSpecificComp != null && !wsPluginSpecificComp.isDisposed()) {
+      wsPluginSpecificComp.setMinWidth(
+          wPluginSpecificComp.computeSize(SWT.DEFAULT, SWT.DEFAULT, true).x);
+      wsPluginSpecificComp.setMinHeight(
+          wPluginSpecificComp.computeSize(SWT.DEFAULT, SWT.DEFAULT, true).y);
+      wPluginSpecificComp.layout(true, true);
+      wPluginSpecificComp.pack();
     }
   }
 
@@ -467,6 +505,18 @@ public class WorkflowRunConfigurationEditor extends MetadataEditor<WorkflowRunCo
         && meta.getEngineRunConfiguration()
             instanceof ILoadBalancingRunConfiguration loadBalancing) {
       loadBalancingWidgets.getServers(loadBalancing);
+    }
+    if (openTelemetryWidgets != null) {
+      openTelemetryWidgets.apply(workingConfiguration.getConfigurationVariables());
+    }
+    // Engine switches flush into the deep working copy and reload the projection. Commit that
+    // complete list, not just the keys still marked dirty since the last widget rebuild.
+    if (meta != workingConfiguration) {
+      final var copy = new ArrayList<DescribedVariable>();
+      for (final var variable : workingConfiguration.getConfigurationVariables()) {
+        copy.add(new DescribedVariable(variable));
+      }
+      meta.setConfigurationVariables(copy);
     }
   }
 

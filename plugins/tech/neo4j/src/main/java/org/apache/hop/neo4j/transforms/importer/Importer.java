@@ -26,6 +26,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.neo4j.transforms.gencsv.StreamConsumer;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -44,6 +45,21 @@ public class Importer extends BaseTransform<ImporterMeta, ImporterData> {
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.graph.import.high_io", meta.isHighIo(),
+            "hop.graph.import.cache_on_heap", meta.isCacheOnHeap(),
+            "hop.graph.import.multiline", meta.isMultiLine(),
+            "hop.graph.import.normalize_types", meta.isNormalizingTypes(),
+            "hop.graph.import.skip_bad_relationships", meta.isSkippingBadRelationships(),
+            "hop.graph.import.skip_duplicate_nodes", meta.isSkippingDuplicateNodes(),
+            "hop.graph.import.overwrite_destination", meta.isOverwriteDestination()));
+    return super.init();
   }
 
   @Override

@@ -18,7 +18,9 @@
 package org.apache.hop.pipeline.transforms.multimerge;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.exception.HopException;
@@ -27,6 +29,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
@@ -392,6 +395,26 @@ public class MultiMergeJoin extends BaseTransform<MultiMergeJoinMeta, MultiMerge
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    final String configuredJoinType = meta.getJoinType();
+    boolean supported = false;
+    for (int i = 0; i < MultiMergeJoinMeta.joinTypes.length; ++i) {
+      if (configuredJoinType != null
+          && configuredJoinType.equalsIgnoreCase(MultiMergeJoinMeta.joinTypes[i])) {
+        supported = true;
+        break;
+      }
+    }
+    if (supported) {
+      attributes.put("hop.join.type", configuredJoinType);
+    }
+    attributes.put(
+        "hop.join.input_count",
+        (long) (meta.getInputTransforms() == null ? 0 : meta.getInputTransforms().size()));
+    attributes.put(
+        "hop.join.key_definition_count",
+        (long) (meta.getKeyFields() == null ? 0 : meta.getKeyFields().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       List<String> inputTransformNames = meta.getInputTransforms();

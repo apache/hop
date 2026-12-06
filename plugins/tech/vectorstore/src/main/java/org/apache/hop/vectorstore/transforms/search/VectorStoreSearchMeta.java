@@ -41,6 +41,7 @@ import org.apache.hop.core.vectorstore.VectorDistanceMetric;
 import org.apache.hop.core.vectorstore.VectorFieldType;
 import org.apache.hop.core.vectorstore.VectorStoreFields;
 import org.apache.hop.core.vectorstore.VectorStoreMeta;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -136,6 +137,7 @@ public class VectorStoreSearchMeta
       group = TAB_MAIN,
       groupOrder = TAB_MAIN_ORDER)
   @HopMetadataProperty(key = "metric")
+  @ExecutionAttribute(key = "hop.vectorstore.search.metric")
   private VectorDistanceMetric metric = VectorDistanceMetric.COSINE;
 
   @GuiWidgetElement(
@@ -161,6 +163,7 @@ public class VectorStoreSearchMeta
       group = TAB_MAIN,
       groupOrder = TAB_MAIN_ORDER)
   @HopMetadataProperty(key = "eatingRowOnNoMatch")
+  @ExecutionAttribute(key = "hop.vectorstore.search.drop_unmatched")
   private boolean eatingRowOnNoMatch;
 
   @GuiWidgetElement(

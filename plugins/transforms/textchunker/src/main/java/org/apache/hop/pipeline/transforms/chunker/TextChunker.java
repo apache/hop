@@ -16,10 +16,12 @@
  */
 package org.apache.hop.pipeline.transforms.chunker;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -63,6 +65,13 @@ public class TextChunker extends BaseTransform<TextChunkerMeta, TextChunkerData>
 
   @Override
   public boolean init() {
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put(
+        "hop.text_chunker.strategy",
+        meta.getChunkingStrategy() == null ? null : meta.getChunkingStrategy().name());
+    attributes.put("hop.text_chunker.include_metadata", meta.isIncludeMetadata());
+    ExecutionAttributes.merge(this, attributes);
+
     if (!super.init()) {
       return false;
     }

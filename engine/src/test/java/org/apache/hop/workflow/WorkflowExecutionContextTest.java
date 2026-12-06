@@ -42,8 +42,10 @@ import org.apache.hop.core.Result;
 import org.apache.hop.core.extension.ExtensionPointMap;
 import org.apache.hop.core.extension.HopExtensionPoint;
 import org.apache.hop.core.extension.IExtensionPoint;
+import org.apache.hop.core.lifecycle.HopLifecycle;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.ILoggingObject;
+import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.logging.LoggingRegistry;
 import org.apache.hop.core.plugins.IClassLoadingPlugin;
 import org.apache.hop.core.plugins.IPlugin;
@@ -73,6 +75,7 @@ class WorkflowExecutionContextTest {
       IAction template,
       String activeId,
       String parentId,
+      HopLifecycle.Owner owner,
       Thread thread) {}
 
   @BeforeEach
@@ -93,6 +96,7 @@ class WorkflowExecutionContextTest {
                     meta.getAction(),
                     CONTEXT.get(),
                     action.getParentWorkflow().getLogChannelId(),
+                    HopLifecycle.executionOwner(action.getLogChannel()),
                     Thread.currentThread()));
           }
 
@@ -129,6 +133,34 @@ class WorkflowExecutionContextTest {
       assertFalse(matching.getLast().before());
       assertEquals(matching.getFirst().activeId(), matching.getLast().activeId());
       assertEquals(matching.getFirst().thread(), matching.getLast().thread());
+    }
+  }
+
+  @Test
+  void ownerFollowsParallelActionsAndChildWorkflowOnPreexistingWorker() throws Exception {
+    final var worker = Executors.newSingleThreadExecutor();
+    worker.submit(() -> {}).get();
+    try (var owner = HopLifecycle.openOwner(HopLifecycle.OWNER_HOP_RUN)) {
+      final var hostLog = new LogChannel("host", null, false, true);
+      HopLifecycle.bindOwner(hostLog, owner);
+      final var root = workflow(true);
+      root.setParentLoggingObject(
+          LoggingRegistry.getInstance().getLoggingObject(hostLog.getLogChannelId()));
+      final List<Callback> callbacks = new CopyOnWriteArrayList<>();
+      recordActions(root, callbacks);
+      assertEquals(0, worker.submit(root::startExecution).get().getNrErrors());
+      final var child = workflow(false);
+      child.setParentLoggingObject(root);
+      recordActions(child, callbacks);
+      assertEquals(0, worker.submit(child::startExecution).get().getNrErrors());
+      assertEquals(12, callbacks.size());
+      assertTrue(callbacks.stream().allMatch(callback -> callback.owner() == owner));
+      assertSame(owner, HopLifecycle.executionOwner(child.getLogChannel()));
+      owner.close();
+      assertSame(owner, HopLifecycle.executionOwner(child.getLogChannel()));
+      assertFalse(HopLifecycle.executionOwner(child.getLogChannel()).register(() -> {}));
+    } finally {
+      worker.shutdownNow();
     }
   }
 

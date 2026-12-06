@@ -17,8 +17,10 @@
 
 package org.apache.hop.pipeline.transforms.flattener;
 
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -38,6 +40,17 @@ public class Flattener extends BaseTransform<FlattenerMeta, FlattenerData> {
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.transform.flatten.target_count",
+                (long) (meta.getTargetFields() == null ? 0 : meta.getTargetFields().size())));
+    return super.init();
   }
 
   @Override

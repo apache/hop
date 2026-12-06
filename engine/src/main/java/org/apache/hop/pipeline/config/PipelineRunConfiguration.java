@@ -107,7 +107,10 @@ public class PipelineRunConfiguration extends HopMetadataBase implements Cloneab
     this.description = runConfiguration.description;
     this.executionInfoLocationName = runConfiguration.executionInfoLocationName;
     this.lineageSinkName = runConfiguration.lineageSinkName;
-    this.configurationVariables.addAll(runConfiguration.getConfigurationVariables());
+    this.configurationVariables.addAll(
+        runConfiguration.getConfigurationVariables().stream()
+            .map(v -> v == null ? null : new DescribedVariable(v))
+            .collect(java.util.stream.Collectors.toList()));
     if (runConfiguration.getEngineRunConfiguration() != null) {
       this.engineRunConfiguration = runConfiguration.engineRunConfiguration.clone();
     }

@@ -18,9 +18,11 @@
 package org.apache.hop.pipeline.transforms.mapping;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -333,6 +335,12 @@ public class SimpleMapping extends BaseTransform<SimpleMappingMeta, SimpleMappin
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.mapping.no_input", meta.isNoInput(),
+                "hop.mapping.no_output", meta.isNoOutput()));
 
     // Incoming hops are refused by BaseTransform.init() when consumesMainInput() is false.
     // Outgoing hops have no engine equivalent.

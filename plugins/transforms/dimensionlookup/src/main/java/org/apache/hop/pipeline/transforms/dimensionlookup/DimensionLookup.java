@@ -31,7 +31,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.apache.commons.lang3.StringUtils;
@@ -52,6 +54,7 @@ import org.apache.hop.core.row.value.ValueMetaBoolean;
 import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -2225,6 +2228,22 @@ public class DimensionLookup extends BaseTransform<DimensionLookupMeta, Dimensio
 
   @Override
   public boolean init() {
+
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.dimension.update", meta.isUpdate());
+    attributes.put("hop.transform.cache.capacity", (long) meta.getCacheSize());
+    attributes.put("hop.transform.cache.preload_configured", meta.isPreloadingCache());
+    attributes.put("hop.transform.db.commit_size", (long) meta.getCommitSize());
+    attributes.put("hop.transform.db.batch_configured", meta.isUseBatchUpdate());
+    if (meta.getFields() != null) {
+      attributes.put(
+          "hop.transform.dimension.key_count",
+          (long) (meta.getFields().getKeys() == null ? 0 : meta.getFields().getKeys().size()));
+      attributes.put(
+          "hop.transform.dimension.field_count",
+          (long) (meta.getFields().getFields() == null ? 0 : meta.getFields().getFields().size()));
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (!super.init()) {
       return false;

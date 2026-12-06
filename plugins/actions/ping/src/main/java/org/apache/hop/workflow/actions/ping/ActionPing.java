@@ -30,6 +30,7 @@ import org.apache.hop.core.Result;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -123,6 +124,14 @@ public class ActionPing extends ActionBase implements Cloneable, IAction {
     String hostname = getRealHostname();
     int timeoutInt = Const.toInt(getRealTimeout(), 300);
     int packets = Const.toInt(getRealNbrPackets(), 2);
+    // Execution attributes
+    java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    attributes.put(
+        "hop.action.ping.mode",
+        ipingtype == 0 ? "classic" : ipingtype == 1 ? "system" : ipingtype == 2 ? "both" : null);
+    attributes.put("hop.action.ping.timeout_ms", (long) timeoutInt);
+    attributes.put("hop.action.ping.packet_count", (long) packets);
+    ExecutionAttributes.merge(this, attributes);
     boolean status = false;
 
     if (Utils.isEmpty(hostname)) {

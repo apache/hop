@@ -18,8 +18,12 @@
 package org.apache.hop.pipeline.transforms.fake;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -39,6 +43,15 @@ public class Fake extends BaseTransform<FakeMeta, FakeData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    final String locale = meta.getLocale();
+    if (locale != null && Arrays.asList(FakeMeta.getFakerLocales()).contains(locale)) {
+      attributes.put("hop.transform.fake.locale", locale);
+    }
+    attributes.put(
+        "hop.transform.fake.field_count",
+        (long) (meta.getFields() == null ? 0 : meta.getFields().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     data.faker = FakerCatalog.createFaker(resolve(meta.getLocale()));
     data.boundGenerators = new ArrayList<>();
 

@@ -35,6 +35,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -86,6 +87,19 @@ public class ActionAddResultFilenames extends ActionBase implements Cloneable, I
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.arguments.from_previous", isArgFromPrevious());
+            put("hop.files.result.clear_before", isDeleteAllBefore());
+            put("hop.files.recursive", isIncludeSubFolders());
+            put(
+                "hop.files.arguments.configured.count",
+                (long) (getArguments() == null ? 0 : getArguments().size()));
+          }
+        });
     List<RowMetaAndData> rows = result.getRows();
     RowMetaAndData resultRow;
 

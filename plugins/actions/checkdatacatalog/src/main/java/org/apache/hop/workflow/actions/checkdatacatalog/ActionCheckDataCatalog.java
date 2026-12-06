@@ -59,6 +59,7 @@ import org.apache.hop.datacatalog.ISchemaCapability;
 import org.apache.hop.datacatalog.ISchemaCapability.CatalogField;
 import org.apache.hop.datacatalog.PipelineDatasets;
 import org.apache.hop.datacatalog.PipelineDatasets.DeclaredDataset;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -234,6 +235,21 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.catalog.check.deprecation", isCheckDeprecation());
+            put("hop.catalog.check.assertions", isCheckAssertions());
+            put(
+                "hop.catalog.unknown_answer",
+                getUnknownAnswer() == null ? null : getUnknownAnswer().getCode());
+            put(
+                "hop.catalog.datasets.configured.count",
+                (long) (getDatasets() == null ? 0 : getDatasets().size()));
+          }
+        });
     Result result = previousResult == null ? new Result() : previousResult;
     result.setResult(false);
     try {
@@ -294,6 +310,10 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
             BaseMessages.getString(
                 PKG, "ActionCheckDataCatalog.Log.SkippedSummary", Integer.toString(skipped)));
       }
+      java.util.Map<String, Object> catalogAttributes = new java.util.LinkedHashMap<>();
+      catalogAttributes.put("hop.catalog.datasets.failed.count", (long) failed);
+      catalogAttributes.put("hop.catalog.checks.skipped.count", (long) skipped);
+      ExecutionAttributes.merge(this, catalogAttributes);
       result.setResult(failed == 0);
     } catch (Exception e) {
       logError(BaseMessages.getString(PKG, "ActionCheckDataCatalog.Error.Failed"), e);

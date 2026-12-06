@@ -35,6 +35,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
@@ -132,6 +133,20 @@ public class ActionDeleteFolders extends ActionBase {
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.arguments.from_previous", isArgFromPrevious());
+            put(
+                "hop.files.arguments.configured.count",
+                (long) (getFileItems() == null ? 0 : getFileItems().size()));
+            put(
+                "hop.files.success.condition",
+                getSuccessCondition() == null ? null : getSuccessCondition().getCode());
+          }
+        });
     List<RowMetaAndData> rows = result.getRows();
 
     result.setNrErrors(1);

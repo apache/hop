@@ -21,12 +21,16 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.nio.charset.Charset;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileType;
 import org.apache.hop.core.ResultFile;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -41,6 +45,33 @@ public class ChangeFileEncoding
 
   private static final String COULD_NOT_FIND_FIELD =
       "ChangeFileEncoding.Exception.CouldnotFindField";
+
+  @Override
+  public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    final String sourceCharset = canonicalCharset(meta.getSourceEncoding());
+    if (sourceCharset != null) {
+      attributes.put("hop.transform.encoding.source", sourceCharset);
+    }
+    final String targetCharset = canonicalCharset(meta.getTargetEncoding());
+    if (targetCharset != null) {
+      attributes.put("hop.transform.encoding.target", targetCharset);
+    }
+    attributes.put("hop.transform.file.create_parent", meta.isCreateParentFolder());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
+    return super.init();
+  }
+
+  private static String canonicalCharset(String name) {
+    if (Utils.isEmpty(name)) {
+      return null;
+    }
+    try {
+      return Charset.forName(name).name();
+    } catch (Exception e) {
+      return null;
+    }
+  }
 
   public ChangeFileEncoding(
       TransformMeta transformMeta,

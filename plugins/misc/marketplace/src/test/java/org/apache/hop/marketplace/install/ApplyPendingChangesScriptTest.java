@@ -33,14 +33,15 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.Const;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Runs the launchers' {@code lib/apply-pending-changes.sh} on lists written by {@link
- * PendingChanges}, so the writer and the reader agree on the format. The Windows {@code .cmd}
- * counterpart cannot run here.
+ * PendingChanges}, so the writer and the reader agree on the format. Cross-home tests also run the
+ * Windows {@code .cmd} counterpart when running on Windows.
  */
 class ApplyPendingChangesScriptTest {
 
@@ -50,12 +51,6 @@ class ApplyPendingChangesScriptTest {
           .normalize();
 
   @TempDir Path hopHome;
-
-  @BeforeEach
-  void requireShell() {
-    assumeFalse(Const.isWindows(), "the shell launcher helper runs on Linux and macOS");
-    assumeTrue(Files.isRegularFile(SCRIPT), "script not found at " + SCRIPT);
-  }
 
   @Test
   void appliesTheCopiesAndDeletesInTheList() throws Exception {
@@ -86,6 +81,87 @@ class ApplyPendingChangesScriptTest {
           leftovers.map(p -> p.getFileName().toString()).toList(),
           "no temporary files are left");
     }
+  }
+
+  @Test
+  void conflictingOpenTelemetryCopyLeavesTheWholeBatchUntouched() throws Exception {
+    final var installed = write("plugins/tech/opentelemetry/full/full.jar", "installed");
+    final var target = hopHome.resolve("plugins/tech/opentelemetry/light/light.jar");
+    final var pending = new PendingChanges(hopHome);
+    pending.queueDelete(installed);
+    pending.queueCopy(write("download/light.jar", "light"), target);
+    final var before = read(PendingChanges.PENDING_FILE);
+
+    final var result = run(hopHome, "");
+
+    assertEquals(0, result.exitCode());
+    assertTrue(result.stderr().contains("Light and Full cannot coexist"), result.stderr());
+    assertEquals(before, read(PendingChanges.PENDING_FILE));
+    assertTrue(Files.exists(installed));
+    assertFalse(Files.exists(target));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"installed", "staged", "pending"})
+  void conflictsAcrossPluginHomesLeaveEveryBatchUntouched(final String evidence) throws Exception {
+    final var volume = hopHome.resolve("remote volume");
+    final var light = hopHome.resolve("plugins/tech/opentelemetry/light/light.jar");
+    final var full = volume.resolve("plugins/tech/opentelemetry/full/full.jar");
+    final var unrelated = write("lib/core/example.jar", "keep");
+    final var pending = new PendingChanges(hopHome);
+    pending.queueDelete(unrelated);
+    pending.queueCopy(write("download/light.jar", "light"), light);
+    final var localList = read(PendingChanges.PENDING_FILE);
+    Files.createDirectories(volume.resolve("plugins"));
+    final Path remoteList = volume.resolve(PendingChanges.PENDING_FILE);
+    switch (evidence) {
+      case "installed" -> write("remote volume/plugins/tech/opentelemetry/full/full.jar", "full");
+      case "staged" ->
+          write("remote volume/plugins/.staging/hop-tech-opentelemetry-full/full.jar", "full");
+      case "pending" ->
+          new PendingChanges(volume).queueCopy(write("download/full.jar", "full"), full);
+      default -> throw new AssertionError(evidence);
+    }
+    final var remoteBefore = Files.exists(remoteList) ? Files.readString(remoteList) : null;
+
+    final var result = runNative(hopHome, " remote volume/plugins/ , plugins ");
+
+    assertEquals(0, result.exitCode());
+    assertTrue(result.stderr().contains("Light and Full cannot coexist"), result.stderr());
+    assertEquals(localList, read(PendingChanges.PENDING_FILE));
+    assertEquals(remoteBefore, Files.exists(remoteList) ? Files.readString(remoteList) : null);
+    assertEquals("keep", Files.readString(unrelated));
+    assertFalse(Files.exists(light));
+    assertEquals(evidence.equals("installed"), Files.exists(full));
+  }
+
+  @Test
+  void sameVariantAcrossPluginHomesDoesNotBlockPendingChanges() throws Exception {
+    write("remote volume/plugins/tech/opentelemetry/light/installed.jar", "light");
+    final var light = hopHome.resolve("plugins/tech/opentelemetry/light/light.jar");
+    new PendingChanges(hopHome).queueCopy(write("download/light.jar", "light"), light);
+
+    final var result = runNative(hopHome, "remote volume/plugins");
+
+    assertEquals(0, result.exitCode());
+    assertTrue(result.stderr().contains("applied 1 pending plugin changes"), result.stderr());
+    assertEquals("light", Files.readString(light));
+    assertFalse(Files.exists(hopHome.resolve(PendingChanges.PENDING_FILE)));
+  }
+
+  @Test
+  void deleteOnlyBatchCanRemoveAnExistingCrossHomeConflict() throws Exception {
+    write("plugins/tech/opentelemetry/light/light.jar", "light");
+    final var volume = hopHome.resolve("remote volume");
+    final var full = write("remote volume/plugins/tech/opentelemetry/full/full.jar", "full");
+    new PendingChanges(volume).queueDelete(full);
+
+    final var result = runNative(hopHome, "remote volume/plugins");
+
+    assertEquals(0, result.exitCode());
+    assertTrue(result.stderr().contains("applied 1 pending plugin changes"), result.stderr());
+    assertFalse(Files.exists(full));
+    assertFalse(Files.exists(volume.resolve(PendingChanges.PENDING_FILE)));
   }
 
   @Test
@@ -236,8 +312,30 @@ class ApplyPendingChangesScriptTest {
   record Result(int exitCode, String stdout, String stderr) {}
 
   static Result run(Path workingFolder, String pluginBaseFolders) throws Exception {
-    List<String> command = new ArrayList<>(List.of("sh", SCRIPT.toString(), pluginBaseFolders));
-    Process process = new ProcessBuilder(command).directory(workingFolder.toFile()).start();
+    assumeFalse(Const.isWindows(), "the shell launcher helper runs on Linux and macOS");
+    assumeTrue(Files.isRegularFile(SCRIPT), "script not found at " + SCRIPT);
+    return runProcess(
+        new ProcessBuilder(new ArrayList<>(List.of("sh", SCRIPT.toString(), pluginBaseFolders)))
+            .directory(workingFolder.toFile()));
+  }
+
+  private static Result runNative(final Path workingFolder, final String pluginBaseFolders)
+      throws Exception {
+    if (!Const.isWindows()) {
+      return run(workingFolder, pluginBaseFolders);
+    }
+    final var source = SCRIPT.resolveSibling("apply-pending-changes.cmd");
+    assumeTrue(Files.isRegularFile(source), "script not found at " + source);
+    final var script = Files.copy(source, workingFolder.resolve(source.getFileName()));
+    final var builder =
+        new ProcessBuilder("cmd.exe", "/d", "/c", script.getFileName().toString())
+            .directory(workingFolder.toFile());
+    builder.environment().put("HOP_PLUGIN_BASE_FOLDERS", pluginBaseFolders);
+    return runProcess(builder);
+  }
+
+  private static Result runProcess(final ProcessBuilder builder) throws Exception {
+    final var process = builder.start();
     process.getOutputStream().close();
     CompletableFuture<String> stdout =
         CompletableFuture.supplyAsync(() -> drain(process.getInputStream()));

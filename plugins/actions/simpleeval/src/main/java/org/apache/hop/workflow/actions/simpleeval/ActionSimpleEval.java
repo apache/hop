@@ -29,6 +29,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCode;
@@ -343,6 +344,15 @@ public class ActionSimpleEval extends ActionBase implements Cloneable, IAction {
   @SuppressWarnings("javabugs:S2259") // convertStringToBoolean handles a null value
   @Override
   public Result execute(Result previousResult, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.action.eval.value_type", valueType == null ? null : valueType.name());
+            put("hop.action.eval.field_type", fieldType == null ? null : fieldType.name());
+          }
+        });
     Result result = previousResult;
 
     result.setNrErrors(1);

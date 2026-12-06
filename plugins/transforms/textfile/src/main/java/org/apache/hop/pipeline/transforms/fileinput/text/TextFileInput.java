@@ -37,6 +37,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -80,6 +81,19 @@ public class TextFileInput extends BaseFileInputTransform<TextFileInputMeta, Tex
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.text_input.parallel_requested",
+                meta.getContent().isRunningInParallel(),
+                "hop.text_input.accept_filenames",
+                meta.isAcceptingFilenames(),
+                "hop.text_input.ignore_fields",
+                meta.isIgnoreFields(),
+                "hop.text_input.configured_field_count",
+                (long) (meta.getInputFields() == null ? 0 : meta.getInputFields().size())));
+
     if (!super.init()) {
       return false;
     }

@@ -23,6 +23,7 @@ import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -121,6 +122,9 @@ public class ActionDelay extends ActionBase implements Cloneable {
                   String.valueOf(waitscale)));
         }
       }
+
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.delay.duration_ms", (long) (iMaximumTimeout * multiple)));
 
       // Loop until the delay time has expired.
       //

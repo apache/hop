@@ -17,6 +17,10 @@
 #   ./tools/list-marketplace-plugins.sh
 #   HOP_VERSION=2.21.0-SNAPSHOT ./tools/list-marketplace-plugins.sh --zips
 #     → artifactId|modulePath/target/artifactId-${HOP_VERSION}.zip
+#   ./tools/list-marketplace-plugins.sh --full-client
+#     → artifactId|modulePath, skipping entries with 'fullClient: false'
+#   ./tools/list-marketplace-plugins.sh --modules
+#     → modulePath only
 #
 set -euo pipefail
 
@@ -30,15 +34,25 @@ if [[ -z "${VERSION}" ]]; then
   exit 1
 fi
 MODE="pairs"
+FULL_CLIENT=""
 
-if [[ "${1:-}" == "--zips" ]]; then
-  MODE="zips"
-elif [[ "${1:-}" == "--modules" ]]; then
-  MODE="modules"
-elif [[ -n "${1:-}" ]]; then
-  echo "Usage: $0 [--zips|--modules]" >&2
-  exit 2
-fi
+for arg in "$@"; do
+  case "${arg}" in
+    --zips)
+      MODE="zips"
+      ;;
+    --modules)
+      MODE="modules"
+      ;;
+    --full-client)
+      FULL_CLIENT="1"
+      ;;
+    *)
+      echo "Usage: $0 [--zips|--modules] [--full-client]" >&2
+      exit 2
+      ;;
+  esac
+done
 
 if [[ ! -f "${REGISTRY}" ]]; then
   echo "Registry not found: ${REGISTRY}" >&2
@@ -47,12 +61,14 @@ fi
 
 # Parse simple YAML entries: - artifactId: … then modulePath: …
 # Deduplicate by artifactId (first wins). No yq required.
-awk '
+# fullClient may come after modulePath inside an entry, so each entry is printed only when the
+# next entry (or EOF) flushes it.
+awk -v fullClientOnly="${FULL_CLIENT}" '
+  BEGIN { aid = ""; path = ""; fullClient = 1 }
   /^[[:space:]]*-[[:space:]]*artifactId:[[:space:]]*/ {
-    if (aid != "" && path != "" && !(aid in seen)) {
+    if (aid != "" && path != "" && (!fullClientOnly || fullClient) && !(aid in seen)) {
       seen[aid] = 1
       print aid "|" path
-      order[++n] = aid
     }
     line = $0
     sub(/^[[:space:]]*-[[:space:]]*artifactId:[[:space:]]*/, "", line)
@@ -60,6 +76,7 @@ awk '
     gsub(/^["'\'']|["'\'']$/, "", line)
     aid = line
     path = ""
+    fullClient = 1
     next
   }
   /^[[:space:]]*modulePath:[[:space:]]*/ {
@@ -70,8 +87,17 @@ awk '
     path = line
     next
   }
+  /^[[:space:]]*fullClient:[[:space:]]*/ {
+    if (aid != "") {
+      line = $0
+      sub(/^[[:space:]]*fullClient:[[:space:]]*/, "", line)
+      gsub(/[[:space:]]+$/, "", line)
+      if (line == "false") { fullClient = 0 } else { fullClient = 1 }
+    }
+    next
+  }
   END {
-    if (aid != "" && path != "" && !(aid in seen)) {
+    if (aid != "" && path != "" && (!fullClientOnly || fullClient) && !(aid in seen)) {
       print aid "|" path
     }
   }

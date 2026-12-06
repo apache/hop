@@ -24,6 +24,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mongo.MongoDbException;
 import org.apache.hop.mongo.metadata.MongoDbConnection;
@@ -223,6 +224,13 @@ public class MongoDbInput extends BaseTransform<MongoDbInputMeta, MongoDbInputDa
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.mongodb.query.aggregation", meta.isAggPipeline(),
+            "hop.mongodb.output.json", meta.isOutputJson(),
+            "hop.mongodb.query.per_incoming_row", meta.isExecuteForEachIncomingRow()));
+
     if (super.init()) {
       String connectionName = resolve(meta.getConnectionName());
 

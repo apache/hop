@@ -17,10 +17,12 @@
 
 package org.apache.hop.pipeline.transforms.writetolog;
 
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -43,6 +45,23 @@ public class WriteToLog extends BaseTransform<WriteToLogMeta, WriteToLogData> {
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.write_to_log.display_header",
+                meta.isDisplayHeader(),
+                "hop.write_to_log.limit_rows",
+                meta.isLimitRows(),
+                "hop.write_to_log.row_limit",
+                (long) meta.getLimitRowsNumber(),
+                "hop.write_to_log.configured_field_count",
+                (long) (meta.getLogFields() == null ? 0 : meta.getLogFields().size())));
+    return super.init();
   }
 
   @Override

@@ -33,6 +33,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
@@ -72,6 +73,7 @@ public class ParquetInputMeta extends BaseTransformMeta<ParquetInput, ParquetInp
   private String metadataFilename;
 
   @HopMetadataProperty(key = "nulls_when_empty")
+  @ExecutionAttribute(key = "hop.parquet.input.null_row_when_empty")
   private boolean sendingNullsRowWhenEmpty;
 
   @HopMetadataProperty(groupKey = "fields", key = "field")

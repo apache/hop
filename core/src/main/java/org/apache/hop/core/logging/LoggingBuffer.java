@@ -19,6 +19,7 @@ package org.apache.hop.core.logging;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -250,12 +251,32 @@ public class LoggingBuffer {
   }
 
   public void addLogggingEvent(HopLoggingEvent loggingEvent) {
-    doAppend(loggingEvent);
-    eventListeners.forEach(event -> event.eventAdded(loggingEvent));
+    final Iterator<IHopLoggingEventListener> listeners;
+    lock.writeLock().lock();
+    try {
+      doAppend(loggingEvent);
+      listeners = eventListeners.iterator();
+    } finally {
+      lock.writeLock().unlock();
+    }
+    listeners.forEachRemaining(listener -> listener.eventAdded(loggingEvent));
   }
 
   public void addLoggingEventListener(IHopLoggingEventListener listener) {
     eventListeners.add(listener);
+  }
+
+  /**
+   * Subscribes to new events and returns the retained history without replaying live events twice.
+   */
+  public List<HopLoggingEvent> subscribeWithHistory(final IHopLoggingEventListener listener) {
+    lock.writeLock().lock();
+    try {
+      eventListeners.add(listener);
+      return buffer.stream().map(BufferLine::getEvent).toList();
+    } finally {
+      lock.writeLock().unlock();
+    }
   }
 
   public void removeLoggingEventListener(IHopLoggingEventListener listener) {

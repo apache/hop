@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopConversionException;
 import org.apache.hop.core.exception.HopException;
@@ -34,6 +35,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.EnvUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -493,6 +495,27 @@ public class SelectValues extends BaseTransform<SelectValuesMeta, SelectValuesDa
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.select_values.select.count",
+                (long)
+                    (meta.getSelectOption() == null
+                            || meta.getSelectOption().getSelectFields() == null
+                        ? 0
+                        : meta.getSelectOption().getSelectFields().size()),
+                "hop.select_values.remove.count",
+                (long)
+                    (meta.getSelectOption() == null
+                            || meta.getSelectOption().getDeleteName() == null
+                        ? 0
+                        : meta.getSelectOption().getDeleteName().size()),
+                "hop.select_values.metadata_change.count",
+                (long)
+                    (meta.getSelectOption() == null || meta.getSelectOption().getMeta() == null
+                        ? 0
+                        : meta.getSelectOption().getMeta().size())));
 
     if (super.init()) {
       data.firstselect = true;

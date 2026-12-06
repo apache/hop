@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.processfiles;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSelectInfo;
 import org.apache.commons.vfs2.FileSelector;
@@ -31,6 +32,7 @@ import org.apache.hop.core.io.CountingInputStream;
 import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.LineageSinkRoutes;
@@ -59,6 +61,26 @@ public class ProcessFiles extends BaseTransform<ProcessFilesMeta, ProcessFilesDa
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    int operationCode = meta.getOperationType();
+    String operation =
+        operationCode >= 0 && operationCode < ProcessFilesMeta.operationTypeCode.length
+            ? ProcessFilesMeta.operationTypeCode[operationCode]
+            : null;
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.process_files.operation",
+                operation,
+                "hop.process_files.simulate",
+                meta.simulate,
+                "hop.process_files.overwrite_enabled",
+                meta.isOverwriteTargetFile()));
+    return super.init();
   }
 
   @Override

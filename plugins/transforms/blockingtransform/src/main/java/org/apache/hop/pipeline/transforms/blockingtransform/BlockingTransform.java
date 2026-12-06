@@ -25,6 +25,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.SocketTimeoutException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import org.apache.commons.vfs2.FileObject;
@@ -37,6 +39,7 @@ import org.apache.hop.core.io.CountingInputStream;
 import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -282,6 +285,15 @@ public class BlockingTransform extends BaseTransform<BlockingTransformMeta, Bloc
 
   @Override
   public boolean init() {
+    // Execution attributes (observed, never row data)
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.buffer.row_limit", (long) meta.getCacheSize());
+    attributes.put("hop.transform.buffer.pass_all_rows", meta.isPassAllRows());
+    attributes.put("hop.transform.buffer.compress_configured", meta.isCompressFiles());
+    if (meta.isCompressFiles() && meta.getCompressionLevel() != null) {
+      attributes.put("hop.transform.buffer.compression_level", meta.getCompressionLevel().name());
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       // Compress the temporary files? A variable, when given, decides.

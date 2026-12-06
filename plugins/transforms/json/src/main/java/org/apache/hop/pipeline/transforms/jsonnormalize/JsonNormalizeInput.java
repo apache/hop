@@ -23,6 +23,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.BitSet;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.commons.lang3.NotImplementedException;
 import org.apache.commons.vfs2.FileObject;
@@ -38,6 +39,7 @@ import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -74,6 +76,15 @@ public class JsonNormalizeInput
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.json.input_from_fields", meta.isInFields());
+    attributes.put(
+        "hop.json.field_count",
+        (long) (meta.getInputFields() == null ? 0 : meta.getInputFields().size()));
+    attributes.put("hop.json.row_limit", meta.getRowLimit());
+    attributes.put("hop.json.max_flatten_depth", (long) meta.getMaxFlattenDepth());
+    attributes.put("hop.json.ignore_missing_field", meta.isIgnoreMissingField());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (!super.init()) {
       return false;
     }

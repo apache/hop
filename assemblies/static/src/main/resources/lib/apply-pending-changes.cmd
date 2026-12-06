@@ -37,13 +37,33 @@ setlocal DisableDelayedExpansion
 
 set "_hp_first=%CD%"
 if "%_hp_first:~-1%"=="\" set "_hp_first=%_hp_first:~0,-1%"
-call :apply_home "%CD%"
+set "_hp_first_done="
+set "_hp_scan=1"
+set "_hp_light_present="
+set "_hp_full_present="
+set "_hp_light_copy="
+set "_hp_full_copy="
+call :visit_homes
+if defined _hp_light_copy if defined _hp_full_copy goto :otel_conflict
+if defined _hp_light_copy if defined _hp_full_present goto :otel_conflict
+if defined _hp_full_copy if defined _hp_light_present goto :otel_conflict
+set "_hp_scan="
+set "_hp_first_done="
+call :visit_homes
+endlocal
+exit /b 0
 
-if not defined HOP_PLUGIN_BASE_FOLDERS goto :end
+:otel_conflict
+>&2 echo Hop marketplace: leaving pending changes untouched: OpenTelemetry Light and Full cannot coexist. Remove the conflicting variant before retrying.
+endlocal
+exit /b 0
+
+:visit_homes
+call :visit_home "%CD%"
 set "_hp_folders=%HOP_PLUGIN_BASE_FOLDERS%"
 
 :next_folder
-if not defined _hp_folders goto :end
+if not defined _hp_folders exit /b 0
 set "_hp_rest=%_hp_folders%"
 set "_hp_folders="
 set "_hp_folder="
@@ -54,10 +74,6 @@ for /f "tokens=1,* delims=," %%a in ("%_hp_rest%") do (
 if defined _hp_folder call :folder_home
 goto :next_folder
 
-:end
-endlocal
-exit /b 0
-
 
 REM A HOP_PLUGIN_BASE_FOLDERS entry: the parent of a folder named plugins, or the folder itself.
 :folder_home
@@ -66,25 +82,27 @@ REM D:\x\plugins\ names the plugins folder too, as it does for Hop: drop the tra
 REM the name of the last folder is plugins, not empty.
 :folder_home_trim
 if not defined _hp_folder exit /b 0
+if "%_hp_folder:~-1%"==" " (set "_hp_folder=%_hp_folder:~0,-1%" & goto :folder_home_trim)
 if "%_hp_folder:~-1%"=="\" (set "_hp_folder=%_hp_folder:~0,-1%" & goto :folder_home_trim)
 if "%_hp_folder:~-1%"=="/" (set "_hp_folder=%_hp_folder:~0,-1%" & goto :folder_home_trim)
 for %%f in ("%_hp_folder%") do (
   if /i "%%~nxf"=="plugins" (
-    call :apply_home "%%~dpf."
+    call :visit_home "%%~dpf."
   ) else (
-    call :apply_home "%%~ff"
+    call :visit_home "%%~ff"
   )
 )
 exit /b 0
 
 
-:apply_home
+:visit_home
 set "_hp_home=%~f1"
 if "%_hp_home:~-1%"=="\" set "_hp_home=%_hp_home:~0,-1%"
 REM The installation folder itself comes first; skip it when a plugins folder points back to it.
 if /i "%_hp_home%"=="%_hp_first%" if defined _hp_first_done exit /b 0
 if /i "%_hp_home%"=="%_hp_first%" set "_hp_first_done=1"
 set "_hp_list=%_hp_home%\plugins\.marketplace\pending"
+if defined _hp_scan goto :scan_home
 if not exist "%_hp_list%" exit /b 0
 REM A read-only installation: nothing can change here.
 type nul > "%_hp_list%.remaining" 2>nul || exit /b 0
@@ -116,6 +134,18 @@ if !_hp_failed! gtr 0 (
   >&2 echo Hop marketplace: applied !_hp_applied! pending plugin changes in !_hp_home!
 )
 endlocal
+exit /b 0
+
+
+REM Accumulate evidence across all homes. A queued delete does not prove absence.
+:scan_home
+if exist "%_hp_home%\plugins\tech\opentelemetry\light\" set "_hp_light_present=1"
+if exist "%_hp_home%\plugins\tech\opentelemetry\full\" set "_hp_full_present=1"
+if exist "%_hp_home%\plugins\.staging\hop-tech-opentelemetry-light\" set "_hp_light_present=1"
+if exist "%_hp_home%\plugins\.staging\hop-tech-opentelemetry-full\" set "_hp_full_present=1"
+if not exist "%_hp_list%" exit /b 0
+findstr /i /r /c:"^copy|[^|]*|plugins/tech/opentelemetry/light/" "%_hp_list%" >nul && set "_hp_light_copy=1"
+findstr /i /r /c:"^copy|[^|]*|plugins/tech/opentelemetry/full/" "%_hp_list%" >nul && set "_hp_full_copy=1"
 exit /b 0
 
 

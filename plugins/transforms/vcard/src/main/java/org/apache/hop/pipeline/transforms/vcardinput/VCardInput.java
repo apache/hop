@@ -20,6 +20,7 @@ import ezvcard.VCard;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
@@ -31,6 +32,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -56,6 +58,17 @@ public class VCardInput extends BaseTransform<VCardInputMeta, VCardInputData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.vcard_input.accept_filenames",
+                meta.getFileInput().isAcceptingFilenames(),
+                "hop.vcard_input.ignore_empty_file",
+                meta.isIgnoringEmptyFile(),
+                "hop.vcard_input.configured_mapping_count",
+                (long) (meta.getFieldMappings() == null ? 0 : meta.getFieldMappings().size())));
+
     if (!super.init()) {
       return false;
     }

@@ -46,6 +46,7 @@ import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaTimestamp;
 import org.apache.hop.core.util.StreamLogger;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -594,6 +595,12 @@ public class MySqlBulkLoader extends BaseTransform<MySqlBulkLoaderMeta, MySqlBul
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.replace_data", meta.isReplacingData(),
+            "hop.database_component.ignore_errors", meta.isIgnoringErrors(),
+            "hop.database_component.local_infile", meta.isLocalFile()));
 
     if (!super.init()) {
       return false;
@@ -644,6 +651,8 @@ public class MySqlBulkLoader extends BaseTransform<MySqlBulkLoaderMeta, MySqlBul
     data.bulkNumberMeta.setStringEncoding(realEncoding);
 
     data.bulkSize = Const.toLongExpanded(resolve(meta.getBulkSize()), -1L);
+    ExecutionAttributes.merge(
+        this, java.util.Map.of("hop.database_component.bulk_size_rows", (long) data.bulkSize));
 
     // Schema-table combination...
     DatabaseMeta databaseMeta = getPipelineMeta().findDatabase(meta.getConnection(), variables);

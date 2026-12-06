@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -56,6 +57,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.inject.HopMetadataInjector;
@@ -934,6 +936,20 @@ public class MetaInject extends BaseTransform<MetaInjectMeta, MetaInjectData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.inject.mapping_count",
+        (long) (meta.getMappings() == null ? 0 : meta.getMappings().size()));
+    attributes.put(
+        "hop.inject.parameter_count",
+        (long) (meta.getParameters() == null ? 0 : meta.getParameters().size()));
+    attributes.put("hop.inject.no_execution", meta.isNoExecution());
+    if (meta.getConditionStreamBehavior() != null) {
+      attributes.put(
+          "hop.inject.condition_stream_behavior", meta.getConditionStreamBehavior().getCode());
+    }
+    attributes.put("hop.inject.inherit_variables", meta.isInheritingAllVariables());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       try {

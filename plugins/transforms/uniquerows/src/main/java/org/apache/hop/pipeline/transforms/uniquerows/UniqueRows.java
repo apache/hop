@@ -18,11 +18,13 @@
 package org.apache.hop.pipeline.transforms.uniquerows;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -168,6 +170,16 @@ public class UniqueRows extends BaseTransform<UniqueRowsMeta, UniqueRowsData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.unique.count_rows",
+                meta.isCountRows(),
+                "hop.unique.reject_duplicates",
+                meta.isRejectDuplicateRow(),
+                "hop.unique.configured_compare_field_count",
+                (long) (meta.getCompareFields() == null ? 0 : meta.getCompareFields().size())));
 
     if (super.init()) {
       // Add init code here.

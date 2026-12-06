@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.propertyinput;
 import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Properties;
 import org.apache.commons.lang3.StringUtils;
@@ -36,6 +37,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -553,6 +555,16 @@ public class PropertyInput extends BaseTransform<PropertyInputMeta, PropertyInpu
 
   @Override
   public boolean init() {
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put("hop.property_input.filename_from_field", meta.isFileField());
+    attributes.put(
+        "hop.property_input.field.count",
+        (long) (meta.getInputFields() == null ? 0 : meta.getInputFields().size()));
+    attributes.put("hop.property_input.row_limit", (long) meta.getRowLimit());
+    attributes.put(
+        "hop.property_input.format",
+        meta.getFileType() == null ? null : meta.getFileType().getCode());
+    ExecutionAttributes.merge(this, attributes);
 
     if (super.init()) {
 
