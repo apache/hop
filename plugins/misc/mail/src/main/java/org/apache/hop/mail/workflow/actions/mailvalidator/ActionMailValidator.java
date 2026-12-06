@@ -26,6 +26,8 @@ import org.apache.hop.core.Result;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -48,7 +50,10 @@ import org.apache.hop.workflow.action.validator.AndValidator;
 public class ActionMailValidator extends ActionBase implements Cloneable, IAction {
   private static final Class<?> PKG = ActionMailValidator.class;
 
-  @HopMetadataProperty private boolean smtpCheck;
+  @ExecutionAttribute(key = "hop.mail.validator_smtp_check")
+  @HopMetadataProperty
+  private boolean smtpCheck;
+
   @HopMetadataProperty private String timeout;
   @HopMetadataProperty private String defaultSMTP;
   @HopMetadataProperty private String emailSender;
@@ -94,6 +99,7 @@ public class ActionMailValidator extends ActionBase implements Cloneable, IActio
 
     String realDefaultSMTP = resolve(defaultSMTP);
     int timeOut = Const.toInt(resolve(timeout), 0);
+    ExecutionAttributes.merge(this, java.util.Map.of("hop.mail.validator_timeout", (long) timeOut));
 
     // Split the mail-address: separated by variables
     String[] mailsCheck = realEmailAddress.split(" ");

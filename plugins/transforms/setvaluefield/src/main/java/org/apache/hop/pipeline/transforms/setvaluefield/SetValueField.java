@@ -18,10 +18,12 @@
 package org.apache.hop.pipeline.transforms.setvaluefield;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -146,6 +148,12 @@ public class SetValueField extends BaseTransform<SetValueFieldMeta, SetValueFiel
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.set_value_field.mapping.count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
 
     if (super.init()) {
       // Add init code here.

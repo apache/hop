@@ -34,6 +34,7 @@ import org.apache.hop.core.exception.HopXmlException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -219,6 +220,17 @@ public class ActionEvalTableContent extends ActionBase {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.db.query.custom", isUseCustomSql());
+            put("hop.db.query.variables.enabled", isUseVars());
+            put("hop.db.result.add_rows", isAddRowsResult());
+            put("hop.db.result.clear_before", isClearResultList());
+          }
+        });
     Result result = previousResult;
     result.setResult(false);
 

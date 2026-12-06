@@ -25,6 +25,7 @@ import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -72,6 +73,7 @@ public class SftpPutMeta extends BaseTransformMeta<SftpPut, SftpPutData> {
   @HopMetadataProperty(
       key = "inputIsStream",
       injectionKeyDescription = "SftpPut.Injection.InputIsStream")
+  @ExecutionAttribute(key = "hop.sftp.put.input_stream")
   private boolean inputIsStream;
 
   /** The field holding the folder on the server to upload to. */
@@ -92,6 +94,7 @@ public class SftpPutMeta extends BaseTransformMeta<SftpPut, SftpPutData> {
   @HopMetadataProperty(
       key = "createRemoteFolder",
       injectionKeyDescription = "SftpPut.Injection.CreateRemoteFolder")
+  @ExecutionAttribute(key = "hop.sftp.put.create_remote_folder")
   private boolean createRemoteFolder;
 
   /** What to do with the source file once it's uploaded. */
@@ -99,6 +102,7 @@ public class SftpPutMeta extends BaseTransformMeta<SftpPut, SftpPutData> {
       key = "aftersftpput",
       storeWithCode = true,
       injectionKeyDescription = "SftpPut.Injection.AfterSftpPut")
+  @ExecutionAttribute(key = "hop.sftp.put.after_transfer")
   private AfterSftpPut afterSftpPut;
 
   /** The field holding the folder to move the source file to, with {@link AfterSftpPut#MOVE}. */
@@ -110,11 +114,13 @@ public class SftpPutMeta extends BaseTransformMeta<SftpPut, SftpPutData> {
   @HopMetadataProperty(
       key = "createdestinationfolder",
       injectionKeyDescription = "SftpPut.Injection.CreateDestinationFolder")
+  @ExecutionAttribute(key = "hop.sftp.put.create_destination_folder")
   private boolean createDestinationFolder;
 
   @HopMetadataProperty(
       key = "addFilenameToResult",
       injectionKeyDescription = "SftpPut.Injection.AddFilenameToResult")
+  @ExecutionAttribute(key = "hop.sftp.put.add_result_file")
   private boolean addFilenameToResult;
 
   public SftpPutMeta() {

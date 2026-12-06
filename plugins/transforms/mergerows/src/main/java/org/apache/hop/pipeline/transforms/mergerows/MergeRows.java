@@ -19,7 +19,9 @@ package org.apache.hop.pipeline.transforms.mergerows;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRowException;
@@ -29,6 +31,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -327,6 +330,18 @@ public class MergeRows extends BaseTransform<MergeRowsMeta, MergeRowsData> {
    */
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.merge.key_field_count",
+        (long) (meta.getKeyFields() == null ? 0 : meta.getKeyFields().size()));
+    attributes.put(
+        "hop.merge.value_field_count",
+        (long) (meta.getValueFields() == null ? 0 : meta.getValueFields().size()));
+    attributes.put(
+        "hop.merge.passthrough_field_count",
+        (long) (meta.getPassThroughFields() == null ? 0 : meta.getPassThroughFields().size()));
+    attributes.put("hop.merge.align_input_layouts", meta.isAlignInputLayouts());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       List<IStream> infoStreams = meta.getTransformIOMeta().getInfoStreams();

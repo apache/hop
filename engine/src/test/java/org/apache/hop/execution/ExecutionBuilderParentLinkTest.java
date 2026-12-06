@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import org.apache.hop.core.logging.ILoggingObject;
+import org.apache.hop.core.logging.LoggingObjectType;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.transform.ITransform;
@@ -31,6 +32,8 @@ import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.IAction;
 import org.apache.hop.workflow.engine.IWorkflowEngine;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class ExecutionBuilderParentLinkTest {
 
@@ -75,6 +78,19 @@ class ExecutionBuilderParentLinkTest {
     assertNull(ExecutionBuilder.launchedById(root));
     assertNull(ExecutionBuilder.executionParentId(null));
     assertNull(ExecutionBuilder.launchedById(null));
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = LoggingObjectType.class,
+      names = {"GENERAL", "HOP_GUI"})
+  void loggingContextDoesNotMakeAnExecutionAChild(final LoggingObjectType type) {
+    final var loggingParent = mock(ILoggingObject.class);
+    when(loggingParent.getObjectType()).thenReturn(type);
+    when(loggingParent.getLogChannelId()).thenReturn("launcher-1");
+
+    assertNull(ExecutionBuilder.executionParentId(loggingParent));
+    assertNull(ExecutionBuilder.launchedById(loggingParent));
   }
 
   @Test

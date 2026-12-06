@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.cassandraoutput;
 
 import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -90,6 +91,7 @@ public class CassandraOutputMeta extends BaseTransformMeta<CassandraOutput, Cass
       key = "unlogged_batch",
       injectionKey = "USE_UNLOGGED_BATCH",
       injectionKeyDescription = "CassandraOutput.Injection.USE_UNLOGGED_BATCH")
+  @ExecutionAttribute(key = "hop.cassandra.unlogged_batch")
   protected boolean useUnloggedBatch = false;
 
   /** Whether to create the specified table if it doesn't exist */
@@ -97,6 +99,7 @@ public class CassandraOutputMeta extends BaseTransformMeta<CassandraOutput, Cass
       key = "create_table",
       injectionKey = "CREATE_TABLE",
       injectionKeyDescription = "CassandraOutput.Injection.CREATE_TABLE")
+  @ExecutionAttribute(key = "hop.cassandra.create_table")
   protected boolean createTable = true;
 
   /** Anything to include in the WITH clause at table creation time? */
@@ -156,6 +159,7 @@ public class CassandraOutputMeta extends BaseTransformMeta<CassandraOutput, Cass
       key = "truncate_table",
       injectionKey = "TRUNCATE_TABLE",
       injectionKeyDescription = "CassandraOutput.Injection.TRUNCATE_TABLE")
+  @ExecutionAttribute(key = "hop.cassandra.truncate_table")
   protected boolean truncateTable = false;
 
   /** Time to live (TTL) for inserts (affects all fields inserted) */
@@ -170,6 +174,7 @@ public class CassandraOutputMeta extends BaseTransformMeta<CassandraOutput, Cass
       injectionKey = "TTL_UNIT",
       injectionKeyDescription = "CassandraOutput.Injection.TTL_UNIT",
       storeWithCode = true)
+  @ExecutionAttribute(key = "hop.cassandra.ttl_unit")
   protected TtlUnits ttlUnit = TtlUnits.NONE;
 
   @Override

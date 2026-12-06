@@ -22,6 +22,7 @@ import java.net.UnknownHostException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.RowMetaAndData;
 import org.apache.hop.core.database.Database;
@@ -35,6 +36,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.EnvUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageRelationalIoEmitter;
 import org.apache.hop.pipeline.Pipeline;
@@ -485,6 +487,18 @@ public class TableInput extends BaseTransform<TableInputMeta, TableInputData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.table_input.execute_each_row",
+                meta.isExecuteEachInputRow(),
+                "hop.table_input.named_parameters",
+                meta.isUseNamedParameters(),
+                "hop.table_input.specify_fields",
+                meta.isSpecifyFields(),
+                "hop.table_input.configured_field_count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
 
     if (super.init()) {
       // Verify some basic things first...

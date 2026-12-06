@@ -50,6 +50,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -191,6 +192,13 @@ public class PGBulkLoader extends BaseTransform<PGBulkLoaderMeta, PGBulkLoaderDa
     Connection connection = data.db.getConnection();
 
     String loadAction = resolve(meta.getLoadAction());
+    final java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    if ("truncate".equalsIgnoreCase(loadAction)) {
+      attributes.put("hop.database_component.load_action", "TRUNCATE");
+    } else if ("insert".equalsIgnoreCase(loadAction)) {
+      attributes.put("hop.database_component.load_action", "INSERT");
+    }
+    ExecutionAttributes.merge(this, attributes);
 
     if (loadAction.equalsIgnoreCase("truncate")) {
       DatabaseMeta dm = getPipelineMeta().findDatabase(meta.getConnection(), variables);

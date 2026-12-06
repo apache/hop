@@ -90,6 +90,25 @@ public final class OptionalPluginCatalog {
     return Files.isDirectory(path);
   }
 
+  /**
+   * Returns the first registry entry matching the given group and artifact, or {@code null} when
+   * the registry does not know this plugin.
+   */
+  public static OptionalPluginInfo lookup(String groupId, String artifactId) {
+    if (StringUtils.isBlank(artifactId)) {
+      return null;
+    }
+    for (OptionalPluginInfo info : PLUGINS) {
+      if (artifactId.equals(info.getArtifactId())
+          && (StringUtils.isBlank(groupId)
+              || StringUtils.isBlank(info.getGroupId())
+              || groupId.equals(info.getGroupId()))) {
+        return info;
+      }
+    }
+    return null;
+  }
+
   private static List<OptionalPluginInfo> loadRegistry() {
     try (InputStream in = OptionalPluginCatalog.class.getResourceAsStream(REGISTRY_RESOURCE)) {
       if (in == null) {
@@ -115,13 +134,20 @@ public final class OptionalPluginCatalog {
         if (StringUtils.isBlank(artifactId)) {
           continue;
         }
-        result.add(
+        OptionalPluginInfo info =
             new OptionalPluginInfo(
                 artifactId,
                 stringVal(m.get("name")),
                 stringVal(m.get("category")),
                 stringVal(m.get("description")),
-                stringVal(m.get("installPath"))));
+                stringVal(m.get("installPath")));
+        info.setGroupId(stringVal(m.get("groupId")));
+        info.setVersion(stringVal(m.get("version")));
+        info.setSource(stringVal(m.get("source")));
+        info.setExclusiveGroup(stringVal(m.get("exclusiveGroup")));
+        Object fullClient = m.get("fullClient");
+        info.setFullClient(fullClient == null ? null : Boolean.valueOf(String.valueOf(fullClient)));
+        result.add(info);
       }
       if (result.isEmpty()) {
         return Collections.unmodifiableList(fallbackCatalog());

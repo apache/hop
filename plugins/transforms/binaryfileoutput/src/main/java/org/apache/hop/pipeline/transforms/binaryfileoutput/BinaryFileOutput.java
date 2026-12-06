@@ -18,11 +18,13 @@
 package org.apache.hop.pipeline.transforms.binaryfileoutput;
 
 import java.io.OutputStream;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.ResultFile;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -43,6 +45,18 @@ public class BinaryFileOutput extends BaseTransform<BinaryFileOutputMeta, Binary
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.transform.file.overwrite", meta.isOverwriteFile(),
+                "hop.transform.file.create_parent", meta.isCreateParentFolder(),
+                "hop.transform.file.add_result", meta.isAddResultFilenames()));
+    return super.init();
   }
 
   @Override

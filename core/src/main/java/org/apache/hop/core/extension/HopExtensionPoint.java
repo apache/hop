@@ -31,6 +31,8 @@ public enum HopExtensionPoint {
       "A signal sent at regular intervals to indicate that the Pipeline is still active"),
   PipelineFinish("A Pipeline finishes"),
   PipelineCompleted("A pipeline has completed after all finished listeners were fired"),
+  PipelineExecutionFinished(
+      "Observational: a local pipeline finished, after completion callbacks and error classification (Pipeline)"),
   PipelineFailed("A pipeline has failed, after its finished listeners (ExecutionFailure)"),
   PipelineMetaLoaded("Pipeline metadata was loaded"),
 
@@ -72,6 +74,14 @@ public enum HopExtensionPoint {
   ActionFailed("An action has failed: it threw an exception or reported errors (ExecutionFailure)"),
   WorkflowFailed("A workflow has failed: it ended with a false result (ExecutionFailure)"),
   WorkflowBeginProcessing("Start of a workflow at the end of the log table handling"),
+  WorkflowActionExecutionStarting(
+      "Observational: an actual executable action clone is about to run (WorkflowExecutionExtension)"),
+  WorkflowActionExecutionFinished(
+      "Observational: an actual executable action clone's lifecycle processing exited, normally or exceptionally (WorkflowExecutionExtension)"),
+  WorkflowChildLaunch(
+      "Observational: a child workflow worker was scheduled or its launch attempt ended (WorkflowChildLaunch)"),
+  WorkflowExecutionFinished(
+      "Observational: a workflow execution attempt has finished finalization, including listener failures (Workflow)"),
 
   WorkflowPainterStart("Draw workflow or plugin metadata at the start (below the rest)"),
   WorkflowPainterAction("Draw additional information on top of a action copy icon"),
@@ -105,6 +115,8 @@ public enum HopExtensionPoint {
 
   TransformBeforeStart("Right before a transform is about to be started"),
   TransformFinished("After a transform has finished"),
+  TransformDisposed(
+      "Observational: a local transform copy was disposed and disposal errors were classified (TransformMetaDataCombi)"),
   TransformFailed("A transform has failed to initialize or to process rows (ExecutionFailure)"),
 
   BeforeCheckTransforms("Right before a set of transforms is about to be verified."),
@@ -122,6 +134,7 @@ public enum HopExtensionPoint {
       "Problems tab force refresh, after the database cache was cleared (active HopGuiAbstractGraph)"),
 
   HopServerInit("Right before the Hop server starts"),
+  HopServerRequest("Observational: an incoming Hop Server HTTP request (ServerRequestObservation)"),
   HopServerStartup("Right after the Hop server has started and is fully functional"),
   HopServerShutdown("Right before the Hop server will shutdown"),
   HopServerTerminate("Right after the Hop server shutdown"),
@@ -147,6 +160,8 @@ public enum HopExtensionPoint {
       "Mouse is hovering over a drawn area in a workflow graph (HopGuiTooltipExtension)"),
 
   HopRunCalculateFilename("Right after the filename is determined, before it is used in any way"),
+  HopRunProcessStarted(
+      "Observational: standalone HopRun JVM after plugin discovery (HopLifecycle.Owner)"),
   HopRunStart("At the start of the HopRun command line, before loading metadata execution"),
   HopRunEnd("At the end of the HopRun command line execution"),
 

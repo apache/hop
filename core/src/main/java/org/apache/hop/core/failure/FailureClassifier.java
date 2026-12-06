@@ -122,6 +122,11 @@ public final class FailureClassifier {
     // Static helpers only
   }
 
+  /** Whether the exact class name is in the finite, reviewed failure classification rules. */
+  public static boolean isKnownExceptionClass(final String className) {
+    return className != null && CLASS_RULES.containsKey(className);
+  }
+
   /** The cause of a failure from the exception that was thrown. */
   public static FailureCause causeOf(Throwable throwable) {
     if (throwable == null) {

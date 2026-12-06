@@ -19,6 +19,8 @@ package org.apache.hop.pipeline.transforms.fieldsplitter;
 
 import static org.apache.hop.pipeline.transforms.fieldsplitter.FieldSplitterMeta.FSField;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
@@ -26,6 +28,7 @@ import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.value.ValueMetaFactory;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -44,6 +47,21 @@ public class FieldSplitter extends BaseTransform<FieldSplitterMeta, FieldSplitte
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.transform.split.target_count",
+        (long) (meta.getFields() == null ? 0 : meta.getFields().size()));
+    attributes.put("hop.transform.split.keep_input", meta.isKeepSplitField());
+    attributes.put(
+        "hop.transform.split.enclosure_enabled", !StringUtils.isEmpty(meta.getEnclosure()));
+    attributes.put(
+        "hop.transform.split.escape_enabled", !StringUtils.isEmpty(meta.getEscapeString()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
+    return super.init();
   }
 
   private Object[] splitField(Object[] r) throws HopException {

@@ -33,6 +33,7 @@ import org.apache.hop.core.exception.HopWorkflowException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCode;
@@ -166,6 +167,17 @@ public class ActionSetVariables extends ActionBase implements Cloneable, IAction
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.action.variables.replace_variables", isReplaceVars());
+            put(
+                "hop.action.variables.configured_definition_count",
+                (long) (variableDefinitions == null ? 0 : variableDefinitions.size()));
+          }
+        });
     result.setResult(true);
     result.setNrErrors(0);
     try {

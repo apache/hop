@@ -45,6 +45,7 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -830,6 +831,12 @@ public class SnowflakeBulkLoader
    */
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.truncate_table", meta.isTruncateTable(),
+            "hop.database_component.only_when_have_rows", meta.isOnlyWhenHaveRows(),
+            "hop.database_component.remove_files", meta.isRemoveFiles()));
 
     if (super.init()) {
       data.splitnr = 0;

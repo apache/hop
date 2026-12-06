@@ -18,6 +18,8 @@
 package org.apache.hop.pipeline.transforms.dynamicsqlrow;
 
 import java.sql.ResultSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -26,6 +28,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -298,6 +301,12 @@ public class DynamicSqlRow extends BaseTransform<DynamicSqlRowMeta, DynamicSqlRo
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.join.outer", meta.isOuterJoin());
+    attributes.put("hop.transform.query.row_limit", (long) meta.getRowLimit());
+    attributes.put("hop.transform.query.only_on_change", meta.isQueryOnlyOnChange());
+    attributes.put("hop.transform.query.replace_variables", meta.isReplaceVariables());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
 

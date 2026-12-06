@@ -24,7 +24,12 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.HopVersionProvider;
 import org.apache.hop.core.config.plugin.ConfigPlugin;
+import org.apache.hop.core.extension.ExtensionPointHandler;
+import org.apache.hop.core.extension.HopExtensionPoint;
+import org.apache.hop.core.lifecycle.HopLifecycle;
 import org.apache.hop.core.logging.HopLogStore;
+import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.logging.Slf4jLoggingEventListener;
 import org.apache.hop.core.plugins.JarCache;
 import org.apache.hop.hop.Hop;
 import org.apache.hop.lineage.hub.LineageHub;
@@ -47,6 +52,14 @@ public class HopRun extends HopRunBase implements Runnable, IHasHopMetadataProvi
   }
 
   public static void main(String[] args) {
+    final int code;
+    try (var owner = HopLifecycle.openOwner(HopLifecycle.OWNER_HOP_RUN)) {
+      code = execute(args, owner);
+    }
+    System.exit(code);
+  }
+
+  private static int execute(final String[] args, final HopLifecycle.Owner owner) {
     HopEnvironment.startLoggingBackend(args);
 
     HopRun hopRun = new HopRun();
@@ -66,7 +79,11 @@ public class HopRun extends HopRunBase implements Runnable, IHasHopMetadataProvi
 
       // Initialize the Hop environment: load plugins and more
       //
-      HopEnvironment.init();
+      try (var startup = Slf4jLoggingEventListener.bufferStandaloneStartup()) {
+        HopEnvironment.init();
+        ExtensionPointHandler.observe(
+            LogChannel.GENERAL, null, HopExtensionPoint.HopRunProcessStarted, owner);
+      }
 
       // Picks up the system settings in the variables
       //
@@ -92,36 +109,36 @@ public class HopRun extends HopRunBase implements Runnable, IHasHopMetadataProvi
       CommandLine.ParseResult parseResult = hopRun.cmd.parseArgs(args);
 
       if (CommandLine.printHelpIfRequested(parseResult)) {
-        System.exit(1);
+        return 1;
       } else {
-        hopRun.run();
+        hopRun.run(owner);
 
         shutdownLineage();
 
         System.out.println("HopRun exit.");
         if (hopRun.isFinishedWithoutError()) {
-          System.exit(0);
+          return 0;
         } else {
-          System.exit(1);
+          return 1;
         }
       }
     } catch (ParameterException e) {
       System.err.println(e.getMessage());
       hopRun.cmd.usage(System.err);
       shutdownLineage();
-      System.exit(9);
+      return 9;
     } catch (ExecutionException e) {
       System.err.println("Error found during execution!");
       System.err.println(Const.getStackTracker(e));
 
       shutdownLineage();
-      System.exit(1);
+      return 1;
     } catch (Exception e) {
       System.err.println("General error found, something went horribly wrong!");
       System.err.println(Const.getStackTracker(e));
 
       shutdownLineage();
-      System.exit(2);
+      return 2;
     }
   }
 

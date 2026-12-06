@@ -18,11 +18,13 @@
 package org.apache.hop.pipeline.transforms.schemamapping;
 
 import java.util.HashMap;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -129,6 +131,12 @@ public class SchemaMapping extends BaseTransform<SchemaMappingMeta, SchemaMappin
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.schema_mapping.mapping.count",
+                (long) (meta.getMappingFieldset() == null ? 0 : meta.getMappingFieldset().size())));
 
     if (super.init()) {
       // Add init code here.

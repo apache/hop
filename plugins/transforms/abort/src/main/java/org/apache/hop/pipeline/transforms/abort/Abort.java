@@ -17,10 +17,13 @@
 
 package org.apache.hop.pipeline.transforms.abort;
 
+import java.util.Collections;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -46,6 +49,11 @@ public class Abort extends BaseTransform<AbortMeta, AbortData> {
 
   @Override
   public boolean init() {
+    ExecutionAttributes.mergeExportable(
+        this, Map.of("hop.transform.abort.is_log_rows", meta.isAlwaysLogRows()));
+    final var option = meta.getAbortOption();
+    ExecutionAttributes.mergeExportable(
+        this, Collections.singletonMap("hop.transform.abort.mode", option));
 
     if (super.init()) {
       // Add init code here.

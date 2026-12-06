@@ -17,7 +17,9 @@
 
 package org.apache.hop.pipeline.transforms.input;
 
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -42,6 +44,17 @@ public class MappingInput extends BaseTransform<MappingInputMeta, MappingInputDa
   // It's a placeholder for accepting rows from the parent pipeline...
   // So, basically, this is a glorified Dummy with a bit of meta-data
   //
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.mapping.input_field_count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
+    return super.init();
+  }
+
   @Override
   public boolean processRow() throws HopException {
 

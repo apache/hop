@@ -406,6 +406,13 @@ public final class PluginDiscovery {
       if (StringUtils.isBlank(info.getGroupId()) && StringUtils.isNotBlank(m.getGroupId())) {
         info.setGroupId(m.getGroupId());
       }
+      if (StringUtils.isBlank(info.getExclusiveGroup())
+          && StringUtils.isNotBlank(m.getExclusiveGroup())) {
+        info.setExclusiveGroup(m.getExclusiveGroup());
+      }
+      if (info.getFullClient() == null && m.getFullClient() != null) {
+        info.setFullClient(m.getFullClient());
+      }
     }
     return live;
   }

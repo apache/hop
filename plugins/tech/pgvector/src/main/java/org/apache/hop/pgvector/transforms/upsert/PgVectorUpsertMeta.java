@@ -34,6 +34,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -199,6 +200,7 @@ public class PgVectorUpsertMeta extends BaseTransformMeta<PgVectorUpsert, PgVect
       group = TAB_MAIN,
       groupOrder = TAB_MAIN_ORDER)
   @HopMetadataProperty(key = "createTableIfMissing")
+  @ExecutionAttribute(key = "hop.pgvector.upsert.create_table")
   private boolean createTableIfMissing = true;
 
   @GuiWidgetElement(
@@ -211,6 +213,7 @@ public class PgVectorUpsertMeta extends BaseTransformMeta<PgVectorUpsert, PgVect
       group = TAB_MAIN,
       groupOrder = TAB_MAIN_ORDER)
   @HopMetadataProperty(key = "createHnswIndex")
+  @ExecutionAttribute(key = "hop.pgvector.upsert.create_hnsw_index")
   private boolean createHnswIndex = true;
 
   @GuiWidgetElement(
@@ -223,6 +226,7 @@ public class PgVectorUpsertMeta extends BaseTransformMeta<PgVectorUpsert, PgVect
       group = TAB_MAIN,
       groupOrder = TAB_MAIN_ORDER)
   @HopMetadataProperty(key = "deleteDocumentBeforeUpsert")
+  @ExecutionAttribute(key = "hop.pgvector.upsert.delete_document_first")
   private boolean deleteDocumentBeforeUpsert = false;
 
   @GuiWidgetElement(
@@ -248,6 +252,7 @@ public class PgVectorUpsertMeta extends BaseTransformMeta<PgVectorUpsert, PgVect
       group = TAB_MAIN,
       groupOrder = TAB_MAIN_ORDER)
   @HopMetadataProperty(key = "indexMetric")
+  @ExecutionAttribute(key = "hop.pgvector.upsert.index_metric")
   private VectorDistanceMetric indexMetric = VectorDistanceMetric.COSINE;
 
   @HopMetadataProperty(

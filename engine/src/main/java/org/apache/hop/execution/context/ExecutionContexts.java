@@ -33,6 +33,15 @@ import lombok.RequiredArgsConstructor;
  * during activation and cleanup.
  */
 public final class ExecutionContexts {
+
+  /**
+   * Reserved outer extension-data key for the flat scalar attribute map published by an executable
+   * component (transform or action) at runtime. The map value is a flat {@code Map<String, ?>} of
+   * fully-qualified attribute names to scalar values. Hop exports those entries on the component's
+   * execution record; it never interprets them as resources, metric dimensions or row data.
+   */
+  public static final String ATTRIBUTES_EXTENSION_DATA_KEY = "hop.execution.attributes";
+
   private static final ExecutionScope NOOP = () -> {};
   private static final CopyOnWriteArrayList<Registration> LISTENERS = new CopyOnWriteArrayList<>();
 

@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.xml.xsdvalidator;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringReader;
+import java.util.LinkedHashMap;
 import javax.xml.XMLConstants;
 import javax.xml.transform.Source;
 import javax.xml.transform.stream.StreamSource;
@@ -35,6 +36,7 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlParserFactoryProducer;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -427,6 +429,31 @@ public class XsdValidator extends BaseTransform<XsdValidatorMeta, XsdValidatorDa
 
   @Override
   public boolean init() {
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put(
+        "hop.xsd.schema_source",
+        meta.getXsdSource() == null
+            ? null
+            : (meta.getXsdSource()
+                    .equals(
+                        org.apache.hop.pipeline.transforms.xml.xsdvalidator.XsdValidatorMeta
+                            .SPECIFY_FILENAME)
+                ? "file"
+                : meta.getXsdSource()
+                        .equals(
+                            org.apache.hop.pipeline.transforms.xml.xsdvalidator.XsdValidatorMeta
+                                .SPECIFY_FIELDNAME)
+                    ? "field"
+                    : meta.getXsdSource()
+                            .equals(
+                                org.apache.hop.pipeline.transforms.xml.xsdvalidator.XsdValidatorMeta
+                                    .NO_NEED)
+                        ? "none"
+                        : "other"));
+    attributes.put("hop.xsd.xml_source_file", meta.isXmlSourceFile());
+    attributes.put("hop.xsd.allow_external_entities", meta.isAllowExternalEntities());
+    attributes.put("hop.xsd.output_string", meta.isOutputStringField());
+    ExecutionAttributes.merge(this, attributes);
 
     if (super.init()) {
       // Add init code here.

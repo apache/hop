@@ -29,6 +29,7 @@ import org.apache.hop.ai.engine.AiChatModelFactory;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -53,6 +54,12 @@ public class StructuredExtract extends BaseTransform<StructuredExtractMeta, Stru
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.ai.extraction_field_count",
+            (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
+
     if (Utils.isEmpty(meta.getAiProvider())) {
       logError(BaseMessages.getString(PKG, "StructuredExtract.Validation.ProviderRequired"));
       return false;

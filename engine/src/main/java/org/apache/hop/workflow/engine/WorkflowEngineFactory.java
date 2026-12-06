@@ -63,6 +63,11 @@ public class WorkflowEngineFactory {
     //
     workflowEngine.initializeFrom(variables);
 
+    // Apply the standard configuration variables of the run configuration, resolved against the
+    // inherited variables, before the internal Hop variables and parameters are set up.
+    //
+    runConfiguration.applyToVariables(workflowEngine);
+
     workflowEngine.setInternalHopVariables();
 
     // Copy the parameters from the metadata...

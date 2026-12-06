@@ -17,11 +17,14 @@
 package org.apache.hop.pipeline.transforms.ldapoutput;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -322,6 +325,14 @@ public class LdapOutput extends BaseTransform<LdapOutputMeta, LdapOutputData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.ldap.operation_code", (long) meta.getOperationType());
+    attributes.put("hop.ldap.fail_if_missing", meta.isFailIfNotExist());
+    attributes.put("hop.ldap.delete_rdn", meta.isDeleteRDN());
+    attributes.put(
+        "hop.ldap.field_rule_count",
+        (long) (meta.getFields() == null ? 0 : meta.getFields().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       try {
         // Define new LDAP connection

@@ -164,6 +164,28 @@ public class ExtensionPointMap {
     }
   }
 
+  /** Dispatch a snapshot of observers independently, outside the registration lock. */
+  void observe(ILogChannel channel, IVariables variables, String id, Object payload) {
+    final List<Supplier<IExtensionPoint>> observers;
+    lock.readLock().lock();
+    try {
+      observers = List.copyOf(extensionPointPluginMap.row(id).values());
+    } finally {
+      lock.readLock().unlock();
+    }
+    for (final var observer : observers) {
+      try {
+        observer.get().callExtensionPoint(channel, variables, payload);
+      } catch (Throwable failure) {
+        try {
+          channel.logError("Execution observer failed: " + id, failure);
+        } catch (Throwable loggingFailure) {
+          // A failed diagnostic must not stop delivery to the remaining observers.
+        }
+      }
+    }
+  }
+
   /**
    * Is anything listening to this extension point id?
    *

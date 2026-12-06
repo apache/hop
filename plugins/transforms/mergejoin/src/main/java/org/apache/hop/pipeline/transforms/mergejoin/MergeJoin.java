@@ -19,13 +19,16 @@ package org.apache.hop.pipeline.transforms.mergejoin;
 
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -427,6 +430,26 @@ public class MergeJoin extends BaseTransform<MergeJoinMeta, MergeJoinData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    final String configuredJoinType = meta.getJoinType();
+    boolean supported = false;
+    for (int i = 0; i < MergeJoinMeta.joinTypes.length; ++i) {
+      if (configuredJoinType != null
+          && configuredJoinType.equalsIgnoreCase(MergeJoinMeta.joinTypes[i])) {
+        supported = true;
+        break;
+      }
+    }
+    if (supported) {
+      attributes.put("hop.join.type", configuredJoinType);
+    }
+    attributes.put(
+        "hop.join.left_key_count",
+        (long) (meta.getKeyFields1() == null ? 0 : meta.getKeyFields1().size()));
+    attributes.put(
+        "hop.join.right_key_count",
+        (long) (meta.getKeyFields2() == null ? 0 : meta.getKeyFields2().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       List<IStream> infoStreams = meta.getTransformIOMeta().getInfoStreams();

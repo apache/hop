@@ -101,10 +101,15 @@
                             <target>
                                 <mkdir dir="${project.build.directory}/generated"/>
                                 <!-- Keep only the '- artifactId:' entries, normalized to '  - artifactId: <id>'. -->
+                                <!-- Entries with 'fullClient: false' in optional-plugins.yaml are excluded from the
+                                     full-client environment; list their artifactId here. -->
                                 <loadfile property="fullClientEnv.plugins" srcFile="${project.basedir}/src/main/resources/org/apache/hop/marketplace/optional-plugins.yaml">
                                     <filterchain>
                                         <linecontainsregexp>
                                             <regexp pattern="^\s*-\s*artifactId:\s*\S"/>
+                                        </linecontainsregexp>
+                                        <linecontainsregexp negate="true">
+                                            <regexp pattern="^\s*-\s*artifactId:\s*hop-tech-opentelemetry-light\s*$"/>
                                         </linecontainsregexp>
                                         <tokenfilter>
                                             <replaceregex pattern="^\s*-\s*artifactId:\s*(.*?)\s*$" replace=" - artifactId: \1"/>

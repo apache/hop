@@ -21,6 +21,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -232,6 +233,15 @@ public class SalesforceDelete
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.salesforce.operation",
+            "delete",
+            "hop.salesforce.delete.batch_size",
+            (long) Const.toInt(resolve(meta.getBatchSize()), 0),
+            "hop.salesforce.delete.rollback_all_on_error",
+            meta.isRollbackAllChangesOnError()));
 
     if (super.init()) {
 

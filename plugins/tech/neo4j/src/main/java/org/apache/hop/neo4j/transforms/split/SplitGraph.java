@@ -22,6 +22,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.neo4j.core.data.GraphData;
 import org.apache.hop.neo4j.core.data.GraphNodeData;
 import org.apache.hop.neo4j.core.data.GraphRelationshipData;
@@ -41,6 +42,12 @@ public class SplitGraph extends BaseTransform<SplitGraphMeta, SplitGraphData> {
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    ExecutionAttributes.merge(this, java.util.Map.of("hop.graph.split", 1L));
+    return super.init();
   }
 
   @Override

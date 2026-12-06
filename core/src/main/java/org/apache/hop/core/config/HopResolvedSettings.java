@@ -57,6 +57,11 @@ public final class HopResolvedSettings {
    * @return the effective string value
    */
   public static String resolveString(String name, String defaultValue) {
+    return Const.NVL(resolveConfiguredString(name), defaultValue);
+  }
+
+  /** Returns the configured value, including an explicit empty string, or null if absent. */
+  public static String resolveConfiguredString(String name) {
     String value = HopConfig.readStringVariable(name, null);
     Map<String, String> env = System.getenv();
     if (env.containsKey(name)) {
@@ -65,6 +70,6 @@ public final class HopResolvedSettings {
     if (System.getProperties().containsKey(name)) {
       value = System.getProperty(name);
     }
-    return Const.NVL(value, defaultValue);
+    return value;
   }
 }

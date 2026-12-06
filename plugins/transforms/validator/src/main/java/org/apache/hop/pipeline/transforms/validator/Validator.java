@@ -37,6 +37,7 @@ import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -841,6 +842,19 @@ public class Validator extends BaseTransform<ValidatorMeta, ValidatorData> imple
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.validator.rule_count",
+                (long) (meta.getValidations() == null ? 0 : meta.getValidations().size()),
+                "hop.validator.validate_all",
+                meta.isValidatingAll(),
+                "hop.validator.concatenate_errors",
+                meta.isConcatenatingErrors(),
+                "hop.validator.suppress_failed_data_logging",
+                meta.isSuppressingLogFailedData()));
+
     if (!super.init()) {
       return false;
     }

@@ -29,6 +29,7 @@ import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -119,6 +120,15 @@ public class ActionWriteToFile extends ActionBase implements Cloneable, IAction 
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.action.write_file.append", isAppendFile());
+            put("hop.action.write_file.create_parent_folder", isCreateParentFolder());
+          }
+        });
     Result result = previousResult;
     result.setResult(false);
     result.setNrErrors(1);

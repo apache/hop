@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -38,6 +39,7 @@ import org.apache.hop.core.io.CountingInputStream;
 import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -514,6 +516,19 @@ public class ZipFile extends BaseTransform<ZipFileMeta, ZipFileData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.zip.operation_code",
+                (long) meta.getOperationType(),
+                "hop.zip.overwrite_entry",
+                meta.isOverwriteZipEntry(),
+                "hop.zip.keep_source_folder",
+                meta.isKeepSourceFolder(),
+                "hop.zip.create_parent_folder",
+                meta.isCreateParentFolder()));
+
     return super.init();
   }
 }

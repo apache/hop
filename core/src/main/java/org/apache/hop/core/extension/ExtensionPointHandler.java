@@ -40,4 +40,13 @@ public class ExtensionPointHandler {
       throws HopException {
     ExtensionPointMap.getInstance().callExtensionPoint(log, variables, id, object);
   }
+
+  /** Notify independent observers; do not use for veto hooks or execution finalizers. */
+  public static void observe(
+      final ILogChannel log,
+      final IVariables variables,
+      final HopExtensionPoint point,
+      final Object payload) {
+    ExtensionPointMap.getInstance().observe(log, variables, point.id, payload);
+  }
 }

@@ -54,6 +54,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageRelationalIoEmitter;
 import org.apache.hop.lineage.LineageSinkRoutes;
@@ -1148,6 +1149,20 @@ public class TableOutput extends BaseTransform<TableOutputMeta, TableOutputData>
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.table_output.batch_requested",
+                meta.isUseBatchUpdate(),
+                "hop.table_output.truncate_requested",
+                meta.isTruncateTable(),
+                "hop.table_output.dynamic_table",
+                meta.isTableNameInField(),
+                "hop.table_output.partitioning_enabled",
+                meta.isPartitioningEnabled(),
+                "hop.table_output.return_generated_keys",
+                meta.isReturningGeneratedKeys()));
 
     if (super.init()) {
       try {

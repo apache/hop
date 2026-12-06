@@ -30,6 +30,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mail.workflow.actions.mail.MailEmbeddedImageField;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -74,14 +75,19 @@ public class MailMeta extends BaseTransformMeta<Mail, MailData> {
   @HopMetadataProperty private String subject;
 
   @HopMetadataProperty(key = "include_date")
+  @ExecutionAttribute(key = "hop.mail.transform_include_date")
   private boolean includeDate;
 
   @HopMetadataProperty(key = "include_subfolders")
+  @ExecutionAttribute(key = "hop.mail.transform_include_subfolders")
   private boolean includeSubFolders;
 
-  @HopMetadataProperty private boolean zipFilenameDynamic;
+  @ExecutionAttribute(key = "hop.mail.transform_zip_filename_dynamic")
+  @HopMetadataProperty
+  private boolean zipFilenameDynamic;
 
   @HopMetadataProperty(key = "isFilenameDynamic")
+  @ExecutionAttribute(key = "hop.mail.transform_filename_dynamic")
   private boolean filenameDynamic;
 
   @HopMetadataProperty(key = "dynamicFieldname")
@@ -109,9 +115,11 @@ public class MailMeta extends BaseTransformMeta<Mail, MailData> {
   @HopMetadataProperty private String comment;
 
   @HopMetadataProperty(key = "include_files")
+  @ExecutionAttribute(key = "hop.mail.transform_include_files")
   private boolean includingFiles;
 
   @HopMetadataProperty(key = "zip_files")
+  @ExecutionAttribute(key = "hop.mail.transform_zip_files")
   private boolean zipFiles;
 
   @HopMetadataProperty(key = "zip_name")
@@ -121,9 +129,11 @@ public class MailMeta extends BaseTransformMeta<Mail, MailData> {
   private String zipLimitSize;
 
   @HopMetadataProperty(key = "use_auth")
+  @ExecutionAttribute(key = "hop.mail.transform_use_authentication")
   private boolean usingAuthentication;
 
   @HopMetadataProperty(key = "usexoauth2")
+  @ExecutionAttribute(key = "hop.mail.transform_use_xoauth2")
   private boolean useXOAuth2;
 
   @HopMetadataProperty(key = "auth_user")
@@ -133,15 +143,19 @@ public class MailMeta extends BaseTransformMeta<Mail, MailData> {
   private String authenticationPassword;
 
   @HopMetadataProperty(key = "only_comment")
+  @ExecutionAttribute(key = "hop.mail.transform_only_send_comment")
   private boolean onlySendComment;
 
   @HopMetadataProperty(key = "use_HTML")
+  @ExecutionAttribute(key = "hop.mail.transform_use_html")
   private boolean useHTML;
 
   @HopMetadataProperty(key = "use_secure_auth")
+  @ExecutionAttribute(key = "hop.mail.transform_use_secure_authentication")
   private boolean usingSecureAuthentication;
 
   @HopMetadataProperty(key = "use_Priority")
+  @ExecutionAttribute(key = "hop.mail.transform_use_priority")
   private boolean usePriority;
 
   @HopMetadataProperty private String port;
@@ -165,7 +179,9 @@ public class MailMeta extends BaseTransformMeta<Mail, MailData> {
   public List<MailEmbeddedImageField> embeddedImages;
 
   /** Flag : attach file from content defined in a field */
-  @HopMetadataProperty private boolean attachContentFromField;
+  @ExecutionAttribute(key = "hop.mail.transform_attach_content_from_field")
+  @HopMetadataProperty
+  private boolean attachContentFromField;
 
   /** file content field name */
   @HopMetadataProperty private String attachContentField;
@@ -174,12 +190,14 @@ public class MailMeta extends BaseTransformMeta<Mail, MailData> {
   @HopMetadataProperty private String attachContentFileNameField;
 
   @HopMetadataProperty(key = "include_message_in_output")
+  @ExecutionAttribute(key = "hop.mail.transform_add_message_to_output")
   private boolean addMessageToOutput;
 
   @HopMetadataProperty(key = "message_output_field")
   private String messageOutputField;
 
   @HopMetadataProperty(key = "check_server_identity")
+  @ExecutionAttribute(key = "hop.mail.transform_check_server_identity")
   private boolean checkServerIdentity;
 
   @HopMetadataProperty(key = "trusted_hosts")

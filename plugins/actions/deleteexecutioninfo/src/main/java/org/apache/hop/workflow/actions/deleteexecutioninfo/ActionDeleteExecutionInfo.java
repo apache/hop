@@ -36,6 +36,7 @@ import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.execution.ExecutionInfoLocation;
 import org.apache.hop.execution.IExecutionInfoLocation;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -129,6 +130,25 @@ public class ActionDeleteExecutionInfo extends ActionBase implements IAction {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.execution_info.delete_all", deleteAll);
+          }
+        });
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put(
+                "hop.execution_info.retention.unit",
+                unit == null ? ExecutionInfoAgeUnit.DAYS.name() : unit.name());
+          }
+        });
+
     Result result = previousResult == null ? new Result() : previousResult;
     result.setResult(false);
     IExecutionInfoLocation iLocation = null;

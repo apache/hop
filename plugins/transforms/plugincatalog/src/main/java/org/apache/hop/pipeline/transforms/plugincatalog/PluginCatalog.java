@@ -16,9 +16,11 @@
  */
 package org.apache.hop.pipeline.transforms.plugincatalog;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -38,6 +40,19 @@ public class PluginCatalog extends BaseTransform<PluginCatalogMeta, PluginCatalo
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put("hop.plugin_catalog.include_transforms", meta.isIncludeTransforms());
+    attributes.put("hop.plugin_catalog.include_actions", meta.isIncludeActions());
+    attributes.put("hop.plugin_catalog.include_metadata", meta.isIncludeMetadataTypes());
+    attributes.put(
+        "hop.plugin_catalog.detail_level",
+        meta.getDetailLevel() == null ? null : meta.getDetailLevel().name());
+    ExecutionAttributes.merge(this, attributes);
+    return super.init();
   }
 
   @Override

@@ -20,11 +20,13 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pgvector.util.EmbeddingJsonParser;
 import org.apache.hop.pgvector.util.PgVectorDatabase;
@@ -63,6 +65,15 @@ public class PgVectorSearch extends BaseTransform<PgVectorSearchMeta, PgVectorSe
       return false;
     }
     data.minScore = Const.toDouble(resolve(meta.getMinScore()), 0.0);
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put(
+        "hop.pgvector.search.metric",
+        meta.getDistanceMetric() == null ? null : meta.getDistanceMetric().name());
+    attributes.put("hop.pgvector.search.top_k", (long) data.topK);
+    attributes.put("hop.pgvector.search.min_score", data.minScore);
+    attributes.put("hop.pgvector.search.drop_unmatched", meta.isEatingRowOnNoMatch());
+    ExecutionAttributes.merge(this, attributes);
+
     return super.init();
   }
 

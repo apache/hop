@@ -1,0 +1,20 @@
+{
+  "engineRunConfiguration": {
+    "Local": {
+      "safe_mode": false,
+      "transactional": false
+    }
+  },
+  "name": "installed-not-enabled",
+  "description": "Leaves telemetry at its default (disabled), with unusable export settings",
+  "configurationVariables": [
+    {
+      "name": "OTEL_PROPAGATORS",
+      "value": "b3"
+    },
+    {
+      "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "value": "http://127.0.0.1:1"
+    }
+  ]
+}

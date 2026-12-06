@@ -20,6 +20,8 @@ package org.apache.hop.pipeline.transforms.kafka.consumer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -31,6 +33,7 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -78,6 +81,12 @@ public class KafkaConsumerInput
   /** Initialize and do work where other transforms need to wait for... */
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.kafka.topic_count", (long) (meta.getTopics() == null ? 0 : meta.getTopics().size()));
+    attributes.put("hop.kafka.auto_commit", meta.isAutoCommit());
+    attributes.put("hop.kafka.stop_when_idle", meta.isStopWhenIdle());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     boolean superInit = super.init();
     if (!superInit) {

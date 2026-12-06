@@ -41,6 +41,7 @@ import org.apache.hop.core.io.CountingInputStream;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -169,6 +170,17 @@ public class ActionFoldersCompare extends ActionBase implements Cloneable, IActi
 
   @Override
   public Result execute(Result result, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.recursive", isIncludeSubFolders());
+            put("hop.files.compare.content", isCompareFileContent());
+            put("hop.files.compare.size", isCompareFileSize());
+            put("hop.files.compare.selection", getCompareOnly());
+          }
+        });
     result.setResult(false);
     boolean ok = true;
 

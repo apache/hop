@@ -30,6 +30,7 @@ import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pgvector.util.EmbeddingJsonParser;
 import org.apache.hop.pgvector.util.PgVectorColumnMapping;
@@ -86,6 +87,13 @@ public class PgVectorUpsert extends BaseTransform<PgVectorUpsertMeta, PgVectorUp
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.pgvector.upsert.create_table", meta.isCreateTableIfMissing(),
+            "hop.pgvector.upsert.create_hnsw_index", meta.isCreateHnswIndex(),
+            "hop.pgvector.upsert.delete_document_first", meta.isDeleteDocumentBeforeUpsert()));
+
     if (Utils.isEmpty(meta.getConnection())) {
       logError(BaseMessages.getString(PKG, "PgVectorUpsert.Validation.ConnectionRequired"));
       return false;
@@ -282,6 +290,12 @@ public class PgVectorUpsert extends BaseTransform<PgVectorUpsertMeta, PgVectorUp
           resolve(meta.getTableName()),
           indexMetric,
           Const.toInt(resolve(meta.getEmbeddingDimensions()), 768));
+      ExecutionAttributes.merge(
+          this,
+          java.util.Map.of(
+              "hop.pgvector.upsert.dimensions",
+              (long) Const.toInt(resolve(meta.getEmbeddingDimensions()), 768)));
+
     } finally {
       database.disconnect();
     }
@@ -364,6 +378,8 @@ public class PgVectorUpsert extends BaseTransform<PgVectorUpsertMeta, PgVectorUp
       // As in Table Output: one transaction for the whole run rather than JDBC autocommit, which
       // would split a document delete from the inserts that replace it.
       data.commitSize = Integer.MAX_VALUE;
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.pgvector.upsert.commit_size", (long) data.commitSize));
     }
   }
 

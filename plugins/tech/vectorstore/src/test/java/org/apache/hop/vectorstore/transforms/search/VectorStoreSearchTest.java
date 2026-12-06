@@ -19,6 +19,7 @@ package org.apache.hop.vectorstore.transforms.search;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,6 +43,7 @@ import org.apache.hop.core.vectorstore.VectorFieldType;
 import org.apache.hop.core.vectorstore.VectorFilter;
 import org.apache.hop.core.vectorstore.VectorSearchHit;
 import org.apache.hop.core.vectorstore.VectorSearchRequest;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.apache.hop.vectorstore.FakeVectorStoreConnection;
 import org.apache.hop.vectorstore.util.VectorStoreReturnField;
@@ -104,18 +106,20 @@ class VectorStoreSearchTest {
     return rowMeta;
   }
 
-  private void run(VectorStoreSearchMeta meta, List<Object[]> rows) throws Exception {
-    run(meta, rows, rowMeta());
+  private Map<String, Object> run(VectorStoreSearchMeta meta, List<Object[]> rows)
+      throws Exception {
+    return run(meta, rows, rowMeta());
   }
 
-  private void run(VectorStoreSearchMeta meta, List<Object[]> rows, IRowMeta inputRowMeta)
-      throws Exception {
+  private Map<String, Object> run(
+      VectorStoreSearchMeta meta, List<Object[]> rows, IRowMeta inputRowMeta) throws Exception {
     VectorStoreSearchData data = new VectorStoreSearchData();
     VectorStoreSearch transform =
         spy(
             new VectorStoreSearch(
                 helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline));
     assertTrue(transform.init());
+    final var attributes = ExecutionAttributes.snapshot(transform);
     transform.setInputRowMeta(inputRowMeta);
     Iterator<Object[]> iterator = rows.iterator();
     doAnswer(invocation -> iterator.hasNext() ? iterator.next() : null).when(transform).getRow();
@@ -139,6 +143,7 @@ class VectorStoreSearchTest {
       // drain
     }
     transform.dispose();
+    return attributes;
   }
 
   private Object field(int row, String name) {
@@ -147,7 +152,9 @@ class VectorStoreSearchTest {
 
   @Test
   void testARowPerHitWithTheMatchFields() throws Exception {
-    run(meta(), List.<Object[]>of(new Object[] {"[1,0]", "news", "3"}));
+    final var attributes = run(meta(), List.<Object[]>of(new Object[] {"[1,0]", "news", "3"}));
+    assertEquals(5L, attributes.get("hop.vectorstore.search.top_k"));
+    assertFalse(attributes.containsKey("hop.vectorstore.search.min_score"));
     assertEquals(2, output.size());
     assertEquals("a_0", field(0, "match_id"));
     assertEquals("a", field(0, "match_document_id"));
@@ -173,7 +180,8 @@ class VectorStoreSearchTest {
   void testMinimumScoreAppliesAfterTheTopK() throws Exception {
     VectorStoreSearchMeta meta = meta();
     meta.setMinScore("0.5");
-    run(meta, List.<Object[]>of(new Object[] {"[1,0]", "news", "3"}));
+    final var attributes = run(meta, List.<Object[]>of(new Object[] {"[1,0]", "news", "3"}));
+    assertEquals(0.5, attributes.get("hop.vectorstore.search.min_score"));
     assertEquals(1, output.size());
     assertEquals("a_0", field(0, "match_id"));
   }

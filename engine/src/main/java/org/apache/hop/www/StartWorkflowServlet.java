@@ -176,6 +176,7 @@ public class StartWorkflowServlet extends BaseHttpServlet implements IHopServerP
           }
         }
 
+        ServerRequestObservation.associate(request, workflow);
         runWorkflow(workflow);
 
         String message =

@@ -42,6 +42,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.execution.ExecutionWait;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -694,6 +695,16 @@ public class PipelineExecutor extends BaseTransform<PipelineExecutorMeta, Pipeli
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.pipeline_executor.filename_from_field",
+                meta.isFilenameInField(),
+                "hop.pipeline_executor.parameter.count",
+                (long) (meta.getParameters() == null ? 0 : meta.getParameters().size()),
+                "hop.pipeline_executor.inherit_variables",
+                meta.isInheritingAllVariables()));
 
     PipelineExecutorData pipelineExecutorData = getData();
     boolean transformSuccessfullyInitialized = super.init();

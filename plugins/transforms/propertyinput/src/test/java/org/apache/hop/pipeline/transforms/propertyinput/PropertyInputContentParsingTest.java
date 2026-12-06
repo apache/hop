@@ -16,12 +16,15 @@
  */
 package org.apache.hop.pipeline.transforms.propertyinput;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.pipeline.transforms.propertyinput.PropertyInputMeta.KeyValue;
 import org.apache.hop.pipeline.transforms.propertyinput.PropertyInputMeta.PIField;
@@ -35,6 +38,16 @@ class PropertyInputContentParsingTest extends BasePropertyParsingTest {
   private static final Object[][] BOTH_FILES = {
     {"f1", "d1"}, {"f2", "d2"}, {"g1", "e1"}, {"g2", "e2"}, {"g3", "e3"}
   };
+
+  @Test
+  void initOmitsUnsetFileType() throws Exception {
+    meta.setFileType(null);
+    init("default.properties");
+
+    final var attributes = ExecutionAttributes.snapshot(transform);
+    assertFalse(attributes.containsKey("hop.property_input.format"));
+    assertEquals(false, attributes.get("hop.property_input.filename_from_field"));
+  }
 
   @Test
   void testDefaultOptions() throws Exception {

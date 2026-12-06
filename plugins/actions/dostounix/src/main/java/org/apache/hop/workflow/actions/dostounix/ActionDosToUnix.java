@@ -43,6 +43,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.workflow.WorkflowMeta;
@@ -180,6 +181,20 @@ public class ActionDosToUnix extends ActionBase {
 
   @Override
   public Result execute(Result previousResult, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.arguments.from_previous", isArgFromPrevious());
+            put(
+                "hop.files.arguments.configured.count",
+                (long) (getFields() == null ? 0 : getFields().size()));
+            put("hop.files.recursive", isIncludeSubFolders());
+            put("hop.files.success.condition", getSuccessCondition());
+            put("hop.files.result.selection", getResultFilenames());
+          }
+        });
     Result result = previousResult;
     result.setNrErrors(1);
     result.setResult(false);

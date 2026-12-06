@@ -38,6 +38,7 @@ import org.apache.hop.core.vectorstore.VectorRecordIds;
 import org.apache.hop.core.vectorstore.VectorStoreFields;
 import org.apache.hop.core.vectorstore.VectorStoreMeta;
 import org.apache.hop.core.vectorstore.VectorValues;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -96,6 +97,18 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
       return false;
     }
     data.dimensions = Const.toInt(resolve(meta.getDimensions()), -1);
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.vectorstore.upsert.create_collection",
+            meta.isCreateCollectionIfMissing(),
+            "hop.vectorstore.upsert.delete_document_first",
+            meta.isDeleteDocumentBeforeUpsert(),
+            "hop.vectorstore.upsert.dimensions",
+            (long) data.dimensions,
+            "hop.vectorstore.upsert.batch_size",
+            (long) data.batchSize));
+
     if (data.dimensions <= 0) {
       logError(BaseMessages.getString(PKG, "VectorStoreUpsert.Validation.DimensionsPositive"));
       return false;

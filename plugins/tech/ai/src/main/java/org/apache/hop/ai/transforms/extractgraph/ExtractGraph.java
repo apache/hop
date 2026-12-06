@@ -26,6 +26,7 @@ import org.apache.hop.ai.engine.AiChatModelFactory;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -55,6 +56,14 @@ public class ExtractGraph extends BaseTransform<ExtractGraphMeta, ExtractGraphDa
       return false;
     }
     data.entityTypes = ExtractGraphMeta.splitTypes(resolve(meta.getEntityTypes()));
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.ai.entity_type_count",
+                (long) (data.entityTypes == null ? 0 : data.entityTypes.size()),
+            "hop.ai.relationship_type_count",
+                (long) (data.relationshipTypes == null ? 0 : data.relationshipTypes.size())));
+
     data.relationshipTypes = ExtractGraphMeta.splitTypes(resolve(meta.getRelationshipTypes()));
     return super.init();
   }

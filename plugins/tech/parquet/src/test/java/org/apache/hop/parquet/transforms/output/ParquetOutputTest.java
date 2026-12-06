@@ -37,6 +37,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -69,6 +70,22 @@ class ParquetOutputTest {
   @AfterEach
   void tearDown() {
     mockHelper.cleanUp();
+  }
+
+  @Test
+  void initOmitsUnsetWriterOptions() {
+    ParquetOutputMeta meta = new ParquetOutputMeta();
+    meta.setCompressionCodec(null);
+    meta.setVersion(null);
+    meta.setWriteMode(null);
+    ParquetOutput transform = createTransform(meta, new ParquetOutputData());
+
+    assertTrue(transform.init());
+    final var attributes = ExecutionAttributes.snapshot(transform);
+    assertFalse(attributes.containsKey("hop.parquet.output.compression"));
+    assertFalse(attributes.containsKey("hop.parquet.output.version"));
+    assertFalse(attributes.containsKey("hop.parquet.output.write_mode"));
+    assertEquals(0L, attributes.get("hop.parquet.output.partition_field_count"));
   }
 
   @Test

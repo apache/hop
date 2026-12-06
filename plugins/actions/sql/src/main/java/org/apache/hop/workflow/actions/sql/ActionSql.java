@@ -40,6 +40,7 @@ import org.apache.hop.core.file.IHasFilename;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageRelationalIoEmitter;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -106,6 +107,16 @@ public class ActionSql extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.action.sql.from_file", isSqlFromFile());
+            put("hop.action.sql.variable_substitution", isUseVariableSubstitution());
+            put("hop.action.sql.single_statement", isSendOneStatement());
+          }
+        });
     Result result = previousResult;
 
     DatabaseMeta databaseMeta = parentWorkflowMeta.findDatabase(connection, getVariables());

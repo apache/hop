@@ -204,6 +204,310 @@ With no listeners, activation is a cheap no-op.
 NOTE: Activation is not a guarantee of instrumentation on remote, Beam or Spark workers, nor a distributed context transport.
 Coordinator callbacks do not establish worker thread context, and lifecycle finish events do not promise that all enclosing cleanup has completed.
 
+The OpenTelemetry runtime registers an `ExecutionContexts` listener and returns a same-thread restoration scope when a record exists for the activated channel.
+If no record exists, the listener leaves the caller's context unchanged.
+Execution records retain immutable contexts and SDK leases, never an open thread-local scope.
+Start and finish callbacks therefore do not change the launcher's context or close a worker's scope.
+Nested and repeated activations reuse the execution record without starting or ending its span.
+A span can already have ended while its enclosing activation is unwinding; its immutable span context remains valid for restoration and correlation.
+A lifecycle callback must not rebind an already-open activation, because other listeners can have opened scopes above it.
+Local pipeline preparation and workflow execution take a fresh activation after their existing start hooks, so work after those hooks can see the new root record.
+Setup and the start hooks themselves still run under the earlier activation snapshot.
+Parentage uses the established logging identity, not whichever span happens to be current on the callback thread.
+For delayed children, the telemetry runtime retains a non-recording parent context while the original channel ID remains reachable through Hop logging objects.
+The workflow action also explicitly reserves ancestry before launching a child worker, keyed by the child engine rather than its not-yet-established execution ID.
+Starting the child consumes that reservation; a failed launch or a worker that exits without starting releases it.
+These entries do not hold SDK leases and are removed when their host owner closes.
+
+== OpenTelemetry integration
+
+The `hop-tech-opentelemetry-light` and `hop-tech-opentelemetry-full` plugins implement the
+execution-observability contract with OpenTelemetry. The two variants share the same runtime and
+differ only in the transport stack: light ships OTLP/HTTP protobuf with gzip (JDK HTTP sender),
+full also ships gRPC and OkHttp. They declare the same `exclusiveGroup
+org.apache.hop:opentelemetry` in the marketplace, so only one variant can be installed at a time.
+
+==== Variants and installation
+
+Choose *light* when the collector or gateway is reachable over HTTP/protobuf only; choose *full*
+when gRPC or OkHttp is required. Both variants are optional and neither belongs in the default
+client distribution; a development/full-client build may select *full* explicitly.
+
+The OpenTelemetry SDK and exporter dependencies are private to the installed plugin - they are not
+shared with Hop core, and the integration never uses `GlobalOpenTelemetry`. Installing the other
+variant while one is present is refused by the marketplace's `exclusiveGroup` constraint: uninstall
+the installed variant first, then install the other, and restart Hop for the receipt-aware switch
+to take effect.
+The shell and Windows launchers also check the installation and the marketplace homes derived from `HOP_PLUGIN_BASE_FOLDERS` before applying any pending operations.
+If a queued copy would put Light and Full together, the launchers leave the pending lists untouched and print a warning.
+A queued deletion does not count as removal during this check because the deletion can fail.
+
+=== Enablement
+
+Telemetry is disabled by default unless the process or run configuration sets `OTEL_SDK_DISABLED=false`.
+Set it to `true` to disable explicitly.
+The native OpenTelemetry autoconfiguration owns parsing, validation, signal defaults and exporter settings.
+A disabled configuration can allocate an inert SDK object, but starts no signal pipelines, exporter workers or Hop log bridge.
+When enabled, configure a collector endpoint or use the standard per-signal exporter value `none` to opt a signal out.
+An absent endpoint uses the SDK's default localhost collector address; it does not suppress exports.
+
+The initial supported execution implementation is the normal local pipeline and workflow engine.
+Remote, Beam, Spark and distributed-worker propagation is outside this scope, and the
+single-threaded engine is not part of the initial telemetry contract: activation covers its
+transform batches on the local engine, but no telemetry is claimed for it until an explicit
+support decision exists.
+
+=== Local execution observations
+
+The transform record opens before local initialization and ends at `TransformDisposed`, after disposal errors have been classified.
+`TransformDisposed` is the single final transform observation, emitted once per local copy before pipeline waiters are released, including when disposal throws.
+The redundant pre-dispose observations `TransformInitFinished` and `TransformExecutionFinished` were snapshot-only and have been removed; neither exists in the locally verified `2.20.0-rc1` release tag (`f7b464dbf1`).
+The shipped `TransformAfterInitialize` and `TransformFinished` callbacks remain unchanged; they are control-flow callbacks, not substitutes for this failure-isolated final observation.
+The local pipeline also announces disposal when preparation fails and a worker never starts.
+If the caller cleans up a successfully prepared pipeline without starting its workers, cleanup disposes its remaining copies before publishing the root terminal outcome.
+The row metric reports local transform read and written counters separately; it does not treat arbitrary result counts or external output counters as rows.
+Action spans distinguish a classified failure from a predicate returning false or an inherited error.
+The local `PipelineExecutionFinished` observation follows `PipelineCompleted` and its failure classification but precedes waiter release.
+`PipelineCompleted` exists in `2.20.0-rc1` and is retained with its control-flow semantics: a callback failure contributes to the pipeline's failed result and propagates to the caller.
+It cannot replace `PipelineExecutionFinished`, because its own callbacks can still fail after earlier completion callbacks have observed the result.
+Only the latter is the final, failure-isolated pipeline observation; it also covers preparation failures and cleanup of a prepared pipeline whose workers never started.
+The terminal observations isolate failures per observer; control-flow callbacks retain their existing failure behavior.
+Structured pipeline, workflow and transform failure events contain IDs, phase and category, not diagnostic messages, SQL fields or stacks.
+
+=== Execution attributes
+
+Components publish flat, bounded, scalar execution attributes during initialization and at
+execution boundaries under `ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY` (a `Map<String,Object>`
+in the component's `getExtensionDataMap()`). The engine reflects `@ExecutionAttribute`-annotated
+metadata and action fields at init and execute entry, an action's configuration is published before
+its body runs, and runtimes merge computed or effective values with
+`ExecutionAttributes.merge(target, Map)`.
+
+Scalar normalization is strict: enums become `name()`, byte/short/int/long become `Long`, floats
+become finite `Double`, booleans and strings pass through, and null or non-scalar values are
+omitted. Attributes are configured cardinalities or computed effective settings, never row data,
+secrets, paths, SQL, URLs or credentials.
+
+Plain attributes, including those published with `@ExecutionAttribute`, are local observations and are not exported by OpenTelemetry.
+To export reviewed, non-sensitive component metadata, use `ExecutionAttributes.mergeExportable(target, Map)` at the producer with plain Java values.
+Use stable literal keys of up to 128 characters; Hop identity and infrastructure keys remain reserved.
+Values can be booleans, integral numbers, finite floating-point numbers, enum names or reviewed strings up to 256 characters.
+The producer opts in each value explicitly, and also publishes its scalar value in the local map; a later local-only merge does not alter what was approved for export.
+At most 64 opted-in values per component are retained, and they become span attributes only, never resources, log fields or metric dimensions.
+New plugins do not need an OpenTelemetry dependency or a change to the exporter.
+Action terminal observations carry immutable local and exportable snapshots of the executable clone, including when its body throws, rather than a reference to the clone.
+
+==== Examples for transform authors
+
+Use the Hop API `org.apache.hop.execution.context.ExecutionAttributes` from your transform, not the OpenTelemetry SDK.
+The examples use `java.util.Map`.
+
+.Choose where the value goes
+[cols="2,2,2",options="header"]
+|===
+|Goal |API |Visible to
+|Publish configured metadata automatically |`@ExecutionAttribute` on metadata fields with getters |Local Hop observers
+|Publish a computed value locally |`ExecutionAttributes.merge(...)` |Local Hop observers
+|Export reviewed metadata |`ExecutionAttributes.mergeExportable(...)` |Local Hop observers and the transform span
+|===
+
+.Local only: publish a resolved count
+[source,java]
+----
+// In init(), once windowRows has been resolved and validated.
+ExecutionAttributes.merge(
+    this, Map.of("hop.transform.window.window_row_count", (long) windowRows));
+----
+
+The `_count` suffix does not make this value exportable: the publishing method controls opt-in.
+
+.Span attributes: a boolean, a count, and a mode
+[source,java]
+----
+private enum Mode {
+  TUMBLING,
+  SLIDING
+}
+
+private void publishEffectiveSettings(
+    final boolean buffered, final long windowRows, final Mode mode) {
+  ExecutionAttributes.mergeExportable(
+      this,
+      Map.of(
+          "hop.transform.window.is_buffered", buffered, // <1>
+          "hop.transform.window.window_row_count", windowRows, // <2>
+          "hop.transform.window.mode", mode)); // <3>
+}
+----
+<1> `is_buffered` exports as a boolean.
+<2> `window_row_count` accepts a nonnegative integer and exports as a `Long`.
+<3> Pass a non-null enum constant, not `mode.name()`; Hop exports the constant as a string, such as `SLIDING`.
+
+Call `publishEffectiveSettings(...)` once the values are known, normally in `init()` or after one-time setup on the first row.
+If an optional setting is absent, leave its key out of `Map.of(...)`.
+
+.Terminal count: accumulate locally, publish once
+[source,java]
+----
+// In dispose(), before cleanup clears the per-copy counter.
+ExecutionAttributes.mergeExportable(
+    this, Map.of("hop.transform.window.completed_window_count", completedWindows));
+----
+
+On the local engine, the OpenTelemetry transform span reads the final snapshot after disposal.
+Only publish the count if it is available: disposal can also run after partial or failed initialization.
+Do not merge attributes per row or duplicate Hop's built-in row counters.
+
+=== Host lifecycle
+
+CLI invocations, the desktop GUI, Jetty server instances and the embedded engine environment use independent `HopLifecycle.Owner` generations.
+A closed generation rejects late registration even if it never acquired a resource.
+A new invocation can use the same label without reopening an earlier generation.
+A dedicated host is bound to the root logging identity; its descendants use the existing logging hierarchy, including on pooled workers.
+Unbound executions use the engine environment generation.
+The OpenTelemetry runtime registers only with owners that reach an execution start and closes the shared registry when its last participating owner leaves.
+The server has a bounded producer wait: a timeout is not proof that all producers completed normally.
+When a new Hop Server starts in the same JVM, it reopens admission before the web listener accepts requests.
+Restarting after completed executions does not demonstrate that every in-flight producer can drain within the configured timeout.
+
+=== Run-configuration editors
+
+The standard pipeline and workflow run-configuration editors (the *Run configurations* metadata
+page) show an *OpenTelemetry* group. It edits the standard `configurationVariables` list of the run
+configuration - the single persisted source of truth - under the `OTEL_*` keys below. There is no
+second settings object: the group is a projection of those variables, and unknown/advanced variables
+and descriptions are preserved untouched.
+
+[cols="2,3",options="header"]
+|===
+|Field |Effect
+
+|Activation
+|`inherit`, `enabled` or `disabled`. `enabled` writes `OTEL_SDK_DISABLED=false`; `disabled` writes `OTEL_SDK_DISABLED=true`; `inherit` (or a blank value) removes the owned override entirely, so process settings apply, falling back to telemetry disabled. No separate enable flag is persisted.
+
+|Service name
+|The value of `OTEL_SERVICE_NAME`, for example `hop-server`. Variable expressions are kept and
+resolved at execution.
+
+|Endpoint
+|The all-signal OTLP endpoint `OTEL_EXPORTER_OTLP_ENDPOINT`, for example
+`http://localhost:4318` for HTTP or `http://localhost:4317` for gRPC.
+
+|Protocol
+|`inherit`, `grpc` or `http/protobuf` (`OTEL_EXPORTER_OTLP_PROTOCOL`), applied to all signals.
+
+|Compression
+|`inherit`, `none` or `gzip` (`OTEL_EXPORTER_OTLP_COMPRESSION`).
+|===
+
+An edited field replaces the effective last assignment of its key (keeping its description) and
+drops earlier duplicates of that same key; untouched keys and unrelated entries keep their original
+order and duplicates. The group is synchronized on editor open, save and engine switch, so a stale
+representation never overwrites the other.
+
+=== Setting precedence
+
+Precedence, highest first: explicit run-configuration entries, JVM `otel.*` properties, OS `OTEL_*` environment variables, then SDK defaults with Hop's disabled-by-default setting.
+The plugin supplies only the explicit run overrides to native SDK autoconfiguration; it does not copy, parse or merge process settings itself.
+Light supplies `http/protobuf` as a native autoconfiguration default because it ships only the JDK HTTP sender; Full retains the SDK's default protocol and supports explicit HTTP/protobuf or gRPC.
+Process settings and explicit run overrides take precedence over the Light transport default.
+Hop's existing engine factories apply and resolve the run-configuration variables before observation starts.
+The plugin reads those already-applied values for the declared keys, accepting both `OTEL_*` and dotted `otel.*` names in the run configuration.
+Inherited variables without a run-configuration declaration are not treated as explicit overrides: Hop's flattened variable scope does not retain their origin, and importing them would incorrectly promote environment settings above JVM settings.
+Use the run-configuration Variables list for advanced OTel options, including signal-specific endpoints, headers, TLS credentials, exporter selection and batch tuning.
+Signal-specific HTTP endpoints are used verbatim; general HTTP endpoints have the signal suffix appended by the SDK, including after a path prefix.
+SDKs share the same explicit override map while leases are active, regardless of unrelated run variables.
+Process settings remain stable for the lifetime of a shared SDK entry; changing them is not a live reconfiguration mechanism.
+The last lease release or registry shutdown waits up to ten seconds for SDK shutdown completion.
+
+=== Collector validation
+
+A pinned `otel/opentelemetry-collector` image, the configuration and the documented commands live
+under the plugin module's `src/test/docker`: `collector.yaml` and `README.adoc`. The collector
+exposes both OTLP ports (gRPC `4317`, HTTP `4318`) and prints every received trace, metric and log
+batch on its stdout. Use the pinned digest; do not use `latest`.
+
+=== Telemetry schema
+
+The exported schema is frozen. Stable definition metadata lives on the immutable resource for all
+three signals; execution-specific values live on spans and log records, never on the resource.
+
+.Resource attributes
+[options="header",cols="2,3"]
+|===
+|Attribute|Meaning
+|`service.name`|Standard effective configured service name
+|`service.version`|Stable service version if supplied, not the execution id
+|`hop.runtime.version`|Actual Hop runtime version
+|`hop.plugin.version`|Installed telemetry plugin version
+|`hop.telemetry.schema.version`|Literal schema version `1`
+|`hop.definition.kind`|`pipeline` or `workflow`
+|`hop.pipeline.name`, `hop.workflow.name`|Owning stable definition name where available
+|`hop.pipeline.version`, `hop.workflow.version`|Definition version only when an actual source exists; omitted otherwise
+|===
+
+Only explicitly named definitions are eligible: names synchronized with filenames are not read for telemetry.
+Eligible names start with an ASCII letter or digit and contain at most 96 ASCII letters, digits, spaces, underscores or hyphens.
+The registry admits at most 64 distinct named definitions per runtime generation; further definitions retain only their kind on the resource.
+Definition names are operator-controlled metadata and must not contain secrets.
+Components inherit their owning definition resource; a nested pipeline or workflow has its own definition resource.
+No raw definition path is exported; Hop does not derive resource fields from the user, host or tenant.
+
+.Span attributes
+[options="header",cols="2,3"]
+|===
+|Attribute|Meaning
+|`hop.execution.kind`|pipeline/workflow/transform/action
+|`hop.execution.id`|Existing actual log channel id
+|`hop.execution.parent.id`|Existing immediate logging parent id, if available
+|`hop.execution.run.id`|Owning pipeline/workflow channel id
+|`hop.execution.outcome`|success/failure/cancelled; a false evaluation is not necessarily failure
+|`hop.transform.name`|Actual transform name
+|`hop.transform.plugin.id`|Registered transform id
+|`hop.transform.copy`|Long copy number
+|`hop.action.name`|Actual action name
+|`hop.action.plugin.id`|Registered action id
+|`hop.action.copy`|Long only when an actual supported source exists
+|`hop.errors`|Supported terminal error count
+|`hop.rows.read`, `hop.rows.written`|Rows read from or emitted into the pipeline flow
+|`hop.rows.input`, `hop.rows.output`|Rows read from an external source or written to an external destination, as reported by the transform
+|`hop.rows.updated`, `hop.rows.skipped`, `hop.rows.rejected`|Other supported transform counters
+|===
+
+Span names are `pipeline <name>`, `workflow <name>`, `transform <name>`, `action <name>`. All
+baseline spans use `INTERNAL`. `ERROR` is set only for a classified failure; success and clean
+cancellation stay `UNSET`. Inherited cumulative action `Result` counters are not summed as if each
+invocation produced them independently.
+
+Failures consume `org.apache.hop.core.failure.ExecutionFailure`: a stable failure id, phase,
+category, component kind and execution ID (and transform copy), and causal/root IDs are exported and deduplicated per observed span.
+The exception class is included as `hop.failure.exception.class` only for an exact match to the finite Hop failure-classification rules, and never for a class inferred from a log.
+Raw `Throwable` objects, messages, SQL and stack content are not exported.
+
+.Metrics
+[options="header",cols="2,3"]
+|===
+|Instrument|Meaning
+|`hop.execution.started`|Counter, unit `{execution}`
+|`hop.execution.completed`|Counter, unit `{execution}`
+|`hop.execution.duration`|Histogram, unit `s`, monotonic elapsed measurement
+|`hop.execution.rows`|Terminal counter, unit `{row}`, only for genuinely row-semantic supported observations
+|`hop.telemetry.dropped`|Bounded diagnostics counter, unit `{item}`, finite signal/reason codes
+|===
+
+Metric dimensions are restricted to bounded execution kind, plugin id where appropriate, outcome,
+and finite row-counter kind. No execution ids, custom metadata, paths, targets or arbitrary names
+are metric dimensions. Table/file operations are not counted as physical rows merely because a
+`Result` field is row-named.
+
+=== Privacy
+
+Only bounded execution attributes are exported to spans and metrics.
+OTLP log records preserve the formatted Hop message, which can contain application data and local paths.
+Outside the standalone runner, Hop exports a message only for a matching execution with logs enabled.
+For standalone `hop-run.sh`, process-level logs include the startup messages still retained in the Hop log buffer and subsequent Hop messages without requiring an active execution channel.
+The bridge does not add throwable messages or stacks, capture arbitrary stdout/stderr, or export `ROWLEVEL` events.
+
 == Logging
 
 A logging plugin participates in the lifecycle of the logging subsystem.

@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +35,7 @@ import org.apache.hop.databricks.client.DatabricksJobsClient;
 import org.apache.hop.databricks.client.DatabricksRunLifeCycleState;
 import org.apache.hop.databricks.client.DatabricksRunStatus;
 import org.apache.hop.databricks.metadata.DatabricksConnection;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,6 +81,27 @@ class ActionDatabricksJobRunTest {
     action.execute(result, 0);
     assertEquals(1, result.getNrErrors());
     assertFalse(result.isResult());
+  }
+
+  @Test
+  void blankRunModeUsesExistingJobWithoutPublishingTheBlankMode() throws Exception {
+    when(client.runNow(anyLong(), anyMap())).thenReturn(5L);
+    ActionDatabricksJobRun action = new ActionDatabricksJobRun("run");
+    action.setMetadataProvider(metadataProvider);
+    action.setConnectionName("dbx");
+    action.setJobId("9");
+    action.setRunMode("");
+    action.setWaitMode(ActionDatabricksJobRun.WAIT_FIRE_AND_FORGET);
+    action.setClientFactory((c, v) -> client);
+
+    Result result = action.execute(new Result(), 0);
+
+    assertTrue(result.isResult());
+    verify(client).runNow(eq(9L), anyMap());
+    final var attributes = ExecutionAttributes.snapshot(action);
+    assertFalse(attributes.containsKey("hop.databricks.run_mode"));
+    assertEquals(
+        ActionDatabricksJobRun.WAIT_FIRE_AND_FORGET, attributes.get("hop.databricks.wait_mode"));
   }
 
   @Test

@@ -18,8 +18,10 @@
 package org.apache.hop.pipeline.transforms.drools;
 
 import java.util.Arrays;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -41,6 +43,15 @@ public class RulesExecutor extends BaseTransform<RulesExecutorMeta, RulesExecuto
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.transform.rules.result_count",
+                (long)
+                    (meta.getRuleResultColumns() == null ? 0 : meta.getRuleResultColumns().size()),
+                "hop.transform.rules.keep_input",
+                meta.isKeepInputFields()));
 
     return super.init();
   }

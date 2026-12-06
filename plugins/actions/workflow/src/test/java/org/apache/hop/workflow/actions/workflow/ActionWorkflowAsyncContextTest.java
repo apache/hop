@@ -23,19 +23,29 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.Result;
+import org.apache.hop.core.extension.ExtensionPointMap;
+import org.apache.hop.core.extension.HopExtensionPoint;
+import org.apache.hop.core.extension.IExtensionPoint;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.logging.LoggingRegistry;
+import org.apache.hop.core.plugins.IClassLoadingPlugin;
+import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.execution.context.ExecutionContexts;
+import org.apache.hop.workflow.WorkflowChildLaunch;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.actions.start.ActionStart;
@@ -46,6 +56,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 class ActionWorkflowAsyncContextTest {
+  private interface LaunchObserverPlugin extends IPlugin, IClassLoadingPlugin {}
+
   private static final ThreadLocal<String> CURRENT = new ThreadLocal<>();
 
   @BeforeAll
@@ -125,6 +137,15 @@ class ActionWorkflowAsyncContextTest {
             ends.incrementAndGet();
             finished.countDown();
           });
+      final var launches = new CopyOnWriteArrayList<WorkflowChildLaunch>();
+      final var observer = mock(LaunchObserverPlugin.class);
+      when(observer.getName()).thenReturn(HopExtensionPoint.WorkflowChildLaunch.id);
+      when(observer.getIds()).thenReturn(new String[] {"test-workflow-child-launch"});
+      doReturn(IExtensionPoint.class).when(observer).getMainType();
+      final IExtensionPoint<WorkflowChildLaunch> capture =
+          (log, variables, launch) -> launches.add(launch);
+      when(observer.loadClass(IExtensionPoint.class)).thenReturn(capture);
+      ExtensionPointMap.getInstance().addExtensionPoint(observer);
       try (final var registration =
               ExecutionContexts.addListener(
                   logChannelId -> {
@@ -158,6 +179,8 @@ class ActionWorkflowAsyncContextTest {
           assertTrue(entered.await(5, TimeUnit.SECONDS));
           assertNull(childState.get(), "No-wait launcher must return before child completion");
           assertNull(actionLogId.get(), "Child execution is still delayed after launcher return");
+          assertEquals(
+              List.of(new WorkflowChildLaunch(child, action.getLogChannelId(), true)), launches);
           release.countDown();
           assertTrue(finished.await(5, TimeUnit.SECONDS));
           assertEquals(fail, failures.get() > 0);
@@ -191,9 +214,16 @@ class ActionWorkflowAsyncContextTest {
             assertFalse(thread.isAlive(), "No-wait workflow runner must terminate");
           }
         }
+        assertEquals(
+            List.of(
+                new WorkflowChildLaunch(child, action.getLogChannelId(), true),
+                new WorkflowChildLaunch(child, action.getLogChannelId(), false)),
+            launches);
         assertEquals("worker-before", restored.get());
         assertEquals(0, mismatchedScopes.get());
         assertNull(CURRENT.get());
+      } finally {
+        ExtensionPointMap.getInstance().removeExtensionPoint(observer);
       }
     }
   }

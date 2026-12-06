@@ -24,8 +24,9 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Static final field annotated with "Variable" are automatically recognized and registered as a
- * described variable.
+ * Declares a described variable. Static declarations keep their field name as the registered key.
+ * Instance declarations are registered under their uppercase snake-case name and can be populated
+ * explicitly with {@link VariableInjector#inject(Object, IVariables)}.
  */
 @Documented
 @Retention(RetentionPolicy.RUNTIME)
@@ -33,6 +34,15 @@ import java.lang.annotation.Target;
 public @interface Variable {
   /** The default value */
   String value() default "";
+
+  /** Inclusive lower bound for an injected integer or long. */
+  long min() default Long.MIN_VALUE;
+
+  /** Inclusive upper bound for an injected integer or long. */
+  long max() default Long.MAX_VALUE;
+
+  /** Use the annotation default instead of throwing on an invalid configured value. */
+  boolean fallbackOnInvalid() default false;
 
   /** The description of the variable, can be translated i18n::key */
   String description() default "";

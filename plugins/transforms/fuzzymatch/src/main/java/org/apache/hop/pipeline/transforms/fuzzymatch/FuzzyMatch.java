@@ -27,7 +27,9 @@ import com.wcohen.ss.NeedlemanWunsch;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.PriorityQueue;
 import org.apache.commons.codec.language.DoubleMetaphone;
 import org.apache.commons.codec.language.Metaphone;
@@ -44,6 +46,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -521,6 +524,19 @@ public class FuzzyMatch extends BaseTransform<FuzzyMatchMeta, FuzzyMatchData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    if (meta.getAlgorithm() != null) {
+      attributes.put("hop.transform.fuzzy.algorithm", meta.getAlgorithm().getCode());
+    }
+    if (meta.getMatchMode() != null) {
+      attributes.put("hop.transform.fuzzy.match_mode", meta.getMatchMode().getCode());
+    }
+    attributes.put("hop.transform.fuzzy.case_sensitive", meta.isCaseSensitive());
+    attributes.put("hop.transform.fuzzy.closest_only", meta.isCloserValue());
+    attributes.put(
+        "hop.transform.fuzzy.return_field_count",
+        (long) (meta.getLookupValues() == null ? 0 : meta.getLookupValues().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (!super.init()) {
       return false;
     }

@@ -25,6 +25,7 @@ import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -65,9 +66,11 @@ public class GoogleSheetsOutputMeta
   private String shareDomain;
 
   @HopMetadataProperty(key = "CREATE", injectionGroupKey = "SHEET")
+  @ExecutionAttribute(key = "hop.google.sheets_output.create")
   private boolean create;
 
   @HopMetadataProperty(key = "APPEND", injectionGroupKey = "SHEET")
+  @ExecutionAttribute(key = "hop.google.sheets_output.append")
   private boolean append;
 
   @HopMetadataProperty(key = "timeout", injectionGroupKey = "SHEET")
@@ -86,6 +89,7 @@ public class GoogleSheetsOutputMeta
   private String appName;
 
   @HopMetadataProperty(key = "replace_sheet", injectionGroupKey = "SHEET")
+  @ExecutionAttribute(key = "hop.google.sheets_output.replace_sheet")
   private boolean replaceSheet;
 
   @HopMetadataProperty private String proxyHost;

@@ -24,7 +24,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.RowMetaAndData;
 import org.apache.hop.core.database.Database;
@@ -40,6 +42,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -762,6 +765,19 @@ public class CombinationLookup extends BaseTransform<CombinationLookupMeta, Comb
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.lookup.hash", meta.isUseHash());
+    attributes.put("hop.transform.lookup.replace_fields", meta.isReplaceFields());
+    attributes.put("hop.transform.cache.preload", meta.isPreloadCache());
+    attributes.put("hop.transform.cache.capacity", (long) meta.getCacheSize());
+    attributes.put("hop.transform.db.commit_size", (long) meta.getCommitSize());
+    attributes.put(
+        "hop.transform.lookup.key_count",
+        (long)
+            (meta.getFields() == null || meta.getFields().getKeyFields() == null
+                ? 0
+                : meta.getFields().getKeyFields().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       data.realSchemaName = resolve(meta.getSchemaName());
       data.realTableName = resolve(meta.getTableName());

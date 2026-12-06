@@ -17,7 +17,10 @@
 
 package org.apache.hop.workflow;
 
+import java.util.Map;
 import org.apache.hop.core.Result;
+import org.apache.hop.core.failure.ExecutionFailure;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.engine.IWorkflowEngine;
 
@@ -39,6 +42,28 @@ public class WorkflowExecutionExtension {
    * with {@link org.apache.hop.core.logging.LoggingBuffer}.
    */
   public String actionLogChannelId;
+
+  /**
+   * For {@code WorkflowActionExecutionFinished} only: the lifecycle exception that escaped the
+   * action execution body (never a failure recorded in a returned result). Observational payload;
+   * never exported raw.
+   */
+  public Throwable throwable;
+
+  /** Classified failure of this clone, excluding predicate results and inherited errors. */
+  public boolean actionFailed;
+
+  /** Failure classified for this clone, never an inherited failure from its input. */
+  public ExecutionFailure actionFailure;
+
+  /** Immutable scalar snapshot from the actual executable clone at its terminal boundary. */
+  public Map<String, Object> actionAttributes = Map.of();
+
+  /** Producer-approved, bounded observations from the actual executable clone. */
+  public ExecutionAttributes.ExportSnapshot exportableActionAttributes;
+
+  /** Plugin ID of the actual executable clone. */
+  public String actionPluginId;
 
   public WorkflowExecutionExtension(
       IWorkflowEngine<WorkflowMeta> workflow,

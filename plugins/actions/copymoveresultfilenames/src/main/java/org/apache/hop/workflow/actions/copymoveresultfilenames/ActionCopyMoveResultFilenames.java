@@ -37,6 +37,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
@@ -165,6 +166,20 @@ public class ActionCopyMoveResultFilenames extends ActionBase implements Cloneab
 
   @Override
   public Result execute(Result result, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.operation", getAction() == null ? null : getAction().getCode());
+            put("hop.files.filter.enabled", isSpecifyWildcard());
+            put("hop.files.overwrite", isOverwriteFile());
+            put("hop.files.destination.create_folder", isCreateDestinationFolder());
+            put("hop.files.result.remove_source", isRemovedSourceFilename());
+            put("hop.files.result.add_destination", isAddDestinationFilename());
+            put("hop.files.success.condition", getSuccessCondition());
+          }
+        });
     result.setNrErrors(1);
     result.setResult(false);
 

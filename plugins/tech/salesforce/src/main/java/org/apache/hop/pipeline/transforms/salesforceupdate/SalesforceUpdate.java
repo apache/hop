@@ -25,6 +25,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -301,6 +302,8 @@ public class SalesforceUpdate
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(this, java.util.Map.of("hop.salesforce.operation", "update"));
+
     if (super.init()) {
       try {
         // Do we need to rollback all changes on error

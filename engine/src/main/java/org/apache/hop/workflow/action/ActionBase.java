@@ -431,6 +431,16 @@ public abstract class ActionBase
     //
     HopMetadataCopyUtil.copyMetadataProperties(this, je);
 
+    // The extension data map is runtime state, not persisted metadata. Metadata copying does not
+    // touch it, so isolate map membership here: the copy gets its own outer map with the same
+    // entries. This keeps runtime attributes on the executable clone from leaking into the
+    // template, and vice versa, while preserving existing unrelated entries. Values remain shared
+    // shallowly, as before.
+    //
+    if (extensionDataMap != null && !extensionDataMap.isEmpty()) {
+      je.extensionDataMap = new HashMap<>(extensionDataMap);
+    }
+
     return je;
   }
 

@@ -17,10 +17,12 @@
 
 package org.apache.hop.pipeline.transforms.pgpdecryptstream;
 
+import java.util.Map;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -160,6 +162,10 @@ public class PGPDecryptStream extends BaseTransform<PGPDecryptStreamMeta, PGPDec
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of("hop.pgp.decrypt.passphrase_from_field", meta.isPassPhraseFromField()));
 
     if (super.init()) {
       if (Utils.isEmpty(meta.getResultFieldName())) {

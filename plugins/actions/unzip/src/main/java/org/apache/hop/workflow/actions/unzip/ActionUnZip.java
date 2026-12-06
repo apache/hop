@@ -43,6 +43,7 @@ import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -192,6 +193,19 @@ public class ActionUnZip extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.action.unzip.from_previous", isFromPrevious());
+            put("hop.action.unzip.root_zip", isRootZip());
+            put(
+                "hop.action.unzip.file_exists_mode",
+                getIfFileExist() == null ? null : getIfFileExist().name());
+            put("hop.action.unzip.after_mode", (long) afterUnzip);
+          }
+        });
     Result result = previousResult;
     result.setResult(false);
     result.setNrErrors(1);

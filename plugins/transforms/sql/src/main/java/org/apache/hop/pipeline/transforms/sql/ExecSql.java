@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.DbCache;
 import org.apache.hop.core.Result;
@@ -45,6 +46,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageRelationalIoEmitter;
 import org.apache.hop.pipeline.Pipeline;
@@ -675,6 +677,18 @@ public class ExecSql extends BaseTransform<ExecSqlMeta, ExecSqlData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.exec_sql.per_input_row",
+                meta.isExecutedEachInputRow(),
+                "hop.exec_sql.single_statement",
+                meta.isSingleStatement(),
+                "hop.exec_sql.bind_parameters",
+                meta.isParams(),
+                "hop.exec_sql.argument.count",
+                (long) (meta.getArguments() == null ? 0 : meta.getArguments().size())));
 
     if (super.init()) {
 

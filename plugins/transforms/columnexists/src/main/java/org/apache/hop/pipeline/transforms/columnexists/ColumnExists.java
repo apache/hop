@@ -17,11 +17,13 @@
 
 package org.apache.hop.pipeline.transforms.columnexists;
 
+import java.util.Map;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -164,6 +166,10 @@ public class ColumnExists extends BaseTransform<ColumnExistsMeta, ColumnExistsDa
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of("hop.transform.db.table_from_field", meta.isTablenameInfield()));
 
     if (super.init()) {
       if (!meta.isTablenameInfield()) {

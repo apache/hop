@@ -27,6 +27,7 @@ import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.logging.LoggingObjectType;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.workflow.action.ActionBase;
@@ -202,6 +203,16 @@ public class ActionWriteToLog extends ActionBase implements Cloneable, IAction {
    */
   @Override
   public Result execute(Result prevResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put(
+                "hop.action.write_log.level",
+                getActionLogLevel() == null ? null : getActionLogLevel().name());
+          }
+        });
     prevResult.setResult(evaluate(prevResult));
     return prevResult;
   }

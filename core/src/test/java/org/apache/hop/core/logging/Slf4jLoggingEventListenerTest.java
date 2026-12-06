@@ -67,6 +67,69 @@ class Slf4jLoggingEventListenerTest {
   }
 
   @Test
+  void standaloneStartupReplaysWithTheResolverAvailableAtFlush() {
+    final var startup = Slf4jLoggingEventListener.bufferStandaloneStartup();
+    try (startup;
+        var resolver =
+            Slf4jLoggingEventListener.addTraceResolver(
+                id -> new Slf4jLoggingEventListener.TraceIds("runner-trace", "runner-span"))) {
+      listener.eventAdded(logEvent);
+      verifyNoInteractions(hopLogger);
+      doAnswer(
+              call -> {
+                assertEquals("runner-trace", MDC.get("trace_id"));
+                assertEquals("runner-span", MDC.get("span_id"));
+                return null;
+              })
+          .when(hopLogger)
+          .info("subject message");
+      startup.close();
+      verify(hopLogger).info("subject message");
+    }
+    assertNull(MDC.get("trace_id"));
+  }
+
+  @Test
+  void traceMdcFollowsTheEventChannelAndRestoresExistingValues() {
+    MDC.put("trace_id", "outer-trace");
+    MDC.put("span_id", "outer-span");
+    try (var registration =
+        Slf4jLoggingEventListener.addTraceResolver(
+            id ->
+                logChannelId.equals(id)
+                    ? new Slf4jLoggingEventListener.TraceIds("trace", "span")
+                    : null)) {
+      doAnswer(
+              call -> {
+                assertEquals("trace", MDC.get("trace_id"));
+                assertEquals("span", MDC.get("span_id"));
+                return null;
+              })
+          .when(hopLogger)
+          .info("subject message");
+      listener.eventAdded(logEvent);
+      assertEquals("outer-trace", MDC.get("trace_id"));
+      assertEquals("outer-span", MDC.get("span_id"));
+
+      when(message.getLogChannelId()).thenReturn("unrelated");
+      doAnswer(
+              call -> {
+                assertNull(MDC.get("trace_id"));
+                assertNull(MDC.get("span_id"));
+                return null;
+              })
+          .when(hopLogger)
+          .info("subject message");
+      listener.eventAdded(logEvent);
+      assertEquals("outer-trace", MDC.get("trace_id"));
+      assertEquals("outer-span", MDC.get("span_id"));
+    } finally {
+      MDC.remove("trace_id");
+      MDC.remove("span_id");
+    }
+  }
+
+  @Test
   void testAddLogEventNoRegisteredLogObject() {
     listener.eventAdded(logEvent);
     verify(hopLogger).info(String.format("%s %s", messageSub, msgText));

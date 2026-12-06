@@ -25,6 +25,7 @@ import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoField;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
@@ -32,6 +33,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.lakehouse.LakeField;
 import org.apache.hop.lakehouse.LakeFormats;
 import org.apache.hop.lakehouse.iceberg.IcebergRowReader;
@@ -73,6 +75,39 @@ public class LakeTableInput extends BaseTransform<LakeTableInputMeta, LakeTableI
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    if (!super.init()) {
+      return false;
+    }
+    String resolvedFormat = resolve(meta.getFormat());
+    String resolvedIdentifierMode = resolve(meta.getIdentifierMode());
+    String resolvedTimeTravelType = resolve(meta.getTimeTravelType());
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put(
+        "hop.lakehouse.output_format",
+        LakeFormats.FORMAT_DELTA.equalsIgnoreCase(resolvedFormat)
+            ? LakeFormats.FORMAT_DELTA
+            : LakeFormats.FORMAT_ICEBERG.equalsIgnoreCase(resolvedFormat)
+                ? LakeFormats.FORMAT_ICEBERG
+                : null);
+    attributes.put(
+        "hop.lakehouse.identifier_mode",
+        LakeTableInputMeta.MODE_PATH.equalsIgnoreCase(resolvedIdentifierMode)
+                || LakeTableInputMeta.MODE_TABLE.equalsIgnoreCase(resolvedIdentifierMode)
+            ? resolvedIdentifierMode
+            : null);
+    attributes.put(
+        "hop.lakehouse.time_travel_type",
+        LakeTableInputMeta.TIME_TRAVEL_NONE.equalsIgnoreCase(resolvedTimeTravelType)
+                || LakeTableInputMeta.TIME_TRAVEL_VERSION.equalsIgnoreCase(resolvedTimeTravelType)
+                || LakeTableInputMeta.TIME_TRAVEL_TIMESTAMP.equalsIgnoreCase(resolvedTimeTravelType)
+            ? resolvedTimeTravelType
+            : null);
+    ExecutionAttributes.merge(this, attributes);
+    return true;
   }
 
   @Override

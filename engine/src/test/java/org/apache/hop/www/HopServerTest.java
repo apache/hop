@@ -18,17 +18,43 @@
 package org.apache.hop.www;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
+import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.server.HopServerMeta;
 import org.junit.jupiter.api.Test;
 
 class HopServerTest {
+
+  @Test
+  void aNewServerReopensAdmissionAfterPreviousShutdown() throws Exception {
+    HopEnvironment.init();
+    final var previousConfig = HopServerSingleton.getHopServerConfig();
+    final var server = new HopServer();
+    final var serverMeta = new HopServerMeta("restart", "127.0.0.1", "0", "cluster", "cluster");
+    serverMeta.setEnableAuth(false);
+    final var config = new HopServerConfig(serverMeta);
+    config.setJoining(false);
+    server.setConfig(config);
+    server.setVariables(new Variables());
+
+    try {
+      HopServerSingleton.setServerShuttingDown(true);
+      server.runHopServer();
+      assertFalse(HopServerSingleton.isServerShuttingDown());
+    } finally {
+      server.shutdown();
+      HopServerSingleton.setServerShuttingDown(false);
+      HopServerSingleton.setHopServerConfig(previousConfig);
+    }
+  }
 
   @Test
   void logEnabledProjectVariablesFailsWhenProjectNameSetWithoutHome() {

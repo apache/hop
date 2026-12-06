@@ -120,6 +120,7 @@ import org.apache.hop.execution.Execution;
 import org.apache.hop.execution.ExecutionInfoLocation;
 import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.IExecutionInfoLocation;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -157,6 +158,13 @@ public class SystemData extends BaseTransform<SystemDataMeta, SystemDataData> {
   /** Initializes the transform and prepares all field resolvers. */
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.system_info.field.count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
+
     if (super.init()) {
       List<TransformMeta> previous = getPipelineMeta().findPreviousTransforms(getTransformMeta());
       if (!Utils.isEmpty(previous)) {

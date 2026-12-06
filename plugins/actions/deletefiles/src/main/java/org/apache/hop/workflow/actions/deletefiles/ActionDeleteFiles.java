@@ -38,6 +38,7 @@ import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -89,6 +90,18 @@ public class ActionDeleteFiles extends ActionBase {
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.arguments.from_previous", isArgFromPrevious());
+            put("hop.files.recursive", isIncludeSubfolders());
+            put(
+                "hop.files.arguments.configured.count",
+                (long) (getFileItems() == null ? 0 : getFileItems().size()));
+          }
+        });
     List<RowMetaAndData> resultRows = result.getRows();
 
     int numberOfErrFiles = 0;

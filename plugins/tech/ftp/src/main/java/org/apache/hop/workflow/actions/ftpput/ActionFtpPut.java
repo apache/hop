@@ -36,6 +36,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -103,19 +104,24 @@ public class ActionFtpPut extends ActionBase implements Cloneable, IAction, IFtp
   private String wildcard;
 
   @HopMetadataProperty(key = "binary")
+  @ExecutionAttribute(key = "hop.ftp.binary_mode")
   private boolean binaryMode;
 
   @HopMetadataProperty(key = "timeout")
+  @ExecutionAttribute(key = "hop.ftp.timeout")
   private int timeout;
 
   @HopMetadataProperty(key = "remove")
+  @ExecutionAttribute(key = "hop.ftp.remove")
   private boolean remove;
 
   /* Don't overwrite files */
   @HopMetadataProperty(key = "only_new")
+  @ExecutionAttribute(key = "hop.ftp.only_new_files")
   private boolean onlyPuttingNewFiles;
 
   @HopMetadataProperty(key = "active")
+  @ExecutionAttribute(key = "hop.ftp.active_connection")
   private boolean activeConnection;
 
   /* how to convert list of filenames e.g. */

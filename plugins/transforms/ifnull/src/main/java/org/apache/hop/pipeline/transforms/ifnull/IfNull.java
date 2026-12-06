@@ -19,12 +19,15 @@ package org.apache.hop.pipeline.transforms.ifnull;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -253,6 +256,17 @@ public class IfNull extends BaseTransform<IfNullMeta, IfNullData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.nulls.select_fields", meta.isSelectFields());
+    attributes.put("hop.nulls.select_value_types", meta.isSelectValuesType());
+    attributes.put("hop.nulls.empty_string_all", meta.isSetEmptyStringAll());
+    attributes.put(
+        "hop.nulls.field_rule_count",
+        (long) (meta.getFields() == null ? 0 : meta.getFields().size()));
+    attributes.put(
+        "hop.nulls.type_rule_count",
+        (long) (meta.getValueTypes() == null ? 0 : meta.getValueTypes().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       // Add init code here.

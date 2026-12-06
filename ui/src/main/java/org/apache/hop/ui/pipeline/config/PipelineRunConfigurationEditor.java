@@ -17,6 +17,7 @@
 
 package org.apache.hop.ui.pipeline.config;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +42,7 @@ import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engine.PipelineEnginePluginType;
 import org.apache.hop.server.loadbalance.ILoadBalancingRunConfiguration;
 import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.config.OpenTelemetryRunConfigurationWidgets;
 import org.apache.hop.ui.core.dialog.BaseDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
@@ -100,6 +102,7 @@ public class PipelineRunConfigurationEditor extends MetadataEditor<PipelineRunCo
   private IPipelineEngineRunConfiguration engineListenerConfiguration;
   private IGuiPluginCompositeWidgetsListener engineListener;
   private LoadBalancingRunConfigurationWidgets loadBalancingWidgets;
+  private OpenTelemetryRunConfigurationWidgets openTelemetryWidgets;
 
   private Map<String, IPipelineEngineRunConfiguration> metaMap;
   private TableView wVariables;
@@ -452,6 +455,9 @@ public class PipelineRunConfigurationEditor extends MetadataEditor<PipelineRunCo
 
     wTabFolder.setSelection(0);
 
+    // Flush the outgoing view before the user edits the other projection of the working list.
+    wTabFolder.addListener(SWT.Selection, e -> flushConfigurationVariables());
+
     // Add listeners...
     //
     Listener modifyListener = e -> setChanged();
@@ -478,6 +484,7 @@ public class PipelineRunConfigurationEditor extends MetadataEditor<PipelineRunCo
     }
     guiCompositeWidgets = null;
     loadBalancingWidgets = null;
+    openTelemetryWidgets = null;
 
     if (workingConfiguration.getEngineRunConfiguration() != null) {
       guiCompositeWidgets = new GuiCompositeWidgets(manager.getVariables());
@@ -488,6 +495,10 @@ public class PipelineRunConfigurationEditor extends MetadataEditor<PipelineRunCo
                 manager.getVariables(), manager.getMetadataProvider());
         loadBalancingWidgets.registerServersGroup(guiCompositeWidgets, e -> setChanged());
       }
+      openTelemetryWidgets =
+          new OpenTelemetryRunConfigurationWidgets(
+              manager.getVariables(), manager.getMetadataProvider());
+      openTelemetryWidgets.registerOpenTelemetryGroup(guiCompositeWidgets, e -> setChanged());
       guiCompositeWidgets.createCompositeWidgets(
           workingConfiguration.getEngineRunConfiguration(),
           null,
@@ -698,6 +709,9 @@ public class PipelineRunConfigurationEditor extends MetadataEditor<PipelineRunCo
               instanceof ILoadBalancingRunConfiguration loadBalancing) {
         loadBalancingWidgets.setServers(loadBalancing);
       }
+      if (openTelemetryWidgets != null) {
+        openTelemetryWidgets.load(workingConfiguration.getConfigurationVariables());
+      }
     } else {
       if (!wPluginType.getText().isEmpty()) {
         wPluginType.setText("");
@@ -718,6 +732,13 @@ public class PipelineRunConfigurationEditor extends MetadataEditor<PipelineRunCo
     }
     wLineageSink.setText(Const.NVL(workingConfiguration.getLineageSinkName(), ""));
 
+    setVariablesTableContent();
+  }
+
+  private void setVariablesTableContent() {
+    wVariables.table.removeAll();
+    wVariables.table.setItemCount(
+        Math.max(1, workingConfiguration.getConfigurationVariables().size()));
     for (int i = 0; i < workingConfiguration.getConfigurationVariables().size(); i++) {
       DescribedVariable vvd = workingConfiguration.getConfigurationVariables().get(i);
       TableItem item = wVariables.table.getItem(i);
@@ -756,16 +777,48 @@ public class PipelineRunConfigurationEditor extends MetadataEditor<PipelineRunCo
     meta.setExecutionDataProfileName(wProfile.getText());
     meta.setLineageSinkName(wLineageSink.getText());
 
-    // The variables
-    //
-    meta.getConfigurationVariables().clear();
-    for (int i = 0; i < wVariables.nrNonEmpty(); i++) {
-      TableItem item = wVariables.getNonEmpty(i);
-      String name = item.getText(1);
-      String value = item.getText(2);
-      String description = item.getText(3);
-      meta.getConfigurationVariables().add(new DescribedVariable(name, value, description));
+    flushConfigurationVariables();
+    if (meta != workingConfiguration) {
+      final var copy = new ArrayList<DescribedVariable>();
+      for (final var variable : workingConfiguration.getConfigurationVariables()) {
+        copy.add(new DescribedVariable(variable));
+      }
+      meta.setConfigurationVariables(copy);
     }
+  }
+
+  private void flushConfigurationVariables() {
+    wVariables.closeActiveEditors();
+    final var variables = new ArrayList<DescribedVariable>();
+    final int count = wVariables.nrNonEmpty();
+    for (int i = 0; i < count; i++) {
+      final var item = wVariables.getNonEmpty(i);
+      final var previous =
+          i < workingConfiguration.getConfigurationVariables().size()
+              ? workingConfiguration.getConfigurationVariables().get(i)
+              : null;
+      variables.add(
+          new DescribedVariable(
+              tableValue(item.getText(1), previous == null ? null : previous.getName()),
+              tableValue(item.getText(2), previous == null ? null : previous.getValue()),
+              tableValue(item.getText(3), previous == null ? null : previous.getDescription())));
+    }
+    workingConfiguration.setConfigurationVariables(variables);
+
+    if (openTelemetryWidgets != null) {
+      openTelemetryWidgets.apply(variables);
+    }
+    // Publish the merged list to both views before another extraction or edit. In particular,
+    // MetadataEditor.save() extracts again and must not reload the stale pre-projection table.
+    setVariablesTableContent();
+    if (openTelemetryWidgets != null) {
+      openTelemetryWidgets.load(variables);
+    }
+  }
+
+  private String tableValue(final String text, final String previous) {
+    // SWT renders null as empty; reading an untouched cell must not persist that as an edit.
+    return text.equals(Const.NVL(previous, "")) ? previous : text;
   }
 
   private void changeWorkingEngineConfiguration(PipelineRunConfiguration meta) {

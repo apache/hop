@@ -148,6 +148,7 @@ public class StartPipelineServlet extends BaseHttpServlet implements IHopServerP
         servletLoggingObject.setLogLevel(pipeline.getLogLevel());
         pipeline.setParent(servletLoggingObject);
 
+        ServerRequestObservation.associate(request, pipeline);
         executePipeline(pipeline);
 
         String message =

@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.xml.xmloutput;
 
 import java.io.File;
 import java.io.OutputStream;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import javax.xml.stream.XMLOutputFactory;
@@ -34,6 +35,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
@@ -395,6 +397,18 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.xml_output.configured_field_count",
+                (long) (meta.getOutputFields() == null ? 0 : meta.getOutputFields().size()),
+                "hop.xml_output.zipped",
+                meta.getFileDetails() != null && meta.getFileDetails().isZipped(),
+                "hop.xml_output.omit_null_values",
+                meta.getFileDetails() != null && meta.getFileDetails().isOmitNullValues(),
+                "hop.xml_output.split_every",
+                (long) meta.getFileDetails().getSplitEvery()));
 
     if (super.init()) {
       data.splitnr = 0;

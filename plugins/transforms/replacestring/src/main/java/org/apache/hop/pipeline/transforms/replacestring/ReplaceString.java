@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.replacestring;
 
 import com.google.common.annotations.VisibleForTesting;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,6 +32,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -149,6 +151,17 @@ public class ReplaceString extends BaseTransform<ReplaceStringMeta, ReplaceStrin
       }
     }
     return rowData;
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.replace_string.field.count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
+    return super.init();
   }
 
   @Override

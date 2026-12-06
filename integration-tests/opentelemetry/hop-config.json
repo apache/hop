@@ -1,0 +1,23 @@
+{
+  "LocaleDefault" : "en_US",
+  "projectsConfig" : {
+    "enabled" : true,
+    "projectMandatory" : true,
+    "defaultProject" : "opentelemetry",
+    "projectConfigurations" : [
+      {
+        "projectName" : "opentelemetry",
+        "projectHome" : "${HOP_CONFIG_FOLDER}",
+        "configFilename" : "project-config.json"
+      }
+    ],
+    "lifecycleEnvironments" : [
+      {
+        "name" : "dev",
+        "purpose" : "Testing",
+        "projectName" : "opentelemetry",
+        "configurationFiles" : [ ]
+      }
+    ]
+  }
+}
