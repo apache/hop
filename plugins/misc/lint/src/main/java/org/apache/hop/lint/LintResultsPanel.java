@@ -16,12 +16,28 @@
  */
 package org.apache.hop.lint;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.File;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.Getter;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.Props;
+import org.apache.hop.core.gui.plugin.GuiPlugin;
+import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.gui.GuiResource;
+import org.apache.hop.ui.core.gui.GuiToolbarWidgets;
+import org.apache.hop.ui.core.gui.IToolbarContainer;
+import org.apache.hop.ui.hopgui.HopGui;
+import org.apache.hop.ui.hopgui.ToolbarFacade;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.SashForm;
 import org.eclipse.swt.events.SelectionAdapter;
@@ -31,6 +47,7 @@ import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.layout.GridData;
 import org.eclipse.swt.layout.GridLayout;
 import org.eclipse.swt.widgets.Composite;
+import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Group;
 import org.eclipse.swt.widgets.Label;
@@ -41,11 +58,19 @@ import org.eclipse.swt.widgets.TreeColumn;
 import org.eclipse.swt.widgets.TreeItem;
 
 /** Panel displaying lint results in the Hop GUI */
+@GuiPlugin(description = "Lint results window")
 public class LintResultsPanel extends Composite implements LintResultsManager.LintResultsListener {
 
   private static final Class<?> PKG = LintResultsPanel.class; // for i18n purposes
 
   private static final ILogChannel log = LogChannel.GENERAL;
+
+  public static final String GUI_PLUGIN_TOOLBAR_PARENT_ID = "LintResultsPanel-Toolbar";
+  public static final String TOOLBAR_ITEM_COPY_TEXT = "LintResultsPanel-Toolbar-10000-CopyText";
+  public static final String TOOLBAR_ITEM_COPY_JSON = "LintResultsPanel-Toolbar-10010-CopyJson";
+
+  /** How long the status line says the findings were copied before it shows the totals again. */
+  private static final int COPIED_MESSAGE_MILLIS = 3000;
 
   private final LintResultsManager resultsManager;
 
@@ -55,11 +80,20 @@ public class LintResultsPanel extends Composite implements LintResultsManager.Li
    */
   private final Display display;
 
+  @Getter(AccessLevel.PACKAGE)
+  private GuiToolbarWidgets toolBarWidgets;
+
+  @Getter(AccessLevel.PACKAGE)
+  private Label statusLabel;
+
   private Tree resultsTree;
   private LintResultGrouping.SortKey sortKey = LintResultGrouping.SortKey.FILE;
   private boolean sortAscending = true;
   private Text detailsText;
-  private Label statusLabel;
+
+  /** The totals the status line shows, put back after it briefly said the findings were copied. */
+  private String statusText = "";
+
   private String fileFilter;
   private String folderFilter;
 
@@ -124,10 +158,21 @@ public class LintResultsPanel extends Composite implements LintResultsManager.Li
   private void createContents() {
     setLayout(new GridLayout(1, false));
 
+    // Toolbar: copy the findings shown, to paste them elsewhere (an issue, an AI assistant).
+    IToolbarContainer toolBarContainer =
+        ToolbarFacade.createToolbarContainer(this, SWT.WRAP | SWT.LEFT | SWT.HORIZONTAL);
+    Control toolbar = toolBarContainer.getControl();
+    toolbar.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
+    PropsUi.setLook(toolbar, Props.WIDGET_STYLE_TOOLBAR);
+    toolBarWidgets = new GuiToolbarWidgets();
+    toolBarWidgets.registerGuiPluginObject(this);
+    toolBarWidgets.createToolbarWidgets(toolBarContainer, GUI_PLUGIN_TOOLBAR_PARENT_ID);
+    toolbar.pack();
+
     // Status bar
     statusLabel = new Label(this, SWT.NONE);
     statusLabel.setLayoutData(new GridData(SWT.FILL, SWT.CENTER, true, false));
-    statusLabel.setText(BaseMessages.getString(PKG, "LintResultsPanel.Status.NoResults"));
+    setStatus(BaseMessages.getString(PKG, "LintResultsPanel.Status.NoResults"));
 
     // Splitter for results tree and details
     SashForm sashForm = new SashForm(this, SWT.VERTICAL);
@@ -223,12 +268,12 @@ public class LintResultsPanel extends Composite implements LintResultsManager.Li
 
           if (displayedResults.isEmpty()) {
             if (fileFilter != null) {
-              statusLabel.setText(
+              setStatus(
                   "No lint issues for "
                       + LintEditorGraphHelper.displayName(fileFilter)
                       + ". Run lint on this file or check Tools → Lint → Show Lint Results.");
             } else {
-              statusLabel.setText(BaseMessages.getString(PKG, "LintResultsPanel.Status.NoResults"));
+              setStatus(BaseMessages.getString(PKG, "LintResultsPanel.Status.NoResults"));
             }
             detailsText.setText(BaseMessages.getString(PKG, "LintResultsPanel.Details.NoResults"));
             return;
@@ -246,7 +291,7 @@ public class LintResultsPanel extends Composite implements LintResultsManager.Li
 
           String scope =
               fileFilter != null ? " for " + LintEditorGraphHelper.displayName(fileFilter) : "";
-          statusLabel.setText(
+          setStatus(
               String.format(
                   "Found %d issues%s (%d errors, %d warnings)",
                   displayedResults.size(), scope, errorCount, warningCount));
@@ -356,6 +401,91 @@ public class LintResultsPanel extends Composite implements LintResultsManager.Li
     } else {
       detailsText.setText(BaseMessages.getString(PKG, "LintResultsPanel.Details.GroupSelected"));
     }
+  }
+
+  @GuiToolbarElement(
+      root = GUI_PLUGIN_TOOLBAR_PARENT_ID,
+      id = TOOLBAR_ITEM_COPY_TEXT,
+      toolTip = "i18n::LintResultsPanel.Toolbar.CopyText.Tooltip",
+      image = "ui/images/copy.svg")
+  public void copyAsText() {
+    copyReport(LintReportFormat.TEXT);
+  }
+
+  @GuiToolbarElement(
+      root = GUI_PLUGIN_TOOLBAR_PARENT_ID,
+      id = TOOLBAR_ITEM_COPY_JSON,
+      toolTip = "i18n::LintResultsPanel.Toolbar.CopyJson.Tooltip",
+      image = "images/json.svg")
+  public void copyAsJson() {
+    copyReport(LintReportFormat.JSON);
+  }
+
+  /** Put the findings the panel shows on the clipboard, in the format {@code hop lint} writes. */
+  private void copyReport(LintReportFormat format) {
+    List<LintResult> results = getDisplayedResults();
+    String report;
+    try {
+      report = buildReport(results, format, sortKey, sortAscending, projectHome());
+    } catch (JsonProcessingException e) {
+      log.logError("Unable to write the lint results as " + format.getId(), e);
+      statusLabel.setText(BaseMessages.getString(PKG, "LintResultsPanel.Status.CopyFailed"));
+      return;
+    }
+    GuiResource.getInstance().toClipboard(report);
+
+    String copied =
+        BaseMessages.getString(
+            PKG, "LintResultsPanel.Status.Copied", String.valueOf(results.size()));
+    statusLabel.setText(copied);
+    display.timerExec(
+        COPIED_MESSAGE_MILLIS,
+        () -> {
+          if (!statusLabel.isDisposed() && copied.equals(statusLabel.getText())) {
+            statusLabel.setText(statusText);
+          }
+        });
+  }
+
+  /**
+   * The report of the given findings, as {@code hop lint} writes it, in the order the panel lists
+   * them.
+   *
+   * @param projectHome the folder JSON file paths are made relative to, or null to keep them as
+   *     they are
+   */
+  static String buildReport(
+      List<LintResult> results,
+      LintReportFormat format,
+      LintResultGrouping.SortKey sortKey,
+      boolean ascending,
+      Path projectHome)
+      throws JsonProcessingException {
+    List<LintResult> sorted = new ArrayList<>(results);
+    sorted.sort(LintResultGrouping.order(sortKey, ascending));
+    return LintReportWriter.render(format, sorted, null, projectHome);
+  }
+
+  /** The home folder of the project in use: an AI assistant reads paths against the repository. */
+  private static Path projectHome() {
+    HopGui hopGui = HopGui.peekInstance();
+    if (hopGui == null || hopGui.getVariables() == null) {
+      return null;
+    }
+    String home = hopGui.getVariables().getVariable("PROJECT_HOME");
+    if (StringUtils.isBlank(home)) {
+      return null;
+    }
+    try {
+      return Paths.get(home).toAbsolutePath().normalize();
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  private void setStatus(String text) {
+    statusText = text;
+    statusLabel.setText(text);
   }
 
   private void navigateToFile(TreeItem item) {

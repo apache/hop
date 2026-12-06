@@ -85,6 +85,11 @@ The separate window is used for the cases a Problems tab cannot serve: a whole p
 
 Clicking a badge on the canvas, or a row in the results, jumps to the transform or action the finding is about.
 
+The toolbar of the results window copies the findings it shows to the clipboard, to paste them into an issue or an AI assistant:
+
+* The copy button copies them as text: the totals and one line per finding, as `hop lint` prints them.
+* The `{:}` button copies them as JSON, the report `hop lint --format json` writes, with the paths of files in the project relative to its home folder.
+
 == Severities
 
 [cols="1,3", options="header"]
