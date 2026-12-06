@@ -225,6 +225,14 @@ write_server_config() {
   echo "    <password>${HOP_SERVER_PASS}</password>" >>${HOP_SERVER_XML}
   echo "    <enable_auth>${HOP_SERVER_AUTH}</enable_auth>" >>${HOP_SERVER_XML}
 
+  # Publish the server under /<web app name>/hop/... as well as /hop/..., for a reverse proxy
+  # that forwards a sub-path as it is
+  #
+  if [ -n "${HOP_SERVER_WEB_APP_NAME:-}" ]; then
+    log "The server is also published under web app name: ${HOP_SERVER_WEB_APP_NAME}"
+    echo "    <webAppName>${HOP_SERVER_WEB_APP_NAME}</webAppName>" >>${HOP_SERVER_XML}
+  fi
+
   # If an SSL configuration is needed we need to include it here
   #
   if [ -n "${HOP_SERVER_KEYSTORE}" ]; then

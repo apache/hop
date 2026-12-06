@@ -224,6 +224,7 @@ public class HopServerMetaEditor extends MetadataEditor<HopServerMeta> {
 
     wWebAppName =
         new TextVar(manager.getVariables(), wServiceComp, SWT.SINGLE | SWT.LEFT | SWT.BORDER);
+    wWebAppName.setToolTipText(BaseMessages.getString(PKG, "HopServerDialog.WebAppName.Tooltip"));
 
     PropsUi.setLook(wWebAppName);
     FormData fdWebAppName = new FormData();

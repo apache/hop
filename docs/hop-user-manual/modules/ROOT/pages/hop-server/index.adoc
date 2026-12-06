@@ -231,6 +231,7 @@ The syntax of this configuration file is straightforward. Hostname and port are 
     <name>server-8181</name>
     <hostname>localhost</hostname>
     <port>8181</port>
+    <!-- Optional: also publish the server under /<webAppName>/hop/..., see "Web app name" below -->
     <webAppName></webAppName>
     <username></username>
     <password></password>
@@ -607,6 +608,42 @@ A client that cannot send the header correctly can always send nothing at all.
 This is a defence against one specific attack, not a substitute for the basics: keep authentication enabled, change the default `cluster`/`cluster` credentials and do not expose the server to an untrusted network.
 
 Hop Web applies the same policy to the Hop Server API it co-deploys on `/hop/*`, configured in its own security settings — see xref:hop-gui/hop-web.adoc[Hop Web].
+
+== Web app name
+
+Set `webAppName` in the server configuration file to publish Hop Server under a path of its own, for example behind a reverse proxy that forwards a sub-path to the server.
+With `<webAppName>myapp</webAppName>`, the server answers on
+
+* `http://<host>:<port>/myapp/hop/status/`, and links in its status pages use this path,
+* `http://<host>:<port>/hop/status/`, as before, so clients without a web app name keep working.
+
+The web app name goes in front of `/hop`; it does not replace it.
+
+* A web app name can have more than one segment: `etl/prod` publishes the server under `/etl/prod/hop/...`.
+* Variables are resolved, for example `${HOP_SERVER_APP}` set in the server's environment configuration.
+* Use letters, digits and `.`, `_`, `~`, `-` in segments separated by `/`. Slashes at the start and the end are ignored. Hop Server logs an error for any other web app name, or a variable that is not set, and is then only published at the root.
+* In the Docker image, set it with the `HOP_SERVER_WEB_APP_NAME` environment variable (see xref:docker-container.adoc[Docker container]).
+
+To call the server under its web app name, set the same value in the *Web app name* field of the xref:metadata-types/hop-server.adoc[Hop Server] metadata on the client.
+The Hop GUI, hop-run and the remote pipeline and workflow engines then call `/myapp/hop/...`.
+
+Behind a reverse proxy that publishes the server under `/myapp`, set the web app name on the server too, so the links in its status pages point under `/myapp`.
+That works whether the proxy passes the path on as it is or removes it, for example in nginx:
+
+[source,nginx]
+----
+location /myapp/ {
+  # Passes /myapp/hop/status/ on as it is
+  proxy_pass http://hop-server:8080;
+
+  # Or: removes /myapp and passes /hop/status/ on
+  # proxy_pass http://hop-server:8080/;
+}
+----
+
+NOTE: In Hop Web, Hop Server runs inside the web application, under the context path the servlet container gives it.
+The web app name in `hop-server.xml` has no effect there.
+To call such a server, set its context path as the web app name in the client's Hop Server metadata.
 
 == Verify startup
 
