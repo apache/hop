@@ -1,0 +1,16 @@
+{
+  "base_filename": "0022-row-flattener-golden.csv",
+  "name": "0022-row-flattener-golden",
+  "description": "334 rows of 3 ids",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "cnt",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}

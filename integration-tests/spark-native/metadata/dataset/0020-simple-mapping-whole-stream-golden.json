@@ -1,0 +1,16 @@
+{
+  "base_filename": "0020-simple-mapping-whole-stream-golden.csv",
+  "name": "0020-simple-mapping-whole-stream-golden",
+  "description": "One count of all rows",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "cnt",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}
