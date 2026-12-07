@@ -39,7 +39,7 @@ None/All
 |Server name|the name to use for this server definition
 |Hostname or IP address|
 |Port (empty is port 80)|
-|Web app name (optional)|
+|Web app name (optional)|The path the server is published under, in front of `/hop`: with `myapp` the client calls `/myapp/hop/status/`. Use it for a server whose configuration sets the same web app name, or one behind a reverse proxy that publishes it under that path. See xref:hop-server/index.adoc#_web_app_name[Web app name].
 |Username|
 |Password|
 |Use https protocol|default: false

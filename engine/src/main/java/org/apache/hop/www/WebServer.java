@@ -19,7 +19,9 @@ package org.apache.hop.www;
 
 import jakarta.servlet.Servlet;
 import java.awt.GraphicsEnvironment;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.Const;
@@ -60,6 +62,7 @@ import org.eclipse.jetty.server.SecureRequestCustomizer;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
+import org.eclipse.jetty.server.handler.ContextHandler;
 import org.eclipse.jetty.server.handler.ContextHandlerCollection;
 import org.eclipse.jetty.server.handler.ResourceHandler;
 import org.eclipse.jetty.util.resource.Resource;
@@ -148,6 +151,10 @@ public class WebServer {
 
     server = new Server();
     HopServerMeta hopServer = pipelineMap.getHopServerConfig().getHopServer();
+    String webAppPath = resolveWebAppPath(hopServer);
+
+    // Every servlet context, the static resources and the JSON API.
+    ContextHandlerCollection contexts = createContexts();
 
     Handler innerHandler;
 
@@ -196,8 +203,6 @@ public class WebServer {
       constraintMapping.setConstraint(constraintBuilder.build());
       securityHandler.setConstraintMappings(new ConstraintMapping[] {constraintMapping});
 
-      // create context handler collection
-      ContextHandlerCollection contexts = createContexts();
       ResourceHandler resourceHandler = new ResourceHandler();
       resourceHandler.setBaseResourceAsString("temp");
 
@@ -205,7 +210,6 @@ public class WebServer {
       innerHandler = securityHandler;
       log.logBasic("Hop Server: Basic authentication is ENABLED");
     } else {
-      ContextHandlerCollection contexts = createContexts();
       ResourceHandler resourceHandler = new ResourceHandler();
       resourceHandler.setBaseResourceAsString("temp");
 
@@ -215,14 +219,23 @@ public class WebServer {
 
     // Keep cross-site browser requests away from the servlets, the static resources and the JSON
     // API alike, whether or not authentication was enabled above.
+    Handler handler;
     if (crossSitePolicy == CrossSitePolicy.OFF) {
       log.logBasic(BaseMessages.getString(PKG, "WebServer.Log.CrossSiteCheckDisabled"));
-      server.setHandler(innerHandler);
+      handler = innerHandler;
     } else {
       log.logBasic(
           BaseMessages.getString(PKG, "WebServer.Log.CrossSitePolicy", crossSitePolicy.getCode()));
-      server.setHandler(new CrossSiteRequestHandler(innerHandler, crossSitePolicy, log));
+      handler = new CrossSiteRequestHandler(innerHandler, crossSitePolicy, log);
     }
+
+    // Publish everything under the web app path too, in front of every other check so they all
+    // see the same paths.
+    if (!webAppPath.isEmpty()) {
+      log.logBasic(BaseMessages.getString(PKG, "WebServer.Log.WebAppPath", webAppPath));
+      handler = new WebAppPathHandler(handler, webAppPath, getServedSegments(contexts));
+    }
+    server.setHandler(handler);
 
     // Setup timeout to allow graceful timeout of server components
     server.setStopTimeout(1000L);
@@ -240,6 +253,8 @@ public class WebServer {
         new ServletContextHandler(GetRootServlet.CONTEXT_PATH, ServletContextHandler.SESSIONS);
     contexts.addHandler(root);
     GetRootServlet rootServlet = new GetRootServlet();
+    // Gives the root page the server configuration, for the web app path in its links.
+    rootServlet.setup(pipelineMap, workflowMap);
     rootServlet.setJettyMode(true);
 
     boolean graphicsEnvironment = supportGraphicEnvironment();
@@ -302,6 +317,48 @@ public class WebServer {
 
   public String getContextPath(IHopServerPlugin servlet) {
     return servlet.getContextPath();
+  }
+
+  /**
+   * The path the server is published under besides the root: the variable resolved {@code
+   * webAppName} of the server configuration, such as {@code /myapp}.
+   *
+   * <p>A web app name that is not a plain URL path is logged and ignored: servers used to start
+   * with any web app name, which they did not use.
+   *
+   * @param hopServer the server configuration
+   * @return the web app path, or an empty string when no (valid) web app name is set
+   */
+  String resolveWebAppPath(HopServerMeta hopServer) {
+    String webAppName = hopServer == null ? null : hopServer.getWebAppName();
+    if (variables != null) {
+      webAppName = variables.resolve(webAppName);
+    }
+    try {
+      return WebAppPath.of(webAppName);
+    } catch (IllegalArgumentException e) {
+      log.logError(BaseMessages.getString(PKG, "WebServer.Error.InvalidWebAppName", webAppName));
+      return "";
+    }
+  }
+
+  /**
+   * The first path segments the contexts serve, such as {@code hop}, {@code shutdown} and {@code
+   * static} (served by the root context).
+   */
+  private static Set<String> getServedSegments(ContextHandlerCollection contexts) {
+    Set<String> segments = new HashSet<>();
+    segments.add(StatusServletUtils.STATIC_PATH.substring(1));
+    for (Handler handler : contexts.getHandlers()) {
+      if (handler instanceof ContextHandler contextHandler) {
+        String contextPath = contextHandler.getContextPath();
+        if (contextPath != null && contextPath.length() > 1) {
+          int end = contextPath.indexOf('/', 1);
+          segments.add(end < 0 ? contextPath.substring(1) : contextPath.substring(1, end));
+        }
+      }
+    }
+    return segments;
   }
 
   public void join() throws InterruptedException {

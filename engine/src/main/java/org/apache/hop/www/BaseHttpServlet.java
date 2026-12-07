@@ -67,9 +67,39 @@ public class BaseHttpServlet extends HttpServlet {
 
   public String convertContextPath(String contextPath) {
     if (jettyMode) {
-      return contextPath;
+      return getWebAppPath() + contextPath;
     }
     return contextPath.substring(contextPath.lastIndexOf("/") + 1);
+  }
+
+  /**
+   * The path the standalone Hop server is published under: the variable resolved {@code webAppName}
+   * of its configuration, such as {@code /myapp}. Links in the pages the servlets write start with
+   * it, so they keep working behind a reverse proxy that passes that path on.
+   *
+   * <p>Empty in a servlet container (Hop Web), where the container's context path applies instead,
+   * and when no web app name is set.
+   *
+   * @return the web app path, or an empty string
+   */
+  protected String getWebAppPath() {
+    if (!jettyMode) {
+      return "";
+    }
+    HopServerConfig config = getServerConfig();
+    if (config == null || config.getHopServer() == null) {
+      return "";
+    }
+    String webAppName = config.getHopServer().getWebAppName();
+    if (config.getVariables() != null) {
+      webAppName = config.getVariables().resolve(webAppName);
+    }
+    try {
+      return WebAppPath.of(webAppName);
+    } catch (IllegalArgumentException e) {
+      // The server ignores an invalid web app name (WebServer logs it): nothing to prefix.
+      return "";
+    }
   }
 
   /**
@@ -99,7 +129,7 @@ public class BaseHttpServlet extends HttpServlet {
     if (!SAFE_ROOT_PATH.matcher(root).matches()) {
       root = "";
     }
-    return Encode.forHtml(root + StatusServletUtils.STATIC_PATH);
+    return Encode.forHtml(getWebAppPath() + root + StatusServletUtils.STATIC_PATH);
   }
 
   public BaseHttpServlet() {}

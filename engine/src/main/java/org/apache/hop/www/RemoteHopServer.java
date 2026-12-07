@@ -159,8 +159,11 @@ public class RemoteHopServer {
     }
 
     if (!StringUtils.isBlank(serverMeta.getWebAppName())) {
-      serviceAndArguments =
-          "/" + variables.resolve(serverMeta.getWebAppName()) + serviceAndArguments;
+      // The server ignores leading and trailing slashes in its web app name: so does the client.
+      String webAppName = StringUtils.strip(variables.resolve(serverMeta.getWebAppName()), "/ ");
+      if (!StringUtils.isEmpty(webAppName)) {
+        serviceAndArguments = "/" + webAppName + serviceAndArguments;
+      }
     }
 
     String result =

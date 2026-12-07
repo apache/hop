@@ -25,11 +25,14 @@ services:
         condition: service_healthy
       hop_server_no_cross_site_check:
         condition: service_healthy
+      hop_server_web_app_name:
+        condition: service_healthy
       seaweedfs:
         condition: service_healthy
     links:
       - hop_server
       - hop_server_no_cross_site_check
+      - hop_server_web_app_name
       - seaweedfs
     # main-0022 runs an OpenLineage stand-in in this container: the Hop Server reports a run's
     # lineage to it as lineage-stub (a hostname without the underscores of the service name).
@@ -93,6 +96,26 @@ services:
       - HOP_SERVER_CROSS_SITE_POLICY=off
     healthcheck:
       test: curl -u cluster:cluster --fail http://hop-server-nocheck:8182 || exit 1
+      interval: 20s
+      timeout: 10s
+      retries: 6
+      start_period: 120s
+
+  # A server published under a web app name (main-0023): HOP_SERVER_WEB_APP_NAME becomes
+  # webAppName in hop-server.xml, and the server answers under /myapp/hop/... as well as /hop/....
+  # No project or metadata folder: the test exports the pipeline it runs.
+  hop_server_web_app_name:
+    image: apache/hop:Development
+    pull_policy: never
+    hostname: hop-server-webapp
+    ports:
+      - "8183"
+    environment:
+      - HOP_SERVER_PORT=8183
+      - HOP_SERVER_HOSTNAME=hop-server-webapp
+      - HOP_SERVER_WEB_APP_NAME=myapp
+    healthcheck:
+      test: curl -u cluster:cluster --fail http://hop-server-webapp:8183 || exit 1
       interval: 20s
       timeout: 10s
       retries: 6

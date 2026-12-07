@@ -286,6 +286,17 @@ class RemoteHopServerTest {
     serverMeta.setWebAppName("web");
     assertEquals(
         "http://localhost:8080/web/hop/status", hopServer.constructUrl(variables, "/hop/status"));
+    // ... without doubling slashes typed around it, which the server ignores too
+    serverMeta.setWebAppName("/web/");
+    assertEquals(
+        "http://localhost:8080/web/hop/status", hopServer.constructUrl(variables, "/hop/status"));
+    serverMeta.setWebAppName("etl/prod");
+    assertEquals(
+        "http://localhost:8080/etl/prod/hop/status",
+        hopServer.constructUrl(variables, "/hop/status"));
+    serverMeta.setWebAppName("/");
+    assertEquals(
+        "http://localhost:8080/hop/status", hopServer.constructUrl(variables, "/hop/status"));
     serverMeta.setWebAppName(null);
 
     // spaces are percent-encoded
