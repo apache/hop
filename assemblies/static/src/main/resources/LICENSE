@@ -964,6 +964,9 @@ This product bundles drools-wiring-static 10.2.0, which is available under a
 This product bundles dropbox-core-sdk 7.0.0, which is available under a
 "The MIT" license. For details, see licenses/LICENSE-MIT.
 
+This product bundles duckdb_jdbc 1.5.6.0, which is available under a
+"The MIT" license. For details, see licenses/LICENSE-MIT.
+
 This product bundles dynamodb 2.56.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
