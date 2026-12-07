@@ -79,6 +79,28 @@ Dialect names such as `INT64`, `FLOAT64`, `TIMESTAMP_NTZ` and `DATETIMEOFFSET` a
 A native type Hop doesn't know falls back to the catalog's own type, and to a String after that.
 A catalog has no formats, so a date gets none and uses Hop's default format, `yyyy/MM/dd HH:mm:ss.SSS`. That is what Hop writes to a file when the output has no format of its own; check it against the file.
 
+== Check pipelines against a data catalog
+
+A data catalog can check the fields that transforms declare before a pipeline runs, so a renamed column or a changed type shows up in a check instead of halfway through a run.
+
+* The xref:workflow/actions/checkdatacatalog.adoc[Check data catalog] action checks the datasets of a pipeline and the fields its transforms declare for them, and fails when they don't match. Put it in a workflow just before the pipeline.
+* With a *Default data catalog* in the xref:projects/projects-environments.adoc[project settings], checking a pipeline (*Verify* in Hop GUI, or `hop-lint`) compares the fields its transforms declare with that catalog:
+** a declared field the catalog doesn't have, or has with another kind of type, is an error;
+** a field only the catalog has, and a dataset the catalog marks as deprecated, are warnings;
+** a dataset the catalog doesn't have, or a question about a dataset the catalog can't answer, is a comment;
+** a catalog that can't be used (it doesn't exist, can't be reached, doesn't answer in time or refuses the token) is one warning, and the other datasets are not compared;
+** fields that match are reported as OK.
+
+The project sets the variable `HOP_DATA_CATALOG` to the name of its default data catalog. A transform such as xref:pipeline/transforms/maskfields.adoc[Mask fields] uses it when its own data catalog is empty.
+Without a default data catalog, nothing is compared and nothing changes.
+
+The fields a transform declares are the ones the lineage plugins publish for it: the fields of a file for CSV file input and Text file input, and for Text file output when it lists its fields, and the columns Table output writes when it specifies its database fields.
+Types are compared by kind (text, number, date, boolean or binary), a field read as a String accepts any type, and a type that one side doesn't tell is not compared.
+For a table only the names of the columns written are compared.
+A transform that only knows its fields by asking the database, such as Table input, is only checked for deprecation: comparing the fields of its query with the catalog would only compare the database with itself.
+
+Checking a pipeline asks the catalog up to three questions per dataset (the dataset, its deprecation and its fields), each within the catalog's timeouts, and waits for those answers.
+
 == DataHub
 
 The DataHub catalog type comes with the xref:technology/datahub/index.adoc[DataHub] plugin.

@@ -18,6 +18,7 @@
 package org.apache.hop.projects.project;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import lombok.Getter;
@@ -32,7 +33,9 @@ import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.datacatalog.DataCatalog;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.metadata.util.HopMetadataUtil;
 import org.apache.hop.projects.config.ProjectsConfig;
 import org.apache.hop.projects.config.ProjectsConfigSingleton;
 import org.apache.hop.projects.gui.ProjectsGuiPlugin;
@@ -95,6 +98,8 @@ public class ProjectDialog extends Dialog {
   private Text wCompany;
   private Text wDepartment;
   private Text wVersion;
+  private ComboVar wDefaultDataCatalog;
+  private String dataCatalogsListedFor;
 
   private TextVar wMetadataBaseFolder;
   private Button wAutoExportMetadata;
@@ -404,6 +409,27 @@ public class ProjectDialog extends Dialog {
             lastControl,
             "ProjectDialog.Label.Version",
             wVersion = new Text(comp, SWT.SINGLE | SWT.BORDER | SWT.LEFT));
+    Label wlDefaultDataCatalog = new Label(comp, SWT.RIGHT);
+    PropsUi.setLook(wlDefaultDataCatalog);
+    wlDefaultDataCatalog.setText(
+        BaseMessages.getString(PKG, "ProjectDialog.Label.DefaultDataCatalog"));
+    FormData fdlDefaultDataCatalog = new FormData();
+    fdlDefaultDataCatalog.left = new FormAttachment(0, 0);
+    fdlDefaultDataCatalog.right = new FormAttachment(middle, 0);
+    fdlDefaultDataCatalog.top = new FormAttachment(lastControl, margin);
+    wlDefaultDataCatalog.setLayoutData(fdlDefaultDataCatalog);
+    wDefaultDataCatalog = new ComboVar(variables, comp, SWT.SINGLE | SWT.BORDER | SWT.LEFT);
+    PropsUi.setLook(wDefaultDataCatalog);
+    wDefaultDataCatalog.setToolTipText(
+        BaseMessages.getString(PKG, "ProjectDialog.Tooltip.DefaultDataCatalog"));
+    FormData fdDefaultDataCatalog = new FormData();
+    fdDefaultDataCatalog.left = new FormAttachment(middle, margin);
+    fdDefaultDataCatalog.right = new FormAttachment(100, 0);
+    fdDefaultDataCatalog.top = new FormAttachment(wlDefaultDataCatalog, 0, SWT.CENTER);
+    wDefaultDataCatalog.setLayoutData(fdDefaultDataCatalog);
+    // The home folder, metadata folder or parent project may have changed since the dialog opened
+    wDefaultDataCatalog.getCComboWidget().addListener(SWT.FocusIn, e -> fillDataCatalogs());
+    lastControl = wDefaultDataCatalog;
 
     Label wlAutoExportMetadata = new Label(comp, SWT.RIGHT);
     PropsUi.setLook(wlAutoExportMetadata);
@@ -713,6 +739,7 @@ public class ProjectDialog extends Dialog {
     wCompany.setEnabled(editable);
     wDepartment.setEnabled(editable);
     wVersion.setEnabled(editable);
+    wDefaultDataCatalog.setEnabled(editable);
     wMetadataBaseFolder.setEnabled(editable);
     wAutoExportMetadata.setEnabled(editable);
     wUnitTestsBasePath.setEnabled(editable);
@@ -1062,6 +1089,8 @@ public class ProjectDialog extends Dialog {
     wCompany.setText(Const.NVL(project.getCompany(), ""));
     wDepartment.setText(Const.NVL(project.getDepartment(), ""));
     wVersion.setText(Const.NVL(project.getVersion(), ""));
+    wDefaultDataCatalog.setText(Const.NVL(project.getDefaultDataCatalog(), ""));
+    fillDataCatalogs();
     wMetadataBaseFolder.setText(Const.NVL(project.getMetadataBaseFolder(), ""));
     wAutoExportMetadata.setSelection(project.isAutoExportMetadata());
     String exportFilename = project.getAutoExportMetadataFilename();
@@ -1112,6 +1141,48 @@ public class ProjectDialog extends Dialog {
     wParentFolders.optWidth(true);
   }
 
+  /**
+   * Lists the data catalogs in the metadata of the project as the dialog describes it now, the
+   * parent project's included. The name stays free text, so a variable can be entered too. A
+   * project whose folders can't be read yet lists nothing.
+   */
+  private void fillDataCatalogs() {
+    // Only list again when a setting the list depends on changed
+    String listFor =
+        String.join(
+            "\n",
+            wHome.getText(),
+            wConfigFile.getText(),
+            wMetadataBaseFolder.getText(),
+            wParentProject.getText());
+    if (listFor.equals(dataCatalogsListedFor)) {
+      return;
+    }
+    dataCatalogsListedFor = listFor;
+    String current = wDefaultDataCatalog.getText();
+    String[] names = new String[0];
+    try {
+      Project described = new Project();
+      ProjectConfig describedConfig = new ProjectConfig();
+      getInfo(described, describedConfig);
+      IVariables projectVariables = new Variables();
+      projectVariables.initializeFrom(null);
+      described.modifyVariables(projectVariables, describedConfig, Collections.emptyList(), null);
+      List<String> catalogs =
+          HopMetadataUtil.getStandardHopMetadataProvider(projectVariables)
+              .getSerializer(DataCatalog.class)
+              .listObjectNames();
+      Collections.sort(catalogs);
+      names = catalogs.toArray(new String[0]);
+    } catch (Exception e) {
+      // Not readable yet, for example a new project without a home folder
+    }
+    if (!Arrays.equals(names, wDefaultDataCatalog.getItems())) {
+      wDefaultDataCatalog.setItems(names);
+      wDefaultDataCatalog.setText(current);
+    }
+  }
+
   private void getInfo(Project project, ProjectConfig projectConfig) throws HopException {
 
     projectConfig.setProjectName(wName.getText());
@@ -1126,6 +1197,7 @@ public class ProjectDialog extends Dialog {
     project.setCompany(wCompany.getText());
     project.setDepartment(wDepartment.getText());
     project.setVersion(wVersion.getText());
+    project.setDefaultDataCatalog(StringUtils.trimToNull(wDefaultDataCatalog.getText()));
     project.setMetadataBaseFolder(wMetadataBaseFolder.getText());
     project.setAutoExportMetadata(wAutoExportMetadata.getSelection());
     project.setAutoExportMetadataFilename(wAutoExportMetadataFilename.getText());

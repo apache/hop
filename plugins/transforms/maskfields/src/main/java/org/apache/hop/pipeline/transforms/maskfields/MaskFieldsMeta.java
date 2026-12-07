@@ -274,7 +274,7 @@ public class MaskFieldsMeta extends BaseTransformMeta<MaskFields, MaskFieldsData
       error(remarks, transformMeta, "MaskFields.Check.NoInput");
     }
     if (!activeTagRules().isEmpty()) {
-      if (StringUtils.isBlank(catalogName)) {
+      if (DataCatalog.nameOrDefault(variables, catalogName) == null) {
         error(remarks, transformMeta, "MaskFields.Check.TagRulesWithoutCatalog");
       }
       if (StringUtils.isBlank(datasetName)) {

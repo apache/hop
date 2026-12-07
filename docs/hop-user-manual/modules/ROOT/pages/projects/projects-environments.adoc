@@ -54,6 +54,7 @@ image:hop-gui/environment/create-project-dialog.png[Project Properties Basic tab
 |Company|The company this project belongs to|No|No|
 |Department|The department this project is created for|No|No|
 |Version|A version label for the project|No|No|
+|Default data catalog|The xref:metadata-types/data-catalog.adoc[Data Catalog] that checking a pipeline compares the fields of its transforms with, and that a transform such as Mask fields uses when its own data catalog is empty. Pick it from the data catalogs of the project and its parent project, or enter a variable. Hop sets the variable `HOP_DATA_CATALOG` to it. Leave empty not to compare transforms with a catalog, or to use the one of the parent project. To turn it off in a project whose parent project has one, set the project variable `HOP_DATA_CATALOG` to an empty value. See xref:metadata-types/data-catalog.adoc#_check_pipelines_against_a_data_catalog[Check pipelines against a data catalog].|Yes|No|
 |Auto-export metadata|Write a single metadata JSON file when the project is enabled or metadata changes|No|No|unchecked
 |Auto-export metadata filename|Target file for auto-export, relative to the project home|Yes|No|`metadata.json`
 |===

@@ -60,7 +60,21 @@ CUSTOMERS_SCHEMA = {
         {"fieldPath": "[version=2.0].[type=string].name", "globalTags": None, "glossaryTerms": terms("Classification.Personal")},
     ]},
 }
+# The customers file, as the lineage of the pipeline that wrote it described it (issue #9886).
+CUSTOMERS_FILE_SCHEMA = {
+    "schemaMetadata": {"fields": [
+        {"fieldPath": "id", "nativeDataType": "Integer", "type": "NUMBER", "nullable": True, "globalTags": None, "glossaryTerms": None},
+        {"fieldPath": "name", "nativeDataType": "String", "type": "STRING", "nullable": True, "globalTags": None, "glossaryTerms": None},
+    ]},
+    "editableSchemaMetadata": None,
+}
 TEN_MINUTES_MS = 10 * 60 * 1000
+
+
+def is_customers_file(urn):
+    return urn.startswith("urn:li:dataset:(urn:li:dataPlatform:file,") and urn.endswith(
+        "/files/customers.csv,PROD)"
+    )
 
 
 def dataset(urn):
@@ -68,9 +82,7 @@ def dataset(urn):
     healthy = (False, TEN_MINUTES_MS, "SUCCESS")
     if urn == "urn:li:dataset:(urn:li:dataPlatform:postgres,sales.public.orders,PROD)":
         return healthy
-    if urn.startswith("urn:li:dataset:(urn:li:dataPlatform:file,") and urn.endswith(
-        "/files/customers.csv,PROD)"
-    ):
+    if is_customers_file(urn):
         return healthy
     return {
         "urn:li:dataset:(urn:li:dataPlatform:hive,it.healthy,PROD)": healthy,
@@ -97,7 +109,11 @@ def answer(query, urn):
     if "hopDatasetOperations" in query:
         return {"dataset": {"operations": [{"lastUpdatedTimestamp": now - age}]}}
     if "hopDatasetSchema" in query:
-        return {"dataset": CUSTOMERS_SCHEMA if urn == CUSTOMERS else {"schemaMetadata": None}}
+        if urn == CUSTOMERS:
+            return {"dataset": CUSTOMERS_SCHEMA}
+        if is_customers_file(urn):
+            return {"dataset": CUSTOMERS_FILE_SCHEMA}
+        return {"dataset": {"schemaMetadata": None}}
     if "hopDatasetAssertions" in query:
         run = {"timestampMillis": now - HOUR_MS, "result": {"type": result}}
         assertion = {

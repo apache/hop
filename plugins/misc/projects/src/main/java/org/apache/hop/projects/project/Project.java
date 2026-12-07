@@ -54,6 +54,7 @@ import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.datacatalog.DataCatalog;
 import org.apache.hop.metadata.api.HopMetadata;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -88,6 +89,13 @@ public class Project extends ConfigFile implements IConfigFile {
   private String metadataBaseFolder;
   private String unitTestsBasePath;
   private String dataSetsCsvFolder;
+
+  /**
+   * The data catalog the checks of transforms compare their declared fields with, and the one a
+   * transform uses when its own catalog is empty. Set as variable {@value
+   * DataCatalog#VARIABLE_DEFAULT_DATA_CATALOG}. Empty: no default data catalog.
+   */
+  private String defaultDataCatalog;
 
   @JsonInclude(JsonInclude.Include.ALWAYS)
   private boolean enforcingExecutionInHome;
@@ -183,6 +191,7 @@ public class Project extends ConfigFile implements IConfigFile {
       this.metadataBaseFolder = project.metadataBaseFolder;
       this.unitTestsBasePath = project.unitTestsBasePath;
       this.dataSetsCsvFolder = project.dataSetsCsvFolder;
+      this.defaultDataCatalog = project.defaultDataCatalog;
       this.enforcingExecutionInHome = project.enforcingExecutionInHome;
       this.autoExportMetadata = project.autoExportMetadata;
       this.autoExportMetadataFilename = project.autoExportMetadataFilename;
@@ -329,6 +338,10 @@ public class Project extends ConfigFile implements IConfigFile {
     if (StringUtils.isNotEmpty(dataSetsCsvFolder)) {
       String realValue = variables.resolve(dataSetsCsvFolder);
       variables.setVariable(ProjectsUtil.VARIABLE_HOP_DATASETS_FOLDER, realValue);
+    }
+    if (StringUtils.isNotEmpty(defaultDataCatalog)) {
+      variables.setVariable(
+          DataCatalog.VARIABLE_DEFAULT_DATA_CATALOG, variables.resolve(defaultDataCatalog));
     }
     // Keep project variables as the final values when a configuration file defines the same name.
     //

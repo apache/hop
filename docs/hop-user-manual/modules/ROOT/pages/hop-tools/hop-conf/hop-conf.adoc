@@ -178,6 +178,7 @@ Run `hop-conf.sh -h` for the complete list of your installation.
 |`-pv`|`--project-variables=<projectVariables>[,...]`|Variables of the project, as `variable=value` separated by commas.
 |`-pa`|`--project-metadata-base=<projectMetadataBaseFolder>`|The metadata folder, relative to the home folder.
 |`-pb`|`--project-datasets-base=<projectDataSetsCsvFolder>`|The data sets CSV folder, relative to the home folder.
+||`--project-data-catalog=<projectDataCatalog>`|The default data catalog: checking a pipeline compares the fields of its transforms with it.
 |`-pu`|`--project-unit-tests-base=<projectUnitTestsBasePath>`|The unit tests folder, relative to the home folder.
 |`-px`|`--project-enforce-execution=<projectEnforceExecutionInHome>`|`true` or `false`: check before execution that a workflow or pipeline is in the home folder of the project or a subfolder.
 |`-pla`|`--project-list-action-types`|List the action types used in the project.

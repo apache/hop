@@ -64,6 +64,10 @@ public final class CatalogFieldTypes {
   private static final Set<String> SIXTY_FOUR_BIT_INTEGERS =
       Set.of("bigint", "int8", "bigserial", "int64");
 
+  /** DataHub's generic field types {@link #fromCatalogType} maps to a Hop type on purpose. */
+  private static final Set<String> KNOWN_CATALOG_TYPES =
+      Set.of("STRING", "ENUM", "NUMBER", "BOOLEAN", "DATE", "TIME", "BYTES", "FIXED");
+
   private CatalogFieldTypes() {}
 
   /** The Hop fields of a catalog schema, in its order. */
@@ -84,6 +88,18 @@ public final class CatalogFieldTypes {
     // A number comes with a default mask of its own; a catalog says nothing about formats
     valueMeta.setConversionMask(null);
     return valueMeta;
+  }
+
+  /**
+   * Whether the type of a catalog field is one {@link #toValueMeta} recognizes, rather than one it
+   * turns into a String because it doesn't know it.
+   */
+  public static boolean isKnownType(CatalogField field) {
+    if (fromNativeType(field.name(), field.nativeType()) != null) {
+      return true;
+    }
+    String typeName = StringUtils.defaultString(field.type()).trim().toUpperCase(Locale.ROOT);
+    return KNOWN_CATALOG_TYPES.contains(typeName);
   }
 
   private static IValueMeta fromNativeType(String name, String nativeType) {

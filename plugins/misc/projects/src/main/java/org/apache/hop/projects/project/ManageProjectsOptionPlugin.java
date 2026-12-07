@@ -115,6 +115,12 @@ public class ManageProjectsOptionPlugin implements IConfigOptions {
   private String projectDataSetsCsvFolder;
 
   @CommandLine.Option(
+      names = {"--project-data-catalog"},
+      description =
+          "The default data catalog: the checks of transforms compare their declared fields with it")
+  private String projectDataCatalog;
+
+  @CommandLine.Option(
       names = {"-px", "--project-enforce-execution"},
       description =
           "Validate before execution that a workflow or pipeline is located in the project home folder or a sub-folder (true/false).")
@@ -341,6 +347,10 @@ public class ManageProjectsOptionPlugin implements IConfigOptions {
     }
     if (StringUtils.isNotEmpty(projectDataSetsCsvFolder)) {
       project.setDataSetsCsvFolder(projectDataSetsCsvFolder);
+      changed = true;
+    }
+    if (StringUtils.isNotEmpty(projectDataCatalog)) {
+      project.setDefaultDataCatalog(projectDataCatalog);
       changed = true;
     }
     if (StringUtils.isNotEmpty(projectEnforceExecutionInHome)) {

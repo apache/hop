@@ -19,8 +19,11 @@ package org.apache.hop.datacatalog;
 
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variable;
+import org.apache.hop.core.variables.VariableScope;
 import org.apache.hop.metadata.api.HopMetadata;
 import org.apache.hop.metadata.api.HopMetadataBase;
 import org.apache.hop.metadata.api.HopMetadataCategory;
@@ -46,12 +49,37 @@ public class DataCatalog extends HopMetadataBase implements IHopMetadata, Clonea
   /** The parent id of the widgets of a catalog type in the editor. */
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "DataCatalog-PluginSpecific-Options";
 
+  /**
+   * The data catalog the checks of transforms compare their declared fields with, and the one a
+   * transform uses when its own catalog is empty. A project sets it from its default data catalog.
+   */
+  @Variable(
+      scope = VariableScope.ENGINE,
+      value = "",
+      description =
+          "The data catalog that the checks of transforms compare the fields they declare with, and that a transform such as Mask fields uses when its own data catalog is empty. A project sets it from its default data catalog. Empty: transforms are not compared with a catalog.")
+  public static final String VARIABLE_DEFAULT_DATA_CATALOG = "HOP_DATA_CATALOG";
+
   @HopMetadataProperty private String description;
 
   /** The catalog type and its configuration. */
   @HopMetadataProperty private IDataCatalog catalog;
 
   public DataCatalog() {}
+
+  /**
+   * The name of a data catalog, or the default data catalog ({@value
+   * #VARIABLE_DEFAULT_DATA_CATALOG}) when it is empty, variables resolved.
+   *
+   * @return the name, or null when neither is set
+   */
+  public static String nameOrDefault(IVariables variables, String catalogName) {
+    String resolved = variables.resolve(catalogName);
+    if (StringUtils.isBlank(resolved)) {
+      resolved = variables.resolve(variables.getVariable(VARIABLE_DEFAULT_DATA_CATALOG));
+    }
+    return StringUtils.isBlank(resolved) ? null : resolved.trim();
+  }
 
   public DataCatalog(String name, String description, IDataCatalog catalog) {
     super(name);
