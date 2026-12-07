@@ -17,11 +17,35 @@ under the License.
 [[database-plugins-duckdb]]
 :documentationPath: /database/databases/
 :language: en_US
-:description: Connect Apache Hop to DuckDB: the JDBC driver to use, how to install it, and how DuckDB handles concurrent readers and writers.
+:description: Connect Apache Hop to DuckDB: how to install the DuckDB plugin, and how DuckDB handles concurrent readers and writers.
+:page-marketplace: hop-databases-duckdb
 
 = DuckDB
 
 DuckDB is an in-process SQL OLAP database management system.
+
+== Installing the DuckDB plugin
+
+DuckDB support is a marketplace plugin: it is not part of the default Hop client.
+The plugin brings the DuckDB JDBC driver along, in `lib/jdbc`, so there is no separate driver to install.
+Every DuckDB connection needs that plugin.
+
+* In Hop GUI, install the *DuckDB* plugin from the marketplace.
+* From the command line, run:
++
+[source,bash]
+----
+hop marketplace install hop-databases-duckdb
+----
+* In the Docker container, set `HOP_PLUGINS_DOWNLOAD=hop-databases-duckdb`. See xref:docker-container.adoc#DownloadingMarketplacePlugins[Downloading Marketplace plugins].
+
+Restart Hop, Hop Server or the worker after the installation.
+
+IMPORTANT: `hop driver install duckdb` and `HOP_DRIVERS_DOWNLOAD=duckdb` only work when the DuckDB plugin is installed, and are not needed then.
+Without the plugin, `hop driver install duckdb` fails with `Unknown driver id: 'duckdb'`, and a container started with `HOP_DRIVERS_DOWNLOAD=duckdb` stops at startup, because the drivers are installed before the plugins.
+If you followed earlier versions of this page, replace `HOP_DRIVERS_DOWNLOAD=duckdb` with `HOP_PLUGINS_DOWNLOAD=hop-databases-duckdb`.
+
+== Using DuckDB
 
 As an in-process database, DuckDB is easy to configure: specify the path to your DuckDB filename as the database name, e.g. `<PATH_TO_YOUR_DUCKDB_FILE>/duckdb`.
 
@@ -36,9 +60,8 @@ For details, please refer to https://duckdb.org/docs/api/java[DuckDB Java API do
 |===
 | Option | Info
 |Type | Relational
-|Driver | Not bundled because of its size - install on demand
-|Install | `hop driver install duckdb`
-|Hop Dependencies | None
+|Driver | Included in the DuckDB marketplace plugin
+|Hop Dependencies | The DuckDB marketplace plugin
 |Documentation | https://duckdb.org/docs/api/java.html
 |JDBC Url | jdbc:duckdb: (in memory) or jdbc:duckdb:<FILE_PATH>
 |===

@@ -84,6 +84,15 @@ plugins:
     installPath: plugins/transforms/fake
     modulePath: plugins/transforms/fake
   #
+  # Databases
+  #
+  - artifactId: hop-databases-duckdb
+    name: DuckDB
+    category: Databases
+    description: DuckDB database connections, with the DuckDB JDBC driver.
+    installPath: plugins/databases/duckdb
+    modulePath: plugins/databases/duckdb
+  #
   # Technology
   #
   - artifactId: hop-action-dbt

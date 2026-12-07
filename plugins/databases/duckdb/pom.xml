@@ -28,6 +28,10 @@
     <packaging>jar</packaging>
     <name>Hop Plugins Databases DuckDB</name>
 
+    <properties>
+        <hop.jdbc.driver1>org.duckdb:duckdb_jdbc</hop.jdbc.driver1>
+    </properties>
+
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -41,11 +45,11 @@
     </dependencyManagement>
 
     <dependencies>
-        <!-- The driver is downloaded on demand at runtime, so it is only needed to test against. -->
+        <!-- Shipped in lib/jdbc with the plugin (hop.jdbc.driver1). -->
         <dependency>
             <groupId>org.duckdb</groupId>
             <artifactId>duckdb_jdbc</artifactId>
-            <scope>test</scope>
+            <scope>provided</scope>
         </dependency>
     </dependencies>
 </project>
