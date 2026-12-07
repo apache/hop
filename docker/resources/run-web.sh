@@ -335,11 +335,13 @@ else
   log "Not creating a project or environment in the container"
 fi
 
+# Download requested Marketplace plugins (HOP_PLUGINS_DOWNLOAD) before Tomcat starts.
+# Plugins go first: 'hop driver install' only knows the drivers of database plugins that are
+# installed, so a database plugin from the marketplace has to be there before its driver is.
+install_marketplace_plugins
+
 # Download requested JDBC drivers (HOP_DRIVERS_DOWNLOAD) before Tomcat starts.
 install_jdbc_drivers
-
-# Download requested Marketplace plugins (HOP_PLUGINS_DOWNLOAD) before Tomcat starts.
-install_marketplace_plugins
 
 # Apply the plugin changes the marketplace could not make while Hop Web was running, before Tomcat
 # loads WEB-INF/lib and the plugins. The Hop scripts above do this as well; Tomcat does not.

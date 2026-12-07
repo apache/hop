@@ -287,11 +287,13 @@ if [ -f "${HOP_CUSTOM_ENTRYPOINT_EXTENSION_SHELL_FILE_PATH}" ]; then
   source "${HOP_CUSTOM_ENTRYPOINT_EXTENSION_SHELL_FILE_PATH}"
 fi
 
+# Download requested Marketplace plugins (HOP_PLUGINS_DOWNLOAD) before Hop starts.
+# Plugins go first: 'hop driver install' only knows the drivers of database plugins that are
+# installed, so a database plugin from the marketplace has to be there before its driver is.
+install_marketplace_plugins
+
 # Download requested JDBC drivers (HOP_DRIVERS_DOWNLOAD) before Hop starts.
 install_jdbc_drivers
-
-# Download requested Marketplace plugins (HOP_PLUGINS_DOWNLOAD) before Hop starts.
-install_marketplace_plugins
 
 # Set empty defaults on the Hop command options.
 #
