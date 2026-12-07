@@ -18,6 +18,9 @@ package org.apache.hop.lint;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.URI;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
@@ -57,6 +60,45 @@ public final class LintPathUtils {
       return new File(trimmed).getAbsolutePath();
     } catch (Exception e) {
       return trimmed;
+    }
+  }
+
+  /**
+   * A file name as a local path, to compare it with a folder or make it relative to one. A plain
+   * path is taken as it is, a {@code file:} URI (the name of a file opened through the VFS file
+   * dialog) as the path it points to.
+   *
+   * <p>Unlike {@link #normalizePath}, this does not make up a path for a name that is not one: a
+   * metadata finding's label such as {@code connection: prod} stays a relative name, and a name on
+   * another file system gives null.
+   *
+   * @return the normalized path, or null when the name is empty or not a local path
+   */
+  public static Path toLocalPath(String name) {
+    if (Utils.isEmpty(name)) {
+      return null;
+    }
+    String trimmed = name.trim();
+    if (trimmed.regionMatches(true, 0, "file:", 0, "file:".length())) {
+      // VFS first: it also reads a URI with unencoded characters, as a typed PROJECT_HOME can be.
+      try (FileObject fileObject = HopVfs.getFileObject(trimmed)) {
+        return fileObject.getPath().normalize();
+      } catch (Exception ignored) {
+        // Read it as a plain URI below.
+      }
+      try {
+        return Paths.get(URI.create(trimmed)).normalize();
+      } catch (Exception e) {
+        return null;
+      }
+    }
+    if (trimmed.contains("://")) {
+      return null;
+    }
+    try {
+      return Paths.get(trimmed).normalize();
+    } catch (Exception e) {
+      return null;
     }
   }
 
