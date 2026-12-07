@@ -1,0 +1,78 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "state",
+          "data_set_field": "state"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0016-filter-merge-join-joined-golden",
+      "transform_name": "verify joined"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "state",
+          "data_set_field": "state"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0016-filter-merge-join-other-customers-golden",
+      "transform_name": "verify other customers"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode"
+      ],
+      "data_set_name": "0016-filter-merge-join-small-states-golden",
+      "transform_name": "verify small states"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0016-filter-merge-join-validation UNIT",
+  "description": "Checks the outputs of 0016-filter-merge-join against their golden data sets",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0016-filter-merge-join-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

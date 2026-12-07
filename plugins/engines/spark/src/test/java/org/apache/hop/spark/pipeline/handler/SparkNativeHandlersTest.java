@@ -37,6 +37,7 @@ import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.filterrows.FilterRowsMeta;
 import org.apache.hop.pipeline.transforms.memgroupby.GAggregate;
 import org.apache.hop.pipeline.transforms.memgroupby.GGroup;
 import org.apache.hop.pipeline.transforms.memgroupby.MemoryGroupByMeta;
@@ -46,6 +47,7 @@ import org.apache.hop.pipeline.transforms.sort.SortRowsField;
 import org.apache.hop.pipeline.transforms.sort.SortRowsMeta;
 import org.apache.hop.pipeline.transforms.uniquerows.UniqueField;
 import org.apache.hop.pipeline.transforms.uniquerows.UniqueRowsMeta;
+import org.apache.hop.spark.core.HopSparkUtil;
 import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
 import org.apache.hop.spark.pipeline.SparkPersistedDatasets;
 import org.apache.hop.spark.util.SparkConst;
@@ -231,6 +233,86 @@ class SparkNativeHandlersTest {
     // columns: id, name, id_1 (or city with renamed id), city
     assertTrue(result.stream().anyMatch(r -> "Alice".equals(r.getString(1))));
     assertTrue(result.stream().anyMatch(r -> "Bob".equals(r.getString(1))));
+  }
+
+  /**
+   * Filter rows keeps the rows it sends to a target under a target key; its plain name holds only
+   * the main output, which is empty. Merge join reads the target streams (issue #9887).
+   */
+  @Test
+  void mergeJoinReadsFilterRowsTargetStreams() throws Exception {
+    StructType leftSchema =
+        new StructType(
+            new StructField[] {
+              DataTypes.createStructField("id", DataTypes.LongType, false),
+              DataTypes.createStructField("name", DataTypes.StringType, false)
+            });
+    StructType rightSchema =
+        new StructType(
+            new StructField[] {
+              DataTypes.createStructField("id", DataTypes.LongType, false),
+              DataTypes.createStructField("city", DataTypes.StringType, false)
+            });
+
+    Dataset<Row> leftTarget =
+        spark.createDataFrame(
+            Arrays.asList(
+                RowFactory.create(1L, "Alice"),
+                RowFactory.create(2L, "Bob"),
+                RowFactory.create(3L, "Carol")),
+            leftSchema);
+    Dataset<Row> rightTarget =
+        spark.createDataFrame(
+            Arrays.asList(RowFactory.create(1L, "NYC"), RowFactory.create(3L, "Chicago")),
+            rightSchema);
+
+    MergeJoinMeta meta = new MergeJoinMeta();
+    meta.setJoinType("INNER");
+    meta.setLeftTransformName("filter left");
+    meta.setRightTransformName("filter right");
+    meta.getKeyFields1().add("id");
+    meta.getKeyFields2().add("id");
+
+    TransformMeta joinTm = new TransformMeta("join", meta);
+    joinTm.setTransformPluginId(SparkConst.MERGE_JOIN_PLUGIN_ID);
+    TransformMeta leftTm = new TransformMeta("filter left", new FilterRowsMeta());
+    TransformMeta rightTm = new TransformMeta("filter right", new FilterRowsMeta());
+
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.addTransform(leftTm);
+    pipelineMeta.addTransform(rightTm);
+    pipelineMeta.addTransform(joinTm);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(leftTm, joinTm));
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(rightTm, joinTm));
+
+    Map<String, Dataset<Row>> map = new HashMap<>();
+    // The main output of a Filter rows: every row went to a target
+    map.put("filter left", spark.createDataFrame(List.of(), leftSchema));
+    map.put("filter right", spark.createDataFrame(List.of(), rightSchema));
+    map.put(HopSparkUtil.createTargetTupleId("filter left", "join"), leftTarget);
+    map.put(HopSparkUtil.createTargetTupleId("filter right", "join"), rightTarget);
+
+    new SparkMergeJoinHandler()
+        .handleTransform(
+            LogChannel.GENERAL,
+            new Variables(),
+            "spark",
+            new SparkPipelineRunConfiguration(),
+            new MemoryMetadataProvider(),
+            "{}",
+            pipelineMeta,
+            joinTm,
+            map,
+            spark,
+            new RowMeta(),
+            List.of(leftTm, rightTm),
+            null);
+
+    Map<String, String> cityByName = new HashMap<>();
+    for (Row r : map.get("join").collectAsList()) {
+      cityByName.put(r.getString(1), r.getString(3));
+    }
+    assertEquals(Map.of("Alice", "NYC", "Carol", "Chicago"), cityByName);
   }
 
   @Test
