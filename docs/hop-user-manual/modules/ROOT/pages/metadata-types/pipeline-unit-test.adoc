@@ -53,6 +53,7 @@ None/All
 |Test pipeline filename (Optional)||
 |Base test path (or use HOP_UNIT_TESTS_FOLDER)||
 |Select this test automatically|false|
+|Refuse to run while transforms write for real|false|Stop the test before it runs when a transform would still write to a real table, file or other dataset. See xref:pipeline/pipeline-unit-testing.adoc#_transforms_that_write_for_real[Transforms that write for real].
 |Replace a database connection with another||List of database connections in the pipeline to test (Original DB) to replace by database connections in this unit test (Replacement DB)
 |Variables||list of variable names and values to use for this test
 |===

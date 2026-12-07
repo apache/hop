@@ -70,6 +70,7 @@ public class PipelineUnitTestEditor extends MetadataEditor<PipelineUnitTest> {
   private TextVar wFilename;
   private TextVar wBasePath;
   private Button wAutoOpen;
+  private Button wStrict;
   private TableView wDbReplacements;
   private TableView wVariableValues;
   private TableView wTweaks;
@@ -125,6 +126,7 @@ public class PipelineUnitTestEditor extends MetadataEditor<PipelineUnitTest> {
     wFilename.addListener(SWT.Modify, listener);
     wBasePath.addListener(SWT.Modify, listener);
     wAutoOpen.addListener(SWT.Selection, listener);
+    wStrict.addListener(SWT.Selection, listener);
     wDbReplacements.addModifyListener(modifyListener);
     wVariableValues.addModifyListener(modifyListener);
     wTweaks.addModifyListener(modifyListener);
@@ -302,6 +304,23 @@ public class PipelineUnitTestEditor extends MetadataEditor<PipelineUnitTest> {
     fdAutoOpen.top = new FormAttachment(wlAutoOpen, 0, SWT.CENTER);
     fdAutoOpen.left = new FormAttachment(middle, 0);
     wAutoOpen.setLayoutData(fdAutoOpen);
+
+    Label wlStrict = new Label(wGeneralComp, SWT.RIGHT);
+    PropsUi.setLook(wlStrict);
+    wlStrict.setText(BaseMessages.getString(PKG, "PipelineUnitTestDialog.Strict.Label"));
+    wlStrict.setToolTipText(BaseMessages.getString(PKG, "PipelineUnitTestDialog.Strict.Tooltip"));
+    FormData fdlStrict = new FormData();
+    fdlStrict.top = new FormAttachment(wAutoOpen, margin);
+    fdlStrict.left = new FormAttachment(0, 0);
+    fdlStrict.right = new FormAttachment(middle, -margin);
+    wlStrict.setLayoutData(fdlStrict);
+    wStrict = new Button(wGeneralComp, SWT.CHECK);
+    PropsUi.setLook(wStrict);
+    wStrict.setToolTipText(BaseMessages.getString(PKG, "PipelineUnitTestDialog.Strict.Tooltip"));
+    FormData fdStrict = new FormData();
+    fdStrict.top = new FormAttachment(wlStrict, 0, SWT.CENTER);
+    fdStrict.left = new FormAttachment(middle, 0);
+    wStrict.setLayoutData(fdStrict);
 
     wGeneralComp.layout();
     wGeneralTab.setControl(wGeneralComp);
@@ -536,6 +555,7 @@ public class PipelineUnitTestEditor extends MetadataEditor<PipelineUnitTest> {
     wFilename.setText(Const.NVL(pipelineUnitTest.getFilename(), ""));
     wBasePath.setText(Const.NVL(pipelineUnitTest.getBasePath(), ""));
     wAutoOpen.setSelection(pipelineUnitTest.isAutoOpening());
+    wStrict.setSelection(pipelineUnitTest.isStrict());
 
     for (int i = 0; i < pipelineUnitTest.getDatabaseReplacements().size(); i++) {
       PipelineUnitTestDatabaseReplacement dbReplacement =
@@ -574,6 +594,7 @@ public class PipelineUnitTestEditor extends MetadataEditor<PipelineUnitTest> {
     test.setFilename(wFilename.getText());
     test.setBasePath(wBasePath.getText());
     test.setAutoOpening(wAutoOpen.getSelection());
+    test.setStrict(wStrict.getSelection());
 
     test.getDatabaseReplacements().clear();
     int nrFields = wDbReplacements.nrNonEmpty();

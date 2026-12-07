@@ -20,6 +20,8 @@ package org.apache.hop.testing;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import lombok.Getter;
+import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.exception.HopException;
@@ -81,6 +83,12 @@ public class PipelineUnitTest extends HopMetadataBase implements Cloneable, IHop
   @HopMetadataProperty protected List<VariableValue> variableValues;
 
   @HopMetadataProperty protected boolean autoOpening;
+
+  /**
+   * Refuse to run while a transform of the pipeline would write for real: a writer that the test
+   * doesn't bypass, remove, capture as golden data or point to a replacement database.
+   */
+  @Getter @Setter @HopMetadataProperty protected boolean strict;
 
   public PipelineUnitTest() {
     inputDataSets = new ArrayList<>();

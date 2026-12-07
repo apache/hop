@@ -82,6 +82,12 @@ public class DataSetConst {
    */
   public static final String UNIT_TEST_ORIGINAL_PIPELINE = "UNIT_TEST_ORIGINAL_PIPELINE";
 
+  /**
+   * The transforms of a unit test run that write for real, a list of {@link
+   * UnitTestRealWrites.RealWrite}: found when the run is prepared.
+   */
+  public static final String UNIT_TEST_REAL_WRITES = "UNIT_TEST_REAL_WRITES";
+
   public static final String VARIABLE_HOP_UNIT_TESTS_FOLDER = "HOP_UNIT_TESTS_FOLDER";
 
   public static final String STATE_KEY_GOLDEN_DATASET_RESULTS = "GoldenDataSetResults";

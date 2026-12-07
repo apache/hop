@@ -40,6 +40,7 @@ public @interface ConfigPlugin {
   String CATEGORY_LINT = "lint";
   String CATEGORY_GUI = "gui";
   String CATEGORY_EXPORT = "export";
+  String CATEGORY_TEST = "test";
 
   String id();
 

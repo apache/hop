@@ -1,0 +1,29 @@
+{
+  "name": "0007-strict",
+  "description": "Strict: refuses to run, since Write file would write for real",
+  "pipeline_filename": "./hop-test/0007-hop-test.hpl",
+  "basePath": "",
+  "test_type": "UNIT_TEST",
+  "persist_filename": "",
+  "autoOpening": false,
+  "strict": true,
+  "input_data_sets": [],
+  "database_replacements": [],
+  "variableValues": [],
+  "golden_data_sets": [
+    {
+      "transform_name": "Output",
+      "data_set_name": "0007-golden",
+      "field_mappings": [
+        {
+          "transform_field": "value",
+          "data_set_field": "value"
+        }
+      ],
+      "field_order": [
+        "value"
+      ]
+    }
+  ],
+  "trans_test_tweaks": []
+}
