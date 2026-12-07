@@ -53,6 +53,9 @@ A maximum of 20 warnings will be logged however.
 This option is not available for batch inserts.
 |Specify database fields|Enable this option to specify the fields in the Database fields tab.
 Otherwise all fields are taken into account by default.
+|Schema definition|The xref:metadata-types/static-schema-definition.adoc[schema definition] of the target table, optional.
+The field mapping then takes the table fields from it without connecting to the database.
+The transform's check (*Verify this pipeline*) compares it with the table: a missing column or a changed type is an error, a column the schema definition does not declare is a warning.
 |Automatically update table structure|Automatically manages table structure based on the incoming data stream.
 When enabled, the table is created if it doesn't exist, and additional options become available for column management.
 This option is incompatible with "Specify database fields".

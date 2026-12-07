@@ -47,6 +47,8 @@ import org.apache.hop.pipeline.DatabaseImpact;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.staticschema.util.SchemaDefinitionCheck;
+import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 
 @Transform(
     id = "TableOutput",
@@ -194,6 +196,17 @@ public class TableOutputMeta extends BaseTransformMeta<TableOutput, TableOutputD
       injectionKey = "AUTO_GENERATED_KEY_FIELD",
       injectionKeyDescription = "TableOutputMeta.Injection.SpecifyFields.Field")
   private boolean specifyFields;
+
+  /**
+   * The schema definition of the target table. When set, the field mapping takes the table's fields
+   * from it without a connection, and the transform's check compares it with the table.
+   */
+  @HopMetadataProperty(
+      key = "schema_definition",
+      injectionKey = "SCHEMA_DEFINITION",
+      injectionKeyDescription = "TableOutputMeta.Injection.SchemaDefinition",
+      hopMetadataPropertyType = HopMetadataPropertyType.STATIC_SCHEMA_DEFINITION)
+  private String schemaDefinition;
 
   /** Automatically update table structure based on incoming data stream */
   @HopMetadataProperty(
@@ -374,6 +387,11 @@ public class TableOutputMeta extends BaseTransformMeta<TableOutput, TableOutputD
                             PKG, "TableOutputMeta.CheckResult.TableOk", schemaTable),
                         transformMeta);
                 remarks.add(cr);
+
+                if (usesSchemaDefinition()) {
+                  checkSchemaDefinition(
+                      remarks, transformMeta, schemaTable, r, variables, metadataProvider);
+                }
 
                 StringBuilder errorMessage = new StringBuilder();
                 boolean errorFound = false;
@@ -709,8 +727,64 @@ public class TableOutputMeta extends BaseTransformMeta<TableOutput, TableOutputD
     return retval;
   }
 
+  /** True when the target table is described by a schema definition. */
+  public boolean usesSchemaDefinition() {
+    return !Utils.isEmpty(schemaDefinition);
+  }
+
+  /**
+   * The fields of the schema definition of the target table.
+   *
+   * @throws HopException when the schema definition can't be loaded
+   */
+  public IRowMeta getSchemaDefinitionFields(
+      IVariables variables, IHopMetadataProvider metadataProvider) throws HopException {
+    String definitionName = variables.resolve(schemaDefinition);
+    IRowMeta declared =
+        new SchemaDefinitionUtil()
+            .loadSchemaDefinition(metadataProvider, definitionName)
+            .getRowMeta();
+    if (declared.isEmpty()) {
+      throw new HopException(
+          BaseMessages.getString(
+              PKG, "TableOutputMeta.Exception.SchemaDefinitionEmpty", definitionName));
+    }
+    return declared;
+  }
+
+  /**
+   * Compares the schema definition with the columns of the target table: a missing column or a
+   * changed type is an error, a column the definition doesn't declare a warning.
+   */
+  private void checkSchemaDefinition(
+      List<ICheckResult> remarks,
+      TransformMeta transformMeta,
+      String schemaTable,
+      IRowMeta tableFields,
+      IVariables variables,
+      IHopMetadataProvider metadataProvider) {
+    IRowMeta declared;
+    try {
+      declared = getSchemaDefinitionFields(variables, metadataProvider);
+    } catch (HopException e) {
+      remarks.add(new CheckResult(ICheckResult.TYPE_RESULT_ERROR, e.getMessage(), transformMeta));
+      return;
+    }
+    SchemaDefinitionCheck.addRemarks(
+        remarks,
+        transformMeta,
+        variables.resolve(schemaDefinition),
+        schemaTable,
+        declared,
+        tableFields);
+  }
+
   @Override
   public IRowMeta getRequiredFields(IVariables variables) throws HopException {
+    if (usesSchemaDefinition()) {
+      return getSchemaDefinitionFields(
+          variables, getParentTransformMeta().getParentPipelineMeta().getMetadataProvider());
+    }
     String realTableName = variables.resolve(tableName);
     String realSchemaName = variables.resolve(schemaName);
 

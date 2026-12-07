@@ -60,8 +60,8 @@ limitations under the License.
       <sqlfromfile>Y</sqlfromfile>
       <useVariableSubstitution>N</useVariableSubstitution>
       <parallel>N</parallel>
-      <xloc>304</xloc>
-      <yloc>48</yloc>
+      <xloc>1600</xloc>
+      <yloc>288</yloc>
       <attributes_hac/>
     </action>
     <action>
@@ -316,6 +316,32 @@ limitations under the License.
       <attributes_hac/>
     </action>
     <action>
+      <name>0008-table-input-schema-definition.hpl</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0008-table-input-schema-definition.hpl</filename>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>1360</xloc>
+      <yloc>288</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
       <name>0008-table-input-partitioned.hpl</name>
       <description/>
       <type>PIPELINE</type>
@@ -337,8 +363,8 @@ limitations under the License.
       <set_logfile>N</set_logfile>
       <wait_until_finished>Y</wait_until_finished>
       <parallel>N</parallel>
-      <xloc>1600</xloc>
-      <yloc>176</yloc>
+      <xloc>1840</xloc>
+      <yloc>288</yloc>
       <attributes_hac/>
     </action>
     <action>
@@ -352,8 +378,8 @@ limitations under the License.
         </test_name>
       </test_names>
       <parallel>N</parallel>
-      <xloc>1840</xloc>
-      <yloc>176</yloc>
+      <xloc>2080</xloc>
+      <yloc>288</yloc>
       <attributes_hac/>
     </action>
   </actions>
@@ -429,7 +455,14 @@ limitations under the License.
       <unconditional>N</unconditional>
     </hop>
     <hop>
-      <from>SQL</from>
+      <from>0008-table-input-specify-fields.hpl</from>
+      <to>0008-table-input-schema-definition.hpl</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0008-table-input-schema-definition.hpl</from>
       <to>Init partition table</to>
       <enabled>Y</enabled>
       <evaluation>Y</evaluation>

@@ -59,6 +59,8 @@ import org.apache.hop.pipeline.transform.stream.IStream;
 import org.apache.hop.pipeline.transform.stream.IStream.StreamType;
 import org.apache.hop.pipeline.transform.stream.Stream;
 import org.apache.hop.pipeline.transform.stream.StreamIcon;
+import org.apache.hop.staticschema.util.SchemaDefinitionCheck;
+import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 
 @Transform(
     id = "TableInput",
@@ -137,6 +139,18 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
   private boolean validateSpecifiedFields;
 
   /**
+   * The schema definition the specified fields come from. When set (and {@link #specifyFields} is
+   * true), its fields are used instead of {@link #fields}, and the transform's check compares them
+   * with the columns the query returns.
+   */
+  @HopMetadataProperty(
+      key = "schema_definition",
+      injectionKey = "SCHEMA_DEFINITION",
+      injectionKeyDescription = "TableInputMeta.Injection.SchemaDefinition",
+      hopMetadataPropertyType = HopMetadataPropertyType.STATIC_SCHEMA_DEFINITION)
+  private String schemaDefinition;
+
+  /**
    * JDBC partition column used for a parallel (partitioned) read. When set together with {@link
    * #jdbcLowerBound}, {@link #jdbcUpperBound} and {@link #jdbcNumPartitions}, the query is sliced
    * into disjoint ranges of this column. The classic Hop engine reads one slice per transform copy,
@@ -201,7 +215,7 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
     row.clear();
 
     if (specifyFields) {
-      addSpecifiedFields(row, origin, variables);
+      addSpecifiedFields(row, origin, variables, metadataProvider);
       return;
     }
 
@@ -411,7 +425,10 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
           }
         }
 
-        if (specifyFields) {
+        if (specifyFields && usesSchemaDefinition()) {
+          checkSchemaDefinition(
+              remarks, transformMeta, db, effectiveSql, variables, metadataProvider);
+        } else if (specifyFields) {
           if (Utils.isEmpty(fields) || fields.stream().allMatch(f -> Utils.isEmpty(f.getName()))) {
             cr =
                 new CheckResult(
@@ -631,9 +648,133 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
    */
   public IRowMeta createSpecifiedRowMeta(String origin, IVariables variables)
       throws HopTransformException {
+    return createSpecifiedRowMeta(origin, variables, null);
+  }
+
+  /**
+   * Build output row metadata from the schema definition, or from the specified field list when
+   * there is no schema definition. Used when {@link #specifyFields} is enabled.
+   *
+   * @param metadataProvider to load the schema definition from
+   */
+  public IRowMeta createSpecifiedRowMeta(
+      String origin, IVariables variables, IHopMetadataProvider metadataProvider)
+      throws HopTransformException {
     IRowMeta specified = new RowMeta();
-    addSpecifiedFields(specified, origin, variables);
+    addSpecifiedFields(specified, origin, variables, metadataProvider);
     return specified;
+  }
+
+  /** True when the specified fields come from a schema definition. */
+  public boolean usesSchemaDefinition() {
+    return !Utils.isEmpty(schemaDefinition);
+  }
+
+  /** The fields of the schema definition, without an origin. */
+  private IRowMeta schemaDefinitionFields(
+      IVariables variables, IHopMetadataProvider metadataProvider) throws HopTransformException {
+    String definitionName = variables.resolve(schemaDefinition);
+    if (metadataProvider == null) {
+      throw new HopTransformException(
+          BaseMessages.getString(
+              PKG, "TableInputMeta.Exception.SchemaDefinitionNotLoaded", definitionName));
+    }
+    try {
+      IRowMeta declared =
+          new SchemaDefinitionUtil()
+              .loadSchemaDefinition(metadataProvider, definitionName)
+              .getRowMeta();
+      if (declared.isEmpty()) {
+        throw new HopTransformException(
+            BaseMessages.getString(
+                PKG, "TableInputMeta.Exception.SchemaDefinitionEmpty", definitionName));
+      }
+      return declared;
+    } catch (HopPluginException e) {
+      throw new HopTransformException(e.getMessage(), e);
+    }
+  }
+
+  /**
+   * Compares the schema definition with the columns the query returns: a missing column or a
+   * changed type is an error, a column the definition doesn't declare a warning.
+   */
+  private void checkSchemaDefinition(
+      List<ICheckResult> remarks,
+      TransformMeta transformMeta,
+      Database db,
+      String effectiveSql,
+      IVariables variables,
+      IHopMetadataProvider metadataProvider) {
+    String definitionName = variables.resolve(schemaDefinition);
+    IRowMeta declared;
+    try {
+      declared = schemaDefinitionFields(variables, metadataProvider);
+    } catch (HopTransformException e) {
+      remarks.add(new CheckResult(ICheckResult.TYPE_RESULT_ERROR, e.getMessage(), transformMeta));
+      return;
+    }
+    if (Utils.isEmpty(effectiveSql)) {
+      return; // reported as a missing SQL statement
+    }
+    IRowMeta queryFields;
+    String sqlToRun = effectiveSql;
+    HopException failure = null;
+    try {
+      if (isVariableReplacementActive()) {
+        sqlToRun = variables.resolve(db.resolve(sqlToRun));
+      }
+      if (useNamedParameters) {
+        sqlToRun = TableInputSql.parse(sqlToRun).getJdbcSql();
+      }
+      queryFields = db.getQueryFields(sqlToRun, false);
+    } catch (HopException e) {
+      queryFields = null;
+      failure = e;
+    }
+    if (queryFields == null) {
+      if (hasParameters(sqlToRun)) {
+        // A query with parameters can't always be described without its parameter values
+        remarks.add(
+            new CheckResult(
+                ICheckResult.TYPE_RESULT_WARNING,
+                BaseMessages.getString(
+                    PKG, "TableInputMeta.CheckResult.SchemaDefinitionNotCompared", definitionName),
+                transformMeta));
+      } else {
+        // Without parameters the query should prepare: a dropped column or table ends up here
+        remarks.add(
+            new CheckResult(
+                ICheckResult.TYPE_RESULT_ERROR,
+                BaseMessages.getString(
+                    PKG,
+                    "TableInputMeta.CheckResult.SchemaDefinitionQueryFailed",
+                    definitionName,
+                    failure == null
+                        ? ""
+                        : Const.NVL(failure.getMessage(), failure.getClass().getSimpleName())
+                            .trim()),
+                transformMeta));
+      }
+      return;
+    }
+    SchemaDefinitionCheck.addRemarks(
+        remarks,
+        transformMeta,
+        definitionName,
+        BaseMessages.getString(PKG, "TableInputMeta.CheckResult.TheQuery"),
+        declared,
+        queryFields);
+  }
+
+  /**
+   * Whether the query gets parameter values when it runs: from rows (execute for each row, an info
+   * transform), or through markers in the SQL. Named parameters are markers once the SQL is parsed.
+   */
+  private boolean hasParameters(String jdbcSql) {
+    return executeEachInputRow
+        || !Utils.isEmpty(lookup)
+        || (jdbcSql != null && TableInputSql.countPositionalPlaceholders(jdbcSql) > 0);
   }
 
   /**
@@ -646,6 +787,23 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
    */
   public int[] createSpecifiedMapping(
       IRowMeta jdbcMeta, IRowMeta specifiedMeta, boolean validateTypes) throws HopException {
+    return createSpecifiedMapping(jdbcMeta, specifiedMeta, validateTypes, null);
+  }
+
+  /**
+   * Map specified output fields onto JDBC result columns by name.
+   *
+   * @param jdbcMeta metadata returned by the query
+   * @param specifiedMeta metadata from {@link #createSpecifiedRowMeta}
+   * @param validateTypes when true, Hop types must match; when false, values are converted later
+   * @param schemaDefinitionName the schema definition the specified fields come from, named in the
+   *     errors, or null for the field list of the transform
+   * @return jdbc index for each specified field
+   */
+  public int[] createSpecifiedMapping(
+      IRowMeta jdbcMeta, IRowMeta specifiedMeta, boolean validateTypes, String schemaDefinitionName)
+      throws HopException {
+    boolean fromDefinition = !Utils.isEmpty(schemaDefinitionName);
     if (jdbcMeta == null) {
       throw new HopException(
           BaseMessages.getString(PKG, "TableInput.Exception.SpecifiedFieldMissing", ""));
@@ -656,28 +814,51 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
       int index = jdbcMeta.indexOfValue(specified.getName());
       if (index < 0) {
         throw new HopException(
-            BaseMessages.getString(
-                PKG, "TableInput.Exception.SpecifiedFieldMissing", specified.getName()));
+            fromDefinition
+                ? BaseMessages.getString(
+                    PKG,
+                    "TableInput.Exception.SchemaDefinitionFieldMissing",
+                    specified.getName(),
+                    schemaDefinitionName)
+                : BaseMessages.getString(
+                    PKG, "TableInput.Exception.SpecifiedFieldMissing", specified.getName()));
       }
       mapping[i] = index;
       if (validateTypes) {
         IValueMeta jdbc = jdbcMeta.getValueMeta(index);
         if (jdbc.getType() != specified.getType()) {
           throw new HopException(
-              BaseMessages.getString(
-                  PKG,
-                  "TableInput.Exception.SpecifiedFieldTypeMismatch",
-                  specified.getName(),
-                  specified.getTypeDesc(),
-                  jdbc.getTypeDesc()));
+              fromDefinition
+                  ? BaseMessages.getString(
+                      PKG,
+                      "TableInput.Exception.SchemaDefinitionFieldTypeMismatch",
+                      specified.getName(),
+                      schemaDefinitionName,
+                      specified.getTypeDesc(),
+                      jdbc.getTypeDesc())
+                  : BaseMessages.getString(
+                      PKG,
+                      "TableInput.Exception.SpecifiedFieldTypeMismatch",
+                      specified.getName(),
+                      specified.getTypeDesc(),
+                      jdbc.getTypeDesc()));
         }
       }
     }
     return mapping;
   }
 
-  private void addSpecifiedFields(IRowMeta row, String origin, IVariables variables)
+  private void addSpecifiedFields(
+      IRowMeta row, String origin, IVariables variables, IHopMetadataProvider metadataProvider)
       throws HopTransformException {
+    if (usesSchemaDefinition()) {
+      for (IValueMeta valueMeta :
+          schemaDefinitionFields(variables, metadataProvider).getValueMetaList()) {
+        valueMeta.setOrigin(origin);
+        row.addValueMeta(valueMeta);
+      }
+      return;
+    }
     if (Utils.isEmpty(fields)) {
       throw new HopTransformException(
           BaseMessages.getString(PKG, CONST_TABLE_INPUT_EXCEPTION_SPECIFY_FIELDS_EMPTY));

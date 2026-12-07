@@ -18,12 +18,21 @@
 package org.apache.hop.staticschema.util;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.database.Database;
+import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
+import org.apache.hop.core.logging.ILoggingObject;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.staticschema.metadata.SchemaDefinition;
 
 public class SchemaDefinitionUtil {
+
+  private static final Class<?> PKG = SchemaDefinitionUtil.class;
 
   public SchemaDefinition loadSchemaDefinition(
       IHopMetadataProvider metadataProvider, String schemaDefinitionName)
@@ -53,5 +62,48 @@ public class SchemaDefinitionUtil {
     }
 
     return schemaDefinition;
+  }
+
+  /**
+   * Reads the columns of the database table a schema definition describes.
+   *
+   * @throws HopException when the schema definition has no connection or table, the connection is
+   *     not in the project, or the table does not exist
+   */
+  public static IRowMeta readTableFields(
+      ILoggingObject parent,
+      IVariables variables,
+      IHopMetadataProvider metadataProvider,
+      SchemaDefinition schemaDefinition)
+      throws HopException {
+    String definitionName = schemaDefinition.getName();
+    String connectionName = variables.resolve(schemaDefinition.getConnection());
+    if (StringUtils.isBlank(connectionName)) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SchemaDefinitionUtil.Error.NoConnection", definitionName));
+    }
+    String tableName = variables.resolve(schemaDefinition.getTableName());
+    if (StringUtils.isBlank(tableName)) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SchemaDefinitionUtil.Error.NoTable", definitionName));
+    }
+    String schemaName = variables.resolve(schemaDefinition.getSchemaName());
+    DatabaseMeta databaseMeta = DatabaseMeta.loadDatabase(metadataProvider, connectionName);
+    if (databaseMeta == null) {
+      throw new HopException(
+          BaseMessages.getString(
+              PKG, "SchemaDefinitionUtil.Error.MissingConnection", definitionName, connectionName));
+    }
+    try (Database db = new Database(parent, variables, databaseMeta)) {
+      db.connect();
+      if (!db.checkTableExists(schemaName, tableName)) {
+        throw new HopException(
+            BaseMessages.getString(
+                PKG,
+                "SchemaDefinitionUtil.Error.TableNotFound",
+                databaseMeta.getQuotedSchemaTableCombination(variables, schemaName, tableName)));
+      }
+      return db.getTableFieldsMeta(schemaName, tableName);
+    }
   }
 }

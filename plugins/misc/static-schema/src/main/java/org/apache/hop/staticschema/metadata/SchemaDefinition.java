@@ -20,6 +20,8 @@ package org.apache.hop.staticschema.metadata;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.Getter;
+import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopPluginException;
@@ -51,6 +53,27 @@ public class SchemaDefinition extends HopMetadataBase implements Serializable, I
   @HopMetadataProperty private String separator;
 
   @HopMetadataProperty private String enclosure;
+
+  /**
+   * The connection of the database table this schema definition describes. Empty for a schema
+   * definition of a file.
+   */
+  @Getter
+  @Setter
+  @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_CONNECTION)
+  private String connection;
+
+  /** The schema of the database table this schema definition describes. */
+  @Getter
+  @Setter
+  @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_SCHEMA)
+  private String schemaName;
+
+  /** The database table this schema definition describes. */
+  @Getter
+  @Setter
+  @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TABLE)
+  private String tableName;
 
   public SchemaDefinition() {
     fieldDefinitions = new ArrayList<>();

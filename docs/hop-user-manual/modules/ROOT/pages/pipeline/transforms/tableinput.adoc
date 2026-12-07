@@ -379,6 +379,7 @@ You can inject metadata into the following fields of the Table Input transform:
 - Use named parameters
 - Specify output fields
 - Validate specified fields
+- Schema definition
 - Output field name, type, format, length, and precision
 
 == Preview
@@ -394,6 +395,9 @@ On the *Fields* tab you can define the output schema instead of asking the datab
 
 * *Specify output fields*: use the field list as the transform output (name, type, length, precision, format). `Get fields` can still fill the list from the query when a connection is available.
 * *Validate specified fields*: after the query runs, compare the result columns with the specified list. The transform fails if a specified field is missing or the Hop types do not match. Extra columns returned by the query are ignored. When validation is off, missing specified fields still fail (they cannot be mapped) and type differences are converted.
+* *Schema definition*: take the output fields from a xref:metadata-types/static-schema-definition.adoc[schema definition] instead of the field list.
+A schema definition can describe a database table and be filled from the table or from a data catalog, so several transforms can share it.
+The transform's check (*Verify this pipeline*) compares the schema definition with the columns the query returns: a missing column or a changed type is an error, a column the schema definition does not declare is a warning.
 
 == Options
 
@@ -416,6 +420,7 @@ On the *Fields* tab you can define the output schema instead of asking the datab
 
 |Specify output fields|Define the output field list instead of reading column metadata from the database.
 |Validate specified fields|When specifying fields, fail if the query result names or types do not match the list.
+|Schema definition|When specifying fields, take them from this schema definition instead of the list.
 |===
 
 [#limit-size-vs-sql-limit]
