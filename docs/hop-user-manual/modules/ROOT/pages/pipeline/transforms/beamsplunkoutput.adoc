@@ -57,7 +57,7 @@ HTTPS validates certificates unless *Disable certificate validation* is checked.
 
 == Limitations
 
-* Write-only. SplunkIO 2.74.0 has no read transform.
+* Write-only. SplunkIO 2.78.0 has no read transform.
 * The URL accepts `http` and `https` with an optional port. It does not accept a path or embedded credentials.
 * Index, source, source type and host are constants for the transform, not per-row fields.
 * Loopback HEC tests cover a successful post and a single HTTP 400 rejection. A production Splunk server and remote runners have not been certified.

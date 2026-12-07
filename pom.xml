@@ -100,8 +100,8 @@
         <!-- One version of each library in the client assembly. hop-libs uses the same properties. -->
         <animal-sniffer-annotations.version>1.27</animal-sniffer-annotations.version>
         <!-- Also update beam-version in docs/hop-user-manual/antora.yml -->
-        <apache-beam.version>2.74.0</apache-beam.version>
-        <api-common.version>2.62.0</api-common.version>
+        <apache-beam.version>2.78.0</apache-beam.version>
+        <api-common.version>2.67.0</api-common.version>
         <assembly_appendId>false</assembly_appendId>
         <assembly_package-phase>package</assembly_package-phase>
         <attach-sources-phase>verify</attach-sources-phase>
@@ -139,7 +139,7 @@
         <gib.forceBuildModules>hop-bom,org.eclipse.tm4e.core,org.eclipse.swtbot.swt.finder</gib.forceBuildModules>
         <gib.referenceBranch>refs/remotes/origin/main</gib.referenceBranch>
         <gib.skipTestsForUpstreamModules>true</gib.skipTestsForUpstreamModules>
-        <google-auth.version>1.46.0</google-auth.version>
+        <google-auth.version>1.51.0</google-auth.version>
         <grpc.version>1.83.1</grpc.version>
         <hadoop.thirdparty.version>1.4.0</hadoop.thirdparty.version>
         <hadoop.version>3.4.2</hadoop.version>
@@ -202,7 +202,7 @@
         <project.build.outputTimestamp>1793094424</project.build.outputTimestamp>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-        <proto-google-common-protos.version>2.70.0</proto-google-common-protos.version>
+        <proto-google-common-protos.version>2.75.0</proto-google-common-protos.version>
         <!-- Also used where Hop resolves a library at runtime, see the MySQL driver download. -->
         <protobuf-java.version>4.34.1</protobuf-java.version>
         <set-highest-basedir-phase>initialize</set-highest-basedir-phase>

@@ -301,13 +301,24 @@
         <dependency>
             <groupId>io.debezium</groupId>
             <artifactId>debezium-connector-postgres</artifactId>
-            <version>3.1.3.Final</version>
+            <version>3.5.2.Final</version>
             <exclusions>
                 <exclusion>
                     <groupId>org.postgresql</groupId>
                     <artifactId>postgresql</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <!-- OTLP senders for the Dataflow runner's OpenTelemetry exporters (Beam GCP auth
+             extension), in place of the okhttp sender excluded there. They use java.net.http
+             and the gRPC jars that are already in lib/core. -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-sender-grpc-managed-channel</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-sender-jdk</artifactId>
         </dependency>
         <dependency>
             <groupId>org.apache.beam</groupId>
@@ -523,6 +534,12 @@
                 <exclusion>
                     <groupId>commons-codec</groupId>
                     <artifactId>*</artifactId>
+                </exclusion>
+                <!-- Brings okhttp-jvm 5, a second okhttp3 package beside okhttp 4 in lib/core.
+                     The JDK and gRPC senders declared below replace it. -->
+                <exclusion>
+                    <groupId>io.opentelemetry</groupId>
+                    <artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
                 </exclusion>
                 <exclusion>
                     <groupId>jakarta.annotation</groupId>
@@ -1579,7 +1596,7 @@
         <dependency>
             <groupId>org.apache.kafka</groupId>
             <artifactId>connect-transforms</artifactId>
-            <version>3.9.0</version>
+            <version>4.1.2</version>
         </dependency>
         <!--
           Spark core/streaming are marked provided by beam-runners-spark-3. Hop client-mode
@@ -1780,6 +1797,10 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- lib/core ships kafka-clients from hop-libs (3.9.2, the version KafkaIO is built
+             against). DebeziumIO declares 4.1.2, but Debezium and Connect API 4.1.2 link
+             against 3.9.2 too: the only newer class they use, PluginMetrics, appears in
+             a Connect API method that Beam implements by returning null. -->
         <dependency>
             <groupId>org.apache.kafka</groupId>
             <artifactId>kafka-clients</artifactId>
