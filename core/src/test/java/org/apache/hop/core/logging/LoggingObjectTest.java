@@ -17,8 +17,12 @@
 
 package org.apache.hop.core.logging;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** Unit test for {@link LoggingObject} */
@@ -40,5 +44,29 @@ class LoggingObjectTest {
     loggingObject2.setObjectName("job2");
 
     assertNotEquals(loggingObject1, loggingObject2);
+  }
+
+  @Test
+  void equalObjectsHaveEqualHashCodes() {
+    ILoggingObject parent =
+        new LoggingObject(new SimpleLoggingObject("parent", LoggingObjectType.WORKFLOW, null));
+
+    // Equal by file name and parent, although the log levels and registration differ.
+    LoggingObject first = new LoggingObject("test");
+    first.setFilename("fileName");
+    first.setParent(parent);
+    first.setObjectName("job1");
+    first.setLogLevel(LogLevel.BASIC);
+
+    LoggingObject second = new LoggingObject("test");
+    second.setFilename("fileName");
+    second.setParent(parent);
+    second.setObjectName("job1");
+    second.setLogLevel(LogLevel.DEBUG);
+
+    assertEquals(first, second);
+    assertEquals(first.hashCode(), second.hashCode());
+    Set<LoggingObject> set = new HashSet<>(List.of(first, second));
+    assertEquals(1, set.size());
   }
 }

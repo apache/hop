@@ -1784,14 +1784,20 @@ public class ContextDialog extends Dialog {
   }
 
   private void selectClosest(Rectangle area, List<AreaOwner> areas) {
-    // Sort by distance...
-    //
-    areas.sort((o1, o2) -> (int) (o1.getArea().distance(area) - o2.getArea().distance(area)));
-
-    if (!areas.isEmpty()) {
-      Item item = (Item) areas.get(0).getOwner();
+    AreaOwner closest = closestArea(area, areas);
+    if (closest != null) {
+      Item item = (Item) closest.getOwner();
       selectItem(item, true);
     }
+  }
+
+  /**
+   * @return the area owner whose area is nearest to {@code area}, or null when there is none
+   */
+  static AreaOwner closestArea(Rectangle area, List<AreaOwner> areas) {
+    return areas.stream()
+        .min(Comparator.comparingDouble(owner -> owner.getArea().distance(area)))
+        .orElse(null);
   }
 
   /**

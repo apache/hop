@@ -26,6 +26,7 @@ import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -187,7 +188,8 @@ class DatabaseConnectingTest {
       ExecutorService pool = Executors.newFixedThreadPool(groupsAmount);
       try {
         CompletionService<DatabaseStub> service = new ExecutorCompletionService<>(pool);
-        Map<DatabaseStub, String> mapping = new HashMap<>(groupsAmount);
+        // Every stub is on an equal connection, so only identity tells them apart
+        Map<DatabaseStub, String> mapping = new IdentityHashMap<>(groupsAmount);
         for (Map.Entry<String, Connection> entry : groups.entrySet()) {
           DatabaseStub stub = createStubDatabase(entry.getValue());
           mapping.put(stub, entry.getKey());

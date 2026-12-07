@@ -370,7 +370,7 @@ public class HopNeo4jPerspective implements IHopPerspective {
         new TableView(
             hopGui.getVariables(),
             sashForm,
-            SWT.V_SCROLL | SWT.V_SCROLL | SWT.SINGLE | SWT.BORDER,
+            SWT.V_SCROLL | SWT.H_SCROLL | SWT.SINGLE | SWT.BORDER,
             resultsColumns,
             0,
             null,

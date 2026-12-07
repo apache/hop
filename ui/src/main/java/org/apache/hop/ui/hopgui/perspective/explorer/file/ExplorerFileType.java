@@ -38,10 +38,13 @@ public class ExplorerFileType implements IHopFileType {
     if (obj == this) {
       return true;
     }
-    if (obj.getClass().equals(this.getClass())) {
-      return true; // same class is enough
-    }
-    return false;
+    // same class is enough
+    return obj != null && obj.getClass().equals(this.getClass());
+  }
+
+  @Override
+  public int hashCode() {
+    return getClass().hashCode();
   }
 
   @Override

@@ -26,7 +26,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
@@ -129,17 +131,6 @@ class JavaFilterMetaTest {
     JavaFilterMeta cloned = (JavaFilterMeta) meta.clone();
     assertNotSame(meta, cloned);
     assertEquals("n > 0", cloned.getCondition());
-  }
-
-  // ------------------------------------------------------------------ hashCode
-
-  @Test
-  void hashCode_sameCondition_sameHashCode() {
-    JavaFilterMeta a = new JavaFilterMeta();
-    a.setCondition("x > 0");
-    JavaFilterMeta b = new JavaFilterMeta();
-    b.setCondition("x > 0");
-    assertEquals(a.hashCode(), b.hashCode());
   }
 
   // ------------------------------------------------------------------
@@ -494,5 +485,17 @@ class JavaFilterMetaTest {
         mock(IHopMetadataProvider.class));
 
     assertTrue(remarks.stream().anyMatch(r -> r.getType() == ICheckResult.TYPE_RESULT_OK));
+  }
+
+  /** The meta has identity equality, so editing it must not lose it in a hash set. */
+  @Test
+  void editingTheConditionKeepsTheMetaInASet() {
+    JavaFilterMeta meta = new JavaFilterMeta();
+    meta.setCondition("a > 1");
+    Set<JavaFilterMeta> set = new HashSet<>(List.of(meta));
+
+    meta.setCondition("a > 2");
+
+    assertTrue(set.contains(meta));
   }
 }

@@ -158,19 +158,7 @@ public class GitFileObject extends AbstractFileObject<GitFileSystem> {
   @Override
   protected void doDelete() throws Exception {
     checkWritable();
-    Path file = file();
-    if (!Files.isDirectory(file)) {
-      Files.deleteIfExists(file);
-      return;
-    }
-    try (Stream<Path> walk = Files.walk(file)) {
-      List<Path> entries = new ArrayList<>(walk.toList());
-      // Deepest first: a folder can only go once everything under it has.
-      entries.sort((a, b) -> b.getNameCount() - a.getNameCount());
-      for (Path entry : entries) {
-        Files.deleteIfExists(entry);
-      }
-    }
+    GitCheckout.deleteTree(file());
   }
 
   @Override

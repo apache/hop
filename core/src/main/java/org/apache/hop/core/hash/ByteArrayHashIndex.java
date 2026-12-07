@@ -250,16 +250,5 @@ public class ByteArrayHashIndex {
       this.value = value;
       this.nextEntry = nextEntry;
     }
-
-    /**
-     * The row is the same if the value is the same The data types are the same so no error is made
-     * here.
-     */
-    @Override
-    public boolean equals(Object obj) {
-      ByteArrayHashIndexEntry e = (ByteArrayHashIndexEntry) obj;
-
-      return equalsByteArray(e.value, value);
-    }
   }
 }

@@ -17,6 +17,7 @@
 
 package org.apache.hop.core.logging;
 
+import java.util.Locale;
 import org.apache.hop.core.metrics.MetricsSnapshotType;
 
 @SuppressWarnings("java:S1104")
@@ -207,5 +208,11 @@ public class Metrics implements IMetrics {
     }
 
     return ((IMetrics) obj).getCode().equalsIgnoreCase(code);
+  }
+
+  @Override
+  public int hashCode() {
+    // equals() ignores the case
+    return code == null ? 0 : code.toLowerCase(Locale.ROOT).hashCode();
   }
 }

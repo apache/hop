@@ -934,6 +934,9 @@ public class PipelineDebugPanel {
     return BaseMessages.getString(PKG, oneKey + "Many", Integer.toString(count));
   }
 
+  /** What a debugger step left behind: its result, or the message of what went wrong. */
+  private record StepOutcome(StepResult result, String failure) {}
+
   private void runOffScreen(Supplier<StepResult> action) {
     if (busy || controller.get() == null || status.isDisposed()) {
       return;
@@ -953,35 +956,30 @@ public class PipelineDebugPanel {
             return;
           }
           new Thread(
-                  () -> {
-                    StepResult result = null;
-                    String failure = null;
-                    try {
-                      result = action.get();
-                    } catch (Exception e) {
-                      failure = e.getMessage();
-                    } finally {
-                      StepResult done = result;
-                      String error = failure;
-                      if (display.isDisposed()) {
+                  DebugBackgroundWork.of(
+                      () -> {
+                        try {
+                          return new StepOutcome(action.get(), null);
+                        } catch (Exception e) {
+                          return new StepOutcome(null, e.getMessage());
+                        }
+                      },
+                      new StepOutcome(null, null),
+                      display::isDisposed,
+                      display::asyncExec,
+                      () -> busy = false,
+                      outcome -> {
                         busy = false;
-                        return;
-                      }
-                      display.asyncExec(
-                          () -> {
-                            busy = false;
-                            if (display.isDisposed() || status.isDisposed()) {
-                              return;
-                            }
-                            if (error != null) {
-                              pinStatus(error);
-                            } else if (done != null && done.detail() != null) {
-                              pinStatus(done.detail());
-                            }
-                            refresh();
-                          });
-                    }
-                  },
+                        if (display.isDisposed() || status.isDisposed()) {
+                          return;
+                        }
+                        if (outcome.failure() != null) {
+                          pinStatus(outcome.failure());
+                        } else if (outcome.result() != null && outcome.result().detail() != null) {
+                          pinStatus(outcome.result().detail());
+                        }
+                        refresh();
+                      }),
                   "Hop pipeline debug step")
               .start();
         });
@@ -1899,48 +1897,37 @@ public class PipelineDebugPanel {
     Display display = status.getDisplay();
     Thread search =
         new Thread(
-            () -> {
-              long found = -1L;
-              try {
-                found = scanStoredRows(hop, rowMeta, stored, from, needle, generation);
-              } finally {
-                long foundIndex = found;
-                if (display.isDisposed()) {
+            DebugBackgroundWork.of(
+                () -> scanStoredRows(hop, rowMeta, stored, from, needle, generation),
+                -1L,
+                display::isDisposed,
+                display::asyncExec,
+                () -> findingRow = false,
+                foundIndex -> {
                   findingRow = false;
-                  return;
-                }
-                display.asyncExec(
-                    () -> {
-                      findingRow = false;
-                      if (generation != findGeneration
-                          || display.isDisposed()
-                          || status.isDisposed()) {
-                        return;
-                      }
-                      refresh();
-                      if (!hopKey.equals(rowHopKey)) {
-                        return;
-                      }
-                      if (foundIndex < 0L) {
-                        pinStatus(
-                            text(
-                                next
-                                    ? "PipelineDebugPanel.Rows.NoFurtherMatch"
-                                    : "PipelineDebugPanel.Rows.NoMatch"));
-                        refresh();
-                        return;
-                      }
-                      lastFindIndex = foundIndex;
-                      revealStoredRow(foundIndex);
-                      pinStatus(
-                          BaseMessages.getString(
-                              PKG,
-                              "PipelineDebugPanel.Rows.Found",
-                              Long.toString(foundIndex + 1L)));
-                      refresh();
-                    });
-              }
-            },
+                  if (generation != findGeneration || display.isDisposed() || status.isDisposed()) {
+                    return;
+                  }
+                  refresh();
+                  if (!hopKey.equals(rowHopKey)) {
+                    return;
+                  }
+                  if (foundIndex < 0L) {
+                    pinStatus(
+                        text(
+                            next
+                                ? "PipelineDebugPanel.Rows.NoFurtherMatch"
+                                : "PipelineDebugPanel.Rows.NoMatch"));
+                    refresh();
+                    return;
+                  }
+                  lastFindIndex = foundIndex;
+                  revealStoredRow(foundIndex);
+                  pinStatus(
+                      BaseMessages.getString(
+                          PKG, "PipelineDebugPanel.Rows.Found", Long.toString(foundIndex + 1L)));
+                  refresh();
+                }),
             "Hop debug find row");
     search.setDaemon(true);
     search.start();

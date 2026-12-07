@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.graph.GraphNodeValue;
 import org.apache.hop.core.graph.GraphPathValue;
 import org.apache.hop.core.graph.GraphRelationshipValue;
@@ -55,24 +54,6 @@ public class GraphData {
     this();
     this.nodes = nodes;
     this.relationships = relationships;
-  }
-
-  @Override
-  public boolean equals(Object object) {
-    if (object == null) {
-      return false;
-    }
-    if (!(object instanceof GraphData)) {
-      return false;
-    }
-    if (object == this) {
-      return true;
-    }
-
-    // Same number of nodes, same number of relationships,
-    // Same node IDs, same properties
-    // TODO:
-    throw new HopRuntimeException("equals() not yet implemented on GraphData");
   }
 
   public GraphData(GraphData source) {

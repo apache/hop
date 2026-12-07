@@ -26,6 +26,7 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mongo.metadata.MongoDbConnection;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.dialog.BaseDialog;
+import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.dialog.MessageBox;
 import org.apache.hop.ui.core.widget.MetaSelectionLine;
 import org.apache.hop.ui.core.widget.NamingSchemeTypes;
@@ -159,7 +160,11 @@ public class ActionMqlDialog extends ActionDialog {
     try {
       wConnection.fillItems();
     } catch (HopException e) {
-      new HopException(BaseMessages.getString(PKG, "ActionMQL.ErrorLoadingMongoDBConnections"));
+      new ErrorDialog(
+          shell,
+          BaseMessages.getString(PKG, "System.Dialog.Error.Title"),
+          BaseMessages.getString(PKG, "ActionMQL.ErrorLoadingMongoDBConnections"),
+          e);
     }
 
     // Position label

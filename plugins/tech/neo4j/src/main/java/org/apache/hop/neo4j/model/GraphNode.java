@@ -19,6 +19,7 @@ package org.apache.hop.neo4j.model;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
@@ -86,6 +87,12 @@ public class GraphNode {
       return true;
     }
     return ((GraphNode) o).getName().equalsIgnoreCase(name);
+  }
+
+  @Override
+  public int hashCode() {
+    // equals() ignores the case
+    return name == null ? 0 : name.toLowerCase(Locale.ROOT).hashCode();
   }
 
   /**

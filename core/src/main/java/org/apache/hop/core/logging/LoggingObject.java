@@ -18,6 +18,7 @@
 package org.apache.hop.core.logging;
 
 import java.util.Date;
+import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.util.Utils;
 
@@ -139,6 +140,12 @@ public class LoggingObject implements ILoggingObject {
     }
 
     return false;
+  }
+
+  /** Only what every match in {@link #equals(Object)} requires: the container and the name. */
+  @Override
+  public int hashCode() {
+    return Objects.hash(getContainerId(), getObjectName());
   }
 
   private void grabLoggingObjectInformation(ILoggingObject loggingObject) {

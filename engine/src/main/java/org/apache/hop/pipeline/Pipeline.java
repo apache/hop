@@ -3948,16 +3948,17 @@ public abstract class Pipeline
     //
     if (transformPerformanceSnapShots != null) {
       for (String componentString : transformPerformanceSnapShots.keySet()) {
+        // The key is the transform's toString(): "<transform name>.<copy nr>"
         String snapshotName = componentString;
         int snapshotCopyNr = 0;
         int lastDot = componentString.lastIndexOf('.');
         if (lastDot > 0) {
-          componentString.substring(0, lastDot);
+          snapshotName = componentString.substring(0, lastDot);
           snapshotCopyNr = Const.toInt(componentString.substring(lastDot + 1), 0);
         }
         boolean collect = true;
         if (componentName != null) {
-          collect = collect && componentName.equalsIgnoreCase(componentString);
+          collect = collect && componentName.equalsIgnoreCase(snapshotName);
         }
         if (copyNr >= 0) {
           collect = collect && snapshotCopyNr == copyNr;

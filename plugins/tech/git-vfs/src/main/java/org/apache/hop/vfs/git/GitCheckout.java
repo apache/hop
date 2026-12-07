@@ -23,6 +23,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -30,6 +31,7 @@ import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.PublicKey;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -756,18 +758,25 @@ public class GitCheckout {
   }
 
   private void deleteQuietly(Path path) {
-    if (path == null || !Files.exists(path)) {
+    try {
+      deleteTree(path);
+    } catch (Exception e) {
+      // Best effort: a leftover staging folder costs at worst a rebuild on the next run.
+    }
+  }
+
+  /** Delete a file, or a folder with everything in it. Nothing happens when it is not there. */
+  static void deleteTree(Path path) throws IOException {
+    if (path == null || !Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
       return;
     }
     try (Stream<Path> walk = Files.walk(path)) {
       List<Path> entries = new ArrayList<>(walk.toList());
       // Deepest first: a folder can only go once everything under it has.
-      entries.sort((a, b) -> b.getNameCount() - a.getNameCount());
+      entries.sort(Comparator.comparingInt(Path::getNameCount).reversed());
       for (Path entry : entries) {
         Files.deleteIfExists(entry);
       }
-    } catch (Exception e) {
-      // Best effort: a leftover staging folder costs at worst a rebuild on the next run.
     }
   }
 

@@ -149,8 +149,7 @@ public abstract class MetadataEditor<T extends IHopMetadata> extends MetadataFil
 
   @Override
   public int hashCode() {
-    return Objects.hash(
-        hopGui, manager, metadata, title, toolTip, titleImage, image, isChanged, originalName);
+    return Objects.hashCode(metadata);
   }
 
   public Button[] createButtonsForButtonBar(final Composite parent) {

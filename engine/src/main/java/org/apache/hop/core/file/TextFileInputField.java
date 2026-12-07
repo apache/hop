@@ -156,18 +156,25 @@ public class TextFileInputField implements ITextFileInputField {
   public int compare(Object obj) {
     TextFileInputField field = (TextFileInputField) obj;
 
-    return position - field.getPosition();
+    return Integer.compare(position, field.getPosition());
   }
 
   @Override
   public int compareTo(ITextFileInputField field) {
-    return position - field.getPosition();
+    return Integer.compare(position, field.getPosition());
   }
 
+  @Override
   public boolean equals(Object obj) {
-    TextFileInputField field = (TextFileInputField) obj;
+    if (!(obj instanceof TextFileInputField field)) {
+      return false;
+    }
+    return position == field.getPosition();
+  }
 
-    return (position == field.getPosition());
+  @Override
+  public int hashCode() {
+    return Integer.hashCode(position);
   }
 
   @Override
