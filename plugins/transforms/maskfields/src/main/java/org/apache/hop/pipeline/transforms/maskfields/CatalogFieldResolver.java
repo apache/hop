@@ -75,8 +75,9 @@ public class CatalogFieldResolver {
    * @throws HopException when there is no catalog or dataset, or the catalog doesn't answer
    */
   public Map<String, Match> resolve() throws HopException {
-    String catalogName = variables.resolve(meta.getCatalogName());
-    if (StringUtils.isBlank(catalogName)) {
+    // Empty: the project's default data catalog
+    String catalogName = DataCatalog.nameOrDefault(variables, meta.getCatalogName());
+    if (catalogName == null) {
       throw new HopException(
           BaseMessages.getString(PKG, "MaskFields.Check.TagRulesWithoutCatalog"));
     }

@@ -36,6 +36,7 @@ import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.datacatalog.DataCatalog;
 import org.apache.hop.projects.config.ProjectsConfig;
 import org.apache.hop.projects.config.ProjectsConfigSingleton;
 import org.apache.hop.projects.util.Defaults;
@@ -158,6 +159,38 @@ public class ProjectTest {
     variables.setVariable(Defaults.VARIABLE_HOP_PROJECT_ID, "stale");
     project.modifyVariables(variables, projectConfig, new ArrayList<>(), null);
     assertEquals("", variables.getVariable(Defaults.VARIABLE_HOP_PROJECT_ID));
+  }
+
+  @Test
+  void testDefaultDataCatalogSetsTheVariableAndIsOmittedWhenEmpty() throws Exception {
+    tempRoot = Files.createTempDirectory("hop-project-data-catalog");
+    Path home = tempRoot.resolve("sales");
+    Files.createDirectories(home);
+    writeMinimalConfig(home, null);
+    ProjectConfig projectConfig =
+        new ProjectConfig("sales", home.toString(), ProjectsConfig.DEFAULT_PROJECT_CONFIG_FILENAME);
+    registerProject(projectConfig);
+
+    // A project without one leaves the variable as it is, and doesn't write the setting
+    Project project = projectConfig.loadProject(new Variables());
+    assertNull(project.getDefaultDataCatalog());
+    project.saveToFile();
+    Path configFile = home.resolve(ProjectsConfig.DEFAULT_PROJECT_CONFIG_FILENAME);
+    assertFalse(
+        Files.readString(configFile, StandardCharsets.UTF_8).contains("defaultDataCatalog"));
+    IVariables variables = new Variables();
+    project.modifyVariables(variables, projectConfig, new ArrayList<>(), null);
+    assertNull(variables.getVariable(DataCatalog.VARIABLE_DEFAULT_DATA_CATALOG));
+
+    project.setDefaultDataCatalog("${CATALOG}");
+    project.saveToFile();
+    Project readProject = projectConfig.loadProject(new Variables());
+    assertEquals("${CATALOG}", readProject.getDefaultDataCatalog());
+
+    variables = new Variables();
+    variables.setVariable("CATALOG", "datahub");
+    readProject.modifyVariables(variables, projectConfig, new ArrayList<>(), null);
+    assertEquals("datahub", variables.getVariable(DataCatalog.VARIABLE_DEFAULT_DATA_CATALOG));
   }
 
   @Test

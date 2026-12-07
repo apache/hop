@@ -317,6 +317,24 @@ class MaskFieldsTest {
   }
 
   @Test
+  void withoutACatalogOfItsOwnTheProjectsDefaultDataCatalogIsUsed() throws Exception {
+    MaskFieldsMeta meta = catalogMeta();
+    meta.setCatalogName(null);
+    MemoryMetadataProvider provider = catalogProvider();
+
+    MaskFields transform = createTransform(meta);
+    transform.setMetadataProvider(provider);
+    // Neither a catalog of its own nor a default one: the tag rules can't work
+    assertFalse(transform.init());
+
+    MaskFields withDefault = createTransform(meta);
+    withDefault.setMetadataProvider(provider);
+    withDefault.setVariable(DataCatalog.VARIABLE_DEFAULT_DATA_CATALOG, "catalog");
+    assertTrue(withDefault.init());
+    withDefault.dispose();
+  }
+
+  @Test
   void aFieldWithARowOfItsOwnKeepsThatPattern() throws Exception {
     MaskFieldsMeta meta = catalogMeta();
     meta.getFields().add(new MaskField("name", "Masked email"));

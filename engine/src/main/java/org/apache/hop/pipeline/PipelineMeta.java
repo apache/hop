@@ -78,6 +78,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.IXml;
 import org.apache.hop.core.xml.XmlFormatter;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.datacatalog.CatalogTransformCheck;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
@@ -3060,6 +3061,20 @@ public class PipelineMeta extends AbstractMeta
         remarks.addAll(
             ReferencedDatabaseConnectionChecker.checkTransform(
                 transformMeta, variables, metadataProvider));
+      }
+
+      // The fields the transforms declare, against the default data catalog when one is set
+      //
+      try (CatalogTransformCheck catalogCheck =
+          CatalogTransformCheck.forDefaultCatalog(variables, metadataProvider)) {
+        if (catalogCheck != null) {
+          for (TransformMeta transformMeta : transformsToCheck) {
+            if (monitor.isCanceled()) {
+              break;
+            }
+            catalogCheck.check(remarks, this, transformMeta);
+          }
+        }
       }
 
       ExtensionPointHandler.callExtensionPoint(

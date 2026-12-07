@@ -18,6 +18,9 @@
 package org.apache.hop.datacatalog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
@@ -26,18 +29,24 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.datacatalog.PipelineDatasets.DeclaredDataset;
 import org.apache.hop.datacatalog.PipelineDatasets.TouchedDataset;
 import org.apache.hop.lineage.LineageSqlTables;
 import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.api.RelationalLineage;
 import org.apache.hop.lineage.model.DatasetIoOperation;
+import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoOperation;
+import org.apache.hop.lineage.model.FileIoTabularColumn;
 import org.apache.hop.lineage.model.RelationalIoOperation;
 import org.apache.hop.lineage.model.RelationalTable;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -76,6 +85,30 @@ class PipelineDatasetsTest {
 
     @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TABLE)
     String table = "orders";
+  }
+
+  /** One column of a Table output's field mapping. */
+  public static class ColumnPair {
+    @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_COLUMN)
+    String column;
+
+    @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.STREAM_FIELD)
+    String stream;
+
+    ColumnPair(String column, String stream) {
+      this.column = column;
+      this.stream = stream;
+    }
+  }
+
+  /** A transform that declares the table it writes and the columns it writes, as Table output. */
+  @RelationalLineage(operation = RelationalIoOperation.WRITE)
+  static class MappedTableWriteMeta extends TableWriteMeta {
+    @HopMetadataProperty List<ColumnPair> fields = new ArrayList<>();
+  }
+
+  private static FileIoTabularColumn column(String name, String type) {
+    return new FileIoTabularColumn(name, type, -1, -1, null, null, false);
   }
 
   private static DatabaseMeta postgres() {
@@ -184,6 +217,60 @@ class PipelineDatasetsTest {
     assertEquals(Set.of("Consume"), datasets.get(0).readBy());
     assertEquals(DatasetRef.of("bigquery", "proj.sales.orders"), datasets.get(1).dataset());
     assertEquals(Set.of("Store"), datasets.get(1).writtenBy());
+  }
+
+  @Test
+  void eachTransformDeclaresTheFieldsOfItsFilesAndTheColumnsItWrites() {
+    PipelineMeta meta = spy(new PipelineMeta());
+    doReturn(postgres()).when(meta).findDatabase(eq("sales"), any(IVariables.class));
+    TransformMeta read =
+        transform(
+            "Read",
+            new IDeclaresLineage.DeclaredFile(
+                FileIoOperation.READ,
+                "/data/in.csv",
+                new FileIoContentSchema(
+                    "csv", List.of(column("id", "Integer"), column("name", "String")), List.of())),
+            new IDeclaresLineage.DeclaredFile(FileIoOperation.READ, "/data/other.csv", null));
+    meta.addTransform(read);
+    MappedTableWriteMeta writeMeta = new MappedTableWriteMeta();
+    writeMeta.fields.add(new ColumnPair("ID", "id"));
+    writeMeta.fields.add(new ColumnPair("CUSTOMER_NAME", "name"));
+    TransformMeta load = new TransformMeta("Load", writeMeta);
+    load.setTransformPluginId("TableOutput");
+    meta.addTransform(load);
+    TransformMeta loadAll = new TransformMeta("Load all", new TableWriteMeta());
+    loadAll.setTransformPluginId("TableOutput");
+    meta.addTransform(loadAll);
+
+    List<DeclaredDataset> fromFiles = PipelineDatasets.declaredBy(meta, read, new Variables());
+    List<DeclaredDataset> fromTable = PipelineDatasets.declaredBy(meta, load, new Variables());
+    List<DeclaredDataset> fromWholeRow =
+        PipelineDatasets.declaredBy(meta, loadAll, new Variables());
+
+    assertEquals(2, fromFiles.size(), fromFiles.toString());
+    DeclaredDataset file = fromFiles.get(0);
+    assertEquals(DatasetRef.of("file", "/data/in.csv"), file.dataset());
+    assertTrue(file.read());
+    assertTrue(file.wholeLayout());
+    IRowMeta fields = file.fields();
+    assertEquals(List.of("id", "name"), List.of(fields.getFieldNames()));
+    assertEquals(IValueMeta.TYPE_INTEGER, fields.getValueMeta(0).getType());
+    assertEquals(IValueMeta.TYPE_STRING, fields.getValueMeta(1).getType());
+    // A file without a declared layout has no fields to compare
+    assertNull(fromFiles.get(1).fields());
+
+    assertEquals(1, fromTable.size(), fromTable.toString());
+    DeclaredDataset table = fromTable.get(0);
+    assertEquals(
+        DatasetRef.of("postgres://db.example.com:5432", "sales.public.orders"), table.dataset());
+    assertFalse(table.read());
+    assertFalse(table.wholeLayout());
+    assertEquals(List.of("ID", "CUSTOMER_NAME"), List.of(table.fields().getFieldNames()));
+
+    // Writing the whole incoming row names no columns without asking the transforms upstream
+    assertEquals(1, fromWholeRow.size());
+    assertNull(fromWholeRow.get(0).fields());
   }
 
   @Test

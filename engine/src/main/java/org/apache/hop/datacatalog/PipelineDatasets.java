@@ -23,6 +23,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaFactory;
+import org.apache.hop.core.row.value.ValueMetaNone;
+import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.LineageDefinitions;
@@ -31,11 +37,14 @@ import org.apache.hop.lineage.LineageRelationalIdentity;
 import org.apache.hop.lineage.LineageSqlTables;
 import org.apache.hop.lineage.model.DatasetIoLineagePayload;
 import org.apache.hop.lineage.model.DatasetIoOperation;
+import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoLineagePayload;
 import org.apache.hop.lineage.model.FileIoOperation;
+import org.apache.hop.lineage.model.FileIoTabularColumn;
 import org.apache.hop.lineage.model.LineagePayload;
 import org.apache.hop.lineage.model.RelationalIoLineagePayload;
 import org.apache.hop.lineage.model.RelationalTable;
+import org.apache.hop.lineage.model.RelationalWriteColumn;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -55,6 +64,20 @@ public final class PipelineDatasets {
    */
   public record TouchedDataset(DatasetRef dataset, Set<String> readBy, Set<String> writtenBy) {}
 
+  /**
+   * A dataset one transform declares, with the fields it declares for it.
+   *
+   * @param dataset how a catalog finds it
+   * @param read true when the transform reads it, false when it writes it
+   * @param fields the fields the transform declares for the dataset, or null when it declares none:
+   *     it takes them from the dataset when it runs, such as a Table input that runs its query
+   * @param wholeLayout true when the fields are the whole layout of the dataset, with their types,
+   *     such as the fields of a file; false when they are only the names of some of its columns,
+   *     such as the columns a Table output writes
+   */
+  public record DeclaredDataset(
+      DatasetRef dataset, boolean read, IRowMeta fields, boolean wholeLayout) {}
+
   private PipelineDatasets() {}
 
   /**
@@ -65,76 +88,151 @@ public final class PipelineDatasets {
   public static List<TouchedDataset> of(PipelineMeta meta, IVariables variables) {
     Map<DatasetRef, TouchedDataset> found = new LinkedHashMap<>();
     for (TransformMeta transform : meta.getTransforms()) {
-      List<LineagePayload> declared;
-      try {
-        declared = LineageDefinitions.declaredIo(meta, transform, variables, false);
-      } catch (Exception e) {
-        continue;
-      }
-      for (LineagePayload payload : declared) {
-        if (payload instanceof FileIoLineagePayload file) {
-          boolean read = file.getOperation() == FileIoOperation.READ;
-          LineageFileIdentity.Identity identity =
-              LineageFileIdentity.of(read ? file.getSourceUri() : file.getTargetUri());
-          if (identity != null) {
-            add(found, DatasetRef.of(identity.namespace(), identity.name()), transform, read);
-          }
-        } else if (payload instanceof DatasetIoLineagePayload other) {
-          // A topic, a BigQuery table, a Pub/Sub subscription, ...
-          if (!Utils.isEmpty(other.getNamespace()) && !Utils.isEmpty(other.getName())) {
-            add(
-                found,
-                DatasetRef.of(other.getNamespace(), other.getName()),
-                transform,
-                other.getOperation() == DatasetIoOperation.READ);
-          }
-        } else if (payload instanceof RelationalIoLineagePayload relational
-            && !Utils.isEmpty(relational.getDatasetNamespace())) {
-          List<RelationalTable> inputs = relational.getInputs();
-          List<RelationalTable> outputs = relational.getOutputs();
-          if (inputs.isEmpty() && outputs.isEmpty() && !Utils.isEmpty(relational.getSqlText())) {
-            // Table input: the tables are in its SQL, found as the sinks find them
-            LineageSqlTables.Tables parsed =
-                LineageSqlTables.parse(relational.getSqlText(), relational.getDatasetNamespace());
-            inputs = parsed.inputs();
-            outputs = parsed.outputs();
-          }
-          addTables(found, relational, inputs, transform, true);
-          addTables(found, relational, outputs, transform, false);
-        }
+      for (DeclaredDataset declared : declaredBy(meta, transform, variables)) {
+        TouchedDataset touched =
+            found.computeIfAbsent(
+                declared.dataset(),
+                d -> new TouchedDataset(d, new LinkedHashSet<>(), new LinkedHashSet<>()));
+        (declared.read() ? touched.readBy() : touched.writtenBy()).add(transform.getName());
       }
     }
     return new ArrayList<>(found.values());
   }
 
+  /**
+   * The datasets one transform declares, in the order it declares them, with the fields it declares
+   * for each. Empty when its declaration can't be resolved (a connection that doesn't exist, a
+   * variable that isn't set). Nothing runs and no database is asked for anything.
+   */
+  public static List<DeclaredDataset> declaredBy(
+      PipelineMeta meta, TransformMeta transform, IVariables variables) {
+    List<LineagePayload> declared;
+    try {
+      declared = LineageDefinitions.declaredIo(meta, transform, variables, false);
+    } catch (Exception e) {
+      return List.of();
+    }
+    List<DeclaredDataset> found = new ArrayList<>();
+    for (LineagePayload payload : declared) {
+      if (payload instanceof FileIoLineagePayload file) {
+        boolean read = file.getOperation() == FileIoOperation.READ;
+        LineageFileIdentity.Identity identity =
+            LineageFileIdentity.of(read ? file.getSourceUri() : file.getTargetUri());
+        if (identity != null) {
+          IRowMeta fields = fileFields(file.getContentSchema());
+          add(
+              found,
+              DatasetRef.of(identity.namespace(), identity.name()),
+              read,
+              fields,
+              fields != null);
+        }
+      } else if (payload instanceof DatasetIoLineagePayload other) {
+        // A topic, a BigQuery table, a Pub/Sub subscription, ...
+        if (!Utils.isEmpty(other.getNamespace()) && !Utils.isEmpty(other.getName())) {
+          add(
+              found,
+              DatasetRef.of(other.getNamespace(), other.getName()),
+              other.getOperation() == DatasetIoOperation.READ,
+              null,
+              false);
+        }
+      } else if (payload instanceof RelationalIoLineagePayload relational
+          && !Utils.isEmpty(relational.getDatasetNamespace())) {
+        List<RelationalTable> inputs = relational.getInputs();
+        List<RelationalTable> outputs = relational.getOutputs();
+        if (inputs.isEmpty() && outputs.isEmpty() && !Utils.isEmpty(relational.getSqlText())) {
+          // Table input: the tables are in its SQL, found as the sinks find them
+          LineageSqlTables.Tables parsed =
+              LineageSqlTables.parse(relational.getSqlText(), relational.getDatasetNamespace());
+          inputs = parsed.inputs();
+          outputs = parsed.outputs();
+        }
+        addTables(found, relational, inputs, true, null);
+        // The columns a transform writes belong to the one table it declares
+        addTables(
+            found,
+            relational,
+            outputs,
+            false,
+            outputs.size() == 1 ? columnNames(relational.getWriteColumns()) : null);
+      }
+    }
+    return found;
+  }
+
+  /** The fields of a file, or null when its layout is not declared. */
+  private static IRowMeta fileFields(FileIoContentSchema content) {
+    if (content == null || content.getColumns().isEmpty()) {
+      return null;
+    }
+    IRowMeta fields = new RowMeta();
+    for (FileIoTabularColumn column : content.getColumns()) {
+      if (Utils.isEmpty(column.getName())) {
+        continue;
+      }
+      fields.addValueMeta(valueMeta(column));
+    }
+    return fields.isEmpty() ? null : fields;
+  }
+
+  /** A field of a file, typed as declared; a type Hop doesn't know has no type. */
+  private static IValueMeta valueMeta(FileIoTabularColumn column) {
+    int type =
+        Utils.isEmpty(column.getHopTypeName())
+            ? IValueMeta.TYPE_NONE
+            : ValueMetaFactory.getIdForValueMeta(column.getHopTypeName());
+    if (type != IValueMeta.TYPE_NONE) {
+      try {
+        return ValueMetaFactory.createValueMeta(
+            column.getName(), type, column.getLength(), column.getPrecision());
+      } catch (Exception e) {
+        // No such value type plugin: no type to compare
+      }
+    }
+    return new ValueMetaNone(column.getName());
+  }
+
+  /** The names of the columns a transform writes, or null when it doesn't list them. */
+  private static IRowMeta columnNames(List<RelationalWriteColumn> columns) {
+    if (columns == null || columns.isEmpty()) {
+      return null;
+    }
+    IRowMeta fields = new RowMeta();
+    for (RelationalWriteColumn column : columns) {
+      if (!Utils.isEmpty(column.getTargetColumn())
+          && fields.searchValueMeta(column.getTargetColumn()) == null) {
+        fields.addValueMeta(new ValueMetaString(column.getTargetColumn()));
+      }
+    }
+    return fields.isEmpty() ? null : fields;
+  }
+
   private static void addTables(
-      Map<DatasetRef, TouchedDataset> found,
+      List<DeclaredDataset> found,
       RelationalIoLineagePayload relational,
       List<RelationalTable> tables,
-      TransformMeta transform,
-      boolean read) {
+      boolean read,
+      IRowMeta fields) {
     for (RelationalTable table : tables) {
       String name =
           LineageRelationalIdentity.datasetName(
               LineageRelationalIdentity.withDefaults(
                   table, relational.getDefaultCatalog(), relational.getDefaultSchema()));
       if (!Utils.isEmpty(name)) {
-        add(found, DatasetRef.of(relational.getDatasetNamespace(), name), transform, read);
+        add(found, DatasetRef.of(relational.getDatasetNamespace(), name), read, fields, false);
       }
     }
   }
 
   private static void add(
-      Map<DatasetRef, TouchedDataset> found,
+      List<DeclaredDataset> found,
       DatasetRef dataset,
-      TransformMeta transform,
-      boolean read) {
-    if (!dataset.isComplete()) {
-      return;
+      boolean read,
+      IRowMeta fields,
+      boolean wholeLayout) {
+    if (dataset.isComplete()) {
+      found.add(new DeclaredDataset(dataset, read, fields, wholeLayout));
     }
-    TouchedDataset touched =
-        found.computeIfAbsent(
-            dataset, d -> new TouchedDataset(d, new LinkedHashSet<>(), new LinkedHashSet<>()));
-    (read ? touched.readBy() : touched.writtenBy()).add(transform.getName());
   }
 }

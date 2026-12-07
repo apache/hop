@@ -20,8 +20,10 @@ package org.apache.hop.workflow.actions.checkdatacatalog;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import lombok.AccessLevel;
@@ -38,9 +40,11 @@ import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.datacatalog.CatalogAnswer;
 import org.apache.hop.datacatalog.CatalogDataset;
 import org.apache.hop.datacatalog.CatalogEntityId;
+import org.apache.hop.datacatalog.CatalogFieldComparison;
 import org.apache.hop.datacatalog.DataCatalog;
 import org.apache.hop.datacatalog.DatasetRef;
 import org.apache.hop.datacatalog.IAssertionCapability;
@@ -51,10 +55,16 @@ import org.apache.hop.datacatalog.IDataCatalog;
 import org.apache.hop.datacatalog.IDeprecationCapability;
 import org.apache.hop.datacatalog.IDeprecationCapability.Deprecation;
 import org.apache.hop.datacatalog.IFreshnessCapability;
+import org.apache.hop.datacatalog.ISchemaCapability;
+import org.apache.hop.datacatalog.ISchemaCapability.CatalogField;
+import org.apache.hop.datacatalog.PipelineDatasets;
+import org.apache.hop.datacatalog.PipelineDatasets.DeclaredDataset;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionBase;
 import org.apache.hop.workflow.action.IAction;
@@ -97,6 +107,26 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
       key = "catalog",
       hopMetadataPropertyType = HopMetadataPropertyType.DATA_CATALOG)
   private String catalogName;
+
+  /**
+   * A pipeline whose datasets are checked too, with the fields its transforms declare for them.
+   * Empty: only the datasets on the Datasets tab are checked.
+   */
+  @GuiWidgetElement(
+      id = "pipelineFilename",
+      order = "0150",
+      type = GuiElementType.FILENAME,
+      typeFilename = CatalogPipelineFilename.class,
+      label = "i18n::ActionCheckDataCatalog.Pipeline.Label",
+      toolTip = "i18n::ActionCheckDataCatalog.Pipeline.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      group = GROUP_OPTIONS,
+      groupOrder = "10",
+      groupType = GuiWidgetGroupType.TABS)
+  @HopMetadataProperty(
+      key = "pipeline",
+      hopMetadataPropertyType = HopMetadataPropertyType.PIPELINE_FILE)
+  private String pipelineFilename;
 
   @GuiWidgetElement(
       id = "checkDeprecation",
@@ -174,6 +204,16 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
   @Setter(AccessLevel.NONE)
   private int skippedChecks;
 
+  /**
+   * A dataset a pipeline reads or writes, with what its transforms declare for it.
+   *
+   * @param dataset how the catalog finds it
+   * @param read whether a transform reads it
+   * @param declarations the transforms that declare fields for it, with those fields
+   */
+  record PipelineDataset(
+      DatasetRef dataset, boolean read, Map<String, DeclaredDataset> declarations) {}
+
   public ActionCheckDataCatalog() {
     this("");
   }
@@ -199,49 +239,55 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
     try {
       DataCatalog dataCatalog = loadCatalog();
       Duration activeMaxAge = maxAge();
-      if (datasets == null || datasets.isEmpty()) {
+      List<CatalogDataset> listed = datasets == null ? List.of() : datasets;
+      List<PipelineDataset> pipelineDatasets = pipelineDatasets();
+      if (listed.isEmpty() && pipelineDatasets.isEmpty()) {
         throw new HopException(
             BaseMessages.getString(PKG, "ActionCheckDataCatalog.Error.NoDatasets"));
       }
       int failed = 0;
       int skipped = 0;
+      int total = 0;
+      Map<DatasetRef, PipelineDataset> fromPipeline = new LinkedHashMap<>();
+      for (PipelineDataset dataset : pipelineDatasets) {
+        fromPipeline.put(dataset.dataset(), dataset);
+      }
       try (IDataCatalog catalog = dataCatalog.connect(this, getMetadataProvider())) {
-        for (CatalogDataset dataset : datasets) {
-          if (getParentWorkflow() != null && getParentWorkflow().isStopped()) {
-            logBasic(BaseMessages.getString(PKG, "ActionCheckDataCatalog.Log.Stopped"));
+        for (CatalogDataset dataset : listed) {
+          if (isStopped()) {
             return result;
           }
           DatasetRef ref = datasetRef(dataset);
-          List<String> problems = check(catalog, ref, activeMaxAge);
-          skipped += skippedChecks;
-          if (problems.isEmpty() && skippedChecks > 0) {
-            // Nothing failed, but not everything was checked: say so next to the failures
-            logMinimal(
-                BaseMessages.getString(
-                    PKG,
-                    "ActionCheckDataCatalog.Log.PassedSkipped",
-                    ref.describe(),
-                    Integer.toString(skippedChecks)));
-          } else if (problems.isEmpty()) {
-            logBasic(
-                BaseMessages.getString(PKG, "ActionCheckDataCatalog.Log.Passed", ref.describe()));
-          } else {
+          // A listed dataset the pipeline uses too is checked once, with every check and its fields
+          PipelineDataset used = fromPipeline.remove(ref);
+          List<String> problems =
+              used == null
+                  ? check(catalog, ref, activeMaxAge)
+                  : check(
+                      catalog, new PipelineDataset(ref, true, used.declarations()), activeMaxAge);
+          total++;
+          if (!report(ref, problems)) {
             failed++;
-            logMinimal(
-                BaseMessages.getString(
-                    PKG,
-                    "ActionCheckDataCatalog.Log.Failed",
-                    ref.describe(),
-                    String.join("; ", problems)));
           }
+          skipped += skippedChecks;
+        }
+        for (PipelineDataset dataset : fromPipeline.values()) {
+          if (isStopped()) {
+            return result;
+          }
+          total++;
+          if (!report(dataset.dataset(), check(catalog, dataset, activeMaxAge))) {
+            failed++;
+          }
+          skipped += skippedChecks;
         }
       }
       logBasic(
           BaseMessages.getString(
               PKG,
               "ActionCheckDataCatalog.Log.Summary",
-              Integer.toString(datasets.size() - failed),
-              Integer.toString(datasets.size()),
+              Integer.toString(total - failed),
+              Integer.toString(total),
               dataCatalog.getName()));
       if (skipped > 0) {
         logMinimal(
@@ -255,6 +301,104 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
       result.setResult(false);
     }
     return result;
+  }
+
+  private boolean isStopped() {
+    if (getParentWorkflow() != null && getParentWorkflow().isStopped()) {
+      logBasic(BaseMessages.getString(PKG, "ActionCheckDataCatalog.Log.Stopped"));
+      return true;
+    }
+    return false;
+  }
+
+  /** Logs the outcome of one dataset; true when it passed. */
+  private boolean report(DatasetRef ref, List<String> problems) {
+    if (problems.isEmpty() && skippedChecks > 0) {
+      // Nothing failed, but not everything was checked: say so next to the failures
+      logMinimal(
+          BaseMessages.getString(
+              PKG,
+              "ActionCheckDataCatalog.Log.PassedSkipped",
+              ref.describe(),
+              Integer.toString(skippedChecks)));
+    } else if (problems.isEmpty()) {
+      logBasic(BaseMessages.getString(PKG, "ActionCheckDataCatalog.Log.Passed", ref.describe()));
+    } else {
+      logMinimal(
+          BaseMessages.getString(
+              PKG,
+              "ActionCheckDataCatalog.Log.Failed",
+              ref.describe(),
+              String.join("; ", problems)));
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * The datasets the pipeline reads and writes, each once, with the fields its transforms declare
+   * for them. Empty when no pipeline is set.
+   *
+   * @throws HopException when the pipeline can't be loaded
+   */
+  List<PipelineDataset> pipelineDatasets() throws HopException {
+    String filename = resolve(pipelineFilename);
+    if (StringUtils.isBlank(filename)) {
+      return List.of();
+    }
+    PipelineMeta pipelineMeta = loadPipeline(filename);
+    IVariables variables = pipelineVariables(pipelineMeta);
+    Map<DatasetRef, Boolean> read = new LinkedHashMap<>();
+    Map<DatasetRef, Map<String, DeclaredDataset>> declarations = new LinkedHashMap<>();
+    for (TransformMeta transformMeta : pipelineMeta.getTransforms()) {
+      for (DeclaredDataset declared :
+          PipelineDatasets.declaredBy(pipelineMeta, transformMeta, variables)) {
+        read.merge(declared.dataset(), declared.read(), Boolean::logicalOr);
+        Map<String, DeclaredDataset> byTransform =
+            declarations.computeIfAbsent(declared.dataset(), d -> new LinkedHashMap<>());
+        if (declared.fields() != null) {
+          byTransform.putIfAbsent(transformMeta.getName(), declared);
+        }
+      }
+    }
+    List<PipelineDataset> found = new ArrayList<>();
+    for (Map.Entry<DatasetRef, Boolean> entry : read.entrySet()) {
+      found.add(
+          new PipelineDataset(entry.getKey(), entry.getValue(), declarations.get(entry.getKey())));
+    }
+    logBasic(
+        BaseMessages.getString(
+            PKG,
+            "ActionCheckDataCatalog.Log.PipelineDatasets",
+            pipelineMeta.getName(),
+            Integer.toString(found.size())));
+    return found;
+  }
+
+  /** The pipeline whose datasets are checked. */
+  PipelineMeta loadPipeline(String filename) throws HopException {
+    return new PipelineMeta(filename, getMetadataProvider(), this);
+  }
+
+  /**
+   * The variables of the pipeline as a run of it from this workflow sees them: the workflow's, the
+   * defaults of the pipeline's parameters the workflow doesn't set, and the pipeline's internal
+   * variables, such as the folder of its file.
+   */
+  private IVariables pipelineVariables(PipelineMeta pipelineMeta) {
+    IVariables variables = new Variables();
+    variables.initializeFrom(this);
+    for (String parameter : pipelineMeta.listParameters()) {
+      if (variables.getVariable(parameter) == null) {
+        try {
+          variables.setVariable(parameter, pipelineMeta.getParameterDefault(parameter));
+        } catch (Exception e) {
+          // Listed, so known
+        }
+      }
+    }
+    pipelineMeta.setInternalHopVariables(variables);
+    return variables;
   }
 
   private DataCatalog loadCatalog() throws HopException {
@@ -327,8 +471,106 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
       }
       return problems;
     }
-    CatalogEntityId id = known.value();
+    checkDataset(catalog, known.value(), activeMaxAge, true, problems);
+    return problems;
+  }
 
+  /**
+   * What is wrong with a dataset a pipeline reads or writes, as {@link #check(IDataCatalog,
+   * DatasetRef, Duration)} tells it for a listed dataset, plus the fields its transforms declare
+   * for it. The age of the data and the assertions only count for a dataset the pipeline reads. A
+   * dataset it only writes may not be in the catalog yet: its first run creates it.
+   */
+  List<String> check(IDataCatalog catalog, PipelineDataset dataset, Duration activeMaxAge) {
+    List<String> problems = new ArrayList<>();
+    skippedChecks = 0;
+    CatalogAnswer<CatalogEntityId> resolved = catalog.resolve(dataset.dataset());
+    if (resolved instanceof CatalogAnswer.NotFound<CatalogEntityId>) {
+      if (dataset.read()) {
+        problems.add(BaseMessages.getString(PKG, "ActionCheckDataCatalog.Problem.NotFound"));
+      } else {
+        logBasic(
+            BaseMessages.getString(
+                PKG, "ActionCheckDataCatalog.Log.NotYetInCatalog", dataset.dataset().describe()));
+      }
+      return problems;
+    }
+    if (!(resolved instanceof CatalogAnswer.Known<CatalogEntityId> known)) {
+      unknown(problems, "Exists", resolved);
+      if (unknownAnswer == CatalogUnknownAnswer.IGNORE) {
+        // Without the dataset there is nothing to ask about it: the other checks are skipped too
+        skippedChecks +=
+            (checkDeprecation ? 1 : 0)
+                + (dataset.read() && activeMaxAge != null ? 1 : 0)
+                + (dataset.read() && checkAssertions ? 1 : 0)
+                + (dataset.declarations().isEmpty() ? 0 : 1);
+      }
+      return problems;
+    }
+    checkDataset(catalog, known.value(), activeMaxAge, dataset.read(), problems);
+    checkFields(catalog, known.value(), dataset, problems);
+    return problems;
+  }
+
+  /**
+   * Compares the fields the transforms of the pipeline declare with the fields the catalog has. A
+   * missing field or another kind of type is a problem; a field only the catalog has is logged.
+   */
+  private void checkFields(
+      IDataCatalog catalog, CatalogEntityId id, PipelineDataset dataset, List<String> problems) {
+    if (dataset.declarations().isEmpty()) {
+      return;
+    }
+    CatalogAnswer<List<CatalogField>> schema =
+        answer(catalog, ISchemaCapability.class, c -> c.schema(id));
+    if (!(schema instanceof CatalogAnswer.Known<List<CatalogField>> known)
+        || known.value() == null
+        || known.value().isEmpty()) {
+      // No fields to compare with is as good as no answer
+      unknown(problems, "Fields", schema);
+      return;
+    }
+    for (Map.Entry<String, DeclaredDataset> entry : dataset.declarations().entrySet()) {
+      CatalogFieldComparison.Difference difference =
+          CatalogFieldComparison.compare(entry.getValue(), known.value());
+      if (!difference.missing().isEmpty()) {
+        problems.add(
+            BaseMessages.getString(
+                PKG,
+                "ActionCheckDataCatalog.Problem.MissingFields",
+                entry.getKey(),
+                String.join(", ", difference.missing())));
+      }
+      if (!difference.changedType().isEmpty()) {
+        problems.add(
+            BaseMessages.getString(
+                PKG,
+                "ActionCheckDataCatalog.Problem.ChangedType",
+                entry.getKey(),
+                String.join(", ", difference.changedType())));
+      }
+      if (!difference.extra().isEmpty()) {
+        logMinimal(
+            BaseMessages.getString(
+                PKG,
+                "ActionCheckDataCatalog.Log.ExtraFields",
+                dataset.dataset().describe(),
+                entry.getKey(),
+                String.join(", ", difference.extra())));
+      }
+    }
+  }
+
+  /**
+   * Adds what is wrong with a dataset the catalog has: deprecation, and for a dataset that is read,
+   * the age of its data and its assertions.
+   */
+  private void checkDataset(
+      IDataCatalog catalog,
+      CatalogEntityId id,
+      Duration activeMaxAge,
+      boolean read,
+      List<String> problems) {
     if (checkDeprecation) {
       ask(catalog, IDeprecationCapability.class, c -> c.deprecation(id), problems, "Deprecation")
           .filter(Deprecation::deprecated)
@@ -343,7 +585,7 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
                               deprecation.note().trim())));
     }
 
-    if (activeMaxAge != null) {
+    if (read && activeMaxAge != null) {
       CatalogAnswer<Instant> lastUpdated =
           answer(catalog, IFreshnessCapability.class, c -> c.lastUpdated(id));
       if (lastUpdated instanceof CatalogAnswer.Known<Instant> update) {
@@ -362,7 +604,7 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
       }
     }
 
-    if (checkAssertions) {
+    if (read && checkAssertions) {
       ask(
               catalog,
               IAssertionCapability.class,
@@ -385,7 +627,6 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
                 }
               });
     }
-    return problems;
   }
 
   /**
@@ -451,7 +692,8 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
               BaseMessages.getString(PKG, "ActionCheckDataCatalog.Error.NoCatalog"),
               this));
     }
-    if (datasets == null || datasets.isEmpty()) {
+    if ((datasets == null || datasets.isEmpty())
+        && StringUtils.isBlank(variables.resolve(pipelineFilename))) {
       remarks.add(
           new CheckResult(
               ICheckResult.TYPE_RESULT_ERROR,
