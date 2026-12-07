@@ -120,6 +120,11 @@ public final class ExecutionStateBuilder {
             .withContainerId(pipeline.getContainerId())
             .withExecutionEndDate(pipeline.getExecutionEndDate());
 
+    long rejectedRows = RejectedRows.total(pipeline);
+    if (rejectedRows > 0) {
+      builder.withDetail(ExecutionState.DETAIL_REJECTED_ROWS, Long.toString(rejectedRows));
+    }
+
     EngineMetrics engineMetrics = pipeline.getEngineMetrics();
 
     if (engineMetrics != null) {
@@ -366,6 +371,15 @@ public final class ExecutionStateBuilder {
 
   public ExecutionStateBuilder withFailure(ExecutionFailure failure) {
     this.failure = failure;
+    return this;
+  }
+
+  /** Adds one detail, keeping the others. */
+  public ExecutionStateBuilder withDetail(String key, String value) {
+    if (details == null) {
+      details = new HashMap<>();
+    }
+    details.put(key, value);
     return this;
   }
 

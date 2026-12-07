@@ -36,6 +36,13 @@ import org.apache.hop.core.failure.ExecutionFailure;
 @Setter
 public class ExecutionState {
 
+  /**
+   * The key in {@code details} of the number of rows the transforms of a pipeline sent down error
+   * hops. A detail, not a field: Hop 2.20 and earlier read Elastic and OpenSearch documents with a
+   * strict mapper that refuses a property it doesn't know.
+   */
+  public static final String DETAIL_REJECTED_ROWS = "rejectedRows";
+
   /** The type of execution to update */
   private ExecutionType executionType;
 
@@ -116,6 +123,30 @@ public class ExecutionState {
   @JsonIgnore
   public boolean isFinished() {
     return executionEndDate != null;
+  }
+
+  /** The rows the transforms of a pipeline sent down error hops, 0 when none or not known. */
+  @JsonIgnore
+  public long getRejectedRows() {
+    String rejected = details == null ? null : details.get(DETAIL_REJECTED_ROWS);
+    if (rejected == null) {
+      return 0;
+    }
+    try {
+      return Math.max(0, Long.parseLong(rejected.trim()));
+    } catch (NumberFormatException e) {
+      return 0;
+    }
+  }
+
+  /**
+   * Whether the execution finished without errors, but its transforms sent rows down error hops.
+   * Its status description stays the one of a finished execution: clients that wait for it keep
+   * working.
+   */
+  @JsonIgnore
+  public boolean isFinishedWithRejectedRows() {
+    return isFinished() && !failed && getRejectedRows() > 0;
   }
 
   /**

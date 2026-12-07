@@ -63,6 +63,7 @@ The pipeline and workflow icons also show execution status:
 
 |Default pipeline or workflow icon
 |Finished successfully, or still running. Running rows also use a light-blue background.
+A pipeline that finished without errors but sent rows down error hops uses a light-yellow background: see <<_rejected_rows>>.
 
 |Pipeline or workflow icon with a red exclamation mark
 |The execution failed. Failed rows also use a light-red background.
@@ -87,6 +88,17 @@ Possible action:
 |The selected execution is deleted. Several executions can be selected and deleted together, after one confirmation. A selected location deletes every execution stored there, not only the rows on screen, after confirmation. A progress dialog stays open while the delete runs. One execution is deleted without asking.
 
 |===
+
+[[_rejected_rows]]
+=== Rejected rows
+
+A row that a transform sends down its error hop counts as rejected, not as an error: the pipeline finishes without errors.
+When transforms with error handling rejected rows, the pipeline's row uses a light-yellow background, and the *Info* tab shows the status *Finished (with rejected rows)* and the number of *Rejected rows*: the rows each of those transforms sent down its error hop, added up.
+Rows that a transform counts as rejected without an error hop, such as duplicates in Unique rows (HashSet), don't count.
+The status stored with the execution stays *Finished*, so Hop Server, remote runs and older Hop versions read it as before.
+With the execution database location the tree doesn't use the background; the *Info* tab shows the status.
+
+To fail a pipeline on rejected rows instead, set the maximum number of errors in the error handling of the transform.
 
 === Right-hand side tab folder
 
