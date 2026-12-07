@@ -299,20 +299,10 @@ public final class LogicalFunctions {
       boolean condition =
           context.getTypeRegistry().convertToLogical(params.getType(0), params.getValue(0));
       if (condition) {
-        Object v = params.getValue(1);
-        if (v == null) {
-          return TypedValue.FALSE;
-        }
-        DataType t = params.getType(1);
-        return TypedValue.of(t, v);
+        return TypedValue.of(params.getType(1), params.getValue(1));
       } else {
         if (count == 3) {
-          Object v = params.getValue(2);
-          if (v == null) {
-            return TypedValue.FALSE;
-          }
-          DataType t = params.getType(2);
-          return TypedValue.of(t, v);
+          return TypedValue.of(params.getType(2), params.getValue(2));
         }
         return TypedValue.FALSE;
       }

@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.openformula;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -73,6 +74,31 @@ class OpenFormulaEvaluationTest {
     rowMeta.addValueMeta(new ValueMetaBoolean("flag"));
     Object result = evaluate(rowMeta, new Object[] {Boolean.TRUE}, "IF([flag];\"Y\";\"N\")");
     assertEquals("Y", result);
+  }
+
+  @Test
+  void ifReturnsNullWhenTheChosenValueIsNull() throws Exception {
+    RowMeta rowMeta = abc();
+    String formula = "IF([a]=[b];[c];[a])";
+    assertNull(evaluate(rowMeta, new Object[] {null, 1L, 10L}, formula));
+    assertNull(evaluate(rowMeta, new Object[] {1L, 1L, null}, formula));
+    assertEquals(
+        10L, ((Number) evaluate(rowMeta, new Object[] {1L, 1L, 10L}, formula)).longValue());
+    assertEquals(5L, ((Number) evaluate(rowMeta, new Object[] {5L, 1L, 10L}, formula)).longValue());
+  }
+
+  @Test
+  void ifWithoutElseReturnsFalseWhenTheConditionIsFalse() throws Exception {
+    Object result = evaluate(abc(), new Object[] {5L, 1L, 10L}, "IF([a]=[b];[c])");
+    assertEquals(Boolean.FALSE, result);
+  }
+
+  private static RowMeta abc() {
+    RowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaInteger("a"));
+    rowMeta.addValueMeta(new ValueMetaInteger("b"));
+    rowMeta.addValueMeta(new ValueMetaInteger("c"));
+    return rowMeta;
   }
 
   @Test
