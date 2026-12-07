@@ -575,12 +575,12 @@ public abstract class BeamPipelineEngine extends Variables
                 engineComponent.setRunning(false);
                 engineComponent.setStatus(ComponentExecutionStatus.STATUS_FINISHED);
                 break;
-              case CANCELLED, FAILED, STOPPED:
+              case CANCELLED, DRAINED, FAILED, STOPPED:
                 engineComponent.setStopped(true);
                 engineComponent.setRunning(false);
                 engineComponent.setStatus(ComponentExecutionStatus.STATUS_STOPPED);
                 break;
-              case RUNNING:
+              case DRAINING, RUNNING:
                 engineComponent.setRunning(true);
                 engineComponent.setStopped(false);
                 engineComponent.setStatus(ComponentExecutionStatus.STATUS_RUNNING);
@@ -653,7 +653,7 @@ public abstract class BeamPipelineEngine extends Variables
           setStatus(ComponentExecutionStatus.STATUS_FINISHED);
           cancelRefreshTimer = true;
           break;
-        case STOPPED, CANCELLED:
+        case STOPPED, CANCELLED, DRAINED:
           if (!isStopped()) {
             fireExecutionStoppedListeners();
             cancelRefreshTimer = true;
@@ -682,7 +682,7 @@ public abstract class BeamPipelineEngine extends Variables
           break;
         case UNKNOWN:
           break;
-        case UPDATED, RUNNING:
+        case UPDATED, RUNNING, DRAINING:
           setRunning(true);
           setStopped(false);
           break;

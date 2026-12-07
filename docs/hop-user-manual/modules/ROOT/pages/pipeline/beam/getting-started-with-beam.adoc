@@ -60,6 +60,11 @@ Here is the documentation for the relevant plugins:
 |===
 |Hop version |Beam version |Spark version |Flink version
 
+|2.21.0
+|2.78.0
+|3.5.x (scala 2.12; pinned 3.5.8)
+|1.19.x
+
 |2.19.0
 |2.74.0
 |3.5.x (scala 2.12; pinned 3.5.8, matrix: 3.5.7 PASS)

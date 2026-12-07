@@ -16,8 +16,8 @@ limitations under the License.
 ////
 == Elasticsearch and OpenSearch compatibility
 
-These transforms use Apache Beam **2.74.0** `ElasticsearchIO` and its transitive Elasticsearch low-level REST client **7.17.22**.
-The link:https://github.com/apache/beam/blob/v2.74.0/sdks/java/io/elasticsearch/src/main/java/org/apache/beam/sdk/io/elasticsearch/ElasticsearchIO.java[Beam implementation] discovers the backend version from `GET /` and accepts Elasticsearch major versions **5, 6, 7, 8 and 9**; support for 5 and 6 is deprecated upstream.
+These transforms use Apache Beam **2.78.0** `ElasticsearchIO` and its transitive Elasticsearch low-level REST client **7.17.22**.
+The link:https://github.com/apache/beam/blob/v2.78.0/sdks/java/io/elasticsearch/src/main/java/org/apache/beam/sdk/io/elasticsearch/ElasticsearchIO.java[Beam implementation] discovers the backend version from `GET /` and accepts Elasticsearch major versions **5, 6, 7, 8 and 9**; support for 5 and 6 is deprecated upstream.
 This is Beam's version gate, not a certification of every server version, distribution, security configuration or runner.
 
 * For Elasticsearch 5/6 output, supply the legacy document type required by your index. Input may use a type to restrict the search.

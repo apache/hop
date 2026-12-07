@@ -49,7 +49,7 @@ Variables are resolved while constructing the Beam graph. Empty required setting
 
 The connector needs access to the root version response, index statistics, count (when a query is supplied), search and scroll APIs, including scroll cleanup.
 Workers must be able to reach the configured hosts. Runner splitting uses index statistics and Elasticsearch's sliced scroll.
-In Beam 2.74.0 the scroll request implementation does not apply the SDK `withBatchSize()` option to the request, so Hop does not expose a misleading read-batch control.
+In Beam 2.78.0 the scroll request implementation does not apply the SDK `withBatchSize()` option to the request, so Hop does not expose a misleading read-batch control.
 There is no point-in-time or continuous polling mode in this transform.
 
 include::partial$beam-elasticsearch-compatibility.adoc[]

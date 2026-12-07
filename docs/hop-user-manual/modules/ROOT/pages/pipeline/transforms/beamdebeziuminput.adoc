@@ -86,7 +86,7 @@ For an insert it has this shape:
 {
   "metadata": {
     "connector": "postgresql",
-    "version": "3.1.3.Final",
+    "version": "3.5.2.Final",
     "name": "hop-cdc",
     "database": "inventory",
     "schema": "public",
@@ -105,24 +105,24 @@ Nested/special database types follow Beam's serializer; validate these against y
 
 == Runners and termination
 
-DebeziumIO 2.74.0 uses an *unbounded Splittable DoFn*, even when a record or runtime limit is set.
+DebeziumIO 2.78.0 uses an *unbounded Splittable DoFn*, even when a record or runtime limit is set.
 The transform enables Beam streaming mode on the pipeline automatically.
 Do not use the limits to assume that a batch-only sink or runner is supported.
 
 * Direct: exercised with the real DebeziumIO, a deterministic Kafka Connect fixture source, JSON row conversion, termination limits and Hop input/written metrics. Suitable for local development.
 * Flink and Dataflow: the streaming runners provide the required unbounded Splittable DoFn execution. Deploy with streaming-compatible downstream transforms and worker dependencies. Live database CDC on these runners was not tested for this change.
-* Beam Spark: rejected before submission. Beam 2.74.0's Spark streaming translator explicitly rejects Splittable DoFn; setting a limit does not make this source bounded.
+* Beam Spark: rejected before submission. Beam 2.78.0's Spark streaming translator explicitly rejects Splittable DoFn; setting a limit does not make this source bounded.
 * Hop local, Single Threaded and Native Spark: unsupported. The native runtime reports that a Beam engine is required instead of silently returning no rows.
 
 == Dependencies and operational limitations
 
-The Beam plugin distributes `beam-sdks-java-io-debezium` 2.74.0, Debezium PostgreSQL connector/core/API 3.1.3.Final and Kafka Connect API/transforms 3.9.0.
+The Beam plugin distributes `beam-sdks-java-io-debezium` 2.78.0, Debezium PostgreSQL connector/core/API 3.5.2.Final and Kafka Connect API/transforms 4.1.2.
 Beam DebeziumIO itself does *not* include database connectors.
 The connector is packaged under `plugins/engines/beam/lib`. The PostgreSQL JDBC driver is not packaged with the Beam plugin.
 The `hop` launcher puts that folder on the application classpath, and a driver there breaks the PostgreSQL database plugin.
 Use the driver installed with the PostgreSQL database plugin (`lib/jdbc`). A Beam worker that runs this connector outside that plugin needs the same driver on the worker classpath.
 
-For Custom, supply a compatible Debezium 3.1.3.Final connector and its complete driver/runtime dependency set to the Hop classpath and all Beam workers; when using Hop's fat-jar builder, additional jars can be placed in `plugins/engines/beam/lib` before building the fat jar.
+For Custom, supply a compatible Debezium 3.5.2.Final connector and its complete driver/runtime dependency set to the Hop classpath and all Beam workers; when using Hop's fat-jar builder, additional jars can be placed in `plugins/engines/beam/lib` before building the fat jar.
 MySQL, SQL Server, Oracle, DB2 and their drivers are not bundled or integration-tested by this transform.
 Review the connector/driver license before redistributing it; some databases require vendor-distributed drivers.
 

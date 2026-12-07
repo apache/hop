@@ -122,7 +122,11 @@ class BeamMqttBrokerTest {
               Create.of(new HopRow(new Object[] {"héllo 😀"}), new HopRow(new Object[] {""}))
                   .withCoder(new HopRowCoder()))
           .apply(meta.buildOutputTransform(vars, "sink", rowMeta));
-      p.run().waitUntilFinish();
+      var result = p.run();
+      result.waitUntilFinish();
+      assertEquals(2, metric(result, org.apache.hop.pipeline.Pipeline.METRIC_NAME_READ));
+      assertEquals(2, metric(result, org.apache.hop.pipeline.Pipeline.METRIC_NAME_OUTPUT));
+      assertEquals(0, metric(result, org.apache.hop.pipeline.Pipeline.METRIC_NAME_WRITTEN));
       var one = broker.messages.poll(5, TimeUnit.SECONDS);
       var two = broker.messages.poll(5, TimeUnit.SECONDS);
       assertNotNull(one);
@@ -197,28 +201,23 @@ class BeamMqttBrokerTest {
   void beamSinkFailsWhenTheBrokerAcksAnUnknownPacketId() throws Exception {
     try (var broker = new Broker(null, Failure.ACK_UNKNOWN_ID)) {
       assertThrows(RuntimeException.class, () -> publishOne(broker));
-      // The payload was received. PUBACK for a different packet id is fatal in mqtt-client
-      // 1.15, so the pipeline fails instead of reporting success.
+      // The payload was received. The HiveMQ client closes the connection on a PUBACK for a
+      // packet id it did not send, so the pipeline fails instead of reporting success.
       assertEquals(1, broker.messages.size());
     }
   }
 
   @Test
   @Timeout(45)
-  void beamSinkResendsAnUnacknowledgedPublishAfterReconnect() throws Exception {
-    try (var broker = new Broker(null, Failure.RESEND_AFTER_DROP)) {
-      var result = publishOne(broker);
-      assertEquals(2, broker.messages.size());
-      Published first = broker.messages.poll();
-      Published second = broker.messages.poll();
-      assertNotNull(first);
-      assertNotNull(second);
-      assertArrayEquals(first.payload(), second.payload());
-      assertEquals("sensors/data", first.topic());
-      assertEquals("sensors/data", second.topic());
-      assertEquals(1, metric(result, org.apache.hop.pipeline.Pipeline.METRIC_NAME_READ));
-      assertEquals(1, metric(result, org.apache.hop.pipeline.Pipeline.METRIC_NAME_OUTPUT));
-      assertEquals(0, metric(result, org.apache.hop.pipeline.Pipeline.METRIC_NAME_WRITTEN));
+  void beamSinkFailsWhenTheConnectionDropsBeforePuback() throws Exception {
+    try (var broker = new Broker(null, Failure.DROP_BEFORE_PUBACK)) {
+      assertThrows(RuntimeException.class, () -> publishOne(broker));
+      // MqttIO does not enable automatic reconnect in the HiveMQ client: the publish fails
+      // instead of being sent again on a new connection.
+      assertEquals(1, broker.messages.size());
+      Published published = broker.messages.poll();
+      assertNotNull(published);
+      assertEquals("sensors/data", published.topic());
     }
   }
 
@@ -266,10 +265,10 @@ class BeamMqttBrokerTest {
   private enum Failure {
     NONE,
     REJECT_CONNECT,
-    /** Acknowledge a packet id the client did not publish. mqtt-client treats that as fatal. */
+    /** Acknowledge a packet id the client did not publish. The client treats that as fatal. */
     ACK_UNKNOWN_ID,
-    /** Drop the first publish, accept the reconnect, and acknowledge the resent copy. */
-    RESEND_AFTER_DROP
+    /** Close the connection after the first publish, before its PUBACK. */
+    DROP_BEFORE_PUBACK
   }
 
   private record Published(String topic, byte[] payload, boolean retained, int qos) {}
@@ -385,12 +384,12 @@ class BeamMqttBrokerTest {
               int id = qos > 0 ? data.readUnsignedShort() : 0;
               byte[] payload = data.readAllBytes();
               messages.add(new Published(topic, payload, (header & 1) != 0, qos));
-              if (failure == Failure.RESEND_AFTER_DROP && messages.size() == 1) {
+              if (failure == Failure.DROP_BEFORE_PUBACK && messages.size() == 1) {
                 socket.close();
                 return;
               }
               if (qos == 1) {
-                // mqtt-client 1.15 fails the publish future when PUBACK names an unknown id.
+                // ACK_UNKNOWN_ID answers with an id the client did not send.
                 int ackId = failure == Failure.ACK_UNKNOWN_ID ? (id == 0 ? 1 : 0) : id;
                 packet(output, 0x40, new byte[] {(byte) (ackId >> 8), (byte) ackId});
               }
