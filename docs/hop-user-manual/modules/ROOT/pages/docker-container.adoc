@@ -542,6 +542,8 @@ Apache Hop ships the JDBC drivers it is allowed to redistribute (PostgreSQL, MS 
 
 The container can do this for you on start-up. Set `HOP_DRIVERS_DOWNLOAD` to a comma separated list of driver ids and the entrypoint runs `hop driver install` for each one *before* Hop is launched, so the drivers are picked up by the normal `lib/jdbc` scan. Each entry is a driver id, optionally followed by `:version`. Run `hop driver list` (inside the container or a local Hop install) to see the available ids.
 
+The entrypoint installs the plugins in `HOP_PLUGINS_DOWNLOAD` first (see <<DownloadingMarketplacePlugins>>), so `HOP_DRIVERS_DOWNLOAD` can also name the driver of a database plugin that comes from the marketplace.
+
 Because the restricted drivers are downloaded from the vendor / Maven Central under the vendor's license, you must explicitly accept that license by setting `HOP_DRIVERS_ACCEPT_LICENSE=true`. Without it, restricted drivers are skipped with an error. Apache Hop neither hosts nor redistributes these drivers; obtaining them this way is your action under the vendor's terms.
 
 .Download the Oracle and MariaDB drivers in a short-lived container
