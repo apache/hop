@@ -1,0 +1,11 @@
+{
+  "engineRunConfiguration": {
+    "Replay": {
+      "safe_mode": false,
+      "source_execution_id": "",
+      "start_action_name": ""
+    }
+  },
+  "name": "replay",
+  "description": "Replays a failed workflow run: the source execution comes from HOP_REPLAY_SOURCE_EXECUTION_ID"
+}

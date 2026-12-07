@@ -19,6 +19,7 @@ package org.apache.hop.replay.workflow;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -32,6 +33,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.replay.ReplayGate;
+import org.apache.hop.replay.ReplayGateFiles;
 import org.apache.hop.replay.ReplayGateIdentity;
 import org.apache.hop.replay.ReplayGateUtil;
 import org.apache.hop.replay.engine.ReplayWorkflowEngine;
@@ -72,6 +74,8 @@ public class WorkflowReplayGateBeforeActionXp
     } finally {
       if (extension.executeAction) {
         ReplayGateIdentity.snapshotVariables(extension.workflow, extension.actionMeta);
+        // The files as they are when the action starts: a file changed while it runs is a change
+        ReplayGateFiles.snapshot(extension.workflow, extension.actionMeta, log);
       }
     }
   }
@@ -149,6 +153,34 @@ public class WorkflowReplayGateBeforeActionXp
               + actionName
               + "] configuration, parameters or referenced variables changed since the sealed gate. Re-executing.");
       return false;
+    }
+    // Only when the gate asks for it, and only against a manifest that has the hashes: a manifest
+    // sealed without them is compared as before
+    if (gate.isRerunWhenFilesChanged() && manifest.getFileHashes() != null) {
+      Map<String, String> fileHashes;
+      try {
+        fileHashes =
+            ReplayGateFiles.hashes(
+                extension.actionMeta, replayEngine.getMetadataProvider(), replayEngine, log);
+      } catch (HopException e) {
+        log.logError(
+            CONST_REPLAY_WORKFLOW_ENGINE_ACTION
+                + actionName
+                + "]: unable to check the files it runs for changes. Re-executing.",
+            e);
+        return false;
+      }
+      List<String> changedFiles =
+          ReplayGateFiles.changedFiles(manifest.getFileHashes(), fileHashes);
+      if (!changedFiles.isEmpty()) {
+        log.logBasic(
+            CONST_REPLAY_WORKFLOW_ENGINE_ACTION
+                + actionName
+                + "] runs files that changed since the sealed gate: "
+                + String.join(", ", changedFiles)
+                + ". Re-executing.");
+        return false;
+      }
     }
 
     extension.executeAction = false;
