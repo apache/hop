@@ -32,7 +32,7 @@
         <hop.jdbc.driver1>io.github.spannm:ucanaccess</hop.jdbc.driver1>
         <hop.jdbc.driver2>org.hsqldb:hsqldb</hop.jdbc.driver2>
         <hop.jdbc.driver3>io.github.spannm:jackcess</hop.jdbc.driver3>
-        <ucanaccess.version>5.2.0</ucanaccess.version>
+        <ucanaccess.version>5.4.0</ucanaccess.version>
     </properties>
 
     <dependencyManagement>

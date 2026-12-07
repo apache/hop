@@ -58,11 +58,11 @@ public class AccessDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
   public DriverDownload getDriverDownload() {
     return DriverDownload.builder()
         .mavenCoordinate("io.github.spannm:ucanaccess")
-        .defaultVersion("5.2.0")
+        .defaultVersion("5.4.0")
         .licenseCategory("A")
         .licenseName("Apache-2.0")
-        .licenseUrl("https://github.com/spannm/ucanaccess/blob/main/LICENSE")
-        .vendor("UCanAccess (spannm fork)")
+        .licenseUrl("https://github.com/spannm/ucanaccess/blob/master/LICENSE.txt")
+        .vendor("UCanAccess")
         .vendorUrl("https://github.com/spannm/ucanaccess")
         .excludes(List.of("org.apache.poi:poi"))
         .build();
@@ -75,7 +75,7 @@ public class AccessDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
 
   @Override
   public String getExtraOptionsHelpText() {
-    return "http://ucanaccess.sourceforge.net/site.html#examples";
+    return "https://spannm.github.io/ucanaccess/20-getting-started.html#Connection_Properties";
   }
 
   @Override
