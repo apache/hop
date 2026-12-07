@@ -1,0 +1,23 @@
+{
+  "name": "testtable",
+  "description": "The columns of public.testtable, for Table input with a schema definition",
+  "connection": "unit-test-db",
+  "schemaName": "public",
+  "tableName": "testtable",
+  "fieldDefinitions": [
+    {
+      "name": "key",
+      "hopType": "String",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "value",
+      "hopType": "String",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    }
+  ]
+}

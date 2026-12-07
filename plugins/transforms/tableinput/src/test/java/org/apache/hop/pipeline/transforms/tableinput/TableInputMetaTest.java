@@ -180,6 +180,32 @@ class TableInputMetaTest {
   }
 
   @Test
+  void aFieldOfASchemaDefinitionTheQueryDoesNotReturnNamesTheSchemaDefinition() {
+    TableInputMeta meta = new TableInputMeta();
+    IRowMeta jdbc = new RowMeta();
+    jdbc.addValueMeta(new ValueMetaString("key"));
+    IRowMeta specified = new RowMeta();
+    specified.addValueMeta(new ValueMetaString("company"));
+
+    Exception fromDefinition =
+        Assertions.assertThrows(
+            Exception.class,
+            () -> meta.createSpecifiedMapping(jdbc, specified, false, "Test Schema"));
+    Assertions.assertTrue(
+        fromDefinition
+            .getMessage()
+            .contains("Field 'company' of schema definition 'Test Schema' is not in the query"),
+        fromDefinition.getMessage());
+
+    Exception fromList =
+        Assertions.assertThrows(
+            Exception.class, () -> meta.createSpecifiedMapping(jdbc, specified, false));
+    Assertions.assertTrue(
+        fromList.getMessage().contains("Specified output field 'company' is not present"),
+        fromList.getMessage());
+  }
+
+  @Test
   void specifiedMappingAllowsTypeConversionWhenNotValidating() throws Exception {
     TableInputMeta meta = new TableInputMeta();
     IRowMeta jdbc = new RowMeta();

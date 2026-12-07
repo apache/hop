@@ -39,6 +39,8 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.staticschema.metadata.SchemaDefinition;
+import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 import org.apache.hop.ui.core.ConstUi;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.database.dialog.DatabaseExplorerDialog;
@@ -82,6 +84,8 @@ public class TableOutputDialog extends BaseTransformDialog {
   private static final Class<?> PKG = TableOutputMeta.class;
 
   private MetaSelectionLine<DatabaseMeta> wConnection;
+
+  private MetaSelectionLine<SchemaDefinition> wSchemaDefinition;
 
   private TextVar wSchema;
 
@@ -410,6 +414,33 @@ public class TableOutputDialog extends BaseTransformDialog {
           }
         });
 
+    // The schema definition of the target table
+    wSchemaDefinition =
+        new MetaSelectionLine<>(
+            variables,
+            metadataProvider,
+            SchemaDefinition.class,
+            wContentComposite,
+            SWT.SINGLE | SWT.LEFT | SWT.BORDER,
+            BaseMessages.getString(PKG, "TableOutputDialog.SchemaDefinition.Label"),
+            BaseMessages.getString(PKG, "TableOutputDialog.SchemaDefinition.Tooltip"));
+    PropsUi.setLook(wSchemaDefinition);
+    FormData fdSchemaDefinition = new FormData();
+    fdSchemaDefinition.left = new FormAttachment(0, 0);
+    fdSchemaDefinition.top = new FormAttachment(wlSpecifyFields, margin);
+    fdSchemaDefinition.right = new FormAttachment(100, 0);
+    wSchemaDefinition.setLayoutData(fdSchemaDefinition);
+    try {
+      wSchemaDefinition.fillItems();
+    } catch (Exception e) {
+      log.logError("Error getting schema definitions", e);
+    }
+    wSchemaDefinition.addModifyListener(
+        e -> {
+          input.setChanged();
+          setTableFieldCombo();
+        });
+
     // DDL Options label (right-aligned)
     wlDdlOptions = new Label(wContentComposite, SWT.RIGHT);
     wlDdlOptions.setText(BaseMessages.getString(PKG, "TableOutputDialog.DdlOptions.Open.Label"));
@@ -417,7 +448,7 @@ public class TableOutputDialog extends BaseTransformDialog {
     FormData fdlDdlOptions = new FormData();
     fdlDdlOptions.left = new FormAttachment(0, 0);
     fdlDdlOptions.right = new FormAttachment(middle, -margin);
-    fdlDdlOptions.top = new FormAttachment(wlSpecifyFields, margin);
+    fdlDdlOptions.top = new FormAttachment(wSchemaDefinition, margin);
     wlDdlOptions.setLayoutData(fdlDdlOptions);
 
     // DDL Options toggle button (with arrow icon) - small button
@@ -1088,13 +1119,16 @@ public class TableOutputDialog extends BaseTransformDialog {
     // refresh data
     input.setTableName(variables.resolve(wTable.getText()));
     try {
-      DatabaseMeta databaseMeta = pipelineMeta.findDatabase(wConnection.getText(), variables);
-      targetFields =
-          input.getTableFields(
-              databaseMeta,
-              variables.resolve(wTable.getText()),
-              variables.resolve(wSchema.getText()),
-              variables);
+      targetFields = schemaDefinitionFields();
+      if (targetFields == null) {
+        DatabaseMeta databaseMeta = pipelineMeta.findDatabase(wConnection.getText(), variables);
+        targetFields =
+            input.getTableFields(
+                databaseMeta,
+                variables.resolve(wTable.getText()),
+                variables.resolve(wSchema.getText()),
+                variables);
+      }
     } catch (HopException e) {
       new ErrorDialog(
           shell,
@@ -1277,7 +1311,35 @@ public class TableOutputDialog extends BaseTransformDialog {
     BaseDialog.openMessageBox(shell, title, message, SWT.ICON_WARNING | SWT.OK);
   }
 
+  /**
+   * The fields of the selected schema definition, or null when no schema definition is selected.
+   */
+  private IRowMeta schemaDefinitionFields() throws HopException {
+    if (wSchemaDefinition == null || wSchemaDefinition.isDisposed()) {
+      return null;
+    }
+    String definitionName = variables.resolve(wSchemaDefinition.getText());
+    if (Utils.isEmpty(definitionName)) {
+      return null;
+    }
+    return new SchemaDefinitionUtil()
+        .loadSchemaDefinition(metadataProvider, definitionName)
+        .getRowMeta();
+  }
+
   private void setTableFieldCombo() {
+    // A schema definition names the table's fields without a connection
+    try {
+      IRowMeta definitionFields = schemaDefinitionFields();
+      if (definitionFields != null) {
+        for (ColumnInfo colInfo : tableFieldColumns) {
+          colInfo.setComboValues(definitionFields.getFieldNames());
+        }
+        return;
+      }
+    } catch (HopException e) {
+      // Fall back to the table in the database
+    }
     Runnable fieldLoader =
         () -> {
           if (!wTable.isDisposed() && !wConnection.isDisposed() && !wSchema.isDisposed()) {
@@ -1536,6 +1598,7 @@ public class TableOutputDialog extends BaseTransformDialog {
     }
 
     wSpecifyFields.setSelection(input.isSpecifyFields());
+    wSchemaDefinition.setText(Const.NVL(input.getSchemaDefinition(), ""));
 
     if (wAutoUpdateTableStructure != null) {
       wAutoUpdateTableStructure.setSelection(input.isAutoUpdateTableStructure());
@@ -1618,6 +1681,8 @@ public class TableOutputDialog extends BaseTransformDialog {
     info.setReturningGeneratedKeys(wReturnKeys.getSelection());
     info.setGeneratedKeyField(wReturnField.getText());
     info.setSpecifyFields(wSpecifyFields.getSelection());
+    info.setSchemaDefinition(
+        Utils.isEmpty(wSchemaDefinition.getText()) ? null : wSchemaDefinition.getText());
     if (wAutoUpdateTableStructure != null) {
       info.setAutoUpdateTableStructure(wAutoUpdateTableStructure.getSelection());
     }

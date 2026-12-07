@@ -38,6 +38,8 @@ Transforms:
 * xref:pipeline/transforms/excelinput.adoc[Excel Input]
 * xref:pipeline/transforms/excelwriter.adoc[Excel Writer]
 * xref:pipeline/transforms/schemamapping.adoc[Schema mapping]
+* xref:pipeline/transforms/tableinput.adoc[Table Input]
+* xref:pipeline/transforms/tableoutput.adoc[Table Output]
 
 == Options
 
@@ -48,9 +50,37 @@ Transforms:
 |Description|The description to be used for this schema definition
 |Field Separator|separator used between fields in the schema definition
 |Enclosure|field enclosure used for fields in the schema definition
+|Connection|The connection of the database table this schema definition describes.
+Leave it empty for a file.
+|Database schema|The schema of the database table.
+|Table|The database table this schema definition describes. Browse lists the tables of the connection.
 |Field Definitions|List of fields and attributes that describe the file layout for this schema definition.
 Format, Length, Precision, Decimal, Group and Currency are described in xref:pipeline/formatting-values.adoc[Formatting numbers and dates].
 |===
+
+== Database tables
+
+A schema definition can describe a database table: set the connection, the database schema and the table.
+Two buttons fill the field definitions:
+
+* *Get fields from table* reads the columns of the table in the database.
+* *Get fields from data catalog* reads the fields a xref:metadata-types/data-catalog.adoc[data catalog] has for the table.
+The catalog looks the table up by the name lineage gives it, from the connection, schema and table.
+The button is available when the project has a data catalog.
+
+When there are field definitions already, you choose to add the new fields, add all fields, or replace the list.
+
+Table Input (with *Specify output fields*) and Table Output use a schema definition of a table.
+Their fields then come from the schema definition, without connecting to the database.
+Their check compares the schema definition with the database:
+
+* a field that is missing, or has another type, is an error;
+* a column the schema definition does not declare is a warning.
+
+The check reads the table through Hop's database cache. After a table changed outside Hop, use *Force refresh* in the check results, or *Tools* > *Clear databases cache*.
+
+The connection, schema and table of the schema definition are only used to fill its field definitions.
+The transforms keep their own connection and table.
 
 ////
 == Samples

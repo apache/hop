@@ -40,6 +40,7 @@ import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.PipelinePreviewFactory;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.staticschema.metadata.SchemaDefinition;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.database.dialog.DatabaseExplorerDialog;
 import org.apache.hop.ui.core.database.dialog.PreviewTableSettingsDialog;
@@ -89,6 +90,8 @@ public class TableInputDialog extends BaseTransformDialog {
       "TableInputDialog.DialogCaptionError";
 
   private MetaSelectionLine<DatabaseMeta> wConnection;
+
+  private MetaSelectionLine<SchemaDefinition> wSchemaDefinition;
 
   private TextComposite wSqlComposite;
 
@@ -567,10 +570,36 @@ public class TableInputDialog extends BaseTransformDialog {
           }
         });
 
+    wSchemaDefinition =
+        new MetaSelectionLine<>(
+            variables,
+            metadataProvider,
+            SchemaDefinition.class,
+            wFieldsComp,
+            SWT.SINGLE | SWT.LEFT | SWT.BORDER,
+            BaseMessages.getString(PKG, "TableInputDialog.SchemaDefinition.Label"),
+            BaseMessages.getString(PKG, "TableInputDialog.SchemaDefinition.Tooltip"));
+    PropsUi.setLook(wSchemaDefinition);
+    FormData fdSchemaDefinition = new FormData();
+    fdSchemaDefinition.left = new FormAttachment(0, 0);
+    fdSchemaDefinition.top = new FormAttachment(wValidateSpecifiedFields, margin);
+    fdSchemaDefinition.right = new FormAttachment(100, 0);
+    wSchemaDefinition.setLayoutData(fdSchemaDefinition);
+    try {
+      wSchemaDefinition.fillItems();
+    } catch (Exception e) {
+      log.logError("Error getting schema definitions", e);
+    }
+    wSchemaDefinition.addModifyListener(
+        e -> {
+          input.setChanged();
+          setSpecifyFieldsEnabled();
+        });
+
     wGetFields = new Button(wFieldsComp, SWT.PUSH);
     wGetFields.setText(BaseMessages.getString(PKG, "TableInputDialog.GetFields"));
     FormData fdGetFields = new FormData();
-    fdGetFields.top = new FormAttachment(wValidateSpecifiedFields, margin);
+    fdGetFields.top = new FormAttachment(wSchemaDefinition, margin);
     fdGetFields.right = new FormAttachment(100, 0);
     wGetFields.setLayoutData(fdGetFields);
     wGetFields.addListener(SWT.Selection, e -> getOutputFields());
@@ -703,6 +732,7 @@ public class TableInputDialog extends BaseTransformDialog {
     wUseNamedParameters.setSelection(input.isUseNamedParameters());
     wSpecifyFields.setSelection(input.isSpecifyFields());
     wValidateSpecifiedFields.setSelection(input.isValidateSpecifiedFields());
+    wSchemaDefinition.setText(Const.NVL(input.getSchemaDefinition(), ""));
 
     if (input.getFields() != null) {
       for (int i = 0; i < input.getFields().size(); i++) {
@@ -755,6 +785,8 @@ public class TableInputDialog extends BaseTransformDialog {
     meta.setLookup(wDataFrom.getText());
     meta.setSpecifyFields(wSpecifyFields.getSelection());
     meta.setValidateSpecifiedFields(wValidateSpecifiedFields.getSelection());
+    meta.setSchemaDefinition(
+        Utils.isEmpty(wSchemaDefinition.getText()) ? null : wSchemaDefinition.getText());
 
     List<TableInputField> fields = new ArrayList<>();
     int nrFields = wFields.nrNonEmpty();
@@ -1022,8 +1054,11 @@ public class TableInputDialog extends BaseTransformDialog {
 
   private void setSpecifyFieldsEnabled() {
     boolean enabled = wSpecifyFields.getSelection();
-    wFields.setEnabled(enabled);
-    wGetFields.setEnabled(enabled);
+    // The fields of a schema definition replace the field list
+    boolean ownFields = enabled && Utils.isEmpty(wSchemaDefinition.getText());
+    wFields.setEnabled(ownFields);
+    wGetFields.setEnabled(ownFields);
+    wSchemaDefinition.setEnabled(enabled);
     wValidateSpecifiedFields.setEnabled(enabled);
     if (!enabled) {
       wValidateSpecifiedFields.setSelection(false);

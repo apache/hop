@@ -353,10 +353,17 @@ public class TableInput extends BaseTransform<TableInputMeta, TableInputData> {
       data.specifiedMapping = null;
       try {
         if (meta.isSpecifyFields()) {
-          data.rowMeta = meta.createSpecifiedRowMeta(getTransformName(), this);
+          if (data.specifiedRowMeta == null) {
+            data.specifiedRowMeta =
+                meta.createSpecifiedRowMeta(getTransformName(), this, getMetadataProvider());
+          }
+          data.rowMeta = data.specifiedRowMeta.clone();
           data.specifiedMapping =
               meta.createSpecifiedMapping(
-                  data.jdbcRowMeta, data.rowMeta, meta.isValidateSpecifiedFields());
+                  data.jdbcRowMeta,
+                  data.rowMeta,
+                  meta.isValidateSpecifiedFields(),
+                  meta.usesSchemaDefinition() ? resolve(meta.getSchemaDefinition()) : null);
         } else {
           data.rowMeta = data.jdbcRowMeta;
         }
@@ -488,7 +495,9 @@ public class TableInput extends BaseTransform<TableInputMeta, TableInputData> {
         passed = false;
       }
 
-      if (meta.isSpecifyFields() && Utils.isEmpty(meta.getFields())) {
+      if (meta.isSpecifyFields()
+          && !meta.usesSchemaDefinition()
+          && Utils.isEmpty(meta.getFields())) {
         logError(BaseMessages.getString(PKG, "TableInput.Exception.SpecifyFieldsEmpty"));
         passed = false;
       }

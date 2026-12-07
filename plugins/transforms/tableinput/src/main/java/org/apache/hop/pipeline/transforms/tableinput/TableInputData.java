@@ -43,6 +43,12 @@ public class TableInputData extends BaseTransformData implements ITransformData 
   /** JDBC column index for each specified output field, or null when specify-fields is off. */
   public int[] specifiedMapping;
 
+  /**
+   * The specified output fields, built once: with a schema definition that reads its metadata, and
+   * a query that runs for each input row.
+   */
+  public IRowMeta specifiedRowMeta;
+
   /** Resolved partitioning slice for this copy, or null when partitioning is not configured. */
   public TableInputPartitioning.TableInputPartitionSlice partitionSlice;
 
