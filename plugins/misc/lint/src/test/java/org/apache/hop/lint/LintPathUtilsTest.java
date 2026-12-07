@@ -16,12 +16,35 @@
  */
 package org.apache.hop.lint;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import org.junit.jupiter.api.Test;
 
 public class LintPathUtilsTest {
+
+  @Test
+  void toLocalPathReadsAFileUriAsThePathItPointsTo() {
+    Path path = Paths.get("/tmp/my project/a.hpl").toAbsolutePath();
+    assertEquals(path, LintPathUtils.toLocalPath(path.toUri().toString()));
+    assertEquals(path, LintPathUtils.toLocalPath(path.toString()));
+  }
+
+  @Test
+  void toLocalPathKeepsAMetadataLabelRelative() {
+    Path path = LintPathUtils.toLocalPath("connection: prod");
+    assertFalse(path != null && path.isAbsolute(), String.valueOf(path));
+  }
+
+  @Test
+  void toLocalPathHasNoPathForOtherFileSystems() {
+    assertNull(LintPathUtils.toLocalPath("s3://bucket/a.hpl"));
+    assertNull(LintPathUtils.toLocalPath(""));
+  }
 
   @Test
   void pathsMatchForSameLocalPath() {

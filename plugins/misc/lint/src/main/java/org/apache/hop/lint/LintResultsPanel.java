@@ -19,7 +19,6 @@ package org.apache.hop.lint;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.File;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +70,9 @@ public class LintResultsPanel extends Composite implements LintResultsManager.Li
 
   /** How long the status line says the findings were copied before it shows the totals again. */
   private static final int COPIED_MESSAGE_MILLIS = 3000;
+
+  /** Puts the totals back on the status line after a copy, until it has run. */
+  private Runnable restoreStatus;
 
   private final LintResultsManager resultsManager;
 
@@ -429,22 +431,37 @@ public class LintResultsPanel extends Composite implements LintResultsManager.Li
       report = buildReport(results, format, sortKey, sortAscending, projectHome());
     } catch (JsonProcessingException e) {
       log.logError("Unable to write the lint results as " + format.getId(), e);
-      statusLabel.setText(BaseMessages.getString(PKG, "LintResultsPanel.Status.CopyFailed"));
+      showForAWhile(BaseMessages.getString(PKG, "LintResultsPanel.Status.CopyFailed"));
       return;
     }
     GuiResource.getInstance().toClipboard(report);
 
-    String copied =
+    showForAWhile(
         BaseMessages.getString(
-            PKG, "LintResultsPanel.Status.Copied", String.valueOf(results.size()));
-    statusLabel.setText(copied);
-    display.timerExec(
-        COPIED_MESSAGE_MILLIS,
+            PKG, "LintResultsPanel.Status.Copied", String.valueOf(results.size())));
+  }
+
+  /**
+   * Show a message on the status line, then the totals again. A new message replaces the one shown
+   * and gets its own time: the timer of a copy made just before would otherwise put the totals back
+   * over it.
+   *
+   * <p>In Hop Web the timer runs on the server; the session's server push, started when Hop Web
+   * opens, takes the restored totals to the browser.
+   */
+  private void showForAWhile(String message) {
+    if (restoreStatus != null) {
+      display.timerExec(-1, restoreStatus);
+    }
+    statusLabel.setText(message);
+    restoreStatus =
         () -> {
-          if (!statusLabel.isDisposed() && copied.equals(statusLabel.getText())) {
+          restoreStatus = null;
+          if (!statusLabel.isDisposed()) {
             statusLabel.setText(statusText);
           }
-        });
+        };
+    display.timerExec(COPIED_MESSAGE_MILLIS, restoreStatus);
   }
 
   /**
@@ -476,8 +493,10 @@ public class LintResultsPanel extends Composite implements LintResultsManager.Li
     if (StringUtils.isBlank(home)) {
       return null;
     }
+    // PROJECT_HOME can be a file: URI, as file names opened through the VFS file dialog are.
+    Path path = LintPathUtils.toLocalPath(home);
     try {
-      return Paths.get(home).toAbsolutePath().normalize();
+      return path == null ? null : path.toAbsolutePath().normalize();
     } catch (Exception e) {
       return null;
     }

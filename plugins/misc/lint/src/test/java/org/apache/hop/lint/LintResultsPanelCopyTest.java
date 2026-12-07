@@ -97,6 +97,39 @@ class LintResultsPanelCopyTest {
     assertTrue(files.contains("connection: prod"), "a metadata label is not a path: " + files);
   }
 
+  /** A pipeline opened through the VFS file dialog is named by a file: URI. */
+  @Test
+  void theJsonReportMakesAFileUriRelativeToo() throws Exception {
+    List<LintResult> results =
+        List.of(
+            finding(
+                "WARNING", "STRUCT-003", PROJECT_HOME.resolve("load/a.hpl").toUri().toString()));
+
+    String report =
+        LintResultsPanel.buildReport(
+            results, LintReportFormat.JSON, LintResultGrouping.SortKey.FILE, true, PROJECT_HOME);
+
+    JsonNode root = new ObjectMapper().readTree(report);
+    assertEquals("load/a.hpl", root.path("findings").path(0).path("file").asText(), report);
+  }
+
+  /** A rule configured with "severity": "warning" keeps it as written. */
+  @Test
+  void theTextReportListsASeverityInAnyCase() throws Exception {
+    List<LintResult> results =
+        List.of(
+            finding("warning", "STRUCT-003", PROJECT_HOME.resolve("load/a.hpl").toString()),
+            finding("CRITICAL", "DOC-001", PROJECT_HOME.resolve("main.hwf").toString()));
+
+    String report =
+        LintResultsPanel.buildReport(
+            results, LintReportFormat.TEXT, LintResultGrouping.SortKey.RULE, true, null);
+
+    assertTrue(report.contains("Warnings: 1"), report);
+    assertEquals(List.of("STRUCT-003", "DOC-001"), ruleIdsInOrder(report), report);
+    assertTrue(report.contains("[CRITICAL]\n"), report);
+  }
+
   @Test
   void withoutAProjectTheJsonReportKeepsThePathsAsTheyAre() throws Exception {
     String report =

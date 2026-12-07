@@ -17,6 +17,7 @@
 
 package org.apache.hop.lint;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,6 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.ui.testing.SwtBotTestBase;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.dnd.Clipboard;
@@ -35,6 +37,7 @@ import org.eclipse.swt.layout.FillLayout;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.ToolItem;
+import org.eclipse.swtbot.swt.finder.waits.DefaultCondition;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -116,7 +119,50 @@ class LintResultsPanelCopyUiTest extends SwtBotTestBase {
     assertTrue(copied.contains("STRUCT-003"), copied);
     assertTrue(copied.contains("NAMING-004"), copied);
     assertFalse(copied.contains("DOC-001"), "a finding outside the folder was copied: " + copied);
-    assertTrue(status.get().contains("2"), "the status line says what was copied: " + status);
+    assertEquals(copiedMessage(2), status.get(), "the status line says what was copied");
+  }
+
+  /**
+   * A second copy shortly after the first keeps its message for its own time: the first copy's
+   * timer does not put the totals back over it.
+   */
+  @Test
+  void aSecondCopyKeepsItsMessageForItsOwnTime() {
+    LintResultsManager.getInstance()
+        .updateResults(List.of(finding("STRUCT-003", "/project/prod/load.hpl")));
+    AtomicReference<LintResultsPanel> panel = new AtomicReference<>();
+    AtomicReference<String> totals = new AtomicReference<>();
+    AtomicReference<String> afterSecondCopy = new AtomicReference<>();
+
+    withScene(
+        shell -> {
+          shell.setLayout(new FillLayout());
+          panel.set(new LintResultsPanel(shell, SWT.NONE));
+        },
+        bot -> {
+          totals.set(onUi(() -> panel.get().getStatusLabel().getText()));
+          onUi(() -> click(panel.get(), LintResultsPanel.TOOLBAR_ITEM_COPY_TEXT));
+          bot.sleep(2000);
+          onUi(() -> click(panel.get(), LintResultsPanel.TOOLBAR_ITEM_COPY_JSON));
+          // Past the first copy's 3 seconds, within the second's.
+          bot.sleep(1500);
+          afterSecondCopy.set(onUi(() -> panel.get().getStatusLabel().getText()));
+          bot.waitUntil(
+              new DefaultCondition() {
+                @Override
+                public boolean test() {
+                  return totals.get().equals(onUi(() -> panel.get().getStatusLabel().getText()));
+                }
+
+                @Override
+                public String getFailureMessage() {
+                  return "the status line did not show the totals again";
+                }
+              },
+              5000);
+        });
+
+    assertEquals(copiedMessage(1), afterSecondCopy.get());
   }
 
   @Test
@@ -145,10 +191,16 @@ class LintResultsPanelCopyUiTest extends SwtBotTestBase {
     assertTrue(copied.contains("\"ruleId\" : \"STRUCT-003\""), copied);
   }
 
-  private static void click(LintResultsPanel panel, String id) {
+  private static String copiedMessage(int count) {
+    return BaseMessages.getString(
+        LintResultsPanel.class, "LintResultsPanel.Status.Copied", String.valueOf(count));
+  }
+
+  private static Void click(LintResultsPanel panel, String id) {
     ToolItem item = panel.getToolBarWidgets().findToolItem(id);
     assertNotNull(item, "toolbar item " + id);
     item.notifyListeners(SWT.Selection, new Event());
+    return null;
   }
 
   private static String clipboardText() {

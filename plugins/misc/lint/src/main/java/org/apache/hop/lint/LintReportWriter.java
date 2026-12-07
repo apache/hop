@@ -21,10 +21,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.lint.registry.RulePackInfo;
 
@@ -38,6 +40,8 @@ import org.apache.hop.lint.registry.RulePackInfo;
 public final class LintReportWriter {
   private static final String CONST_ERROR = "ERROR";
   private static final String CONST_WARNING = "WARNING";
+  private static final String CONST_INFO = "INFO";
+  private static final String CONST_UNKNOWN = "UNKNOWN";
 
   private static final String SARIF_VERSION = "2.1.0";
   private static final String SARIF_SCHEMA =
@@ -95,12 +99,16 @@ public final class LintReportWriter {
       out.append("Total Issues: ").append(results.size()).append('\n');
       out.append("Errors: ").append(countBySeverity(results, CONST_ERROR)).append('\n');
       out.append("Warnings: ").append(countBySeverity(results, CONST_WARNING)).append('\n');
-      out.append("Info: ").append(countBySeverity(results, "INFO")).append("\n\n");
+      out.append("Info: ").append(countBySeverity(results, CONST_INFO)).append("\n\n");
     }
 
-    for (String severity : new String[] {CONST_ERROR, CONST_WARNING, "INFO"}) {
+    // A rule's configured severity is kept as written ("warning"): group on the upper case, and
+    // list a severity outside the three after them rather than leaving its findings out.
+    Set<String> severities = new LinkedHashSet<>(List.of(CONST_ERROR, CONST_WARNING, CONST_INFO));
+    results.forEach(r -> severities.add(severityOf(r)));
+    for (String severity : severities) {
       List<LintResult> group =
-          results.stream().filter(r -> severity.equals(r.getSeverity())).toList();
+          results.stream().filter(r -> severity.equals(severityOf(r))).toList();
       if (group.isEmpty()) {
         continue;
       }
@@ -124,7 +132,7 @@ public final class LintReportWriter {
     summary.put("total", results.size());
     summary.put("errors", countBySeverity(results, CONST_ERROR));
     summary.put("warnings", countBySeverity(results, CONST_WARNING));
-    summary.put("info", countBySeverity(results, "INFO"));
+    summary.put("info", countBySeverity(results, CONST_INFO));
 
     ArrayNode findings = root.putArray("findings");
     for (LintResult result : results) {
@@ -363,10 +371,11 @@ public final class LintReportWriter {
       return fileName;
     }
     try {
-      // Normalised on both sides, as in LintPolicy.relativise.
-      Path path = Paths.get(fileName).normalize();
+      // Normalised on both sides, as in LintPolicy.relativise. A file opened through the VFS file
+      // dialog is named by a file: URI: read as a plain path it never lies below the base.
+      Path path = LintPathUtils.toLocalPath(fileName);
       Path base = baseDirectory.normalize();
-      if (path.isAbsolute() && path.startsWith(base)) {
+      if (path != null && path.isAbsolute() && path.startsWith(base)) {
         // Reports are read on other machines and SARIF wants a URI: always use forward slashes.
         return base.relativize(path).toString().replace('\\', '/');
       }
@@ -377,6 +386,15 @@ public final class LintReportWriter {
   }
 
   private static long countBySeverity(List<LintResult> results, String severity) {
-    return results.stream().filter(r -> severity.equals(r.getSeverity())).count();
+    return results.stream().filter(r -> severity.equals(severityOf(r))).count();
+  }
+
+  /** The finding's severity in upper case, as the report groups and counts it. */
+  private static String severityOf(LintResult result) {
+    String severity = result.getSeverity();
+    if (severity == null || severity.isBlank()) {
+      return CONST_UNKNOWN;
+    }
+    return severity.trim().toUpperCase(Locale.ROOT);
   }
 }
