@@ -168,6 +168,12 @@ public class GuiMenuWidgets extends BaseGuiWidgets {
       //
       Menu menu = parentMenu;
       if (guiMenuItem.getId() != null) {
+        // A drop-down menu item can be preceded by a separator, just like a leaf menu item
+        //
+        if (guiMenuItem.isAddingSeparator()) {
+          MenuItem separator = new MenuItem(parentMenu, SWT.SEPARATOR);
+          menuSeparatorMap.put(guiMenuItem.getId(), separator);
+        }
         menuItem = new MenuItem(parentMenu, SWT.CASCADE);
         initMenuItem(menuItem, guiMenuItem);
 
