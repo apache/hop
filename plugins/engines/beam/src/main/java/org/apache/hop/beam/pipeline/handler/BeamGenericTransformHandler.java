@@ -161,7 +161,10 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
       infoTransforms.add(infoTransformMeta.getName());
       infoRowMetaJsons.add(
           JsonRowMeta.toJson(pipelineMeta.getTransformFields(variables, infoTransformMeta)));
-      PCollection<HopRow> infoCollection = transformCollectionMap.get(infoTransformMeta.getName());
+      // An info transform that sends rows here as a target (Filter rows, Switch / case ...) keeps
+      // them under a target key of its own
+      PCollection<HopRow> infoCollection =
+          lookupPreviousCollection(transformCollectionMap, infoTransformMeta, transformMeta);
       if (infoCollection == null) {
         throw new HopException(
             "Unable to find collection for transform '"

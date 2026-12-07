@@ -1,0 +1,423 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0016-filter-merge-join</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Two Filter rows send their true rows straight into a Merge join, without a transform in between (#9887): the customers with an id of at most 100 are joined with the states that have at least 20 customers. The false rows of both filters go to outputs of their own.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters/>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/02 00:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/02 00:00:00.000</modified_date>
+  </info>
+  <notepads/>
+  <order>
+    <hop><from>customers-1k</from><to>id, stateCode, state</to><enabled>Y</enabled></hop>
+    <hop><from>id, stateCode, state</from><to>sort on stateCode, id</to><enabled>Y</enabled></hop>
+    <hop><from>sort on stateCode, id</from><to>id at most 100</to><enabled>Y</enabled></hop>
+    <hop><from>id at most 100</from><to>Merge join</to><enabled>Y</enabled></hop>
+    <hop><from>id at most 100</from><to>other customers</to><enabled>Y</enabled></hop>
+    <hop><from>customers-1k</from><to>count per state</to><enabled>Y</enabled></hop>
+    <hop><from>count per state</from><to>sort on stateCode</to><enabled>Y</enabled></hop>
+    <hop><from>sort on stateCode</from><to>at least 20 customers</to><enabled>Y</enabled></hop>
+    <hop><from>at least 20 customers</from><to>Merge join</to><enabled>Y</enabled></hop>
+    <hop><from>at least 20 customers</from><to>small states</to><enabled>Y</enabled></hop>
+    <hop><from>Merge join</from><to>id, stateCode, state, cnt</to><enabled>Y</enabled></hop>
+    <hop><from>id, stateCode, state, cnt</from><to>joined</to><enabled>Y</enabled></hop>
+  </order>
+  <transform>
+    <name>customers-1k</name>
+    <type>SparkFileInput</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <file_path>${PROJECT_HOME}/files/customers-1k.txt</file_path>
+    <file_format>csv</file_format>
+    <header>Y</header>
+    <separator>;</separator>
+    <quote>"</quote>
+    <infer_schema>N</infer_schema>
+    <multi_line>N</multi_line>
+    <extra_options/>
+    <fields>
+      <field><name>id</name><type>Integer</type><length>7</length><precision>-1</precision></field>
+      <field><name>name</name><type>String</type><length>50</length><precision>-1</precision></field>
+      <field><name>firstname</name><type>String</type><length>50</length><precision>-1</precision></field>
+      <field><name>zip</name><type>String</type><length>50</length><precision>-1</precision></field>
+      <field><name>city</name><type>String</type><length>50</length><precision>-1</precision></field>
+      <field><name>birthdate</name><type>String</type><length>20</length><precision>-1</precision></field>
+      <field><name>street</name><type>String</type><length>50</length><precision>-1</precision></field>
+      <field><name>housenr</name><type>String</type><length>50</length><precision>-1</precision></field>
+      <field><name>stateCode</name><type>String</type><length>2</length><precision>-1</precision></field>
+      <field><name>state</name><type>String</type><length>50</length><precision>-1</precision></field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>96</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>id, stateCode, state</name>
+    <type>SelectValues</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field><name>id</name><rename/><length>-2</length><precision>-2</precision></field>
+      <field><name>stateCode</name><rename/><length>-2</length><precision>-2</precision></field>
+      <field><name>state</name><rename/><length>-2</length><precision>-2</precision></field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>288</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>sort on stateCode, id</name>
+    <type>SortRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <directory>${java.io.tmpdir}</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field>
+        <name>stateCode</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+      <field>
+        <name>id</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>480</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>id at most 100</name>
+    <type>FilterRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <operator>-</operator>
+        <leftvalue>id</leftvalue>
+        <function>&lt;=</function>
+        <value>
+          <name>constant</name>
+          <type>Integer</type>
+          <text>100</text>
+          <length>-1</length>
+          <precision>0</precision>
+          <isnull>N</isnull>
+          <mask>#</mask>
+        </value>
+        <conditions/>
+      </condition>
+    </compare>
+    <send_true_to>Merge join</send_true_to>
+    <send_false_to>other customers</send_false_to>
+    <attributes/>
+    <GUI>
+      <xloc>672</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>other customers</name>
+    <type>SparkFileOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <file_path>${PROJECT_HOME}/output/0016-filter-merge-join-other-customers</file_path>
+    <file_format>csv</file_format>
+    <save_mode>Overwrite</save_mode>
+    <header>Y</header>
+    <separator>,</separator>
+    <quote>"</quote>
+    <partition_by/>
+    <coalesce>1</coalesce>
+    <extra_options/>
+    <attributes/>
+    <GUI>
+      <xloc>672</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>count per state</name>
+    <type>MemoryGroupBy</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <give_back_row>N</give_back_row>
+    <group>
+      <field>
+        <name>stateCode</name>
+      </field>
+    </group>
+    <fields>
+      <field>
+        <aggregate>cnt</aggregate>
+        <subject/>
+        <type>COUNT_ANY</type>
+        <valuefield/>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>288</xloc>
+      <yloc>384</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>sort on stateCode</name>
+    <type>SortRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <directory>${java.io.tmpdir}</directory>
+    <prefix>out</prefix>
+    <sort_size>1000000</sort_size>
+    <free_memory/>
+    <compress>N</compress>
+    <compress_variable/>
+    <unique_rows>N</unique_rows>
+    <fields>
+      <field>
+        <name>stateCode</name>
+        <ascending>Y</ascending>
+        <case_sensitive>Y</case_sensitive>
+        <collator_enabled>N</collator_enabled>
+        <collator_strength>0</collator_strength>
+        <presorted>N</presorted>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>480</xloc>
+      <yloc>384</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>at least 20 customers</name>
+    <type>FilterRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <operator>-</operator>
+        <leftvalue>cnt</leftvalue>
+        <function>&gt;=</function>
+        <value>
+          <name>constant</name>
+          <type>Integer</type>
+          <text>20</text>
+          <length>-1</length>
+          <precision>0</precision>
+          <isnull>N</isnull>
+          <mask>#</mask>
+        </value>
+        <conditions/>
+      </condition>
+    </compare>
+    <send_true_to>Merge join</send_true_to>
+    <send_false_to>small states</send_false_to>
+    <attributes/>
+    <GUI>
+      <xloc>672</xloc>
+      <yloc>384</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>small states</name>
+    <type>SparkFileOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <file_path>${PROJECT_HOME}/output/0016-filter-merge-join-small-states</file_path>
+    <file_format>csv</file_format>
+    <save_mode>Overwrite</save_mode>
+    <header>Y</header>
+    <separator>,</separator>
+    <quote>"</quote>
+    <partition_by/>
+    <coalesce>1</coalesce>
+    <extra_options/>
+    <attributes/>
+    <GUI>
+      <xloc>672</xloc>
+      <yloc>528</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Merge join</name>
+    <type>MergeJoin</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <join_type>INNER</join_type>
+    <transform1>id at most 100</transform1>
+    <transform2>at least 20 customers</transform2>
+    <keys_1>
+      <key>stateCode</key>
+    </keys_1>
+    <keys_2>
+      <key>stateCode</key>
+    </keys_2>
+    <attributes/>
+    <GUI>
+      <xloc>864</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>id, stateCode, state, cnt</name>
+    <type>SelectValues</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field><name>id</name><rename/><length>-2</length><precision>-2</precision></field>
+      <field><name>stateCode</name><rename/><length>-2</length><precision>-2</precision></field>
+      <field><name>state</name><rename/><length>-2</length><precision>-2</precision></field>
+      <field><name>cnt</name><rename/><length>-2</length><precision>-2</precision></field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>1056</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>joined</name>
+    <type>SparkFileOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <file_path>${PROJECT_HOME}/output/0016-filter-merge-join-joined</file_path>
+    <file_format>csv</file_format>
+    <save_mode>Overwrite</save_mode>
+    <header>Y</header>
+    <separator>,</separator>
+    <quote>"</quote>
+    <partition_by/>
+    <coalesce>1</coalesce>
+    <extra_options/>
+    <attributes/>
+    <GUI>
+      <xloc>1248</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling/>
+  <attributes/>
+</pipeline>

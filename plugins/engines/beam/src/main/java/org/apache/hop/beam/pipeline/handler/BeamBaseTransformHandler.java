@@ -17,6 +17,10 @@
 
 package org.apache.hop.beam.pipeline.handler;
 
+import java.util.Map;
+import org.apache.beam.sdk.values.PCollection;
+import org.apache.hop.beam.core.HopRow;
+import org.apache.hop.beam.core.util.HopBeamUtil;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -44,5 +48,23 @@ public class BeamBaseTransformHandler {
       throws HopException {
     meta.loadXml(getTransformXmlNode(transformMeta), metadataProvider);
     meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
+  }
+
+  /**
+   * The rows the transform {@code previous} sends to {@code current}. Filter rows, Switch / case
+   * ... keep the rows they send to a target under a target key of their own; the plain name holds
+   * only their main output.
+   */
+  public static PCollection<HopRow> lookupPreviousCollection(
+      Map<String, PCollection<HopRow>> transformCollectionMap,
+      TransformMeta previous,
+      TransformMeta current) {
+    PCollection<HopRow> target =
+        transformCollectionMap.get(
+            HopBeamUtil.createTargetTupleId(previous.getName(), current.getName()));
+    if (target != null) {
+      return target;
+    }
+    return transformCollectionMap.get(previous.getName());
   }
 }

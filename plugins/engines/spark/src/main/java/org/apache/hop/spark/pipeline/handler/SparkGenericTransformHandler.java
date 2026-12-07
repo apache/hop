@@ -334,11 +334,11 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     List<String> infoRowMetaJsons = new ArrayList<>();
     List<Broadcast<List<Object[]>>> infoBroadcasts = new ArrayList<>();
     for (TransformMeta infoMeta : infoTransformMetas) {
+      // An info transform that sends rows here as a target (Filter rows, Switch / case ...) keeps
+      // them under a target key of its own
       Dataset<Row> infoDs =
-          separateInputs && previousTransforms.contains(infoMeta)
-              ? HopPipelineMetaToSparkConverter.lookupPreviousDataset(
-                  transformDatasetMap, infoMeta, transformMeta, log)
-              : transformDatasetMap.get(infoMeta.getName());
+          HopPipelineMetaToSparkConverter.lookupPreviousDataset(
+              transformDatasetMap, infoMeta, transformMeta, log);
       if (infoDs == null) {
         throw new HopException(
             "Unable to find Dataset for transform '"

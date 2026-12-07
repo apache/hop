@@ -36,6 +36,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.mergejoin.MergeJoinMeta;
 import org.apache.hop.spark.core.SparkNativeMetrics;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
+import org.apache.hop.spark.pipeline.HopPipelineMetaToSparkConverter;
 import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
@@ -69,8 +70,11 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
     String leftName = resolveLeftTransformName(meta, previousTransforms);
     String rightName = resolveRightTransformName(meta, previousTransforms);
 
-    Dataset<Row> left = transformDatasetMap.get(leftName);
-    Dataset<Row> right = transformDatasetMap.get(rightName);
+    // Filter rows, Switch / case ... keep the rows they send here under a target key of their own
+    Dataset<Row> left =
+        inputDataset(transformDatasetMap, pipelineMeta, leftName, transformMeta, log);
+    Dataset<Row> right =
+        inputDataset(transformDatasetMap, pipelineMeta, rightName, transformMeta, log);
     if (left == null) {
       throw new HopException(
           "Merge Join '"
@@ -154,6 +158,24 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
             + leftName
             + " right="
             + rightName);
+  }
+
+  /**
+   * The rows the transform {@code name} sends to the Merge join: the target stream it sends to the
+   * Merge join when it has one, otherwise its output.
+   */
+  private static Dataset<Row> inputDataset(
+      Map<String, Dataset<Row>> transformDatasetMap,
+      PipelineMeta pipelineMeta,
+      String name,
+      TransformMeta transformMeta,
+      ILogChannel log) {
+    TransformMeta previous = pipelineMeta.findTransform(name);
+    if (previous == null) {
+      return transformDatasetMap.get(name);
+    }
+    return HopPipelineMetaToSparkConverter.lookupPreviousDataset(
+        transformDatasetMap, previous, transformMeta, log);
   }
 
   private static String toSparkJoinType(String hopJoinType) throws HopException {

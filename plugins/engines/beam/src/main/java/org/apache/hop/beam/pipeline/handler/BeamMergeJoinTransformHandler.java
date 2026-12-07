@@ -92,7 +92,8 @@ public class BeamMergeJoinTransformHandler extends BeamBaseTransformHandler
               + transformMeta.getName()
               + "'");
     }
-    PCollection<HopRow> leftPCollection = transformCollectionMap.get(leftInfoTransform.getName());
+    PCollection<HopRow> leftPCollection =
+        lookupPreviousCollection(transformCollectionMap, leftInfoTransform, transformMeta);
     if (leftPCollection == null) {
       throw new HopException(
           "The left source collection in the pipeline couldn't be found (probably a programming error)");
@@ -107,7 +108,8 @@ public class BeamMergeJoinTransformHandler extends BeamBaseTransformHandler
               + transformMeta.getName()
               + "'");
     }
-    PCollection<HopRow> rightPCollection = transformCollectionMap.get(rightInfoTransform.getName());
+    PCollection<HopRow> rightPCollection =
+        lookupPreviousCollection(transformCollectionMap, rightInfoTransform, transformMeta);
     if (rightPCollection == null) {
       throw new HopException(
           "The right source collection in the pipeline couldn't be found (probably a programming error)");
