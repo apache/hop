@@ -23,8 +23,8 @@ under the License.
 
 When creating new database connection, specify the database path to the .mdb or .accdb file in database name field. 
 
-This database connection uses the UCanAccess driver which works well for reading with TableInput, DatabaseLookup, but it's not great for writing. 
-For writing it is better to use the Microsoft Access Output transformation.
+This database connection uses the UCanAccess driver, which supports reading and writing.
+Table Input, Table Output, Database Lookup and the other database transforms work as with other databases.
 
 
 [cols="2*",options="header"]
