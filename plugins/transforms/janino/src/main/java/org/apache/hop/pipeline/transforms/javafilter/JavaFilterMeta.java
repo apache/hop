@@ -17,7 +17,6 @@
 package org.apache.hop.pipeline.transforms.javafilter;
 
 import java.util.List;
-import java.util.Objects;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.ICheckResult;
@@ -92,11 +91,6 @@ public class JavaFilterMeta extends BaseTransformMeta<JavaFilter, JavaFilterData
 
   public void setCondition(String condition) {
     this.condition = condition;
-  }
-
-  @Override
-  public int hashCode() {
-    return Objects.hash(getTransformIOMeta().getTargetStreams(), condition);
   }
 
   /**

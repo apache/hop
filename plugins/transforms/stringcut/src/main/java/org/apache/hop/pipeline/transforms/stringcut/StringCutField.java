@@ -100,6 +100,7 @@ public class StringCutField {
     if (o == null || getClass() != o.getClass()) return false;
     StringCutField that = (StringCutField) o;
     return Objects.equals(fieldInStream, that.fieldInStream)
+        && Objects.equals(fieldOutStream, that.fieldOutStream)
         && Objects.equals(cutFrom, that.cutFrom)
         && Objects.equals(cutTo, that.cutTo);
   }

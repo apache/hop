@@ -33,6 +33,11 @@ public abstract class HopFileTypeBase implements IHopFileType {
   }
 
   @Override
+  public int hashCode() {
+    return getClass().hashCode();
+  }
+
+  @Override
   public boolean isHandledBy(String filename, boolean checkContent) throws HopException {
     try {
       if (checkContent) {

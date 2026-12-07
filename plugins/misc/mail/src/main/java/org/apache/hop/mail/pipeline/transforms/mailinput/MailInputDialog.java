@@ -1026,7 +1026,7 @@ public class MailInputDialog extends BaseTransformDialog {
             dialog.setLayout(new GridLayout(3, false));
 
             final DateTime calendar = new DateTime(dialog, SWT.CALENDAR);
-            final DateTime time = new DateTime(dialog, SWT.TIME | SWT.TIME);
+            final DateTime time = new DateTime(dialog, SWT.TIME);
             new Label(dialog, SWT.NONE);
             new Label(dialog, SWT.NONE);
 
@@ -1093,7 +1093,7 @@ public class MailInputDialog extends BaseTransformDialog {
             dialogto.setLayout(new GridLayout(3, false));
 
             final DateTime calendarto = new DateTime(dialogto, SWT.CALENDAR | SWT.BORDER);
-            final DateTime timeto = new DateTime(dialogto, SWT.TIME | SWT.TIME);
+            final DateTime timeto = new DateTime(dialogto, SWT.TIME);
             new Label(dialogto, SWT.NONE);
             new Label(dialogto, SWT.NONE);
             Button okto = new Button(dialogto, SWT.PUSH);

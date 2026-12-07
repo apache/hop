@@ -19,8 +19,14 @@ package org.apache.hop.ui.core.dialog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+import org.apache.hop.core.gui.AreaOwner;
+import org.apache.hop.core.gui.DPoint;
+import org.apache.hop.core.gui.Rectangle;
 import org.apache.hop.core.gui.plugin.action.GuiAction;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -107,5 +113,24 @@ class ContextDialogTest {
         "Matched on: description\n",
         ContextDialog.describeMatch(
             new GuiAction.Match(0.8, GuiAction.MatchSource.DESCRIPTION, "Some\nlong text")));
+  }
+
+  @Test
+  @DisplayName("arrow keys move to the nearest item, also when two are less than a pixel apart")
+  void closestAreaComparesFractionalDistances() {
+    Rectangle current = new Rectangle(0, 0, 10, 10); // centre 5,5
+    AreaOwner diagonal = area(1, 1); // centre 6,6: 1.41 away
+    AreaOwner beside = area(1, 0); // centre 6,5: 1.0 away
+    AreaOwner far = area(40, 40);
+
+    // Truncating the difference to an int made 1.41 and 1.0 equal, so the first one won.
+    assertSame(beside, ContextDialog.closestArea(current, List.of(diagonal, beside, far)));
+    assertSame(beside, ContextDialog.closestArea(current, List.of(far, beside, diagonal)));
+    assertNull(ContextDialog.closestArea(current, List.of()));
+  }
+
+  private static AreaOwner area(int x, int y) {
+    return new AreaOwner(
+        AreaOwner.AreaType.CUSTOM, x, y, 10, 10, new DPoint(0, 0), null, "item " + x + "," + y);
   }
 }

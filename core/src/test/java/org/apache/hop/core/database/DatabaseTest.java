@@ -20,6 +20,7 @@ package org.apache.hop.core.database;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -54,6 +55,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.apache.hop.core.DbCache;
@@ -118,6 +120,27 @@ class DatabaseTest {
     conn = mockConnection(mock(DatabaseMetaData.class));
     when(log.getLogLevel()).thenReturn(LogLevel.NOTHING);
     variables = new Variables();
+  }
+
+  @Test
+  void databasesOnTheSameConnectionAreEqualAndHashAlike() {
+    DatabaseMeta connection = new DatabaseMeta();
+    connection.setName("warehouse");
+    DatabaseMeta sameName = new DatabaseMeta();
+    sameName.setName("warehouse");
+    DatabaseMeta otherName = new DatabaseMeta();
+    otherName.setName("staging");
+
+    Database first = new Database(log, variables, connection);
+    Database second = new Database(log, variables, sameName);
+
+    assertEquals(first, second);
+    assertEquals(first.hashCode(), second.hashCode());
+    assertEquals(1, new HashSet<>(List.of(first, second)).size());
+    assertNotEquals(first, new Database(log, variables, otherName));
+    // No ClassCastException for another type
+    assertNotEquals(first, connection);
+    assertFalse(first.equals(null));
   }
 
   @Test

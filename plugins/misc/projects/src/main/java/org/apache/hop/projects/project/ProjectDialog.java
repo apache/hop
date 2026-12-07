@@ -795,21 +795,30 @@ public class ProjectDialog extends Dialog {
     }
 
     if (configFileStr != null) {
-      String relativeConfigFile = null;
-      if (!configFileStr.startsWith(rootPath)) {
+      String relativeConfigFile = toRelativeConfigFile(rootPath, configFileStr, File.separator);
+      if (relativeConfigFile == null) {
         MessageBox box = new MessageBox(shell, SWT.ICON_QUESTION | SWT.OK);
         box.setText(BaseMessages.getString(PKG, "ProjectGuiPlugin.WrongConfigPath.Dialog.Header"));
         box.setMessage(
             BaseMessages.getString(PKG, "ProjectGuiPlugin.WrongConfigPath.Dialog.Message"));
         box.open();
-      } else {
-        String tmpConfigFile = StringUtils.difference(rootPath + File.separator, configFileStr);
-        relativeConfigFile =
-            (tmpConfigFile.startsWith("/") ? tmpConfigFile.substring(1) : tmpConfigFile);
-        relativeConfigFile.replace("\\", "/");
       }
       wConfigFile.setText(Const.NVL(relativeConfigFile, ""));
     }
+  }
+
+  /**
+   * The configuration file relative to the project home folder, always with forward slashes.
+   *
+   * @param separator the file separator the selected path uses
+   * @return null when the file is not under the home folder
+   */
+  static String toRelativeConfigFile(String rootPath, String configFile, String separator) {
+    if (!configFile.startsWith(rootPath)) {
+      return null;
+    }
+    String relative = StringUtils.difference(rootPath + separator, configFile).replace("\\", "/");
+    return relative.startsWith("/") ? relative.substring(1) : relative;
   }
 
   private void updateIVariables() {

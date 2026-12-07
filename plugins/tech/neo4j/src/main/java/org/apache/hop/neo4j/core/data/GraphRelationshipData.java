@@ -20,6 +20,7 @@ package org.apache.hop.neo4j.core.data;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.apache.hop.core.graph.GraphRelationshipValue;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
@@ -69,6 +70,12 @@ public class GraphRelationshipData {
       return true;
     }
     return ((GraphRelationshipData) o).getId().equalsIgnoreCase(id);
+  }
+
+  @Override
+  public int hashCode() {
+    // equals() ignores the case
+    return id == null ? 0 : id.toLowerCase(Locale.ROOT).hashCode();
   }
 
   @Override

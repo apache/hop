@@ -136,6 +136,35 @@ class GitCheckoutFolderTest {
   }
 
   @Test
+  @DisplayName("Deleting a folder removes everything under it, deepest first")
+  void deleteTreeRemovesANestedFolder() throws Exception {
+    java.nio.file.Path folder = cacheRoot.resolve("tree");
+    Files.createDirectories(folder.resolve("a/b/c"));
+    Files.createDirectories(folder.resolve("x"));
+    Files.writeString(folder.resolve("a/b/c/deep.txt"), "deep");
+    Files.writeString(folder.resolve("a/top.txt"), "top");
+    Files.writeString(folder.resolve("x/side.txt"), "side");
+    java.nio.file.Path sibling = Files.writeString(cacheRoot.resolve("sibling.txt"), "kept");
+
+    GitCheckout.deleteTree(folder);
+
+    assertFalse(Files.exists(folder));
+    assertTrue(Files.exists(sibling), "only the folder itself goes");
+  }
+
+  @Test
+  @DisplayName("Deleting a single file or a missing path works too")
+  void deleteTreeOfAFileOrNothing() throws Exception {
+    java.nio.file.Path file = Files.writeString(cacheRoot.resolve("single.txt"), "single");
+
+    GitCheckout.deleteTree(file);
+    GitCheckout.deleteTree(cacheRoot.resolve("missing"));
+    GitCheckout.deleteTree(null);
+
+    assertFalse(Files.exists(file));
+  }
+
+  @Test
   @DisplayName("Losing the move to a complete checkout keeps that checkout")
   void losingTheMoveToACompleteCheckoutKeepsIt() throws Exception {
     java.nio.file.Path checkout = cacheRoot.resolve("kept");

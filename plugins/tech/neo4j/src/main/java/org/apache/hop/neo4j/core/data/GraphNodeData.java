@@ -19,6 +19,7 @@ package org.apache.hop.neo4j.core.data;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.graph.GraphNodeValue;
 import org.json.simple.JSONArray;
@@ -171,6 +172,11 @@ public class GraphNodeData {
       return true;
     }
     return ((GraphNodeData) o).getId().equals(id);
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hashCode(id);
   }
 
   /**

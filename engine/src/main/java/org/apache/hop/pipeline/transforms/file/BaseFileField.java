@@ -198,12 +198,12 @@ public class BaseFileField implements ITextFileInputField {
 
   public int compare(Object obj) {
     BaseFileField field = (BaseFileField) obj;
-    return position - field.getPosition();
+    return Integer.compare(position, field.getPosition());
   }
 
   @Override
   public int compareTo(ITextFileInputField field) {
-    return position - field.getPosition();
+    return Integer.compare(position, field.getPosition());
   }
 
   @Override

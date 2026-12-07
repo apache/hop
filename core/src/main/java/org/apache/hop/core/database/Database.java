@@ -299,12 +299,15 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
    */
   @Override
   public boolean equals(Object obj) {
-    Database other = (Database) obj;
-    if (other == null) {
+    if (!(obj instanceof Database other)) {
       return false;
-    } else {
-      return this.databaseMeta.equals(other.databaseMeta);
     }
+    return Objects.equals(databaseMeta, other.databaseMeta);
+  }
+
+  @Override
+  public int hashCode() {
+    return Objects.hashCode(databaseMeta);
   }
 
   /**

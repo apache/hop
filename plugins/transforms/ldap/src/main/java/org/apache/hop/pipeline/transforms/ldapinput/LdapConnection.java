@@ -679,7 +679,8 @@ public class LdapConnection {
               e);
         }
 
-        while (!getSearchResult().hasMoreElements()) {
+        if (!getSearchResult().hasMoreElements()) {
+          // The next page is empty
           return null;
         }
       } else {

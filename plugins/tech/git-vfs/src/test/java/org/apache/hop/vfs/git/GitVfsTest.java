@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
@@ -241,7 +242,7 @@ class GitVfsTest {
       // it can only succeed by finding the checkout the first read left behind.
       repository.close();
       Files.walk(tempFolder.resolve("remote"))
-          .sorted((a, b) -> b.getNameCount() - a.getNameCount())
+          .sorted(Comparator.comparingInt(Path::getNameCount).reversed())
           .forEach(
               path -> {
                 try {
@@ -337,6 +338,21 @@ class GitVfsTest {
       }
 
       assertEquals("written by hop", read(file));
+    }
+
+    @Test
+    @DisplayName("A writable connection deletes a folder with what is in it")
+    void aWritableConnectionDeletesAFolder() throws Exception {
+      GitConnection writable = connection("ops", TestRepository.branch(), "");
+      writable.setReadOnly(false);
+      register("ops", writable);
+
+      FileObject folder = resolve("ops:///workflows/");
+      assertTrue(folder.isFolder());
+      assertTrue(folder.deleteAll() > 1);
+
+      assertFalse(folder.exists());
+      assertFalse(resolve("ops:///workflows/daily.hwf").exists());
     }
   }
 

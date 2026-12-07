@@ -72,6 +72,11 @@ public class PGBulkLoaderMappingMeta {
         && Objects.equals(dateMask, that.dateMask);
   }
 
+  @Override
+  public int hashCode() {
+    return Objects.hash(fieldTable, fieldStream, dateMask);
+  }
+
   public String getFieldTable() {
     return fieldTable;
   }

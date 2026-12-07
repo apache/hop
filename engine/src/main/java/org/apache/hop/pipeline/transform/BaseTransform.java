@@ -3288,7 +3288,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   public long getInputBufferSize() {
     long total = 0L;
     for (IRowSet inputRowSet : getInputRowSets()) {
-      return inputRowSet.size();
+      total += inputRowSet.size();
     }
     return total;
   }
@@ -3297,7 +3297,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   public long getOutputBufferSize() {
     long total = 0L;
     for (IRowSet outputRowSet : getOutputRowSets()) {
-      return outputRowSet.size();
+      total += outputRowSet.size();
     }
     return total;
   }

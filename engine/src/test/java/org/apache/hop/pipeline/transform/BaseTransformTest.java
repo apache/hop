@@ -123,6 +123,33 @@ class BaseTransformTest {
     assertNull(logLevel);
   }
 
+  /** The buffer sizes shown in the metrics are the rows waiting in every row set, not the first. */
+  @Test
+  void testBufferSizesAddUpEveryRowSet() {
+    BaseTransform<ITransformMeta, ITransformData> baseTransform =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    baseTransform.setInputRowSets(new ArrayList<>(List.of(rowSetWith(2), rowSetWith(3))));
+    baseTransform.setOutputRowSets(
+        new ArrayList<>(List.of(rowSetWith(1), rowSetWith(0), rowSetWith(6))));
+
+    assertEquals(5L, baseTransform.getInputBufferSize());
+    assertEquals(7L, baseTransform.getOutputBufferSize());
+  }
+
+  private static IRowSet rowSetWith(int rows) {
+    IRowSet rowSet = new QueueRowSet();
+    for (int i = 0; i < rows; i++) {
+      rowSet.putRow(new RowMeta(), new Object[0]);
+    }
+    return rowSet;
+  }
+
   /**
    * A nested execution (Pipeline/Workflow Executor) passes the calling transform's variables down
    * to the child pipeline, so the parent variable space can carry another transform's

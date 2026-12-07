@@ -24,6 +24,7 @@ import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.metadata.api.HopMetadata;
@@ -274,6 +275,12 @@ public class GraphModel extends HopMetadataBase implements IHopMetadata {
       return true;
     }
     return name.equalsIgnoreCase(((GraphModel) object).getName());
+  }
+
+  @Override
+  public int hashCode() {
+    // equals() ignores the case
+    return name == null ? 0 : name.toLowerCase(Locale.ROOT).hashCode();
   }
 
   public GraphModel(GraphModel source) {
