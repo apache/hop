@@ -40,6 +40,10 @@ public class ReplayGateUtil {
         ReplayDefaults.REPLAY_GATE_GROUP,
         ReplayDefaults.GATE_ATTR_ENABLED,
         Boolean.toString(gate.isEnabled()));
+    actionMeta.setAttribute(
+        ReplayDefaults.REPLAY_GATE_GROUP,
+        ReplayDefaults.GATE_ATTR_RERUN_WHEN_FILES_CHANGED,
+        Boolean.toString(gate.isRerunWhenFilesChanged()));
     putOrRemove(
         actionMeta,
         ReplayDefaults.GATE_ATTR_SPOOL_DIR,
@@ -61,6 +65,12 @@ public class ReplayGateUtil {
     }
     ReplayGate gate = new ReplayGate();
     gate.setEnabled(Const.toBoolean(enabled));
+    // A gate saved before the option existed keeps working as it did: off
+    gate.setRerunWhenFilesChanged(
+        Const.toBoolean(
+            actionMeta.getAttribute(
+                ReplayDefaults.REPLAY_GATE_GROUP,
+                ReplayDefaults.GATE_ATTR_RERUN_WHEN_FILES_CHANGED)));
     gate.setSpoolDirectory(
         Const.NVL(
             actionMeta.getAttribute(

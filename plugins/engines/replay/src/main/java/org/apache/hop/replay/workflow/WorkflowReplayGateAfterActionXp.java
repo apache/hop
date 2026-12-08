@@ -32,6 +32,7 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.replay.ReplayGate;
+import org.apache.hop.replay.ReplayGateFiles;
 import org.apache.hop.replay.ReplayGateIdentity;
 import org.apache.hop.replay.ReplayGateUtil;
 import org.apache.hop.replay.manifest.ActionSnapshotManifest;
@@ -62,6 +63,7 @@ public class WorkflowReplayGateAfterActionXp
     ReplayGate gate = ReplayGateUtil.getReplayGate(actionMeta);
     Map<String, String> changedVariables =
         ReplayGateIdentity.changedVariables(extension.workflow, actionMeta);
+    Map<String, String> fileHashes = ReplayGateFiles.takeSnapshot(extension.workflow, actionMeta);
     if (gate == null || !gate.isEnabled()) {
       return;
     }
@@ -95,6 +97,18 @@ public class WorkflowReplayGateAfterActionXp
     manifest.setExecutionDate(DateTimeFormatter.ISO_INSTANT.format(Instant.now()));
     manifest.setStatus(ActionSnapshotManifest.STATUS_SEALED);
     manifest.setConfigurationHash(ReplayGateIdentity.configurationHash(workflow, actionMeta));
+    if (gate.isRerunWhenFilesChanged()) {
+      if (fileHashes == null) {
+        try {
+          fileHashes =
+              ReplayGateFiles.hashes(actionMeta, workflow.getMetadataProvider(), workflow, log);
+        } catch (HopException e) {
+          // Sealed without the hashes: a replay then compares the gate as before
+          log.logError(CONST_REPLAY_GATE + actionName + "]: " + e.getMessage(), e);
+        }
+      }
+      manifest.setFileHashes(fileHashes);
+    }
     manifest.setVariables(changedVariables);
     manifest.setElapsedTimeMillis(result.getElapsedTimeMillis());
     manifest.setResult(result.isResult());

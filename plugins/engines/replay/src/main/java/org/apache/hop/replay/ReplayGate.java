@@ -35,6 +35,7 @@ public class ReplayGate {
   public static final String WIDGET_ENABLED = "0100-enabled";
   public static final String WIDGET_SPOOL_DIR = "0200-spool-dir";
   public static final String WIDGET_DESCRIPTION = "0300-description";
+  public static final String WIDGET_RERUN_WHEN_FILES_CHANGED = "0150-rerun-when-files-changed";
 
   @GuiWidgetElement(
       id = WIDGET_ENABLED,
@@ -47,6 +48,23 @@ public class ReplayGate {
       group = "i18n::ReplayGate.Group")
   @HopMetadataProperty
   private boolean enabled;
+
+  /**
+   * Run the action again when the pipeline or workflow it runs, or a file that one runs in turn,
+   * changed since the result was sealed. On for a new gate; a gate saved before this option existed
+   * has it off.
+   */
+  @GuiWidgetElement(
+      id = WIDGET_RERUN_WHEN_FILES_CHANGED,
+      order = "0150",
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::ReplayGate.RerunWhenFilesChanged.Label",
+      toolTip = "i18n::ReplayGate.RerunWhenFilesChanged.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::ReplayGate.Group")
+  @HopMetadataProperty
+  private boolean rerunWhenFilesChanged;
 
   @GuiWidgetElement(
       id = WIDGET_SPOOL_DIR,
@@ -74,6 +92,7 @@ public class ReplayGate {
 
   public ReplayGate() {
     this.enabled = true;
+    this.rerunWhenFilesChanged = true;
     this.spoolDirectory = ReplayDefaults.DEFAULT_SPOOL_DIR;
     this.description = "";
   }

@@ -44,6 +44,7 @@ The manifest stores:
 * The action result, including result files and result rows.
 * Workflow variables whose values changed while the action ran. Internal Hop variables are not included.
 * A SHA-256 hash of the action's XML, the workflow's resolved parameters, and the variables referenced with the `+${NAME}+` syntax in that XML.
+* With *Rerun when the pipeline or workflow changed*: a SHA-256 hash of each file a Pipeline or Workflow action runs, taken when the action starts. That is its pipeline or workflow, and the pipelines and workflows that one runs in turn through Pipeline and Workflow actions, mappings and executors.
 
 A gate is sealed only when the action result is successful, has no errors, and the action was not stopped. A later failure of that action deletes its manifest. When the whole workflow completes successfully, Hop deletes the execution folder, so a later Replay of that same execution runs the actions again.
 
@@ -54,7 +55,7 @@ The default spool folder is the project home, then `.hop/spool`.
 On a Replay run, each action is decided on its own path:
 
 * The Start action always runs.
-* An action with a sealed manifest for this execution id, whose hash still matches, is skipped. Its result and changed variables are restored. The workflow graph shows the checkpoint icon and the action result comment `Restored from replay gate`.
+* An action with a sealed manifest for this execution id, whose hash still matches, is skipped. With *Rerun when the pipeline or workflow changed*, the files it runs must also be unchanged; the log names a file that changed. Its result and changed variables are restored. The workflow graph shows the checkpoint icon and the action result comment `Restored from replay gate`.
 * Anything else runs. From that action onward, the same path runs as well, including actions that still have a sealed gate. A parallel branch keeps its own decision: one branch running does not force the other branch to run.
 * *Start action name* is case-sensitive. That action runs, and so does the rest of its path. An earlier action that has no matching gate also runs, and then the rest of that path runs. Replay does not truncate a table again and then skip the load that filled it.
 
@@ -66,6 +67,13 @@ Put gates on actions that are safe to skip, and make actions that you may have t
 
 A change to the action, to a workflow parameter, or to a variable referenced from the action XML makes that gate invalid. Moving the action on the canvas does not, because the hash uses the action XML rather than the icon position.
 
+With *Rerun when the pipeline or workflow changed*, a change to a file the action runs makes the gate invalid too, so a fixed pipeline runs again on the next Replay.
+Any save of such a file counts as a change, also a save that only moves a transform on the canvas.
+Changes outside these files are not noticed, such as a changed connection, other metadata, the script file of an SQL or Shell action, or the data the action reads: use *Start action name* to run an action again in that case.
+A file whose name is only known while the action runs, such as one built from a parameter of a child pipeline or read from a field, can't be checked either; the log says so at the detailed level.
+Working out the files means loading those pipelines and workflows when a gated action starts, and again for each gated action a Replay considers.
+A gate saved before this option existed has it off and works as before, and so does a manifest sealed without the file hashes.
+
 Clean up old execution folders under the spool directory yourself. There is no retention setting.
 
 == Configuring a gate
@@ -73,6 +81,7 @@ Clean up old execution folders under the spool directory yourself. There is no r
 1. Open the workflow.
 2. Right-click an action and select *Configure Replay Gate*.
 3. Enable the gate, optionally set a spool folder and a description, and click *OK*.
+*Rerun when the pipeline or workflow changed* is checked for a new gate.
 4. A badge is drawn on the action icon.
 
 == Replaying a failed workflow

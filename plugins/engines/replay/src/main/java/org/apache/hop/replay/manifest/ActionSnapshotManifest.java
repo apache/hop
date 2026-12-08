@@ -38,6 +38,14 @@ public class ActionSnapshotManifest {
   private String executionId;
   private String actionType;
   private String configurationHash;
+
+  /**
+   * The files the action ran, each with the SHA-256 of its bytes, when the gate reruns the action
+   * once they change. Null in a manifest sealed without that option or by an older Hop version: it
+   * is then compared as before.
+   */
+  private Map<String, String> fileHashes;
+
   private String executionDate;
   private String status;
   private long elapsedTimeMillis;

@@ -24,6 +24,7 @@ public class ReplayDefaults {
   public static final String GATE_ATTR_ENABLED = "enabled";
   public static final String GATE_ATTR_SPOOL_DIR = "spool_directory";
   public static final String GATE_ATTR_DESCRIPTION = "description";
+  public static final String GATE_ATTR_RERUN_WHEN_FILES_CHANGED = "rerun_when_files_changed";
 
   public static final String DEFAULT_SPOOL_DIR = "${PROJECT_HOME}/.hop/spool";
 
