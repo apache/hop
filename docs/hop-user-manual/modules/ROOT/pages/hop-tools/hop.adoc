@@ -82,6 +82,7 @@ Commands:
                   (HOP_CONFIG_FOLDER, HOP_AUDIT_FOLDER, HOP_JAVA_HOME,
                   HOP_OPTIONS, HOP_SHARED_JDBC_FOLDERS). Distinct from hop
                   conf, which edits hop-config.json.
+  test          Run pipeline unit tests
 ----
 
 =====
@@ -107,6 +108,7 @@ Commands:
 |`search`||xref:hop-tools/hop-search.adoc[hop search]
 |`server`||xref:hop-server/index.adoc[hop server]
 |`setup`||xref:hop-tools/hop-setup.adoc[hop setup]
+|`test`||xref:hop-tools/hop-test.adoc[hop test]
 |===
 
 The commands marked optional only exist once their plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].

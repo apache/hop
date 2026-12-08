@@ -1,0 +1,34 @@
+{
+  "name": "0007-fails",
+  "description": "Doesn't match its golden data, and bypasses Write file",
+  "pipeline_filename": "./hop-test/0007-hop-test.hpl",
+  "basePath": "",
+  "test_type": "UNIT_TEST",
+  "persist_filename": "",
+  "autoOpening": false,
+  "strict": false,
+  "input_data_sets": [],
+  "database_replacements": [],
+  "variableValues": [],
+  "golden_data_sets": [
+    {
+      "transform_name": "Output",
+      "data_set_name": "0007-golden-wrong",
+      "field_mappings": [
+        {
+          "transform_field": "value",
+          "data_set_field": "value"
+        }
+      ],
+      "field_order": [
+        "value"
+      ]
+    }
+  ],
+  "trans_test_tweaks": [
+    {
+      "tweak": "BYPASS_TRANSFORM",
+      "transformName": "Write file"
+    }
+  ]
+}

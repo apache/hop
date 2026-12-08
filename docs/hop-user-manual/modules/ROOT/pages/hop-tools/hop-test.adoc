@@ -1,0 +1,96 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+[[HopTest]]
+:imagesdir: ../assets/images
+:description: hop test runs the pipeline unit tests of a project from the command line, with JSON and JUnit XML results for a CI server.
+
+= hop test
+
+`hop test` runs xref:pipeline/pipeline-unit-testing.adoc[pipeline unit tests]: all tests of a project, the tests of the pipelines in a folder, or the tests of one pipeline.
+It prints a line per test, can write the results as JSON and as JUnit XML, and ends with an exit code a build can act on.
+
+== Usage
+
+[source,bash]
+----
+hop test -j my-project                              # run all unit tests of a project
+hop test -j my-project pipelines/sales              # the tests of the pipelines in a folder
+hop test -j my-project pipelines/sales/orders.hpl   # the tests of one pipeline
+hop test -j my-project -t orders-totals -t returns  # these tests, by name
+hop test -j my-project --junit target/hop-tests.xml # JUnit XML for a CI server
+hop test --help                                     # full option list
+----
+
+== Options
+
+[cols="1,3", options="header"]
+|===
+|Option |Description
+
+|`<file\|folder>`
+|Run only the tests of this pipeline, or of the pipelines in this folder and its subfolders.
+Without it, all unit tests of the project run.
+A relative path, here and for `--json` and `--junit`, is relative to the folder the command is run from.
+
+|`-j`, `--project <name>`
+|The project whose unit tests run.
+
+|`-e`, `--environment <name>`
+|The environment to run the tests with.
+
+|`-t`, `--test <name>`
+|Run this unit test. Repeat the option to run several, in the order given.
+
+|`--json <file>`
+|Write the results to this JSON file.
+
+|`--junit <file>`
+|Write the results to this JUnit XML file, the format CI servers such as Jenkins, GitLab and GitHub Actions show as test results.
+
+|`-l`, `--level <level>`
+|The log level of the pipelines the tests run: Nothing, Error, Minimal, Basic, Detailed, Debug or Rowlevel. Default: Basic.
+|===
+
+== Output
+
+Each test gets a line with how it ended: `PASSED`, `FAILED` when the rows don't match a golden data set, or `ERROR` when the test could not run or its pipeline failed.
+Under it are the transforms that wrote for real, see xref:pipeline/pipeline-unit-testing.adoc#_transforms_that_write_for_real[Transforms that write for real].
+The last line counts the tests.
+
+[source,bash]
+----
+PASSED orders-totals (0.412s)
+       wrote for real: 'Write report' (TextFileOutput) writes file /data/reports/orders.csv
+FAILED returns (0.230s): Validation against golden data failed for row number 1, field total: ...
+2 unit test(s): 1 passed, 1 failed, 0 could not run (0.642s)
+----
+
+The JSON file has a `summary` with the counts and a `tests` list.
+Each test has its `name`, `pipeline`, `status`, `durationMs` and `message`, the `comparisons` of its golden data sets, and the transforms that wrote for real in `realWrites`.
+`schemaVersion` changes when a field changes meaning or goes away.
+
+In the JUnit XML file a failed test has a `failure`, a test that could not run has an `error`, and the transforms that wrote for real are its `system-out`.
+
+== Exit codes
+
+[cols="1,5", options="header"]
+|===
+|Exit code |Meaning
+|0 |Every test passed.
+|1 |A test failed or could not run, or a result file could not be written.
+|2 |No test could be run: there are no unit tests, a test given with `-t` doesn't exist, or the file or folder doesn't exist.
+|===

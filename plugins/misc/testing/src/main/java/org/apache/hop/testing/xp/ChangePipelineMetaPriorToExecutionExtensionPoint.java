@@ -19,6 +19,7 @@ package org.apache.hop.testing.xp;
 
 import java.io.OutputStream;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
@@ -29,12 +30,15 @@ import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
 import org.apache.hop.testing.PipelineUnitTest;
 import org.apache.hop.testing.VariableValue;
 import org.apache.hop.testing.util.DataSetConst;
+import org.apache.hop.testing.util.UnitTestRealWrites;
+import org.apache.hop.testing.util.UnitTestRealWritesException;
 
 @ExtensionPoint(
     extensionPointId = "PipelinePrepareExecution",
@@ -43,6 +47,7 @@ import org.apache.hop.testing.util.DataSetConst;
         "Change the pipeline metadata in prior to execution preparation but only during execution in HopGui")
 public class ChangePipelineMetaPriorToExecutionExtensionPoint
     implements IExtensionPoint<IPipelineEngine<PipelineMeta>> {
+  private static final Class<?> PKG = ChangePipelineMetaPriorToExecutionExtensionPoint.class;
 
   @SuppressWarnings("javabugs:S2259") // a running pipeline always has a metadata provider
   @Override
@@ -121,6 +126,27 @@ public class ChangePipelineMetaPriorToExecutionExtensionPoint
         //
         pipeline.setParameterValue(key, value);
       }
+    }
+
+    // The writers the test leaves in place change real data when it runs
+    //
+    List<UnitTestRealWrites.RealWrite> realWrites =
+        UnitTestRealWrites.find(copyPipelineMeta, modifier.getReplacementConnections(), pipeline);
+    pipeline.getExtensionDataMap().put(DataSetConst.UNIT_TEST_REAL_WRITES, realWrites);
+    if (!realWrites.isEmpty()) {
+      String transforms =
+          realWrites.stream()
+              .map(UnitTestRealWrites.RealWrite::describe)
+              .collect(Collectors.joining("; "));
+      if (unitTest.isStrict()) {
+        throw new UnitTestRealWritesException(
+            BaseMessages.getString(
+                PKG, "UnitTest.RealWrites.Strict", unitTest.getName(), transforms),
+            realWrites);
+      }
+      log.logBasic(
+          BaseMessages.getString(
+              PKG, "UnitTest.RealWrites.Warning", unitTest.getName(), transforms));
     }
 
     String testFilename = pipeline.resolve(unitTest.getFilename());

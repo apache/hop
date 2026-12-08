@@ -244,7 +244,46 @@ In the case of bypassing a transform, your pipeline will look like the one below
 
 image::pipeline-unit-testing-bypass-transform.png[Unit Test - Bypass transform,width="65%"]
 
+=== Transforms that write for real
+
+A unit test runs its pipeline: a transform it leaves in place writes for real.
+A Table output the test doesn't bypass inserts into its real table, and a Text file output writes its real file.
+
+When a test starts, Hop looks at the pipeline as the test runs it and lists the transforms that still write:
+
+* transforms that the lineage plugins know write a table, a file or another dataset, such as Table output and Text file output;
+* other transforms in the Output and Bulk loading categories.
+
+A transform the test bypasses, removes or captures as golden data doesn't count, and neither does a transform whose database connections are all replaced by the test (*Replace a database connection with another*): it writes to the database the test chose.
+
+Other transforms that change data are not found this way, for example Execute SQL script, Execute row SQL script, Process files, Mail, REST client and the graph database outputs.
+The transforms of a pipeline that a Pipeline executor, a Workflow executor or a mapping runs are not part of the list either.
+Bypass or remove such transforms in the test yourself.
+
+Hop logs the transforms it finds:
+
+[source,bash]
+----
+Unit test 'orders-totals' leaves transforms that write for real: 'Write report' (TextFileOutput) writes file /data/reports/orders.csv. Bypass or remove them, capture them as golden data, or replace their database connection in the test.
+----
+
+`hop test` shows them under the test, and in its JSON and JUnit XML results.
+
+Check *Refuse to run while transforms write for real* in the unit test to stop it when such a transform is left.
+The test then stops before its pipeline runs, with the same list, and counts as an error in `hop test` and in the *Run pipeline unit tests* action.
+Existing unit tests don't have the option checked, so they run as before.
+
 == Automate unit test execution
+
+=== Run unit tests from the command line
+
+xref:hop-tools/hop-test.adoc[hop test] runs the unit tests of a project, of the pipelines in a folder, or of one pipeline, and exits with 1 when a test fails.
+It can write the results as JSON and as JUnit XML, which CI servers show as test results:
+
+[source,bash]
+----
+hop test -j my-project --junit target/hop-tests.xml
+----
 
 === Run unit tests in a workflow
 

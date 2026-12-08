@@ -21,8 +21,10 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
@@ -53,6 +55,10 @@ public class PipelineMetaModifier {
   private final IVariables variables;
   private final PipelineMeta pipelineMeta;
   private final PipelineUnitTest unitTest;
+
+  /** The connections the unit test replaces others with, once the test pipeline is made. */
+  private final Set<String> replacementConnections = new LinkedHashSet<>();
+
   private static final String REPLACING_TRANSFORM = "Replacing transform '";
 
   public PipelineMetaModifier(
@@ -107,6 +113,7 @@ public class PipelineMetaModifier {
                 + "', can not be used to replace");
       }
       connectionReplacements.put(sourceDatabaseName, replacementDatabaseName);
+      replacementConnections.add(replacementDatabaseName);
     }
 
     int replacedFields = 0;
@@ -346,5 +353,10 @@ public class PipelineMetaModifier {
    */
   public PipelineUnitTest getUnitTest() {
     return unitTest;
+  }
+
+  /** The names of the connections the unit test replaces others with, resolved. */
+  public Set<String> getReplacementConnections() {
+    return replacementConnections;
   }
 }

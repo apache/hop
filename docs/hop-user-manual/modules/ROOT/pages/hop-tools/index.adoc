@@ -41,3 +41,4 @@ Each tool is a command of the xref:hop-tools/hop.adoc[hop] launcher, for example
 * xref:hop-tools/hop-search.adoc[hop search]: search the metadata of a project
 * xref:hop-server/index.adoc[hop server]: start a Hop Server
 * xref:hop-tools/hop-setup.adoc[hop setup]: set the environment variables of the launcher, such as `HOP_CONFIG_FOLDER`
+* xref:hop-tools/hop-test.adoc[hop test]: run the pipeline unit tests of a project

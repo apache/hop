@@ -665,6 +665,7 @@ under the License.
 ** xref:hop-tools/hop-search.adoc[hop search]
 ** xref:hop-server/index.adoc[hop server]
 ** xref:hop-tools/hop-setup.adoc[hop setup]
+** xref:hop-tools/hop-test.adoc[hop test]
 * xref:best-practices/index.adoc[Best Practices]
 * xref:linting/index.adoc[Linting]
 ** xref:linting/lint-rules.adoc[Lint rules]
