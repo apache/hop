@@ -17,8 +17,12 @@
 
 package org.apache.hop.beam.transform;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.junit.jupiter.api.Test;
 
 class SwitchCasePipelineTest extends PipelineTestBase {
@@ -30,11 +34,21 @@ class SwitchCasePipelineTest extends PipelineTestBase {
         BeamPipelineMetaUtil.generateSwitchCasePipelineMeta(
             "io-switch-case-output", "INPUT", "OUTPUT", metadataProvider);
 
+    IPipelineEngine<PipelineMeta> pipeline;
     try {
-      createRunPipeline(variables, pipelineMeta);
+      pipeline = createRunPipeline(variables, pipelineMeta);
     } catch (Exception e) {
       e.printStackTrace();
       throw e;
     }
+
+    assertEquals(0, pipeline.getErrors());
+    // Every customer goes to the target of its state, or to the default target
+    assertEquals(1L, componentMetric(pipeline, "AR", Pipeline.METRIC_WRITTEN));
+    assertEquals(3L, componentMetric(pipeline, "FL", Pipeline.METRIC_WRITTEN));
+    assertEquals(2L, componentMetric(pipeline, "NY", Pipeline.METRIC_WRITTEN));
+    assertEquals(4L, componentMetric(pipeline, "CA", Pipeline.METRIC_WRITTEN));
+    assertEquals(90L, componentMetric(pipeline, "Default", Pipeline.METRIC_WRITTEN));
+    assertEquals(100L, componentMetric(pipeline, "OUTPUT", Pipeline.METRIC_OUTPUT));
   }
 }

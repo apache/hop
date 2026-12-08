@@ -17,7 +17,10 @@
 
 package org.apache.hop.pipeline.transforms.insertupdate;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -63,9 +66,10 @@ class InsertUpdateTestLazyConversionTest {
     Database db = mock(Database.class);
 
     RowMeta returnRowMeta = new RowMeta();
+    // The lookup statement is not prepared here, so the stub has to match a null statement too
     doReturn(new Object[] {new Timestamp(System.currentTimeMillis())})
         .when(db)
-        .getLookup(any(PreparedStatement.class));
+        .getLookup(nullable(PreparedStatement.class));
     returnRowMeta.addValueMeta(new ValueMetaDate("TimeStamp"));
     doReturn(returnRowMeta).when(db).getReturnRowMeta();
 
@@ -107,6 +111,12 @@ class InsertUpdateTestLazyConversionTest {
         smh.getMockInputRowSet(new Object[] {"2013-12-20".getBytes()}));
     transform.init();
     transform.first = false;
-    transform.processRow();
+    assertTrue(transform.processRow());
+
+    // The lazily converted date is compared with the timestamp the lookup returns: they differ,
+    // so the row is updated
+    assertEquals(0, transform.getErrors());
+    assertEquals(1, transform.getLinesUpdated());
+    assertEquals(0, transform.getLinesOutput());
   }
 }

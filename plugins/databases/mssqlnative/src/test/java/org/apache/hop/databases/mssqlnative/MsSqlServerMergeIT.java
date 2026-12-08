@@ -122,17 +122,17 @@ class MsSqlServerMergeIT {
       assertNull(
           DmlSupport.unsupportedReason(databaseMeta, connection.getMetaData(), UpsertForm.MERGE));
       RealDriverMergeScenario.Report report =
-          RealDriverMergeScenario.run(
+          RealDriverMergeScenario.assertDeclaredUpsert(
               connection, databaseMeta, nativeDialect ? "MERGE_TEST_NATIVE" : "MERGE_TEST");
       System.out.println("SQL Server MERGE update counts: " + report);
 
       String suffix = nativeDialect ? "_NATIVE" : "";
       String table = "MERGE_UNCOMPARABLE" + suffix;
-      RealDriverMergeScenario.uncomparableColumn(
+      RealDriverMergeScenario.assertUncomparableColumnUpdated(
           connection, databaseMeta, table, UpsertForm.MERGE, "text", "one", "two");
-      RealDriverMergeScenario.uncomparableColumn(
+      RealDriverMergeScenario.assertUncomparableColumnUpdated(
           connection, databaseMeta, table, UpsertForm.MERGE, "ntext", "one", "two");
-      RealDriverMergeScenario.uncomparableColumn(
+      RealDriverMergeScenario.assertUncomparableColumnUpdated(
           connection, databaseMeta, table, UpsertForm.MERGE, "xml", "<a>one</a>", "<a>two</a>");
       aTableStoredInAnotherCaseIsFound(connection, databaseMeta, "OrderLine" + suffix);
     }

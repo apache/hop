@@ -278,7 +278,7 @@ public class SnowflakeBulkLoader
             || resolve(meta.getWorkDirectory()).endsWith("/");
     String sql =
         "PUT 'file://"
-            + resolve(meta.getWorkDirectory()).replaceAll("\\\\", "/")
+            + resolve(meta.getWorkDirectory()).replace("\\", "/")
             + (endsWithSlash ? "" : "/")
             + resolve(meta.getTargetTable())
             + "_"

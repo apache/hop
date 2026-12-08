@@ -26,6 +26,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.CursorRowSet;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
@@ -485,7 +486,7 @@ public class PipelineDebugPanel {
         ToolbarFacade.createToolbarContainer(parent, SWT.WRAP | SWT.LEFT | SWT.HORIZONTAL);
     Control toolbar = container.getControl();
     toolbar.setLayoutData(new GridData(SWT.FILL, SWT.TOP, true, false));
-    PropsUi.setLook(toolbar, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(toolbar, Props.WIDGET_STYLE_TOOLBAR);
     widgets.registerGuiPluginObject(this);
     widgets.createToolbarWidgets(container, root);
     toolbar.pack();

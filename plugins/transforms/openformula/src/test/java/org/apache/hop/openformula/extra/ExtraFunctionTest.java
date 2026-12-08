@@ -68,30 +68,30 @@ public class ExtraFunctionTest {
 
   @Test
   void stringPredicates() throws Exception {
-    Spec.logical("BEGINSWITH(\"Hello\";\"He\")", true);
-    Spec.logical("CONTAINS(\"Hello\";\"ell\")", true);
-    Spec.logical("ENDSWITH(\"Hello\";\"lo\")", true);
-    Spec.logical("EQUALS(\"a\";\"a\")", true);
-    Spec.logical("EQUALS(\"a\";\"b\")", false);
-    Spec.logical("IN(2;1;2;3)", true);
-    Spec.logical("IN(9;1;2;3)", false);
-    Spec.logical("LIKE(\"Hello\";\"H%\")", true);
+    Spec.assertLogical("BEGINSWITH(\"Hello\";\"He\")", true);
+    Spec.assertLogical("CONTAINS(\"Hello\";\"ell\")", true);
+    Spec.assertLogical("ENDSWITH(\"Hello\";\"lo\")", true);
+    Spec.assertLogical("EQUALS(\"a\";\"a\")", true);
+    Spec.assertLogical("EQUALS(\"a\";\"b\")", false);
+    Spec.assertLogical("IN(2;1;2;3)", true);
+    Spec.assertLogical("IN(9;1;2;3)", false);
+    Spec.assertLogical("LIKE(\"Hello\";\"H%\")", true);
   }
 
   @Test
   void textHelpers() throws Exception {
-    Spec.text("MESSAGE(\"n={0}\";2)", "n=2");
-    Spec.number("STRINGCOUNT(\"abab\";\"ab\")", "2");
-    Spec.textContains("URLENCODE(\"a b\")", "a");
+    Spec.assertText("MESSAGE(\"n={0}\";2)", "n=2");
+    Spec.assertNumber("STRINGCOUNT(\"abab\";\"ab\")", "2");
+    Spec.assertTextContains("URLENCODE(\"a b\")", "a");
     Object encoded = Spec.value("URLENCODE(\"a b\")");
     assertNotEquals("a b", encoded);
-    Spec.textContains("URLBUILDER(\"https://example.test\";\"q\";\"ab\")", "example.test");
-    Spec.textContains("URLBUILDER(\"https://example.test\";\"q\";\"ab\")", "q");
+    Spec.assertTextContains("URLBUILDER(\"https://example.test\";\"q\";\"ab\")", "example.test");
+    Spec.assertTextContains("URLBUILDER(\"https://example.test\";\"q\";\"ab\")", "q");
   }
 
   @Test
   void arraysAndNull() throws Exception {
-    Spec.logical("ARRAYCONTAINS({1;2;3};2)", true);
+    Spec.assertLogical("ARRAYCONTAINS({1;2;3};2)", true);
     assertNumber(Spec.cell("ARRAYLEFT({1;2;3};2)", 0, 0), "1");
     assertNumber(Spec.cell("ARRAYLEFT({1;2;3};2)", 0, 1), "2");
     assertNumber(Spec.cell("ARRAYRIGHT({1;2;3};1)", 0, 0), "3");
@@ -103,27 +103,27 @@ public class ExtraFunctionTest {
     ArrayCallback array = (ArrayCallback) flat;
     assertEquals(4, array.getRowCount() * array.getColumnCount());
     assertEquals("a", Spec.cell("CSVARRAY(\"a,b\")", 0, 0));
-    Spec.textContains("CSVTEXT({1;2})", "1");
+    Spec.assertTextContains("CSVTEXT({1;2})", "1");
     Object quoted = Spec.cell("SEQUENCEQUOTER({1})", 0, 0);
     assertTrue(String.valueOf(quoted).contains("1"));
     // NULL is the null literal, so it is written without parentheses.
-    Spec.isNull("NULL");
+    Spec.assertIsNull("NULL");
   }
 
   @Test
   void datesErrorsAndSums() throws Exception {
-    Spec.date("PARSEDATE(\"2020-01-15\";\"yyyy-MM-dd\")", 2020, 1, 15);
+    Spec.assertDate("PARSEDATE(\"2020-01-15\";\"yyyy-MM-dd\")", 2020, 1, 15);
     // The description returns a date/time serial, which is a number.
     Object earlier = Spec.value("DATETIMEVALUE(\"2020-01-15 03:04:05\")");
     Object later = Spec.value("DATETIMEVALUE(\"2020-01-16 03:04:05\")");
     assertInstanceOf(Number.class, earlier);
     assertInstanceOf(Number.class, later);
     assertTrue(((Number) earlier).doubleValue() < ((Number) later).doubleValue());
-    Spec.date("MONTHEND(DATE(2020;1;15))", 2020, 1, 31);
-    Spec.number("SUMA(1;2;3)", "6");
-    Spec.error("ERROR(522)", 522);
+    Spec.assertDate("MONTHEND(DATE(2020;1;15))", 2020, 1, 31);
+    Spec.assertNumber("SUMA(1;2;3)", "6");
+    Spec.assertError("ERROR(522)", 522);
     // A literal has not changed.
-    Spec.logical("HASCHANGED(1)", false);
+    Spec.assertLogical("HASCHANGED(1)", false);
 
     Object yesterday = Spec.value("YESTERDAY()");
     assertInstanceOf(Date.class, yesterday);

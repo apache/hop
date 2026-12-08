@@ -124,7 +124,7 @@ class MsSqlServerDmlIT {
     try (Connection connection = connect()) {
       String server = "sqlserver" + (nativeDialect ? " native" : "") + " x" + rowsPerStatement;
       System.out.println(server + ": " + connection.getMetaData().getDatabaseProductVersion());
-      RealDriverDmlScenario.run(
+      RealDriverDmlScenario.assertDeclaredStatements(
               connection, databaseMeta(nativeDialect), "DML_TEST", rowsPerStatement)
           .forEach(sql -> System.out.println(server + ": " + sql));
     }
@@ -133,7 +133,7 @@ class MsSqlServerDmlIT {
   @Test
   void statementsAtTheLimitsWork() throws Exception {
     try (Connection connection = connect()) {
-      RealDriverDmlScenario.runAtLimits(connection, databaseMeta(true), "DML_LIMIT", 100_000)
+      RealDriverDmlScenario.assertLimitsHold(connection, databaseMeta(true), "DML_LIMIT", 100_000)
           .forEach(line -> System.out.println("sqlserver: " + line));
     }
   }
@@ -148,7 +148,7 @@ class MsSqlServerDmlIT {
     try (Connection connection = connect()) {
       System.out.println(
           "sqlserver: "
-              + RealDriverDmlScenario.runWide(
+              + RealDriverDmlScenario.assertWideTableWritten(
                   connection, databaseMeta(true), "DML_WIDE", 999, "VARCHAR(5)", 5, 1000));
     }
   }
@@ -540,7 +540,8 @@ class MsSqlServerDmlIT {
   @EnabledIfSystemProperty(named = "hop.dml.benchmark", matches = "true")
   void measure() throws Exception {
     try (Connection connection = connect()) {
-      RealDriverDmlScenario.measure(connection, databaseMeta(true), "DML_BENCH", 100_000, 100, 1000)
+      RealDriverDmlScenario.assertWrittenAndTime(
+              connection, databaseMeta(true), "DML_BENCH", 100_000, 100, 1000)
           .forEach(line -> System.out.println("sqlserver BENCH " + line));
     }
   }

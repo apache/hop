@@ -1075,7 +1075,7 @@ public class SnowflakeBulkLoaderMeta
         String[] nullIfStrings = variables.resolve(nullIf).split(",");
         boolean firstNullIf = true;
         for (String nullIfString : nullIfStrings) {
-          nullIfString = nullIfString.replaceAll("'", "''");
+          nullIfString = nullIfString.replace("'", "''");
           if (firstNullIf) {
             firstNullIf = false;
             returnValue.append("'");

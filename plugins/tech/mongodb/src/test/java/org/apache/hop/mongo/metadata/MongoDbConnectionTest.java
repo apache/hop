@@ -17,6 +17,7 @@
 
 package org.apache.hop.mongo.metadata;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -182,21 +183,10 @@ class MongoDbConnectionTest {
     connection.setHostname("localhost");
     connection.setDbName("testdb");
 
-    // This will attempt to create a wrapper - it may fail if MongoDB is not available
-    // but we're just testing the method exists and can be called
-    try {
-      MongoClientWrapper wrapper = connection.createWrapper(variables, log);
-      // If it succeeds, try to dispose it (may fail if not fully initialized)
-      if (wrapper != null) {
-        try {
-          wrapper.dispose();
-        } catch (Exception e) {
-          // Dispose may fail if wrapper wasn't fully initialized - that's OK for testing
-        }
-      }
-    } catch (MongoDbException e) {
-      // Expected if MongoDB is not available - that's fine for testing
-    }
+    // The MongoDB driver connects lazily, so a wrapper is created without a running server
+    MongoClientWrapper created = connection.createWrapper(variables, log);
+    assertNotNull(created);
+    assertDoesNotThrow(created::dispose);
   }
 
   @Test

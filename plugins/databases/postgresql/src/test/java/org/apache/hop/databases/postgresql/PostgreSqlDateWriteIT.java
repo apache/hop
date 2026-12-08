@@ -69,7 +69,7 @@ class PostgreSqlDateWriteIT {
     try (Database db = new Database(new LoggingObject("dates"), new Variables(), databaseMeta)) {
       db.connect();
       db.setCommit(1000);
-      DateWriteScenario.run(db, "TIMESTAMP(3)", "DATE", "DATES");
+      DateWriteScenario.assertStoredAsWithAFreshCalendar(db, "TIMESTAMP(3)", "DATE", "DATES");
     }
   }
 }

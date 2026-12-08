@@ -56,9 +56,10 @@ class DuckDBBatchContractTest {
       names = {"LOSES_WHOLE_BATCH", "UNKNOWN"})
   void recoveryMatchesWhatTheTableHolds(BatchFailureContract contract) throws Exception {
     try (Connection connection = DriverManager.getConnection(URL)) {
-      RealDriverBatchScenario.run(connection, "RECOVER_FIRST", contract, 100, 0);
-      RealDriverBatchScenario.run(connection, "RECOVER_SPREAD", contract, 100, 3, 37, 38, 99);
-      RealDriverBatchScenario.run(connection, "RECOVER_CLEAN", contract, 100);
+      RealDriverBatchScenario.assertRecovery(connection, "RECOVER_FIRST", contract, 100, 0);
+      RealDriverBatchScenario.assertRecovery(
+          connection, "RECOVER_SPREAD", contract, 100, 3, 37, 38, 99);
+      RealDriverBatchScenario.assertRecovery(connection, "RECOVER_CLEAN", contract, 100);
     }
   }
 

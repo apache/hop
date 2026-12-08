@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -177,7 +178,7 @@ class GetFileNamesTransformTest {
   }
 
   @Test
-  void testDispose() {
+  void testDispose() throws Exception {
     GetFileNamesMeta meta = new GetFileNamesMeta();
     GetFileNamesData data = new GetFileNamesData();
 
@@ -186,13 +187,14 @@ class GetFileNamesTransformTest {
             mockHelper.transformMeta, meta, data, 0, mockHelper.pipelineMeta, mockHelper.pipeline);
 
     // Test dispose with null file
-    transform.dispose();
-    // Should not throw exception
+    assertDoesNotThrow(transform::dispose);
 
-    // Test dispose with mock file
-    data.file = mock(org.apache.commons.vfs2.FileObject.class);
-    transform.dispose();
-    // Should not throw exception
+    // Test dispose with mock file: it is closed and released
+    org.apache.commons.vfs2.FileObject file = mock(org.apache.commons.vfs2.FileObject.class);
+    data.file = file;
+    assertDoesNotThrow(transform::dispose);
+    verify(file).close();
+    assertNull(data.file);
   }
 
   @Test

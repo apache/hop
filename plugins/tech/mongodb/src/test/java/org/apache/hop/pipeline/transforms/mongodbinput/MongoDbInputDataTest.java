@@ -19,8 +19,10 @@ package org.apache.hop.pipeline.transforms.mongodbinput;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyBoolean;
 import static org.mockito.Mockito.anyInt;
@@ -103,11 +105,9 @@ class MongoDbInputDataTest {
             any(MongoDbInputMeta.class),
             any(DiscoverFieldsCallback.class));
 
-    try {
-      MongoDbInputDialog.discoverFields(meta, vars, docsToSample, metadataProvider);
-    } catch (Exception expected) {
-      // expected
-    }
+    assertThrows(
+        HopException.class,
+        () -> MongoDbInputDialog.discoverFields(meta, vars, docsToSample, metadataProvider));
   }
 
   @Test
@@ -144,11 +144,9 @@ class MongoDbInputDataTest {
             any(MongoDbInputMeta.class)))
         .thenThrow(new HopException("testException"));
 
-    try {
-      MongoDbInputDialog.discoverFields(meta, vars, docsToSample, metadataProvider);
-    } catch (HopException e) {
-      // Expected
-    }
+    assertThrows(
+        HopException.class,
+        () -> MongoDbInputDialog.discoverFields(meta, vars, docsToSample, metadataProvider));
   }
 
   @Test
@@ -185,11 +183,12 @@ class MongoDbInputDataTest {
             any(MongoDbInputMeta.class)))
         .thenThrow(new NullPointerException());
 
-    try {
-      MongoDbInputDialog.discoverFields(meta, vars, docsToSample, metadataProvider);
-    } catch (HopException e) {
-      // Expected
-    }
+    // A non-Hop exception during discovery is wrapped in a HopException
+    HopException e =
+        assertThrows(
+            HopException.class,
+            () -> MongoDbInputDialog.discoverFields(meta, vars, docsToSample, metadataProvider));
+    assertInstanceOf(NullPointerException.class, e.getCause());
   }
 
   @Test

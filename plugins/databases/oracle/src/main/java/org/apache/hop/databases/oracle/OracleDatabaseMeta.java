@@ -1207,9 +1207,9 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
    */
   @Override
   public String quoteSqlString(String string) {
-    string = string.replaceAll("'", "''");
-    string = string.replaceAll("\\n", "'||chr(13)||'");
-    string = string.replaceAll("\\r", "'||chr(10)||'");
+    string = string.replace("'", "''");
+    string = string.replace("\n", "'||chr(13)||'");
+    string = string.replace("\r", "'||chr(10)||'");
     return "'" + string + "'";
   }
 

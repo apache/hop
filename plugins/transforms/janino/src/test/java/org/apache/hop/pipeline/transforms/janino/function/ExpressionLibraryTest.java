@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.janino.function;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -137,6 +138,9 @@ class ExpressionLibraryTest {
   void snippetCompiles(String name, String snippet) throws Exception {
     // Compiled the way the transforms do it, so a snippet that needs a field, a helper or a fully
     // qualified class name is checked against the real thing.
-    JavaFilterCondition.compile(referenceRowMeta(), snippet);
+    assertNotNull(
+        assertDoesNotThrow(
+            () -> JavaFilterCondition.compile(referenceRowMeta(), snippet),
+            "The snippet does not compile: " + name));
   }
 }

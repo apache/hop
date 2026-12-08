@@ -51,15 +51,15 @@ import org.junit.jupiter.api.Assertions;
 class ConcurrencyTestRunner<M, B> {
 
   /**
-   * Runs all tasks and simply checks no exceptions were thrown during the execution. The timeout is
-   * 5 minutes.
+   * Runs all tasks and asserts no exceptions were thrown during the execution: the test fails if
+   * any task raised one. The timeout is 5 minutes.
    *
    * @param monitoredTasks active actors
    * @param backgroundTasks background actors
    * @param condition stop condition
    * @throws Exception exception
    */
-  static void runAndCheckNoExceptionRaised(
+  static void assertRunsWithoutExceptions(
       List<? extends Callable<?>> monitoredTasks,
       List<? extends Callable<?>> backgroundTasks,
       AtomicBoolean condition)

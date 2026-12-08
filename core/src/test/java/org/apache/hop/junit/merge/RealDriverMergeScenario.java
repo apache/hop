@@ -108,12 +108,12 @@ public final class RealDriverMergeScenario {
   private static final int[] SQL_TYPES = {Types.INTEGER, Types.VARCHAR, Types.NUMERIC, Types.CHAR};
 
   /**
-   * Runs every scenario with the dialect's MERGE, see {@link #run(Connection, DatabaseMeta, String,
-   * UpsertForm)}.
+   * Runs every scenario with the dialect's MERGE, see {@link #assertDeclaredUpsert(Connection,
+   * DatabaseMeta, String, UpsertForm)}.
    */
-  public static Report run(Connection connection, DatabaseMeta databaseMeta, String table)
-      throws Exception {
-    return run(connection, databaseMeta, table, UpsertForm.MERGE);
+  public static Report assertDeclaredUpsert(
+      Connection connection, DatabaseMeta databaseMeta, String table) throws Exception {
+    return assertDeclaredUpsert(connection, databaseMeta, table, UpsertForm.MERGE);
   }
 
   /**
@@ -126,7 +126,7 @@ public final class RealDriverMergeScenario {
    *     for is used
    * @return the update counts the driver returned
    */
-  public static Report run(
+  public static Report assertDeclaredUpsert(
       Connection connection, DatabaseMeta databaseMeta, String table, UpsertForm form)
       throws Exception {
     IDatabase dialect = databaseMeta.getIDatabase();
@@ -294,7 +294,7 @@ public final class RealDriverMergeScenario {
    * @param second another value, bound as a string, that the update must write; it may differ from
    *     the first only in case, for a type that compares ignoring case
    */
-  public static void uncomparableColumn(
+  public static void assertUncomparableColumnUpdated(
       Connection connection,
       DatabaseMeta databaseMeta,
       String table,

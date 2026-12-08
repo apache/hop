@@ -89,7 +89,7 @@ public class WorkflowMapConcurrencyTest {
       replacers.add(new Replacer(workflowMap, condition));
     }
 
-    ConcurrencyTestRunner.runAndCheckNoExceptionRaised(
+    ConcurrencyTestRunner.assertRunsWithoutExceptions(
         updaters, ListUtils.union(replacers, getters), condition);
   }
 

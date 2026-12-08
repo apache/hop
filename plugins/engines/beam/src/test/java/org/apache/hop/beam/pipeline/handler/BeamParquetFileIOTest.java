@@ -37,6 +37,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.beam.sdk.Pipeline;
@@ -345,6 +346,7 @@ class BeamParquetFileIOTest {
     PCollection<HopRow> rows =
         pipeline.apply(
             Create.of(new HopRow(new Object[] {"x", "keep"})).withCoder(new HopRowCoder()));
+    Map<String, PCollection<HopRow>> transformCollections = new HashMap<>();
     new BeamParquetInputTransformHandler()
         .handleTransform(
             LogChannel.GENERAL,
@@ -355,12 +357,15 @@ class BeamParquetFileIOTest {
             new MemoryMetadataProvider(),
             new PipelineMeta(),
             new TransformMeta("ParquetFileInput", "read", meta),
-            new HashMap<>(),
+            transformCollections,
             pipeline,
             fileRow(),
             List.of(upstream()),
             rows,
             null);
+
+    // Accepted: the transform is added to the pipeline and its output is available downstream
+    assertNotNull(transformCollections.get("read"));
   }
 
   @Test

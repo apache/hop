@@ -17,9 +17,12 @@
 package org.apache.hop.pipeline.transforms.multimapping;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.apache.hop.core.logging.ILoggingObject;
@@ -111,5 +114,9 @@ class MultiMappingTest {
             transformMockHelper.pipelineMeta,
             transformMockHelper.pipeline);
     mapping.dispose();
+
+    // The child already finished, so dispose() does not wait for it, but reports its errors
+    verify(child, never()).waitUntilFinished();
+    assertEquals(1, mapping.getErrors());
   }
 }

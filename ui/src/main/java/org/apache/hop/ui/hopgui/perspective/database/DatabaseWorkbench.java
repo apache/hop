@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Objects;
 import lombok.Getter;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.database.Catalog;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -190,7 +191,7 @@ public class DatabaseWorkbench extends Composite implements TabClosable {
         ToolbarFacade.createToolbarContainer(treeBorder, SWT.WRAP | SWT.LEFT | SWT.HORIZONTAL);
     Control toolBar = toolBarContainer.getControl();
     toolBar.setLayoutData(new FormDataBuilder().top().fullWidth().result());
-    PropsUi.setLook(toolBar, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(toolBar, Props.WIDGET_STYLE_TOOLBAR);
     toolBarWidgets = new GuiToolbarWidgets();
     toolBarWidgets.registerGuiPluginObject(this);
     toolBarWidgets.createToolbarWidgets(toolBarContainer, GUI_PLUGIN_TOOLBAR_PARENT_ID);
@@ -219,7 +220,7 @@ public class DatabaseWorkbench extends Composite implements TabClosable {
 
     rightSash = new SashForm(rightComposite, SWT.VERTICAL);
     tabFolder = new CTabFolder(rightSash, SWT.MULTI | SWT.BORDER);
-    PropsUi.setLook(tabFolder, PropsUi.WIDGET_STYLE_TAB);
+    PropsUi.setLook(tabFolder, Props.WIDGET_STYLE_TAB);
     tabFolder.addCTabFolder2Listener(
         new CTabFolder2Adapter() {
           @Override

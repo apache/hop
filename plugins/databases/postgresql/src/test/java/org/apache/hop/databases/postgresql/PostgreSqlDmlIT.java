@@ -123,7 +123,8 @@ class PostgreSqlDmlIT {
     try (Connection connection = connect(image, rewrite)) {
       String server = image + (rewrite ? " rewrite" : "") + " x" + rowsPerStatement;
       System.out.println(server + ": " + connection.getMetaData().getDatabaseProductVersion());
-      RealDriverDmlScenario.run(connection, databaseMeta(rewrite), "dml_test", rowsPerStatement)
+      RealDriverDmlScenario.assertDeclaredStatements(
+              connection, databaseMeta(rewrite), "dml_test", rowsPerStatement)
           .forEach(sql -> System.out.println(server + ": " + sql));
     }
   }
@@ -178,7 +179,8 @@ class PostgreSqlDmlIT {
   @CsvSource({"postgres:18, false", "postgres:18, true", "postgres:14, false"})
   void statementsAtTheParameterLimitWork(String image, boolean rewrite) throws Exception {
     try (Connection connection = connect(image, rewrite)) {
-      RealDriverDmlScenario.runAtLimits(connection, databaseMeta(rewrite), "dml_limit", 100_000)
+      RealDriverDmlScenario.assertLimitsHold(
+              connection, databaseMeta(rewrite), "dml_limit", 100_000)
           .forEach(line -> System.out.println(image + (rewrite ? " rewrite" : "") + ": " + line));
     }
   }
@@ -196,7 +198,7 @@ class PostgreSqlDmlIT {
           image
               + (rewrite ? " rewrite" : "")
               + ": "
-              + RealDriverDmlScenario.runWide(
+              + RealDriverDmlScenario.assertWideTableWritten(
                   connection, databaseMeta(rewrite), "dml_wide", 999, "VARCHAR(6)", 6, 1000));
     }
   }
@@ -432,7 +434,7 @@ class PostgreSqlDmlIT {
       try (Connection connection = connect("postgres:18", rewrite)) {
         for (int rowsPerStatement : new int[] {100, 1000}) {
           List<String> lines =
-              RealDriverDmlScenario.measure(
+              RealDriverDmlScenario.assertWrittenAndTime(
                   connection, databaseMeta(rewrite), "dml_bench", 100_000, rowsPerStatement, 1000);
           assertNotNull(lines);
           lines.forEach(
@@ -468,7 +470,7 @@ class PostgreSqlDmlIT {
           });
       try (Connection connection = connect("postgres:18", false)) {
         for (int rowsPerStatement : new int[] {100, 1000}) {
-          RealDriverDmlScenario.measure(
+          RealDriverDmlScenario.assertWrittenAndTime(
                   connection, databaseMeta, "dml_bench", 100_000, rowsPerStatement, 1000)
               .stream()
               .filter(line -> line.startsWith("DELETE"))

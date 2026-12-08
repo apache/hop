@@ -17,6 +17,7 @@
 
 package org.apache.hop.marketplace.command;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -120,20 +121,24 @@ class InstallCommandParsingTest {
   }
 
   @Test
-  void fullCoordinateAndDiscoveredNameAreAcceptedWhenRepositoryCannotBeBrowsed() throws Exception {
+  void fullCoordinateAndDiscoveredNameAreAcceptedWhenRepositoryCannotBeBrowsed() {
     MarketplaceRepository repo =
         new MarketplaceRepository("corporate-repo", "https://maven.example/releases/");
     repo.setBrowse(false);
-    MarketplaceCommand.InstallCommand.rejectUnresolvedShortName(
-        "com.acme:acme-plugin:1.0.0",
+    PluginDiscovery.InstallTarget fullCoordinate =
         new PluginDiscovery.InstallTarget(
-            new MavenCoordinates("com.acme", "acme-plugin", "1.0.0"), null),
-        repo);
-    MarketplaceCommand.InstallCommand.rejectUnresolvedShortName(
-        "hop-tech-parquet",
+            new MavenCoordinates("com.acme", "acme-plugin", "1.0.0"), null);
+    assertDoesNotThrow(
+        () ->
+            MarketplaceCommand.InstallCommand.rejectUnresolvedShortName(
+                "com.acme:acme-plugin:1.0.0", fullCoordinate, repo));
+    PluginDiscovery.InstallTarget discoveredName =
         new PluginDiscovery.InstallTarget(
-            new MavenCoordinates("org.apache.hop", "hop-tech-parquet", "2.20.0"), null, true),
-        repo);
+            new MavenCoordinates("org.apache.hop", "hop-tech-parquet", "2.20.0"), null, true);
+    assertDoesNotThrow(
+        () ->
+            MarketplaceCommand.InstallCommand.rejectUnresolvedShortName(
+                "hop-tech-parquet", discoveredName, repo));
   }
 
   @Test

@@ -138,12 +138,12 @@ class DB2MergeIT {
     try (Connection connection = connect()) {
       System.out.println("DB2 " + connection.getMetaData().getDatabaseProductVersion());
       RealDriverMergeScenario.Report report =
-          RealDriverMergeScenario.run(connection, databaseMeta(), "MERGE_TEST");
+          RealDriverMergeScenario.assertDeclaredUpsert(connection, databaseMeta(), "MERGE_TEST");
       System.out.println("DB2 MERGE update counts: " + report);
 
       // "Update only changed rows" with a column DB2 can't compare.
       for (String type : new String[] {"CLOB(1M)", "DBCLOB(1M)"}) {
-        RealDriverMergeScenario.uncomparableColumn(
+        RealDriverMergeScenario.assertUncomparableColumnUpdated(
             connection, databaseMeta(), "MERGE_UNCOMPARABLE", UpsertForm.MERGE, type, "one", "two");
       }
     }

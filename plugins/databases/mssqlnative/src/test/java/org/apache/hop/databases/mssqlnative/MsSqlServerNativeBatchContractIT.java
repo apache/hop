@@ -107,7 +107,7 @@ class MsSqlServerNativeBatchContractIT {
   void theDriverMarksTheFailedRows() throws Exception {
     DatabaseMeta databaseMeta = databaseMeta();
     try (Connection connection = connect(databaseMeta)) {
-      DialectContractCheck.declaredContractHolds(
+      DialectContractCheck.assertDeclaredContractHolds(
           connection, databaseMeta.getIDatabase().getBatchFailureContract(), "MS_DEF");
     }
   }
@@ -116,7 +116,7 @@ class MsSqlServerNativeBatchContractIT {
   void bulkCopyForBatchInsertsBehavesDifferentlySoNothingIsDeclared() throws Exception {
     DatabaseMeta databaseMeta = databaseMeta("useBulkCopyForBatchInsert", "true");
     try (Connection connection = connect(databaseMeta)) {
-      DialectContractCheck.undeclaredForAReason(
+      DialectContractCheck.assertUndeclaredForAReason(
           connection,
           databaseMeta.getIDatabase().getBatchFailureContract(),
           BatchFailureContract.MARKS_FAILED_ROWS,
@@ -129,7 +129,7 @@ class MsSqlServerNativeBatchContractIT {
     DatabaseMeta databaseMeta = databaseMeta();
     databaseMeta.setConnectSql("SET XACT_ABORT ON");
     try (Connection connection = connect(databaseMeta)) {
-      DialectContractCheck.undeclaredForAReason(
+      DialectContractCheck.assertUndeclaredForAReason(
           connection,
           databaseMeta.getIDatabase().getBatchFailureContract(),
           BatchFailureContract.MARKS_FAILED_ROWS,

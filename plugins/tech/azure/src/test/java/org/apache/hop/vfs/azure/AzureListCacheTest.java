@@ -16,6 +16,7 @@
  */
 package org.apache.hop.vfs.azure;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -187,8 +188,15 @@ class AzureListCacheTest {
   @Test
   void testInvalidateNonExistentEntry() {
     AzureListCache cache = new AzureListCache(60_000L);
-    cache.invalidate("nonexistent", "prefix/");
-    cache.invalidateParentOf("nonexistent", "some/key");
+    Map<String, AzureListCache.ChildInfo> entries = new LinkedHashMap<>();
+    entries.put("prefix/a", new AzureListCache.ChildInfo(FileType.FILE, 10, Instant.now()));
+    cache.put("existing", "prefix/", entries);
+
+    assertDoesNotThrow(() -> cache.invalidate("nonexistent", "prefix/"));
+    assertDoesNotThrow(() -> cache.invalidateParentOf("nonexistent", "some/key"));
+
+    // Entries that were not invalidated stay cached
+    assertNotNull(cache.get("existing", "prefix/", "prefix/a"));
   }
 
   @Test

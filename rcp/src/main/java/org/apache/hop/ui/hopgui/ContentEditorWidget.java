@@ -523,7 +523,7 @@ public class ContentEditorWidget implements IContentEditorWidget {
   @GuiOsxKeyboardShortcut(command = true, key = 'z')
   @Override
   public void undo() {
-    sourceViewer.doOperation(SourceViewer.UNDO);
+    sourceViewer.doOperation(ITextOperationTarget.UNDO);
   }
 
   @GuiMenuElement(
@@ -536,7 +536,7 @@ public class ContentEditorWidget implements IContentEditorWidget {
   @GuiOsxKeyboardShortcut(command = true, shift = true, key = 'z')
   @Override
   public void redo() {
-    sourceViewer.doOperation(SourceViewer.REDO);
+    sourceViewer.doOperation(ITextOperationTarget.REDO);
   }
 
   @GuiMenuElement(
@@ -580,7 +580,7 @@ public class ContentEditorWidget implements IContentEditorWidget {
   @GuiOsxKeyboardShortcut(command = true, key = 'c')
   @Override
   public void copy() {
-    sourceViewer.doOperation(SourceViewer.COPY);
+    sourceViewer.doOperation(ITextOperationTarget.COPY);
   }
 
   @GuiMenuElement(
@@ -593,7 +593,7 @@ public class ContentEditorWidget implements IContentEditorWidget {
   @GuiOsxKeyboardShortcut(command = true, key = 'x')
   @Override
   public void cut() {
-    sourceViewer.doOperation(SourceViewer.CUT);
+    sourceViewer.doOperation(ITextOperationTarget.CUT);
   }
 
   @GuiMenuElement(
@@ -606,7 +606,7 @@ public class ContentEditorWidget implements IContentEditorWidget {
   @GuiOsxKeyboardShortcut(command = true, key = 'v')
   @Override
   public void paste() {
-    sourceViewer.doOperation(SourceViewer.PASTE);
+    sourceViewer.doOperation(ITextOperationTarget.PASTE);
   }
 
   @GuiMenuElement(

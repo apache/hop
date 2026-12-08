@@ -19,8 +19,10 @@ package org.apache.hop.lineage.hub;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -219,11 +221,15 @@ class LineageHubTest {
   void flushIsSafeBeforeAnyEmit() {
     // Disabled hub: flush returns without starting a worker or blocking.
     LineageConfiguration disabled = LineageConfiguration.forTesting(false, 100, 10, 50L, Set.of());
-    LineageHub.newIsolatedForTesting(disabled, List.of()).flush();
+    LineageHub disabledHub = LineageHub.newIsolatedForTesting(disabled, List.of());
+    assertTimeoutPreemptively(Duration.ofSeconds(10), disabledHub::flush);
+    assertEquals(0, disabledHub.getQueuedEventCount());
     // Enabled but idle: no events emitted, no worker running — flush still a no-op.
     LineageConfiguration enabledIdle =
         LineageConfiguration.forTesting(true, 100, 10, 50L, Set.of());
-    LineageHub.newIsolatedForTesting(enabledIdle, List.of()).flush();
+    LineageHub idleHub = LineageHub.newIsolatedForTesting(enabledIdle, List.of());
+    assertTimeoutPreemptively(Duration.ofSeconds(10), idleHub::flush);
+    assertEquals(0, idleHub.getQueuedEventCount());
   }
 
   @Test

@@ -17,6 +17,7 @@
 
 package org.apache.hop.testing;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -171,6 +172,7 @@ class DataSetDefaultsTest {
 
   @Test
   void nullDataSetIsIgnored() {
-    DataSetDefaults.apply(null, "/tmp/pipe.hpl", "Check", new Variables(), null);
+    assertDoesNotThrow(
+        () -> DataSetDefaults.apply(null, "/tmp/pipe.hpl", "Check", new Variables(), null));
   }
 }

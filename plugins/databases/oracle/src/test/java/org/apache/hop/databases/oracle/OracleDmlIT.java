@@ -108,7 +108,8 @@ class OracleDmlIT {
     try (Connection connection = connect()) {
       String server = "oracle x" + rowsPerStatement;
       System.out.println(server + ": " + connection.getMetaData().getDatabaseProductVersion());
-      RealDriverDmlScenario.run(connection, databaseMeta(), "DML_TEST", rowsPerStatement)
+      RealDriverDmlScenario.assertDeclaredStatements(
+              connection, databaseMeta(), "DML_TEST", rowsPerStatement)
           .forEach(sql -> System.out.println(server + ": " + sql));
     }
   }
@@ -116,7 +117,7 @@ class OracleDmlIT {
   @Test
   void statementsAtTheLimitsWork() throws Exception {
     try (Connection connection = connect()) {
-      RealDriverDmlScenario.runAtLimits(connection, databaseMeta(), "DML_LIMIT", 100_000)
+      RealDriverDmlScenario.assertLimitsHold(connection, databaseMeta(), "DML_LIMIT", 100_000)
           .forEach(line -> System.out.println("oracle: " + line));
     }
   }
@@ -214,7 +215,8 @@ class OracleDmlIT {
   @EnabledIfSystemProperty(named = "hop.dml.benchmark", matches = "true")
   void measure() throws Exception {
     try (Connection connection = connect()) {
-      RealDriverDmlScenario.measure(connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000)
+      RealDriverDmlScenario.assertWrittenAndTime(
+              connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000)
           .forEach(line -> System.out.println("oracle BENCH " + line));
     }
   }

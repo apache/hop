@@ -84,10 +84,10 @@ class PostgreSqlMergeIT {
             DmlSupport.unsupportedReason(
                 databaseMeta(), connection.getMetaData(), UpsertForm.MERGE));
         RealDriverMergeScenario.Report report =
-            RealDriverMergeScenario.run(connection, databaseMeta(), "merge_test");
+            RealDriverMergeScenario.assertDeclaredUpsert(connection, databaseMeta(), "merge_test");
         System.out.println("PostgreSQL 18 MERGE update counts: " + report);
         report =
-            RealDriverMergeScenario.run(
+            RealDriverMergeScenario.assertDeclaredUpsert(
                 connection, databaseMeta(), "merge_test", UpsertForm.ON_CONFLICT);
         System.out.println("PostgreSQL 18 ON CONFLICT update counts: " + report);
 
@@ -220,7 +220,7 @@ class PostgreSqlMergeIT {
         }
         assertNull(DmlSupport.unsupportedReason(databaseMeta(), connection.getMetaData(), null));
         RealDriverMergeScenario.Report report =
-            RealDriverMergeScenario.run(
+            RealDriverMergeScenario.assertDeclaredUpsert(
                 connection, databaseMeta(), "merge_test", UpsertForm.ON_CONFLICT);
         System.out.println("PostgreSQL 14 ON CONFLICT update counts: " + report);
 
@@ -249,14 +249,14 @@ class PostgreSqlMergeIT {
       statement.execute("CREATE EXTENSION IF NOT EXISTS citext");
     }
     String table = "merge_uncomparable";
-    RealDriverMergeScenario.uncomparableColumn(
+    RealDriverMergeScenario.assertUncomparableColumnUpdated(
         connection, databaseMeta(), table, form, "json", "{\"v\": \"one\"}", "{\"v\": \"two\"}");
-    RealDriverMergeScenario.uncomparableColumn(
+    RealDriverMergeScenario.assertUncomparableColumnUpdated(
         connection, databaseMeta(), table, form, "point", "(1,1)", "(2,2)");
-    RealDriverMergeScenario.uncomparableColumn(
+    RealDriverMergeScenario.assertUncomparableColumnUpdated(
         connection, databaseMeta(), table, form, "citext", "John", "john");
     if (form == UpsertForm.MERGE) {
-      RealDriverMergeScenario.uncomparableColumn(
+      RealDriverMergeScenario.assertUncomparableColumnUpdated(
           connection, databaseMeta(), table, form, "xml", "<a>one</a>", "<a>two</a>");
     }
   }

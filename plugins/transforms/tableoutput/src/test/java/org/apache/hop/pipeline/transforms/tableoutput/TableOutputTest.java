@@ -317,21 +317,26 @@ class TableOutputTest {
   @Test
   void testUpdateTableStructure_disabled() throws Exception {
     when(tableOutputMeta.isAutoUpdateTableStructure()).thenReturn(false);
+    when(tableOutputSpy.getCopy()).thenReturn(0);
 
-    tableOutputSpy.updateTableStructure();
+    tableOutputSpy.prepareOnce();
 
-    // updateTableStructure should return early when disabled
-    // No need to verify anything - just checking it doesn't throw exception
+    // The callers check the option: with it disabled the table structure is left alone
+    verify(tableOutputSpy, never()).updateTableStructure();
+    verify(tableOutputSpy, never()).ensureTableExists(any(), any(), any());
   }
 
   @Test
   void testUpdateTableStructure_partitioningEnabled() throws Exception {
     when(tableOutputMeta.isAutoUpdateTableStructure()).thenReturn(true);
     when(tableOutputMeta.isPartitioningEnabled()).thenReturn(true);
+    when(tableOutputSpy.getCopy()).thenReturn(0);
+    when(tableOutputSpy.getPartitionId()).thenReturn("");
 
     tableOutputSpy.updateTableStructure();
 
     // updateTableStructure should return early when partitioning is enabled
+    verify(tableOutputSpy, never()).ensureTableExists(any(), any(), any());
   }
 
   @Test
@@ -339,10 +344,13 @@ class TableOutputTest {
     when(tableOutputMeta.isAutoUpdateTableStructure()).thenReturn(true);
     when(tableOutputMeta.isPartitioningEnabled()).thenReturn(false);
     when(tableOutputMeta.isTableNameInField()).thenReturn(true);
+    when(tableOutputSpy.getCopy()).thenReturn(0);
+    when(tableOutputSpy.getPartitionId()).thenReturn("");
 
     tableOutputSpy.updateTableStructure();
 
     // updateTableStructure should return early when table name is in field
+    verify(tableOutputSpy, never()).ensureTableExists(any(), any(), any());
   }
 
   @Test
@@ -356,6 +364,7 @@ class TableOutputTest {
     tableOutputSpy.updateTableStructure();
 
     // updateTableStructure should return early when not first copy and no partition ID
+    verify(tableOutputSpy, never()).ensureTableExists(any(), any(), any());
   }
 
   @Test

@@ -99,12 +99,12 @@ class OracleMergeIT {
       assertNull(
           DmlSupport.unsupportedReason(databaseMeta, connection.getMetaData(), UpsertForm.MERGE));
       RealDriverMergeScenario.Report report =
-          RealDriverMergeScenario.run(connection, databaseMeta, "MERGE_TEST");
+          RealDriverMergeScenario.assertDeclaredUpsert(connection, databaseMeta, "MERGE_TEST");
       System.out.println("Oracle MERGE update counts: " + report);
 
       // "Update only changed rows" with a column Oracle can't compare (ORA-00932 otherwise).
       for (String type : new String[] {"CLOB", "NCLOB"}) {
-        RealDriverMergeScenario.uncomparableColumn(
+        RealDriverMergeScenario.assertUncomparableColumnUpdated(
             connection, databaseMeta, "MERGE_UNCOMPARABLE", UpsertForm.MERGE, type, "one", "two");
       }
     }

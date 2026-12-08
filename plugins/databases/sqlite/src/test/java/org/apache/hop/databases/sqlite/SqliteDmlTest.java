@@ -58,7 +58,8 @@ class SqliteDmlTest {
     RealDriverDmlScenario.assertDeclared(databaseMeta());
     try (Connection connection = connect("dmltest" + rowsPerStatement)) {
       List<String> statements =
-          RealDriverDmlScenario.run(connection, databaseMeta(), "DML_TEST", rowsPerStatement);
+          RealDriverDmlScenario.assertDeclaredStatements(
+              connection, databaseMeta(), "DML_TEST", rowsPerStatement);
       statements.forEach(sql -> System.out.println("sqlite x" + rowsPerStatement + ": " + sql));
     }
   }
@@ -68,7 +69,8 @@ class SqliteDmlTest {
     try (Connection connection = connect("dmllimits")) {
       System.out.println(
           "sqlite "
-              + RealDriverDmlScenario.runAtLimits(connection, databaseMeta(), "DML_LIMITS", 5000));
+              + RealDriverDmlScenario.assertLimitsHold(
+                  connection, databaseMeta(), "DML_LIMITS", 5000));
     }
   }
 
@@ -86,7 +88,7 @@ class SqliteDmlTest {
           "sqlite x"
               + rowsPerStatement
               + " "
-              + RealDriverDmlScenario.runWide(
+              + RealDriverDmlScenario.assertWideTableWritten(
                   connection,
                   databaseMeta(),
                   "DML_WIDE",
@@ -111,7 +113,8 @@ class SqliteDmlTest {
   @EnabledIfSystemProperty(named = "hop.dml.benchmark", matches = "true")
   void measure() throws Exception {
     try (Connection connection = connect("dmlbench")) {
-      RealDriverDmlScenario.measure(connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000)
+      RealDriverDmlScenario.assertWrittenAndTime(
+              connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000)
           .forEach(line -> System.out.println("sqlite " + line));
     }
   }

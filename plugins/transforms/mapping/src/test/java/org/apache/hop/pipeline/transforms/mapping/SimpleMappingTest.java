@@ -16,6 +16,7 @@
  */
 package org.apache.hop.pipeline.transforms.mapping;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -252,7 +253,9 @@ class SimpleMappingTest {
             0,
             transformMockHelper.pipelineMeta,
             transformMockHelper.pipeline);
-    smp.dispose();
+    assertDoesNotThrow(smp::dispose);
+    // Nothing ran, so there is no child error to report
+    assertEquals(0, smp.getErrors());
   }
 
   @Test

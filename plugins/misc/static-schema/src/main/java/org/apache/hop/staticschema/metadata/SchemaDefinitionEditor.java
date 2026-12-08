@@ -22,7 +22,6 @@ import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaFactory;
-import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
@@ -245,7 +244,7 @@ public class SchemaDefinitionEditor extends MetadataEditor<SchemaDefinition> {
       new ColumnInfo(
           BaseMessages.getString(PKG, "SchemaDefinitionDialog.Fields.Column.FieldTrimType"),
           ColumnInfo.COLUMN_TYPE_CCOMBO,
-          ValueMetaString.trimTypeDesc,
+          ValueMetaBase.trimTypeDesc,
           true),
       new ColumnInfo(
           BaseMessages.getString(PKG, "SchemaDefinitionDialog.Fields.Column.FieldComment"),
@@ -254,7 +253,7 @@ public class SchemaDefinitionEditor extends MetadataEditor<SchemaDefinition> {
       new ColumnInfo(
           BaseMessages.getString(PKG, "SchemaDefinitionDialog.Fields.Column.RoundingType"),
           ColumnInfo.COLUMN_TYPE_CCOMBO,
-          ValueMetaString.roundingTypeDesc,
+          ValueMetaBase.roundingTypeDesc,
           true),
     };
     columnInfos[0].setNamingSchemeType(NamingSchemeTypes.HOP_FIELD);
@@ -348,7 +347,7 @@ public class SchemaDefinitionEditor extends MetadataEditor<SchemaDefinition> {
       sfd.setDecimalSymbol(item.getText(7));
       sfd.setGroupingSymbol(item.getText(8));
       sfd.setIfNullValue(item.getText(9));
-      sfd.setTrimType(ValueMetaString.getTrimTypeByDesc(item.getText(10)));
+      sfd.setTrimType(ValueMetaBase.getTrimTypeByDesc(item.getText(10)));
       sfd.setComment(item.getText(11));
       sfd.setRoundingType(ValueMetaBase.getRoundingTypeCode(item.getText(12)));
       SchemaDefinition.getFieldDefinitions().add(sfd);

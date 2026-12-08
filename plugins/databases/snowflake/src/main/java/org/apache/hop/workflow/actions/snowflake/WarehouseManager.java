@@ -448,7 +448,7 @@ public class WarehouseManager extends ActionBase implements Cloneable, IAction {
     }
 
     if (!StringUtil.isEmpty(resolve(comment))) {
-      sql.append("COMMENT = \"").append(comment.replaceAll("\"", "\"\"")).append("\" ");
+      sql.append("COMMENT = \"").append(comment.replace("\"", "\"\"")).append("\" ");
     }
 
     sql.append(CONST_COMMIT);
@@ -490,7 +490,7 @@ public class WarehouseManager extends ActionBase implements Cloneable, IAction {
     }
 
     if (!StringUtil.isEmpty(resolve(comment))) {
-      sql.append("COMMENT = \"").append(comment.replaceAll("\"", "\"\"")).append("\" ");
+      sql.append("COMMENT = \"").append(comment.replace("\"", "\"\"")).append("\" ");
     }
 
     sql.append(CONST_COMMIT);

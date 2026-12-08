@@ -33,6 +33,7 @@ import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.git.config.GitConfigSingleton;
 import org.apache.hop.git.model.UIGit;
+import org.apache.hop.git.model.VCS;
 import org.apache.hop.git.model.revision.ObjectRevision;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.ui.core.FormDataBuilder;
@@ -301,7 +302,7 @@ public abstract class BaseRevisionDelegate {
     try {
       wRevisions.removeAll();
       for (ObjectRevision revision : fileRevisions) {
-        if (UIGit.WORKINGTREE.equals(revision.getRevisionId())) {
+        if (VCS.WORKINGTREE.equals(revision.getRevisionId())) {
           continue;
         }
 
@@ -399,7 +400,7 @@ public abstract class BaseRevisionDelegate {
       if (relativePath == null) {
         return null;
       }
-      return new RevisionDiff(relativePath, UIGit.WORKINGTREE, revision.getRevisionId());
+      return new RevisionDiff(relativePath, VCS.WORKINGTREE, revision.getRevisionId());
     } catch (HopFileException | FileSystemException e) {
       throw new HopException(
           "Unable to locate file '" + filename + "' in git repository " + git.getDirectory(), e);

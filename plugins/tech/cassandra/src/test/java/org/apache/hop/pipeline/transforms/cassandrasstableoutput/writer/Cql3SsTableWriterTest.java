@@ -66,8 +66,11 @@ class Cql3SsTableWriterTest {
   public static final String COLUMN = "someColumn";
 
   class CQL3SSTableWriterStub extends Cql3SSTableWriter {
+    int writersCreated = 0;
+
     @Override
     CQLSSTableWriter getCQLSSTableWriter() {
+      writersCreated++;
       assertEquals(DIRECTORY_PATH, getDirectory());
       assertEquals(KEY_SPACE, getKeyspace());
       assertEquals(TABLE, getTable());
@@ -106,12 +109,16 @@ class Cql3SsTableWriterTest {
 
   @Test
   void testInit() throws Exception {
-    Cql3SSTableWriter writer = getCql3SSTableWriter();
+    CQL3SSTableWriterStub writer = getCql3SSTableWriter();
     writer.init();
+
+    // init builds one SSTable writer, from the directory, keyspace, table, buffer size and key
+    // checked in the stub
+    assertEquals(1, writer.writersCreated);
   }
 
-  private Cql3SSTableWriter getCql3SSTableWriter() throws HopPluginException {
-    Cql3SSTableWriter writer = new CQL3SSTableWriterStub();
+  private CQL3SSTableWriterStub getCql3SSTableWriter() throws HopPluginException {
+    CQL3SSTableWriterStub writer = new CQL3SSTableWriterStub();
     writer.setPrimaryKey(KEY_FIELD);
     IRowMeta rmi = mock(IRowMeta.class);
     IValueMeta one = ValueMetaFactory.createValueMeta(KEY_FIELD, ValueMetaBase.TYPE_INTEGER);
