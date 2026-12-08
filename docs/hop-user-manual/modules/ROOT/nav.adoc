@@ -536,6 +536,7 @@ under the License.
 ** xref:database/databases/snowflake.adoc[Snowflake]
 ** xref:database/databases/sqlite.adoc[SqLite]
 ** xref:database/databases/sybase.adoc[Sybase]
+** xref:database/databases/sybase-jconnect.adoc[Sybase ASE (jConnect)]
 ** xref:database/databases/sybaseiq.adoc[Sybase IQ]
 ** xref:database/databases/teradata.adoc[Teradata]
 ** xref:database/databases/vectorwise.adoc[Vectorwise]
