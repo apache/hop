@@ -73,12 +73,20 @@ public class HopVfsNamespace implements AutoCloseable {
 
   HopVfsNamespace(String description) throws HopException {
     this.description = description;
-    this.fileSystemManager = HopVfs.createFileSystemManager();
+    this.fileSystemManager = initializedManager();
+  }
+
+  /** A new file system manager, ready to use. One that cannot start is closed again. */
+  private DefaultFileSystemManager initializedManager() throws HopException {
+    DefaultFileSystemManager manager = HopVfs.createFileSystemManager();
     try {
-      this.fileSystemManager.init();
+      manager.init();
     } catch (Exception e) {
+      // The providers that did start keep their resources until the manager is closed.
+      closeManager(manager);
       throw new HopException("Error initializing the file system manager of " + description, e);
     }
+    return manager;
   }
 
   /**
@@ -117,12 +125,7 @@ public class HopVfsNamespace implements AutoCloseable {
    */
   synchronized void rebuild() throws HopException {
     DefaultFileSystemManager previous = fileSystemManager;
-    DefaultFileSystemManager fresh = HopVfs.createFileSystemManager();
-    try {
-      fresh.init();
-    } catch (Exception e) {
-      throw new HopException("Error initializing the new file system manager of " + description, e);
-    }
+    DefaultFileSystemManager fresh = initializedManager();
     fileSystemManager = fresh;
     if (metadataProvider != null) {
       registerNamedProviders(variables, metadataProvider);

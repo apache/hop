@@ -18,7 +18,6 @@
 package org.apache.hop.ui.hopgui.perspective.execution;
 
 import java.lang.reflect.InvocationTargetException;
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -237,8 +236,6 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
    * @return value of locationMap
    */
   @Getter private Map<String, ExecutionInfoLocation> locationMap;
-
-  public static final SimpleDateFormat START_DATE_FORMAT = new SimpleDateFormat("yyyy/MM/dd HH:mm");
 
   public ExecutionPerspective() {
     instance = this;
@@ -1244,7 +1241,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       ExecutionState state) {
     try {
       String label = execution.getName();
-      label += " - " + START_DATE_FORMAT.format(execution.getExecutionStartDate());
+      label += " - " + DefaultExecutionSelector.formatStartDate(execution.getExecutionStartDate());
       executionItem.setText(label);
       executionItem.setData(execution);
 
@@ -1262,9 +1259,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       ExecutionState state) {
     try {
       String label = execution.getName();
-      label +=
-          " - "
-              + new SimpleDateFormat("yyyy/MM/dd HH:mm").format(execution.getExecutionStartDate());
+      label += " - " + DefaultExecutionSelector.formatStartDate(execution.getExecutionStartDate());
       executionItem.setText(label);
       executionItem.setData(execution);
 

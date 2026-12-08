@@ -17,8 +17,10 @@
 
 package org.apache.hop.execution;
 
-import java.text.SimpleDateFormat;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import org.apache.commons.lang3.StringUtils;
@@ -35,7 +37,14 @@ public record DefaultExecutionSelector(
     String filterText,
     LastPeriod startDateFilter)
     implements IExecutionSelector {
-  public static final SimpleDateFormat START_DATE_FORMAT = new SimpleDateFormat("yyyy/MM/dd HH:mm");
+  /** Thread safe: Hop Web filters the executions of several sessions at once. */
+  public static final DateTimeFormatter START_DATE_FORMAT =
+      DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm");
+
+  /** The start date of an execution as it is shown, and as the filter text is matched against. */
+  public static String formatStartDate(Date startDate) {
+    return START_DATE_FORMAT.format(startDate.toInstant().atZone(ZoneId.systemDefault()));
+  }
 
   public boolean isSelected(Execution execution) {
     if (execution == null) {
@@ -57,7 +66,7 @@ public record DefaultExecutionSelector(
       boolean match = name.toLowerCase().contains(filterText.toLowerCase());
       match = match || id.contains(filterText);
       if (execution.getExecutionStartDate() != null) {
-        String startDateString = START_DATE_FORMAT.format(execution.getExecutionStartDate());
+        String startDateString = formatStartDate(execution.getExecutionStartDate());
         match = match || startDateString.contains(filterText);
       }
       if (!match) {

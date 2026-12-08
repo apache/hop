@@ -61,6 +61,8 @@ public class HdfsStreamingOutputStream extends OutputStream {
   static HdfsStreamingOutputStream start(
       ExecutorService executor, Uploader uploader, String path, long closeTimeoutSeconds)
       throws IOException {
+    // Closed by the try-with-resources of the upload task below
+    @SuppressWarnings("java:S2095")
     PipedInputStream in = new PipedInputStream(PIPE_BUFFER);
     PipedOutputStream out = new PipedOutputStream(in);
     HdfsStreamingOutputStream stream =

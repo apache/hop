@@ -18,6 +18,8 @@ package org.apache.hop.vfs.smb;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
@@ -33,6 +35,7 @@ import com.hierynomus.smbj.connection.Connection;
 import com.hierynomus.smbj.connection.LeaseManager;
 import com.hierynomus.smbj.session.Session;
 import com.hierynomus.smbj.share.DiskShare;
+import com.hierynomus.smbj.share.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -101,6 +104,39 @@ class SmbjSmbShareTest {
     order.verify(connection).close();
     order.verify(client).connect("files.example", 445);
     verify(leases, never()).close();
+  }
+
+  @Test
+  void aReadThatCannotStartClosesTheFile() throws Exception {
+    SmbjSmbShare share = share(mock(SMBClient.class));
+    File file = openedFile(share);
+    when(file.getInputStream()).thenThrow(new IllegalStateException("the share went away"));
+
+    assertThrows(Exception.class, () -> share.openRead("report.csv"));
+
+    verify(file).close();
+  }
+
+  @Test
+  void aWriteThatCannotStartClosesTheFile() throws Exception {
+    SmbjSmbShare share = share(mock(SMBClient.class));
+    File file = openedFile(share);
+    when(file.getOutputStream(anyBoolean()))
+        .thenThrow(new IllegalStateException("the share went away"));
+
+    assertThrows(Exception.class, () -> share.openWrite("report.csv", false));
+
+    verify(file).close();
+  }
+
+  /** A connected share on which every file opens. */
+  private static File openedFile(SmbjSmbShare share) throws Exception {
+    DiskShare disk = mock(DiskShare.class);
+    when(disk.isConnected()).thenReturn(true);
+    File file = mock(File.class);
+    when(disk.openFile(anyString(), any(), any(), any(), any(), any())).thenReturn(file);
+    bind(share, mock(Connection.class), mock(Session.class), disk);
+    return file;
   }
 
   private static SmbjSmbShare share(SMBClient client) {

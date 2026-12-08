@@ -31,6 +31,8 @@ public class SvgSupport {
 
   private static final String PARSER = XMLResourceDescriptor.getXMLParserClassName();
 
+  // One SVG document factory per thread on purpose, reused for every image it loads
+  @SuppressWarnings("java:S5164")
   private static final ThreadLocal<SAXSVGDocumentFactory> SVG_FACTORY_THREAD_LOCAL =
       new ThreadLocal<>();
 

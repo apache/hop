@@ -3071,6 +3071,8 @@ public class TextFileInputDialog extends BaseTransformDialog
           isr = new InputStreamReader(f);
         }
         EncodingType encodingType = EncodingType.guessEncodingType(isr.getEncoding());
+        // Only reads from the stream that the finally block below closes
+        @SuppressWarnings("java:S2095")
         TextFileLineScanner lineScanner = new TextFileLineScanner(isr);
 
         int lineNr = 0;

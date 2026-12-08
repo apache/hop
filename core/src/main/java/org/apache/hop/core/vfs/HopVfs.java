@@ -352,8 +352,8 @@ public class HopVfs {
   }
 
   static DefaultFileSystemManager createFileSystemManager() throws HopException {
+    DefaultFileSystemManager fsm = new DefaultFileSystemManager();
     try {
-      DefaultFileSystemManager fsm = new DefaultFileSystemManager();
       fsm.addProvider("ram", new org.apache.commons.vfs2.provider.ram.RamFileProvider());
       fsm.addProvider("file", new HopLocalFileProvider());
       fsm.addProvider("res", new org.apache.commons.vfs2.provider.res.ResourceFileProvider());
@@ -421,6 +421,8 @@ public class HopVfs {
       }
       return fsm;
     } catch (Exception e) {
+      // Adding a provider starts it, so the ones added so far are closed with the manager.
+      fsm.close();
       throw new HopException("Error creating file system manager", e);
     }
   }

@@ -52,6 +52,8 @@ public final class PgVectorDatabase {
       throw new HopException(
           BaseMessages.getString(PKG, "PgVectorDatabase.Error.ConnectionNotFound", resolvedName));
     }
+    // Returned connected: the callers disconnect it when they are done
+    @SuppressWarnings("java:S2095")
     Database database = new Database(loggingObject, variables, databaseMeta);
     database.connect();
     return database;

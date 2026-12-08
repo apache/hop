@@ -288,8 +288,7 @@ public class SqlStatementsDialog extends Dialog {
         SqlStatement stat = stats.get(j);
         DatabaseMeta databaseMeta = stat.getDatabase();
         if (databaseMeta != null && !stat.hasError()) {
-          Database db = new Database(loggingObject, variables, databaseMeta);
-          try {
+          try (Database db = new Database(loggingObject, variables, databaseMeta)) {
             db.connect();
             try {
               db.execStatements(stat.getSql());
@@ -311,8 +310,6 @@ public class SqlStatementsDialog extends Dialog {
                     "SQLStatementDialog.Error.CouldNotConnect",
                     (databaseMeta == null ? "" : databaseMeta.getName())),
                 dbe);
-          } finally {
-            db.disconnect();
           }
         }
       }

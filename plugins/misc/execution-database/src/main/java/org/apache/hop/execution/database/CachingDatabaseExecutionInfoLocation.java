@@ -302,6 +302,9 @@ public class CachingDatabaseExecutionInfoLocation extends BaseCachingExecutionIn
    * the workflow stops, which left the cache timer writing through that closed connection.
    */
   private void connectDatabase() throws HopException {
+    // Kept open in the database field for the life of the location; disconnected below when
+    // connecting fails
+    @SuppressWarnings("java:S2095")
     Database db =
         new Database(
             new LoggingObject("CachingDatabaseExecutionInfoLocation"), variables, databaseMeta);

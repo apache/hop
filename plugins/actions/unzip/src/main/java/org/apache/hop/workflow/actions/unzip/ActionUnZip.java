@@ -161,9 +161,6 @@ public class ActionUnZip extends ActionBase implements Cloneable, IAction {
   boolean successConditionBrokenExit = false;
   int limitFiles = 0;
 
-  private static SimpleDateFormat daf;
-  private boolean dateFormatSet = false;
-
   public ActionUnZip(String n) {
     super(n, "");
     zipFilename = null;
@@ -1243,41 +1240,20 @@ public class ActionUnZip extends ActionBase implements Cloneable, IAction {
 
     retval = retval.substring(0, lastindexOfDot);
 
-    if (daf == null) {
-      daf = new SimpleDateFormat();
-    }
-
     Date timestamp = new Date();
     if (addOriginalTimestamp) {
       timestamp = new Date(file.getContent().getLastModifiedTime());
     }
 
     if (specifyFormat && !Utils.isEmpty(dateTimeFormat)) {
-      if (!dateFormatSet) {
-        daf.applyPattern(dateTimeFormat);
-      }
-      String dt = daf.format(timestamp);
-      retval += dt;
+      retval += new SimpleDateFormat(dateTimeFormat).format(timestamp);
     } else {
-
       if (addDate) {
-        if (!dateFormatSet) {
-          daf.applyPattern("yyyyMMdd");
-        }
-        String d = daf.format(timestamp);
-        retval += "_" + d;
+        retval += "_" + new SimpleDateFormat("yyyyMMdd").format(timestamp);
       }
       if (addTime) {
-        if (!dateFormatSet) {
-          daf.applyPattern("HHmmssSSS");
-        }
-        String t = daf.format(timestamp);
-        retval += "_" + t;
+        retval += "_" + new SimpleDateFormat("HHmmssSSS").format(timestamp);
       }
-    }
-
-    if (daf != null) {
-      dateFormatSet = true;
     }
 
     retval += filename.substring(lastindexOfDot, lenstring);

@@ -106,13 +106,13 @@ public class RssNotificationProvider implements INotificationProvider {
     URI target = NotificationHttp.requestable(feedUrl);
 
     try {
-      CloseableHttpClient client = NotificationHttp.newClient(target, username, password);
       HttpGet request = new HttpGet(target);
       request.addHeader(
           "Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml");
       conditional.applyTo(request);
 
-      try (ClassicHttpResponse response = (ClassicHttpResponse) client.execute(request)) {
+      try (CloseableHttpClient client = NotificationHttp.newClient(target, username, password);
+          ClassicHttpResponse response = (ClassicHttpResponse) client.execute(request)) {
         // Check HTTP status code
         int statusCode = response.getCode();
         if (statusCode == 304) {

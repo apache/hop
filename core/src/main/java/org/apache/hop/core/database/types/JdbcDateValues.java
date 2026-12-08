@@ -39,6 +39,8 @@ public final class JdbcDateValues {
   /** The calendar a thread last handed to a driver, with the time zone it was made for. */
   private record ZoneCalendar(TimeZone timeZone, Calendar calendar) {}
 
+  // One calendar per thread on purpose, reused for every value it binds
+  @SuppressWarnings("java:S5164")
   private static final ThreadLocal<ZoneCalendar> CALENDARS = new ThreadLocal<>();
 
   private JdbcDateValues() {

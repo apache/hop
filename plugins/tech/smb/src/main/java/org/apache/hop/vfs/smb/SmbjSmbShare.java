@@ -141,6 +141,8 @@ final class SmbjSmbShare implements SmbShare {
 
   @Override
   public InputStream openRead(String sharePath) throws IOException {
+    // Closed by the stream returned below, or right here when that stream cannot be opened
+    @SuppressWarnings("java:S2095")
     com.hierynomus.smbj.share.File file =
         disk()
             .openFile(
@@ -150,7 +152,15 @@ final class SmbjSmbShare implements SmbShare {
                 SMB2ShareAccess.ALL,
                 SMB2CreateDisposition.FILE_OPEN,
                 FILE_OPTIONS);
-    return new FilterInputStream(file.getInputStream()) {
+    InputStream stream;
+    try {
+      stream = file.getInputStream();
+    } catch (RuntimeException e) {
+      // No stream to close the file with: close it here.
+      closeQuietly(file);
+      throw SmbErrors.io(e);
+    }
+    return new FilterInputStream(stream) {
       @Override
       public void close() throws IOException {
         try {
@@ -165,6 +175,8 @@ final class SmbjSmbShare implements SmbShare {
   @Override
   public OutputStream openWrite(String sharePath, boolean append) throws IOException {
     mkdirs(parent(sharePath));
+    // Closed by the stream returned below, or right here when that stream cannot be opened
+    @SuppressWarnings("java:S2095")
     com.hierynomus.smbj.share.File file =
         disk()
             .openFile(
@@ -176,8 +188,16 @@ final class SmbjSmbShare implements SmbShare {
                     ? SMB2CreateDisposition.FILE_OPEN_IF
                     : SMB2CreateDisposition.FILE_OVERWRITE_IF,
                 FILE_OPTIONS);
-    // true starts the stream at the current end of the file.
-    return new FilterOutputStream(file.getOutputStream(append)) {
+    OutputStream stream;
+    try {
+      // true starts the stream at the current end of the file.
+      stream = file.getOutputStream(append);
+    } catch (RuntimeException e) {
+      // No stream to close the file with: close it here.
+      closeQuietly(file);
+      throw SmbErrors.io(e);
+    }
+    return new FilterOutputStream(stream) {
       @Override
       public void write(byte[] b, int off, int len) throws IOException {
         out.write(b, off, len);

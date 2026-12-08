@@ -437,7 +437,10 @@ public class RedshiftBulkLoader
               .build()
               .resolveCredentials();
         case IAM_DEFAULT_CHAIN:
-          return DefaultCredentialsProvider.create().resolveCredentials();
+          // create() hands out the SDK's shared provider: closing it would break its other users
+          @SuppressWarnings("java:S2095")
+          DefaultCredentialsProvider shared = DefaultCredentialsProvider.create();
+          return shared.resolveCredentials();
         default:
           throw new HopException(
               BaseMessages.getString(
