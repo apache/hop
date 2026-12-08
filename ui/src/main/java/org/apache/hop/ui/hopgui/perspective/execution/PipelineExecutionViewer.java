@@ -333,7 +333,23 @@ public class PipelineExecutionViewer extends BaseExecutionViewer
       infoView.add("End", formatDate(executionState.getExecutionEndDate()));
       infoView.add("Duration", formatExecutionDuration(execution, executionState));
       infoView.add("Type", executionState.getExecutionType().name());
-      infoView.add("Status", statusDescription);
+      if (executionState.isFinishedWithRejectedRows()) {
+        // The stored status stays the one of a finished run: Hop Server and older clients wait for
+        // it
+        TableItem status =
+            infoView.add(
+                "Status",
+                BaseMessages.getString(
+                    PKG, "PipelineExecutionViewer.Status.FinishedWithRejectedRows"));
+        status.setBackground(GuiResource.getInstance().getColorCream());
+      } else {
+        infoView.add("Status", statusDescription);
+      }
+      if (executionState.getRejectedRows() > 0) {
+        infoView.add(
+            BaseMessages.getString(PKG, "PipelineExecutionViewer.RejectedRows"),
+            Long.toString(executionState.getRejectedRows()));
+      }
       infoView.add("Status Last updated", formatDate(executionState.getUpdateTime()));
       infoView.add(
           "Failed",

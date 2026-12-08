@@ -84,6 +84,14 @@ run_hop "0004-pass.hpl" "${RESULT_DIR}/pass.json"
 check 'r["success"] is True' "that the run succeeded"
 check 'r["failure"] is None' "that there was no failure"
 check 'r["failures"] == []' "that nothing failed"
+check 'r["degraded"] is False and r["rejectedRows"] == []' "that the run was not degraded"
+
+# Rows that go down an error hop: the run succeeds, but is degraded (issue #9903)
+run_hop "0008-rejected-rows.hpl" "${RESULT_DIR}/rejected.json"
+check 'r["success"] is True' "that the run with rejected rows succeeded"
+check 'r["degraded"] is True' "that the run with rejected rows was degraded"
+check 'r["counters"]["rejected"] == 2' "that 2 rows were rejected"
+check 'r["rejectedRows"] == [{"transform": "Convert", "copy": 0, "rows": 2}]' "which transform rejected the rows"
 
 # The usual error handling: Abort on the failure hop. The root cause is the transform that failed
 # in the pipeline, not the Abort action.
@@ -98,4 +106,4 @@ check 'root(r["failure"])["component"]["pluginId"] == "Abort"' "which transform 
 check 'r["failure"]["category"] == root(r["failure"])["category"]' "the category of the root cause"
 
 rm -rf "${RESULT_DIR}"
-echo "hop run --result-json says why the pipeline and the workflow failed, and that the passing pipeline succeeded"
+echo "hop run --result-json says why the pipeline and the workflow failed, that the passing pipeline succeeded, and that the pipeline with rejected rows was degraded"

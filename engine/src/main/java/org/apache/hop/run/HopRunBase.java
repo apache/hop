@@ -51,6 +51,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.RejectedRows;
 import org.apache.hop.execution.failure.ExecutionFailures;
 import org.apache.hop.lineage.hub.LineageHub;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
@@ -332,6 +333,8 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
       runResult.setStartDate(pipelineEngine.getExecutionStartDate());
       runResult.setEndDate(pipelineEngine.getExecutionEndDate());
       runResult.setCountersFrom(pipelineEngine.getResult());
+      runResult.setRejectedRows(RejectedRows.of(pipelineEngine));
+      runResult.setDegraded(runResult.isSuccess() && !runResult.getRejectedRows().isEmpty());
       runResult.setFailure(pipelineEngine.getRunFailure());
       runResult.setFailures(pipelineEngine.getFailures());
     } else if (workflowEngine != null) {

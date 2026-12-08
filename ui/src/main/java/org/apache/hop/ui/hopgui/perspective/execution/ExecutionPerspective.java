@@ -1289,6 +1289,9 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
     }
     if (state.isFailed()) {
       executionItem.setBackground(GuiResource.getInstance().getColorLightRed());
+    } else if (state.isFinishedWithRejectedRows()) {
+      // Finished without errors, but rows went down error hops
+      executionItem.setBackground(GuiResource.getInstance().getColorCream());
     } else if (state.isStale(loggingInterval)) {
       executionItem.setBackground(GuiResource.getInstance().getColorLightGray());
     } else if (state.isRunning()) {

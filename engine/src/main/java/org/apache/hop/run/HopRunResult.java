@@ -27,6 +27,7 @@ import lombok.Setter;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.failure.ExecutionFailure;
 import org.apache.hop.core.failure.FailureCause;
+import org.apache.hop.execution.RejectedRows;
 
 /**
  * What hop-run writes to the file of {@code --result-json}: whether the run succeeded, its counters
@@ -67,6 +68,15 @@ public class HopRunResult {
 
   /** Row and error counters of the run: errors, read, written, input, output, updated, ... */
   private Map<String, Long> counters = new LinkedHashMap<>();
+
+  /**
+   * For a pipeline: whether it succeeded, but transforms sent rows down their error hops. Always
+   * false for a workflow. The exit code doesn't change.
+   */
+  private boolean degraded;
+
+  /** For a pipeline, the transform copies that sent rows down their error hops. */
+  private List<RejectedRows.TransformCopy> rejectedRows = new ArrayList<>();
 
   /** Why the run failed, null when it did not. */
   private ExecutionFailure failure;
