@@ -539,7 +539,7 @@ public class HttpPost extends BaseTransform<HttpPostMeta, HttpPostData> {
       data.realHttpPassword = Utils.resolvePassword(variables, meta.getHttpPassword());
 
       data.realSocketTimeout = Const.toInt(resolve(meta.getSocketTimeout()), -1);
-      data.realConnectionTimeout = Const.toInt(resolve(meta.getSocketTimeout()), -1);
+      data.realConnectionTimeout = Const.toInt(resolve(meta.getConnectionTimeout()), -1);
       data.realcloseIdleConnectionsTime =
           Const.toInt(resolve(meta.getCloseIdleConnectionsTime()), -1);
 

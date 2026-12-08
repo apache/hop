@@ -51,6 +51,8 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 
 /** Integration-style tests for {@link HttpPost#callHttpPOST} using an embedded HTTP server. */
@@ -59,6 +61,7 @@ class HttpPostExecutionTest {
   private static HttpServer server;
   private static int port;
 
+  private static final AtomicReference<String> lastRequestMethod = new AtomicReference<>();
   private static final AtomicReference<String> lastRequestBody = new AtomicReference<>();
   private static final AtomicReference<String> lastRequestContentType = new AtomicReference<>();
 
@@ -74,6 +77,7 @@ class HttpPostExecutionTest {
         "/echo",
         exchange -> {
           byte[] body = exchange.getRequestBody().readAllBytes();
+          lastRequestMethod.set(exchange.getRequestMethod());
           lastRequestBody.set(new String(body, StandardCharsets.UTF_8));
           lastRequestContentType.set(exchange.getRequestHeaders().getFirst("Content-type"));
           exchange.sendResponseHeaders(200, body.length);
@@ -137,6 +141,7 @@ class HttpPostExecutionTest {
 
   @BeforeEach
   void resetCaptures() {
+    lastRequestMethod.set(null);
     lastRequestBody.set(null);
     lastRequestContentType.set(null);
   }
@@ -178,6 +183,45 @@ class HttpPostExecutionTest {
   }
 
   // ---- tests ----
+
+  @ParameterizedTest
+  @CsvSource({
+    "400, 4000, 400, 4000",
+    "400, '', 400, -1",
+    "'', 4000, -1, 4000",
+    "10000, 10000, 10000, 10000"
+  })
+  void processRowUsesIndependentTimeouts(
+      String connectionTimeout, String socketTimeout, int expectedConnection, int expectedSocket)
+      throws Exception {
+    HttpPostMeta meta = bodyOnlyMeta();
+    meta.setUrl(baseUrl() + "/echo");
+    meta.setConnectionTimeout(connectionTimeout);
+    meta.setSocketTimeout(socketTimeout);
+    meta.setRequestEntity("payload");
+
+    HttpPostData data = new HttpPostData();
+    HttpPost http = spy(newPost(meta, data));
+    RowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("payload"));
+    doReturn(new Object[] {"timeout-regression"}).when(http).getRow();
+    doReturn(rowMeta).when(http).getInputRowMeta();
+    doNothing().when(http).putRow(any(IRowMeta.class), any(Object[].class));
+
+    assertTrue(http.init());
+    try {
+      assertTrue(http.processRow());
+      ArgumentCaptor<Object[]> outputRow = ArgumentCaptor.forClass(Object[].class);
+      verify(http).putRow(any(IRowMeta.class), outputRow.capture());
+      assertEquals("POST", lastRequestMethod.get());
+      assertEquals("timeout-regression", lastRequestBody.get());
+      assertEquals("timeout-regression", outputRow.getValue()[1]);
+      assertEquals(expectedConnection, data.realConnectionTimeout);
+      assertEquals(expectedSocket, data.realSocketTimeout);
+    } finally {
+      http.dispose();
+    }
+  }
 
   @Test
   void callHttpPOSTReturnsBodyAndTracksDataVolumeIn() throws Exception {
