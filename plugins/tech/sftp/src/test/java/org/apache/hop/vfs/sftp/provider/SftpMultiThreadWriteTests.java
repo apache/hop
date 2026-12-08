@@ -16,7 +16,6 @@
  */
 package org.apache.hop.vfs.sftp.provider;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
@@ -79,8 +78,10 @@ public class SftpMultiThreadWriteTests extends AbstractProviderTestCase {
           () -> {
             try {
               final FileObject fileObjectCopy = scratchFolder.resolveFile(fileName);
-
-              assertFalse(fileObjectCopy.exists());
+              if (fileObjectCopy.exists()) {
+                // The copy is there before it was made: the scratch folder was not empty
+                return false;
+              }
               fileObjectCopy.copyFrom(localFileObject, Selectors.SELECT_SELF);
             } catch (final Throwable e) {
               return false;

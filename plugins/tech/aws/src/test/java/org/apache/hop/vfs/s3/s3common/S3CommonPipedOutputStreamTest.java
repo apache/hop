@@ -25,6 +25,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.logging.HopLogStore;
@@ -124,10 +125,7 @@ class S3CommonPipedOutputStreamTest {
     IOException failure =
         assertThrows(
             IOException.class,
-            () -> {
-              out.write(new byte[] {1, 2, 3});
-              out.close();
-            },
+            () -> writeAndClose(out),
             "a failed S3 upload must be reported, not silently swallowed");
     assertTrue(failure.getMessage().contains("test-bucket/test-key"), failure.getMessage());
     assertNotNull(failure.getCause(), "the S3 error must be the cause");
@@ -165,5 +163,12 @@ class S3CommonPipedOutputStreamTest {
     assertTrue(
         failure.getCause().getMessage().contains("simulated S3 failure"),
         failure.getCause().getMessage());
+  }
+
+  /** Writes a few bytes and closes: a failed upload is reported by either of the two. */
+  private static void writeAndClose(OutputStream out) throws IOException {
+    try (out) {
+      out.write(new byte[] {1, 2, 3});
+    }
   }
 }

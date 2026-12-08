@@ -19,8 +19,8 @@ package org.apache.hop.vfs.sftp.provider;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
-import java.io.InputStream;
 import org.apache.commons.vfs2.AbstractProviderTestConfig;
+import org.apache.commons.vfs2.FileContent;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
 import org.apache.commons.vfs2.FileSystemManager;
@@ -88,14 +88,8 @@ public class SftpPutChannelTest extends ProviderTestSuiteJunit5 {
     assumeTrue(
         System.getProperty("test.sftp.uri") != null,
         "Test requires SFTP server configured via system property");
-    final FileObject file = getReadFolder().resolveFile("file-does-not-exist.txt");
-    assertThrows(
-        FileSystemException.class,
-        () -> {
-          try (InputStream ignored = file.getContent().getInputStream()) {
-            // Should throw exception before reaching here
-          }
-        });
+    final FileContent content = getReadFolder().resolveFile("file-does-not-exist.txt").getContent();
+    assertThrows(FileSystemException.class, content::getInputStream);
     // Original test also verified channel count:
     // final int channelCount = AbstractSftpProviderTestCase.getChannelCount();
     // assertEquals(0, channelCount, "Expected 0 channels after exception");

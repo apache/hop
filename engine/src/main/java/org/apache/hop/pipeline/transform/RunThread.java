@@ -58,8 +58,10 @@ public class RunThread implements Runnable {
     }
   }
 
-  // Safe: the stack trace goes to the local stderr only, never to a remote client
-  @SuppressWarnings("java:S4507")
+  // Safe: the stack trace goes to the local stderr only, never to a remote client.
+  // The throw in the finally block is a dispose failure: it is added to the run failure with
+  // addSuppressed first, so the run failure is never lost.
+  @SuppressWarnings({"java:S4507", "java:S1143"})
   private void runActivated() {
     Throwable failure = null;
     try {

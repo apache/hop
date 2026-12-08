@@ -343,22 +343,14 @@ class DmlStatementBuilderTest {
   }
 
   @Test
-  void castWithoutNativeTypeFails() {
+  void castWithoutNativeTypeFails() throws Exception {
     DmlSyntax casting = merge(DmlSyntax.RowSource.VALUES, true, "");
     for (String missing : new String[] {null, "", "  "}) {
+      DmlSpec spec =
+          DmlSpec.upsert(
+              "TGT", List.of(ID), List.of(new DmlColumn("NAME", missing)), List.of(), false);
       HopDatabaseException e =
-          assertThrows(
-              HopDatabaseException.class,
-              () ->
-                  build(
-                      casting,
-                      MERGE,
-                      DmlSpec.upsert(
-                          "TGT",
-                          List.of(ID),
-                          List.of(new DmlColumn("NAME", missing)),
-                          List.of(),
-                          false)));
+          assertThrows(HopDatabaseException.class, () -> build(casting, MERGE, spec));
       assertTrue(e.getMessage().contains("NAME"), e.getMessage());
     }
   }
@@ -385,13 +377,12 @@ class DmlStatementBuilderTest {
   }
 
   @Test
-  void anUnsupportedPlanIsRefusedWithItsReason() {
+  void anUnsupportedPlanIsRefusedWithItsReason() throws Exception {
+    DmlPlan plan = DmlPlan.unsupported(null, "no upsert here");
+    DmlSpec spec = upsertSpec();
     HopDatabaseException e =
         assertThrows(
-            HopDatabaseException.class,
-            () ->
-                DmlStatementBuilder.upsert(
-                    databaseMeta, DmlPlan.unsupported(null, "no upsert here"), upsertSpec()));
+            HopDatabaseException.class, () -> DmlStatementBuilder.upsert(databaseMeta, plan, spec));
     assertTrue(e.getMessage().contains("no upsert here"), e.getMessage());
   }
 
@@ -404,9 +395,9 @@ class DmlStatementBuilderTest {
   }
 
   @Test
-  void anUpsertNeedsAForm() {
-    assertThrows(
-        HopDatabaseException.class, () -> build(DmlSyntax.STANDARD_MERGE, null, upsertSpec()));
+  void anUpsertNeedsAForm() throws Exception {
+    DmlSpec spec = upsertSpec();
+    assertThrows(HopDatabaseException.class, () -> build(DmlSyntax.STANDARD_MERGE, null, spec));
   }
 
   // ------------------------------------------------------------------------------ ON CONFLICT

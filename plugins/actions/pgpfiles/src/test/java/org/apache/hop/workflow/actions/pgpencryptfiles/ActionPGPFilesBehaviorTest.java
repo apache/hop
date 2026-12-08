@@ -20,6 +20,7 @@ package org.apache.hop.workflow.actions.pgpencryptfiles;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -81,7 +82,7 @@ class ActionPGPFilesBehaviorTest {
     ActionPGPEncryptFiles action = encryptAction(sandbox.resolve("missing-gpg").toString());
     Result result = assertDoesNotThrow(() -> action.execute(new Result(), 0));
 
-    assert result != null;
+    assertNotNull(result);
     assertFalse(result.isResult());
     assertEquals(1, result.getNrErrors());
   }
@@ -91,7 +92,7 @@ class ActionPGPFilesBehaviorTest {
     ActionPGPDecryptFiles action = decryptAction(sandbox.resolve("missing-gpg").toString());
     Result result = assertDoesNotThrow(() -> action.execute(new Result(), 0));
 
-    assert result != null;
+    assertNotNull(result);
     assertFalse(result.isResult());
     assertEquals(1, result.getNrErrors());
   }

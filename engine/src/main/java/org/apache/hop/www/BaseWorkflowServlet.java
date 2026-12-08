@@ -53,6 +53,8 @@ public abstract class BaseWorkflowServlet extends BodyHttpServlet {
     return createWorkflow(workflowConfiguration, 0);
   }
 
+  // The lambda is not a thread: HopServerAdmission runs it on the caller's own thread
+  @SuppressWarnings("java:S2654")
   protected IWorkflowEngine<WorkflowMeta> createWorkflow(
       WorkflowConfiguration workflowConfiguration, int maxConcurrent) throws HopException {
     WorkflowExecutionConfiguration workflowExecutionConfiguration =
@@ -126,6 +128,8 @@ public abstract class BaseWorkflowServlet extends BodyHttpServlet {
     return createPipeline(pipelineConfiguration, 0);
   }
 
+  // The lambda is not a thread: HopServerAdmission runs it on the caller's own thread
+  @SuppressWarnings("java:S2654")
   protected IPipelineEngine<PipelineMeta> createPipeline(
       PipelineConfiguration pipelineConfiguration, int maxConcurrent) throws HopException {
     PipelineMeta pipelineMeta = pipelineConfiguration.getPipelineMeta();

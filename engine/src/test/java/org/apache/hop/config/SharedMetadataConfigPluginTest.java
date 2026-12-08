@@ -185,11 +185,12 @@ class SharedMetadataConfigPluginTest {
   void jsonAndFileTogetherAreRejected() throws Exception {
     Path export = tempDir.resolve("export.json");
     Files.writeString(export, exportJson("host-a"));
+    String json = exportJson("host-b");
     assertThrows(
         HopException.class,
         () ->
             handle(
-                "--shared-metadata-import-json=" + exportJson("host-b"),
+                "--shared-metadata-import-json=" + json,
                 "--shared-metadata-import-file=" + export));
   }
 

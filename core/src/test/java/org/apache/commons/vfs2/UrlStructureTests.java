@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.net.URLConnection;
 import org.junit.jupiter.api.Test;
 
 /** URL Test cases for providers that supply structural info. */
@@ -46,8 +47,8 @@ public class UrlStructureTests extends AbstractProviderTestCase {
     assertTrue(folder.exists());
 
     // Try getting the content of a folder
-    final IOException e =
-        assertThrows(IOException.class, () -> folder.getURL().openConnection().getInputStream());
+    final URLConnection connection = folder.getURL().openConnection();
+    final IOException e = assertThrows(IOException.class, connection::getInputStream);
     assertSameMessage("vfs.provider/read-not-file.error", folder, e);
   }
 }

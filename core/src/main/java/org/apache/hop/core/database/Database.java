@@ -5294,25 +5294,23 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
       limitProcedureRows();
       callProcedure(names, directions, types, null, IValueMeta.TYPE_NONE, true);
       ResultSet resultSet = takeProcedureResultSet();
+      IRowMeta fields;
       try {
-        if (resultSet == null) {
-          return new RowMeta();
-        }
-        try {
-          return getRowInfo(resultSet.getMetaData(), databaseMeta.isMySqlVariant(), false);
-        } catch (SQLException e) {
-          throw new HopDatabaseException("Unable to get procedure result fields", e);
-        }
-      } finally {
-        if (resultSet != null) {
-          try {
-            resultSet.close();
-          } catch (SQLException e) {
-            throw new HopDatabaseException("Unable to close procedure result set", e);
-          }
-        }
-        discardProcedureResults();
+        fields =
+            resultSet == null
+                ? new RowMeta()
+                : getRowInfo(resultSet.getMetaData(), databaseMeta.isMySqlVariant(), false);
+      } catch (SQLException e) {
+        HopDatabaseException failure =
+            new HopDatabaseException("Unable to get procedure result fields", e);
+        closeProcedureResults(resultSet, failure);
+        throw failure;
+      } catch (HopDatabaseException | RuntimeException e) {
+        closeProcedureResults(resultSet, e);
+        throw e;
       }
+      closeProcedureResults(resultSet, null);
+      return fields;
     } finally {
       closeProcedureStatement();
     }
@@ -5511,6 +5509,44 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     ResultSet resultSet = retainedProcedureResultSet;
     retainedProcedureResultSet = null;
     return resultSet;
+  }
+
+  /**
+   * Close a result set taken with {@link #takeProcedureResultSet()}, then drain every later result
+   * of the current procedure call. Both happen whatever goes wrong with either.
+   *
+   * @param resultSet the taken result set, or {@code null}
+   * @param failure the error the caller is already failing with, or {@code null}. A problem closing
+   *     is added to it instead of replacing it, so the first error is the one reported.
+   * @throws HopDatabaseException when closing fails and the caller is not failing already
+   */
+  public void closeProcedureResults(ResultSet resultSet, Throwable failure)
+      throws HopDatabaseException {
+    HopDatabaseException closing = null;
+    if (resultSet != null) {
+      try {
+        resultSet.close();
+      } catch (SQLException e) {
+        closing = new HopDatabaseException("Unable to close procedure result set", e);
+      }
+    }
+    try {
+      discardProcedureResults();
+    } catch (HopDatabaseException e) {
+      if (closing == null) {
+        closing = e;
+      } else {
+        closing.addSuppressed(e);
+      }
+    }
+    if (closing == null) {
+      return;
+    }
+    if (failure != null) {
+      failure.addSuppressed(closing);
+      return;
+    }
+    throw closing;
   }
 
   /**

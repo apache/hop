@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import org.apache.commons.vfs2.FileContent;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
 import org.apache.commons.vfs2.impl.DefaultFileSystemManager;
@@ -319,9 +320,9 @@ class GitVfsTest {
     @Test
     @DisplayName("A read only connection refuses the write rather than silently dropping it")
     void aReadOnlyConnectionRefusesTheWrite() throws Exception {
-      FileObject file = resolve("ops:///workflows/daily.hwf");
+      FileContent content = resolve("ops:///workflows/daily.hwf").getContent();
 
-      assertThrows(Exception.class, () -> file.getContent().getOutputStream(false));
+      assertThrows(Exception.class, () -> content.getOutputStream(false));
     }
 
     @Test
@@ -415,10 +416,9 @@ class GitVfsTest {
       Path root = checkedOut();
       Files.createSymbolicLink(root.resolve("workflows/outside.txt"), Path.of("/etc/hostname"));
 
-      FileSystemException e =
-          assertThrows(
-              FileSystemException.class,
-              () -> resolve("ops:///workflows/outside.txt").getContent().getInputStream());
+      FileObject outside = resolve("ops:///workflows/outside.txt");
+
+      FileSystemException e = assertThrows(FileSystemException.class, () -> read(outside));
       assertNotNull(e.getMessage());
     }
   }

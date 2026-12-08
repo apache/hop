@@ -160,7 +160,7 @@ class GitHubResourceClientWireMockTest {
   }
 
   @Test
-  void aFailedRequestMidPaginationAbortsInsteadOfTruncating() {
+  void aFailedRequestMidPaginationAbortsInsteadOfTruncating() throws Exception {
     stubCommits(1, "[" + commit("a1", "first", "Ada", "2026-05-01T12:00:00Z") + "]");
     // 504 is not retryable, so this exercises the pagination failure path without retry backoff.
     wireMock.stubFor(
@@ -168,11 +168,9 @@ class GitHubResourceClientWireMockTest {
             .withQueryParam("page", equalTo("2"))
             .willReturn(aResponse().withStatus(504)));
 
-    Exception e =
-        assertThrows(
-            Exception.class,
-            () ->
-                drain(client.openReader(GitResourceType.COMMITS, "apache", "hop", options(1, 10))));
+    GitResourceReader reader =
+        client.openReader(GitResourceType.COMMITS, "apache", "hop", options(1, 10));
+    Exception e = assertThrows(Exception.class, () -> drain(reader));
 
     // The pipeline must fail rather than report a successful run over a partial result set.
     assertTrue(e.getMessage().contains("504") || e.getMessage().contains("pagination"));

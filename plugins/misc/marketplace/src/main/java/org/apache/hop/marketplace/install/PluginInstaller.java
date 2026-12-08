@@ -669,6 +669,8 @@ public class PluginInstaller {
    * @param reinstall whether {@code newVersion} is the installed version again, which is installed
    *     to replace missing or changed files
    */
+  // A folder entry in the rollback archive is empty by design: it only records the folder
+  @SuppressWarnings("java:S9342")
   private Path backUp(InstallReceipt installed, Path dir, String newVersion, boolean reinstall)
       throws HopException {
     String artifactId = installed.getArtifactId();

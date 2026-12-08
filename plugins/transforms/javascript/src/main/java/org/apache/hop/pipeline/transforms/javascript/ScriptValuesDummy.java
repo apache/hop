@@ -18,8 +18,8 @@
 package org.apache.hop.pipeline.transforms.javascript;
 
 import java.awt.event.ComponentListener;
-import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.IRowSet;
@@ -48,6 +48,9 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 public class ScriptValuesDummy implements ITransform {
   private final IRowMeta inputRowMeta;
   private final IRowMeta outputRowMeta;
+
+  /** Extension points write to this, as they do to the map of a real transform. */
+  private final Map<String, Object> extensionDataMap = new HashMap<>();
 
   public ScriptValuesDummy(IRowMeta inputRowMeta, IRowMeta outputRowMeta) {
     this.inputRowMeta = inputRowMeta;
@@ -669,6 +672,6 @@ public class ScriptValuesDummy implements ITransform {
 
   @Override
   public Map<String, Object> getExtensionDataMap() {
-    return Collections.emptyMap();
+    return extensionDataMap;
   }
 }

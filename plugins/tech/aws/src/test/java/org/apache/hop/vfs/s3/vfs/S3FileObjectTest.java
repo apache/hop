@@ -41,6 +41,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
 import org.apache.commons.vfs2.CacheStrategy;
+import org.apache.commons.vfs2.FileContent;
 import org.apache.commons.vfs2.FileName;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
@@ -262,9 +263,9 @@ class S3FileObjectTest {
   }
 
   @Test
-  void testDoGetInputStream() {
-    assertThrows(
-        FileSystemException.class, () -> s3FileObjectBucketSpy.getContent().getInputStream());
+  void testDoGetInputStream() throws Exception {
+    FileContent content = s3FileObjectBucketSpy.getContent();
+    assertThrows(FileSystemException.class, content::getInputStream);
   }
 
   @Test

@@ -145,12 +145,9 @@ class SnowflakeValuesTest {
     var decimal = new ValueMetaBigNumber("b");
     decimal.setLength(10, 2);
     assertEquals("NUMBER(10,2)", SnowflakeValues.snowflakeType(decimal).sql());
+    IValueMeta payload = ValueMetaFactory.createValueMeta("payload", IValueMeta.TYPE_SERIALIZABLE);
     HopException unsupported =
-        assertThrows(
-            HopException.class,
-            () ->
-                SnowflakeValues.snowflakeType(
-                    ValueMetaFactory.createValueMeta("payload", IValueMeta.TYPE_SERIALIZABLE)));
+        assertThrows(HopException.class, () -> SnowflakeValues.snowflakeType(payload));
     assertTrue(unsupported.getMessage().contains("Serializable"));
   }
 }

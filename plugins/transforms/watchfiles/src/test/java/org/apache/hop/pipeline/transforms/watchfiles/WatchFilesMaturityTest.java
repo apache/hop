@@ -220,9 +220,10 @@ class WatchFilesMaturityTest {
     try (JsonFileStateStore store = store()) {
       store.save(files());
       String original = Files.readString(temporary.resolve(ID + ".json"));
-      assertThrows(IOException.class, () -> manager().replay(".*"));
-      assertThrows(IOException.class, () -> manager().reset());
-      assertThrows(IOException.class, () -> manager().backup());
+      WatchFilesStateManager manager = manager();
+      assertThrows(IOException.class, () -> manager.replay(".*"));
+      assertThrows(IOException.class, manager::reset);
+      assertThrows(IOException.class, manager::backup);
       assertEquals(original, Files.readString(temporary.resolve(ID + ".json")));
     }
   }
@@ -252,7 +253,8 @@ class WatchFilesMaturityTest {
     }
     String original = Files.readString(temporary.resolve(ID + ".json"));
     Path invalid = Files.writeString(temporary.resolve("invalid.json"), "{broken");
-    assertThrows(IOException.class, () -> manager().restoreBackup(invalid));
+    WatchFilesStateManager manager = manager();
+    assertThrows(IOException.class, () -> manager.restoreBackup(invalid));
     assertEquals(original, Files.readString(temporary.resolve(ID + ".json")));
   }
 

@@ -190,8 +190,8 @@ public class ProviderReadTests extends AbstractProviderTestCase {
 
     // Try getting the content of a folder
     final FileObject folder = getReadFolderDir1();
-    final FileSystemException e =
-        assertThrows(FileSystemException.class, () -> folder.getContent().getInputStream());
+    final FileContent content = folder.getContent();
+    final FileSystemException e = assertThrows(FileSystemException.class, content::getInputStream);
     assertSameMessage("vfs.provider/read-not-file.error", folder, e);
   }
 

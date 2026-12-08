@@ -83,6 +83,9 @@ public class LinterConfigPlugin implements IConfigOptions, IGuiPluginModelWidget
    * this} — so every runtime caller read a fresh object holding nothing but defaults. That made all
    * of these options inert, and they did not survive a restart either.
    */
+  // A new instance per call is deliberate: the configuration perspective looks this method up by
+  // name, and each call has to read the current values from hop-config.json
+  @SuppressWarnings("java:S9437")
   public static LinterConfigPlugin getInstance() {
     return new LinterConfigPlugin();
   }

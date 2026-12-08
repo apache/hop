@@ -175,11 +175,14 @@ public class SftpPasswordAuthTest {
         String.format("sftp://wronguser@localhost:%d/read-tests/file1.txt", serverPort);
     assertThrows(
         FileSystemException.class,
-        () -> {
-          try (FileObject file = manager.resolveFile(wrongUserUri, opts)) {
-            file.exists();
-          }
-        },
+        () -> exists(wrongUserUri, opts),
         "Expected FileSystemException when accessing a resource with wrong credentials");
+  }
+
+  /** Resolves a file and asks if it exists, which needs a connection that logged in. */
+  private static boolean exists(String uri, FileSystemOptions opts) throws FileSystemException {
+    try (FileObject file = manager.resolveFile(uri, opts)) {
+      return file.exists();
+    }
   }
 }

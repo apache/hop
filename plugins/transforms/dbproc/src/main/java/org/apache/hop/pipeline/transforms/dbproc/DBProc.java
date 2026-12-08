@@ -124,6 +124,7 @@ public class DBProc extends BaseTransform<DBProcMeta, DBProcData> {
     if (meta.isResultRows()) {
       boolean executed = false;
       ResultSet resultSet = null;
+      Exception failure = null;
       try {
         RowMetaAndData add =
             data.db.callProcedure(
@@ -136,18 +137,13 @@ public class DBProc extends BaseTransform<DBProcMeta, DBProcData> {
         executed = true;
         resultSet = data.db.takeProcedureResultSet();
         writeResultRows(rowMeta, rowData, add, resultSet);
+      } catch (HopException | RuntimeException e) {
+        failure = e;
+        throw e;
       } finally {
-        try {
-          if (resultSet != null) {
-            resultSet.close();
-          }
-        } catch (SQLException e) {
-          throw new HopDatabaseException(
-              BaseMessages.getString(PKG, "DBProc.Exception.UnableToReadResultSet"), e);
-        } finally {
-          if (executed) {
-            data.db.discardProcedureResults();
-          }
+        if (executed) {
+          // A problem closing is added to the failure under way instead of replacing it
+          data.db.closeProcedureResults(resultSet, failure);
         }
       }
       return;

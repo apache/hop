@@ -117,12 +117,13 @@ class SurefireReportOutputTest {
   void parentThatIsAFileFails() throws Exception {
     Files.writeString(tempDir.resolve("data"), "not a folder");
     Path report = tempDir.resolve("data/r.xml");
+    FileObject file = vfs(report);
 
     for (boolean createParentFolder : new boolean[] {false, true}) {
       HopException e =
           assertThrows(
               HopException.class,
-              () -> SurefireReportOutput.prepareParentFolder(vfs(report), createParentFolder));
+              () -> SurefireReportOutput.prepareParentFolder(file, createParentFolder));
       assertEquals(expectedMessage("ParentFolderIsNotAFolder", report), e.getMessage().trim());
     }
   }
