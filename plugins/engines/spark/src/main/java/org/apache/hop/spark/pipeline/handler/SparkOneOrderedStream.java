@@ -28,6 +28,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.TransformWithMappingMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.spark.util.SparkConst;
 import org.w3c.dom.Node;
 
 /**
@@ -186,11 +187,26 @@ final class SparkOneOrderedStream {
     }
     for (TransformMeta childTransform : child.getTransforms()) {
       if (WHOLE_STREAM_IN_A_CHILD_PIPELINE.contains(childTransform.getTransformPluginId())
+          || isCounterSequence(childTransform)
           || needed(childTransform, variables, depth + 1)) {
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * Add sequence with a counter: the engine numbers the rows over all partitions, but in a child
+   * pipeline it is Hop's transform, with a counter per partition. A database sequence hands out the
+   * values itself, as {@link SparkAddSequenceHandler#usesDatabase} decides.
+   */
+  private static boolean isCounterSequence(TransformMeta transformMeta) throws HopException {
+    if (!SparkConst.ADD_SEQUENCE_PLUGIN_ID.equals(transformMeta.getTransformPluginId())) {
+      return false;
+    }
+    Node node = transformNode(transformMeta);
+    return "Y".equalsIgnoreCase(XmlHandler.getTagValue(node, "use_counter"))
+        && !"Y".equalsIgnoreCase(XmlHandler.getTagValue(node, "use_database"));
   }
 
   private static Node transformNode(TransformMeta transformMeta) throws HopException {

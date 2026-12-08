@@ -226,6 +226,33 @@ class SparkOneOrderedStreamTest {
   }
 
   @Test
+  void aMappingNeedsItForAnAddSequenceCounterInItsChildPipeline() throws Exception {
+    assertTrue(
+        SparkGenericTransformHandler.needsOneOrderedStream(
+            mapping(
+                "Sequence",
+                transform(
+                    "seq",
+                    "Sequence",
+                    "<valuename>id</valuename><use_database>N</use_database>"
+                        + "<use_counter>Y</use_counter><start_at>1</start_at>"
+                        + "<increment_by>1</increment_by>")),
+            new Variables()),
+        "Hop's counter in the child pipeline counts per partition");
+    assertFalse(
+        SparkGenericTransformHandler.needsOneOrderedStream(
+            mapping(
+                "Sequence",
+                transform(
+                    "seq",
+                    "Sequence",
+                    "<valuename>id</valuename><use_database>Y</use_database>"
+                        + "<seqname>id_seq</seqname><use_counter>N</use_counter>")),
+            new Variables()),
+        "the database hands out the values of a database sequence");
+  }
+
+  @Test
   void aMappingWhoseChildPipelineCantBeLoadedGetsAllRows() throws Exception {
     SimpleMappingMeta meta = new SimpleMappingMeta();
     meta.setFilename(folder.resolve("missing.hpl").toString());
