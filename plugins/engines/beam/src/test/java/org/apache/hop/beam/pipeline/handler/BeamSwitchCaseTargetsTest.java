@@ -18,9 +18,18 @@
 package org.apache.hop.beam.pipeline.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import org.apache.hop.core.exception.HopException;
+import org.apache.hop.pipeline.transform.ITransformIOMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
+import org.apache.hop.pipeline.transform.TransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transform.stream.IStream.StreamType;
+import org.apache.hop.pipeline.transform.stream.Stream;
+import org.apache.hop.pipeline.transform.stream.StreamIcon;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.pipeline.transforms.switchcase.SwitchCaseMeta;
 import org.apache.hop.pipeline.transforms.switchcase.SwitchCaseTarget;
@@ -29,7 +38,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Several target streams of a transform can lead to one transform: two Switch / case values with
  * the same target transform, a default target that is also the target of a case. The transform gets
- * one output per target transform (issue #9907).
+ * one output per target transform (issue #9907). The error hop is one more output, the last, and
+ * can't lead to a target transform.
  */
 class BeamSwitchCaseTargetsTest {
 
@@ -65,6 +75,52 @@ class BeamSwitchCaseTargetsTest {
     assertEquals(
         List.of("coast", "florida"),
         BeamGenericTransformHandler.targetTransformNames(meta.getTransformIOMeta()));
+  }
+
+  /**
+   * A transform with a target stream to "coast" and an error hop to {@code errorTarget}, like a
+   * User Defined Java Class with a target transform and error handling.
+   */
+  private static TransformMeta withErrorHop(String errorTarget) {
+    TransformMeta coast = new TransformMeta("coast", new DummyMeta());
+    TransformMeta errors =
+        "coast".equals(errorTarget) ? coast : new TransformMeta(errorTarget, new DummyMeta());
+    DummyMeta meta =
+        new DummyMeta() {
+          @Override
+          public boolean supportsErrorHandling() {
+            return true;
+          }
+
+          @Override
+          public ITransformIOMeta getTransformIOMeta() {
+            TransformIOMeta ioMeta = new TransformIOMeta(true, true, false, false, false, false);
+            ioMeta.addStream(
+                new Stream(StreamType.TARGET, coast, "coast", StreamIcon.TARGET, null));
+            return ioMeta;
+          }
+        };
+    TransformMeta transformMeta = new TransformMeta("java", meta);
+    TransformErrorMeta errorMeta = new TransformErrorMeta(transformMeta, errors);
+    errorMeta.setEnabled(true);
+    transformMeta.setTransformErrorMeta(errorMeta);
+    return transformMeta;
+  }
+
+  @Test
+  void theErrorHopIsTheLastOutput() throws Exception {
+    assertEquals(
+        List.of("coast", "errors"),
+        BeamGenericTransformHandler.outputTransformNames(withErrorHop("errors")));
+  }
+
+  @Test
+  void anErrorHopToATargetTransformIsRefused() {
+    HopException e =
+        assertThrows(
+            HopException.class,
+            () -> BeamGenericTransformHandler.outputTransformNames(withErrorHop("coast")));
+    assertTrue(e.getMessage().contains("also one of its target transforms"), e.getMessage());
   }
 
   @Test
