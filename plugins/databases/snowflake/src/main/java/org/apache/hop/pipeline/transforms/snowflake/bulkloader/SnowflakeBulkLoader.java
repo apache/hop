@@ -227,11 +227,7 @@ public class SnowflakeBulkLoader
    */
   private void getDbFields() throws HopException {
     data.dbFields = new ArrayList<>();
-    String sql = "desc table ";
-    if (!StringUtils.isEmpty(resolve(meta.getTargetSchema()))) {
-      sql += resolve(meta.getTargetSchema()) + ".";
-    }
-    sql += resolve(meta.getTargetTable());
+    String sql = "desc table " + meta.getSchemaTable(this, data.databaseMeta);
     if (isDetailed()) {
       logDetailed(CONST_EXECUTING_SQL + sql);
     }
@@ -280,11 +276,11 @@ public class SnowflakeBulkLoader
         "PUT 'file://"
             + resolve(meta.getWorkDirectory()).replaceAll("\\\\", "/")
             + (endsWithSlash ? "" : "/")
-            + resolve(meta.getTargetTable())
+            + meta.getFileTableName(this)
             + "_"
             + meta.getFileDate()
             + "_*' "
-            + meta.getStage(this)
+            + meta.getStage(this, data.databaseMeta)
             + ";";
 
     if (isDebug()) {
@@ -321,7 +317,8 @@ public class SnowflakeBulkLoader
     } catch (SQLException exception) {
       throw new HopDatabaseException(exception);
     }
-    String copySQL = meta.getCopyStatement(this, data.getPreviouslyOpenedFiles());
+    String copySQL =
+        meta.getCopyStatement(this, data.databaseMeta, data.getPreviouslyOpenedFiles());
     if (isDebug()) {
       logDebug(CONST_EXECUTING_SQL + copySQL);
     }
