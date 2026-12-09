@@ -241,6 +241,6 @@ class SparkHopPartitioningTest {
 
     assertFalse(
         SparkGenericTransformHandler.canFuse(
-            pipelineMeta, transformMeta, new SparkPipelineRunConfiguration()));
+            new Variables(), pipelineMeta, transformMeta, new SparkPipelineRunConfiguration()));
   }
 }

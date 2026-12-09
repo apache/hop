@@ -611,7 +611,8 @@ public class HopPipelineMetaToSparkConverter {
     }
     boolean oneStream = handlerPlan.kind() == SparkTransformPlan.Kind.ONE_STREAM;
     try {
-      oneStream = oneStream || SparkGenericTransformHandler.needsOneOrderedStream(transformMeta);
+      oneStream =
+          oneStream || SparkGenericTransformHandler.needsOneOrderedStream(transformMeta, variables);
     } catch (HopException e) {
       // A run fails on the same settings
     }
@@ -725,7 +726,8 @@ public class HopPipelineMetaToSparkConverter {
 
   private boolean fusable(TransformMeta transformMeta) {
     return !transformHandlers.containsKey(transformMeta.getTransformPluginId())
-        && SparkGenericTransformHandler.canFuse(pipelineMeta, transformMeta, sparkRunConfiguration);
+        && SparkGenericTransformHandler.canFuse(
+            variables, pipelineMeta, transformMeta, sparkRunConfiguration);
   }
 
   /**

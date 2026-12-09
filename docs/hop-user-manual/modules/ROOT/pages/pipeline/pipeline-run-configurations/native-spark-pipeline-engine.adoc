@@ -412,10 +412,20 @@ On Native Spark the rows are spread over partitions, and a transform that runs a
 The transforms that number, sample or compare the rows of the whole stream are handled so that they give the Local engine's results:
 
 * *Add Sequence* (with a counter), *Sample Rows* and *Identify last row in a stream* number the rows over all partitions, in partition order, and keep running in parallel.
-* *Analytic Query*, *Add value fields changing sequence* and *Reservoir Sampling* run on one partition with all rows in their order. The rows are spread over the partitions again after them.
+* *Analytic Query*, *Add value fields changing sequence*, *Repeat fields*, *Row denormaliser*, *Reservoir Sampling*, *Detect empty stream*, *Row flattener* and *Metadata structure of stream* run on one partition with all rows in their order. The rows are spread over the partitions again after them.
 * *Combination lookup/update*, and *Dimension lookup/update* when it updates the dimension, run on one partition as well: partitions would otherwise look up the same new row at the same time and each add it, and the table maximum key method would hand out the same key twice.
+* *Abort* with a row threshold counts the rows of all partitions: on every partition that many rows would pass.
+* *Pipeline executor* and *Workflow executor* hand groups of rows to their child: a number of rows, the rows with the same value of a field, or the rows of a time span. They run on one partition unless every row runs on its own (group size 1).
+* *JSON output* when it outputs a value in blocks of more than one row, and *Enhanced JSON output* when it outputs a value, groups by key fields or puts a group in a single item.
+* The transforms that write one file, database file or import of all rows: *Microsoft Access output*, *vCard output*, *Data set output*, *Neo4j import*, *Surefire report output*, *Serialize to file* and *XML output (Advanced)*. The last two write a file per partition instead when their file name holds the transform number, which on Spark is the number of the partition.
+* *Generate Snowflake ID*: every partition would hand out ids with the same data center and machine id.
+* *Text chunker* without a source document id field: it numbers the documents in their order.
+* *Simple mapping* when its child pipeline holds one of these transforms, or a transform that needs all rows when Hop's transform runs it (Group by, Memory group by, Sort rows, Unique rows, Sample rows, Merge join ...). The child pipeline runs on every partition, with the rows of the partition. A child pipeline that can't be loaded when the plan is made runs on one partition too.
 
 The order of the rows is the order of the partitions: with a source spread over several partitions (*Source partitions*) that is the order of the source's rows.
+Spark brings the rows to that one partition with a shuffle, so the transforms before it still run on all partitions.
+
+A transform that is not on this list, and keeps state of its own over all rows (a counter in a *Script* or *User Defined Java Class*, a file that every partition overwrites), runs on every partition. Give it the *Spark Run Mode* that runs it on the driver to give it all rows in one stream.
 
 Some numbers still count per partition:
 

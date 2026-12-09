@@ -1,0 +1,36 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "state",
+          "data_set_field": "state"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0021-serialize-to-file-golden",
+      "transform_name": "verify customers"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0021-serialize-to-file-validation UNIT",
+  "description": "Checks the file of 0021-serialize-to-file",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0021-serialize-to-file-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

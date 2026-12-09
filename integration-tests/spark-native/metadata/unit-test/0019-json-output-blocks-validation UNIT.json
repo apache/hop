@@ -1,0 +1,41 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "cnt"
+      ],
+      "data_set_name": "0019-json-output-blocks-blocks-golden",
+      "transform_name": "verify blocks"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "cnt"
+      ],
+      "data_set_name": "0019-json-output-blocks-documents-golden",
+      "transform_name": "verify documents"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0019-json-output-blocks-validation UNIT",
+  "description": "Checks the blocks and documents of 0019-json-output-blocks",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0019-json-output-blocks-validation.hpl",
+  "test_type": "UNIT_TEST"
+}
