@@ -68,6 +68,9 @@ public class FileValidationConfigPlugin implements IConfigOptions, IGuiPluginMod
     loadFromHopConfig();
   }
 
+  // A new instance per call is deliberate: the configuration perspective looks this method up by
+  // name, and each call has to read the current values from hop-config.json
+  @SuppressWarnings("java:S9437")
   public static FileValidationConfigPlugin getInstance() {
     return new FileValidationConfigPlugin();
   }

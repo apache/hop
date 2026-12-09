@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.apache.commons.vfs2.CacheStrategy;
+import org.apache.commons.vfs2.FileContent;
 import org.apache.commons.vfs2.FileName;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystem;
@@ -265,20 +266,18 @@ class S3FileObjectStoreSemanticsTest {
   @Test
   void readingAFolderSaysItIsNotAFile() throws Exception {
     put("data/sub/file.txt", "x");
-    FileObject sub = resolve("data/sub");
+    FileContent content = resolve("data/sub").getContent();
 
-    FileSystemException e =
-        assertThrows(FileSystemException.class, () -> sub.getContent().getInputStream());
+    FileSystemException e = assertThrows(FileSystemException.class, content::getInputStream);
 
     assertEquals("vfs.provider/read-not-file.error", e.getCode());
   }
 
   @Test
   void readingAMissingObjectSaysItIsNotAFile() throws Exception {
-    FileObject missing = resolve("data/missing.txt");
+    FileContent content = resolve("data/missing.txt").getContent();
 
-    FileSystemException e =
-        assertThrows(FileSystemException.class, () -> missing.getContent().getInputStream());
+    FileSystemException e = assertThrows(FileSystemException.class, content::getInputStream);
 
     assertEquals("vfs.provider/read-not-file.error", e.getCode());
   }

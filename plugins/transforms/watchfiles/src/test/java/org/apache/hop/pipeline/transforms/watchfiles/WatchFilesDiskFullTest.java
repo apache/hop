@@ -43,14 +43,7 @@ class WatchFilesDiskFullTest {
       try (JsonFileStateStore store = new JsonFileStateStore(root, "test", "root", "scope", 10)) {
         store.save(files);
         String original = Files.readString(root.resolve("test.json"));
-        IOException full =
-            assertThrows(
-                IOException.class,
-                () -> {
-                  try (var output = Files.newOutputStream(filler)) {
-                    for (int i = 0; i < 1024; i++) output.write(new byte[4096]);
-                  }
-                });
+        IOException full = assertThrows(IOException.class, () -> fill(filler));
         assertEquals(0, Files.getFileStore(root).getUsableSpace(), full.toString());
         assertThrows(IOException.class, () -> store.save(Map.of()));
         assertEquals(original, Files.readString(root.resolve("test.json")));
@@ -66,6 +59,13 @@ class WatchFilesDiskFullTest {
         Files.deleteIfExists(root.resolve(name));
       }
       Files.delete(root);
+    }
+  }
+
+  /** Writes 4 MiB to {@code file}, more than the full file system has left. */
+  private static void fill(Path file) throws IOException {
+    try (var output = Files.newOutputStream(file)) {
+      for (int i = 0; i < 1024; i++) output.write(new byte[4096]);
     }
   }
 }

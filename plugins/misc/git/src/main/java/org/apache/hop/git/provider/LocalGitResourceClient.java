@@ -204,7 +204,7 @@ public final class LocalGitResourceClient {
       while (commitIterator.hasNext()) {
         RevCommit commit = commitIterator.next();
         if (sinceInstant != null) {
-          Instant commitTime = Instant.ofEpochSecond(commit.getCommitTime());
+          Instant commitTime = commitTime(commit);
           if (commitTime.isBefore(sinceInstant)) {
             continue;
           }
@@ -384,6 +384,16 @@ public final class LocalGitResourceClient {
     return path == null || DiffEntry.DEV_NULL.equals(path) ? "" : path;
   }
 
+  /**
+   * When the commit was made. Not {@link RevCommit#getCommitTime()}: that is an {@code int} of
+   * seconds, which runs out in 2038.
+   */
+  static Instant commitTime(RevCommit commit) {
+    PersonIdent committer = commit.getCommitterIdent();
+    // A commit without a committer line has no time either: JGit reports 0 for it.
+    return committer != null ? committer.getWhenAsInstant() : Instant.EPOCH;
+  }
+
   private static GitResourceRecord toFileRecord(
       LocalRepositoryInfo info, RevCommit commit, DiffEntry entry) {
     String changeType = mapChangeType(entry.getChangeType());
@@ -393,7 +403,7 @@ public final class LocalGitResourceClient {
     PersonIdent authorIdent = commit.getAuthorIdent();
     String author = identName(authorIdent);
     String authorEmail = identEmail(authorIdent);
-    String createdAt = Instant.ofEpochSecond(commit.getCommitTime()).toString();
+    String createdAt = commitTime(commit).toString();
     String sha = commit.getName();
     String url =
         info.getRemoteUrl().isBlank() ? info.directory().getAbsolutePath() : info.getRemoteUrl();
@@ -448,7 +458,7 @@ public final class LocalGitResourceClient {
     PersonIdent committerIdent = commit.getCommitterIdent();
     String author = identName(authorIdent);
     String authorEmail = identEmail(authorIdent);
-    String createdAt = Instant.ofEpochSecond(commit.getCommitTime()).toString();
+    String createdAt = commitTime(commit).toString();
     String sha = commit.getName();
     boolean isMerge = commit.getParentCount() > 1;
     String url =

@@ -229,9 +229,9 @@ class RowOutputConverterNumberTest {
     assertEquals(1199.5d, convert(dot, TextNode.valueOf("1,199.50"), debugLog()));
 
     // text the format cannot read is an error, as it was
-    assertThrows(
-        HopException.class,
-        () -> convert(field(IValueMeta.TYPE_INTEGER, "$#", "."), "twelve", debugLog()));
+    IValueMeta integer = field(IValueMeta.TYPE_INTEGER, "$#", ".");
+    ILogChannel log = debugLog();
+    assertThrows(HopException.class, () -> convert(integer, "twelve", log));
   }
 
   /** A whole number too large for a long takes the route it always took into an Integer field. */

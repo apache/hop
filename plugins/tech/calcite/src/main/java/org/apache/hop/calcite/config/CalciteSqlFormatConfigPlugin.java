@@ -309,6 +309,9 @@ public class CalciteSqlFormatConfigPlugin
       negatable = true)
   private Boolean quoteAllIdentifiers;
 
+  // A new instance per call is deliberate: the configuration perspective looks this method up by
+  // name, and each call has to read the current values from hop-config.json
+  @SuppressWarnings("java:S9437")
   public static CalciteSqlFormatConfigPlugin getInstance() {
     return new CalciteSqlFormatConfigPlugin(CalciteSqlFormatConfigSingleton.getConfig());
   }

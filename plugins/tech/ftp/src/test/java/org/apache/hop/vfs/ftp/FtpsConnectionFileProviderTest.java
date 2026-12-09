@@ -130,7 +130,7 @@ class FtpsConnectionFileProviderTest {
 
       assertThrows(
           FileSystemException.class,
-          () -> manager.resolveFile(CONNECTION_NAME + ":///greeting.txt").exists(),
+          () -> exists(manager, "greeting.txt"),
           "the self signed certificate of the test server must be refused");
     }
   }
@@ -150,5 +150,11 @@ class FtpsConnectionFileProviderTest {
     manager.addProvider(CONNECTION_NAME, new FtpsConnectionFileProvider(variables, connection));
     manager.init();
     return manager;
+  }
+
+  /** Resolves a file on the test connection and asks if it exists, which needs a connection. */
+  private static boolean exists(DefaultFileSystemManager manager, String path)
+      throws FileSystemException {
+    return manager.resolveFile(CONNECTION_NAME + ":///" + path).exists();
   }
 }

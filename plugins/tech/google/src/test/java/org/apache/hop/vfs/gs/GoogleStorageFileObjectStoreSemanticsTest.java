@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import org.apache.commons.vfs2.CacheStrategy;
+import org.apache.commons.vfs2.FileContent;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
 import org.apache.commons.vfs2.FileType;
@@ -327,20 +328,18 @@ class GoogleStorageFileObjectStoreSemanticsTest {
   @Test
   void readingAFolderSaysItIsNotAFile() throws Exception {
     put("data/sub/file.txt", "x");
-    FileObject sub = resolve("data/sub");
+    FileContent content = resolve("data/sub").getContent();
 
-    FileSystemException e =
-        assertThrows(FileSystemException.class, () -> sub.getContent().getInputStream());
+    FileSystemException e = assertThrows(FileSystemException.class, content::getInputStream);
 
     assertEquals("vfs.provider/read-not-file.error", e.getCode(), unhandled.toString());
   }
 
   @Test
   void readingAMissingObjectSaysItIsNotAFile() throws Exception {
-    FileObject missing = resolve("data/missing.txt");
+    FileContent content = resolve("data/missing.txt").getContent();
 
-    FileSystemException e =
-        assertThrows(FileSystemException.class, () -> missing.getContent().getInputStream());
+    FileSystemException e = assertThrows(FileSystemException.class, content::getInputStream);
 
     assertEquals("vfs.provider/read-not-file.error", e.getCode(), unhandled.toString());
   }

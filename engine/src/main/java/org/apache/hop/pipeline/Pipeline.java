@@ -1429,6 +1429,9 @@ public abstract class Pipeline
    *
    * @throws HopException if there is a communication error with a remote output socket.
    */
+  // The throw in the finally block only runs when start-up itself succeeded: a listener failure
+  // after a failed start-up is added to that failure with addSuppressed, so nothing is lost
+  @SuppressWarnings("java:S1143")
   @Override
   public void startThreads() throws HopException {
     HopVfsNamespace previous = HopVfsNamespaces.bindThread(vfsNamespace);

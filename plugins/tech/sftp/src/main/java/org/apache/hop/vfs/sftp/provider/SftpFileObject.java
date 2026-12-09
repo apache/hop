@@ -347,6 +347,8 @@ public class SftpFileObject extends AbstractFileObject<SftpFileSystem> {
   }
 
   /** Lists the children of this file. */
+  // The throw in the finally block passes the listing failure along as its cause, so it is not lost
+  @SuppressWarnings("java:S1143")
   @Override
   protected FileObject[] doListChildrenResolved() throws Exception {
     // should not require a round-trip because type is already set.

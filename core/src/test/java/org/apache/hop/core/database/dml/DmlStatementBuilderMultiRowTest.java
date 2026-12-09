@@ -158,11 +158,11 @@ class DmlStatementBuilderMultiRowTest {
   }
 
   @Test
-  void aSingleRowUpsertRefusesSeveralRows() {
+  void aSingleRowUpsertRefusesSeveralRows() throws Exception {
+    DmlSpec spec = upsertSpec();
     HopDatabaseException e =
         assertThrows(
-            HopDatabaseException.class,
-            () -> build(DmlSyntax.STANDARD_MERGE, MERGE, upsertSpec(), 2));
+            HopDatabaseException.class, () -> build(DmlSyntax.STANDARD_MERGE, MERGE, spec, 2));
     assertTrue(e.getMessage().contains("one row"), e.getMessage());
   }
 
@@ -273,14 +273,17 @@ class DmlStatementBuilderMultiRowTest {
   }
 
   @Test
-  void severalRowsNeedADeclaredForm() {
+  void severalRowsNeedADeclaredForm() throws Exception {
     DmlSyntax none = DmlSyntax.builder().build();
+    DmlSpec insert = insertSpec();
+    DmlSpec update = updateSpec();
+    DmlSpec delete = deleteSpec(ID);
     for (DmlSyntax syntax : new DmlSyntax[] {null, none}) {
-      assertThrows(HopDatabaseException.class, () -> build(syntax, null, insertSpec(), 2));
-      assertThrows(HopDatabaseException.class, () -> build(syntax, null, updateSpec(), 2));
-      assertThrows(HopDatabaseException.class, () -> build(syntax, null, deleteSpec(ID), 2));
+      assertThrows(HopDatabaseException.class, () -> build(syntax, null, insert, 2));
+      assertThrows(HopDatabaseException.class, () -> build(syntax, null, update, 2));
+      assertThrows(HopDatabaseException.class, () -> build(syntax, null, delete, 2));
     }
-    assertThrows(HopDatabaseException.class, () -> build(none, null, insertSpec(), 0));
+    assertThrows(HopDatabaseException.class, () -> build(none, null, insert, 0));
   }
 
   // ------------------------------------------------------------------------------ UPDATE
@@ -480,8 +483,9 @@ class DmlStatementBuilderMultiRowTest {
   }
 
   @Test
-  void changedRowsOnlyNeedAnUpdateForm() {
-    assertThrows(HopDatabaseException.class, () -> build(null, null, changedSpec(), 1));
+  void changedRowsOnlyNeedAnUpdateForm() throws Exception {
+    DmlSpec spec = changedSpec();
+    assertThrows(HopDatabaseException.class, () -> build(null, null, spec, 1));
   }
 
   private static DmlSyntax returning() {
@@ -533,9 +537,8 @@ class DmlStatementBuilderMultiRowTest {
                 null,
                 spec,
                 2));
-    assertThrows(
-        HopDatabaseException.class,
-        () -> DmlSpec.update("TGT", List.of(ID), List.of(NAME)).withRowNumbersReturned());
+    DmlSpec plainUpdate = DmlSpec.update("TGT", List.of(ID), List.of(NAME));
+    assertThrows(HopDatabaseException.class, plainUpdate::withRowNumbersReturned);
   }
 
   /** A column with the name of the row numbers would make the source ambiguous. */
@@ -670,12 +673,13 @@ class DmlStatementBuilderMultiRowTest {
   }
 
   @Test
-  void aPlanThatIsNotSupportedIsRefused() {
+  void aPlanThatIsNotSupportedIsRefused() throws Exception {
     DmlPlan plan = DmlPlan.unsupported(DmlOperation.INSERT, null, "no connection");
+    DmlSpec spec = insertSpec();
     HopDatabaseException e =
         assertThrows(
             HopDatabaseException.class,
-            () -> DmlStatementBuilder.insert(databaseMeta, plan, insertSpec(), 2));
+            () -> DmlStatementBuilder.insert(databaseMeta, plan, spec, 2));
     assertEquals("no connection", e.getMessage().trim());
   }
 

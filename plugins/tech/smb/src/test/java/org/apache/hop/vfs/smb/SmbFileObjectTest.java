@@ -83,8 +83,9 @@ class SmbFileObjectTest {
       renamed.delete();
       assertFalse(renamed.exists());
 
-      assertFalse(manager.resolveFile("finance:///").delete());
-      assertThrows(FileSystemException.class, () -> manager.resolveFile("finance:///").deleteAll());
+      FileObject root = manager.resolveFile("finance:///");
+      assertFalse(root.delete());
+      assertThrows(FileSystemException.class, root::deleteAll);
     }
   }
 

@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.commons.vfs2.FileContent;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
 import org.apache.commons.vfs2.impl.DefaultFileSystemManager;
@@ -202,7 +203,8 @@ class GitVfsContainerIT {
     FileObject file = resolve("ops:///workflows/daily.hwf");
 
     assertFalse(file.isWriteable());
-    assertThrows(Exception.class, () -> file.getContent().getOutputStream(false));
+    FileContent content = file.getContent();
+    assertThrows(Exception.class, () -> content.getOutputStream(false));
   }
 
   // --- helpers --------------------------------------------------------------------------------

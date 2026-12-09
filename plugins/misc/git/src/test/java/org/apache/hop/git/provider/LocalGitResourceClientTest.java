@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Set;
 import org.apache.hop.core.exception.HopException;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -316,6 +319,46 @@ class LocalGitResourceClientTest {
                     GitResourceType.COMMITS));
 
     assertTrue(e.getMessage().contains("ISO-8601"));
+  }
+
+  /** After 2038: past what a signed 32-bit count of seconds since 1970 holds. */
+  private static final Instant AFTER_2038 = Instant.parse("2040-03-01T10:00:00Z");
+
+  @Test
+  void aCommitAfter2038KeepsItsDate() throws Exception {
+    commitAt(AFTER_2038);
+
+    assertEquals(AFTER_2038.toString(), readAll(GitResourceType.COMMITS).get(0).getCreatedAt());
+    assertEquals(
+        AFTER_2038.toString(), readAll(GitResourceType.COMMIT_FILES).get(0).getCreatedAt());
+  }
+
+  @Test
+  void aCommitAfter2038IsSinceAnEarlierDate() throws Exception {
+    commitAt(AFTER_2038);
+
+    assertEquals(1, readAll(GitResourceType.COMMITS, "2039-01-01T00:00:00Z").size());
+  }
+
+  private void commitAt(Instant when) throws Exception {
+    writeFile("hello.txt", "v1");
+    try (Git git = Git.init().setDirectory(repoDir).call()) {
+      git.add().addFilepattern(".").call();
+      PersonIdent ident = new PersonIdent("tester", "tester@example.com", when, ZoneOffset.UTC);
+      git.commit().setMessage("from the future").setAuthor(ident).setCommitter(ident).call();
+    }
+  }
+
+  private List<GitResourceRecord> readAll(GitResourceType type, String since) throws Exception {
+    List<GitResourceRecord> records = new ArrayList<>();
+    try (GitResourceReader reader =
+        LocalGitResourceClient.openReader(
+            repoDir.getAbsolutePath(), new GitListOptions("all", since, null, 100, 10), type)) {
+      while (reader.hasNext()) {
+        records.add(reader.next());
+      }
+    }
+    return records;
   }
 
   private List<GitResourceRecord> readAll(GitResourceType type) throws Exception {

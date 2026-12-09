@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -1504,6 +1505,51 @@ class DatabaseTest {
     assertNotNull(fields);
     assertEquals(0, fields.size());
     verify(statement).execute();
+    verify(statement).close();
+  }
+
+  @Test
+  void getProcedureResultFieldsReportsTheReadFailureWhenClosingFailsToo() throws Exception {
+    CallableStatement statement = mock(CallableStatement.class);
+    ResultSet resultSet = mock(ResultSet.class);
+    when(statement.getMetaData()).thenReturn(null);
+    when(statement.execute()).thenReturn(true);
+    when(statement.getResultSet()).thenReturn(resultSet);
+    when(resultSet.getMetaData()).thenThrow(new SQLException("cannot read the columns"));
+    doThrow(new SQLException("cannot close the result set")).when(resultSet).close();
+    Database db = procedureDatabase(statement);
+
+    HopDatabaseException failure =
+        assertThrows(
+            HopDatabaseException.class,
+            () ->
+                db.getProcedureResultFields(
+                    "list_customers", new String[0], new String[0], new int[0]));
+
+    assertTrue(failure.getMessage().contains("cannot read the columns"), failure.getMessage());
+    verify(statement, atLeastOnce()).getMoreResults();
+    verify(statement).close();
+  }
+
+  @Test
+  void getProcedureResultFieldsDrainsTheCallWhenClosingTheResultSetFails() throws Exception {
+    CallableStatement statement = mock(CallableStatement.class);
+    ResultSet resultSet = mock(ResultSet.class);
+    when(statement.getMetaData()).thenReturn(null);
+    when(statement.execute()).thenReturn(true);
+    when(statement.getResultSet()).thenReturn(resultSet);
+    ResultSetMetaData metadata = columnMetadata("id", Types.INTEGER);
+    when(resultSet.getMetaData()).thenReturn(metadata);
+    doThrow(new SQLException("cannot close the result set")).when(resultSet).close();
+    Database db = procedureDatabase(statement);
+
+    assertThrows(
+        HopDatabaseException.class,
+        () ->
+            db.getProcedureResultFields(
+                "list_customers", new String[0], new String[0], new int[0]));
+
+    verify(statement, atLeastOnce()).getMoreResults();
     verify(statement).close();
   }
 

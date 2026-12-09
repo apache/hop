@@ -220,17 +220,14 @@ class PropertyGraphGeneratorTest {
     // A label and a property of the graph model
     GraphModel badLabel = model();
     badLabel.getNodes().get(0).getLabels().set(0, "Per\"son");
+    PropertyGraphGenerator badLabelGenerator = new PropertyGraphGenerator(badLabel, null, null);
     assertThrows(
-        HopException.class,
-        () ->
-            new PropertyGraphGenerator(badLabel, null, null)
-                .validateIdentifiers("g", null, "\"", "\""));
+        HopException.class, () -> badLabelGenerator.validateIdentifiers("g", null, "\"", "\""));
     GraphModel badProperty = model();
     badProperty.getRelationships().get(0).getProperties().get(0).setName("since;");
+    PropertyGraphGenerator badPropertyGenerator =
+        new PropertyGraphGenerator(badProperty, null, null);
     assertThrows(
-        HopException.class,
-        () ->
-            new PropertyGraphGenerator(badProperty, null, null)
-                .validateIdentifiers("g", null, "\"", "\""));
+        HopException.class, () -> badPropertyGenerator.validateIdentifiers("g", null, "\"", "\""));
   }
 }

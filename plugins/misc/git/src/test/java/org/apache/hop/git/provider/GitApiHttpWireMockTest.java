@@ -134,12 +134,12 @@ class GitApiHttpWireMockTest {
   }
 
   @Test
-  void malformedJsonIsReportedAsAParseFailure() {
+  void malformedJsonIsReportedAsAParseFailure() throws Exception {
     wireMock.stubFor(
         get(urlPathEqualTo("/thing")).willReturn(aResponse().withStatus(200).withBody("not json")));
 
-    HopException e =
-        assertThrows(HopException.class, () -> GitApiHttp.parseArray(fetch(), "GitHub"));
+    String body = fetch();
+    HopException e = assertThrows(HopException.class, () -> GitApiHttp.parseArray(body, "GitHub"));
 
     assertTrue(e.getMessage().contains("Failed to parse GitHub API response"));
   }

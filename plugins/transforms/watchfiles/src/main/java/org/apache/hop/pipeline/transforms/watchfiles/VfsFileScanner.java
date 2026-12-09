@@ -85,6 +85,9 @@ public class VfsFileScanner {
     return files;
   }
 
+  // The throw in the finally block only runs when the listing succeeded: a close failure after a
+  // failed listing is added to that failure with addSuppressed, so nothing is lost
+  @SuppressWarnings("java:S1143")
   private void scan(
       FileObject directory,
       Map<String, FileState> files,

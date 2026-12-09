@@ -360,7 +360,7 @@ class GitProviderQuirksWireMockTest {
   /** A 500 that persists even at the smallest window must still fail, not silently truncate. */
   @Test
   @Timeout(30)
-  void aCommitReadThatKeepsFailingAtTheSmallestWindowStillFails() {
+  void aCommitReadThatKeepsFailingAtTheSmallestWindowStillFails() throws Exception {
     wireMock.stubFor(
         get(urlPathEqualTo("/repos/apache/hop/commits"))
             .willReturn(aResponse().withStatus(500).withBody("{\"message\":\"Server Error\"}")));
@@ -368,19 +368,16 @@ class GitProviderQuirksWireMockTest {
     GitHubResourceClient client =
         new GitHubResourceClient(wireMock.baseUrl(), GitAuth.forToken("t"));
 
-    assertThrows(
-        HopException.class,
-        () -> {
-          GitResourceReader reader =
-              client.openReader(
-                  GitResourceType.COMMITS,
-                  "apache",
-                  "hop",
-                  new GitListOptions("all", null, null, 50, 2));
-          while (reader.hasNext()) {
-            reader.next();
-          }
-        });
+    GitResourceReader reader =
+        client.openReader(
+            GitResourceType.COMMITS, "apache", "hop", new GitListOptions("all", null, null, 50, 2));
+    assertThrows(HopException.class, () -> readToTheEnd(reader));
+  }
+
+  private static void readToTheEnd(GitResourceReader reader) throws HopException {
+    while (reader.hasNext()) {
+      reader.next();
+    }
   }
 
   private static String commentFeed() {
