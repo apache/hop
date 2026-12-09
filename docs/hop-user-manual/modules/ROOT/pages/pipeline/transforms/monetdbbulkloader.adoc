@@ -112,3 +112,8 @@ This setting is evaluated only when Lazy Conversion is applied.
 For example: imagine you are getting values from a text file, your incoming data contains numbers or dates and Lazy Conversion is enabled in the input transform. In this case, the data is not transformed internally to the target data type and is managed as a String by Hop. By setting this flag to Y, we are saying Hop that the incoming data's value is already in a format clearly understandable by the target database according to the target datatype.
 
 |===
+
+== Samples
+
+The samples project has `transforms/monetdb-bulk-loader.hpl`, which empties the table `hop_samples_bulk` and loads the 2 rows of a Data grid, with the fields `id` and `name`, into it with `COPY INTO`.
+Create a connection named `monetdb` and the table with `CREATE TABLE hop_samples_bulk (id INTEGER, name VARCHAR(50))` before you run it.

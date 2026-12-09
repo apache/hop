@@ -673,7 +673,7 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>redshift-bulk-loader.hpl</item>
-        <item>requires AWS credentials and a Redshift cluster</item>
+        <item>requires a Redshift connection named redshift, an S3 bucket and AWS credentials</item>
       </line>
       <line>
         <item>azure-event-hubs-listener.hpl</item>
@@ -793,7 +793,7 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>cratedb-bulk-loader.hpl</item>
-        <item>requires a CrateDB connection named cratedb</item>
+        <item>requires a CrateDB connection named cratedb and its HTTP endpoint (CRATEDB_HTTP_* variables)</item>
       </line>
       <line>
         <item>snowflake-bulk-loader.hpl</item>

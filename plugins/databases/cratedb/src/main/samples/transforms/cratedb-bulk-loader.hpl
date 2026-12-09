@@ -37,11 +37,38 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Load rows into a CrateDB table. Create a CrateDB connection named cratedb before running.</note>
+      <note>The CrateDB bulk loader loads the rows into a table with batches of INSERT statements sent to the HTTP endpoint of CrateDB,
+or with COPY FROM from a CSV file.
+This sample loads the 2 rows of the Data grid, with the fields id and name, into the table doc.hop_samples_bulk
+through the HTTP endpoint. Each run adds the 2 rows again.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>90</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs a CrateDB database and a CrateDB relational database connection called "cratedb" in the project metadata.
+Set the CRATEDB_HTTP_ENDPOINT variable to the SQL endpoint of the server (for example http://localhost:4200/_sql),
+and CRATEDB_HTTP_USER and CRATEDB_HTTP_PASSWORD to a user of the server and its password.
+Create the table: CREATE TABLE doc.hop_samples_bulk (id INTEGER, name TEXT)
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>106</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -60,7 +87,7 @@ limitations under the License.
   <order>
     <hop>
       <from>rows</from>
-      <to>load</to>
+      <to>CrateDB bulk loader</to>
       <enabled>Y</enabled>
     </hop>
   </order>
@@ -110,7 +137,7 @@ limitations under the License.
     </GUI>
   </transform>
 <transform>
-    <name>load</name>
+    <name>CrateDB bulk loader</name>
     <type>CrateDBBulkLoader</type>
     <description/>
     <distribute>Y</distribute>
@@ -122,21 +149,21 @@ limitations under the License.
     </partitioning>
     <connection>cratedb</connection>
     <schema>doc</schema>
-    <table>types_test</table>
-    <use_http_endpoint>N</use_http_endpoint>
-    <http_endpoint/>
+    <table>hop_samples_bulk</table>
+    <use_http_endpoint>Y</use_http_endpoint>
+    <http_endpoint>${CRATEDB_HTTP_ENDPOINT}</http_endpoint>
     <batch_size>1000</batch_size>
-    <http_login/>
-    <http_password>Encrypted </http_password>
+    <http_login>${CRATEDB_HTTP_USER}</http_login>
+    <http_password>${CRATEDB_HTTP_PASSWORD}</http_password>
     <use_system_env_vars>N</use_system_env_vars>
     <aws_access_key_id/>
-    <aws_secret_access_key>Encrypted </aws_secret_access_key>
+    <aws_secret_access_key/>
     <truncate>N</truncate>
     <only_when_have_rows>N</only_when_have_rows>
-    <stream_to_s3>Y</stream_to_s3>
+    <stream_to_s3>N</stream_to_s3>
     <specify_fields>Y</specify_fields>
-    <load_from_filename>file:///home/output-stream-0004.csv</load_from_filename>
-    <volume_mapping>${PROJECT_HOME}/import/</volume_mapping>
+    <load_from_filename/>
+    <volume_mapping/>
     <trim_whitespace>N</trim_whitespace>
     <null_if/>
     <error_column_mismatch>N</error_column_mismatch>
@@ -147,22 +174,14 @@ limitations under the License.
         <column_name>id</column_name>
       </field>
       <field>
-        <stream_name>ratio</stream_name>
-        <column_name>ratio</column_name>
-      </field>
-      <field>
         <stream_name>name</stream_name>
         <column_name>name</column_name>
-      </field>
-      <field>
-        <stream_name>when_ts</stream_name>
-        <column_name>when_ts</column_name>
       </field>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>480</xloc>
-      <yloc>192</yloc>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>
