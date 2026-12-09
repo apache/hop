@@ -45,7 +45,8 @@
     </dependencyManagement>
 
     <dependencies>
-        <!-- Shipped in lib/jdbc with the plugin (hop.jdbc.driver1). -->
+        <!-- Shipped in lib/jdbc with the plugin (hop.jdbc.driver1). The bulk loader writes
+             through the driver's appender. -->
         <dependency>
             <groupId>org.duckdb</groupId>
             <artifactId>duckdb_jdbc</artifactId>

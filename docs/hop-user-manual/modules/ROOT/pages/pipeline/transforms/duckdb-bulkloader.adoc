@@ -1,0 +1,90 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:documentationPath: /pipeline/transforms/
+:language: en_US
+:description: The DuckDB Bulk Loader transform loads rows into a DuckDB table with the DuckDB appender, in one transaction.
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=no, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
+
+= image:transforms/icons/duckdb.svg[DuckDB Bulk Loader transform Icon, role="image-doc-icon"] DuckDB Bulk Loader
+
+== Description
+
+The DuckDB Bulk Loader transform loads rows into a DuckDB table with the DuckDB appender.
+The appender writes rows straight into the table's storage, column by column, instead of running INSERT statements, which makes it much faster than xref:pipeline/transforms/tableoutput.adoc[Table Output] for large loads.
+
+The transform is part of the DuckDB marketplace plugin, which includes the DuckDB JDBC driver, see xref:database/databases/duckdb.adoc[DuckDB].
+
+The rows are passed on to the next transform unchanged.
+
+== All or nothing
+
+The whole load is one transaction.
+When the load finishes, the rows are committed.
+When anything goes wrong, a value that does not fit its column, a duplicate key or a stopped pipeline, the transaction is rolled back: the table is left as it was before the load, also when *Truncate table* was checked.
+A pipeline that fails in another transform stops this one too, so that load is rolled back as well.
+
+A safe stop is different: it stops only the transforms that read the input, and lets the rest of the pipeline finish the rows already read.
+The transform then commits the rows it received up to that point.
+
+The transform runs as one copy only.
+Each copy would have a transaction of its own, and would truncate and commit on its own, so more copies are refused.
+
+That is also why the transform has no error hop: there are no single rows to divert, the load as a whole succeeds or fails.
+Use xref:pipeline/transforms/tableoutput.adoc[Table Output] when rows that are refused have to go to an error hop.
+
+== Options
+
+[options="header"]
+|===
+|Option|Description
+|Transform name|Name of the transform.
+|Connection|The DuckDB connection to load into.
+|Schema|The schema of the table. Leave it empty for the connection's current schema, usually `main`. Use `catalog.schema` for a database attached to the connection. The first dot separates the catalog from the schema, so a schema whose name has a dot in it cannot be loaded into.
+|Table|The table to load. It has to exist: create it first, for example with the xref:workflow/actions/sql.adoc[SQL] action.
+|Truncate table|Empty the table before loading, in the same transaction as the load. The table is emptied also when no rows come in.
+|Fields|Which input field goes into which column. *Get fields* adds every input field, loaded into the column with the same name; when the list is not empty, it asks whether to add the new fields or to replace the list. The *Table column* list offers the columns of the table.
+|===
+
+Table, schema and column names are matched regardless of case, the way DuckDB does.
+
+When the *Fields* list is empty, every input field is loaded into the column with the same name, regardless of case.
+Input fields without such a column are left out.
+
+A column that no field goes into gets its default value, or null when it has none.
+
+== Data types
+
+The appender converts nothing by itself, so the transform converts each value to the type of its column:
+
+[options="header"]
+|===
+|Column type|Value
+|`BOOLEAN`|A Hop Boolean, or a value Hop converts to one.
+|`TINYINT`, `SMALLINT`, `INTEGER`, `BIGINT` and their unsigned forms|A Hop Integer. A value outside the range of the column fails the load.
+|`HUGEINT`, `UHUGEINT`|A whole number.
+|`DECIMAL(p,s)`|A number, rounded half up to the scale of the column. The first value of a column that is rounded is logged at the detailed log level.
+|`FLOAT`, `DOUBLE`|A number.
+|`VARCHAR`, `JSON`, `ENUM`|The value as text, formatted the way the input field says.
+|`BLOB`|A Hop Binary.
+|`UUID`|A Hop UUID, or its text.
+|`DATE`, `TIME`, `TIMESTAMP`, `TIMESTAMP_S`, `TIMESTAMP_MS`, `TIMESTAMP_NS`|A Hop Date or Timestamp, in the time zone of the Hop process, the way the DuckDB JDBC driver reads and writes them. A Timestamp keeps its nanoseconds.
+|`TIMESTAMP WITH TIME ZONE`|A Hop Date or Timestamp: the same instant.
+|`FLOAT[]`, `FLOAT[n]`|A Hop Vector, or its text, like `[0.1, 0.2]`.
+|===
+
+Columns of other types, like `STRUCT`, `MAP`, `INTERVAL` or lists of other types, cannot be loaded with this transform.
+Leave them out of the *Fields*, so they get their default value, or load them with Table Output.

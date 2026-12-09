@@ -89,7 +89,7 @@ plugins:
   - artifactId: hop-databases-duckdb
     name: DuckDB
     category: Databases
-    description: DuckDB database connections, with the DuckDB JDBC driver.
+    description: DuckDB database connections with the DuckDB JDBC driver, and a bulk loader on the DuckDB appender.
     installPath: plugins/databases/duckdb
     modulePath: plugins/databases/duckdb
   #
