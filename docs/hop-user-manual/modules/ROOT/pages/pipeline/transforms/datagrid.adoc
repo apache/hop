@@ -65,7 +65,8 @@ This transform supports metadata injection.
 It is made up out of 2 parts the meta (field definitions) and the data.
 The meta requires multiple rows to define the fields.
 The data part contains 2 injection fields, the first is a concatenated string that contains all values the second is the delimiter used to split that specific row.
-Mixing delimiters is possible, when empty "," is used as string to split with.
+The delimiter can vary by row.
+If no delimiter is mapped or its value is empty, Hop uses a comma.
 
 == Limitations
 

@@ -59,10 +59,19 @@ public class DataGridDataMeta implements Cloneable {
     return new DataGridDataMeta(this);
   }
 
+  public void setInjectionDatalines(String injectionDatalines) {
+    this.injectionDatalines = injectionDatalines;
+    updateInjectedCells();
+  }
+
   public void setSplitter(String splitter) {
-    if (injectionDatalines != null) {
-      this.datalines = Arrays.asList(injectionDatalines.split(Const.NVL(splitter, ",")));
-    }
     this.splitter = splitter;
+    updateInjectedCells();
+  }
+
+  private void updateInjectedCells() {
+    if (injectionDatalines != null) {
+      datalines = Arrays.asList(injectionDatalines.split(Const.NVL(splitter, ",")));
+    }
   }
 }
