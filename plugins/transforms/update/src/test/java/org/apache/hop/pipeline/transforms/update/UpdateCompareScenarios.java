@@ -133,7 +133,7 @@ final class UpdateCompareScenarios {
    * option off, today's results). Where the option is used the unchanged rows and the missing key
    * are skipped by their update counts; elsewhere the lookup runs as before and the log says so.
    */
-  static void onlyChangedRowsAreUpdated(Target target, Mode mode, Key key) throws Exception {
+  static void assertOnlyChangedRowsAreUpdated(Target target, Mode mode, Key key) throws Exception {
     DatabaseMeta lookupDb = UpdateComparePins.seeded(target.database());
     Result lookup = lookup(lookupDb, mode, key, Scenario.LOOKUP_IGNORED);
     List<String> lookupTable = UpdateRun.query(lookupDb, UpdateComparePins.SELECT_TARGET);
@@ -163,7 +163,7 @@ final class UpdateCompareScenarios {
    * The connection's "As before" (the contract UNKNOWN) is a way back: with the option the rows run
    * as without it, table, streams and counters alike.
    */
-  static void asBeforeRunsAsBefore(Target target, Scenario scenario) throws Exception {
+  static void assertAsBeforeRunsAsBefore(Target target, Scenario scenario) throws Exception {
     List<String> lines = new ArrayList<>();
     for (boolean option : new boolean[] {false, true}) {
       DatabaseMeta databaseMeta = UpdateComparePins.seeded(target.database());
@@ -187,7 +187,7 @@ final class UpdateCompareScenarios {
    * A row the table refuses, with an error hop: the statement it is in runs again row by row, the
    * row goes to the error hop and the others are counted once.
    */
-  static void aFailedStatementIsRecoveredWithExactCounters(Target target, Key key)
+  static void assertFailedStatementIsRecoveredWithExactCounters(Target target, Key key)
       throws Exception {
     DatabaseMeta databaseMeta = UpdateComparePins.seeded(target.database());
     Result r = compare(databaseMeta, Mode.DEFAULT, key, Scenario.SKIP_LOOKUP_ERROR_HOP, false);
@@ -209,7 +209,7 @@ final class UpdateCompareScenarios {
    * A change of case only, on a case-insensitive collation: the database finds the values equal, so
    * the row is skipped and the table keeps its value, where a lookup (Hop compares) writes it.
    */
-  static void aChangeOfCaseOnlyIsNotWritten(Target target, String rowsPerStatement)
+  static void assertChangeOfCaseOnlyIsNotWritten(Target target, String rowsPerStatement)
       throws Exception {
     // 1: n1 -> N1, case only. 2: n2 -> X2, a change. 4: n4 -> N4, case only, NULL amount.
     List<Object[]> rows =
@@ -306,7 +306,7 @@ final class UpdateCompareScenarios {
   }
 
   /** Many random rows: as one row at a time would do them, with several rows per statement too. */
-  static void manyRowsCountAsRowByRow(Target target, Key key) throws Exception {
+  static void assertManyRowsCountAsRowByRow(Target target, Key key) throws Exception {
     String batch = target.expectedBatch().apply(Mode.DEFAULT, key);
     UpdateCompareMultiRowTest.assertManyRowsCountAsRowByRow(
         target.database(), key, batch.substring(0, batch.indexOf('/')));

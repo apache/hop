@@ -1,0 +1,28 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "cnt"
+      ],
+      "data_set_name": "0022-row-flattener-golden",
+      "transform_name": "verify rows"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0022-row-flattener-validation UNIT",
+  "description": "Checks the rows of 0022-row-flattener",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0022-row-flattener-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

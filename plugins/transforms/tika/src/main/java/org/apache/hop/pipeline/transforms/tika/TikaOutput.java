@@ -34,6 +34,7 @@ import java.util.Map;
 import javax.xml.XMLConstants;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.TransformerConfigurationException;
+import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.sax.SAXTransformerFactory;
 import javax.xml.transform.sax.TransformerHandler;
 import javax.xml.transform.stream.StreamResult;
@@ -124,7 +125,7 @@ public class TikaOutput {
   private static TransformerHandler getTransformerHandler(
       OutputStream output, String method, String encoding, boolean prettyPrint)
       throws TransformerConfigurationException {
-    SAXTransformerFactory factory = (SAXTransformerFactory) SAXTransformerFactory.newInstance();
+    SAXTransformerFactory factory = (SAXTransformerFactory) TransformerFactory.newInstance();
     factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
     factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
 

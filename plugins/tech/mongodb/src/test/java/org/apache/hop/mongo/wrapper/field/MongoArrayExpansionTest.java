@@ -89,7 +89,17 @@ class MongoArrayExpansionTest {
     expansion.outputRowMeta = rowMeta;
 
     expansion.init();
-    // No exception means success
+
+    // init parsed the expansion path and initialised the sub field, so a document expands
+    expansion.reset(variables);
+    Document doc =
+        new Document(
+            "items", Arrays.asList(new Document("value", "a"), new Document("value", "b")));
+    Object[][] result = expansion.convertToHopValue(doc, variables);
+    assertEquals(2, result.length);
+    assertEquals("a", result[0][0]);
+    assertEquals("b", result[1][0]);
+    assertEquals(0, subField.outputIndex);
   }
 
   @Test
@@ -109,7 +119,15 @@ class MongoArrayExpansionTest {
     expansion.outputRowMeta = rowMeta;
 
     expansion.init();
-    // $ root indicator should be removed
+
+    // $ root indicator should be removed: the first path part looked up is "data", not "$"
+    expansion.reset(variables);
+    Document doc =
+        new Document("data", Arrays.asList(new Document("value", "x"), new Document("value", "y")));
+    Object[][] result = expansion.convertToHopValue(doc, variables);
+    assertEquals(2, result.length);
+    assertEquals("x", result[0][0]);
+    assertEquals("y", result[1][0]);
   }
 
   @Test

@@ -590,7 +590,10 @@ class JsonInputTest {
             new Object[] {input4, null, null},
             new Object[] {input5, null, null},
             new Object[] {input6, null, null}));
-    processRows(transform, 5);
+    processRows(transform, 10);
+
+    // None of the six input rows is skipped
+    assertEquals(6, transform.getLinesWritten());
   }
 
   @Test

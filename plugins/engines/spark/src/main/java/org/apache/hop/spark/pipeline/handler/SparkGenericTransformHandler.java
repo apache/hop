@@ -60,7 +60,6 @@ import org.apache.spark.sql.RowFactory;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.catalyst.InternalRow;
 import org.apache.spark.sql.types.StructType;
-import org.w3c.dom.Node;
 
 /**
  * Wraps a Hop transform in {@link HopMapPartitionsFn} so initialization happens once per Spark
@@ -190,6 +189,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
    * pipeline).
    */
   public static boolean canFuse(
+      IVariables variables,
       PipelineMeta pipelineMeta,
       TransformMeta transformMeta,
       ISparkPipelineEngineRunConfiguration runConfiguration) {
@@ -205,7 +205,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
       return false;
     }
     try {
-      if (needsOneOrderedStream(transformMeta)) {
+      if (needsOneOrderedStream(transformMeta, variables)) {
         return false;
       }
     } catch (HopException e) {
@@ -224,38 +224,22 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     return SparkRunMode.resolve(transformMeta, runConfiguration) == SparkRunMode.DISTRIBUTED;
   }
 
-  /** Transforms that only give the local engine's results on one ordered stream of all rows. */
-  static final Set<String> ONE_ORDERED_STREAM_PLUGIN_IDS =
-      Set.of(
-          "AnalyticQuery",
-          "FieldsChangeSequence",
-          // A value from the rows before it, groups of neighbouring rows with the same key
-          "RepeatFields",
-          "Denormaliser",
-          "ReservoirSampling",
-          "CombinationLookup",
-          "DetectEmptyStream");
-
   /**
    * Whether the transform needs all its rows in one partition, in their order: it compares a row
-   * with the rows before or after it (Analytic query, Add value fields changing sequence), samples
-   * the whole stream (Reservoir sampling, Detect empty stream: an empty partition is no empty
-   * stream), or adds rows to a table that every partition would look up and add at the same time
-   * (Combination lookup/update, Dimension lookup/update when it updates). On several partitions
-   * each one would work on its own part of the rows.
+   * with the rows before or after it (Analytic query, Add value fields changing sequence), samples,
+   * counts or groups the whole stream (Reservoir sampling, Abort after a number of rows, JSON
+   * output blocks, a Pipeline executor's groups), writes one file or runs one import of all rows
+   * (Access output, Neo4j import), adds rows to a table that every partition would look up and add
+   * at the same time (Combination lookup/update, Dimension lookup/update when it updates), or hands
+   * out ids that every partition would hand out as well (Snowflake id). A mapping needs it when its
+   * child pipeline does. On several partitions each one would work on its own part of the rows. See
+   * {@link SparkOneOrderedStream}.
+   *
+   * @param variables the variables of the run, for settings that hold a variable
    */
-  public static boolean needsOneOrderedStream(TransformMeta transformMeta) throws HopException {
-    String pluginId = transformMeta.getTransformPluginId();
-    if (ONE_ORDERED_STREAM_PLUGIN_IDS.contains(pluginId)) {
-      return true;
-    }
-    if ("DimensionLookup".equals(pluginId)) {
-      Node node =
-          XmlHandler.getSubNode(
-              XmlHandler.loadXmlString(transformMeta.getXml()), TransformMeta.XML_TAG);
-      return "Y".equalsIgnoreCase(XmlHandler.getTagValue(node, "update"));
-    }
-    return false;
+  public static boolean needsOneOrderedStream(TransformMeta transformMeta, IVariables variables)
+      throws HopException {
+    return SparkOneOrderedStream.needed(transformMeta, variables);
   }
 
   /**
@@ -486,7 +470,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
       source = spark.createDataFrame(driverRows, emptySchema).repartition(1);
     } else {
       source = input;
-      if (needsOneOrderedStream(transformMeta)) {
+      if (needsOneOrderedStream(transformMeta, variables)) {
         // All rows in one partition, in their order: coalesce keeps the order of the partitions
         source = onePartition(spark, input);
         oneOrderedStream = true;
@@ -662,7 +646,9 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
   static final String ROW_NR_COLUMN = "__hop_source_row_nr";
 
   /**
-   * The rows in exactly one partition, in the order of their partitions. Also for no rows at all: a
+   * The rows in exactly one partition, in the order of their partitions. They get there through a
+   * shuffle, numbered first: without one ({@code coalesce(1)}) Spark works out the transforms
+   * before it in that one task as well, back to the previous shuffle. Also for no rows at all: a
    * shuffle of nothing can end up with no partitions (adaptive execution), and then a transform
    * that has to say something about an empty stream (Group By, Detect empty stream) never runs.
    */
@@ -673,7 +659,15 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
         spark.createDataFrame(
             new JavaSparkContext(spark.sparkContext()).parallelize(List.<Row>of(), 1),
             rows.schema());
-    return rows.unionByName(empty).coalesce(1);
+    // The number holds the partition and the position in it: sorted on it, the rows are in the
+    // order of their partitions again
+    Column rowNr = org.apache.spark.sql.functions.col(ROW_NR_COLUMN);
+    Dataset<Row> shuffled =
+        rows.withColumn(ROW_NR_COLUMN, org.apache.spark.sql.functions.monotonically_increasing_id())
+            .repartition(1)
+            .sortWithinPartitions(rowNr)
+            .drop(ROW_NR_COLUMN);
+    return shuffled.unionByName(empty).coalesce(1);
   }
 
   /**

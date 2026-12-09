@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.pgbulkloader;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -341,7 +342,7 @@ class PGBulkLoaderTest {
     data.db = null;
     PGBulkLoader loader = disposableLoader(data, null);
 
-    loader.dispose();
+    assertDoesNotThrow(loader::dispose);
   }
 
   private static PGBulkLoaderMeta getPgBulkLoaderMock(String DbNameOverride) {

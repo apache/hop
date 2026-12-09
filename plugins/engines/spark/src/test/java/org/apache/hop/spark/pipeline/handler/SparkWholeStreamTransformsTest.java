@@ -23,8 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.logging.HopLogStore;
@@ -57,9 +59,16 @@ import org.apache.hop.spark.core.HopSparkRowConverter;
 import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
 import org.apache.hop.spark.pipeline.ISparkPipelineTransformHandler;
 import org.apache.hop.spark.pipeline.SparkPersistedDatasets;
+import org.apache.spark.TaskContext;
+import org.apache.spark.api.java.JavaRDD;
+import org.apache.spark.api.java.JavaSparkContext;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
+import org.apache.spark.sql.RowFactory;
 import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.types.DataTypes;
+import org.apache.spark.sql.types.StructType;
+import org.apache.spark.util.CollectionAccumulator;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -261,18 +270,56 @@ class SparkWholeStreamTransformsTest {
     assertSameRowsInOrder(meta, "ReservoirSampling", new SparkGenericTransformHandler());
   }
 
+  /**
+   * The rows reach the one partition through a shuffle: the transforms before it still work on
+   * every partition in a task of its own, and the rows keep their order.
+   */
+  @Test
+  void theRowsBeforeOneStreamAreWorkedOutOnEveryPartition() {
+    CollectionAccumulator<Integer> tasks = spark.sparkContext().collectionAccumulator("tasks");
+    List<Row> rows = new ArrayList<>();
+    for (long n = 0; n < 1000; n++) {
+      rows.add(RowFactory.create(n));
+    }
+    JavaRDD<Row> worked =
+        new JavaSparkContext(spark.sparkContext())
+            .parallelize(rows, 4)
+            .mapPartitions(
+                iterator -> {
+                  tasks.add(TaskContext.getPartitionId());
+                  return iterator;
+                });
+    Dataset<Row> one =
+        SparkGenericTransformHandler.onePartition(
+            spark,
+            spark.createDataFrame(worked, new StructType().add("n", DataTypes.LongType, false)));
+
+    List<Row> result = one.collectAsList();
+
+    assertEquals(1, one.rdd().getNumPartitions());
+    assertEquals(Set.of(0, 1, 2, 3), new HashSet<>(tasks.value()), "the tasks of the rows before");
+    assertEquals(1000, result.size());
+    for (int i = 0; i < result.size(); i++) {
+      assertEquals(i, result.get(i).getLong(0), "row " + i);
+    }
+    assertEquals(List.of("n"), List.of(one.columns()));
+  }
+
   @Test
   void transformsThatAddToATableRunOnOneStream() throws Exception {
     assertTrue(
-        SparkGenericTransformHandler.needsOneOrderedStream(withXml("CombinationLookup", "")));
+        SparkGenericTransformHandler.needsOneOrderedStream(
+            withXml("CombinationLookup", ""), new Variables()));
     assertTrue(
         SparkGenericTransformHandler.needsOneOrderedStream(
-            withXml("DimensionLookup", "<update>Y</update>")));
+            withXml("DimensionLookup", "<update>Y</update>"), new Variables()));
     assertFalse(
         SparkGenericTransformHandler.needsOneOrderedStream(
-            withXml("DimensionLookup", "<update>N</update>")),
+            withXml("DimensionLookup", "<update>N</update>"), new Variables()),
         "a lookup only reads");
-    assertFalse(SparkGenericTransformHandler.needsOneOrderedStream(withXml("Calculator", "")));
+    assertFalse(
+        SparkGenericTransformHandler.needsOneOrderedStream(
+            withXml("Calculator", ""), new Variables()));
   }
 
   private static TransformMeta withXml(String pluginId, String xml) {

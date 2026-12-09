@@ -81,7 +81,7 @@ public class MinioFileObject extends AbstractFileObject<MinioFileSystem> {
       bucketName = bucketName.substring(0, bucketName.indexOf(DELIMITER, 1));
     } else {
       // this file is a bucket
-      bucketName = bucketName.replaceAll(DELIMITER, "");
+      bucketName = bucketName.replace(DELIMITER, "");
     }
     if (bucketName.startsWith("/")) {
       bucketName = bucketName.substring(1);

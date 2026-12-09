@@ -183,7 +183,14 @@ class CrateDBDatabaseMetaIT {
             false,
             "",
             false));
-    // here an assertDoesNotThrow would be better, but we are using JUnit 4
+    // A length beyond the longest VARCHAR is added as a text column.
+    try (ResultSet resultSet =
+        executeQuery(
+            "SELECT data_type FROM information_schema.columns"
+                + " WHERE table_name = 'foo' AND column_name = 'bar'")) {
+      assertTrue(resultSet.next(), "column BAR is added");
+      assertEquals("text", resultSet.getString(1));
+    }
   }
 
   @Test

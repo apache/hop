@@ -814,7 +814,7 @@ public class SnowflakeBulkLoaderMeta
       returnValue.append(Const.FILE_SEPARATOR);
     }
 
-    returnValue.append(targetTable).append("_");
+    returnValue.append(getFileTableName(variables)).append("_");
 
     if (fileDate == null) {
 
@@ -998,28 +998,113 @@ public class SnowflakeBulkLoaderMeta
   }
 
   /**
-   * Gets the Snowflake stage name based on the configured metadata
+   * Gets the Snowflake stage name based on the configured metadata. Schema, table and stage names
+   * are used as they are typed.
    *
    * @param variables The variable space
    * @return The Snowflake stage name to use
    */
   public String getStage(IVariables variables) {
+    return getStage(variables, null);
+  }
+
+  /**
+   * Gets the Snowflake stage name based on the configured metadata. Schema, table and stage names
+   * are quoted by the connection, like {@link DatabaseMeta#getQuotedSchemaTableCombination} quotes
+   * them for the other statements on that table.
+   *
+   * @param variables The variable space
+   * @param databaseMeta The Snowflake connection, or null to use the names as they are typed
+   * @return The Snowflake stage name to use
+   */
+  public String getStage(IVariables variables, DatabaseMeta databaseMeta) {
     if (locationType.equals(LOCATION_TYPE_CODES[LOCATION_TYPE_USER])) {
-      return "@~/" + variables.resolve(targetTable);
-    } else if (locationType.equals(LOCATION_TYPE_CODES[LOCATION_TYPE_TABLE])) {
-      if (!StringUtils.isEmpty(variables.resolve(targetSchema))) {
-        return "@" + variables.resolve(targetSchema) + ".%" + variables.resolve(targetTable);
-      } else {
-        return "@%" + variables.resolve(targetTable);
-      }
+      // The user stage takes a path, not an identifier: use the same name as the local files.
+      return "@~/" + getFileTableName(variables);
+    }
+    String[] schemaAndName =
+        splitQualified(
+            variables.resolve(targetSchema),
+            variables.resolve(
+                locationType.equals(LOCATION_TYPE_CODES[LOCATION_TYPE_TABLE])
+                    ? targetTable
+                    : stageName));
+    String schema = schemaAndName[0];
+    String name = schemaAndName[1];
+    if (databaseMeta != null && StringUtils.isEmpty(schema)) {
+      // Same schema as the COPY INTO target
+      schema = variables.resolve(databaseMeta.getPreferredSchemaName());
+    }
+    if (databaseMeta != null) {
+      schema = databaseMeta.quoteSchema(schema);
+      name = databaseMeta.quoteField(name);
+    }
+    if (locationType.equals(LOCATION_TYPE_CODES[LOCATION_TYPE_TABLE])) {
+      return StringUtils.isEmpty(schema) ? "@%" + name : "@" + schema + ".%" + name;
     } else if (locationType.equals(LOCATION_TYPE_CODES[LOCATION_TYPE_INTERNAL_STAGE])) {
-      if (!StringUtils.isEmpty(variables.resolve(targetSchema))) {
-        return "@" + variables.resolve(targetSchema) + "." + variables.resolve(stageName);
-      } else {
-        return "@" + variables.resolve(stageName);
-      }
+      return StringUtils.isEmpty(schema) ? "@" + name : "@" + schema + "." + name;
     }
     return null;
+  }
+
+  /**
+   * The schema and table to load, as Snowflake SQL: quoted by the connection with {@link
+   * DatabaseMeta#getQuotedSchemaTableCombination}, the same as truncate and the SQL button.
+   *
+   * @param variables The variable space
+   * @param databaseMeta The Snowflake connection, or null to use the names as they are typed
+   * @return [schema.]table
+   */
+  public String getSchemaTable(IVariables variables, DatabaseMeta databaseMeta) {
+    String[] schemaAndTable = getTargetSchemaAndTable(variables);
+    String schema = schemaAndTable[0];
+    String table = schemaAndTable[1];
+    if (databaseMeta != null) {
+      return databaseMeta.getQuotedSchemaTableCombination(variables, schema, table);
+    }
+    return StringUtils.isEmpty(schema) ? table : schema + "." + table;
+  }
+
+  /**
+   * The resolved target schema and table. With the schema empty, a table name typed as {@code
+   * schema.table} or {@code database.schema.table} is split at its last dot, so each part is quoted
+   * on its own and the connection's preferred schema is not put in front of it.
+   *
+   * @param variables The variable space
+   * @return {schema, table}; the schema can be empty
+   */
+  public String[] getTargetSchemaAndTable(IVariables variables) {
+    return splitQualified(variables.resolve(targetSchema), variables.resolve(targetTable));
+  }
+
+  /**
+   * Splits a qualified name at its last dot when no schema is given. A name with a double quote was
+   * typed as Snowflake SQL and is kept as it is.
+   *
+   * @param schema The resolved schema, can be empty
+   * @param name The resolved table or stage name
+   * @return {schema, name}
+   */
+  static String[] splitQualified(String schema, String name) {
+    if (StringUtils.isEmpty(schema) && !StringUtils.isEmpty(name) && name.indexOf('"') < 0) {
+      int lastDot = name.lastIndexOf('.');
+      if (lastDot > 0 && lastDot < name.length() - 1) {
+        return new String[] {name.substring(0, lastDot), name.substring(lastDot + 1)};
+      }
+    }
+    return new String[] {schema, name};
+  }
+
+  /**
+   * The target table name as it is used in the names of the local files and the user stage path:
+   * without double quotes, and with characters a file name can't hold replaced by an underscore.
+   *
+   * @param variables The variable space
+   * @return The table name to use in file names
+   */
+  public String getFileTableName(IVariables variables) {
+    String table = Const.NVL(variables.resolve(targetTable), "");
+    return table.replace("\"", "").replaceAll("[\\\\/:*?<>|'\\s]", "_");
   }
 
   /**
@@ -1032,19 +1117,29 @@ public class SnowflakeBulkLoaderMeta
    */
   public String getCopyStatement(IVariables variables, List<String> filenames)
       throws HopFileException {
+    return getCopyStatement(variables, null, filenames);
+  }
+
+  /**
+   * Creates the copy statement used to load data into Snowflake
+   *
+   * @param variables The variable space
+   * @param databaseMeta The Snowflake connection, or null to use the names as they are typed
+   * @param filenames A list of filenames to load
+   * @return The copy statement to load data into Snowflake
+   * @throws HopFileException
+   */
+  public String getCopyStatement(
+      IVariables variables, DatabaseMeta databaseMeta, List<String> filenames)
+      throws HopFileException {
     StringBuilder returnValue = new StringBuilder();
     returnValue.append("COPY INTO ");
 
-    // Schema
-    if (!StringUtils.isEmpty(variables.resolve(targetSchema))) {
-      returnValue.append(variables.resolve(targetSchema)).append(".");
-    }
-
-    // Table
-    returnValue.append(variables.resolve(targetTable)).append(" ");
+    // Schema and table
+    returnValue.append(getSchemaTable(variables, databaseMeta)).append(" ");
 
     // Location
-    returnValue.append("FROM ").append(getStage(variables)).append("/ ");
+    returnValue.append("FROM ").append(getStage(variables, databaseMeta)).append("/ ");
     returnValue.append("FILES = (");
     boolean first = true;
     for (String filename : filenames) {
@@ -1075,7 +1170,7 @@ public class SnowflakeBulkLoaderMeta
         String[] nullIfStrings = variables.resolve(nullIf).split(",");
         boolean firstNullIf = true;
         for (String nullIfString : nullIfStrings) {
-          nullIfString = nullIfString.replaceAll("'", "''");
+          nullIfString = nullIfString.replace("'", "''");
           if (firstNullIf) {
             firstNullIf = false;
             returnValue.append("'");

@@ -1,0 +1,16 @@
+{
+  "base_filename": "0018-pipeline-executor-groups-golden.csv",
+  "name": "0018-pipeline-executor-groups-golden",
+  "description": "10 groups of 100 rows",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "cnt",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}

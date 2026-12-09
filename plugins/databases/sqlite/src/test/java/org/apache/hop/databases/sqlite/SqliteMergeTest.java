@@ -56,7 +56,7 @@ class SqliteMergeTest {
       System.out.println("SQLite " + connection.getMetaData().getDatabaseProductVersion());
       assertNull(DmlSupport.unsupportedReason(databaseMeta(), connection.getMetaData(), null));
       RealDriverMergeScenario.Report report =
-          RealDriverMergeScenario.run(
+          RealDriverMergeScenario.assertDeclaredUpsert(
               connection, databaseMeta(), "MERGE_TEST", UpsertForm.ON_CONFLICT);
       System.out.println("SQLite ON CONFLICT update counts: " + report);
     }

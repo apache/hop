@@ -93,7 +93,7 @@ class PostgreSqlBatchContractIT {
             databaseMeta.getURL(new Variables()),
             container.getUsername(),
             container.getPassword())) {
-      DialectContractCheck.declaredContractHolds(
+      DialectContractCheck.assertDeclaredContractHolds(
           connection, databaseMeta.getIDatabase().getBatchFailureContract(), prefix);
     }
   }

@@ -1,0 +1,20 @@
+{
+  "name": "foo-join",
+  "description": "The fields Database join takes from its query on public.foo: name, and id as a Number",
+  "fieldDefinitions": [
+    {
+      "name": "name",
+      "hopType": "String",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "id",
+      "hopType": "Number",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    }
+  ]
+}

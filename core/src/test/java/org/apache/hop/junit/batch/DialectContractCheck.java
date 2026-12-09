@@ -44,14 +44,16 @@ public final class DialectContractCheck {
    * @param prefix a short table name prefix, unique per call
    * @return what the probe saw
    */
-  public static BatchContractProbe.Result declaredContractHolds(
+  public static BatchContractProbe.Result assertDeclaredContractHolds(
       Connection connection, BatchFailureContract declared, String prefix) throws Exception {
     BatchContractProbe.Result result = BatchContractProbe.probe(connection, prefix + "_PROBE");
     assertEquals(declared, result.contract(), "the driver behaves as declared: " + result);
-    RealDriverBatchScenario.run(connection, prefix + "_FIRST", declared, 100, 0);
-    RealDriverBatchScenario.run(connection, prefix + "_SPREAD", declared, 100, 3, 37, 38, 99);
-    RealDriverBatchScenario.run(connection, prefix + "_CLEAN", declared, 100);
-    RealDriverBatchScenario.run(connection, prefix + "_LARGE", declared, 5000, 1500, 4999);
+    RealDriverBatchScenario.assertRecovery(connection, prefix + "_FIRST", declared, 100, 0);
+    RealDriverBatchScenario.assertRecovery(
+        connection, prefix + "_SPREAD", declared, 100, 3, 37, 38, 99);
+    RealDriverBatchScenario.assertRecovery(connection, prefix + "_CLEAN", declared, 100);
+    RealDriverBatchScenario.assertRecovery(
+        connection, prefix + "_LARGE", declared, 5000, 1500, 4999);
     return result;
   }
 
@@ -65,7 +67,7 @@ public final class DialectContractCheck {
    * @param prefix a short table name prefix, unique per call
    * @return what the probe saw
    */
-  public static BatchContractProbe.Result undeclaredForAReason(
+  public static BatchContractProbe.Result assertUndeclaredForAReason(
       Connection connection,
       BatchFailureContract declared,
       BatchFailureContract withDefaultOptions,

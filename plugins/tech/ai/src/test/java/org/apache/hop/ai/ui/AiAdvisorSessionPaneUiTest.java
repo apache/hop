@@ -164,6 +164,9 @@ class AiAdvisorSessionPaneUiTest extends SwtBotTestBase {
                 return null;
               });
           bot.label(message("AiAdvisor.Status.NoQuestion"));
+          assertEquals(
+              message("AiAdvisor.Status.NoQuestion"),
+              onUi(() -> pane.get().getStatusLabel().getText()));
         });
   }
 

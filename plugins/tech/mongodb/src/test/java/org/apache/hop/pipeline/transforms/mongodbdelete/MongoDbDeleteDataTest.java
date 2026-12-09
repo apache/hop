@@ -19,6 +19,8 @@ package org.apache.hop.pipeline.transforms.mongodbdelete;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 
@@ -109,6 +111,14 @@ class MongoDbDeleteDataTest {
 
     // init should work with the copied fields
     deleteData.init(variables);
+
+    assertEquals(1, deleteData.mUserFields.size());
+    MongoDbDeleteField copied = deleteData.mUserFields.get(0);
+    assertNotSame(field1, copied);
+    assertEquals("field1", copied.getMongoDocPath());
+    assertEquals(List.of("field1"), copied.getPathList());
+    // init works on the copy, not on the field that was passed in
+    assertNull(field1.getPathList());
   }
 
   @Test

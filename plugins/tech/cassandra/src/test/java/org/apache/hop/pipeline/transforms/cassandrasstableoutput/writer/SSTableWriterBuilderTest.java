@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.cassandrasstableoutput.writer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.mockito.Mockito.mock;
 
 import org.apache.cassandra.exceptions.ConfigurationException;
@@ -94,7 +95,12 @@ class SSTableWriterBuilderTest extends SSTableWriterBuilder {
             .withPrimaryKey(KEY_FIELD)
             .withKeyspace(KEYSPACE)
             .withRowMeta(ROW_META);
-    ssTableWriterBuilder.build();
+    AbstractSSTableWriter writer = ssTableWriterBuilder.build();
+
+    // The stub checks every setting the builder passes on to the CQL 3 writer
+    assertInstanceOf(CQL3SSTableWriterStub.class, writer);
+    assertEquals(PARTIONER_CLASS_NAME, writer.getPartitionerClass());
+    assertEquals("file:" + CONF_PATH, System.getProperty("cassandra.config"));
   }
 
   @Test
@@ -111,6 +117,11 @@ class SSTableWriterBuilderTest extends SSTableWriterBuilder {
             .withPrimaryKey(KEY_FIELD)
             .withKeyspace(KEYSPACE)
             .withRowMeta(ROW_META);
-    ssTableWriterBuilder.build();
+    AbstractSSTableWriter writer = ssTableWriterBuilder.build();
+
+    // The stub checks every setting the builder passes on to the CQL 3 writer
+    assertInstanceOf(CQL3SSTableWriterStub.class, writer);
+    assertEquals(PARTIONER_CLASS_NAME, writer.getPartitionerClass());
+    assertEquals("file:" + CONF_PATH, System.getProperty("cassandra.config"));
   }
 }

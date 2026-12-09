@@ -21,7 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Field;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.naming.metadata.NamingScheme;
 import org.apache.hop.naming.metadata.NamingSchemeType;
 import org.apache.hop.naming.metadata.NamingWordSeparator;
@@ -41,12 +44,30 @@ class NamingSchemeShortcutTest {
   }
 
   @Test
-  void rememberLastUsedIgnoresNulls() {
+  void rememberLastUsedIgnoresNulls() throws Exception {
     NamingSchemeShortcut shortcut = NamingSchemeShortcut.INSTANCE;
+    Map<String, String> lastUsed = lastUsedByType(shortcut);
+    Map<String, String> before = new HashMap<>(lastUsed);
+
     shortcut.rememberLastUsed(null, "scheme");
     shortcut.rememberLastUsed("file", null);
     shortcut.rememberLastUsed("", "scheme");
+    assertEquals(before, lastUsed, "an empty type or scheme name is not remembered");
+
     shortcut.rememberLastUsed("file", "scheme");
+    assertEquals("scheme", lastUsed.get("file"));
+
+    // A null scheme name does not forget the last one used
+    shortcut.rememberLastUsed("file", null);
+    assertEquals("scheme", lastUsed.get("file"));
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, String> lastUsedByType(NamingSchemeShortcut shortcut)
+      throws ReflectiveOperationException {
+    Field field = NamingSchemeShortcut.class.getDeclaredField("lastUsedByType");
+    field.setAccessible(true);
+    return (Map<String, String>) field.get(shortcut);
   }
 
   @Test

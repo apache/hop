@@ -120,7 +120,7 @@ public class ReturnValue {
    * @throws HopValueException If the type of the value can't be converted to a Hop type
    */
   public static ReturnValue fromBoltValue(String name, Value value) throws HopValueException {
-    String typeName = value.type().name().replaceAll("_", "").replace("LIST OF ANY?", "LIST");
+    String typeName = value.type().name().replace("_", "").replace("LIST OF ANY?", "LIST");
     return of(name, GraphPropertyDataType.parseCode(typeName));
   }
 

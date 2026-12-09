@@ -1,0 +1,18 @@
+{
+  "engineRunConfiguration": {
+    "SparkPipelineEngine": {
+      "sparkMaster": "local[4]",
+      "sparkAppName": "hop-it-spark-native",
+      "sparkConfigs": "spark.ui.enabled=false\nspark.driver.host=localhost",
+      "fatJar": "",
+      "driverMemory": "",
+      "executorMemory": "",
+      "executorCores": "",
+      "pluginsToStage": "",
+      "source_partitions": "4"
+    }
+  },
+  "configurationVariables": [],
+  "name": "spark-local-4",
+  "description": "Native SparkPipelineEngine embedded local[4], with the rows of every source spread over 4 partitions: a transform that works per partition shows it"
+}

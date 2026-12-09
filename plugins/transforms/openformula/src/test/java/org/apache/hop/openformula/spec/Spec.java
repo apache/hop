@@ -45,7 +45,7 @@ public final class Spec {
     return compiled.evaluate();
   }
 
-  public static void number(String formula, String expected) throws Exception {
+  public static void assertNumber(String formula, String expected) throws Exception {
     Object actual = value(formula);
     assertInstanceOf(Number.class, actual, formula);
     assertEquals(
@@ -54,27 +54,27 @@ public final class Spec {
         formula + " -> " + actual);
   }
 
-  public static void approx(String formula, double expected) throws Exception {
+  public static void assertApprox(String formula, double expected) throws Exception {
     Object actual = value(formula);
     assertInstanceOf(Number.class, actual, formula);
     assertEquals(expected, ((Number) actual).doubleValue(), 1e-9, formula);
   }
 
-  public static void text(String formula, String expected) throws Exception {
+  public static void assertText(String formula, String expected) throws Exception {
     assertEquals(expected, value(formula), formula);
   }
 
-  public static void logical(String formula, boolean expected) throws Exception {
+  public static void assertLogical(String formula, boolean expected) throws Exception {
     assertEquals(expected, value(formula), formula);
   }
 
-  public static void error(String formula, int errorCode) throws Exception {
+  public static void assertError(String formula, int errorCode) throws Exception {
     Object actual = value(formula);
     assertInstanceOf(FormulaErrorValue.class, actual, formula);
     assertEquals(errorCode, ((FormulaErrorValue) actual).getErrorCode(), formula);
   }
 
-  public static void date(String formula, int year, int month, int day) throws Exception {
+  public static void assertDate(String formula, int year, int month, int day) throws Exception {
     Object actual = value(formula);
     assertInstanceOf(Date.class, actual, formula);
     Calendar calendar = Calendar.getInstance();
@@ -90,15 +90,15 @@ public final class Spec {
     return ((ArrayCallback) actual).getValue(row, column);
   }
 
-  public static void isDate(String formula) throws Exception {
+  public static void assertIsDate(String formula) throws Exception {
     assertInstanceOf(Date.class, value(formula), formula);
   }
 
-  public static void isNull(String formula) throws Exception {
+  public static void assertIsNull(String formula) throws Exception {
     assertNull(value(formula), formula);
   }
 
-  public static void textContains(String formula, String fragment) throws Exception {
+  public static void assertTextContains(String formula, String fragment) throws Exception {
     Object actual = value(formula);
     assertInstanceOf(String.class, actual, formula);
     assertTrue(((String) actual).contains(fragment), formula + " -> " + actual);

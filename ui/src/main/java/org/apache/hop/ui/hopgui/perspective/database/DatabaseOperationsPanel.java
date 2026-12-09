@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import lombok.Getter;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
 import org.apache.hop.core.util.Utils;
@@ -89,7 +90,7 @@ public class DatabaseOperationsPanel extends Composite {
         ToolbarFacade.createToolbarContainer(this, SWT.WRAP | SWT.RIGHT | SWT.HORIZONTAL);
     Control toolBar = toolBarContainer.getControl();
     toolBar.setLayoutData(new FormDataBuilder().top().fullWidth().result());
-    PropsUi.setLook(toolBar, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(toolBar, Props.WIDGET_STYLE_TOOLBAR);
     toolBarWidgets = new GuiToolbarWidgets();
     toolBarWidgets.registerGuiPluginObject(this);
     toolBarWidgets.createToolbarWidgets(toolBarContainer, GUI_PLUGIN_TOOLBAR_PARENT_ID);
@@ -124,13 +125,13 @@ public class DatabaseOperationsPanel extends Composite {
 
     statusBar = new Composite(statusParent, SWT.NONE);
     statusBar.setLayout(new FormLayout());
-    PropsUi.setLook(statusBar, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(statusBar, Props.WIDGET_STYLE_TOOLBAR);
 
     IToolbarContainer statusToolBarContainer =
         ToolbarFacade.createToolbarContainer(statusBar, SWT.WRAP | SWT.RIGHT | SWT.HORIZONTAL);
     Control statusToolBar = statusToolBarContainer.getControl();
     statusToolBar.setLayoutData(new FormDataBuilder().top().right().bottom().result());
-    PropsUi.setLook(statusToolBar, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(statusToolBar, Props.WIDGET_STYLE_TOOLBAR);
     statusToolBarWidgets = new GuiToolbarWidgets();
     statusToolBarWidgets.registerGuiPluginObject(this);
     statusToolBarWidgets.createToolbarWidgets(
@@ -138,7 +139,7 @@ public class DatabaseOperationsPanel extends Composite {
     statusToolBar.pack();
 
     statusLabel = new Label(statusBar, SWT.LEFT);
-    PropsUi.setLook(statusLabel, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(statusLabel, Props.WIDGET_STYLE_TOOLBAR);
     statusLabel.setLayoutData(
         new FormDataBuilder()
             .left()

@@ -91,7 +91,7 @@ class OracleBatchContractIT {
             PASSWORD);
     try (Connection connection =
         driver.connect(databaseMeta.getURL(new Variables()), "hop", PASSWORD)) {
-      DialectContractCheck.declaredContractHolds(
+      DialectContractCheck.assertDeclaredContractHolds(
           connection, databaseMeta.getIDatabase().getBatchFailureContract(), "ORA");
     }
   }

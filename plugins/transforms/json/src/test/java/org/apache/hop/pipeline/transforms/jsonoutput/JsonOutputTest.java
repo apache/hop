@@ -328,7 +328,9 @@ class JsonOutputTest {
     doReturn(null).when(transform).getRow();
 
     try {
-      transform.processRow();
+      // No input row: the transform ends its output instead of failing on the missing row
+      assertFalse(transform.processRow());
+      verify(transform).setOutputDone();
     } finally {
       mockHelper.cleanUp();
     }

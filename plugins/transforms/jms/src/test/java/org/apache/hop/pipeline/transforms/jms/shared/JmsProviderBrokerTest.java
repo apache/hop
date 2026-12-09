@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.jms.shared;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -225,7 +226,8 @@ class JmsProviderBrokerTest {
   void closeIsIdempotent() throws Exception {
     JmsProvider provider = provider("hop.it.close", false, false);
     provider.connect(new Variables());
-    provider.close();
-    provider.close(); // must not throw
+    assertDoesNotThrow(provider::close);
+    // A second close finds nothing left to close and must not throw
+    assertDoesNotThrow(provider::close);
   }
 }

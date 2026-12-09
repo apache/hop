@@ -17,8 +17,12 @@
 
 package org.apache.hop.beam.transform;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.junit.jupiter.api.Test;
 
 class FilterPipelineTest extends PipelineTestBase {
@@ -30,11 +34,18 @@ class FilterPipelineTest extends PipelineTestBase {
         BeamPipelineMetaUtil.generateFilterRowsPipelineMeta(
             "io-filter-rows-output", "INPUT", "OUTPUT", metadataProvider);
 
+    IPipelineEngine<PipelineMeta> pipeline;
     try {
-      createRunPipeline(variables, pipelineMeta);
+      pipeline = createRunPipeline(variables, pipelineMeta);
     } catch (Exception e) {
       e.printStackTrace();
       throw e;
     }
+
+    assertEquals(0, pipeline.getErrors());
+    // The filter splits the 100 customers over its true and false targets, flattened again
+    assertEquals(34L, componentMetric(pipeline, "A", Pipeline.METRIC_WRITTEN));
+    assertEquals(66L, componentMetric(pipeline, "B", Pipeline.METRIC_WRITTEN));
+    assertEquals(100L, componentMetric(pipeline, "OUTPUT", Pipeline.METRIC_OUTPUT));
   }
 }

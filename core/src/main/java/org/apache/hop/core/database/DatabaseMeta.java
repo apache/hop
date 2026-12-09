@@ -1143,7 +1143,18 @@ public class DatabaseMeta extends HopMetadataBase implements Cloneable, IHopMeta
     }
   }
 
-  private String quoteSchema(String schemaName) {
+  /**
+   * Quotes a schema name the way {@link #getQuotedSchemaTableCombination(IVariables, String,
+   * String)} does: a "catalog.schema" name is quoted part by part, everything else with {@link
+   * #quoteField(String)}.
+   *
+   * @param schemaName the resolved schema name
+   * @return the schema name to put in SQL
+   */
+  public String quoteSchema(String schemaName) {
+    if (Utils.isEmpty(schemaName)) {
+      return schemaName;
+    }
     // A composite "catalog.schema" is split whenever the caller passed one, including on dialects
     // that return supportsCatalogs() == false (jTDS SQL Server, Access, Gupta, Iris). That flag is
     // a browsing hint and must not collapse mydb.dbo into the unresolvable identifier [mydb.dbo].

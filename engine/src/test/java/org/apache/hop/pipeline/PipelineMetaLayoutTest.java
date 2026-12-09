@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -334,19 +335,19 @@ public class PipelineMetaLayoutTest {
 
   @Test
   void testEmptyPipelineDoesNotThrow() {
-    PipelineMetaLayout.layout(new PipelineMeta());
+    assertDoesNotThrow(() -> PipelineMetaLayout.layout(new PipelineMeta()));
   }
 
   @Test
   void testNullDoesNotThrow() {
-    PipelineMetaLayout.layout(null);
+    assertDoesNotThrow(() -> PipelineMetaLayout.layout(null));
   }
 
   @Test
   void testSingleTransformDoesNotThrow() {
     PipelineMeta meta = new PipelineMeta();
     meta.addTransform(transform("only"));
-    PipelineMetaLayout.layout(meta);
+    assertDoesNotThrow(() -> PipelineMetaLayout.layout(meta));
   }
 
   @Test

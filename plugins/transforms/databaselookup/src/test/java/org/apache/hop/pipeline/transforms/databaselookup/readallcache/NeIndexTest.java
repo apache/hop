@@ -49,32 +49,32 @@ class NeIndexTest extends IndexTestBase<EqIndex> {
   }
 
   @Override
-  public void lookupFor_MinusOne() {
-    testFindsCorrectly(-1, 5);
+  public void assertLookupFor_MinusOne() {
+    assertFindsCorrectly(-1, 5);
   }
 
   @Override
-  public void lookupFor_Zero() {
-    testFindsCorrectly(0, 4);
+  public void assertLookupFor_Zero() {
+    assertFindsCorrectly(0, 4);
   }
 
   @Override
-  public void lookupFor_One() {
-    testFindsCorrectly(1, 4);
+  public void assertLookupFor_One() {
+    assertFindsCorrectly(1, 4);
   }
 
   @Override
-  public void lookupFor_Two() {
-    testFindsCorrectly(2, 3);
+  public void assertLookupFor_Two() {
+    assertFindsCorrectly(2, 3);
   }
 
   @Override
-  public void lookupFor_Three() {
-    testFindsCorrectly(3, 4);
+  public void assertLookupFor_Three() {
+    assertFindsCorrectly(3, 4);
   }
 
   @Override
-  public void lookupFor_Hundred() {
-    testFindsCorrectly(100, 5);
+  public void assertLookupFor_Hundred() {
+    assertFindsCorrectly(100, 5);
   }
 }

@@ -84,7 +84,7 @@ class DerbyNetworkBatchContractTest {
             "app");
     String url = databaseMeta.getURL(new Variables());
     try (Connection connection = DriverManager.getConnection(url, "app", "app")) {
-      DialectContractCheck.declaredContractHolds(
+      DialectContractCheck.assertDeclaredContractHolds(
           connection, databaseMeta.getIDatabase().getBatchFailureContract(), "NET");
     }
   }

@@ -448,6 +448,8 @@ class SQLFileOutputTest {
    */
   @Test
   @EnabledIfSystemProperty(named = "hop.perf", matches = "true")
+  // A benchmark that prints timings when run by hand: there is no result to assert
+  @SuppressWarnings("java:S2699")
   void timing(@TempDir Path tempDir) throws Exception {
     DatabaseMeta databaseMeta = new DatabaseMeta();
     databaseMeta.setIDatabase(new TestDialect());

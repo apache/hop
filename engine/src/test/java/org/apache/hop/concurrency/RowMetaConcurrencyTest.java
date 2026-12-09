@@ -104,7 +104,7 @@ class RowMetaConcurrencyTest {
       searchers.add(new Searcher(condition, rowMeta, name));
     }
 
-    ConcurrencyTestRunner.runAndCheckNoExceptionRaised(shufflers, searchers, condition);
+    ConcurrencyTestRunner.assertRunsWithoutExceptions(shufflers, searchers, condition);
   }
 
   @Test

@@ -18,6 +18,7 @@
 package org.apache.hop.beam.pipeline.handler;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -182,18 +183,9 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
 
     // Find out all the target transforms for this transform...
     //
-    ITransformIOMeta ioMeta = transformMeta.getTransform().getTransformIOMeta();
-    List<String> targetTransforms = new ArrayList<>();
-    for (IStream targetStream : ioMeta.getTargetStreams()) {
-      if (targetStream.getTransformMeta() != null) {
-        targetTransforms.add(targetStream.getTransformMeta().getName());
-      }
-    }
-    // Rows with errors go to the error hop's transform: one more output, the last target, with
-    // the layout of an error row
+    List<String> targetTransforms = outputTransformNames(transformMeta);
     String errorHandlingXml = null;
     if (transformMeta.isDoingErrorHandling()) {
-      targetTransforms.add(transformMeta.getTransformErrorMeta().getTargetTransform().getName());
       errorHandlingXml = transformMeta.getTransformErrorMeta().getXml();
     }
 
@@ -386,5 +378,44 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
       variableValues.add(new VariableValue(variable, value));
     }
     return variableValues;
+  }
+
+  /**
+   * The transforms the target streams of a transform lead to, each once, in their order. Several
+   * target streams can lead to one transform, such as two Switch / case values with the same target
+   * transform, or a default target that is also the target of a case: their rows go to the one
+   * output of that transform, as on the local engine.
+   */
+  static List<String> targetTransformNames(ITransformIOMeta ioMeta) {
+    Set<String> names = new LinkedHashSet<>();
+    for (IStream targetStream : ioMeta.getTargetStreams()) {
+      if (targetStream.getTransformMeta() != null) {
+        names.add(targetStream.getTransformMeta().getName());
+      }
+    }
+    return new ArrayList<>(names);
+  }
+
+  /**
+   * The outputs of a transform: its target transforms, each once, then the error hop's transform.
+   * Rows with errors are the last output, with the layout of an error row, so the error hop can't
+   * lead to a transform that is also a target: the two kinds of rows can't share one output.
+   */
+  static List<String> outputTransformNames(TransformMeta transformMeta) throws HopException {
+    List<String> names = targetTransformNames(transformMeta.getTransform().getTransformIOMeta());
+    if (transformMeta.isDoingErrorHandling()) {
+      String errorTarget = transformMeta.getTransformErrorMeta().getTargetTransform().getName();
+      if (names.contains(errorTarget)) {
+        throw new HopException(
+            "The error hop of transform '"
+                + transformMeta.getName()
+                + "' leads to '"
+                + errorTarget
+                + "', which is also one of its target transforms: a Beam engine can't send rows"
+                + " and error rows to one transform. Send the errors to another transform.");
+      }
+      names.add(errorTarget);
+    }
+    return names;
   }
 }

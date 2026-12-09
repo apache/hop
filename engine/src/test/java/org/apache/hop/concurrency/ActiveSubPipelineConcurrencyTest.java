@@ -57,7 +57,7 @@ class ActiveSubPipelineConcurrencyTest {
     List<Getter> getters = generateGetters(pipeline, condition);
     List<Creator> creators = generateCreators(pipeline, condition);
 
-    ConcurrencyTestRunner.runAndCheckNoExceptionRaised(creators, getters, condition);
+    ConcurrencyTestRunner.assertRunsWithoutExceptions(creators, getters, condition);
   }
 
   private void createSubPipeline(IPipelineEngine<PipelineMeta> pipeline) {

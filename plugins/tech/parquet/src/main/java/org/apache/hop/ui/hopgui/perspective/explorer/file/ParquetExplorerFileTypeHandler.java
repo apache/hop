@@ -20,6 +20,7 @@ package org.apache.hop.ui.hopgui.perspective.explorer.file;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
@@ -73,7 +74,7 @@ public class ParquetExplorerFileTypeHandler extends BaseExplorerFileTypeHandler 
     PropsUi.setLook(composite);
 
     CTabFolder folder = new CTabFolder(composite, SWT.BORDER);
-    PropsUi.setLook(folder, PropsUi.WIDGET_STYLE_TAB);
+    PropsUi.setLook(folder, Props.WIDGET_STYLE_TAB);
     folder.setLayoutData(new FormDataBuilder().fullSize().result());
 
     CTabItem detailsTab = new CTabItem(folder, SWT.NONE);

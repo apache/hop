@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.mongodbdelete;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -135,8 +136,8 @@ class MongoDbDeleteTest {
     MongoDbDeleteData data = new MongoDbDeleteData();
     MongoDbDelete transform = createTransform(meta, data);
 
-    // Test dispose - should not throw exception
-    transform.dispose();
+    // Test dispose without a connection - should not throw exception
+    assertDoesNotThrow(transform::dispose);
   }
 
   private MongoDbDelete createTransform(MongoDbDeleteMeta meta, MongoDbDeleteData data) {

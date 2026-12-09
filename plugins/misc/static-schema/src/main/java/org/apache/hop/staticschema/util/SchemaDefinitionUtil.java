@@ -66,6 +66,25 @@ public class SchemaDefinitionUtil {
   }
 
   /**
+   * The fields a schema definition declares.
+   *
+   * @param definitionName the name of the schema definition, with variables resolved
+   * @throws HopException when the schema definition can't be loaded or declares no fields
+   */
+  public static IRowMeta declaredFields(
+      IHopMetadataProvider metadataProvider, String definitionName) throws HopException {
+    IRowMeta declared =
+        new SchemaDefinitionUtil()
+            .loadSchemaDefinition(metadataProvider, definitionName)
+            .getRowMeta();
+    if (declared.isEmpty()) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SchemaDefinitionUtil.Error.NoFields", definitionName));
+    }
+    return declared;
+  }
+
+  /**
    * The fields of a schema definition, for the check against a data catalog: the whole layout of
    * the table a transform reads or writes.
    *
@@ -80,11 +99,8 @@ public class SchemaDefinitionUtil {
       return null;
     }
     try {
-      IRowMeta fields =
-          new SchemaDefinitionUtil()
-              .loadSchemaDefinition(metadataProvider, definitionName)
-              .getRowMeta();
-      return fields.isEmpty() ? null : new IDeclaresDatasetFields.DeclaredFields(read, fields);
+      return new IDeclaresDatasetFields.DeclaredFields(
+          read, declaredFields(metadataProvider, definitionName));
     } catch (Exception e) {
       return null;
     }

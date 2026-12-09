@@ -43,32 +43,32 @@ class EqIndexTest extends IndexTestBase<EqIndex> {
   }
 
   @Override
-  public void lookupFor_MinusOne() {
-    testFindsNothing(-1);
+  public void assertLookupFor_MinusOne() {
+    assertFindsNothing(-1);
   }
 
   @Override
-  public void lookupFor_Zero() {
-    testFindsCorrectly(0, 1);
+  public void assertLookupFor_Zero() {
+    assertFindsCorrectly(0, 1);
   }
 
   @Override
-  public void lookupFor_One() {
-    testFindsCorrectly(1, 1);
+  public void assertLookupFor_One() {
+    assertFindsCorrectly(1, 1);
   }
 
   @Override
-  public void lookupFor_Two() {
-    testFindsCorrectly(2, 2);
+  public void assertLookupFor_Two() {
+    assertFindsCorrectly(2, 2);
   }
 
   @Override
-  public void lookupFor_Three() {
-    testFindsCorrectly(3, 1);
+  public void assertLookupFor_Three() {
+    assertFindsCorrectly(3, 1);
   }
 
   @Override
-  public void lookupFor_Hundred() {
-    testFindsNothing(100);
+  public void assertLookupFor_Hundred() {
+    assertFindsNothing(100);
   }
 }

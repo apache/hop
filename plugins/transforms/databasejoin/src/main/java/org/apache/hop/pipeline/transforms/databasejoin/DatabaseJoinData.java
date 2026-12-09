@@ -23,6 +23,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransformData;
 import org.apache.hop.pipeline.transforms.databasejoin.cache.DatabaseCache;
+import org.apache.hop.staticschema.util.SchemaDefinitionMapping;
 
 @SuppressWarnings("java:S1104")
 public class DatabaseJoinData extends BaseTransformData implements ITransformData {
@@ -38,6 +39,10 @@ public class DatabaseJoinData extends BaseTransformData implements ITransformDat
 
   public int[] keynrs; // parameter value index in an input row...
   public Object[] notfound; // Values in case nothing is found...
+
+  /** With a schema definition: puts the query's columns in its order and types. */
+  SchemaDefinitionMapping definitionMapping;
+
   public boolean isCanceled;
 
   // The output metadata has been initialized.

@@ -1681,9 +1681,9 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
    */
   @Override
   public String quoteSqlString(String string) {
-    string = string.replaceAll("'", "''");
-    string = string.replaceAll("\\n", "\\\\n");
-    string = string.replaceAll("\\r", "\\\\r");
+    string = string.replace("'", "''");
+    string = string.replace("\n", "\\n");
+    string = string.replace("\r", "\\r");
     return "'" + string + "'";
   }
 

@@ -99,7 +99,7 @@ class WorkflowTrackerConcurrencyTest {
       updaters.add(new Updater(tracker, UPDATERS_CYCLES, generator, "workflow-action-%d"));
     }
 
-    ConcurrencyTestRunner.runAndCheckNoExceptionRaised(
+    ConcurrencyTestRunner.assertRunsWithoutExceptions(
         updaters, ListUtils.union(getters, searchers), condition);
     assertEquals(UPDATERS_AMOUNT * UPDATERS_CYCLES, generator.get());
   }

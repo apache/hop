@@ -21,6 +21,7 @@ import java.util.function.Function;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
 import org.apache.hop.core.gui.plugin.key.GuiKeyboardShortcut;
@@ -234,7 +235,7 @@ public class HopGuiBottomDock extends Composite implements TabClosable {
   /** Create the terminal area with tab folder */
   private void createTerminalArea() {
     terminalTabs = new CTabFolder(terminalComposite, SWT.MULTI | SWT.BORDER);
-    PropsUi.setLook(terminalTabs, PropsUi.WIDGET_STYLE_TAB);
+    PropsUi.setLook(terminalTabs, Props.WIDGET_STYLE_TAB);
     FormData fdTabs = new FormData();
     fdTabs.left = new FormAttachment(0, 0);
     fdTabs.top = new FormAttachment(0, 0);

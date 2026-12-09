@@ -22,9 +22,11 @@ import java.util.List;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.ICheckResultSource;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
 
 /**
  * Compares the fields a schema definition declares with the fields a transform finds at design
@@ -151,6 +153,31 @@ public final class SchemaDefinitionCheck {
                   PKG, "SchemaDefinitionCheck.Matches", definitionName, actualDescription),
               source));
     }
+  }
+
+  /**
+   * Loads the fields a schema definition declares and compares them with actual fields, as {@link
+   * #addRemarks(List, ICheckResultSource, String, String, IRowMeta, IRowMeta)} does. A schema
+   * definition that can't be loaded or declares no fields is an error.
+   *
+   * @param definitionName the name of the schema definition, with variables resolved
+   * @param actualDescription what the actual fields are, for the remarks: a table or "the query"
+   */
+  public static void addRemarks(
+      List<ICheckResult> remarks,
+      ICheckResultSource source,
+      IHopMetadataProvider metadataProvider,
+      String definitionName,
+      String actualDescription,
+      IRowMeta actual) {
+    IRowMeta declared;
+    try {
+      declared = SchemaDefinitionUtil.declaredFields(metadataProvider, definitionName);
+    } catch (HopException e) {
+      remarks.add(new CheckResult(ICheckResult.TYPE_RESULT_ERROR, e.getMessage(), source));
+      return;
+    }
+    addRemarks(remarks, source, definitionName, actualDescription, declared, actual);
   }
 
   private static String list(List<String> items) {

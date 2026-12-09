@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.formula;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.io.IOException;
@@ -81,7 +82,7 @@ class FormulaPoiTest {
     formulaPoi.evaluator(100);
     formulaPoi.evaluator(500);
 
-    // Should not throw exception
-    formulaPoi.destroy();
+    // Closes both the HSSF and the XSSF workbook
+    assertDoesNotThrow(() -> formulaPoi.destroy());
   }
 }

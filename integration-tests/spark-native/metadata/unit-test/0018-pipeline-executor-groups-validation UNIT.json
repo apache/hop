@@ -1,0 +1,28 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "cnt"
+      ],
+      "data_set_name": "0018-pipeline-executor-groups-golden",
+      "transform_name": "verify groups"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0018-pipeline-executor-groups-validation UNIT",
+  "description": "Checks the groups of 0018-pipeline-executor-groups",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0018-pipeline-executor-groups-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

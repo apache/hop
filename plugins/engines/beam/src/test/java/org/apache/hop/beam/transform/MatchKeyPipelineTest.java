@@ -17,8 +17,12 @@
 
 package org.apache.hop.beam.transform;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.junit.jupiter.api.Test;
 
 class MatchKeyPipelineTest extends PipelineTestBase {
@@ -28,6 +32,11 @@ class MatchKeyPipelineTest extends PipelineTestBase {
     PipelineMeta pipelineMeta =
         BeamPipelineMetaUtil.generateStreamLookupPipelineMeta(
             "io-stream-lookup-output", "INPUT", "OUTPUT", metadataProvider);
-    createRunPipeline(variables, pipelineMeta);
+    IPipelineEngine<PipelineMeta> pipeline = createRunPipeline(variables, pipelineMeta);
+
+    assertEquals(0, pipeline.getErrors());
+    // Every customer is looked up and kept
+    assertEquals(100L, componentMetric(pipeline, "Stream Lookup", Pipeline.METRIC_WRITTEN));
+    assertEquals(100L, componentMetric(pipeline, "OUTPUT", Pipeline.METRIC_OUTPUT));
   }
 }

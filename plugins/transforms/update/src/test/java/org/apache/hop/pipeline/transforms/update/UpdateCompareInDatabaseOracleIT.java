@@ -111,7 +111,7 @@ class UpdateCompareInDatabaseOracleIT {
   @ParameterizedTest(name = "{0} {1}")
   @MethodSource("modesAndKeys")
   void onlyChangedRowsAreUpdated(Mode mode, Key key) throws Exception {
-    UpdateCompareScenarios.onlyChangedRowsAreUpdated(ORACLE, mode, key);
+    UpdateCompareScenarios.assertOnlyChangedRowsAreUpdated(ORACLE, mode, key);
   }
 
   @ParameterizedTest
@@ -119,19 +119,19 @@ class UpdateCompareInDatabaseOracleIT {
       value = Scenario.class,
       names = {"LOOKUP_IGNORED", "SKIP_LOOKUP_ERROR_HOP", "BAD_ROW_WITHOUT_ERROR_HOP"})
   void asBeforeRunsAsBefore(Scenario scenario) throws Exception {
-    UpdateCompareScenarios.asBeforeRunsAsBefore(ORACLE, scenario);
+    UpdateCompareScenarios.assertAsBeforeRunsAsBefore(ORACLE, scenario);
   }
 
   @ParameterizedTest
   @EnumSource(Key.class)
   void aFailedStatementIsRecoveredWithExactCounters(Key key) throws Exception {
-    UpdateCompareScenarios.aFailedStatementIsRecoveredWithExactCounters(ORACLE, key);
+    UpdateCompareScenarios.assertFailedStatementIsRecoveredWithExactCounters(ORACLE, key);
   }
 
   @ParameterizedTest
   @EnumSource(Key.class)
   void manyRowsCountAsRowByRow(Key key) throws Exception {
-    UpdateCompareScenarios.manyRowsCountAsRowByRow(ORACLE, key);
+    UpdateCompareScenarios.assertManyRowsCountAsRowByRow(ORACLE, key);
   }
 
   /**

@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.mongodboutput;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -137,7 +138,7 @@ class MongoDbOutputTest {
 
     // Test dispose with null connection - should not throw exception
     // The disconnect() method should handle null gracefully
-    transform.dispose();
+    assertDoesNotThrow(transform::dispose);
   }
 
   private MongoDbOutput createTransform(MongoDbOutputMeta meta, MongoDbOutputData data) {

@@ -37,6 +37,8 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.staticschema.metadata.SchemaDefinition;
+import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 import org.apache.hop.ui.core.FormDataBuilder;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.database.dialog.DatabaseExplorerDialog;
@@ -72,6 +74,8 @@ public class InsertUpdateDialog extends BaseTransformDialog {
   private static final Class<?> PKG = InsertUpdateMeta.class;
 
   private MetaSelectionLine<DatabaseMeta> wConnection;
+
+  private MetaSelectionLine<SchemaDefinition> wSchemaDefinition;
 
   private TableView wKey;
 
@@ -218,18 +222,42 @@ public class InsertUpdateDialog extends BaseTransformDialog {
             .result());
     PropsUi.setLook(wTable);
 
+    // The schema definition of the target table
+    wSchemaDefinition =
+        new MetaSelectionLine<>(
+            variables,
+            metadataProvider,
+            SchemaDefinition.class,
+            composite,
+            SWT.SINGLE | SWT.LEFT | SWT.BORDER,
+            BaseMessages.getString(PKG, "InsertUpdateDialog.SchemaDefinition.Label"),
+            BaseMessages.getString(PKG, "InsertUpdateDialog.SchemaDefinition.Tooltip"));
+    PropsUi.setLook(wSchemaDefinition);
+    wSchemaDefinition.setLayoutData(
+        new FormDataBuilder().left().top(wTable, margin).right().result());
+    try {
+      wSchemaDefinition.fillItems();
+    } catch (Exception e) {
+      log.logError("Error getting schema definitions", e);
+    }
+    wSchemaDefinition.addModifyListener(lsTableMod);
+
     // Commit line
     Label wlCommit = new Label(composite, SWT.RIGHT);
     wlCommit.setText(BaseMessages.getString(PKG, "InsertUpdateDialog.CommitSize.Label"));
     wlCommit.setLayoutData(
-        new FormDataBuilder().left().top(wTable, margin).right(middle, -margin).result());
+        new FormDataBuilder()
+            .left()
+            .top(wSchemaDefinition, margin)
+            .right(middle, -margin)
+            .result());
     PropsUi.setLook(wlCommit);
 
     wCommit = new TextVar(variables, composite, SWT.SINGLE | SWT.LEFT | SWT.BORDER);
     wCommit.enableExpandedInteger();
     wCommit.addModifyListener(lsMod);
     wCommit.setLayoutData(
-        new FormDataBuilder().left(middle, 0).top(wTable, margin).right().result());
+        new FormDataBuilder().left(middle, 0).top(wSchemaDefinition, margin).right().result());
     PropsUi.setLook(wCommit);
 
     // UpdateBypassed line
@@ -506,6 +534,7 @@ public class InsertUpdateDialog extends BaseTransformDialog {
     // refresh data
     input.setConnection(wConnection.getText());
     input.getInsertUpdateLookupField().setTableName(variables.resolve(wTable.getText()));
+    input.setSchemaDefinition(schemaDefinitionName());
     ITransformMeta transformMetaInterface = transformMeta.getTransform();
     try {
       targetFields = transformMetaInterface.getRequiredFields(variables);
@@ -689,6 +718,7 @@ public class InsertUpdateDialog extends BaseTransformDialog {
     if (input.getConnection() != null) {
       wConnection.setText(input.getConnection());
     }
+    wSchemaDefinition.setText(Const.NVL(input.getSchemaDefinition(), ""));
 
     wKey.setRowNums();
     wKey.optWidth(true);
@@ -752,16 +782,60 @@ public class InsertUpdateDialog extends BaseTransformDialog {
     inf.getInsertUpdateLookupField().setSchemaName(wSchema.getText());
     inf.getInsertUpdateLookupField().setTableName(wTable.getText());
     inf.setConnection(wConnection.getText());
+    inf.setSchemaDefinition(schemaDefinitionName());
 
     transformName = wTransformName.getText(); // return value
   }
 
+  /** The selected schema definition, or null when none is selected. */
+  private String schemaDefinitionName() {
+    return Utils.isEmpty(wSchemaDefinition.getText()) ? null : wSchemaDefinition.getText();
+  }
+
+  /**
+   * The fields of the selected schema definition, or null when no schema definition is selected or
+   * it can't be loaded.
+   */
+  private IRowMeta schemaDefinitionFields() {
+    if (wSchemaDefinition == null || wSchemaDefinition.isDisposed()) {
+      return null;
+    }
+    String definitionName = variables.resolve(wSchemaDefinition.getText());
+    if (Utils.isEmpty(definitionName)) {
+      return null;
+    }
+    try {
+      return SchemaDefinitionUtil.declaredFields(metadataProvider, definitionName);
+    } catch (HopException e) {
+      // Fall back to the table in the database
+      return null;
+    }
+  }
+
   private void setTableFieldCombo() {
+    // A schema definition names the table's fields without a connection
+    IRowMeta definitionFields = schemaDefinitionFields();
+    if (definitionFields != null) {
+      String[] fieldNames = Const.sortStrings(definitionFields.getFieldNames());
+      for (ColumnInfo colInfo : tableFieldColumns) {
+        colInfo.setComboValues(fieldNames);
+      }
+      return;
+    }
     shell
         .getDisplay()
         .asyncExec(
             () -> {
               if (!wTable.isDisposed() && !wConnection.isDisposed() && !wSchema.isDisposed()) {
+                // A schema definition selected since this read was queued wins
+                IRowMeta selectedDefinitionFields = schemaDefinitionFields();
+                if (selectedDefinitionFields != null) {
+                  String[] fieldNames = Const.sortStrings(selectedDefinitionFields.getFieldNames());
+                  for (ColumnInfo colInfo : tableFieldColumns) {
+                    colInfo.setComboValues(fieldNames);
+                  }
+                  return;
+                }
                 final String tableName = wTable.getText();
                 final String connectionName = wConnection.getText();
                 final String schemaName = wSchema.getText();

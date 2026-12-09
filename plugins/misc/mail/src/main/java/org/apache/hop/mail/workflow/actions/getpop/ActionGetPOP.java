@@ -1191,7 +1191,7 @@ public class ActionGetPOP extends ActionBase implements Cloneable, IAction {
 
   private String replaceTokens(String aString, int idfile) {
     String localfilenameMessage = aString;
-    localfilenameMessage = localfilenameMessage.replaceAll(FILENAME_ID_PATTERN, "" + (idfile + 1));
+    localfilenameMessage = localfilenameMessage.replace(FILENAME_ID_PATTERN, "" + (idfile + 1));
     localfilenameMessage =
         substituteDate(
             localfilenameMessage, FILENAME_SYS_DATE_OPEN, FILENAME_SYS_DATE_CLOSE, new Date());

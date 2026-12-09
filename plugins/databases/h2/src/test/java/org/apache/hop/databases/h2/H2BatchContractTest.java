@@ -70,9 +70,10 @@ class H2BatchContractTest {
       names = {"MARKS_FAILED_ROWS", "UNKNOWN"})
   void recoveryMatchesWhatTheTableHolds(BatchFailureContract contract) throws Exception {
     try (Connection connection = DriverManager.getConnection(URL)) {
-      RealDriverBatchScenario.run(connection, "RECOVER_FIRST", contract, 100, 0);
-      RealDriverBatchScenario.run(connection, "RECOVER_SPREAD", contract, 100, 3, 37, 38, 99);
-      RealDriverBatchScenario.run(connection, "RECOVER_CLEAN", contract, 100);
+      RealDriverBatchScenario.assertRecovery(connection, "RECOVER_FIRST", contract, 100, 0);
+      RealDriverBatchScenario.assertRecovery(
+          connection, "RECOVER_SPREAD", contract, 100, 3, 37, 38, 99);
+      RealDriverBatchScenario.assertRecovery(connection, "RECOVER_CLEAN", contract, 100);
     }
   }
 
@@ -84,7 +85,7 @@ class H2BatchContractTest {
             "h2", "H2", "Native", "", folder.resolve("contract").toString(), "", "sa", "");
     try (Connection connection =
         DriverManager.getConnection(databaseMeta.getURL(new Variables()), "sa", "")) {
-      DialectContractCheck.declaredContractHolds(
+      DialectContractCheck.assertDeclaredContractHolds(
           connection, databaseMeta.getIDatabase().getBatchFailureContract(), "FILE");
     }
   }
@@ -108,7 +109,7 @@ class H2BatchContractTest {
               "");
       try (Connection connection =
           DriverManager.getConnection(databaseMeta.getURL(new Variables()), "sa", "")) {
-        DialectContractCheck.declaredContractHolds(
+        DialectContractCheck.assertDeclaredContractHolds(
             connection, databaseMeta.getIDatabase().getBatchFailureContract(), "TCP");
       }
     } finally {

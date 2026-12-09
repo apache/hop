@@ -17,8 +17,12 @@
 
 package org.apache.hop.beam.transform;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.junit.jupiter.api.Test;
 
 class BasePipelineTest extends PipelineTestBase {
@@ -30,6 +34,11 @@ class BasePipelineTest extends PipelineTestBase {
         BeamPipelineMetaUtil.generateBeamInputOutputPipelineMeta(
             "io-dummy-output", "INPUT", "OUTPUT", metadataProvider);
 
-    createRunPipeline(variables, pipelineMeta);
+    IPipelineEngine<PipelineMeta> pipeline = createRunPipeline(variables, pipelineMeta);
+
+    assertEquals(0, pipeline.getErrors());
+    assertEquals(100L, componentMetric(pipeline, "INPUT", Pipeline.METRIC_INPUT));
+    assertEquals(100L, componentMetric(pipeline, "Dummy", Pipeline.METRIC_WRITTEN));
+    assertEquals(100L, componentMetric(pipeline, "OUTPUT", Pipeline.METRIC_OUTPUT));
   }
 }

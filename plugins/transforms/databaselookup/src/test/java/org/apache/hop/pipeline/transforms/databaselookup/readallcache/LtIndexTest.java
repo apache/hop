@@ -43,36 +43,36 @@ class LtIndexTest extends IndexTestBase<LtIndex> {
   }
 
   @Override
-  public void lookupFor_MinusOne() {
-    testFindsNothing(-1);
+  public void assertLookupFor_MinusOne() {
+    assertFindsNothing(-1);
   }
 
   @Override
-  public void lookupFor_Zero() {
-    testFindsNothing(0);
+  public void assertLookupFor_Zero() {
+    assertFindsNothing(0);
   }
 
   @Override
-  public void lookupFor_One() {
+  public void assertLookupFor_One() {
     // should be [0]
-    testFindsCorrectly(1, 1);
+    assertFindsCorrectly(1, 1);
   }
 
   @Override
-  public void lookupFor_Two() {
+  public void assertLookupFor_Two() {
     // should be [0, 1]
-    testFindsCorrectly(2, 2);
+    assertFindsCorrectly(2, 2);
   }
 
   @Override
-  public void lookupFor_Three() {
+  public void assertLookupFor_Three() {
     // should be [0, 1, 2, 2]
-    testFindsCorrectly(3, 4);
+    assertFindsCorrectly(3, 4);
   }
 
   @Override
-  public void lookupFor_Hundred() {
+  public void assertLookupFor_Hundred() {
     // should be all
-    testFindsCorrectly(100, 5);
+    assertFindsCorrectly(100, 5);
   }
 }

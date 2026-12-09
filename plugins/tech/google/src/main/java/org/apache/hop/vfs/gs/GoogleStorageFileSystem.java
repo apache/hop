@@ -21,6 +21,7 @@ package org.apache.hop.vfs.gs;
 import com.google.api.gax.core.FixedCredentialsProvider;
 import com.google.api.gax.retrying.RetrySettings;
 import com.google.auth.oauth2.GoogleCredentials;
+import com.google.cloud.ServiceOptions;
 import com.google.cloud.http.HttpTransportOptions;
 import com.google.cloud.storage.Storage;
 import com.google.cloud.storage.StorageOptions;
@@ -160,7 +161,7 @@ public class GoogleStorageFileSystem extends AbstractFileSystem {
     // explicitly asked for as a starting point rather than failing to connect at all.
     long maxRpcTimeout = Math.max(Const.toLong(config.getMaxRpcTimeout(), 50), initialRpcTimeout);
 
-    return StorageOptions.getDefaultRetrySettings().toBuilder()
+    return ServiceOptions.getDefaultRetrySettings().toBuilder()
         .setMaxAttempts(Const.toInt(config.getMaxAttempts(), 6))
         .setInitialRetryDelay(Duration.ofSeconds(Const.toLong(config.getInitialRetryDelay(), 1)))
         .setRetryDelayMultiplier(Const.toDouble(config.getRetryDelayMultiplier(), 2.0))

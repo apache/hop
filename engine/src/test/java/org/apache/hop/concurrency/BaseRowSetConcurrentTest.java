@@ -74,7 +74,7 @@ class BaseRowSetConcurrentTest {
     List<Mutator> mutators = generateMutators(sharedBlockingRowSet, condition);
     List<Getter> getters = generateGetters(sharedBlockingRowSet, condition);
 
-    ConcurrencyTestRunner.runAndCheckNoExceptionRaised(mutators, getters, condition);
+    ConcurrencyTestRunner.assertRunsWithoutExceptions(mutators, getters, condition);
   }
 
   private static class Mutator extends StopOnErrorCallable<Object> {

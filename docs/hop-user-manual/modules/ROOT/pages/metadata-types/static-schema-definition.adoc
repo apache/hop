@@ -40,6 +40,9 @@ Transforms:
 * xref:pipeline/transforms/schemamapping.adoc[Schema mapping]
 * xref:pipeline/transforms/tableinput.adoc[Table Input]
 * xref:pipeline/transforms/tableoutput.adoc[Table Output]
+* xref:pipeline/transforms/insertupdate.adoc[Insert / Update]
+* xref:pipeline/transforms/databaselookup.adoc[Database Lookup]
+* xref:pipeline/transforms/databasejoin.adoc[Database Join]
 
 == Options
 
@@ -70,9 +73,9 @@ The button is available when the project has a data catalog.
 
 When there are field definitions already, you choose to add the new fields, add all fields, or replace the list.
 
-Table Input (with *Specify output fields*) and Table Output use a schema definition of a table.
+Table Input (with *Specify output fields*), Table Output, Insert / Update, Database Lookup and Database Join use a schema definition of a table.
 Their fields then come from the schema definition, without connecting to the database.
-Their check compares the schema definition with the database:
+Their check compares the schema definition with the database (Table Input and Database Join with the columns their query returns):
 
 * a field that is missing, or has another type, is an error;
 * a column the schema definition does not declare is a warning.

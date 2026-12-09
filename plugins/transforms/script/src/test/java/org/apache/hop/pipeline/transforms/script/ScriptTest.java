@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.script;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -246,8 +247,12 @@ class ScriptTest {
 
   @Test
   void putRow_handlesNullRowMeta() throws Exception {
-    script.putRow(null, new Object[] {1});
+    Object[] row = {1};
     // no exception when rowMeta is null (normalization loop skipped)
+    assertDoesNotThrow(() -> script.putRow(null, row));
+    // Without a row layout nothing is normalized: the Integer stays an Integer
+    assertInstanceOf(Integer.class, row[0]);
+    assertEquals(1, row[0]);
   }
 
   @Test
@@ -426,7 +431,7 @@ class ScriptTest {
   void putRow_nullRow_doesNotThrow() throws Exception {
     IRowMeta rowMeta = new RowMeta();
     rowMeta.addValueMeta(new ValueMetaInteger("id"));
-    script.putRow(rowMeta, null);
+    assertDoesNotThrow(() -> script.putRow(rowMeta, null));
   }
 
   /** Runs one row through the transform: addValues, eval script, putRow. */

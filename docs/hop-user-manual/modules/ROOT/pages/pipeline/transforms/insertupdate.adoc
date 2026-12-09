@@ -53,6 +53,9 @@ You can use the following comparators: =, = ~NULL, <>, <, <=, >, >=, LIKE, BETWE
 |Target schema|The name of the Schema for the table to which data is written.
 This is important for data sources that allow for table names with periods in them.
 |Target table|Name of the table in which you want to do the insert or update.
+|Schema definition|The xref:metadata-types/static-schema-definition.adoc[schema definition] of the target table, optional.
+The field lists and *Edit mapping* then take the table fields from it without connecting to the database.
+The transform's check (*Verify this pipeline*) compares it with the table: a missing column or a changed type is an error, a column the schema definition does not declare is a warning.
 |Update Fields|Allows you to specify all fields in the table you want to insert/update including the keys.
 Avoid updates on certain fields by specifying N in the update column.
 |===

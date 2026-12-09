@@ -256,7 +256,13 @@ class GenericDatabaseMetaTest {
     try (MockedStatic<DatabaseMeta> dbMetaStatic = Mockito.mockStatic(DatabaseMeta.class)) {
       dbMetaStatic.when(DatabaseMeta::getDatabaseInterfaces).thenReturn(dbInterfaces);
       Mockito.when(mockedMeta.getPluginName()).thenReturn(dialect);
+      Mockito.when(mockedMeta.getSqlInsertAutoIncUnknownDimensionRow("T", "K", "V"))
+          .thenReturn("dialect insert");
       nativeMeta.addAttribute("DATABASE_DIALECT_ID", dialect);
+      assertEquals(dialect, nativeMeta.getDatabaseDialect());
+      // The dialect set through the attribute is the one the generic connection delegates to.
+      assertEquals(
+          "dialect insert", nativeMeta.getSqlInsertAutoIncUnknownDimensionRow("T", "K", "V"));
     }
   }
 

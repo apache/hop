@@ -17,6 +17,8 @@
 
 package org.apache.hop.pipeline.transforms.joinrows;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -32,6 +34,7 @@ import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engine.EngineComponent.ComponentExecutionStatus;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.junit.jupiter.api.AfterEach;
@@ -70,7 +73,9 @@ class JoinRowsTest {
   /** BACKLOG-8520 Check that method call does't throw an error NullPointerException. */
   @Test
   void checkThatMethodPerformedWithoutError() throws Exception {
-    getJoinRows().dispose();
+    // No temporary files were made, so there is nothing to delete
+    assertDoesNotThrow(getJoinRows()::dispose);
+    assertEquals(ComponentExecutionStatus.STATUS_DISPOSED, data.getStatus());
   }
 
   @Test

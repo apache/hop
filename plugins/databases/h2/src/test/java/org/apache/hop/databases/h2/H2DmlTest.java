@@ -58,7 +58,8 @@ class H2DmlTest {
     RealDriverDmlScenario.assertDeclared(databaseMeta());
     try (Connection connection = connect("dmltest" + rowsPerStatement)) {
       List<String> statements =
-          RealDriverDmlScenario.run(connection, databaseMeta(), "DML_TEST", rowsPerStatement);
+          RealDriverDmlScenario.assertDeclaredStatements(
+              connection, databaseMeta(), "DML_TEST", rowsPerStatement);
       statements.forEach(sql -> System.out.println("h2 x" + rowsPerStatement + ": " + sql));
     }
   }
@@ -68,7 +69,7 @@ class H2DmlTest {
     try (Connection connection = connect("dmllimits")) {
       System.out.println(
           "h2 "
-              + RealDriverDmlScenario.runAtLimits(
+              + RealDriverDmlScenario.assertLimitsHold(
                   connection, databaseMeta(), "DML_LIMITS", 100_000));
     }
   }
@@ -86,7 +87,7 @@ class H2DmlTest {
           "h2 x"
               + rowsPerStatement
               + " "
-              + RealDriverDmlScenario.runWide(
+              + RealDriverDmlScenario.assertWideTableWritten(
                   connection,
                   databaseMeta(),
                   "DML_WIDE",
@@ -119,10 +120,11 @@ class H2DmlTest {
     try (Connection connection =
         DriverManager.getConnection("jdbc:h2:mem:dmlrepeat;DB_CLOSE_DELAY=-1")) {
       // Warm-up: both passes, discarded.
-      RealDriverDmlScenario.measure(connection, databaseMeta(), "DML_WARM", 20_000, 100, 1000);
+      RealDriverDmlScenario.assertWrittenAndTime(
+          connection, databaseMeta(), "DML_WARM", 20_000, 100, 1000);
       for (int round = 0; round < rounds; round++) {
         for (String result :
-            RealDriverDmlScenario.measure(
+            RealDriverDmlScenario.assertWrittenAndTime(
                 connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000, round % 2 == 1)) {
           java.util.regex.Matcher m = line.matcher(result.trim());
           if (m.find()) {
@@ -156,7 +158,8 @@ class H2DmlTest {
   @EnabledIfSystemProperty(named = "hop.dml.benchmark", matches = "true")
   void measure() throws Exception {
     try (Connection connection = connect("dmlbench")) {
-      RealDriverDmlScenario.measure(connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000)
+      RealDriverDmlScenario.assertWrittenAndTime(
+              connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000)
           .forEach(line -> System.out.println("h2 " + line));
     }
   }

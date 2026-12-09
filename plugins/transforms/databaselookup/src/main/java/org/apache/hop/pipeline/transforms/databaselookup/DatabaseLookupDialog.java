@@ -33,6 +33,8 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.staticschema.metadata.SchemaDefinition;
+import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 import org.apache.hop.ui.core.FormDataBuilder;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.database.dialog.DatabaseExplorerDialog;
@@ -73,6 +75,8 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
   private static final Class<?> PKG = DatabaseLookupMeta.class;
 
   private MetaSelectionLine<DatabaseMeta> wConnection;
+
+  private MetaSelectionLine<SchemaDefinition> wSchemaDefinition;
 
   private Button wCache;
 
@@ -300,6 +304,29 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
     fdTable.right = new FormAttachment(wbTable, -margin);
     wTable.setLayoutData(fdTable);
 
+    // The schema definition of the lookup table
+    wSchemaDefinition =
+        new MetaSelectionLine<>(
+            variables,
+            metadataProvider,
+            SchemaDefinition.class,
+            fieldGeneralComp,
+            SWT.SINGLE | SWT.LEFT | SWT.BORDER,
+            BaseMessages.getString(PKG, "DatabaseLookupDialog.SchemaDefinition.Label"),
+            BaseMessages.getString(PKG, "DatabaseLookupDialog.SchemaDefinition.Tooltip"));
+    PropsUi.setLook(wSchemaDefinition);
+    FormData fdSchemaDefinition = new FormData();
+    fdSchemaDefinition.left = new FormAttachment(0, 0);
+    fdSchemaDefinition.top = new FormAttachment(wTable, margin);
+    fdSchemaDefinition.right = new FormAttachment(100, 0);
+    wSchemaDefinition.setLayoutData(fdSchemaDefinition);
+    try {
+      wSchemaDefinition.fillItems();
+    } catch (Exception e) {
+      log.logError("Error getting schema definitions", e);
+    }
+    wSchemaDefinition.addModifyListener(lsTableMod);
+
     // Enabled cache
     Label wlCache = new Label(fieldGeneralComp, SWT.RIGHT);
     wlCache.setText(BaseMessages.getString(PKG, "DatabaseLookupDialog.Cache.Label"));
@@ -307,7 +334,7 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
     FormData fdlCache = new FormData();
     fdlCache.left = new FormAttachment(0, 0);
     fdlCache.right = new FormAttachment(middle, -margin);
-    fdlCache.top = new FormAttachment(wTable, margin);
+    fdlCache.top = new FormAttachment(wSchemaDefinition, margin);
     wlCache.setLayoutData(fdlCache);
     wCache = new Button(fieldGeneralComp, SWT.CHECK);
     PropsUi.setLook(wCache);
@@ -603,11 +630,29 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
   }
 
   private void setTableFieldCombo() {
+    // A schema definition names the table's fields without a connection
+    IRowMeta definitionFields = schemaDefinitionFields();
+    if (definitionFields != null) {
+      String[] fieldNames = Const.sortStrings(definitionFields.getFieldNames());
+      for (ColumnInfo colInfo : tableFieldColumns) {
+        colInfo.setComboValues(fieldNames);
+      }
+      return;
+    }
     shell
         .getDisplay()
         .asyncExec(
             () -> {
               if (!wTable.isDisposed() && !wConnection.isDisposed() && !wSchema.isDisposed()) {
+                // A schema definition selected since this read was queued wins
+                IRowMeta selectedDefinitionFields = schemaDefinitionFields();
+                if (selectedDefinitionFields != null) {
+                  String[] fieldNames = Const.sortStrings(selectedDefinitionFields.getFieldNames());
+                  for (ColumnInfo colInfo : tableFieldColumns) {
+                    colInfo.setComboValues(fieldNames);
+                  }
+                  return;
+                }
                 final String tableName = wTable.getText();
                 final String connectionName = wConnection.getText();
                 final String schemaName = wSchema.getText();
@@ -694,6 +739,7 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
     if (!Utils.isEmpty(input.getConnection())) {
       wConnection.setText(input.getConnection());
     }
+    wSchemaDefinition.setText(Const.NVL(input.getSchemaDefinition(), ""));
     wOrderBy.setText(Const.NVL(lookup.getOrderByClause(), ""));
     wFailMultiple.setSelection(lookup.isFailingOnMultipleResults());
     wEatRows.setSelection(lookup.isEatingRowOnLookupFailure());
@@ -746,6 +792,8 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
     lookup.setSchemaName(wSchema.getText());
     lookup.setTableName(wTable.getText());
     input.setConnection(wConnection.getText());
+    input.setSchemaDefinition(
+        Utils.isEmpty(wSchemaDefinition.getText()) ? null : wSchemaDefinition.getText());
     lookup.setOrderByClause(wOrderBy.getText());
     lookup.setFailingOnMultipleResults(wFailMultiple.getSelection());
     lookup.setEatingRowOnLookupFailure(wEatRows.getSelection());
@@ -815,7 +863,34 @@ public class DatabaseLookupDialog extends BaseTransformDialog {
     }
   }
 
+  /**
+   * The fields of the selected schema definition, or null when no schema definition is selected or
+   * it can't be loaded.
+   */
+  private IRowMeta schemaDefinitionFields() {
+    if (wSchemaDefinition == null || wSchemaDefinition.isDisposed()) {
+      return null;
+    }
+    String definitionName = variables.resolve(wSchemaDefinition.getText());
+    if (Utils.isEmpty(definitionName)) {
+      return null;
+    }
+    try {
+      return SchemaDefinitionUtil.declaredFields(metadataProvider, definitionName);
+    } catch (HopException e) {
+      // Fall back to the table in the database
+      return null;
+    }
+  }
+
   private void getlookup() {
+    // A schema definition gives the table's fields without a connection
+    IRowMeta definitionFields = schemaDefinitionFields();
+    if (definitionFields != null) {
+      BaseTransformDialog.getFieldsFromPrevious(
+          definitionFields, wReturn, 1, new int[] {1, 2}, new int[] {4}, -1, -1, null);
+      return;
+    }
     DatabaseMeta databaseMeta = pipelineMeta.findDatabase(wConnection.getText(), variables);
     if (databaseMeta != null) {
       try (Database database = new Database(loggingObject, variables, databaseMeta)) {
