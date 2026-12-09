@@ -103,10 +103,6 @@ public class GitHubReleasesNotificationProvider implements INotificationProvider
       String apiUrl =
           "https://api.github.com/repos/" + repositoryOwner + "/" + repositoryName + "/releases";
       URI target = NotificationHttp.requestable(apiUrl);
-      // No credentials on the client: a token goes in the Authorization header below. GitHub asks
-      // for personal access tokens that way, and Basic authentication is only ever offered after a
-      // 401 challenge, which means it would be offered to whoever answered the redirect instead.
-      CloseableHttpClient client = NotificationHttp.newClient();
       HttpGet request = new HttpGet(target);
       request.addHeader("Accept", "application/vnd.github.v3+json");
       request.addHeader("User-Agent", "Apache-Hop-Notification-System");
@@ -117,7 +113,11 @@ public class GitHubReleasesNotificationProvider implements INotificationProvider
       }
       conditional.applyTo(request);
 
-      try (ClassicHttpResponse response = (ClassicHttpResponse) client.execute(request)) {
+      // No credentials on the client: a token goes in the Authorization header above. GitHub asks
+      // for personal access tokens that way, and Basic authentication is only ever offered after a
+      // 401 challenge, which means it would be offered to whoever answered the redirect instead.
+      try (CloseableHttpClient client = NotificationHttp.newClient();
+          ClassicHttpResponse response = (ClassicHttpResponse) client.execute(request)) {
         int statusCode = response.getCode();
         if (statusCode == 304) {
           // Nothing has changed since the last poll. On GitHub this does not even count against

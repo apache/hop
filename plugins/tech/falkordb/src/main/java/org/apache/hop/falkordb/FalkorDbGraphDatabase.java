@@ -169,6 +169,9 @@ public class FalkorDbGraphDatabase extends BaseGraphDatabase {
         builder.withAuthentication(realUsername, realPassword);
       }
     }
+    // Handed to the connection, which shuts it down when it is closed; shut down below when
+    // connecting fails
+    @SuppressWarnings("java:S2095")
     RedisClient client = FalkorDbClientResources.createClient(builder.build());
     try {
       StatefulRedisConnection<String, String> connection = client.connect();

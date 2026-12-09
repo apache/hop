@@ -27,10 +27,10 @@ import java.io.InterruptedIOException;
 import java.io.PipedInputStream;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
@@ -60,8 +60,10 @@ public class VerticaBulkLoader extends BaseTransform<VerticaBulkLoaderMeta, Vert
   private static final Class<?> PKG =
       VerticaBulkLoader.class; // for i18n purposes, needed by Translator2!!
 
-  private static final SimpleDateFormat SIMPLE_DATE_FORMAT =
-      new SimpleDateFormat("yyyy/MM/dd HH:mm:ss");
+  /** Thread safe: the copies of this transform reject rows at the same time. */
+  private static final DateTimeFormatter REJECTION_TIME_FORMAT =
+      DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss");
+
   private FileOutputStream exceptionLog;
   private FileOutputStream rejectedLog;
 
@@ -165,8 +167,7 @@ public class VerticaBulkLoader extends BaseTransform<VerticaBulkLoaderMeta, Vert
   @VisibleForTesting
   void writeExceptionRejectionLogs(HopValueException valueException, Object[] outputRowData)
       throws IOException {
-    String dateTimeString =
-        (SIMPLE_DATE_FORMAT.format(new Date(System.currentTimeMillis()))) + " - ";
+    String dateTimeString = REJECTION_TIME_FORMAT.format(LocalDateTime.now()) + " - ";
     logError(
         BaseMessages.getString(
             PKG,

@@ -1152,17 +1152,17 @@ public class ValueMetaBase implements IValueMeta {
     return getDateFormat().format(date);
   }
 
-  protected static SimpleDateFormat compatibleDateFormat =
-      new SimpleDateFormat(COMPATIBLE_DATE_FORMAT_PATTERN);
-
   protected synchronized String convertDateToCompatibleString(Date date) {
     if (date == null) {
       return null;
     }
-    // If a date format already exists use it otherwise use the compatible date format
-    return (getDateFormat() != null
-        ? getDateFormat().format(date)
-        : compatibleDateFormat.format(date));
+    // If a date format already exists use it otherwise use the compatible date format. That one is
+    // made here: a SimpleDateFormat is not thread safe and value metas on other threads use it too.
+    SimpleDateFormat format = getDateFormat();
+    if (format == null) {
+      format = new SimpleDateFormat(COMPATIBLE_DATE_FORMAT_PATTERN);
+    }
+    return format.format(date);
   }
 
   public synchronized Date convertStringToDate(String string) throws HopValueException {

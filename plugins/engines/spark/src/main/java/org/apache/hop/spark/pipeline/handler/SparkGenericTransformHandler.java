@@ -666,6 +666,8 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
    * shuffle of nothing can end up with no partitions (adaptive execution), and then a transform
    * that has to say something about an empty stream (Group By, Detect empty stream) never runs.
    */
+  // The JavaSparkContext only wraps the running SparkContext: closing it would stop Spark
+  @SuppressWarnings("java:S2095")
   public static Dataset<Row> onePartition(SparkSession spark, Dataset<Row> rows) {
     Dataset<Row> empty =
         spark.createDataFrame(

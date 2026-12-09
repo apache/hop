@@ -139,6 +139,8 @@ public class WriteToDataSetExtensionPoint
               + "' to write to a data set");
     }
 
+    // Closed by the execution finished listener below, when the pipeline is done
+    @SuppressWarnings("java:S2095")
     final DataSetCsvWriter writer = new DataSetCsvWriter(pipeline, dataSet, setRowMeta);
 
     component.addRowListener(

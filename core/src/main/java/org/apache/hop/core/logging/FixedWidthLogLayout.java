@@ -23,6 +23,8 @@ import java.util.Date;
 import org.apache.hop.core.Const;
 
 public class FixedWidthLogLayout {
+  // One date format per thread on purpose, reused for every log line it writes
+  @SuppressWarnings("java:S5164")
   private static final ThreadLocal<SimpleDateFormat> LOCAL_SIMPLE_DATE_PARSER =
       ThreadLocal.withInitial(() -> new SimpleDateFormat("yyyy/MM/dd HH:mm:ss"));
 

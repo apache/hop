@@ -528,6 +528,9 @@ public class AzureFileObject extends AbstractFileObject<AzureFileSystem>
     }
 
     List<String> committedBlockIds = BlockBlobAppendOutputStream.committedBlockIds(blob);
+    // Returned to the caller, who closes it. When restaging fails the stream marks itself failed
+    // and holds nothing to release: closing it would only skip the commit.
+    @SuppressWarnings("java:S2095")
     BlockBlobAppendOutputStream appendStream =
         new BlockBlobAppendOutputStream(
             blob,

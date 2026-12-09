@@ -71,6 +71,8 @@ public class SmbFileProvider extends AbstractOriginatingFileProvider {
         domain = context.getDomain() == null ? "" : context.getDomain();
         username = context.getUsername() == null ? "" : context.getUsername();
       }
+      // Owned by the file system made from it below, which closes it when it is closed
+      @SuppressWarnings("java:S2095")
       SmbShare share =
           new SmbjSmbShare(
               settings.toClientConfig(),

@@ -71,6 +71,8 @@ public class XmlMetadataUtil {
    * Prevents infinite recursion when {@code getXml()} on a transform delegates back to {@link
    * #serializeObjectToXml(Object)}.
    */
+  // A depth counter per thread on purpose; it is back at zero after every serialization
+  @SuppressWarnings("java:S5164")
   private static final ThreadLocal<Integer> LEGACY_TRANSFORM_GET_XML_DEPTH =
       ThreadLocal.withInitial(() -> 0);
 

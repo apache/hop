@@ -17,12 +17,21 @@
 
 package org.apache.hop.execution;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 
 class DefaultExecutionSelectorTest {
@@ -146,5 +155,63 @@ class DefaultExecutionSelectorTest {
     execution.setExecutionType(ExecutionType.Pipeline);
     execution.setExecutionStartDate(new Date());
     assertTrue(selectorWithFilter("pipeline-id").isSelected(execution));
+  }
+
+  @Test
+  void filterTextMatchesTheStartDateAsShown() {
+    Execution execution = execution("id", null, localDate(2024, 4, 15, 10, 20));
+
+    assertTrue(anyPeriodWithFilter("2024/04/15 10:20").isSelected(execution));
+    assertTrue(anyPeriodWithFilter("04/15").isSelected(execution));
+    assertFalse(anyPeriodWithFilter("2024/04/16").isSelected(execution));
+  }
+
+  /**
+   * Hop Web filters the executions of several sessions at once, each on its own thread. One
+   * session's filter must not garble the start dates another session is matching against.
+   */
+  @Test
+  void startDatesMatchWhileOtherThreadsFilterToo() throws Exception {
+    int threads = 8;
+    ExecutorService pool = Executors.newFixedThreadPool(threads);
+    try {
+      List<Callable<Integer>> sessions = new ArrayList<>();
+      for (int t = 0; t < threads; t++) {
+        int day = t + 1;
+        int hour = t + 10;
+        sessions.add(
+            () -> {
+              Execution execution = execution("id", null, localDate(2024, 4, day, hour, 30));
+              DefaultExecutionSelector selector =
+                  anyPeriodWithFilter(String.format("2024/04/%02d %02d:30", day, hour));
+              int misses = 0;
+              for (int i = 0; i < 5000; i++) {
+                if (!selector.isSelected(execution)) {
+                  misses++;
+                }
+              }
+              return misses;
+            });
+      }
+      int misses = 0;
+      for (Future<Integer> session : pool.invokeAll(sessions)) {
+        misses += session.get();
+      }
+      assertEquals(0, misses, "executions missed because of a garbled start date");
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  private static DefaultExecutionSelector anyPeriodWithFilter(String filterText) {
+    return new DefaultExecutionSelector(
+        false, false, false, false, false, false, filterText, LastPeriod.NONE);
+  }
+
+  private static Date localDate(int year, int month, int day, int hour, int minute) {
+    return Date.from(
+        LocalDateTime.of(year, month, day, hour, minute)
+            .atZone(ZoneId.systemDefault())
+            .toInstant());
   }
 }
