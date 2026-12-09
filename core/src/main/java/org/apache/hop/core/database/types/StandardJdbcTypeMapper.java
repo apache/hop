@@ -20,6 +20,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopDatabaseException;
+import org.apache.hop.core.exception.HopPluginException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.variables.IVariables;
@@ -241,10 +242,7 @@ public final class StandardJdbcTypeMapper {
 
       setOriginalColumnMetadata(valueMeta, column, ignoreLength);
 
-      if (lazyConversion && valtype == IValueMeta.TYPE_STRING) {
-        valueMeta.setStorageType(IValueMeta.STORAGE_TYPE_BINARY_STRING);
-        valueMeta.setStorageMetadata(ValueMetaFactory.createParseMeta(valueMeta));
-      }
+      applyLazyConversion(valueMeta, lazyConversion);
 
       // Only the result set metadata path can offer this hook, which is what it took before.
       if (column.getResultSetMetaData() != null) {
@@ -258,9 +256,24 @@ public final class StandardJdbcTypeMapper {
         }
       }
       return valueMeta;
-    } catch (SQLException | RuntimeException | org.apache.hop.core.exception.HopPluginException e) {
+    } catch (SQLException | RuntimeException | HopPluginException e) {
       throw new HopDatabaseException(
           "Error determining value metadata from SQL resultset metadata", e);
+    }
+  }
+
+  /**
+   * Stores a String column as the bytes the driver returns, parsed only when the value is used,
+   * when the caller asked for lazy conversion. Dialect rules build their value metadata themselves,
+   * so {@link DatabaseTypeMapper} applies this to what they return as well.
+   */
+  public static void applyLazyConversion(IValueMeta valueMeta, boolean lazyConversion)
+      throws HopPluginException {
+    if (lazyConversion
+        && valueMeta.getType() == IValueMeta.TYPE_STRING
+        && valueMeta.getStorageType() == IValueMeta.STORAGE_TYPE_NORMAL) {
+      valueMeta.setStorageType(IValueMeta.STORAGE_TYPE_BINARY_STRING);
+      valueMeta.setStorageMetadata(ValueMetaFactory.createParseMeta(valueMeta));
     }
   }
 

@@ -21,6 +21,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.IDatabase;
 import org.apache.hop.core.exception.HopDatabaseException;
+import org.apache.hop.core.exception.HopPluginException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
@@ -53,6 +54,13 @@ public final class DatabaseTypeMapper {
     for (IDatabaseTypeRule rule : rulesFor(databaseMeta)) {
       IValueMeta valueMeta = rule.getValueMeta(variables, databaseMeta, column);
       if (valueMeta != null) {
+        // A rule describes the column, not how the caller wants it stored.
+        try {
+          StandardJdbcTypeMapper.applyLazyConversion(valueMeta, lazyConversion);
+        } catch (HopPluginException e) {
+          throw new HopDatabaseException(
+              "Unable to enable lazy conversion for column " + column.getName(), e);
+        }
         return valueMeta;
       }
     }

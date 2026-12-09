@@ -124,6 +124,9 @@ public class PostgreSqlDatabaseMeta extends BaseDatabaseMeta implements IDatabas
         }
       };
 
+  /** The largest n PostgreSQL accepts in varchar(n) or char(n): 10 * 1024 * 1024. */
+  private static final int MAX_DECLARED_VARCHAR_LENGTH = 10_485_760;
+
   /**
    * Everything except the vector rules. Visible so a dialect that derives from Postgres can prepend
    * its own and keep these, and split out so that a derived dialect whose vector type is its own
@@ -147,6 +150,14 @@ public class PostgreSqlDatabaseMeta extends BaseDatabaseMeta implements IDatabas
                   StandardJdbcTypeMapper.numericLength(column) == 0
                       && StandardJdbcTypeMapper.numericScale(column) == 0)
           .as(IValueMeta.TYPE_BIGNUMBER, -1, -1)
+          // text, and varchar or bpchar without a length, have no declared size. The driver then
+          // reports its unknownLength, Integer.MAX_VALUE unless the connection sets it, and Hop
+          // would take that as a width to pad or truncate to. Anything above the largest varchar(n)
+          // PostgreSQL accepts cannot be a declared size, so it is read as no length at all.
+          // Issue #9928.
+          .read(Types.VARCHAR, Types.CHAR, Types.NVARCHAR, Types.LONGVARCHAR)
+          .where(column -> column.getDisplaySize() > MAX_DECLARED_VARCHAR_LENGTH)
+          .as(IValueMeta.TYPE_STRING, -1, -1)
           // An address is Types.OTHER, which the standard mapping takes as a string, so without
           // this the value type Hop has for addresses never sees the column.
           .readNative("INET")
