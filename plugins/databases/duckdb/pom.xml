@@ -52,5 +52,12 @@
             <artifactId>duckdb_jdbc</artifactId>
             <scope>provided</scope>
         </dependency>
+        <!-- Since 2.0 the main jar has no native library for Intel macOS; this jar carries it. -->
+        <dependency>
+            <groupId>org.duckdb</groupId>
+            <artifactId>duckdb_jdbc</artifactId>
+            <classifier>macos_amd64</classifier>
+            <scope>provided</scope>
+        </dependency>
     </dependencies>
 </project>
