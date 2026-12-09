@@ -1,0 +1,349 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-0004-check-schema-definitions</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>Checks the fields of schema definitions of database tables with the Check data catalog action, against a stand-in for DataHub (issue #9886).</description>
+  <extended_description />
+  <workflow_version />
+  <created_user>-</created_user>
+  <created_date>2026/12/06 12:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/12/06 12:00:00.000</modified_date>
+  <parameters>
+  </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description />
+      <type>SPECIAL</type>
+      <attributes />
+      <DayOfMonth>1</DayOfMonth>
+      <doNotWaitOnFirstExecution>N</doNotWaitOnFirstExecution>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>64</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Start the DataHub stub</name>
+      <description>Starts a stand-in for the DataHub GraphQL API in the test container</description>
+      <type>SHELL</type>
+      <attributes />
+      <filename>${PROJECT_HOME}/0001-start-datahub-stub.sh</filename>
+      <work_directory>${PROJECT_HOME}</work_directory>
+      <arg_from_previous>N</arg_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <set_logfile>N</set_logfile>
+      <logfile />
+      <set_append_logfile>N</set_append_logfile>
+      <logext />
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <insertScript>N</insertScript>
+      <script />
+      <loglevel>Basic</loglevel>
+      <parallel>N</parallel>
+      <xloc>64</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>A schema definition that matches the catalog passes</name>
+      <description>Table output writes sales.public.order_lines with a schema definition that has the fields and types DataHub has</description>
+      <type>CHECK_DATA_CATALOG</type>
+      <attributes />
+      <catalog>datahub-stub</catalog>
+      <pipeline>${PROJECT_HOME}/0004-write-order-lines.hpl</pipeline>
+      <check_deprecation>Y</check_deprecation>
+      <max_age>1</max_age>
+      <max_age_unit>HOURS</max_age_unit>
+      <check_assertions>Y</check_assertions>
+      <unknown_answer>FAIL</unknown_answer>
+      <datasets>
+      </datasets>
+      <parallel>N</parallel>
+      <xloc>288</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Unexpected: A schema definition that matches the catalog passes</name>
+      <description />
+      <type>ABORT</type>
+      <attributes />
+      <always_log_rows>N</always_log_rows>
+      <message>A schema definition that matches the catalog passes: the action should have been true</message>
+      <parallel>N</parallel>
+      <xloc>288</xloc>
+      <yloc>368</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>A schema definition field the catalog doesn't have fails</name>
+      <description>Table output's schema definition has a discount field DataHub doesn't have for sales.public.order_lines</description>
+      <type>CHECK_DATA_CATALOG</type>
+      <attributes />
+      <catalog>datahub-stub</catalog>
+      <pipeline>${PROJECT_HOME}/0004-write-order-lines-with-discount.hpl</pipeline>
+      <check_deprecation>Y</check_deprecation>
+      <max_age>1</max_age>
+      <max_age_unit>HOURS</max_age_unit>
+      <check_assertions>Y</check_assertions>
+      <unknown_answer>FAIL</unknown_answer>
+      <datasets>
+      </datasets>
+      <parallel>N</parallel>
+      <xloc>480</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Unexpected: A schema definition field the catalog doesn't have fails</name>
+      <description />
+      <type>ABORT</type>
+      <attributes />
+      <always_log_rows>N</always_log_rows>
+      <message>A schema definition field the catalog doesn't have fails: the action should have been false with 0 errors and the reason in the log</message>
+      <parallel>N</parallel>
+      <xloc>480</xloc>
+      <yloc>368</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Verify: A schema definition field the catalog doesn't have fails</name>
+      <description>A failed check, not an error: 0 errors, and the reason in the log</description>
+      <type>EVAL</type>
+      <attributes />
+      <script>var errors = previous_result.getNrErrors();
+var found = previous_result.getLogText().indexOf("declares fields the dataset doesn't have: discount") &gt;= 0;
+if (errors != 0 || !found) {
+  action.logError("Expected a failed check with 0 errors and 'declares fields the dataset doesn\'t have: discount' in the log, got " + errors + " error(s)");
+}
+errors == 0 &amp;&amp; found;</script>
+      <parallel>N</parallel>
+      <xloc>480</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>A schema definition type of another kind fails</name>
+      <description>Table input's schema definition reads amount as a Date, DataHub has a NUMERIC</description>
+      <type>CHECK_DATA_CATALOG</type>
+      <attributes />
+      <catalog>datahub-stub</catalog>
+      <pipeline>${PROJECT_HOME}/0004-read-order-lines-amount-as-date.hpl</pipeline>
+      <check_deprecation>Y</check_deprecation>
+      <max_age>1</max_age>
+      <max_age_unit>HOURS</max_age_unit>
+      <check_assertions>Y</check_assertions>
+      <unknown_answer>FAIL</unknown_answer>
+      <datasets>
+      </datasets>
+      <parallel>N</parallel>
+      <xloc>672</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Unexpected: A schema definition type of another kind fails</name>
+      <description />
+      <type>ABORT</type>
+      <attributes />
+      <always_log_rows>N</always_log_rows>
+      <message>A schema definition type of another kind fails: the action should have been false with 0 errors and the reason in the log</message>
+      <parallel>N</parallel>
+      <xloc>672</xloc>
+      <yloc>368</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Verify: A schema definition type of another kind fails</name>
+      <description>A failed check, not an error: 0 errors, and the reason in the log</description>
+      <type>EVAL</type>
+      <attributes />
+      <script>var errors = previous_result.getNrErrors();
+var found = previous_result.getLogText().indexOf("declares another kind of type for these fields (type in the pipeline, type in the catalog): amount (Date, NUMERIC(10,2))") &gt;= 0;
+if (errors != 0 || !found) {
+  action.logError("Expected a failed check with 0 errors and 'declares another kind of type for these fields (type in the pipeline, type in the catalog): amount (Date, NUMERIC(10,2))' in the log, got " + errors + " error(s)");
+}
+errors == 0 &amp;&amp; found;</script>
+      <parallel>N</parallel>
+      <xloc>672</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Check the requests</name>
+      <description>Checks what the action asked the DataHub stub, then stops it</description>
+      <type>SHELL</type>
+      <attributes />
+      <filename>${PROJECT_HOME}/0004-check-and-stop-datahub-stub.sh</filename>
+      <work_directory>${PROJECT_HOME}</work_directory>
+      <arg_from_previous>N</arg_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <set_logfile>N</set_logfile>
+      <logfile />
+      <set_append_logfile>N</set_append_logfile>
+      <logext />
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <insertScript>N</insertScript>
+      <script />
+      <loglevel>Basic</loglevel>
+      <parallel>N</parallel>
+      <xloc>864</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Success</name>
+      <description />
+      <type>SUCCESS</type>
+      <attributes />
+      <parallel>N</parallel>
+      <xloc>1056</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Abort</name>
+      <description />
+      <type>ABORT</type>
+      <attributes />
+      <always_log_rows>N</always_log_rows>
+      <message>The DataHub stub did not receive the expected requests</message>
+      <parallel>N</parallel>
+      <xloc>864</xloc>
+      <yloc>368</yloc>
+      <attributes_hac />
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Start the DataHub stub</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Start the DataHub stub</from>
+      <to>A schema definition that matches the catalog passes</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>A schema definition that matches the catalog passes</from>
+      <to>Unexpected: A schema definition that matches the catalog passes</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>A schema definition that matches the catalog passes</from>
+      <to>A schema definition field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>A schema definition field the catalog doesn't have fails</from>
+      <to>Unexpected: A schema definition field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>A schema definition field the catalog doesn't have fails</from>
+      <to>Verify: A schema definition field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: A schema definition field the catalog doesn't have fails</from>
+      <to>A schema definition type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: A schema definition field the catalog doesn't have fails</from>
+      <to>Unexpected: A schema definition field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>A schema definition type of another kind fails</from>
+      <to>Unexpected: A schema definition type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>A schema definition type of another kind fails</from>
+      <to>Verify: A schema definition type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: A schema definition type of another kind fails</from>
+      <to>Check the requests</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: A schema definition type of another kind fails</from>
+      <to>Unexpected: A schema definition type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Check the requests</from>
+      <to>Success</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Check the requests</from>
+      <to>Abort</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes />
+</workflow>

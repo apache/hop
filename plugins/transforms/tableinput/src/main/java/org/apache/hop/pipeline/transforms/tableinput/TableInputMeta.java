@@ -42,6 +42,8 @@ import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.datacatalog.IDeclaresDatasetFields;
+import org.apache.hop.datacatalog.IDeclaresDatasetFields.DeclaredFields;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.model.RelationalIoOperation;
@@ -74,7 +76,7 @@ import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 @Getter
 @Setter
 public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData>
-    implements IDeclaresLineage {
+    implements IDeclaresLineage, IDeclaresDatasetFields {
   private static final String CONST_TABLE_INPUT_EXCEPTION_SPECIFY_FIELDS_EMPTY =
       "TableInput.Exception.SpecifyFieldsEmpty";
 
@@ -668,6 +670,19 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
   /** True when the specified fields come from a schema definition. */
   public boolean usesSchemaDefinition() {
     return !Utils.isEmpty(schemaDefinition);
+  }
+
+  /**
+   * With "Specify output fields": the fields of the schema definition, for the check of the table
+   * the query reads against a data catalog. Only a query that reads one table is compared.
+   */
+  @Override
+  public DeclaredFields declaredFields(PipelineMeta pipelineMeta, IVariables variables) {
+    if (!specifyFields || !usesSchemaDefinition()) {
+      return null;
+    }
+    return SchemaDefinitionUtil.declaredFields(
+        pipelineMeta.getMetadataProvider(), variables.resolve(schemaDefinition), true);
   }
 
   /** The fields of the schema definition, without an origin. */
