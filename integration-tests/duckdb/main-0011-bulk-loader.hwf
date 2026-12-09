@@ -126,6 +126,34 @@ INSERT INTO bl_seeded (id, label) VALUES (9000, 'seed');</sql>
       <attributes_hac/>
     </action>
     <action>
+      <name>0011-bulk-loader-abort.hpl</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <clear_files>N</clear_files>
+      <clear_rows>N</clear_rows>
+      <create_parent_folder>N</create_parent_folder>
+      <exec_per_row>N</exec_per_row>
+      <filename>${PROJECT_HOME}/0011-bulk-loader-abort.hpl</filename>
+      <logext/>
+      <logfile/>
+      <loglevel>Basic</loglevel>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <params_from_previous>N</params_from_previous>
+      <run_configuration>local</run_configuration>
+      <set_append_logfile>N</set_append_logfile>
+      <set_logfile>N</set_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <parallel>N</parallel>
+      <xloc>720</xloc>
+      <yloc>96</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
       <name>0011-bulk-loader-check.hpl</name>
       <description/>
       <type>PIPELINE</type>
@@ -149,7 +177,7 @@ INSERT INTO bl_seeded (id, label) VALUES (9000, 'seed');</sql>
       <set_logfile>N</set_logfile>
       <wait_until_finished>Y</wait_until_finished>
       <parallel>N</parallel>
-      <xloc>720</xloc>
+      <xloc>912</xloc>
       <yloc>96</yloc>
       <attributes_hac/>
     </action>
@@ -161,6 +189,17 @@ INSERT INTO bl_seeded (id, label) VALUES (9000, 'seed');</sql>
       <message>The load with a duplicate key did not fail</message>
       <parallel>N</parallel>
       <xloc>528</xloc>
+      <yloc>224</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>The aborted load succeeded</name>
+      <description/>
+      <type>ABORT</type>
+      <attributes/>
+      <message>The load with a duplicate key did not fail</message>
+      <parallel>N</parallel>
+      <xloc>720</xloc>
       <yloc>224</yloc>
       <attributes_hac/>
     </action>
@@ -189,7 +228,7 @@ INSERT INTO bl_seeded (id, label) VALUES (9000, 'seed');</sql>
     </hop>
     <hop>
       <from>0011-bulk-loader-fail.hpl</from>
-      <to>0011-bulk-loader-check.hpl</to>
+      <to>0011-bulk-loader-abort.hpl</to>
       <enabled>Y</enabled>
       <evaluation>N</evaluation>
       <unconditional>N</unconditional>
@@ -197,6 +236,20 @@ INSERT INTO bl_seeded (id, label) VALUES (9000, 'seed');</sql>
     <hop>
       <from>0011-bulk-loader-fail.hpl</from>
       <to>The failing load succeeded</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0011-bulk-loader-abort.hpl</from>
+      <to>0011-bulk-loader-check.hpl</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0011-bulk-loader-abort.hpl</from>
+      <to>The aborted load succeeded</to>
       <enabled>Y</enabled>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>

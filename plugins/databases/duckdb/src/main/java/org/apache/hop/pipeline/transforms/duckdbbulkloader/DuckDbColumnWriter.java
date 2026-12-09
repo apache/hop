@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.duckdbbulkloader;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.sql.SQLException;
@@ -28,6 +29,7 @@ import java.time.ZoneId;
 import java.util.Date;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.hop.core.exception.HopException;
@@ -69,6 +71,14 @@ public final class DuckDbColumnWriter {
   private final IValueMeta valueMeta;
   private final Append append;
 
+  /** The scale of a DECIMAL column, -1 for other types. */
+  private final int decimalScale;
+
+  /** Told about the first value of a DECIMAL column that is rounded to the column's scale. */
+  private Consumer<BigDecimal> onFirstRounding;
+
+  private boolean roundingReported;
+
   private DuckDbColumnWriter(
       String columnName, String columnType, int fieldIndex, IValueMeta valueMeta, Append append) {
     this.columnName = columnName;
@@ -76,6 +86,8 @@ public final class DuckDbColumnWriter {
     this.fieldIndex = fieldIndex;
     this.valueMeta = valueMeta;
     this.append = append;
+    Matcher decimal = DECIMAL.matcher(columnType.trim().toUpperCase(Locale.ROOT));
+    this.decimalScale = decimal.matches() ? Integer.parseInt(decimal.group(2)) : -1;
   }
 
   /** A column no field is mapped to: it gets its default, or null when it has none. */
@@ -106,6 +118,18 @@ public final class DuckDbColumnWriter {
     return columnName;
   }
 
+  public String getColumnType() {
+    return columnType;
+  }
+
+  /**
+   * @param onFirstRounding told about the first value of a DECIMAL column that has more decimals
+   *     than the column, once per column
+   */
+  public void setOnFirstRounding(Consumer<BigDecimal> onFirstRounding) {
+    this.onFirstRounding = onFirstRounding;
+  }
+
   public boolean isMapped() {
     return append != null;
   }
@@ -124,6 +148,8 @@ public final class DuckDbColumnWriter {
     try {
       if (valueMeta.isNull(value)) {
         appender.appendNull();
+      } else if (decimalScale >= 0) {
+        appender.append(scaled(valueMeta.getBigNumber(value)));
       } else {
         append.append(appender, valueMeta, value);
       }
@@ -139,6 +165,18 @@ public final class DuckDbColumnWriter {
               e.getMessage()),
           e);
     }
+  }
+
+  /** The appender takes a DECIMAL only at the column's scale: round half up to it. */
+  private BigDecimal scaled(BigDecimal number) {
+    BigDecimal scaled = number.setScale(decimalScale, RoundingMode.HALF_UP);
+    if (!roundingReported && scaled.compareTo(number) != 0) {
+      roundingReported = true;
+      if (onFirstRounding != null) {
+        onFirstRounding.accept(number);
+      }
+    }
+    return scaled;
   }
 
   private String safeString(Object value) {
@@ -264,7 +302,10 @@ public final class DuckDbColumnWriter {
     return date.toInstant();
   }
 
-  /** For the check: whether the bulk loader can write a column of this type at all. */
+  /**
+   * Whether the bulk loader can write a column of this type at all. Used by the transform's check,
+   * before a run.
+   */
   public static boolean isSupported(String columnType) {
     return appendFor(columnType) != null;
   }

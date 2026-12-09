@@ -19,13 +19,16 @@ package org.apache.hop.pipeline.transforms.duckdbbulkloader;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.ActionTransformType;
 import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
@@ -159,18 +162,25 @@ public class DuckDbBulkLoaderMeta
       IRowMeta info,
       IVariables variables,
       IHopMetadataProvider metadataProvider) {
+    DatabaseMeta databaseMeta = null;
     if (Utils.isEmpty(connection)) {
       remarks.add(error(transformMeta, "DuckDbBulkLoader.Check.NoConnection"));
     } else {
-      DatabaseMeta databaseMeta = pipelineMeta.findDatabase(connection, variables);
+      databaseMeta = pipelineMeta.findDatabase(connection, variables);
       if (databaseMeta == null) {
         remarks.add(error(transformMeta, "DuckDbBulkLoader.Check.ConnectionNotFound", connection));
       } else if (!databaseMeta.getIDatabase().isDuckDbVariant()) {
         remarks.add(error(transformMeta, "DuckDbBulkLoader.Check.NotDuckDb", connection));
+        databaseMeta = null;
       }
     }
     if (Utils.isEmpty(tableName)) {
       remarks.add(error(transformMeta, "DuckDbBulkLoader.Check.NoTable"));
+    } else if (databaseMeta != null) {
+      checkTable(remarks, transformMeta, prev, variables, databaseMeta);
+    }
+    if (transformMeta.getCopies(variables) > 1) {
+      remarks.add(error(transformMeta, "DuckDbBulkLoader.Check.Copies"));
     }
     if (input.length == 0) {
       remarks.add(error(transformMeta, "DuckDbBulkLoader.Check.NoInput"));
@@ -182,6 +192,59 @@ public class DuckDbBulkLoaderMeta
           remarks.add(
               error(transformMeta, "DuckDbBulkLoader.Check.FieldNotFound", field.getStreamField()));
         }
+      }
+    }
+  }
+
+  /**
+   * Looks the table up: whether it is there, whether the fields go into columns that exist, and
+   * whether the loader can write the type of every column a field goes into.
+   */
+  private void checkTable(
+      List<ICheckResult> remarks,
+      TransformMeta transformMeta,
+      IRowMeta prev,
+      IVariables variables,
+      DatabaseMeta databaseMeta) {
+    DuckDbTarget target =
+        DuckDbTarget.of(variables.resolve(schemaName), variables.resolve(tableName));
+    List<DuckDbTarget.Column> columns;
+    try (Database db = new Database(loggingObject, variables, databaseMeta)) {
+      db.connect();
+      columns = target.readColumns(db.getConnection());
+    } catch (Exception e) {
+      remarks.add(
+          error(
+              transformMeta,
+              "DuckDbBulkLoader.Check.TableUnreadable",
+              target.qualifiedName(),
+              e.getMessage()));
+      return;
+    }
+    if (columns.isEmpty()) {
+      remarks.add(error(transformMeta, "DuckDbBulkLoader.Error.NoTable", target.qualifiedName()));
+      return;
+    }
+    if (prev == null) {
+      return;
+    }
+    Map<String, Integer> fieldOfColumn;
+    try {
+      fieldOfColumn = DuckDbBulkLoader.fieldOfColumn(columns, prev, fields);
+    } catch (HopException e) {
+      remarks.add(
+          new CheckResult(ICheckResult.TYPE_RESULT_ERROR, e.getMessage().trim(), transformMeta));
+      return;
+    }
+    for (DuckDbTarget.Column column : columns) {
+      if (fieldOfColumn.containsKey(DuckDbBulkLoader.key(column.name()))
+          && !DuckDbColumnWriter.isSupported(column.type())) {
+        remarks.add(
+            error(
+                transformMeta,
+                "DuckDbBulkLoader.Error.UnsupportedColumnType",
+                column.name(),
+                column.type()));
       }
     }
   }

@@ -19,14 +19,12 @@ package org.apache.hop.pipeline.transforms.duckdbbulkloader;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
@@ -77,6 +75,10 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
       if (Utils.isEmpty(resolve(meta.getTableName()))) {
         throw new HopException(BaseMessages.getString(PKG, "DuckDbBulkLoader.Check.NoTable"));
       }
+      if (getTransformMeta().getCopies(this) > 1) {
+        // Every copy would load and commit in a transaction of its own, and truncate on its own.
+        throw new HopException(BaseMessages.getString(PKG, "DuckDbBulkLoader.Check.Copies"));
+      }
 
       data.db = new Database(this, this, data.databaseMeta);
       data.db.connect();
@@ -92,6 +94,12 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
   @Override
   public boolean processRow() throws HopException {
     Object[] row = getRow();
+    if (row == null && isStopped()) {
+      // The pipeline was stopped, or another transform failed and stopped it: that is not the end
+      // of the input. Nothing is committed, so dispose() rolls the load and the truncate back.
+      logBasic(BaseMessages.getString(PKG, "DuckDbBulkLoader.Log.StoppedRolledBack"));
+      return false;
+    }
     if (row == null) {
       if (first) {
         // No rows at all: a table that is to hold only this run's rows is emptied all the same.
@@ -137,11 +145,14 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
    * Writes the appender's last rows, then commits.
    *
    * <p>The flush has to be asked for: {@code close()} flushes too, but swallows what goes wrong
-   * there (DuckDB JDBC 1.5), so a duplicate key in the last rows would leave the table without them
-   * and the load reporting success. When the flush fails, the appender is left for {@link
-   * #dispose()} to close, which then rolls the load back.
+   * there (DuckDB JDBC 1.5 and 2.0), so a duplicate key in the last rows would leave the table
+   * without them and the load reporting success. When the flush fails, the appender is left for
+   * {@link #dispose()} to close, which then rolls the load back.
    */
   private void finish() throws HopException {
+    if (isStopped()) {
+      return;
+    }
     if (data.appender != null) {
       try {
         data.appender.flush();
@@ -156,54 +167,18 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
     data.committed = true;
   }
 
-  /**
-   * The schema may be {@code catalog.schema} for a database attached to the connection. Empty is
-   * the connection's current schema.
-   */
   private void resolveTable() {
-    data.schemaName = StringUtils.trimToNull(resolve(meta.getSchemaName()));
-    data.tableName = resolve(meta.getTableName()).trim();
-  }
-
-  private String catalogName() {
-    if (data.schemaName == null || !data.schemaName.contains(".")) {
-      return null;
-    }
-    return StringUtils.substringBefore(data.schemaName, ".");
-  }
-
-  private String schemaOnly() {
-    if (data.schemaName == null) {
-      return null;
-    }
-    return data.schemaName.contains(".")
-        ? StringUtils.substringAfter(data.schemaName, ".")
-        : data.schemaName;
-  }
-
-  private String qualifiedTableName() {
-    StringBuilder name = new StringBuilder();
-    if (catalogName() != null) {
-      name.append(quoteIdentifier(catalogName())).append('.');
-    }
-    if (schemaOnly() != null) {
-      name.append(quoteIdentifier(schemaOnly())).append('.');
-    }
-    return name.append(quoteIdentifier(data.tableName)).toString();
-  }
-
-  static String quoteIdentifier(String identifier) {
-    return "\"" + identifier.replace("\"", "\"\"") + "\"";
+    data.target = DuckDbTarget.of(resolve(meta.getSchemaName()), resolve(meta.getTableName()));
   }
 
   private void truncate() throws HopException {
-    String sql = "TRUNCATE TABLE " + qualifiedTableName();
+    String sql = "TRUNCATE TABLE " + data.target.qualifiedName();
     try (PreparedStatement statement = data.db.getConnection().prepareStatement(sql)) {
       statement.execute();
     } catch (SQLException e) {
       throw new HopException(
           BaseMessages.getString(
-              PKG, "DuckDbBulkLoader.Error.Truncate", qualifiedTableName(), e.getMessage()),
+              PKG, "DuckDbBulkLoader.Error.Truncate", data.target.qualifiedName(), e.getMessage()),
           e);
     }
     if (isDetailed()) {
@@ -211,24 +186,34 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
     }
   }
 
-  /** A column of the table, as DuckDB describes it. */
-  record TableColumn(String name, String type) {}
-
   /** Looks the columns up, decides what goes into each one, and opens the appender. */
   private void prepare(IRowMeta inputRowMeta) throws HopException {
-    List<TableColumn> columns = readColumns();
+    List<DuckDbTarget.Column> columns = readColumns();
     if (columns.isEmpty()) {
       throw new HopException(
-          BaseMessages.getString(PKG, "DuckDbBulkLoader.Error.NoTable", qualifiedTableName()));
+          BaseMessages.getString(
+              PKG, "DuckDbBulkLoader.Error.NoTable", data.target.qualifiedName()));
     }
     data.writers = writers(columns, inputRowMeta, meta.getFields());
-    if (isDetailed()) {
-      for (DuckDbColumnWriter writer : data.writers) {
+    for (DuckDbColumnWriter writer : data.writers) {
+      if (isDetailed()) {
         logDetailed(
-            "Column "
-                + writer.getColumnName()
-                + (writer.isMapped() ? " is loaded" : " gets its default value"));
+            BaseMessages.getString(
+                PKG,
+                writer.isMapped()
+                    ? "DuckDbBulkLoader.Log.ColumnLoaded"
+                    : "DuckDbBulkLoader.Log.ColumnDefault",
+                writer.getColumnName()));
       }
+      writer.setOnFirstRounding(
+          value ->
+              logDetailed(
+                  BaseMessages.getString(
+                      PKG,
+                      "DuckDbBulkLoader.Log.Rounded",
+                      writer.getColumnName(),
+                      writer.getColumnType(),
+                      value.toPlainString())));
     }
 
     try {
@@ -239,49 +224,24 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
       data.appender =
           connection
               .unwrap(DuckDBConnection.class)
-              .createAppender(
-                  catalogName(), data.schemaName == null ? null : schemaOnly(), data.tableName);
+              .createAppender(data.target.catalog(), data.target.schema(), data.target.table());
     } catch (SQLException e) {
       throw new HopException(
           BaseMessages.getString(
-              PKG, "DuckDbBulkLoader.Error.Appender", qualifiedTableName(), e.getMessage()),
+              PKG, "DuckDbBulkLoader.Error.Appender", data.target.qualifiedName(), e.getMessage()),
           e);
     }
   }
 
-  private List<TableColumn> readColumns() throws HopException {
-    String catalog = catalogName();
-    String schema = schemaOnly();
-    String sql =
-        "SELECT column_name, data_type FROM duckdb_columns()"
-            + " WHERE database_name = "
-            + (catalog == null ? "current_database()" : "?")
-            + " AND schema_name = "
-            + (schema == null ? "current_schema()" : "?")
-            + " AND lower(table_name) = lower(?)"
-            + " ORDER BY column_index";
-    List<TableColumn> columns = new ArrayList<>();
-    try (PreparedStatement statement = data.db.getConnection().prepareStatement(sql)) {
-      int index = 1;
-      if (catalog != null) {
-        statement.setString(index++, catalog);
-      }
-      if (schema != null) {
-        statement.setString(index++, schema);
-      }
-      statement.setString(index, data.tableName);
-      try (ResultSet resultSet = statement.executeQuery()) {
-        while (resultSet.next()) {
-          columns.add(new TableColumn(resultSet.getString(1), resultSet.getString(2)));
-        }
-      }
+  private List<DuckDbTarget.Column> readColumns() throws HopException {
+    try {
+      return data.target.readColumns(data.db.getConnection());
     } catch (SQLException e) {
       throw new HopException(
           BaseMessages.getString(
-              PKG, "DuckDbBulkLoader.Error.Columns", qualifiedTableName(), e.getMessage()),
+              PKG, "DuckDbBulkLoader.Error.Columns", data.target.qualifiedName(), e.getMessage()),
           e);
     }
-    return columns;
   }
 
   /**
@@ -289,11 +249,34 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
    * whole row. Without a mapping, an input field goes into the column with its name.
    */
   static List<DuckDbColumnWriter> writers(
-      List<TableColumn> columns, IRowMeta inputRowMeta, List<DuckDbBulkLoaderField> fields)
+      List<DuckDbTarget.Column> columns, IRowMeta inputRowMeta, List<DuckDbBulkLoaderField> fields)
+      throws HopException {
+    Map<String, Integer> fieldOfColumn = fieldOfColumn(columns, inputRowMeta, fields);
+    List<DuckDbColumnWriter> writers = new ArrayList<>();
+    for (DuckDbTarget.Column column : columns) {
+      Integer index = fieldOfColumn.get(key(column.name()));
+      writers.add(
+          index == null
+              ? DuckDbColumnWriter.unmapped(column.name(), column.type())
+              : DuckDbColumnWriter.mapped(
+                  column.name(), column.type(), index, inputRowMeta.getValueMeta(index)));
+    }
+    return writers;
+  }
+
+  /**
+   * Which input field goes into which column: the index of the field by the lower case name of the
+   * column. Without a mapping, an input field goes into the column with its name.
+   *
+   * @throws HopException when the mapping names a field or column that is not there, loads two
+   *     fields into one column, or loads nothing at all
+   */
+  static Map<String, Integer> fieldOfColumn(
+      List<DuckDbTarget.Column> columns, IRowMeta inputRowMeta, List<DuckDbBulkLoaderField> fields)
       throws HopException {
     Map<String, Integer> fieldOfColumn = new HashMap<>();
     if (fields == null || fields.isEmpty()) {
-      for (TableColumn column : columns) {
+      for (DuckDbTarget.Column column : columns) {
         int index = indexOfIgnoreCase(inputRowMeta, column.name());
         if (index >= 0) {
           fieldOfColumn.put(key(column.name()), index);
@@ -325,21 +308,11 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
     if (fieldOfColumn.isEmpty()) {
       throw new HopException(BaseMessages.getString(PKG, "DuckDbBulkLoader.Error.NothingToLoad"));
     }
-
-    List<DuckDbColumnWriter> writers = new ArrayList<>();
-    for (TableColumn column : columns) {
-      Integer index = fieldOfColumn.get(key(column.name()));
-      writers.add(
-          index == null
-              ? DuckDbColumnWriter.unmapped(column.name(), column.type())
-              : DuckDbColumnWriter.mapped(
-                  column.name(), column.type(), index, inputRowMeta.getValueMeta(index)));
-    }
-    return writers;
+    return fieldOfColumn;
   }
 
   /** DuckDB identifiers are not case sensitive. */
-  private static String key(String name) {
+  static String key(String name) {
     return name.toLowerCase(Locale.ROOT);
   }
 
@@ -359,7 +332,8 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
         data.appender.close();
       } catch (SQLException e) {
         // The load failed already; the rollback below takes the rows back out.
-        logDetailed("Closing the appender after a failure: " + e.getMessage());
+        logDetailed(
+            BaseMessages.getString(PKG, "DuckDbBulkLoader.Log.AppenderClosed", e.getMessage()));
       }
       data.appender = null;
     }

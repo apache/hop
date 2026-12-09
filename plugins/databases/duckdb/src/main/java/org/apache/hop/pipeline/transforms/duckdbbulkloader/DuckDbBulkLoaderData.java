@@ -28,10 +28,8 @@ public class DuckDbBulkLoaderData extends BaseTransformData implements ITransfor
   DatabaseMeta databaseMeta;
   Database db;
 
-  /** The schema and table as they are in the database, which may differ in case from the input. */
-  String schemaName;
-
-  String tableName;
+  /** The table to load, as the user entered it with the variables resolved. */
+  DuckDbTarget target;
 
   /** One writer per column of the table, in the table's column order. */
   List<DuckDbColumnWriter> writers;

@@ -74,9 +74,9 @@ SELECT 'load: default for the column without a field' AS chk, (SELECT COUNT(*) F
 UNION ALL
 SELECT 'load: rows from before the truncate are gone' AS chk, (SELECT COUNT(*) FROM bl_target WHERE id NOT BETWEEN 1 AND 10000) AS got, 0 AS expected
 UNION ALL
-SELECT 'fail: rows in the table' AS chk, (SELECT COUNT(*) FROM bl_seeded) AS got, 1 AS expected
+SELECT 'fail, abort: rows in the table' AS chk, (SELECT COUNT(*) FROM bl_seeded) AS got, 1 AS expected
 UNION ALL
-SELECT 'fail: the seed row untouched' AS chk, (SELECT COUNT(*) FROM bl_seeded WHERE id = 9000 AND label = 'seed') AS got, 1 AS expected</sql>
+SELECT 'fail, abort: the seed row untouched' AS chk, (SELECT COUNT(*) FROM bl_seeded WHERE id = 9000 AND label = 'seed') AS got, 1 AS expected</sql>
     <limit>0</limit>
     <lookup/>
     <execute_each_row>N</execute_each_row>

@@ -20,6 +20,8 @@ package org.apache.hop.pipeline.transforms.duckdbbulkloader;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.database.Database;
+import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.Utils;
@@ -48,6 +50,7 @@ public class DuckDbBulkLoaderDialog extends BaseTransformDialog {
   private final DuckDbBulkLoaderMeta input;
   private GuiCompositeWidgets widgets;
   private TableView wFields;
+  private IRowMeta inputFields;
   private String[] inputFieldNames = new String[0];
   private boolean loading;
 
@@ -112,10 +115,11 @@ public class DuckDbBulkLoaderDialog extends BaseTransformDialog {
 
   private void readInputFieldNames() {
     try {
-      IRowMeta fields = pipelineMeta.getPrevTransformFields(variables, transformName);
-      inputFieldNames = fields == null ? new String[0] : fields.getFieldNames();
+      inputFields = pipelineMeta.getPrevTransformFields(variables, transformName);
+      inputFieldNames = inputFields == null ? new String[0] : inputFields.getFieldNames();
     } catch (Exception e) {
-      LogChannel.UI.logError("Error getting the input fields", e);
+      LogChannel.UI.logError(
+          BaseMessages.getString(PKG, "DuckDbBulkLoaderDialog.Error.InputFields"), e);
     }
   }
 
@@ -132,11 +136,16 @@ public class DuckDbBulkLoaderDialog extends BaseTransformDialog {
     wGetFields.setLayoutData(fdGetFields);
     wGetFields.addListener(SWT.Selection, e -> getFields());
 
+    ColumnInfo tableColumn =
+        new ColumnInfo(
+            BaseMessages.getString(PKG, "DuckDbBulkLoaderDialog.Fields.Column"),
+            ColumnInfo.COLUMN_TYPE_CCOMBO,
+            new String[0],
+            false);
+    // The columns of the table entered at the moment the list opens.
+    tableColumn.setComboValuesSelectionListener((tableItem, rowNr, colNr) -> readTableColumns());
     ColumnInfo[] columns = {
-      new ColumnInfo(
-          BaseMessages.getString(PKG, "DuckDbBulkLoaderDialog.Fields.Column"),
-          ColumnInfo.COLUMN_TYPE_TEXT,
-          false),
+      tableColumn,
       new ColumnInfo(
           BaseMessages.getString(PKG, "DuckDbBulkLoaderDialog.Fields.StreamField"),
           ColumnInfo.COLUMN_TYPE_CCOMBO,
@@ -160,16 +169,44 @@ public class DuckDbBulkLoaderDialog extends BaseTransformDialog {
     wFields.setLayoutData(fdFields);
   }
 
+  /**
+   * Adds the input fields, each loaded into the column with its name. Asks whether to add them to
+   * the fields already listed or to replace those, and skips fields that are listed already.
+   */
   private void getFields() {
-    for (String name : inputFieldNames) {
-      TableItem item = new TableItem(wFields.table, SWT.NONE);
-      item.setText(1, name);
-      item.setText(2, name);
+    if (inputFields == null || inputFields.isEmpty()) {
+      return;
     }
-    wFields.removeEmptyRows();
-    wFields.setRowNums();
-    wFields.optWidth(true);
+    getFieldsFromPrevious(inputFields, wFields, 2, new int[] {1, 2}, new int[] {}, -1, -1, null);
     input.setChanged();
+  }
+
+  /** The column names of the table the transform is set to load, or none when it can't be read. */
+  private String[] readTableColumns() {
+    DuckDbBulkLoaderMeta entered = new DuckDbBulkLoaderMeta();
+    widgets.getWidgetsContents(entered, DuckDbBulkLoaderMeta.GUI_PLUGIN_ELEMENT_PARENT_ID);
+    if (Utils.isEmpty(entered.getConnection()) || Utils.isEmpty(entered.getTableName())) {
+      return new String[0];
+    }
+    DatabaseMeta databaseMeta = pipelineMeta.findDatabase(entered.getConnection(), variables);
+    if (databaseMeta == null) {
+      return new String[0];
+    }
+    DuckDbTarget target =
+        DuckDbTarget.of(
+            variables.resolve(entered.getSchemaName()), variables.resolve(entered.getTableName()));
+    try (Database db = new Database(loggingObject, variables, databaseMeta)) {
+      db.connect();
+      return target.readColumns(db.getConnection()).stream()
+          .map(DuckDbTarget.Column::name)
+          .toArray(String[]::new);
+    } catch (Exception e) {
+      LogChannel.UI.logError(
+          BaseMessages.getString(
+              PKG, "DuckDbBulkLoaderDialog.Error.TableColumns", target.qualifiedName()),
+          e);
+      return new String[0];
+    }
   }
 
   private void populateFields() {
