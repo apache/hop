@@ -17,6 +17,7 @@
 
 package org.apache.hop.databases.postgresql;
 
+import static org.apache.hop.junit.database.TypeRuleFixture.column;
 import static org.apache.hop.junit.database.TypeRuleFixture.meta;
 import static org.apache.hop.junit.database.TypeRuleFixture.numericColumn;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,7 +31,7 @@ import org.apache.hop.core.variables.Variables;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** The numeric rules that used to be isPostgresVariant() branches in core. */
+/** The numeric rules that used to be isPostgresVariant() branches in core, and unbounded text. */
 class PostgreSqlTypeRulesTest {
 
   @BeforeAll
@@ -88,6 +89,76 @@ class PostgreSqlTypeRulesTest {
     PostgreSqlDatabaseMeta dialect = new PostgreSqlDatabaseMeta();
     IValueMeta valueMeta = map(sqlType, typeName, precision, scale);
     return dialect.getFieldDefinition(valueMeta, null, null, false, false, false);
+  }
+
+  private IValueMeta mapText(int sqlType, String typeName, int displaySize, boolean lazy)
+      throws Exception {
+    return DatabaseTypeMapper.getValueMeta(
+        new Variables(),
+        meta(new PostgreSqlDatabaseMeta()),
+        column(sqlType, typeName, displaySize, displaySize),
+        false,
+        lazy);
+  }
+
+  /**
+   * text has no declared size, and the driver reports its unknownLength, Integer.MAX_VALUE. Taken
+   * as a width, Text file output padded every value to it and failed with "Requested array size
+   * exceeds VM limit". Issue #9928.
+   */
+  @Test
+  void anUnboundedTextColumnHasNoLength() throws Exception {
+    for (String typeName : new String[] {"text", "varchar"}) {
+      IValueMeta valueMeta = mapText(Types.VARCHAR, typeName, Integer.MAX_VALUE, false);
+
+      assertTrue(valueMeta.isString(), typeName);
+      assertEquals(-1, valueMeta.getLength(), typeName);
+      assertEquals(-1, valueMeta.getPrecision(), typeName);
+      // What the driver reported is still there for anyone who needs it.
+      assertEquals(typeName, valueMeta.getOriginalColumnTypeName(), typeName);
+      assertEquals(Integer.MAX_VALUE, valueMeta.getOriginalPrecision(), typeName);
+    }
+  }
+
+  @Test
+  void anUnboundedBlankPaddedCharacterColumnHasNoLength() throws Exception {
+    IValueMeta valueMeta = mapText(Types.CHAR, "bpchar", Integer.MAX_VALUE, false);
+
+    assertTrue(valueMeta.isString());
+    assertEquals(-1, valueMeta.getLength());
+  }
+
+  /** The driver's unknownLength connection property changes what it reports. */
+  @Test
+  void anyReportedSizeBeyondTheLargestDeclarableOneIsUnbounded() throws Exception {
+    assertEquals(-1, mapText(Types.VARCHAR, "text", 10_485_761, false).getLength());
+  }
+
+  @Test
+  void aDeclaredSizeIsKept() throws Exception {
+    assertEquals(10, mapText(Types.VARCHAR, "varchar", 10, false).getLength());
+    assertEquals(3, mapText(Types.CHAR, "bpchar", 3, false).getLength());
+    assertEquals(10_485_760, mapText(Types.VARCHAR, "varchar", 10_485_760, false).getLength());
+  }
+
+  @Test
+  void anUnboundedTextColumnIsWrittenAsText() throws Exception {
+    IValueMeta valueMeta = mapText(Types.VARCHAR, "text", Integer.MAX_VALUE, false);
+
+    assertEquals(
+        "TEXT",
+        new PostgreSqlDatabaseMeta()
+            .getFieldDefinition(valueMeta, null, null, false, false, false));
+  }
+
+  /** A dialect rule claims the column, but the caller still decides how it is stored. */
+  @Test
+  void anUnboundedTextColumnKeepsLazyConversion() throws Exception {
+    IValueMeta valueMeta = mapText(Types.VARCHAR, "text", Integer.MAX_VALUE, true);
+
+    assertEquals(IValueMeta.STORAGE_TYPE_BINARY_STRING, valueMeta.getStorageType());
+    assertTrue(valueMeta.getStorageMetadata().isString());
+    assertEquals(-1, valueMeta.getLength());
   }
 
   /**
