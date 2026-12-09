@@ -20,11 +20,11 @@ package org.apache.hop.pipeline.transforms.snowflake.bulkloader;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.nullable;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -68,6 +68,7 @@ class SnowflakeBulkLoaderTest {
     doReturn("TestConnection").when(meta).getConnection();
     doReturn("myschema").when(meta).getTargetSchema();
     doReturn("mytable").when(meta).getTargetTable();
+    doReturn(new String[] {"myschema", "mytable"}).when(meta).getTargetSchemaAndTable(any());
 
     transformMeta = mock(TransformMeta.class);
     doReturn("transform").when(transformMeta).getName();
@@ -113,7 +114,7 @@ class SnowflakeBulkLoaderTest {
 
     bulkLoaderSpy.truncateTable();
 
-    verify(db).truncateTable(nullable(String.class), nullable(String.class));
+    verify(db).truncateTable("myschema", "mytable");
   }
 
   @Test
@@ -124,7 +125,7 @@ class SnowflakeBulkLoaderTest {
 
     bulkLoaderSpy.truncateTable();
 
-    verify(db).truncateTable(nullable(String.class), nullable(String.class));
+    verify(db).truncateTable("myschema", "mytable");
   }
 
   @Test

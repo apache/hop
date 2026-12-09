@@ -213,7 +213,8 @@ public class SnowflakeBulkLoader
    */
   void truncateTable() throws HopDatabaseException {
     if (meta.isTruncateTable() && ((getCopy() == 0) || !Utils.isEmpty(getPartitionId()))) {
-      data.db.truncateTable(resolve(meta.getTargetSchema()), resolve(meta.getTargetTable()));
+      String[] schemaAndTable = meta.getTargetSchemaAndTable(this);
+      data.db.truncateTable(schemaAndTable[0], schemaAndTable[1]);
     }
   }
 

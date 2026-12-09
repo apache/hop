@@ -42,6 +42,7 @@ TIP: binary stream fields are written as lowercase hex. The `COPY` file format s
 Snowflake folds a name without double quotes to upper case: `my_table` loads into `MY_TABLE`.
 To load into a schema or table with a lower or mixed case name, type the name in double quotes, for example `"my_table"`, or check **Quote all in database** in the advanced options of the connection.
 The transform quotes names the same way as the other statements on this connection: a reserved word, or a name with a space or a special character, is always quoted.
+With **Schema** empty, a table or stage name typed as `schema.name` or `database.schema.name` is split at the dots and each part is quoted on its own: `util.my_stage` stays the stage `my_stage` in the schema `util`.
 - **Truncate table**: (Y/N) Empty the target table before loading. This is the master switch for truncate.
 - **Only when rows are received**: (Y/N) Only used when **Truncate table** is checked. If checked, truncate only when at least one input row arrives. If unchecked, always truncate (including when the input is empty).
 - **Staging location type**: The type of Snowflake stage to use to store the files.

@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.snowflake.bulkloader;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -199,5 +200,71 @@ class SnowflakeBulkLoaderMetaTest {
 
     assertEquals("Orders", meta.getFileTableName(variables));
     assertEquals("\"Orders\"", meta.getSchemaTable(variables, connection(false)));
+  }
+
+  @Test
+  void qualifiedStageNameIsQuotedPartByPart() {
+    SnowflakeBulkLoaderMeta meta = tableStageMeta(null, "my_table");
+    meta.setLocationTypeById(SnowflakeBulkLoaderMeta.LOCATION_TYPE_INTERNAL_STAGE);
+    Variables variables = new Variables();
+
+    meta.setStageName("util.my_stage");
+    assertEquals("@util.my_stage", meta.getStage(variables, connection(false)));
+    assertEquals("@\"util\".\"my_stage\"", meta.getStage(variables, connection(true)));
+
+    meta.setStageName("my_db.util.my_stage");
+    assertEquals("@my_db.util.my_stage", meta.getStage(variables, connection(false)));
+    assertEquals("@\"my_db\".\"util\".\"my_stage\"", meta.getStage(variables, connection(true)));
+  }
+
+  @Test
+  void qualifiedTableNameIsQuotedPartByPart() throws Exception {
+    SnowflakeBulkLoaderMeta meta = tableStageMeta(null, "myschema.my_table");
+    meta.setLocationTypeById(SnowflakeBulkLoaderMeta.LOCATION_TYPE_USER);
+    Variables variables = new Variables();
+
+    assertEquals("myschema.my_table", meta.getSchemaTable(variables, connection(false)));
+    assertEquals("\"myschema\".\"my_table\"", meta.getSchemaTable(variables, connection(true)));
+    assertTrue(
+        meta.getCopyStatement(variables, connection(false), List.of("/tmp/f.gz"))
+            .startsWith("COPY INTO myschema.my_table FROM @~/myschema.my_table/ "));
+    assertEquals(
+        "\"my_db\".\"myschema\".\"my_table\"",
+        tableStageMeta(null, "my_db.myschema.my_table")
+            .getSchemaTable(variables, connection(true)));
+  }
+
+  @Test
+  void qualifiedTableStagePutsThePercentBeforeTheTable() {
+    SnowflakeBulkLoaderMeta meta = tableStageMeta(null, "myschema.my_table");
+    Variables variables = new Variables();
+
+    assertEquals("@myschema.%my_table", meta.getStage(variables));
+    assertEquals("@myschema.%my_table", meta.getStage(variables, connection(false)));
+    assertEquals("@\"myschema\".%\"my_table\"", meta.getStage(variables, connection(true)));
+  }
+
+  @Test
+  void qualifiedTableNameSkipsThePreferredSchema() {
+    SnowflakeBulkLoaderMeta meta = tableStageMeta(null, "myschema.my_table");
+    DatabaseMeta databaseMeta = connection(false);
+    databaseMeta.setPreferredSchemaName("staging");
+    Variables variables = new Variables();
+
+    assertEquals("myschema.my_table", meta.getSchemaTable(variables, databaseMeta));
+    assertEquals("@myschema.%my_table", meta.getStage(variables, databaseMeta));
+  }
+
+  @Test
+  void targetSchemaAndTableForTruncate() {
+    Variables variables = new Variables();
+    assertArrayEquals(
+        new String[] {"myschema", "my_table"},
+        tableStageMeta(null, "myschema.my_table").getTargetSchemaAndTable(variables));
+    assertArrayEquals(
+        new String[] {"s", "a.b"}, tableStageMeta("s", "a.b").getTargetSchemaAndTable(variables));
+    assertArrayEquals(
+        new String[] {null, "\"my.table\""},
+        tableStageMeta(null, "\"my.table\"").getTargetSchemaAndTable(variables));
   }
 }
