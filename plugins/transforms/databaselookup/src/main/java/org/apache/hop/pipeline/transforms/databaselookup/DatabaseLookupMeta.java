@@ -46,6 +46,8 @@ import org.apache.hop.pipeline.DatabaseImpact;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.staticschema.util.SchemaDefinitionCheck;
+import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 
 @Setter
 @Getter
@@ -83,6 +85,18 @@ public class DatabaseLookupMeta extends BaseTransformMeta<DatabaseLookup, Databa
       injectionKeyDescription = "DatabaseLookupMeta.Injection.Connection",
       hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_CONNECTION)
   private String connection;
+
+  /**
+   * The schema definition of the lookup table. When set, the field lists and the types of the
+   * returned fields come from it without a connection, and the transform's check compares it with
+   * the table.
+   */
+  @HopMetadataProperty(
+      key = "schema_definition",
+      injectionKey = "SCHEMA_DEFINITION",
+      injectionKeyDescription = "DatabaseLookupMeta.Injection.SchemaDefinition",
+      hopMetadataPropertyType = HopMetadataPropertyType.STATIC_SCHEMA_DEFINITION)
+  private String schemaDefinition;
 
   /** ICache values we look up --> faster */
   @HopMetadataProperty(
@@ -231,6 +245,16 @@ public class DatabaseLookupMeta extends BaseTransformMeta<DatabaseLookup, Databa
           IRowMeta r = db.getTableFields(schemaTable);
 
           if (r != null) {
+            if (usesSchemaDefinition()) {
+              SchemaDefinitionCheck.addRemarks(
+                  remarks,
+                  transformMeta,
+                  metadataProvider,
+                  variables.resolve(schemaDefinition),
+                  schemaTable,
+                  r);
+            }
+
             // Check the keys used to do the lookup...
             for (KeyField keyField : keyFields) {
               String luField = keyField.getTableField();
@@ -385,8 +409,26 @@ public class DatabaseLookupMeta extends BaseTransformMeta<DatabaseLookup, Databa
     return tableFields == null ? null : tableFields.searchValueMeta(name);
   }
 
+  /** True when the lookup table is described by a schema definition. */
+  public boolean usesSchemaDefinition() {
+    return !Utils.isEmpty(schemaDefinition);
+  }
+
+  /**
+   * The fields of the lookup table: those of its schema definition when one is set, read without a
+   * connection, otherwise those of the table in the database.
+   */
   @Override
   public IRowMeta getTableFields(IVariables variables) throws HopDatabaseException {
+    if (usesSchemaDefinition()) {
+      try {
+        return SchemaDefinitionUtil.declaredFields(
+            getParentTransformMeta().getParentPipelineMeta().getMetadataProvider(),
+            variables.resolve(schemaDefinition));
+      } catch (HopException e) {
+        throw new HopDatabaseException(e.getMessage(), e);
+      }
+    }
     IRowMeta fields = null;
     DatabaseMeta databaseMeta =
         getParentTransformMeta().getParentPipelineMeta().findDatabase(connection, variables);

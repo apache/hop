@@ -36,6 +36,10 @@ This name has to be unique in a single pipeline.
 |Connection|Database connection to the lookup table.
 |Lookup schema|Database schema containing the lookup table.
 |Lookup Table|Name of the database table used for the lookup.
+|Schema definition|The xref:metadata-types/static-schema-definition.adoc[schema definition] of the lookup table, optional.
+The field lists, *Get lookup fields* and the types of the returned fields then come from it without connecting to the database.
+When the pipeline runs, the types still come from the table.
+The transform's check (*Verify this pipeline*) compares it with the table: a missing column or a changed type is an error, a column the schema definition does not declare is a warning.
 |Enable cache?|Enables caching of database lookups.
 This means that once a key (or group of key) has been looked up, the looked up values are stored, and returned again the next time this key (or group of key) is being looked up (without incurring the cost of a database call).
 

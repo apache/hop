@@ -57,6 +57,9 @@ import org.apache.hop.pipeline.DatabaseImpact;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.staticschema.metadata.SchemaDefinition;
+import org.apache.hop.staticschema.util.SchemaDefinitionCheck;
+import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 
 @Getter
 @Setter
@@ -95,6 +98,7 @@ public class DatabaseJoinMeta extends BaseTransformMeta<DatabaseJoin, DatabaseJo
   public static final String WIDGET_ROW_LIMIT = "rowLimit";
   public static final String WIDGET_OUTER_JOIN = "outerJoin";
   public static final String WIDGET_REPLACE_VARIABLES = "replaceVariables";
+  public static final String WIDGET_SCHEMA_DEFINITION = "schemaDefinition";
 
   @GuiWidgetElement(
       id = WIDGET_CONNECTION,
@@ -184,6 +188,29 @@ public class DatabaseJoinMeta extends BaseTransformMeta<DatabaseJoin, DatabaseJo
       key = "rowlimit",
       injectionKeyDescription = "DatabaseJoinMeta.Injection.RowLimit")
   private int rowLimit;
+
+  /**
+   * The schema definition of the fields the query returns. When set, the transform adds its fields
+   * without a connection, the query's columns are matched to them by name and converted to their
+   * types, and the transform's check compares it with the columns the query returns.
+   */
+  @GuiWidgetElement(
+      id = WIDGET_SCHEMA_DEFINITION,
+      order = "0350",
+      type = GuiElementType.METADATA,
+      metadata = SchemaDefinition.class,
+      label = "i18n::DatabaseJoinMeta.SchemaDefinition.Label",
+      toolTip = "i18n::DatabaseJoinMeta.SchemaDefinition.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GROUP_SQL,
+      groupOrder = GROUP_SQL_ORDER)
+  @HopMetadataProperty(
+      key = "schema_definition",
+      injectionKey = "SCHEMA_DEFINITION",
+      injectionKeyDescription = "DatabaseJoinMeta.Injection.SchemaDefinition",
+      hopMetadataPropertyType = HopMetadataPropertyType.STATIC_SCHEMA_DEFINITION)
+  private String schemaDefinition;
 
   /**
    * false: don't return rows where nothing is found true: at least return one source row, the rest
@@ -532,6 +559,21 @@ public class DatabaseJoinMeta extends BaseTransformMeta<DatabaseJoin, DatabaseJo
       IHopMetadataProvider metadataProvider)
       throws HopTransformException {
 
+    if (usesSchemaDefinition()) {
+      try {
+        IRowMeta declared =
+            SchemaDefinitionUtil.declaredFields(
+                metadataProvider, variables.resolve(schemaDefinition));
+        for (IValueMeta valueMeta : declared.getValueMetaList()) {
+          valueMeta.setOrigin(name);
+        }
+        row.addRowMeta(declared);
+        return;
+      } catch (HopException e) {
+        throw new HopTransformException(e.getMessage(), e);
+      }
+    }
+
     if (connection == null) {
       return;
     }
@@ -689,6 +731,15 @@ public class DatabaseJoinMeta extends BaseTransformMeta<DatabaseJoin, DatabaseJo
                     BaseMessages.getString(PKG, "DatabaseJoinMeta.CheckResult.QueryOK"),
                     transformMeta);
             remarks.add(cr);
+            if (usesSchemaDefinition()) {
+              SchemaDefinitionCheck.addRemarks(
+                  remarks,
+                  transformMeta,
+                  metadataProvider,
+                  variables.resolve(schemaDefinition),
+                  BaseMessages.getString(PKG, "DatabaseJoinMeta.CheckResult.TheQuery"),
+                  r);
+            }
           } else {
             errorMessage =
                 BaseMessages.getString(PKG, "DatabaseJoinMeta.CheckResult.InvalidDBQuery");
@@ -809,8 +860,24 @@ public class DatabaseJoinMeta extends BaseTransformMeta<DatabaseJoin, DatabaseJo
     }
   }
 
+  /** True when the fields the query returns are described by a schema definition. */
+  public boolean usesSchemaDefinition() {
+    return !Utils.isEmpty(schemaDefinition);
+  }
+
   @Override
   public IRowMeta getTableFields(IVariables variables) {
+    if (usesSchemaDefinition()) {
+      // The fields come from the schema definition: there is nothing to ask the database
+      try {
+        return SchemaDefinitionUtil.declaredFields(
+            getParentTransformMeta().getParentPipelineMeta().getMetadataProvider(),
+            variables.resolve(schemaDefinition));
+      } catch (HopException e) {
+        logError(e.getMessage());
+        return null;
+      }
+    }
     DatabaseMeta databaseMeta =
         getParentTransformMeta().getParentPipelineMeta().findDatabase(connection, variables);
 

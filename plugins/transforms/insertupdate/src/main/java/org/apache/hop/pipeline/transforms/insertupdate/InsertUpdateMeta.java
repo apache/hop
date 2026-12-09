@@ -46,6 +46,8 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.utils.RowMetaUtils;
+import org.apache.hop.staticschema.util.SchemaDefinitionCheck;
+import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 
 @Transform(
     id = "InsertUpdate",
@@ -120,6 +122,19 @@ public class InsertUpdateMeta extends BaseTransformMeta<InsertUpdate, InsertUpda
       injectionKey = "CONNECTIONNAME",
       hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_CONNECTION)
   private String connection;
+
+  /**
+   * The schema definition of the target table. When set, the field mapping takes the table's fields
+   * from it without a connection, and the transform's check compares it with the table.
+   */
+  @Getter
+  @Setter
+  @HopMetadataProperty(
+      key = "schema_definition",
+      injectionKey = "SCHEMA_DEFINITION",
+      injectionKeyDescription = "InsertUpdateMeta.Injection.SchemaDefinition",
+      hopMetadataPropertyType = HopMetadataPropertyType.STATIC_SCHEMA_DEFINITION)
+  private String schemaDefinition;
 
   public String getConnection() {
     return connection;
@@ -255,6 +270,19 @@ public class InsertUpdateMeta extends BaseTransformMeta<InsertUpdate, InsertUpda
                     BaseMessages.getString(PKG, "InsertUpdateMeta.CheckResult.TableExists"),
                     transformMeta);
             remarks.add(cr);
+
+            if (usesSchemaDefinition()) {
+              SchemaDefinitionCheck.addRemarks(
+                  remarks,
+                  transformMeta,
+                  metadataProvider,
+                  variables.resolve(schemaDefinition),
+                  databaseMeta.getQuotedSchemaTableCombination(
+                      variables,
+                      insertUpdateLookupField.getSchemaName(),
+                      insertUpdateLookupField.getTableName()),
+                  r);
+            }
 
             for (int i = 0; i < insertUpdateLookupField.getLookupKeys().size(); i++) {
               InsertUpdateKeyField insertUpdateKeyField =
@@ -704,8 +732,18 @@ public class InsertUpdateMeta extends BaseTransformMeta<InsertUpdate, InsertUpda
     this.updateBypassed = updateBypassed;
   }
 
+  /** True when the target table is described by a schema definition. */
+  public boolean usesSchemaDefinition() {
+    return !Utils.isEmpty(schemaDefinition);
+  }
+
   @Override
   public IRowMeta getRequiredFields(IVariables variables) throws HopException {
+    if (usesSchemaDefinition()) {
+      return SchemaDefinitionUtil.declaredFields(
+          getParentTransformMeta().getParentPipelineMeta().getMetadataProvider(),
+          variables.resolve(schemaDefinition));
+    }
 
     String realSchemaName = variables.resolve(insertUpdateLookupField.getSchemaName());
     String realTableName = variables.resolve(insertUpdateLookupField.getTableName());

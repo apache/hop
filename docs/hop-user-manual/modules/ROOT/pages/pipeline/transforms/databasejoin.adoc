@@ -85,6 +85,11 @@ See Launching several copies of a transform.
 |Load SQL from file|Optional VFS path to a `.sql` file (variables in the path are resolved). When set, the query is loaded from this file at transform initialization and the SQL editor is read-only. Parameter placeholders in the file still bind to the *Parameters* table. Leave empty to use the SQL editor.
 |Replace variables|Substitute Hop variables (for example `+${schema}+`) in the SQL before the statement is prepared. Applies to inline SQL and to SQL loaded from a file.
 |Number of rows to return|Zero (0) returns all rows; any other number limits the number of rows returned.
+|Schema definition|The xref:metadata-types/static-schema-definition.adoc[schema definition] of the fields the query returns, optional.
+The transform then adds the fields of the schema definition, in its order and with its types, without connecting to the database.
+When the pipeline runs, the columns of the query are taken by name and converted to the declared types; columns the schema definition does not declare are left out.
+A declared field the query does not return stops the transform with an error that names the schema definition.
+The transform's check (*Verify this pipeline*) compares the schema definition with the columns the query returns: a missing column or a changed type is an error, a column the schema definition does not declare is a warning.
 |Outer join?|Enable to always return a result, even if the query did not return a result
 |Parameters table|Specify the fields containing parameters.
 The parameter type is required.

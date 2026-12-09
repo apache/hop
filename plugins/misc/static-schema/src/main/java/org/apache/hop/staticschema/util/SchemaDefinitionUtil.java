@@ -65,6 +65,25 @@ public class SchemaDefinitionUtil {
   }
 
   /**
+   * The fields a schema definition declares.
+   *
+   * @param definitionName the name of the schema definition, with variables resolved
+   * @throws HopException when the schema definition can't be loaded or declares no fields
+   */
+  public static IRowMeta declaredFields(
+      IHopMetadataProvider metadataProvider, String definitionName) throws HopException {
+    IRowMeta declared =
+        new SchemaDefinitionUtil()
+            .loadSchemaDefinition(metadataProvider, definitionName)
+            .getRowMeta();
+    if (declared.isEmpty()) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SchemaDefinitionUtil.Error.NoFields", definitionName));
+    }
+    return declared;
+  }
+
+  /**
    * Reads the columns of the database table a schema definition describes.
    *
    * @throws HopException when the schema definition has no connection or table, the connection is

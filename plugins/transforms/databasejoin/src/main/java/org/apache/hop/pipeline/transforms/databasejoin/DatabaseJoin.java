@@ -39,6 +39,8 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.databasejoin.cache.DatabaseCache;
+import org.apache.hop.staticschema.util.SchemaDefinitionMapping;
+import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 
 /**
  * Use values from input streams to joins with values in a database. Freehand SQL can be used to do
@@ -158,6 +160,28 @@ public class DatabaseJoin extends BaseTransform<DatabaseJoinMeta, DatabaseJoinDa
       // resultset
       appendRuntimeOutputMetadata(data, addMeta);
 
+      // With a schema definition, the query's columns are put in its order and types
+      if (meta.usesSchemaDefinition() && data.definitionMapping == null) {
+        String definitionName = resolve(meta.getSchemaDefinition());
+        data.definitionMapping =
+            SchemaDefinitionMapping.of(
+                definitionName,
+                SchemaDefinitionUtil.declaredFields(metadataProvider, definitionName),
+                addMeta);
+      }
+      int addSize = data.definitionMapping == null ? addMeta.size() : data.definitionMapping.size();
+      if (data.definitionMapping != null) {
+        // Convert every row before one goes out, so a value that can't be converted sends the
+        // input row to the error stream without any output for it
+        List<Object[]> mapped = new ArrayList<>();
+        for (Object[] add : adds) {
+          if (add != null && (meta.getRowLimit() == 0 || mapped.size() < meta.getRowLimit())) {
+            mapped.add(data.definitionMapping.map(add));
+          }
+        }
+        adds = mapped;
+      }
+
       int counter = 0;
       for (Object[] add : adds) {
         if (add != null && (meta.getRowLimit() == 0 || counter < meta.getRowLimit())) {
@@ -165,7 +189,7 @@ public class DatabaseJoin extends BaseTransform<DatabaseJoinMeta, DatabaseJoinDa
 
           Object[] newRow = RowDataUtil.resizeArray(rowData, data.outputRowMeta.size());
           int newIndex = rowMeta.size();
-          for (int i = 0; i < addMeta.size(); i++) {
+          for (int i = 0; i < addSize; i++) {
             newRow[newIndex++] = add[i];
           }
           // we have to clone, otherwise we only get the last new value
@@ -184,7 +208,7 @@ public class DatabaseJoin extends BaseTransform<DatabaseJoinMeta, DatabaseJoinDa
         if (data.notfound == null) {
           // Just return null values for all values...
           //
-          data.notfound = new Object[data.db.getReturnRowMeta().size()];
+          data.notfound = new Object[addSize];
         }
         Object[] newRow = RowDataUtil.resizeArray(rowData, data.outputRowMeta.size());
         int newIndex = rowMeta.size();
