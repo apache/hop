@@ -1,0 +1,58 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+[[database-plugins-sybase-jconnect]]
+:documentationPath: /database/databases/
+:language: en_US
+:description: Connect Apache Hop to SAP ASE (Sybase) with SAP's jConnect JDBC driver, and how to install that driver.
+
+= Sybase ASE (jConnect)
+
+This connection type connects to SAP Adaptive Server Enterprise (ASE, formerly Sybase ASE) with SAP's own JDBC driver, jConnect. It generates the same SQL as the xref:database/databases/sybase.adoc[Sybase] connection type, which uses the open source jTDS driver instead.
+
+[cols="2*",options="header"]
+|===
+| Option | Info
+|Type | Relational
+|Driver | `jconn4.jar` (jConnect 16, `com.sybase.jdbc4.jdbc.SybDriver`) or `jconn42.jar` (jConnect 20, `com.sybase.jdbc42.jdbc.SybDriver`), part of the SDK for SAP ASE
+|Install | Download from SAP and copy the jar into `lib/jdbc`, see <<Installing the driver>>
+|Hop Dependencies | None
+|Documentation | https://infocenter.sybase.com/help/topic/com.sybase.infocenter.dc39001.1600/doc/html/har1355981355759.html[jConnect connection properties]
+|JDBC Url | jdbc:sybase:Tds:<host>:<port>[/<database>][?<property>=<value>[&<property>=<value>...]]
+|===
+
+== Installing the driver
+
+SAP does not publish jConnect to Maven Central or any other public repository, and its license does not allow Apache Hop to distribute it. Hop can therefore neither ship nor download it: you download it from SAP yourself and add it to Hop.
+
+. Download the SDK for SAP ASE from the SAP Software Download Center. You need an SAP account. SAP Knowledge Base Article https://userapps.support.sap.com/sap/support/knowledge/en/2310113[2310113] explains where to find it. jConnect also comes with SAP ASE itself, including the Developer Edition.
+. After installing the SDK, the driver is `jConnect-16_0/classes/jconn4.jar`, or `jConnect-20_0/classes/jconn42.jar` in newer releases.
+. Copy that jar into the `lib/jdbc` folder of your Hop installation, or into a folder listed in `HOP_SHARED_JDBC_FOLDERS` so it survives an upgrade of Hop.
+. Restart Hop.
+
+The connection editor shows the driver and its version once Hop finds it. When both jars are installed, Hop uses `jconn42.jar`.
+
+== Connection options
+
+jConnect takes its connection properties from the URL, after a `?` and separated by `&`. Add them on the *Options* tab of the connection, for example:
+
+[%noheader, width="50%", cols="4,1"]
+|===
+|CHARSET|utf8
+|ENCRYPT_PASSWORD|true
+|===
+
+See the https://infocenter.sybase.com/help/topic/com.sybase.infocenter.dc39001.1600/doc/html/har1355981355759.html[jConnect connection properties] for the complete list.
