@@ -37,11 +37,34 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Load rows into a MonetDB table. Create a MonetDB connection named monetdb before running.</note>
+      <note>The MonetDB bulk loader sends the rows to a table with the COPY INTO command.
+This sample empties the table hop_samples_bulk and loads the 2 rows of the Data grid, with the fields id and name, into it.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>58</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs a MonetDB database and a MonetDB relational database connection called "monetdb" in the project metadata.
+Create the table: CREATE TABLE hop_samples_bulk (id INTEGER, name VARCHAR(50))
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -122,10 +145,10 @@ limitations under the License.
     </partitioning>
     <connection>monetdb</connection>
     <buffer_size>100000</buffer_size>
-    <schema>sys</schema>
-    <table>bulk_bin</table>
+    <schema/>
+    <table>hop_samples_bulk</table>
     <log_file/>
-    <truncate>N</truncate>
+    <truncate>Y</truncate>
     <fully_quote_sql>Y</fully_quote_sql>
     <field_separator>|</field_separator>
     <field_enclosure>"</field_enclosure>
@@ -137,14 +160,14 @@ limitations under the License.
       <field_format_ok>N</field_format_ok>
     </mapping>
     <mapping>
-      <stream_name>payload</stream_name>
-      <field_name>payload</field_name>
+      <stream_name>name</stream_name>
+      <field_name>name</field_name>
       <field_format_ok>N</field_format_ok>
     </mapping>
     <attributes/>
     <GUI>
       <xloc>352</xloc>
-      <yloc>80</yloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

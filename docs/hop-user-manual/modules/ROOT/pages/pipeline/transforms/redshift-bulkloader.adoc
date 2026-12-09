@@ -107,3 +107,8 @@ An Apache Hop `Date` carries a time of day just as a `Timestamp` does, so both a
 == Database fields
 
 Map the current stream fields to the Redshift table's columns.
+
+== Samples
+
+The samples project has `transforms/redshift-bulk-loader.hpl`, which empties the table `public.hop_samples_bulk` and loads the 2 rows of a Data grid, with the fields `id` and `name`, into it, through a CSV file in S3.
+Create a connection named `redshift` and the table with `CREATE TABLE public.hop_samples_bulk (id INTEGER, name VARCHAR(50))`, set the variable `REDSHIFT_S3_FILE` to the S3 path of the file (for example `s3://my-bucket/hop-samples/redshift-bulk-loader.csv`), and set the environment variables `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` to a key that can write to the bucket, before you run it.

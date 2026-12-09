@@ -85,3 +85,7 @@ At the moment, Hop only supports the `Basic` and `Bearer` authentication methods
 
 Map the current stream fields to the CrateDB table's columns.
 
+== Samples
+
+The samples project has `transforms/cratedb-bulk-loader.hpl`, which loads the 2 rows of a Data grid, with the fields `id` and `name`, into the table `doc.hop_samples_bulk` through the HTTP endpoint. Each run adds the 2 rows again.
+Create a connection named `cratedb`, set the variables `CRATEDB_HTTP_ENDPOINT` to the SQL endpoint of the server (for example `http://localhost:4200/_sql`), and `CRATEDB_HTTP_USER` and `CRATEDB_HTTP_PASSWORD` to a user of the server and its password, and create the table with `CREATE TABLE doc.hop_samples_bulk (id INTEGER, name TEXT)`, before you run it.

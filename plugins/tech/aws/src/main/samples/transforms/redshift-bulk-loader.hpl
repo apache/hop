@@ -37,11 +37,38 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Load rows into an Amazon Redshift table. Requires AWS credentials and a Redshift cluster.</note>
+      <note>The Redshift bulk loader writes the rows to a CSV file in S3 and loads that file into a table with the COPY command.
+This sample empties the table public.hop_samples_bulk and loads the 2 rows of the Data grid, with the fields id and name, into it,
+through the S3 file in REDSHIFT_S3_FILE.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>74</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+    <notepad>
+      <note>Requires setup: this sample needs an Amazon Redshift cluster, an S3 bucket,
+and a Redshift relational database connection called "redshift" in the project metadata.
+Set the REDSHIFT_S3_FILE variable to the S3 path of the file (for example s3://my-bucket/hop-samples/redshift-bulk-loader.csv),
+and the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY environment variables to a key that can write to the bucket.
+Create the table: CREATE TABLE public.hop_samples_bulk (id INTEGER, name VARCHAR(50))
+This sample is excluded from the samples integration tests.</note>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+      <width>760</width>
+      <heigth>122</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -121,22 +148,39 @@ limitations under the License.
       <schema_name/>
     </partitioning>
     <connection>redshift</connection>
-    <error_column_mismatch>N</error_column_mismatch>
-    <fields>
-</fields>
-    <only_when_have_rows>N</only_when_have_rows>
-    <specify_fields>N</specify_fields>
-    <stream_to_s3>Y</stream_to_s3>
-    <strip_null>N</strip_null>
-    <trim_whitespace>N</trim_whitespace>
-    <truncate>N</truncate>
+    <schema>public</schema>
+    <table>hop_samples_bulk</table>
+    <use_connection_credentials>N</use_connection_credentials>
+    <use_credentials>Y</use_credentials>
+    <use_system_env_vars>Y</use_system_env_vars>
+    <aws_access_key_id/>
+    <aws_secret_access_key/>
     <use_aws_iam_role>N</use_aws_iam_role>
-    <use_credentials>N</use_credentials>
-    <use_system_env_vars>N</use_system_env_vars>
+    <aws_iam_role/>
+    <truncate>Y</truncate>
+    <only_when_have_rows>N</only_when_have_rows>
+    <stream_to_s3>Y</stream_to_s3>
+    <load_from_existing_file/>
+    <load_from_filename>${REDSHIFT_S3_FILE}</load_from_filename>
+    <specify_fields>Y</specify_fields>
+    <fields>
+      <field>
+        <stream_name>id</stream_name>
+        <column_name>id</column_name>
+      </field>
+      <field>
+        <stream_name>name</stream_name>
+        <column_name>name</column_name>
+      </field>
+    </fields>
+    <trim_whitespace>N</trim_whitespace>
+    <null_if/>
+    <error_column_mismatch>N</error_column_mismatch>
+    <strip_null>N</strip_null>
     <attributes/>
     <GUI>
-      <xloc>1376</xloc>
-      <yloc>352</yloc>
+      <xloc>352</xloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>
