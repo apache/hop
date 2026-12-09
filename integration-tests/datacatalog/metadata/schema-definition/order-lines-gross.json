@@ -1,0 +1,23 @@
+{
+  "name": "order-lines-gross",
+  "description": "The columns of a query on order_lines that names them: order_id and a computed gross",
+  "connection": "warehouse",
+  "schemaName": "public",
+  "tableName": "order_lines",
+  "fieldDefinitions": [
+    {
+      "name": "order_id",
+      "hopType": "Integer",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "gross",
+      "hopType": "Number",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    }
+  ]
+}

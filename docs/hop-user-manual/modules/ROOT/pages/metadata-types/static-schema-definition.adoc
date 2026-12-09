@@ -80,7 +80,7 @@ Their check compares the schema definition with the database (Table Input and Da
 * a field that is missing, or has another type, is an error;
 * a column the schema definition does not declare is a warning.
 
-With a xref:metadata-types/data-catalog.adoc[data catalog], the fields of the schema definition are also compared with the fields the catalog has for the table the transform writes, or the one table its query reads: when a pipeline is checked against the project's default data catalog, and in the xref:workflow/actions/checkdatacatalog.adoc[Check data catalog] action.
+With a xref:metadata-types/data-catalog.adoc[data catalog], the fields of the schema definition are also compared with the fields the catalog has for the table the transform writes, or the one table a `SELECT * FROM` query reads: when a pipeline is checked against the project's default data catalog, and in the xref:workflow/actions/checkdatacatalog.adoc[Check data catalog] action.
 
 The check reads the table through Hop's database cache. After a table changed outside Hop, use *Force refresh* in the check results, or *Tools* > *Clear databases cache*.
 

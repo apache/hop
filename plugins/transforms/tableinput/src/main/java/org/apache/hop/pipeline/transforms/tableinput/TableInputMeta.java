@@ -20,6 +20,8 @@ package org.apache.hop.pipeline.transforms.tableinput;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.CheckResult;
@@ -81,6 +83,12 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
       "TableInput.Exception.SpecifyFieldsEmpty";
 
   private static final Class<?> PKG = TableInputMeta.class;
+
+  /** A query that starts with SELECT * FROM. */
+  private static final Pattern SELECT_ALL_COLUMNS =
+      Pattern.compile("(?is)\\s*select\\s+\\*\\s+from\\s.*");
+
+  private static final Pattern SELECT = Pattern.compile("(?i)\\bselect\\b");
 
   @HopMetadataProperty(
       key = "sql",
@@ -339,16 +347,22 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
   @Override
   public List<IDeclaresLineage.Declaration> declaredLineage(
       IVariables variables, IRowMeta inputRowMeta) {
+    String query = resolvedQuery(variables);
+    if (query == null) {
+      return List.of();
+    }
+    return List.of(
+        new IDeclaresLineage.DeclaredSql(
+            RelationalIoOperation.READ, variables.resolve(connection), query));
+  }
+
+  /** The query as a run resolves it, or null when it can't be read. */
+  private String resolvedQuery(IVariables variables) {
     try {
       String query = getEffectiveSql(variables);
-      if (variableReplacementActive) {
-        query = variables.resolve(query);
-      }
-      return List.of(
-          new IDeclaresLineage.DeclaredSql(
-              RelationalIoOperation.READ, variables.resolve(connection), query));
+      return variableReplacementActive ? variables.resolve(query) : query;
     } catch (HopException e) {
-      return List.of();
+      return null;
     }
   }
 
@@ -674,15 +688,34 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
 
   /**
    * With "Specify output fields": the fields of the schema definition, for the check of the table
-   * the query reads against a data catalog. Only a query that reads one table is compared.
+   * the query reads against a data catalog. The schema definition describes the columns the query
+   * returns, so only a query that returns every column of the table it reads is compared: {@code
+   * SELECT * FROM} one table, without a subquery or a union. A query that names its columns may
+   * leave columns out or rename them.
    */
   @Override
   public DeclaredFields declaredFields(PipelineMeta pipelineMeta, IVariables variables) {
-    if (!specifyFields || !usesSchemaDefinition()) {
+    if (!specifyFields || !usesSchemaDefinition() || !selectsAllColumns(resolvedQuery(variables))) {
       return null;
     }
     return SchemaDefinitionUtil.declaredFields(
         pipelineMeta.getMetadataProvider(), variables.resolve(schemaDefinition), true);
+  }
+
+  /**
+   * True for a query that returns every column of the tables it reads: it starts with {@code SELECT
+   * * FROM} and has no other SELECT. A join is left to the caller, which only compares one table.
+   */
+  static boolean selectsAllColumns(String query) {
+    if (query == null || !SELECT_ALL_COLUMNS.matcher(query).matches()) {
+      return false;
+    }
+    Matcher select = SELECT.matcher(query);
+    int count = 0;
+    while (select.find()) {
+      count++;
+    }
+    return count == 1;
   }
 
   /** The fields of the schema definition, without an origin. */

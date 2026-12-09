@@ -104,6 +104,37 @@ limitations under the License.
       <attributes_hac />
     </action>
     <action>
+      <name>A query that names its columns is not compared</name>
+      <description>Table input reads sales.public.order_lines with a query that computes gross: its schema definition describes the query, not the table, so its fields are not compared</description>
+      <type>CHECK_DATA_CATALOG</type>
+      <attributes />
+      <catalog>datahub-stub</catalog>
+      <pipeline>${PROJECT_HOME}/0004-read-order-lines-gross.hpl</pipeline>
+      <check_deprecation>Y</check_deprecation>
+      <max_age>1</max_age>
+      <max_age_unit>HOURS</max_age_unit>
+      <check_assertions>Y</check_assertions>
+      <unknown_answer>FAIL</unknown_answer>
+      <datasets>
+      </datasets>
+      <parallel>N</parallel>
+      <xloc>480</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Unexpected: A query that names its columns is not compared</name>
+      <description />
+      <type>ABORT</type>
+      <attributes />
+      <always_log_rows>N</always_log_rows>
+      <message>A query that names its columns is not compared: the action should have been true</message>
+      <parallel>N</parallel>
+      <xloc>480</xloc>
+      <yloc>368</yloc>
+      <attributes_hac />
+    </action>
+    <action>
       <name>A schema definition field the catalog doesn't have fails</name>
       <description>Table output's schema definition has a discount field DataHub doesn't have for sales.public.order_lines</description>
       <type>CHECK_DATA_CATALOG</type>
@@ -118,7 +149,7 @@ limitations under the License.
       <datasets>
       </datasets>
       <parallel>N</parallel>
-      <xloc>480</xloc>
+      <xloc>672</xloc>
       <yloc>224</yloc>
       <attributes_hac />
     </action>
@@ -130,7 +161,7 @@ limitations under the License.
       <always_log_rows>N</always_log_rows>
       <message>A schema definition field the catalog doesn't have fails: the action should have been false with 0 errors and the reason in the log</message>
       <parallel>N</parallel>
-      <xloc>480</xloc>
+      <xloc>672</xloc>
       <yloc>368</yloc>
       <attributes_hac />
     </action>
@@ -146,7 +177,7 @@ if (errors != 0 || !found) {
 }
 errors == 0 &amp;&amp; found;</script>
       <parallel>N</parallel>
-      <xloc>480</xloc>
+      <xloc>672</xloc>
       <yloc>96</yloc>
       <attributes_hac />
     </action>
@@ -165,7 +196,7 @@ errors == 0 &amp;&amp; found;</script>
       <datasets>
       </datasets>
       <parallel>N</parallel>
-      <xloc>672</xloc>
+      <xloc>864</xloc>
       <yloc>224</yloc>
       <attributes_hac />
     </action>
@@ -177,7 +208,7 @@ errors == 0 &amp;&amp; found;</script>
       <always_log_rows>N</always_log_rows>
       <message>A schema definition type of another kind fails: the action should have been false with 0 errors and the reason in the log</message>
       <parallel>N</parallel>
-      <xloc>672</xloc>
+      <xloc>864</xloc>
       <yloc>368</yloc>
       <attributes_hac />
     </action>
@@ -193,7 +224,7 @@ if (errors != 0 || !found) {
 }
 errors == 0 &amp;&amp; found;</script>
       <parallel>N</parallel>
-      <xloc>672</xloc>
+      <xloc>864</xloc>
       <yloc>96</yloc>
       <attributes_hac />
     </action>
@@ -216,7 +247,7 @@ errors == 0 &amp;&amp; found;</script>
       <script />
       <loglevel>Basic</loglevel>
       <parallel>N</parallel>
-      <xloc>864</xloc>
+      <xloc>1056</xloc>
       <yloc>224</yloc>
       <attributes_hac />
     </action>
@@ -226,7 +257,7 @@ errors == 0 &amp;&amp; found;</script>
       <type>SUCCESS</type>
       <attributes />
       <parallel>N</parallel>
-      <xloc>1056</xloc>
+      <xloc>1248</xloc>
       <yloc>224</yloc>
       <attributes_hac />
     </action>
@@ -238,7 +269,7 @@ errors == 0 &amp;&amp; found;</script>
       <always_log_rows>N</always_log_rows>
       <message>The DataHub stub did not receive the expected requests</message>
       <parallel>N</parallel>
-      <xloc>864</xloc>
+      <xloc>1056</xloc>
       <yloc>368</yloc>
       <attributes_hac />
     </action>
@@ -267,7 +298,7 @@ errors == 0 &amp;&amp; found;</script>
     </hop>
     <hop>
       <from>A schema definition that matches the catalog passes</from>
-      <to>A schema definition field the catalog doesn't have fails</to>
+      <to>A query that names its columns is not compared</to>
       <enabled>Y</enabled>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
@@ -340,6 +371,20 @@ errors == 0 &amp;&amp; found;</script>
       <to>Abort</to>
       <enabled>Y</enabled>
       <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>A query that names its columns is not compared</from>
+      <to>Unexpected: A query that names its columns is not compared</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>A query that names its columns is not compared</from>
+      <to>A schema definition field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
     </hop>
   </hops>

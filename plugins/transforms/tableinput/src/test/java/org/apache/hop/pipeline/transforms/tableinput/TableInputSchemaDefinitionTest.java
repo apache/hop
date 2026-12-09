@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.tableinput;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -361,13 +362,41 @@ class TableInputSchemaDefinitionTest {
     warehouseWithOrdersDefinition();
 
     List<DeclaredDataset> declared =
-        declaredForQuery(
-            "SELECT o.ID, o.AMOUNT, c.NAME FROM public.orders o"
-                + " JOIN public.customers c ON c.ID = o.ID");
+        declaredForQuery("SELECT * FROM public.orders o JOIN public.customers c ON c.ID = o.ID");
 
     assertEquals(2, declared.size(), declared.toString());
     assertNull(declared.get(0).fields());
     assertNull(declared.get(1).fields());
+  }
+
+  @Test
+  void aQueryThatNamesItsColumnsIsNotCompared() throws Exception {
+    warehouseWithOrdersDefinition();
+
+    for (String sql :
+        List.of(
+            "SELECT ID, AMOUNT * 1.21 AS GROSS FROM public.orders",
+            "SELECT ID FROM public.orders",
+            "SELECT * FROM (SELECT ID AS ORDER_ID FROM public.orders) o")) {
+      List<DeclaredDataset> declared = declaredForQuery(sql);
+
+      assertEquals(1, declared.size(), sql + ": " + declared);
+      assertNull(declared.get(0).fields(), sql);
+    }
+  }
+
+  @Test
+  void onlyASelectOfAllColumnsReturnsTheWholeTable() {
+    assertTrue(TableInputMeta.selectsAllColumns("SELECT * FROM public.orders"));
+    assertTrue(
+        TableInputMeta.selectsAllColumns(
+            "\n  select *\n  from orders\n  where id > 10 order by id"));
+    assertFalse(TableInputMeta.selectsAllColumns("SELECT o.* FROM orders o"));
+    assertFalse(TableInputMeta.selectsAllColumns("SELECT ID, NAME FROM orders"));
+    assertFalse(TableInputMeta.selectsAllColumns("SELECT * FROM a UNION SELECT * FROM b"));
+    assertFalse(
+        TableInputMeta.selectsAllColumns("WITH x AS (SELECT ID AS N FROM orders) SELECT * FROM x"));
+    assertFalse(TableInputMeta.selectsAllColumns(null));
   }
 
   @Test
