@@ -3,8 +3,8 @@
 # Records current behaviour including known bugs. See the class javadoc.
 
 [plain]
-STRING       len=      -1 prec=  -1 -        -> VARCHAR()
-STRING       len=       0 prec=   0 -        -> VARCHAR()
+STRING       len=      -1 prec=  -1 -        -> TEXT
+STRING       len=       0 prec=   0 -        -> TEXT
 STRING       len=       4 prec=   0 -        -> VARCHAR(4)
 STRING       len=       9 prec=   0 -        -> VARCHAR(9)
 STRING       len=      10 prec=   2 -        -> VARCHAR(10)
@@ -227,8 +227,8 @@ BIGNUMBER    len= 9999999 prec=   0 pk       -> BIGSERIAL
 BIGNUMBER    len= 9999999 prec=   0 autoinc  -> BIGSERIAL
 
 [alter]
-STRING       len=      -1 prec=  -1 add      -> ALTER TABLE TBL ADD COL VARCHAR()
-STRING       len=      -1 prec=  -1 modify   -> ALTER TABLE TBL MODIFY COL VARCHAR()
+STRING       len=      -1 prec=  -1 add      -> ALTER TABLE TBL ADD COL TEXT
+STRING       len=      -1 prec=  -1 modify   -> ALTER TABLE TBL MODIFY COL TEXT
 STRING       len=      10 prec=   2 add      -> ALTER TABLE TBL ADD COL VARCHAR(10)
 STRING       len=      10 prec=   2 modify   -> ALTER TABLE TBL MODIFY COL VARCHAR(10)
 STRING       len=      15 prec=   0 add      -> ALTER TABLE TBL ADD COL VARCHAR(15)

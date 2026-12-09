@@ -22,10 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -782,5 +779,20 @@ class MySqlDatabaseMetaTest {
 
     IValueMeta valueMeta = rowMeta.getValueMeta(0);
     assertEquals(IValueMeta.TYPE_BINARY, valueMeta.getType());
+  }
+
+  @Test
+  void inspectStringColumnDefinition() {
+    MySqlDatabaseMeta mysql = spy(nativeMeta);
+    DatabaseMeta databaseMeta = new DatabaseMeta();
+    databaseMeta.setIDatabase(mysql);
+
+    ValueMetaString field = new ValueMetaString("description");
+    field.setLength(-1);
+
+    String column = databaseMeta.getFieldDefinition(field, null, null, false, true, false);
+
+    verify(mysql).getFieldDefinition(field, null, null, false, true, false);
+    assertEquals("description LONGTEXT", column);
   }
 }

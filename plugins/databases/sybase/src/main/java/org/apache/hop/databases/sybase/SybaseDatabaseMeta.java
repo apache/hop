@@ -202,14 +202,10 @@ public class SybaseDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
         }
         break;
       case IValueMeta.TYPE_STRING:
-        if (length >= 2048) {
+        if (length >= 2048 || length <= 0) {
           retval += "TEXT NULL";
         } else {
-          retval += "VARCHAR";
-          if (length > 0) {
-            retval += "(" + length + ")";
-          }
-          retval += " NULL";
+          retval += "VARCHAR(" + length + ") NULL";
         }
         break;
       default:

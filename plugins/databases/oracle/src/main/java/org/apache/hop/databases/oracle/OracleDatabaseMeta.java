@@ -923,11 +923,7 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
           } else if (length > 0 && length <= getMaxVARCHARLength()) {
             retval.append("VARCHAR2(").append(length).append(')');
           } else {
-            if (length <= 0) {
-              retval.append("VARCHAR2(2000)"); // We don't know, so we just use the maximum...
-            } else {
-              retval.append("CLOB");
-            }
+            retval.append("CLOB");
           }
         }
         break;

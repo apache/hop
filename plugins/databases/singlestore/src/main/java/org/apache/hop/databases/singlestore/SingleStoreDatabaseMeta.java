@@ -356,7 +356,7 @@ public class SingleStoreDatabaseMeta extends BaseDatabaseMeta implements IDataba
             fieldClause += "LONGTEXT";
           }
         } else {
-          fieldClause += "TINYTEXT";
+          fieldClause += "LONGTEXT";
         }
         break;
       case IValueMeta.TYPE_BINARY:

@@ -292,16 +292,10 @@ public class GenericDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
         }
         break;
       case IValueMeta.TYPE_STRING:
-        if (length >= DatabaseMeta.CLOB_LENGTH) {
+        if (length >= DatabaseMeta.CLOB_LENGTH || length <= 0) {
           retval += "TEXT";
         } else {
-          retval += "VARCHAR";
-          if (length > 0) {
-            retval += "(" + length;
-          } else {
-            retval += "("; // Maybe use some default DB String length?
-          }
-          retval += ")";
+          retval += "VARCHAR(" + length + ")";
         }
         break;
       default:

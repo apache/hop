@@ -222,13 +222,9 @@ public class FirebirdDatabaseMeta extends BaseDatabaseMeta implements IDatabase 
         }
         break;
       case IValueMeta.TYPE_STRING:
-        if (length < 32720) {
+        if (length < 32720 && length > 0) {
           retval += CONST_VARCHAR;
-          if (length > 0) {
-            retval += "(" + length + ")";
-          } else {
-            retval += "(8000)"; // Maybe use some default DB String length?
-          }
+          retval += "(" + length + ")";
         } else {
           retval += "BLOB SUB_TYPE TEXT";
         }

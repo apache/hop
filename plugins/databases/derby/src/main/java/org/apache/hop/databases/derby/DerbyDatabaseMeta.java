@@ -223,17 +223,11 @@ public class DerbyDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
         }
         break;
       case IValueMeta.TYPE_STRING:
-        if (length >= DatabaseMeta.CLOB_LENGTH || length > 32700) {
+        if (length >= DatabaseMeta.CLOB_LENGTH || length > 32700 || length <= 0) {
           retval += "CLOB";
         } else {
           retval += "VARCHAR";
-          if (length > 0) {
-            retval += "(" + length;
-          } else {
-            // Maybe use some default DB String length?
-            retval += "(";
-          }
-          retval += ")";
+          retval += "(" + length + ")";
         }
         break;
       case IValueMeta.TYPE_BINARY:

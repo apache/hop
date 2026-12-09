@@ -253,15 +253,10 @@ public class TeradataDatabaseMeta extends BaseDatabaseMeta implements IDatabase 
         }
         break;
       case IValueMeta.TYPE_STRING:
-        if (length > 64000) {
+        if (length > 64000 || length <= 0) {
           retval += "CLOB";
         } else {
-          retval += "VARCHAR";
-          if (length > 0) {
-            retval += "(" + length + ")";
-          } else {
-            retval += "(64000)"; // Maybe use some default DB String length?
-          }
+          retval += "VARCHAR(" + length + ")";
         }
         break;
       default:
