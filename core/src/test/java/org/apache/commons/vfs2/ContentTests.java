@@ -61,7 +61,7 @@ public class ContentTests extends AbstractProviderTestCase {
   /** Tests attributes. */
   @Test
   public void testAttributes() throws FileSystemException {
-    getReadFolder().getContent().getAttributes();
+    assertNotNull(getReadFolder().getContent().getAttributes());
   }
 
   /** Tests that input streams are cleaned up on file close. */

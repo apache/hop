@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -111,13 +112,18 @@ class CommonsCompressFormatsTest {
 
   @Test
   void inputOnlyFormatsRejectOutput() {
+    int inputOnly = 0;
     for (CompressionFormat format : factory.getInputFormats()) {
       if (format.supportsOutput()) {
         continue;
       }
-      ioThrows(
-          () -> factory.createCompressionOutputStream(format.id(), new ByteArrayOutputStream()));
+      inputOnly++;
+      assertThrows(
+          IOException.class,
+          () -> factory.createCompressionOutputStream(format.id(), new ByteArrayOutputStream()),
+          "Output must be rejected for input-only format " + format.id());
     }
+    assertTrue(inputOnly > 0, "Expected at least one input-only format, such as deflate64");
   }
 
   @Test
@@ -219,18 +225,5 @@ class CommonsCompressFormatsTest {
     assertNull(
         factory.detectCompressionFormat(new ByteArrayInputStream(new byte[] {1, 2, 3, 4, 5})),
         "unknown bytes are not detected");
-  }
-
-  private interface IoCallable {
-    void call() throws IOException;
-  }
-
-  private void ioThrows(IoCallable callable) {
-    try {
-      callable.call();
-      throw new AssertionError("Expected IOException to be thrown");
-    } catch (IOException expected) {
-      // ok
-    }
   }
 }

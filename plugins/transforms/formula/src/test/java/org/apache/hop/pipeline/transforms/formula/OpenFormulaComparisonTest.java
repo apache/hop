@@ -64,14 +64,16 @@ class OpenFormulaComparisonTest {
     Formula formula = new Formula("IF([flag];\"Y\";\"N\")");
     formula.initialize(context);
 
+    Object openLast = null;
     long openStart = System.nanoTime();
     for (int i = 0; i < ROWS; i++) {
       context.setRowData(new Object[] {i % 2 == 0});
-      formula.evaluate();
+      openLast = formula.evaluate();
     }
     long openMs = (System.nanoTime() - openStart) / 1_000_000L;
 
     long poiMs;
+    CellValue poiLast = null;
     try (HSSFWorkbook workbook = new HSSFWorkbook()) {
       HSSFSheet sheet = workbook.createSheet();
       HSSFRow row = sheet.createRow(0);
@@ -82,12 +84,16 @@ class OpenFormulaComparisonTest {
       for (int i = 0; i < ROWS; i++) {
         row.getCell(0).setCellValue(i % 2 == 0);
         evaluator.clearAllCachedResultValues();
-        evaluator.evaluate(row.getCell(1));
+        poiLast = evaluator.evaluate(row.getCell(1));
       }
       poiMs = (System.nanoTime() - poiStart) / 1_000_000L;
     }
     LOG.info("OpenFormula " + ROWS + " IF rows: " + openMs + " ms");
     LOG.info("POI Formula " + ROWS + " IF rows: " + poiMs + " ms");
+
+    // The last row has an odd index, so the flag is false on both sides
+    assertEquals("N", openLast);
+    assertEquals("N", poiLast.getStringValue());
   }
 
   private static Object openFormula(String expression, RowSetup setup) throws Exception {

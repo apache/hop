@@ -87,8 +87,8 @@ public final class DateWriteScenario {
    * @param dateType the column type for a date, for example {@code DATE}
    * @param prefix a short table name prefix, unique per call
    */
-  public static void run(Database db, String timestampType, String dateType, String prefix)
-      throws Exception {
+  public static void assertStoredAsWithAFreshCalendar(
+      Database db, String timestampType, String dateType, String prefix) throws Exception {
     String viaHop = prefix + "_HOP";
     String viaJdbc = prefix + "_JDBC";
     StringBuilder columns = new StringBuilder("ID INTEGER");

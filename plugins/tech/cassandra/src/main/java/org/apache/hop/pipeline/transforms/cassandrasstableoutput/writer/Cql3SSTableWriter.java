@@ -89,7 +89,7 @@ class Cql3SSTableWriter extends AbstractSSTableWriter {
 
     tableColumnsSpecification
         .append("PRIMARY KEY (\"")
-        .append(getPrimaryKey().replaceAll(",", "\",\""))
+        .append(getPrimaryKey().replace(",", "\",\""))
         .append("\" )");
 
     return String.format(

@@ -17,10 +17,13 @@
 
 package org.apache.hop.pipeline.transforms.mongodbdelete;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.util.List;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.junit.jupiter.api.BeforeEach;
@@ -104,9 +107,12 @@ class MongoDbDeleteFieldTest {
     field.init(variables);
 
     // After init, pathList should contain the resolved path
-    // We can verify by resetting and checking the internal state is properly set
+    assertEquals(List.of("test.path"), field.getPathList());
+    assertEquals(List.of("test.path"), field.getTempPathList());
+
+    // Resetting keeps the working copy equal to the resolved path
     field.reset();
-    // No exception means success
+    assertEquals(List.of("test.path"), field.getTempPathList());
   }
 
   @Test
@@ -116,7 +122,9 @@ class MongoDbDeleteFieldTest {
     field.init(variables);
 
     // The path should be resolved
+    assertEquals(List.of("resolved.path"), field.getPathList());
     field.reset();
+    assertEquals(List.of("resolved.path"), field.getTempPathList());
   }
 
   @Test
@@ -124,17 +132,21 @@ class MongoDbDeleteFieldTest {
     field.setMongoDocPath("test.path");
     field.init(variables);
 
-    // First reset
+    // First reset, after the working copy was consumed
+    field.getTempPathList().clear();
     field.reset();
+    assertEquals(List.of("test.path"), field.getTempPathList());
 
-    // Second reset should also work
+    // Second reset should also work and not duplicate the path
     field.reset();
+    assertEquals(List.of("test.path"), field.getTempPathList());
   }
 
   @Test
   void testResetWithoutInit() {
     // Reset without init should not throw
-    field.reset();
+    assertDoesNotThrow(field::reset);
+    assertNull(field.getTempPathList());
   }
 
   @Test
@@ -167,6 +179,9 @@ class MongoDbDeleteFieldTest {
     field.setMongoDocPath("");
     field.init(variables);
     field.reset();
+
+    assertEquals(List.of(""), field.getPathList());
+    assertEquals(List.of(""), field.getTempPathList());
   }
 
   @Test

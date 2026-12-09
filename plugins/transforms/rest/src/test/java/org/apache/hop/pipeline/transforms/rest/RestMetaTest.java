@@ -48,8 +48,12 @@ import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.loadsave.LoadSaveTester;
 import org.apache.hop.pipeline.transforms.loadsave.initializer.IInitializer;
+import org.apache.hop.pipeline.transforms.loadsave.validator.EnumLoadSaveValidator;
 import org.apache.hop.pipeline.transforms.loadsave.validator.IFieldLoadSaveValidator;
 import org.apache.hop.pipeline.transforms.loadsave.validator.IFieldLoadSaveValidatorFactory;
+import org.apache.hop.pipeline.transforms.loadsave.validator.IntLoadSaveValidator;
+import org.apache.hop.pipeline.transforms.loadsave.validator.ListLoadSaveValidator;
+import org.apache.hop.pipeline.transforms.loadsave.validator.LongLoadSaveValidator;
 import org.apache.hop.pipeline.transforms.loadsave.validator.ObjectValidator;
 import org.apache.hop.pipeline.transforms.rest.fields.HeaderField;
 import org.apache.hop.pipeline.transforms.rest.fields.MatrixParameterField;
@@ -247,6 +251,28 @@ class RestMetaTest implements IInitializer<ITransformMeta> {
                 put("headerField", "setHeaderField");
               }
             }));
+
+    // The header, parameter and matrix parameter fields are lists of these objects
+    registerListValidator(validatorFactory, HeaderField.class);
+    registerListValidator(validatorFactory, ParameterField.class);
+    registerListValidator(validatorFactory, MatrixParameterField.class);
+    // Properties the tester picks up from their annotations
+    validatorFactory.registerValidator(
+        Integer.class.getCanonicalName(), new IntLoadSaveValidator());
+    validatorFactory.registerValidator(Long.class.getCanonicalName(), new LongLoadSaveValidator());
+    validatorFactory.registerValidator(
+        RestStreamingFormat.class.getCanonicalName(),
+        new EnumLoadSaveValidator<>(RestStreamingFormat.class));
+
+    loadSaveTester.testSerialization();
+  }
+
+  private static <T> void registerListValidator(
+      IFieldLoadSaveValidatorFactory validatorFactory, Class<T> fieldClass) {
+    validatorFactory.registerValidator(
+        validatorFactory.getName(List.class, fieldClass),
+        new ListLoadSaveValidator<>(
+            new ObjectValidator<>(validatorFactory, fieldClass, List.of("name", "headerField"))));
   }
 
   @Test

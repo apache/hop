@@ -20,6 +20,7 @@ package org.apache.hop.ui.hopgui.perspective.database;
 import java.util.List;
 import lombok.Getter;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
@@ -92,7 +93,7 @@ public class DatabaseResultsPanel extends Composite {
     openWindow.setEnabled(false);
 
     folder = new CTabFolder(this, SWT.BORDER);
-    PropsUi.setLook(folder, PropsUi.WIDGET_STYLE_TAB);
+    PropsUi.setLook(folder, Props.WIDGET_STYLE_TAB);
     folder.setLayoutData(
         new FormDataBuilder().top(close, PropsUi.getMargin()).bottom().fullWidth().result());
 

@@ -19,12 +19,12 @@ package org.apache.hop.pipeline.transforms.fieldsplitter;
 
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.injection.InjectionTypeConverter;
-import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.row.value.ValueMetaBase;
 
 /** Converter for trim types. */
 public class TrimTypeConverter extends InjectionTypeConverter {
   @Override
   public int string2intPrimitive(String v) throws HopValueException {
-    return ValueMetaString.getTrimTypeByCode(v);
+    return ValueMetaBase.getTrimTypeByCode(v);
   }
 }

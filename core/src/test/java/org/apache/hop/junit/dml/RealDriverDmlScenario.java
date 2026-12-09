@@ -228,7 +228,7 @@ public final class RealDriverDmlScenario {
    * @param rowsPerStatement the rows per statement to ask for
    * @return the SQL of the statements used, for the report
    */
-  public static List<String> run(
+  public static List<String> assertDeclaredStatements(
       Connection connection, DatabaseMeta databaseMeta, String table, int rowsPerStatement)
       throws Exception {
     connection.setAutoCommit(false);
@@ -492,7 +492,7 @@ public final class RealDriverDmlScenario {
    * @param rowsPerStatement the rows per statement to ask for, normally more than the limits allow
    * @return one line per operation with the rows per statement used and why, for the report
    */
-  public static List<String> runAtLimits(
+  public static List<String> assertLimitsHold(
       Connection connection, DatabaseMeta databaseMeta, String table, int rowsPerStatement)
       throws Exception {
     List<String> report = new ArrayList<>();
@@ -653,7 +653,7 @@ public final class RealDriverDmlScenario {
    * @return a line with the rows per statement used, the length of the statement and the size of
    *     its values, for the report
    */
-  public static String runWide(
+  public static String assertWideTableWritten(
       Connection connection,
       DatabaseMeta databaseMeta,
       String table,
@@ -803,7 +803,7 @@ public final class RealDriverDmlScenario {
    *
    * @return one line per operation and form, for the report
    */
-  public static List<String> measure(
+  public static List<String> assertWrittenAndTime(
       Connection connection,
       DatabaseMeta databaseMeta,
       String table,
@@ -811,14 +811,16 @@ public final class RealDriverDmlScenario {
       int rowsPerStatement,
       int commitSize)
       throws Exception {
-    return measure(connection, databaseMeta, table, rows, rowsPerStatement, commitSize, false);
+    return assertWrittenAndTime(
+        connection, databaseMeta, table, rows, rowsPerStatement, commitSize, false);
   }
 
   /**
-   * Like {@link #measure(Connection, DatabaseMeta, String, int, int, int)}, with the order of the
-   * two passes chosen, so repeated runs can alternate it and neither pass always runs cold.
+   * Like {@link #assertWrittenAndTime(Connection, DatabaseMeta, String, int, int, int)}, with the
+   * order of the two passes chosen, so repeated runs can alternate it and neither pass always runs
+   * cold.
    */
-  public static List<String> measure(
+  public static List<String> assertWrittenAndTime(
       Connection connection,
       DatabaseMeta databaseMeta,
       String table,

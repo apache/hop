@@ -17,6 +17,7 @@
 package org.apache.hop.vfs.hdfs.client;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -237,13 +238,19 @@ class HdfsWebHdfsClientTest {
   }
 
   @Test
-  void httpsConnectionAllowsHttpDatanodeLocationWhenOptedIn() throws Exception {
-    HdfsWebHdfsClient.rejectHttpDowngrade(
-        "https", true, "http://datanode.example.com:9864/webhdfs/v1/file");
-    HdfsWebHdfsClient.rejectHttpDowngrade(
-        "https", false, "https://datanode.example.com:9865/webhdfs/v1/file");
-    HdfsWebHdfsClient.rejectHttpDowngrade(
-        "http", false, "http://datanode.example.com:9864/webhdfs/v1/file");
+  void httpsConnectionAllowsHttpDatanodeLocationWhenOptedIn() {
+    assertDoesNotThrow(
+        () ->
+            HdfsWebHdfsClient.rejectHttpDowngrade(
+                "https", true, "http://datanode.example.com:9864/webhdfs/v1/file"));
+    assertDoesNotThrow(
+        () ->
+            HdfsWebHdfsClient.rejectHttpDowngrade(
+                "https", false, "https://datanode.example.com:9865/webhdfs/v1/file"));
+    assertDoesNotThrow(
+        () ->
+            HdfsWebHdfsClient.rejectHttpDowngrade(
+                "http", false, "http://datanode.example.com:9864/webhdfs/v1/file"));
   }
 
   @Test

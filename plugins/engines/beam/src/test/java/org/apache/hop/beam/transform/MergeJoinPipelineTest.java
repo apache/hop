@@ -17,8 +17,12 @@
 
 package org.apache.hop.beam.transform;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.junit.jupiter.api.Test;
 
 class MergeJoinPipelineTest extends PipelineTestBase {
@@ -30,11 +34,18 @@ class MergeJoinPipelineTest extends PipelineTestBase {
         BeamPipelineMetaUtil.generateMergeJoinPipelineMeta(
             "inputs-merge-join-output", "INPUT", "OUTPUT", metadataProvider);
 
+    IPipelineEngine<PipelineMeta> pipeline;
     try {
-      createRunPipeline(variables, pipelineMeta);
+      pipeline = createRunPipeline(variables, pipelineMeta);
     } catch (Exception e) {
       e.printStackTrace();
       throw e;
     }
+
+    assertEquals(0, pipeline.getErrors());
+    assertEquals(100L, componentMetric(pipeline, "INPUT Left", Pipeline.METRIC_INPUT));
+    assertEquals(51L, componentMetric(pipeline, "INPUT Right", Pipeline.METRIC_INPUT));
+    assertEquals(144L, componentMetric(pipeline, "Merge Join", Pipeline.METRIC_WRITTEN));
+    assertEquals(144L, componentMetric(pipeline, "OUTPUT", Pipeline.METRIC_OUTPUT));
   }
 }

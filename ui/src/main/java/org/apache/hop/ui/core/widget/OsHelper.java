@@ -73,18 +73,18 @@ public class OsHelper {
     items.addAll(Arrays.asList(parts));
 
     String key = items.remove(items.size() - 1);
-    key = key.toUpperCase().replaceAll("CTRL", "\u2318");
-    key = key.toUpperCase().replaceAll("SHIFT", "\u21E7");
-    key = key.toUpperCase().replaceAll("ALT", "\u2325");
-    key = key.toUpperCase().replaceAll("ESC", "\u238B");
-    key = key.toUpperCase().replaceAll("DEL", "\u2326");
-    key = key.toUpperCase().replaceAll("UP", "\u2191");
-    key = key.toUpperCase().replaceAll("DOWN", "\u2193");
-    key = key.toUpperCase().replaceAll("LEFT", "\u2190");
-    key = key.toUpperCase().replaceAll("RIGHT", "\u2192");
+    key = key.toUpperCase().replace("CTRL", "\u2318");
+    key = key.toUpperCase().replace("SHIFT", "\u21E7");
+    key = key.toUpperCase().replace("ALT", "\u2325");
+    key = key.toUpperCase().replace("ESC", "\u238B");
+    key = key.toUpperCase().replace("DEL", "\u2326");
+    key = key.toUpperCase().replace("UP", "\u2191");
+    key = key.toUpperCase().replace("DOWN", "\u2193");
+    key = key.toUpperCase().replace("LEFT", "\u2190");
+    key = key.toUpperCase().replace("RIGHT", "\u2192");
 
-    key = key.replaceAll("-", "");
-    key = key.replaceAll("\\+", "");
+    key = key.replace("-", "");
+    key = key.replace("+", "");
 
     // please note, the resulting string will be something like:
     // "Select All\t \u2318A"

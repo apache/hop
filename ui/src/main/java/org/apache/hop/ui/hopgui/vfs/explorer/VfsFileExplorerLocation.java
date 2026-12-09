@@ -25,6 +25,7 @@ import java.util.concurrent.CancellationException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
 import org.apache.hop.core.logging.HopLogStore;
@@ -193,7 +194,7 @@ public class VfsFileExplorerLocation extends Composite {
         ToolbarFacade.createToolbarContainer(navigateRow, SWT.LEFT | SWT.HORIZONTAL);
     Control navigateControl = navigateBar.getControl();
     navigateControl.setLayoutData(new FormDataBuilder().left().top().bottom().result());
-    PropsUi.setLook(navigateControl, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(navigateControl, Props.WIDGET_STYLE_TOOLBAR);
     navigateToolbar = new GuiToolbarWidgets();
     navigateToolbar.registerGuiPluginObject(this);
     navigateToolbar.createToolbarWidgets(navigateBar, NAVIGATE_TOOLBAR_PARENT_ID);
@@ -247,7 +248,7 @@ public class VfsFileExplorerLocation extends Composite {
         ToolbarFacade.createToolbarContainer(treeComposite, SWT.WRAP | SWT.LEFT | SWT.HORIZONTAL);
     Control treeBarControl = treeBar.getControl();
     treeBarControl.setLayoutData(new FormDataBuilder().top().fullWidth().result());
-    PropsUi.setLook(treeBarControl, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(treeBarControl, Props.WIDGET_STYLE_TOOLBAR);
     treeToolbar = new GuiToolbarWidgets();
     treeToolbar.registerGuiPluginObject(this);
     treeToolbar.createToolbarWidgets(treeBar, TREE_TOOLBAR_PARENT_ID);
@@ -270,7 +271,7 @@ public class VfsFileExplorerLocation extends Composite {
             bookmarksComposite, SWT.WRAP | SWT.LEFT | SWT.HORIZONTAL);
     Control bookmarkBarControl = bookmarkBar.getControl();
     bookmarkBarControl.setLayoutData(new FormDataBuilder().top().fullWidth().result());
-    PropsUi.setLook(bookmarkBarControl, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(bookmarkBarControl, Props.WIDGET_STYLE_TOOLBAR);
     bookmarksToolbar = new GuiToolbarWidgets();
     bookmarksToolbar.registerGuiPluginObject(this);
     bookmarksToolbar.createToolbarWidgets(bookmarkBar, BOOKMARKS_TOOLBAR_PARENT_ID);
@@ -299,7 +300,7 @@ public class VfsFileExplorerLocation extends Composite {
     filterText = new Text(detailsRow, SWT.SEARCH | SWT.ICON_CANCEL | SWT.ICON_SEARCH);
     filterText.setMessage(BaseMessages.getString(PKG, "VfsFileExplorer.Filter.Placeholder"));
     filterText.setToolTipText(BaseMessages.getString(PKG, "VfsFileExplorer.Filter.Tooltip"));
-    PropsUi.setLook(filterText, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(filterText, Props.WIDGET_STYLE_TOOLBAR);
     filterText.setLayoutData(new FormDataBuilder().right().top().width(220).result());
     filterText.addListener(
         SWT.Modify,
@@ -312,7 +313,7 @@ public class VfsFileExplorerLocation extends Composite {
     Control detailsBarControl = detailsBar.getControl();
     detailsBarControl.setLayoutData(
         new FormDataBuilder().left().top().right(filterText, -PropsUi.getMargin()).result());
-    PropsUi.setLook(detailsBarControl, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(detailsBarControl, Props.WIDGET_STYLE_TOOLBAR);
     detailsToolbar = new GuiToolbarWidgets();
     detailsToolbar.registerGuiPluginObject(this);
     detailsToolbar.createToolbarWidgets(detailsBar, DETAILS_TOOLBAR_PARENT_ID);

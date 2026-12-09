@@ -180,8 +180,10 @@ class StaxPoiSheetTest {
     // check no exceptions
     StaxPoiSheet sheet = new StaxPoiSheet(reader, "empty", "sheet1");
     for (int j = 0; j < sheet.getRows(); j++) {
-      sheet.getRow(j);
+      assertEquals(0, sheet.getRow(j).length, "row " + j + " has no cells");
     }
+    // Reading finds no row element, so the sheet ends up with no rows
+    assertEquals(0, sheet.getRows());
   }
 
   @Test

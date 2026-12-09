@@ -137,7 +137,8 @@ class MySqlDmlIT {
     try (Connection connection = connect(options == null ? "" : options)) {
       String server = "mysql x" + rowsPerStatement + (options == null ? "" : " " + options);
       System.out.println(server + ": " + connection.getMetaData().getDatabaseProductVersion());
-      RealDriverDmlScenario.run(connection, databaseMeta(), "DML_TEST", rowsPerStatement)
+      RealDriverDmlScenario.assertDeclaredStatements(
+              connection, databaseMeta(), "DML_TEST", rowsPerStatement)
           .forEach(sql -> System.out.println(server + ": " + sql));
     }
   }
@@ -146,7 +147,7 @@ class MySqlDmlIT {
   @CsvSource(value = {"''", "useServerPrepStmts=true"})
   void statementsAtTheParameterLimitWork(String options) throws Exception {
     try (Connection connection = connect(options)) {
-      RealDriverDmlScenario.runAtLimits(connection, databaseMeta(), "DML_LIMIT", 100_000)
+      RealDriverDmlScenario.assertLimitsHold(connection, databaseMeta(), "DML_LIMIT", 100_000)
           .forEach(line -> System.out.println("mysql " + options + ": " + line));
     }
   }
@@ -216,7 +217,7 @@ class MySqlDmlIT {
           "mysql "
               + options
               + ": "
-              + RealDriverDmlScenario.runWide(
+              + RealDriverDmlScenario.assertWideTableWritten(
                   connection,
                   databaseMeta(),
                   "DML_WIDE",
@@ -250,7 +251,7 @@ class MySqlDmlIT {
           "mysql max_allowed_packet=4M "
               + options
               + ": "
-              + RealDriverDmlScenario.runWide(
+              + RealDriverDmlScenario.assertWideTableWritten(
                   connection, databaseMeta(), "DML_PACKET", 4, "MEDIUMTEXT", 65_536, 100));
     } finally {
       try (Connection admin = connect("");
@@ -620,7 +621,8 @@ class MySqlDmlIT {
   @EnabledIfSystemProperty(named = "hop.dml.benchmark", matches = "true")
   void measure(String options) throws Exception {
     try (Connection connection = connect(options)) {
-      RealDriverDmlScenario.measure(connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000)
+      RealDriverDmlScenario.assertWrittenAndTime(
+              connection, databaseMeta(), "DML_BENCH", 100_000, 100, 1000)
           .forEach(line -> System.out.println("mysql " + options + " BENCH " + line));
     }
   }

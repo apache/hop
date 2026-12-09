@@ -16,6 +16,7 @@
  */
 package org.apache.hop.www;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -302,7 +303,7 @@ class HopServerConfigTest {
     slServerConfig.setHopServer(meta);
 
     // Should not throw on null variables.
-    slServerConfig.setInternalHopServerVariables(null, 8181);
+    assertDoesNotThrow(() -> slServerConfig.setInternalHopServerVariables(null, 8181));
   }
 
   private Node getConfigNode(String configString) throws HopXmlException {

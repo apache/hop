@@ -385,4 +385,15 @@ class BaseDatabaseMetaTest {
 
     assertNull(nativeMeta.customizeValueFromSqlType(buildPreMeta(), rm, 1));
   }
+
+  /**
+   * A quote is doubled, and a line break is written as a backslash escape. Characters that mean
+   * something in a regular expression or in a replacement string are left alone.
+   */
+  @Test
+  void quoteSqlStringEscapesQuotesAndLineBreaksOnly() {
+    assertEquals("'it''s'", nativeMeta.quoteSqlString("it's"));
+    assertEquals("'a\\nb\\rc'", nativeMeta.quoteSqlString("a\nb\rc"));
+    assertEquals("'$1 \\ .* & +'", nativeMeta.quoteSqlString("$1 \\ .* & +"));
+  }
 }

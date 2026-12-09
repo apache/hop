@@ -16,6 +16,7 @@
  */
 package org.apache.hop.pipeline.transforms.valuemapper;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -44,6 +45,7 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.pipeline.engine.EngineComponent.ComponentExecutionStatus;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -506,7 +508,8 @@ class ValueMapperTest {
     ValueMapperMeta meta = new ValueMapperMeta();
     ValueMapperData data = new ValueMapperData();
     ValueMapper vm = newSpyTransform(meta, data);
-    vm.dispose();
+    assertDoesNotThrow(vm::dispose);
+    assertEquals(ComponentExecutionStatus.STATUS_DISPOSED, data.getStatus());
   }
 
   @Test

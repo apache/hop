@@ -43,34 +43,34 @@ class GtIndexTest extends IndexTestBase<GtIndex> {
   }
 
   @Override
-  public void lookupFor_MinusOne() {
+  public void assertLookupFor_MinusOne() {
     // should be all
-    testFindsCorrectly(-1, 5);
+    assertFindsCorrectly(-1, 5);
   }
 
   @Override
-  public void lookupFor_Zero() {
+  public void assertLookupFor_Zero() {
     // should be [1, 2, 2, 3]
-    testFindsCorrectly(0, 4);
+    assertFindsCorrectly(0, 4);
   }
 
   @Override
-  public void lookupFor_One() {
-    testFindsCorrectly(1, 3);
+  public void assertLookupFor_One() {
+    assertFindsCorrectly(1, 3);
   }
 
   @Override
-  public void lookupFor_Two() {
-    testFindsCorrectly(1, 1);
+  public void assertLookupFor_Two() {
+    assertFindsCorrectly(2, 1);
   }
 
   @Override
-  public void lookupFor_Three() {
-    testFindsNothing(3);
+  public void assertLookupFor_Three() {
+    assertFindsNothing(3);
   }
 
   @Override
-  public void lookupFor_Hundred() {
-    testFindsNothing(100);
+  public void assertLookupFor_Hundred() {
+    assertFindsNothing(100);
   }
 }

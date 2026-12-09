@@ -134,56 +134,56 @@ class UpdateMultiRowPostgresIT {
   @ParameterizedTest(name = "{0}, {1}, commit size {2}")
   @MethodSource("targetsModesAndCommitSizes")
   void changedRowsAreUpdated(Target target, Mode mode, int commitSize) throws Exception {
-    UpdateRecoveredScenarios.changedRowsAreUpdated(target, mode, commitSize);
+    UpdateRecoveredScenarios.assertChangedRowsAreUpdated(target, mode, commitSize);
   }
 
   @ParameterizedTest(name = "{0}, {1}")
   @MethodSource("targetsAndModes")
   void theLastUpdateOfAKeyWins(Target target, Mode mode) throws Exception {
-    UpdateRecoveredScenarios.theLastUpdateOfAKeyWins(target, mode);
+    UpdateRecoveredScenarios.assertLastUpdateOfAKeyWins(target, mode);
   }
 
   @ParameterizedTest(name = "{0}, {1}")
   @MethodSource("targetsAndModes")
   void compositeKeysUpdateExactlyTheirRow(Target target, Mode mode) throws Exception {
-    UpdateRecoveredScenarios.compositeKeysUpdateExactlyTheirRow(target, mode);
+    UpdateRecoveredScenarios.assertCompositeKeysUpdateExactlyTheirRow(target, mode);
   }
 
   @ParameterizedTest(name = "{0}, {1}, commit size {2}")
   @MethodSource("targetsModesAndCommitSizes")
   void onlyTheBadRowsGoToTheErrorHop(Target target, Mode mode, int commitSize) throws Exception {
-    UpdateRecoveredScenarios.onlyTheBadRowsGoToTheErrorHop(target, mode, commitSize);
+    UpdateRecoveredScenarios.assertOnlyTheBadRowsGoToTheErrorHop(target, mode, commitSize);
   }
 
   @ParameterizedTest(name = "{0}, {1}")
   @MethodSource("targetsAndModes")
   void withoutAnErrorHopABadRowStopsTheTransform(Target target, Mode mode) throws Exception {
-    UpdateRecoveredScenarios.withoutAnErrorHopABadRowStopsTheTransform(target, mode);
+    UpdateRecoveredScenarios.assertWithoutAnErrorHopABadRowStopsTheTransform(target, mode);
   }
 
   @ParameterizedTest(name = "{0}, {1}, commit size {2}")
   @MethodSource("targetsModesAndCommitSizes")
   void rowsOutsideTheBatchKeepTheirPlace(Target target, Mode mode, int commitSize)
       throws Exception {
-    UpdateRecoveredScenarios.rowsOutsideTheBatchKeepTheirPlace(target, mode, commitSize);
+    UpdateRecoveredScenarios.assertRowsOutsideTheBatchKeepTheirPlace(target, mode, commitSize);
   }
 
   @ParameterizedTest(name = "{0}")
   @MethodSource("targets")
   void theFlagFieldSaysWhichKeysWereFound(Target target) throws Exception {
-    UpdateRecoveredScenarios.theFlagFieldSaysWhichKeysWereFound(target, 2);
+    UpdateRecoveredScenarios.assertFlagFieldSaysWhichKeysWereFound(target, 2);
   }
 
   @ParameterizedTest(name = "{0}, {1}")
   @MethodSource("targetsAndModes")
   void batchCompleteFlushesTheWaitingRows(Target target, Mode mode) throws Exception {
-    UpdateRecoveredScenarios.batchCompleteFlushesTheWaitingRows(target, mode);
+    UpdateRecoveredScenarios.assertBatchCompleteFlushesTheWaitingRows(target, mode);
   }
 
   @ParameterizedTest(name = "{0}, {1}")
   @MethodSource("targetsAndModes")
   void aFailedTransformDropsItsBatch(Target target, Mode mode) throws Exception {
-    UpdateRecoveredScenarios.aFailedTransformDropsItsBatch(target, mode);
+    UpdateRecoveredScenarios.assertFailedTransformDropsItsBatch(target, mode);
   }
 
   /** The statement PostgreSQL runs, as the detailed log shows it. */

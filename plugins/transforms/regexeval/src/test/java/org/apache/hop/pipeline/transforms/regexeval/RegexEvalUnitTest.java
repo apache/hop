@@ -17,6 +17,9 @@
 
 package org.apache.hop.pipeline.transforms.regexeval;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
@@ -84,7 +87,9 @@ class RegexEvalUnitTest {
     when(mockInputRowMeta.isNull(any(Object[].class), anyInt())).thenReturn(true);
     regexEval.addRowSetToInputRowSets(inputRowSet);
 
-    regexEval.processRow();
-    regexEval.processRow();
+    // The row is written with room for all eleven capture group fields, then the input ends
+    assertTrue(regexEval.processRow());
+    assertEquals(1, regexEval.getLinesWritten());
+    assertFalse(regexEval.processRow());
   }
 }

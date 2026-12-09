@@ -17,6 +17,7 @@
 
 package org.apache.hop.relate;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -317,7 +318,7 @@ class RelateGraphConnectionTest {
   @Test
   void closingTwiceIsHarmless() throws Exception {
     IGraphConnection connection = RelateTestSupport.connectInMemory();
-    connection.close();
-    connection.close();
+    assertDoesNotThrow(connection::close);
+    assertDoesNotThrow(connection::close);
   }
 }

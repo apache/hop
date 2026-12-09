@@ -55,7 +55,7 @@ class H2MergeTest {
     try (Connection connection =
         DriverManager.getConnection("jdbc:h2:mem:mergetest;DB_CLOSE_DELAY=-1")) {
       RealDriverMergeScenario.Report report =
-          RealDriverMergeScenario.run(connection, databaseMeta(), "MERGE_TEST");
+          RealDriverMergeScenario.assertDeclaredUpsert(connection, databaseMeta(), "MERGE_TEST");
       System.out.println("H2 MERGE update counts: " + report);
     }
   }
@@ -65,7 +65,7 @@ class H2MergeTest {
   void largeObjectsAreNotCompared() throws Exception {
     try (Connection connection =
         DriverManager.getConnection("jdbc:h2:mem:mergelob;DB_CLOSE_DELAY=-1")) {
-      RealDriverMergeScenario.uncomparableColumn(
+      RealDriverMergeScenario.assertUncomparableColumnUpdated(
           connection, databaseMeta(), "MERGE_LOB", UpsertForm.MERGE, "CLOB", "one", "two");
     }
   }

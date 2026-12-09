@@ -40,7 +40,7 @@ class DuckDBMergeTest {
     databaseMeta.setIDatabase(new DuckDBDatabaseMeta());
     try (Connection connection = DriverManager.getConnection("jdbc:duckdb:")) {
       RealDriverMergeScenario.Report report =
-          RealDriverMergeScenario.run(connection, databaseMeta, "MERGE_TEST");
+          RealDriverMergeScenario.assertDeclaredUpsert(connection, databaseMeta, "MERGE_TEST");
       System.out.println("DuckDB MERGE update counts: " + report);
     }
   }
@@ -51,7 +51,7 @@ class DuckDBMergeTest {
     databaseMeta.setIDatabase(new DuckDBDatabaseMeta());
     try (Connection connection = DriverManager.getConnection("jdbc:duckdb:")) {
       RealDriverMergeScenario.Report report =
-          RealDriverMergeScenario.run(
+          RealDriverMergeScenario.assertDeclaredUpsert(
               connection, databaseMeta, "MERGE_TEST", UpsertForm.ON_CONFLICT);
       System.out.println("DuckDB ON CONFLICT update counts: " + report);
     }

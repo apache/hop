@@ -97,6 +97,29 @@ class ZipFileMetaTest {
     PipelineMeta mockPipelineMeta = mock(PipelineMeta.class);
     when(mockParentTransformMeta.getParentPipelineMeta()).thenReturn(mockPipelineMeta);
     zipFileMeta.loadXml(transformNode, metadataProvider);
+    assertLoaded(zipFileMeta);
+
+    // What getXml() writes loads back to the same values
+    ZipFileMeta reloaded = new ZipFileMeta();
+    reloaded.loadXml(
+        XmlHandler.loadXmlString(
+            XmlHandler.openTag(TransformMeta.XML_TAG)
+                + zipFileMeta.getXml()
+                + XmlHandler.closeTag(TransformMeta.XML_TAG),
+            TransformMeta.XML_TAG),
+        metadataProvider);
+    assertLoaded(reloaded);
+  }
+
+  private static void assertLoaded(ZipFileMeta meta) {
+    assertEquals(SOURCE_FILENAME, meta.getSourceFilenameField());
+    assertEquals(TARGET_FILENAME, meta.getTargetFilenameField());
+    assertEquals(BASE_FOLDER, meta.getBaseFolderField());
+    assertEquals(ZipFileMeta.getOperationTypeByDesc(OPERATION_TYPE), meta.getOperationType());
+    assertEquals(ADD_RESULT_FILENAME, meta.isAddResultFilenames());
+    assertEquals(OVERWRITE_ZIP_ENTRY, meta.isOverwriteZipEntry());
+    assertEquals(CREATE_PARENT_FOLDER, meta.isCreateParentFolder());
+    assertEquals(KEEP_SOURCE_FOLDER, meta.isKeepSourceFolder());
   }
 
   @Test

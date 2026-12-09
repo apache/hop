@@ -22,6 +22,7 @@ import java.util.Map;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.key.GuiKeyboardShortcut;
@@ -86,7 +87,7 @@ public class VfsFileExplorer extends Composite {
         ToolbarFacade.createToolbarContainer(this, SWT.WRAP | SWT.LEFT | SWT.HORIZONTAL);
     hostToolbarControl = hostBar.getControl();
     hostToolbarControl.setLayoutData(new FormDataBuilder().top().fullWidth().result());
-    PropsUi.setLook(hostToolbarControl, PropsUi.WIDGET_STYLE_TOOLBAR);
+    PropsUi.setLook(hostToolbarControl, Props.WIDGET_STYLE_TOOLBAR);
     hostToolbar = new GuiToolbarWidgets();
     hostToolbar.registerGuiPluginObject(this);
     hostToolbar.createToolbarWidgets(hostBar, HOST_TOOLBAR_PARENT_ID);
@@ -94,7 +95,7 @@ public class VfsFileExplorer extends Composite {
 
     sash = new SashForm(this, SWT.VERTICAL);
     tabFolder = new CTabFolder(sash, SWT.MULTI | SWT.BORDER);
-    PropsUi.setLook(tabFolder, PropsUi.WIDGET_STYLE_TAB);
+    PropsUi.setLook(tabFolder, Props.WIDGET_STYLE_TAB);
     tabFolder.addCTabFolder2Listener(
         new CTabFolder2Adapter() {
           @Override

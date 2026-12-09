@@ -726,7 +726,7 @@ public class TableView extends Composite {
       String columnName = columns[i].getName();
       if (columnName != null) {
         if (Const.isWindows() || Const.isLinux()) {
-          columnName = columnName.replaceAll("\\&", "&&");
+          columnName = columnName.replace("&", "&&");
         }
         tableColumn[i + 1].setText(columnName);
       }

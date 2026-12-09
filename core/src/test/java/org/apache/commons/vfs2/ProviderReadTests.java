@@ -277,7 +277,7 @@ public class ProviderReadTests extends AbstractProviderTestCase {
     final FileSystem fs = getFileSystem();
     final String uri = fs.getRootURI();
     final FileObject file = getManager().resolveFile(uri, fs.getFileSystemOptions());
-    file.getChildren();
+    assertNotNull(file.getChildren());
   }
 
   /** Tests that FileObjects can be sorted. */

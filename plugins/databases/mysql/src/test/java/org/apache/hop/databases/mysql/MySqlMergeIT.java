@@ -123,7 +123,7 @@ class MySqlMergeIT {
         assertNotNull(plan.getUnsupportedReason());
 
         RealDriverMergeScenario.Report report =
-            RealDriverMergeScenario.run(
+            RealDriverMergeScenario.assertDeclaredUpsert(
                 connection, databaseMeta, "MERGE_TEST", UpsertForm.ON_DUPLICATE_KEY);
         System.out.println(image + " ON DUPLICATE KEY update counts: " + report);
 
@@ -235,7 +235,7 @@ class MySqlMergeIT {
         assertFalse(plan.getUpsert().rowAlias(), "MariaDB has no row alias");
 
         RealDriverMergeScenario.Report report =
-            RealDriverMergeScenario.run(
+            RealDriverMergeScenario.assertDeclaredUpsert(
                 connection, databaseMeta, "MERGE_TEST", UpsertForm.ON_DUPLICATE_KEY);
         System.out.println("MariaDB ON DUPLICATE KEY update counts: " + report);
       }

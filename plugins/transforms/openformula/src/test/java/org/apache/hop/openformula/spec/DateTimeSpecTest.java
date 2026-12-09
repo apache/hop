@@ -29,31 +29,31 @@ class DateTimeSpecTest {
   @Test
   void dateAndTimeFunctions() throws Exception {
     // 6.10.2 DATE builds a date from year, month, and day.
-    Spec.date("DATE(2020;1;15)", 2020, 1, 15);
+    Spec.assertDate("DATE(2020;1;15)", 2020, 1, 15);
     // 6.10.4 DATEVALUE accepts ISO dates.
-    Spec.date("DATEVALUE(\"2020-01-15\")", 2020, 1, 15);
+    Spec.assertDate("DATEVALUE(\"2020-01-15\")", 2020, 1, 15);
     // 6.10.5 DAY, 6.10.13 MONTH, 6.10.23 YEAR extract those parts.
-    Spec.number("DAY(DATE(2020;1;15))", "15");
-    Spec.number("MONTH(DATE(2020;1;15))", "1");
-    Spec.number("YEAR(DATE(2020;1;15))", "2020");
+    Spec.assertNumber("DAY(DATE(2020;1;15))", "15");
+    Spec.assertNumber("MONTH(DATE(2020;1;15))", "1");
+    Spec.assertNumber("YEAR(DATE(2020;1;15))", "2020");
     // Kettle/PDI DAYS subtracts the first date from the second. Part 2 section 6.10.6 is the
     // reverse.
-    Spec.number("DAYS(DATE(2020;1;15);DATE(2020;1;10))", "-5");
+    Spec.assertNumber("DAYS(DATE(2020;1;15);DATE(2020;1;10))", "-5");
     // 6.10.3 DATEDIF format "d" counts days, "y" counts years.
-    Spec.number("DATEDIF(DATE(2020;1;10);DATE(2020;1;15);\"d\")", "5");
-    Spec.number("DATEDIF(DATE(2019;1;15);DATE(2021;1;15);\"y\")", "2");
+    Spec.assertNumber("DATEDIF(DATE(2020;1;10);DATE(2020;1;15);\"d\")", "5");
+    Spec.assertNumber("DATEDIF(DATE(2019;1;15);DATE(2021;1;15);\"y\")", "2");
     // 6.10.17 TIME returns a time serial: hours, minutes, and seconds as a fraction of a day.
-    Spec.approx("TIME(13;2;3)", 13.0 / 24 + 2.0 / 1440 + 3.0 / 86400);
+    Spec.assertApprox("TIME(13;2;3)", 13.0 / 24 + 2.0 / 1440 + 3.0 / 86400);
     // 6.10.10 HOUR, 6.10.12 MINUTE, 6.10.16 SECOND read that serial back.
-    Spec.number("HOUR(TIME(13;2;3))", "13");
-    Spec.number("MINUTE(TIME(13;2;3))", "2");
-    Spec.number("SECOND(TIME(13;2;3))", "3");
+    Spec.assertNumber("HOUR(TIME(13;2;3))", "13");
+    Spec.assertNumber("MINUTE(TIME(13;2;3))", "2");
+    Spec.assertNumber("SECOND(TIME(13;2;3))", "3");
     // 6.10.18 TIMEVALUE accepts ISO times.
-    Spec.number("HOUR(TIMEVALUE(\"13:02:03\"))", "13");
+    Spec.assertNumber("HOUR(TIMEVALUE(\"13:02:03\"))", "13");
     // 6.10.20 WEEKDAY type 1 numbers Sunday as 1. 2020-01-05 was a Sunday.
-    Spec.number("WEEKDAY(DATE(2020;1;5);1)", "1");
+    Spec.assertNumber("WEEKDAY(DATE(2020;1;5);1)", "1");
     // 6.10.15 NOW and 6.10.19 TODAY return the current date.
-    Spec.isDate("NOW()");
+    Spec.assertIsDate("NOW()");
     Object today = Spec.value("TODAY()");
     assertInstanceOf(Date.class, today);
     Calendar now = Calendar.getInstance();

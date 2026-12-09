@@ -103,7 +103,7 @@ class MySqlBatchContractIT {
   void theDriversDefaultsMarkTheFailedRows() throws Exception {
     DatabaseMeta databaseMeta = databaseMeta();
     try (Connection connection = connect(databaseMeta)) {
-      DialectContractCheck.declaredContractHolds(
+      DialectContractCheck.assertDeclaredContractHolds(
           connection, databaseMeta.getIDatabase().getBatchFailureContract(), "MY_DEF");
     }
   }
@@ -112,7 +112,7 @@ class MySqlBatchContractIT {
   void serverSidePreparedStatementsMarkTheFailedRows() throws Exception {
     DatabaseMeta databaseMeta = databaseMeta("useServerPrepStmts", "true");
     try (Connection connection = connect(databaseMeta)) {
-      DialectContractCheck.declaredContractHolds(
+      DialectContractCheck.assertDeclaredContractHolds(
           connection, databaseMeta.getIDatabase().getBatchFailureContract(), "MY_SPS");
     }
   }
@@ -121,7 +121,7 @@ class MySqlBatchContractIT {
   void stoppingAtTheFirstErrorKeepsThePrefix() throws Exception {
     DatabaseMeta databaseMeta = databaseMeta("continueBatchOnError", "false");
     try (Connection connection = connect(databaseMeta)) {
-      DialectContractCheck.declaredContractHolds(
+      DialectContractCheck.assertDeclaredContractHolds(
           connection, databaseMeta.getIDatabase().getBatchFailureContract(), "MY_CBOE");
     }
   }
@@ -130,7 +130,7 @@ class MySqlBatchContractIT {
   void rewrittenBatchesBehaveDifferentlySoNothingIsDeclared() throws Exception {
     DatabaseMeta databaseMeta = databaseMeta("rewriteBatchedStatements", "true");
     try (Connection connection = connect(databaseMeta)) {
-      DialectContractCheck.undeclaredForAReason(
+      DialectContractCheck.assertUndeclaredForAReason(
           connection,
           databaseMeta.getIDatabase().getBatchFailureContract(),
           BatchFailureContract.MARKS_FAILED_ROWS,

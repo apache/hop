@@ -193,9 +193,13 @@ class S3FileObjectTest {
 
   @Test
   void testGetS3BucketName() {
+    // The bucket is the first segment of the path: the bucket folder is named after its bucket
+    assertEquals(BUCKET_NAME, s3FileObjectBucketSpy.getBucketName());
+
+    // The root of the file system has no bucket
     filename = new S3FileName(SCHEME, BUCKET_NAME, "", FileType.FOLDER);
-    when(s3FileObjectBucketSpy.getName()).thenReturn(filename);
-    s3FileObjectBucketSpy.getBucketName();
+    S3FileObject root = new S3FileObject(filename, fileSystemSpy);
+    assertEquals("", root.getBucketName());
   }
 
   @Test

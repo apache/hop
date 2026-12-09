@@ -17,8 +17,12 @@
 
 package org.apache.hop.beam.transform;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.junit.jupiter.api.Test;
 
 class GroupByPipelineTest extends PipelineTestBase {
@@ -30,11 +34,17 @@ class GroupByPipelineTest extends PipelineTestBase {
         BeamPipelineMetaUtil.generateBeamGroupByPipelineMeta(
             "io-group-output", "INPUT", "OUTPUT", metadataProvider);
 
+    IPipelineEngine<PipelineMeta> pipeline;
     try {
-      createRunPipeline(variables, pipelineMeta);
+      pipeline = createRunPipeline(variables, pipelineMeta);
     } catch (Exception e) {
       e.printStackTrace();
       throw e;
     }
+
+    assertEquals(0, pipeline.getErrors());
+    // The 100 customers are grouped into one row per state
+    assertEquals(100L, componentMetric(pipeline, "Group By", Pipeline.METRIC_READ));
+    assertEquals(47L, componentMetric(pipeline, "OUTPUT", Pipeline.METRIC_OUTPUT));
   }
 }

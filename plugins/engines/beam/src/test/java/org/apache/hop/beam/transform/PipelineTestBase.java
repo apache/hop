@@ -199,7 +199,8 @@ public class PipelineTestBase {
         new File("src/test/resources/customers/state-data.txt"), new File(INPUT_STATES_FILE));
   }
 
-  public void createRunPipeline(IVariables variables, PipelineMeta pipelineMeta) throws Exception {
+  public IPipelineEngine<PipelineMeta> createRunPipeline(
+      IVariables variables, PipelineMeta pipelineMeta) throws Exception {
     // For safely, look up info and target transforms, if this is not yet done.
     // It doesn't hurt to run it again.
     //
@@ -220,6 +221,22 @@ public class PipelineTestBase {
       writeMetric(engineMetrics, component, "output", Pipeline.METRIC_OUTPUT);
       writeMetric(engineMetrics, component, "errors", Pipeline.METRIC_ERROR);
     }
+    return hopPipeline;
+  }
+
+  /**
+   * The value of a metric of the component with the given name after a run, or null if the run has
+   * no such component or no such metric.
+   */
+  protected static Long componentMetric(
+      IPipelineEngine<PipelineMeta> hopPipeline, String componentName, IEngineMetric metric) {
+    EngineMetrics engineMetrics = hopPipeline.getEngineMetrics();
+    for (IEngineComponent component : engineMetrics.getComponents()) {
+      if (componentName.equals(component.getName())) {
+        return engineMetrics.getComponentMetric(component, metric);
+      }
+    }
+    return null;
   }
 
   private void writeMetric(

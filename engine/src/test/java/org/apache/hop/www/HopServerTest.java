@@ -17,10 +17,13 @@
 
 package org.apache.hop.www;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
@@ -43,15 +46,17 @@ class HopServerTest {
   }
 
   @Test
-  void logEnabledProjectVariablesAcceptsProjectWithHome() throws HopException {
+  void logEnabledProjectVariablesAcceptsProjectWithHome() {
     HopServer hopServer = new HopServer();
-    hopServer.setLog(mock(ILogChannel.class));
+    ILogChannel log = mock(ILogChannel.class);
+    hopServer.setLog(log);
     IVariables variables = new Variables();
     variables.setVariable("HOP_PROJECT_NAME", "samples");
     variables.setVariable("PROJECT_HOME", "/opt/hop/config/projects/samples");
     hopServer.setVariables(variables);
 
-    hopServer.logEnabledProjectVariables();
+    assertDoesNotThrow(hopServer::logEnabledProjectVariables);
+    verify(log).logBasic(contains("PROJECT_HOME=/opt/hop/config/projects/samples"));
   }
 
   @Test

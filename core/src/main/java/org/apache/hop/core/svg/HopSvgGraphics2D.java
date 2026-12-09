@@ -34,6 +34,7 @@ import javax.xml.transform.TransformerException;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
 import org.apache.batik.anim.dom.SVGDOMImplementation;
+import org.apache.batik.constants.XMLConstants;
 import org.apache.batik.dom.GenericDOMImplementation;
 import org.apache.batik.svggen.DOMGroupManager;
 import org.apache.batik.svggen.DefaultStyleHandler;
@@ -203,9 +204,9 @@ public class HopSvgGraphics2D extends SVGGraphics2D {
     text.setAttributeNS(null, SVGConstants.SVG_Y_ATTRIBUTE, context.doubleString(y));
     text.setAttributeNS(null, SVGConstants.SVG_TEXT_LENGTH_ATTRIBUTE, format(width));
     text.setAttributeNS(
-        SVGConstants.XML_NAMESPACE_URI,
-        SVGConstants.XML_SPACE_QNAME,
-        SVGConstants.XML_PRESERVE_VALUE);
+        XMLConstants.XML_NAMESPACE_URI,
+        XMLConstants.XML_SPACE_QNAME,
+        XMLConstants.XML_PRESERVE_VALUE);
     text.appendChild(getDOMFactory().createTextNode(s));
     getDomGroupManager().addElement(text, FILL);
   }

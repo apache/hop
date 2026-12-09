@@ -29,6 +29,7 @@ import java.util.Objects;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.Props;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.DatabaseObjectDdl;
@@ -115,7 +116,7 @@ public class DatabaseTableInfoTab implements IHopFileTypeHandler {
     header.setLayoutData(new FormDataBuilder().top().fullWidth().result());
 
     CTabFolder folder = new CTabFolder(control, SWT.BORDER);
-    PropsUi.setLook(folder, PropsUi.WIDGET_STYLE_TAB);
+    PropsUi.setLook(folder, Props.WIDGET_STYLE_TAB);
     folder.setLayoutData(
         new FormDataBuilder().top(header, PropsUi.getMargin()).bottom().fullWidth().result());
 

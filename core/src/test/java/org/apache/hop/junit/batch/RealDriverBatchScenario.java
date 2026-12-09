@@ -56,7 +56,7 @@ public final class RealDriverBatchScenario {
    * @param duplicates keys that already exist, so their inserts fail
    * @return what happened, already checked
    */
-  public static Outcome run(
+  public static Outcome assertRecovery(
       Connection connection,
       String tableName,
       BatchFailureContract contract,

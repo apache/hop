@@ -233,7 +233,8 @@ final class UpdateRecoveredScenarios {
    * 17 rows by id. With a lookup the unchanged row is skipped, without one it is updated like the
    * others. Every row is passed on in input order, after its commit.
    */
-  static void changedRowsAreUpdated(Target target, Mode mode, int commitSize) throws Exception {
+  static void assertChangedRowsAreUpdated(Target target, Mode mode, int commitSize)
+      throws Exception {
     DatabaseMeta db = seeded(target);
 
     Result r = run(run(target, db, mode, commitSize, false).watchCommits(), target, changes());
@@ -255,7 +256,7 @@ final class UpdateRecoveredScenarios {
    * value the table held before the batch, so with a lookup that row is skipped and the update
    * before it stays.
    */
-  static void theLastUpdateOfAKeyWins(Target target, Mode mode) throws Exception {
+  static void assertLastUpdateOfAKeyWins(Target target, Mode mode) throws Exception {
     DatabaseMeta db = seeded(target);
     List<Object[]> rows =
         List.of(
@@ -284,7 +285,7 @@ final class UpdateRecoveredScenarios {
   }
 
   /** A key of two columns updates exactly its own row, also when it comes twice. */
-  static void compositeKeysUpdateExactlyTheirRow(Target target, Mode mode) throws Exception {
+  static void assertCompositeKeysUpdateExactlyTheirRow(Target target, Mode mode) throws Exception {
     DatabaseMeta db = seeded(target);
     List<Object[]> rows =
         List.of(
@@ -307,7 +308,7 @@ final class UpdateRecoveredScenarios {
    * Rows that break the CHECK constraint, at the start, in the middle and at the end: only those go
    * to the error hop, every other row is updated and passed on.
    */
-  static void onlyTheBadRowsGoToTheErrorHop(Target target, Mode mode, int commitSize)
+  static void assertOnlyTheBadRowsGoToTheErrorHop(Target target, Mode mode, int commitSize)
       throws Exception {
     DatabaseMeta db = seeded(target);
     List<Object[]> rows = new ArrayList<>();
@@ -338,7 +339,8 @@ final class UpdateRecoveredScenarios {
    * Without an error hop a bad row stops the transform: its batch is rolled back as a whole, and
    * only the batch committed before it was passed on.
    */
-  static void withoutAnErrorHopABadRowStopsTheTransform(Target target, Mode mode) throws Exception {
+  static void assertWithoutAnErrorHopABadRowStopsTheTransform(Target target, Mode mode)
+      throws Exception {
     DatabaseMeta db = seeded(target);
     List<Object[]> rows = new ArrayList<>();
     for (long id = 1; id <= 10; id++) {
@@ -366,7 +368,7 @@ final class UpdateRecoveredScenarios {
    * With a lookup a missing key goes to the error hop (UPD001) and the unchanged row to the output,
    * each in its place; without a lookup a missing key updates nothing and is passed on.
    */
-  static void rowsOutsideTheBatchKeepTheirPlace(Target target, Mode mode, int commitSize)
+  static void assertRowsOutsideTheBatchKeepTheirPlace(Target target, Mode mode, int commitSize)
       throws Exception {
     DatabaseMeta db = seeded(target);
     List<Object[]> rows =
@@ -406,7 +408,8 @@ final class UpdateRecoveredScenarios {
   }
 
   /** Ignore lookup failure with a flag field: a missing key is passed on in its place, flagged. */
-  static void theFlagFieldSaysWhichKeysWereFound(Target target, int commitSize) throws Exception {
+  static void assertFlagFieldSaysWhichKeysWereFound(Target target, int commitSize)
+      throws Exception {
     DatabaseMeta db = seeded(target);
     List<Object[]> rows =
         List.of(
@@ -443,7 +446,7 @@ final class UpdateRecoveredScenarios {
   }
 
   /** batchComplete() runs and commits the waiting rows, and passes them on. */
-  static void batchCompleteFlushesTheWaitingRows(Target target, Mode mode) throws Exception {
+  static void assertBatchCompleteFlushesTheWaitingRows(Target target, Mode mode) throws Exception {
     DatabaseMeta db = seeded(target);
     List<List<String>> tableAtBatchComplete = new ArrayList<>();
     List<Object[]> rows = new ArrayList<>();
@@ -479,7 +482,7 @@ final class UpdateRecoveredScenarios {
   }
 
   /** A transform that fails drops the rows waiting in its batch: none of them is committed. */
-  static void aFailedTransformDropsItsBatch(Target target, Mode mode) throws Exception {
+  static void assertFailedTransformDropsItsBatch(Target target, Mode mode) throws Exception {
     DatabaseMeta db = seeded(target);
     List<Object[]> rows = new ArrayList<>();
     for (long id = 1; id <= 10; id++) {

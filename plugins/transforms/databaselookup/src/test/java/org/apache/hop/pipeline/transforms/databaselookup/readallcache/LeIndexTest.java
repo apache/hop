@@ -49,32 +49,32 @@ class LeIndexTest extends IndexTestBase<GtIndex> {
   }
 
   @Override
-  public void lookupFor_MinusOne() {
-    testFindsNothing(-1);
+  public void assertLookupFor_MinusOne() {
+    assertFindsNothing(-1);
   }
 
   @Override
-  public void lookupFor_Zero() {
-    testFindsCorrectly(0, 1);
+  public void assertLookupFor_Zero() {
+    assertFindsCorrectly(0, 1);
   }
 
   @Override
-  public void lookupFor_One() {
-    testFindsCorrectly(1, 2);
+  public void assertLookupFor_One() {
+    assertFindsCorrectly(1, 2);
   }
 
   @Override
-  public void lookupFor_Two() {
-    testFindsCorrectly(2, 4);
+  public void assertLookupFor_Two() {
+    assertFindsCorrectly(2, 4);
   }
 
   @Override
-  public void lookupFor_Three() {
-    testFindsCorrectly(3, 5);
+  public void assertLookupFor_Three() {
+    assertFindsCorrectly(3, 5);
   }
 
   @Override
-  public void lookupFor_Hundred() {
-    testFindsCorrectly(100, 5);
+  public void assertLookupFor_Hundred() {
+    assertFindsCorrectly(100, 5);
   }
 }

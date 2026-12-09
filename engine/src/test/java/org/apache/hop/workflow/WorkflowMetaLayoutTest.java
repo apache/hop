@@ -17,6 +17,7 @@
 
 package org.apache.hop.workflow;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -157,19 +158,19 @@ public class WorkflowMetaLayoutTest {
 
   @Test
   void testEmptyWorkflowDoesNotThrow() {
-    WorkflowMetaLayout.layout(new WorkflowMeta());
+    assertDoesNotThrow(() -> WorkflowMetaLayout.layout(new WorkflowMeta()));
   }
 
   @Test
   void testNullDoesNotThrow() {
-    WorkflowMetaLayout.layout(null);
+    assertDoesNotThrow(() -> WorkflowMetaLayout.layout(null));
   }
 
   @Test
   void testSingleActionDoesNotThrow() {
     WorkflowMeta meta = new WorkflowMeta();
     meta.addAction(action("only"));
-    WorkflowMetaLayout.layout(meta);
+    assertDoesNotThrow(() -> WorkflowMetaLayout.layout(meta));
   }
 
   @Test

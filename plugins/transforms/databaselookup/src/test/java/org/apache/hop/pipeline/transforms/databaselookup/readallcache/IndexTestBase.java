@@ -97,13 +97,13 @@ public abstract class IndexTestBase<T extends Index> {
     rows = null;
   }
 
-  void testFindsNothing(long value) {
+  void assertFindsNothing(long value) {
     assertFalse(context.isEmpty());
     index.applyRestrictionsTo(context, new ValueMetaInteger(), value);
     assertTrue(context.isEmpty(), "Expected not to find anything matching " + value);
   }
 
-  void testFindsCorrectly(long lookupValue, int expectedAmount) {
+  void assertFindsCorrectly(long lookupValue, int expectedAmount) {
     assertFalse(context.isEmpty());
     index.applyRestrictionsTo(context, new ValueMetaInteger(), lookupValue);
 
@@ -127,24 +127,24 @@ public abstract class IndexTestBase<T extends Index> {
 
   abstract void doAssertMatches(BitSet candidates, long lookupValue, long actualValue);
 
-  abstract void lookupFor_MinusOne();
+  abstract void assertLookupFor_MinusOne();
 
-  abstract void lookupFor_Zero();
+  abstract void assertLookupFor_Zero();
 
-  abstract void lookupFor_One();
+  abstract void assertLookupFor_One();
 
-  abstract void lookupFor_Two();
+  abstract void assertLookupFor_Two();
 
-  abstract void lookupFor_Three();
+  abstract void assertLookupFor_Three();
 
-  abstract void lookupFor_Hundred();
+  abstract void assertLookupFor_Hundred();
 
   @ParameterizedTest
   @MethodSource(
       "org.apache.hop.pipeline.transforms.databaselookup.readallcache.IndexTestBase#sampleData")
   void runsLookupFor_MinusOne(Long[][] sampleRows) throws Exception {
     prepare(sampleRows);
-    lookupFor_MinusOne();
+    assertLookupFor_MinusOne();
   }
 
   @ParameterizedTest
@@ -152,7 +152,7 @@ public abstract class IndexTestBase<T extends Index> {
       "org.apache.hop.pipeline.transforms.databaselookup.readallcache.IndexTestBase#sampleData")
   void runsLookupFor_Zero(Long[][] sampleRows) throws Exception {
     prepare(sampleRows);
-    lookupFor_Zero();
+    assertLookupFor_Zero();
   }
 
   @ParameterizedTest
@@ -160,7 +160,7 @@ public abstract class IndexTestBase<T extends Index> {
       "org.apache.hop.pipeline.transforms.databaselookup.readallcache.IndexTestBase#sampleData")
   void runsLookupFor_One(Long[][] sampleRows) throws Exception {
     prepare(sampleRows);
-    lookupFor_One();
+    assertLookupFor_One();
   }
 
   @ParameterizedTest
@@ -168,7 +168,7 @@ public abstract class IndexTestBase<T extends Index> {
       "org.apache.hop.pipeline.transforms.databaselookup.readallcache.IndexTestBase#sampleData")
   void runsLookupFor_Two(Long[][] sampleRows) throws Exception {
     prepare(sampleRows);
-    lookupFor_Two();
+    assertLookupFor_Two();
   }
 
   @ParameterizedTest
@@ -176,7 +176,7 @@ public abstract class IndexTestBase<T extends Index> {
       "org.apache.hop.pipeline.transforms.databaselookup.readallcache.IndexTestBase#sampleData")
   void runsLookupFor_Three(Long[][] sampleRows) throws Exception {
     prepare(sampleRows);
-    lookupFor_Three();
+    assertLookupFor_Three();
   }
 
   @ParameterizedTest
@@ -184,6 +184,6 @@ public abstract class IndexTestBase<T extends Index> {
       "org.apache.hop.pipeline.transforms.databaselookup.readallcache.IndexTestBase#sampleData")
   void runsLookupFor_Hundred(Long[][] sampleRows) throws Exception {
     prepare(sampleRows);
-    lookupFor_Hundred();
+    assertLookupFor_Hundred();
   }
 }

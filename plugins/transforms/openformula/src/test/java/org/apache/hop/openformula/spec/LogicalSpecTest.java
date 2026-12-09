@@ -25,26 +25,26 @@ class LogicalSpecTest {
   @Test
   void logicalFunctions() throws Exception {
     // 6.15.2 AND is true only when every parameter is true.
-    Spec.logical("AND(TRUE();TRUE())", true);
-    Spec.logical("AND(TRUE();FALSE())", false);
+    Spec.assertLogical("AND(TRUE();TRUE())", true);
+    Spec.assertLogical("AND(TRUE();FALSE())", false);
     // 6.15.8 OR is false only when every parameter is false.
-    Spec.logical("OR(FALSE();TRUE())", true);
-    Spec.logical("OR(FALSE();FALSE())", false);
+    Spec.assertLogical("OR(FALSE();TRUE())", true);
+    Spec.assertLogical("OR(FALSE();FALSE())", false);
     // 6.15.7 NOT
-    Spec.logical("NOT(FALSE())", true);
-    Spec.logical("NOT(TRUE())", false);
+    Spec.assertLogical("NOT(FALSE())", true);
+    Spec.assertLogical("NOT(TRUE())", false);
     // 6.15.10 XOR is true when an odd number of parameters is true.
-    Spec.logical("XOR(TRUE();TRUE())", false);
-    Spec.logical("XOR(TRUE();FALSE())", true);
+    Spec.assertLogical("XOR(TRUE();TRUE())", false);
+    Spec.assertLogical("XOR(TRUE();FALSE())", true);
     // 6.15.9 TRUE and 6.15.3 FALSE
-    Spec.logical("TRUE()", true);
-    Spec.logical("FALSE()", false);
+    Spec.assertLogical("TRUE()", true);
+    Spec.assertLogical("FALSE()", false);
     // 6.15.4 IF returns the second argument when the condition is true.
-    Spec.text("IF(TRUE();\"Y\";\"N\")", "Y");
-    Spec.text("IF(FALSE();\"Y\";\"N\")", "N");
+    Spec.assertText("IF(TRUE();\"Y\";\"N\")", "Y");
+    Spec.assertText("IF(FALSE();\"Y\";\"N\")", "N");
     // 6.15.6 IFNA returns the alternative only for NA.
-    Spec.text("IFNA(NA();\"alt\")", "alt");
-    Spec.number("IFNA(1;\"alt\")", "1");
-    Spec.error("NA()", FormulaErrorValue.ERROR_NA);
+    Spec.assertText("IFNA(NA();\"alt\")", "alt");
+    Spec.assertNumber("IFNA(1;\"alt\")", "1");
+    Spec.assertError("NA()", FormulaErrorValue.ERROR_NA);
   }
 }
