@@ -1,0 +1,11 @@
+shortFilename,contentType,title,creator,pages,subject
+tika-archive.zip,application/zip,,,,
+tika-encrypted.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,Hop Tika encrypted sample,Apache Hop,,
+tika-sample-utf8.txt,text/plain; charset=UTF-8,,,,
+tika-sample.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document,Hop Tika Word sample,Apache Hop,,
+tika-sample.eml,message/rfc822,Hop Tika mail sample,Apache Hop <dev@hop.apache.org>,,Hop Tika mail sample
+tika-sample.html,text/html; charset=UTF-8,Hop Tika HTML sample,Apache Hop,,
+tika-sample.pdf,application/pdf,Hop Tika PDF sample,Apache Hop,2,
+tika-sample.pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation,Hop Tika PowerPoint sample,,,
+tika-sample.xls,application/vnd.ms-excel,,,,
+tika-sample.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,Hop Tika Excel sample,Apache POI,,

@@ -29,7 +29,7 @@
     <name>Hop Plugins Transforms Tika</name>
 
     <properties>
-        <tika.version>3.3.3</tika.version>
+        <tika.version>4.3.0</tika.version>
     </properties>
 
     <dependencyManagement>
@@ -84,6 +84,7 @@
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-parsers-standard-package</artifactId>
             <version>${tika.version}</version>
+            <type>pom</type>
             <exclusions>
                 <exclusion>
                     <groupId>com.epam</groupId>
@@ -167,15 +168,7 @@
                 </exclusion>
                 <exclusion>
                     <groupId>org.bouncycastle</groupId>
-                    <artifactId>bcpkix-jdk18on</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.bouncycastle</groupId>
                     <artifactId>bcprov-jdk18on</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.bouncycastle</groupId>
-                    <artifactId>bcutil-jdk18on</artifactId>
                 </exclusion>
                 <exclusion>
                     <groupId>org.eclipse.angus</groupId>
@@ -287,6 +280,16 @@
             <groupId>xerces</groupId>
             <artifactId>xercesImpl</artifactId>
             <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.sf.saxon</groupId>
+            <artifactId>saxon</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.sf.saxon</groupId>
+            <artifactId>saxon-dom</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 </project>

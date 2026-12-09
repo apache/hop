@@ -1,0 +1,152 @@
+format,shortFilename,lineNr,line
+HTML,tika-sample.docx,1,"<html xmlns=""http://www.w3.org/1999/xhtml"">"
+HTML,tika-sample.docx,2,<head>
+HTML,tika-sample.docx,3,<title>Hop Tika Word sample
+HTML,tika-sample.docx,4,</title>
+HTML,tika-sample.docx,5,</head>
+HTML,tika-sample.docx,6,<body>
+HTML,tika-sample.docx,7,<p>Hop Tika Word sample
+HTML,tika-sample.docx,8,</p>
+HTML,tika-sample.docx,9,<p>Apache Hop reads the text of a Word document with Apache Tika.
+HTML,tika-sample.docx,10,</p>
+HTML,tika-sample.docx,11,<table>
+HTML,tika-sample.docx,12,<tr>
+HTML,tika-sample.docx,13,<td>Product
+HTML,tika-sample.docx,14,</td>
+HTML,tika-sample.docx,15,<td>Amount
+HTML,tika-sample.docx,16,</td>
+HTML,tika-sample.docx,17,</tr>
+HTML,tika-sample.docx,18,<tr>
+HTML,tika-sample.docx,19,<td>Widget
+HTML,tika-sample.docx,20,</td>
+HTML,tika-sample.docx,21,<td>12.5
+HTML,tika-sample.docx,22,</td>
+HTML,tika-sample.docx,23,</tr>
+HTML,tika-sample.docx,24,<tr>
+HTML,tika-sample.docx,25,<td>Gadget
+HTML,tika-sample.docx,26,</td>
+HTML,tika-sample.docx,27,<td>7.25
+HTML,tika-sample.docx,28,</td>
+HTML,tika-sample.docx,29,</tr>
+HTML,tika-sample.docx,30,</table>
+HTML,tika-sample.docx,31,<p>The last line of the Word document.
+HTML,tika-sample.docx,32,</p>
+HTML,tika-sample.docx,33,</body>
+HTML,tika-sample.docx,34,</html>
+HTML,tika-sample.html,1,"<html xmlns=""http://www.w3.org/1999/xhtml"" lang=""en"">"
+HTML,tika-sample.html,2,<head>
+HTML,tika-sample.html,3,<title>Hop Tika HTML sample
+HTML,tika-sample.html,4,</title>
+HTML,tika-sample.html,5,</head>
+HTML,tika-sample.html,6,<body>
+HTML,tika-sample.html,7,"<a href=""#main"">Navigation link"
+HTML,tika-sample.html,8,</a>
+HTML,tika-sample.html,9,<h1>HTML heading
+HTML,tika-sample.html,10,</h1>
+HTML,tika-sample.html,11,<p>Apache Hop reads the text of a web page with Apache Tika.
+HTML,tika-sample.html,12,</p>
+HTML,tika-sample.html,13,<ul>
+HTML,tika-sample.html,14,<li>First item
+HTML,tika-sample.html,15,</li>
+HTML,tika-sample.html,16,<li>Second item
+HTML,tika-sample.html,17,</li>
+HTML,tika-sample.html,18,</ul> Footer text
+HTML,tika-sample.html,19,</body>
+HTML,tika-sample.html,20,</html>
+HTML,tika-sample.pdf,1,"<html xmlns=""http://www.w3.org/1999/xhtml"">"
+HTML,tika-sample.pdf,2,<head>
+HTML,tika-sample.pdf,3,<title>Hop Tika PDF sample
+HTML,tika-sample.pdf,4,</title>
+HTML,tika-sample.pdf,5,</head>
+HTML,tika-sample.pdf,6,<body>
+HTML,tika-sample.pdf,7,"<div class=""page"">"
+HTML,tika-sample.pdf,8,<p/>
+HTML,tika-sample.pdf,9,<p>First page of the PDF document.
+HTML,tika-sample.pdf,10,</p>
+HTML,tika-sample.pdf,11,<p/>
+HTML,tika-sample.pdf,12,</div>
+HTML,tika-sample.pdf,13,"<div class=""page"">"
+HTML,tika-sample.pdf,14,<p/>
+HTML,tika-sample.pdf,15,<p>Second page of the PDF document.
+HTML,tika-sample.pdf,16,</p>
+HTML,tika-sample.pdf,17,<p/>
+HTML,tika-sample.pdf,18,</div>
+HTML,tika-sample.pdf,19,</body>
+HTML,tika-sample.pdf,20,</html>
+Xml,tika-sample.docx,1,"<?xml version=""1.0"" encoding=""UTF-8""?>"
+Xml,tika-sample.docx,2,"<html xmlns=""http://www.w3.org/1999/xhtml"">"
+Xml,tika-sample.docx,3,<head>
+Xml,tika-sample.docx,4,<title>Hop Tika Word sample
+Xml,tika-sample.docx,5,</title>
+Xml,tika-sample.docx,6,</head>
+Xml,tika-sample.docx,7,<body>
+Xml,tika-sample.docx,8,<p>Hop Tika Word sample
+Xml,tika-sample.docx,9,</p>
+Xml,tika-sample.docx,10,<p>Apache Hop reads the text of a Word document with Apache Tika.
+Xml,tika-sample.docx,11,</p>
+Xml,tika-sample.docx,12,<table>
+Xml,tika-sample.docx,13,<tr>
+Xml,tika-sample.docx,14,<td>Product
+Xml,tika-sample.docx,15,</td>
+Xml,tika-sample.docx,16,<td>Amount
+Xml,tika-sample.docx,17,</td>
+Xml,tika-sample.docx,18,</tr>
+Xml,tika-sample.docx,19,<tr>
+Xml,tika-sample.docx,20,<td>Widget
+Xml,tika-sample.docx,21,</td>
+Xml,tika-sample.docx,22,<td>12.5
+Xml,tika-sample.docx,23,</td>
+Xml,tika-sample.docx,24,</tr>
+Xml,tika-sample.docx,25,<tr>
+Xml,tika-sample.docx,26,<td>Gadget
+Xml,tika-sample.docx,27,</td>
+Xml,tika-sample.docx,28,<td>7.25
+Xml,tika-sample.docx,29,</td>
+Xml,tika-sample.docx,30,</tr>
+Xml,tika-sample.docx,31,</table>
+Xml,tika-sample.docx,32,<p>The last line of the Word document.
+Xml,tika-sample.docx,33,</p>
+Xml,tika-sample.docx,34,</body>
+Xml,tika-sample.docx,35,</html>
+Xml,tika-sample.html,1,"<?xml version=""1.0"" encoding=""UTF-8""?>"
+Xml,tika-sample.html,2,"<html xmlns=""http://www.w3.org/1999/xhtml"" lang=""en"">"
+Xml,tika-sample.html,3,<head>
+Xml,tika-sample.html,4,<title>Hop Tika HTML sample
+Xml,tika-sample.html,5,</title>
+Xml,tika-sample.html,6,</head>
+Xml,tika-sample.html,7,<body>
+Xml,tika-sample.html,8,"<a href=""#main"">Navigation link"
+Xml,tika-sample.html,9,</a>
+Xml,tika-sample.html,10,<h1>HTML heading
+Xml,tika-sample.html,11,</h1>
+Xml,tika-sample.html,12,<p>Apache Hop reads the text of a web page with Apache Tika.
+Xml,tika-sample.html,13,</p>
+Xml,tika-sample.html,14,<ul>
+Xml,tika-sample.html,15,<li>First item
+Xml,tika-sample.html,16,</li>
+Xml,tika-sample.html,17,<li>Second item
+Xml,tika-sample.html,18,</li>
+Xml,tika-sample.html,19,</ul> Footer text
+Xml,tika-sample.html,20,</body>
+Xml,tika-sample.html,21,</html>
+Xml,tika-sample.pdf,1,"<?xml version=""1.0"" encoding=""UTF-8""?>"
+Xml,tika-sample.pdf,2,"<html xmlns=""http://www.w3.org/1999/xhtml"">"
+Xml,tika-sample.pdf,3,<head>
+Xml,tika-sample.pdf,4,<title>Hop Tika PDF sample
+Xml,tika-sample.pdf,5,</title>
+Xml,tika-sample.pdf,6,</head>
+Xml,tika-sample.pdf,7,<body>
+Xml,tika-sample.pdf,8,"<div class=""page"">"
+Xml,tika-sample.pdf,9,<p/>
+Xml,tika-sample.pdf,10,<p>First page of the PDF document.
+Xml,tika-sample.pdf,11,</p>
+Xml,tika-sample.pdf,12,<p/>
+Xml,tika-sample.pdf,13,</div>
+Xml,tika-sample.pdf,14,"<div class=""page"">"
+Xml,tika-sample.pdf,15,<p/>
+Xml,tika-sample.pdf,16,<p>Second page of the PDF document.
+Xml,tika-sample.pdf,17,</p>
+Xml,tika-sample.pdf,18,<p/>
+Xml,tika-sample.pdf,19,</div>
+Xml,tika-sample.pdf,20,</body>
+Xml,tika-sample.pdf,21,</html>

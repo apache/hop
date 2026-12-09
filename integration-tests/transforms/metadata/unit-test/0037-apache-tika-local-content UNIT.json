@@ -1,0 +1,37 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "shortFilename",
+          "data_set_field": "shortFilename"
+        },
+        {
+          "transform_field": "lineNr",
+          "data_set_field": "lineNr"
+        },
+        {
+          "transform_field": "line",
+          "data_set_field": "line"
+        }
+      ],
+      "field_order": [
+        "shortFilename",
+        "lineNr"
+      ],
+      "transform_name": "validate",
+      "data_set_name": "golden-apache-tika-local-content"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0037-apache-tika-local-content UNIT",
+  "description": "",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0037-apache-tika-local-content.hpl",
+  "test_type": "UNIT_TEST"
+}

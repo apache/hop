@@ -18,7 +18,6 @@
 package org.apache.hop.pipeline.transforms.tika;
 
 import com.google.gson.Gson;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
@@ -42,12 +41,14 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
-import org.apache.tika.Tika;
-import org.apache.tika.config.TikaConfig;
+import org.apache.tika.config.ServiceLoader;
+import org.apache.tika.detect.DefaultDetector;
 import org.apache.tika.detect.Detector;
 import org.apache.tika.io.TikaInputStream;
 import org.apache.tika.metadata.Metadata;
-import org.apache.tika.mime.MimeTypeException;
+import org.apache.tika.mime.MimeTypes;
+import org.apache.tika.parser.AutoDetectParser;
+import org.apache.tika.parser.DefaultParser;
 import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.Parser;
 import org.apache.tika.parser.PasswordProvider;
@@ -58,8 +59,6 @@ import org.xml.sax.helpers.DefaultHandler;
 
 public class TikaOutput {
 
-  private final TikaConfig tikaConfig;
-  private final Tika tika;
   private final ILogChannel log;
   private final IVariables variables;
 
@@ -74,15 +73,20 @@ public class TikaOutput {
 
   private final boolean prettyPrint = false;
 
-  public TikaOutput(ClassLoader classLoader, ILogChannel log, IVariables variables)
-      throws IOException, MimeTypeException {
-    tikaConfig = new TikaConfig(classLoader);
+  public TikaOutput(ClassLoader classLoader, ILogChannel log, IVariables variables) {
     this.log = log;
     this.variables = variables;
-    tika = new Tika(tikaConfig);
+
+    // The parsers and detectors are found through the plugin's class loader: the context class
+    // loader of a Hop thread doesn't see the jars in the Tika plugin's lib folder.
+    //
+    ServiceLoader serviceLoader = new ServiceLoader(classLoader);
+    MimeTypes mimeTypes = MimeTypes.getDefaultMimeTypes(classLoader);
+    detector = new DefaultDetector(mimeTypes, serviceLoader);
+    parser =
+        new AutoDetectParser(
+            detector, new DefaultParser(mimeTypes.getMediaTypeRegistry(), serviceLoader));
     context = new ParseContext();
-    detector = tika.getDetector();
-    parser = tika.getParser();
     context.set(Parser.class, parser);
 
     // TODO: add the password variable to use as an option in the Tika transform metadata
@@ -125,7 +129,10 @@ public class TikaOutput {
   private static TransformerHandler getTransformerHandler(
       OutputStream output, String method, String encoding, boolean prettyPrint)
       throws TransformerConfigurationException {
-    SAXTransformerFactory factory = (SAXTransformerFactory) TransformerFactory.newInstance();
+    // The JDK's own XSLT: the provider newInstance() finds on the class path is Saxon 8.7 from
+    // lib/core, which rejects the secure-processing attributes below.
+    //
+    SAXTransformerFactory factory = (SAXTransformerFactory) TransformerFactory.newDefaultInstance();
     factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
     factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
 
@@ -227,7 +234,7 @@ public class TikaOutput {
 
   public void parse(InputStream in, String outputFormat, OutputStream out) throws Exception {
 
-    InputStream input = TikaInputStream.get(in);
+    TikaInputStream input = TikaInputStream.get(in);
     OutputType type = getTypeByName(outputFormat);
     try {
       lastMetadata = new Metadata();
@@ -254,7 +261,7 @@ public class TikaOutput {
 
   private class OutputType {
 
-    public void process(InputStream input, OutputStream output, Metadata metadata)
+    public void process(TikaInputStream input, OutputStream output, Metadata metadata)
         throws Exception {
       ContentHandler handler = getContentHandler(output, metadata);
       parser.parse(input, handler, metadata, context);
