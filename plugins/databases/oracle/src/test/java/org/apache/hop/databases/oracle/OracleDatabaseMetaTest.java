@@ -584,4 +584,17 @@ class OracleDatabaseMetaTest {
     assertTrue(plan.isSupported());
     assertEquals(1, plan.getRowsPerStatement());
   }
+
+  @Test
+  void unsizedStringAndExplicitLength4000HaveSameFieldDefinition() {
+    ValueMetaString unsized = new ValueMetaString("description");
+    ValueMetaString explicit4000 = new ValueMetaString("description", 4000, 0);
+
+    String unsizedDefinition = nativeMeta.getFieldDefinition(unsized, "", "", false, false, false);
+    String explicitDefinition =
+        nativeMeta.getFieldDefinition(explicit4000, "", "", false, false, false);
+
+    assertEquals("VARCHAR2(4000)", unsizedDefinition);
+    assertEquals(unsizedDefinition, explicitDefinition);
+  }
 }

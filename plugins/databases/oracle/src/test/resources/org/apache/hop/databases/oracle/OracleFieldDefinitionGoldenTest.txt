@@ -111,7 +111,7 @@ STRING       len=    1999 prec=   0 -        -> VARCHAR2(1999)
 STRING       len=    2000 prec=   0 -        -> VARCHAR2(2000)
 STRING       len=    2001 prec=   0 -        -> CLOB
 STRING       len=    3999 prec=   0 -        -> CLOB
-STRING       len=    4000 prec=   0 -        -> CLOB
+STRING       len=    4000 prec=   0 -        -> VARCHAR2(4000)
 STRING       len=    4001 prec=   0 -        -> CLOB
 STRING       len=    7999 prec=   0 -        -> CLOB
 STRING       len=    8000 prec=   0 -        -> CLOB
