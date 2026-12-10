@@ -35,6 +35,8 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.datacatalog.IDeclaresDatasetFields;
+import org.apache.hop.datacatalog.IDeclaresDatasetFields.DeclaredFields;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.api.RelationalLineage;
 import org.apache.hop.lineage.model.RelationalIoOperation;
@@ -59,7 +61,8 @@ import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
     documentationUrl = "/pipeline/transforms/insertupdate.html",
     actionTransformTypes = {ActionTransformType.OUTPUT, ActionTransformType.RDBMS})
 @RelationalLineage(operation = RelationalIoOperation.WRITE)
-public class InsertUpdateMeta extends BaseTransformMeta<InsertUpdate, InsertUpdateData> {
+public class InsertUpdateMeta extends BaseTransformMeta<InsertUpdate, InsertUpdateData>
+    implements IDeclaresDatasetFields {
   private static final Class<?> PKG = InsertUpdateMeta.class;
 
   /** Lookup key fields * */
@@ -735,6 +738,18 @@ public class InsertUpdateMeta extends BaseTransformMeta<InsertUpdate, InsertUpda
   /** True when the target table is described by a schema definition. */
   public boolean usesSchemaDefinition() {
     return !Utils.isEmpty(schemaDefinition);
+  }
+
+  /**
+   * The fields of the schema definition, for the check of the target table against a data catalog.
+   */
+  @Override
+  public DeclaredFields declaredFields(PipelineMeta pipelineMeta, IVariables variables) {
+    if (!usesSchemaDefinition()) {
+      return null;
+    }
+    return SchemaDefinitionUtil.declaredFields(
+        pipelineMeta.getMetadataProvider(), variables.resolve(schemaDefinition), false);
   }
 
   @Override

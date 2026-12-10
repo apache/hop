@@ -229,6 +229,147 @@ errors == 0 &amp;&amp; found;</script>
       <attributes_hac />
     </action>
     <action>
+      <name>Insert/Update with a field the catalog doesn't have fails</name>
+      <description>Insert/Update's schema definition has a discount field DataHub doesn't have for sales.public.order_lines</description>
+      <type>CHECK_DATA_CATALOG</type>
+      <attributes />
+      <catalog>datahub-stub</catalog>
+      <pipeline>${PROJECT_HOME}/0004-insert-update-order-lines-with-discount.hpl</pipeline>
+      <check_deprecation>Y</check_deprecation>
+      <max_age>1</max_age>
+      <max_age_unit>HOURS</max_age_unit>
+      <check_assertions>Y</check_assertions>
+      <unknown_answer>FAIL</unknown_answer>
+      <datasets>
+      </datasets>
+      <parallel>N</parallel>
+      <xloc>1056</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Unexpected: Insert/Update with a field the catalog doesn't have fails</name>
+      <description />
+      <type>ABORT</type>
+      <attributes />
+      <always_log_rows>N</always_log_rows>
+      <message>Insert/Update with a field the catalog doesn't have fails: the action should have been false with 0 errors and the reason in the log</message>
+      <parallel>N</parallel>
+      <xloc>1056</xloc>
+      <yloc>368</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Verify: Insert/Update with a field the catalog doesn't have fails</name>
+      <description>A failed check, not an error: 0 errors, and the reason in the log</description>
+      <type>EVAL</type>
+      <attributes />
+      <script>var errors = previous_result.getNrErrors();
+var found = previous_result.getLogText().indexOf("declares fields the dataset doesn't have: discount") &gt;= 0;
+if (errors != 0 || !found) {
+  action.logError("Expected a failed check with 0 errors and 'declares fields the dataset doesn\'t have: discount' in the log, got " + errors + " error(s)");
+}
+errors == 0 &amp;&amp; found;</script>
+      <parallel>N</parallel>
+      <xloc>1056</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Database lookup with a type of another kind fails</name>
+      <description>Database lookup's schema definition has amount as a Date, DataHub has a NUMERIC</description>
+      <type>CHECK_DATA_CATALOG</type>
+      <attributes />
+      <catalog>datahub-stub</catalog>
+      <pipeline>${PROJECT_HOME}/0004-lookup-order-lines-amount-as-date.hpl</pipeline>
+      <check_deprecation>Y</check_deprecation>
+      <max_age>1</max_age>
+      <max_age_unit>HOURS</max_age_unit>
+      <check_assertions>Y</check_assertions>
+      <unknown_answer>FAIL</unknown_answer>
+      <datasets>
+      </datasets>
+      <parallel>N</parallel>
+      <xloc>1248</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Unexpected: Database lookup with a type of another kind fails</name>
+      <description />
+      <type>ABORT</type>
+      <attributes />
+      <always_log_rows>N</always_log_rows>
+      <message>Database lookup with a type of another kind fails: the action should have been false with 0 errors and the reason in the log</message>
+      <parallel>N</parallel>
+      <xloc>1248</xloc>
+      <yloc>368</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Verify: Database lookup with a type of another kind fails</name>
+      <description>A failed check, not an error: 0 errors, and the reason in the log</description>
+      <type>EVAL</type>
+      <attributes />
+      <script>var errors = previous_result.getNrErrors();
+var found = previous_result.getLogText().indexOf("declares another kind of type for these fields (type in the pipeline, type in the catalog): amount (Date, NUMERIC(10,2))") &gt;= 0;
+if (errors != 0 || !found) {
+  action.logError("Expected a failed check with 0 errors and 'declares another kind of type for these fields (type in the pipeline, type in the catalog): amount (Date, NUMERIC(10,2))' in the log, got " + errors + " error(s)");
+}
+errors == 0 &amp;&amp; found;</script>
+      <parallel>N</parallel>
+      <xloc>1248</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Database join with a type of another kind fails</name>
+      <description>Database join selects * from sales.public.order_lines with a schema definition that has amount as a Date, DataHub has a NUMERIC</description>
+      <type>CHECK_DATA_CATALOG</type>
+      <attributes />
+      <catalog>datahub-stub</catalog>
+      <pipeline>${PROJECT_HOME}/0004-join-order-lines-amount-as-date.hpl</pipeline>
+      <check_deprecation>Y</check_deprecation>
+      <max_age>1</max_age>
+      <max_age_unit>HOURS</max_age_unit>
+      <check_assertions>Y</check_assertions>
+      <unknown_answer>FAIL</unknown_answer>
+      <datasets>
+      </datasets>
+      <parallel>N</parallel>
+      <xloc>1440</xloc>
+      <yloc>224</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Unexpected: Database join with a type of another kind fails</name>
+      <description />
+      <type>ABORT</type>
+      <attributes />
+      <always_log_rows>N</always_log_rows>
+      <message>Database join with a type of another kind fails: the action should have been false with 0 errors and the reason in the log</message>
+      <parallel>N</parallel>
+      <xloc>1440</xloc>
+      <yloc>368</yloc>
+      <attributes_hac />
+    </action>
+    <action>
+      <name>Verify: Database join with a type of another kind fails</name>
+      <description>A failed check, not an error: 0 errors, and the reason in the log</description>
+      <type>EVAL</type>
+      <attributes />
+      <script>var errors = previous_result.getNrErrors();
+var found = previous_result.getLogText().indexOf("declares another kind of type for these fields (type in the pipeline, type in the catalog): amount (Date, NUMERIC(10,2))") &gt;= 0;
+if (errors != 0 || !found) {
+  action.logError("Expected a failed check with 0 errors and 'declares another kind of type for these fields (type in the pipeline, type in the catalog): amount (Date, NUMERIC(10,2))' in the log, got " + errors + " error(s)");
+}
+errors == 0 &amp;&amp; found;</script>
+      <parallel>N</parallel>
+      <xloc>1440</xloc>
+      <yloc>96</yloc>
+      <attributes_hac />
+    </action>
+    <action>
       <name>Check the requests</name>
       <description>Checks what the action asked the DataHub stub, then stops it</description>
       <type>SHELL</type>
@@ -247,7 +388,7 @@ errors == 0 &amp;&amp; found;</script>
       <script />
       <loglevel>Basic</loglevel>
       <parallel>N</parallel>
-      <xloc>1056</xloc>
+      <xloc>1632</xloc>
       <yloc>224</yloc>
       <attributes_hac />
     </action>
@@ -257,7 +398,7 @@ errors == 0 &amp;&amp; found;</script>
       <type>SUCCESS</type>
       <attributes />
       <parallel>N</parallel>
-      <xloc>1248</xloc>
+      <xloc>1824</xloc>
       <yloc>224</yloc>
       <attributes_hac />
     </action>
@@ -269,7 +410,7 @@ errors == 0 &amp;&amp; found;</script>
       <always_log_rows>N</always_log_rows>
       <message>The DataHub stub did not receive the expected requests</message>
       <parallel>N</parallel>
-      <xloc>1056</xloc>
+      <xloc>1632</xloc>
       <yloc>368</yloc>
       <attributes_hac />
     </action>
@@ -347,13 +488,6 @@ errors == 0 &amp;&amp; found;</script>
     </hop>
     <hop>
       <from>Verify: A schema definition type of another kind fails</from>
-      <to>Check the requests</to>
-      <enabled>Y</enabled>
-      <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
-    </hop>
-    <hop>
-      <from>Verify: A schema definition type of another kind fails</from>
       <to>Unexpected: A schema definition type of another kind fails</to>
       <enabled>Y</enabled>
       <evaluation>N</evaluation>
@@ -383,6 +517,97 @@ errors == 0 &amp;&amp; found;</script>
     <hop>
       <from>A query that names its columns is not compared</from>
       <to>A schema definition field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: A schema definition type of another kind fails</from>
+      <to>Insert/Update with a field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Insert/Update with a field the catalog doesn't have fails</from>
+      <to>Unexpected: Insert/Update with a field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Insert/Update with a field the catalog doesn't have fails</from>
+      <to>Verify: Insert/Update with a field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: Insert/Update with a field the catalog doesn't have fails</from>
+      <to>Unexpected: Insert/Update with a field the catalog doesn't have fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: Insert/Update with a field the catalog doesn't have fails</from>
+      <to>Database lookup with a type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Database lookup with a type of another kind fails</from>
+      <to>Unexpected: Database lookup with a type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Database lookup with a type of another kind fails</from>
+      <to>Verify: Database lookup with a type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: Database lookup with a type of another kind fails</from>
+      <to>Unexpected: Database lookup with a type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: Database lookup with a type of another kind fails</from>
+      <to>Database join with a type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Database join with a type of another kind fails</from>
+      <to>Unexpected: Database join with a type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Database join with a type of another kind fails</from>
+      <to>Verify: Database join with a type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: Database join with a type of another kind fails</from>
+      <to>Unexpected: Database join with a type of another kind fails</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Verify: Database join with a type of another kind fails</from>
+      <to>Check the requests</to>
       <enabled>Y</enabled>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>

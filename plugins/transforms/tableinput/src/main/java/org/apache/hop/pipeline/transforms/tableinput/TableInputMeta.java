@@ -20,8 +20,6 @@ package org.apache.hop.pipeline.transforms.tableinput;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.CheckResult;
@@ -83,12 +81,6 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
       "TableInput.Exception.SpecifyFieldsEmpty";
 
   private static final Class<?> PKG = TableInputMeta.class;
-
-  /** A query that starts with SELECT * FROM. */
-  private static final Pattern SELECT_ALL_COLUMNS =
-      Pattern.compile("(?is)\\s*select\\s+\\*\\s+from\\s.*");
-
-  private static final Pattern SELECT = Pattern.compile("(?i)\\bselect\\b");
 
   @HopMetadataProperty(
       key = "sql",
@@ -688,34 +680,18 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
 
   /**
    * With "Specify output fields": the fields of the schema definition, for the check of the table
-   * the query reads against a data catalog. The schema definition describes the columns the query
-   * returns, so only a query that returns every column of the table it reads is compared: {@code
-   * SELECT * FROM} one table, without a subquery or a union. A query that names its columns may
-   * leave columns out or rename them.
+   * the query reads against a data catalog. Only a {@code SELECT * FROM} query is compared, see
+   * {@link SchemaDefinitionUtil#declaredFieldsForQuery}.
    */
   @Override
   public DeclaredFields declaredFields(PipelineMeta pipelineMeta, IVariables variables) {
-    if (!specifyFields || !usesSchemaDefinition() || !selectsAllColumns(resolvedQuery(variables))) {
+    if (!specifyFields || !usesSchemaDefinition()) {
       return null;
     }
-    return SchemaDefinitionUtil.declaredFields(
-        pipelineMeta.getMetadataProvider(), variables.resolve(schemaDefinition), true);
-  }
-
-  /**
-   * True for a query that returns every column of the tables it reads: it starts with {@code SELECT
-   * * FROM} and has no other SELECT. A join is left to the caller, which only compares one table.
-   */
-  static boolean selectsAllColumns(String query) {
-    if (query == null || !SELECT_ALL_COLUMNS.matcher(query).matches()) {
-      return false;
-    }
-    Matcher select = SELECT.matcher(query);
-    int count = 0;
-    while (select.find()) {
-      count++;
-    }
-    return count == 1;
+    return SchemaDefinitionUtil.declaredFieldsForQuery(
+        pipelineMeta.getMetadataProvider(),
+        variables.resolve(schemaDefinition),
+        resolvedQuery(variables));
   }
 
   /** The fields of the schema definition, without an origin. */

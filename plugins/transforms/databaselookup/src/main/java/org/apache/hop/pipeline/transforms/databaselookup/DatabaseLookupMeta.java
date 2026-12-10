@@ -36,6 +36,8 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.datacatalog.IDeclaresDatasetFields;
+import org.apache.hop.datacatalog.IDeclaresDatasetFields.DeclaredFields;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.api.RelationalLineage;
 import org.apache.hop.lineage.model.RelationalIoOperation;
@@ -61,7 +63,8 @@ import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
     documentationUrl = "/pipeline/transforms/databaselookup.html",
     actionTransformTypes = {ActionTransformType.LOOKUP, ActionTransformType.RDBMS})
 @RelationalLineage(operation = RelationalIoOperation.READ)
-public class DatabaseLookupMeta extends BaseTransformMeta<DatabaseLookup, DatabaseLookupData> {
+public class DatabaseLookupMeta extends BaseTransformMeta<DatabaseLookup, DatabaseLookupData>
+    implements IDeclaresDatasetFields {
 
   private static final Class<?> PKG = DatabaseLookupMeta.class;
 
@@ -412,6 +415,18 @@ public class DatabaseLookupMeta extends BaseTransformMeta<DatabaseLookup, Databa
   /** True when the lookup table is described by a schema definition. */
   public boolean usesSchemaDefinition() {
     return !Utils.isEmpty(schemaDefinition);
+  }
+
+  /**
+   * The fields of the schema definition, for the check of the lookup table against a data catalog.
+   */
+  @Override
+  public DeclaredFields declaredFields(PipelineMeta pipelineMeta, IVariables variables) {
+    if (!usesSchemaDefinition()) {
+      return null;
+    }
+    return SchemaDefinitionUtil.declaredFields(
+        pipelineMeta.getMetadataProvider(), variables.resolve(schemaDefinition), true);
   }
 
   /**
