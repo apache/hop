@@ -21,7 +21,10 @@ import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -45,6 +48,8 @@ import org.apache.hop.lineage.LineageRelationalIoEmitter;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.resource.IResourceNaming;
+import org.apache.hop.resource.ResourceDefinition;
 import org.apache.hop.resource.ResourceEntry;
 import org.apache.hop.resource.ResourceEntry.ResourceType;
 import org.apache.hop.resource.ResourceReference;
@@ -239,6 +244,56 @@ public class ActionSql extends ActionBase implements Cloneable, IAction {
       references.add(reference);
     }
     return references;
+  }
+
+  /**
+   * Packs the SQL file behind {@code sqlFilename} into the export so it travels with the workflow
+   * to a remote server (see #9582). The reference is rewritten to the bundled copy, next to the
+   * exported workflow in the archive. When the file can't be found the reference is left alone: the
+   * action fails at runtime either way.
+   */
+  @Override
+  public String exportResources(
+      IVariables variables,
+      Map<String, ResourceDefinition> definitions,
+      IResourceNaming namingInterface,
+      IHopMetadataProvider metadataProvider)
+      throws HopException {
+    try {
+      if (!sqlFromFile || Utils.isEmpty(sqlFilename)) {
+        return null;
+      }
+      String filename = variables.resolve(sqlFilename);
+      FileObject fileObject = HopVfs.getFileObject(filename);
+      if (!fileObject.exists()) {
+        return null;
+      }
+      // Bundle the file under a plain, unique name in the archive: a ${DATA_PATH_n} style name
+      // from FileNamingType.DATA_FILE points at a folder mapping, which is not where the archive
+      // keeps the file.
+      //
+      String bundledName =
+          namingInterface.nameResource(
+              fileObject.getName().getBaseName(),
+              fileObject.getParent().getURL().toString(),
+              "sql",
+              IResourceNaming.FileNamingType.PIPELINE);
+      if (definitions.get(bundledName) == null) {
+        String encoding = variables.resolve(Const.NVL(sqlFilenameEncoding, ""));
+        ResourceDefinition definition =
+            new ResourceDefinition(
+                bundledName,
+                HopVfs.getTextFileContent(
+                    filename,
+                    Utils.isEmpty(encoding) ? StandardCharsets.UTF_8 : Charset.forName(encoding)));
+        definition.setOrigin(filename);
+        definitions.put(bundledName, definition);
+      }
+      sqlFilename = "${" + Const.INTERNAL_VARIABLE_ENTRY_CURRENT_FOLDER + "}/" + bundledName;
+      return null;
+    } catch (Exception e) {
+      throw new HopException("Error exporting SQL file '" + sqlFilename + "'", e);
+    }
   }
 
   @Override

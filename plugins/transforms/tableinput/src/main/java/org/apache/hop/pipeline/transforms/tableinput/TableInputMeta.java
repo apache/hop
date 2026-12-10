@@ -20,8 +20,10 @@ package org.apache.hop.pipeline.transforms.tableinput;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.ICheckResult;
@@ -61,6 +63,8 @@ import org.apache.hop.pipeline.transform.stream.IStream;
 import org.apache.hop.pipeline.transform.stream.IStream.StreamType;
 import org.apache.hop.pipeline.transform.stream.Stream;
 import org.apache.hop.pipeline.transform.stream.StreamIcon;
+import org.apache.hop.resource.IResourceNaming;
+import org.apache.hop.resource.ResourceDefinition;
 import org.apache.hop.staticschema.util.SchemaDefinitionCheck;
 import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 
@@ -333,6 +337,51 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
       }
     }
     return sql;
+  }
+
+  /**
+   * Packs the SQL file behind {@code sqlFromFile} into the export so it travels with the pipeline
+   * to a remote server (see #9582). The reference is rewritten to the bundled copy, next to the
+   * exported pipeline in the archive. When the file can't be found the reference is left alone: the
+   * pipeline fails at runtime either way.
+   */
+  @Override
+  public String exportResources(
+      IVariables variables,
+      Map<String, ResourceDefinition> definitions,
+      IResourceNaming iResourceNaming,
+      IHopMetadataProvider metadataProvider)
+      throws HopException {
+    try {
+      if (Utils.isEmpty(sqlFromFile)) {
+        return null;
+      }
+      String filename = variables.resolve(sqlFromFile);
+      FileObject fileObject = HopVfs.getFileObject(filename);
+      if (!fileObject.exists()) {
+        return null;
+      }
+      // Bundle the file under a plain, unique name in the archive: a ${DATA_PATH_n} style name
+      // from FileNamingType.DATA_FILE points at a folder mapping, which is not where the archive
+      // keeps the file.
+      //
+      String bundledName =
+          iResourceNaming.nameResource(
+              fileObject.getName().getBaseName(),
+              fileObject.getParent().getURL().toString(),
+              "sql",
+              IResourceNaming.FileNamingType.PIPELINE);
+      if (definitions.get(bundledName) == null) {
+        ResourceDefinition definition =
+            new ResourceDefinition(bundledName, getEffectiveSql(variables));
+        definition.setOrigin(filename);
+        definitions.put(bundledName, definition);
+      }
+      sqlFromFile = "${" + Const.INTERNAL_VARIABLE_ENTRY_CURRENT_FOLDER + "}/" + bundledName;
+      return null;
+    } catch (Exception e) {
+      throw new HopException("Error exporting SQL file '" + sqlFromFile + "'", e);
+    }
   }
 
   /** The query this transform runs, as a run resolves it; none when it can't be read. */

@@ -68,6 +68,7 @@ File locations lose their meaning once they have been rewritten into a ZIP, and 
 Enable the environment on the client (`hop-run.sh -e prod ...`) so the variables are already in the execution configuration.
 * Extra configuration files (`.properties`, JSON or Avro schemas, templates, snippets of `hop-config.json`) are *not* sent unless a transform or action implements `exportResources()` for that filename.
 Many do not.
+The SQL file of the Table Input transform and of the xref:workflow/actions/sql.adoc[Execute SQL script] action *are* sent: both bundle the file into the archive and rewrite the reference to the bundled copy.
 * JDBC drivers, plugins and native libraries are never sent.
 Install them on the server (or in the server image) yourself.
 * Large data files are *renamed*, not packed.
