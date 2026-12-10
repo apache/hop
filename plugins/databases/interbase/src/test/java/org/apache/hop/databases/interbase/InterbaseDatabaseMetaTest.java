@@ -815,7 +815,7 @@ class InterbaseDatabaseMetaTest {
         nativeMeta.getFieldDefinition(
             new ValueMetaString("FOO", 32663, 0), "", "", false, false, false));
     assertEquals(
-        "VARCHAR(32664)",
+        "BLOB SUB_TYPE TEXT",
         nativeMeta.getFieldDefinition(
             new ValueMetaString("FOO", -43, 0), "", "", false, false, false));
     assertEquals(

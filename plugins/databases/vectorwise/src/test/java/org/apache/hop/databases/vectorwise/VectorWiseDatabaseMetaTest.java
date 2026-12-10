@@ -136,14 +136,14 @@ class VectorWiseDatabaseMetaTest {
         nativeMeta.getFieldDefinition(
             new ValueMetaString("FOO", 32050, 0), "", "", false, false, false));
     assertEquals(
-        "VARCHAR(9999)",
+        "VARCHAR(32000)",
         nativeMeta.getFieldDefinition(new ValueMetaString("FOO"), "", "", true, false, false));
     assertEquals(
-        "VARCHAR(9999)",
+        "VARCHAR(32000)",
         nativeMeta.getFieldDefinition(
             new ValueMetaString("FOO", 0, 0), "", "", false, false, false));
     assertEquals(
-        "VARCHAR(9999)",
+        "VARCHAR(32000)",
         nativeMeta.getFieldDefinition(
             new ValueMetaString("FOO", -34, 0), "", "", false, false, false));
 

@@ -22,7 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -470,7 +475,7 @@ class MySqlDatabaseMetaTest {
             "FOO", new ValueMetaString("BAR", 15, 0), "", false, "", true));
 
     assertEquals(
-        "ALTER TABLE FOO MODIFY BAR TINYTEXT",
+        "ALTER TABLE FOO MODIFY BAR LONGTEXT",
         nativeMeta.getModifyColumnStatement(
             "FOO", new ValueMetaString("BAR"), "", false, "", true));
 

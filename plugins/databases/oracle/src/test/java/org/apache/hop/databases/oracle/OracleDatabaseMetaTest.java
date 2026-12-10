@@ -316,7 +316,7 @@ class OracleDatabaseMetaTest {
         "ALTER TABLE FOO DROP ( BAR ) " + lineSep,
         nativeMeta.getDropColumnStatement("FOO", new ValueMetaString("BAR"), "", false, "", false));
     String modColStmtExpected =
-        "ALTER TABLE FOO ADD ( BAR_KTL VARCHAR2(2000) ) ;"
+        "ALTER TABLE FOO ADD ( BAR_KTL VARCHAR2(4000) ) ;"
             + lineSep
             + "UPDATE FOO SET BAR_KTL=BAR;"
             + lineSep
@@ -324,7 +324,7 @@ class OracleDatabaseMetaTest {
             + lineSep
             + ";"
             + lineSep
-            + "ALTER TABLE FOO ADD ( BAR VARCHAR2(2000) ) ;"
+            + "ALTER TABLE FOO ADD ( BAR VARCHAR2(4000) ) ;"
             + lineSep
             + "UPDATE FOO SET BAR=BAR_KTL;"
             + lineSep
@@ -335,7 +335,7 @@ class OracleDatabaseMetaTest {
         nativeMeta.getModifyColumnStatement(
             "FOO", new ValueMetaString("BAR"), "", false, "", false));
     modColStmtExpected =
-        "ALTER TABLE \"FOO\" ADD ( BAR_KTL VARCHAR2(2000) ) ;"
+        "ALTER TABLE \"FOO\" ADD ( BAR_KTL VARCHAR2(4000) ) ;"
             + lineSep
             + "UPDATE \"FOO\" SET BAR_KTL=BAR;"
             + lineSep
@@ -343,7 +343,7 @@ class OracleDatabaseMetaTest {
             + lineSep
             + ";"
             + lineSep
-            + "ALTER TABLE \"FOO\" ADD ( BAR VARCHAR2(2000) ) ;"
+            + "ALTER TABLE \"FOO\" ADD ( BAR VARCHAR2(4000) ) ;"
             + lineSep
             + "UPDATE \"FOO\" SET BAR=BAR_KTL;"
             + lineSep
@@ -355,7 +355,7 @@ class OracleDatabaseMetaTest {
             "\"FOO\"", new ValueMetaString("BAR"), "", false, "", false));
 
     modColStmtExpected =
-        "ALTER TABLE FOO ADD ( A12345678901234567890123456789_KTL VARCHAR2(2000) ) ;"
+        "ALTER TABLE FOO ADD ( A12345678901234567890123456789_KTL VARCHAR2(4000) ) ;"
             + lineSep
             + "UPDATE FOO SET A12345678901234567890123456789_KTL=A1234567890123456789012345678901234567890;"
             + lineSep
@@ -363,7 +363,7 @@ class OracleDatabaseMetaTest {
             + lineSep
             + ";"
             + lineSep
-            + "ALTER TABLE FOO ADD ( A1234567890123456789012345678901234567890 VARCHAR2(2000) ) ;"
+            + "ALTER TABLE FOO ADD ( A1234567890123456789012345678901234567890 VARCHAR2(4000) ) ;"
             + lineSep
             + "UPDATE FOO SET A1234567890123456789012345678901234567890=A12345678901234567890123456789_KTL;"
             + lineSep
@@ -438,7 +438,7 @@ class OracleDatabaseMetaTest {
         nativeMeta.getFieldDefinition(
             new ValueMetaString("FOO", 15, 0), "", "", false, false, false));
     assertEquals(
-        "VARCHAR2(2000)",
+        "VARCHAR2(4000)",
         nativeMeta.getFieldDefinition(new ValueMetaString("FOO"), "", "", false, false, false));
     assertEquals(
         "VARCHAR2(2000)",

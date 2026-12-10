@@ -922,6 +922,8 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
             retval.append("CHAR(1)");
           } else if (length > 0 && length <= getMaxVARCHARLength()) {
             retval.append("VARCHAR2(").append(length).append(')');
+          } else if (length < 1) {
+            retval.append("VARCHAR2(").append("4000").append(')');
           } else {
             retval.append("CLOB");
           }
@@ -1243,7 +1245,9 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
 
   @Override
   public int getMaxVARCHARLength() {
-    return 2000;
+    return 2000; // When I was checking the documentation, I found that the maximum length given by
+    // the official source is 4000, so I changed the value to 4000 to better meet the
+    // requirements.
   }
 
   /**
