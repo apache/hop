@@ -43,6 +43,7 @@ import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
+import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
@@ -97,6 +98,45 @@ public class DuckDBDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
       toolTip = "i18n::DuckDBDatabaseMeta.toolTip.ReadOnly")
   @HopMetadataProperty
   private boolean readOnly;
+
+  /**
+   * Where DuckDB keeps its extensions. Empty is DuckDB's default, a folder in the home folder. A
+   * folder that already holds the extensions lets a server without internet access load them.
+   */
+  @GuiWidgetElement(
+      id = "extensionDirectory",
+      order = "30",
+      parentId = DatabaseMeta.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.FOLDER,
+      label = "i18n::DuckDBDatabaseMeta.label.ExtensionDirectory",
+      toolTip = "i18n::DuckDBDatabaseMeta.toolTip.ExtensionDirectory")
+  @HopMetadataProperty
+  private String extensionDirectory;
+
+  /** The extensions to install and load on every connection, separated by commas. */
+  @GuiWidgetElement(
+      id = "extensions",
+      order = "40",
+      parentId = DatabaseMeta.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::DuckDBDatabaseMeta.label.Extensions",
+      toolTip = "i18n::DuckDBDatabaseMeta.toolTip.Extensions")
+  @HopMetadataProperty
+  private String extensions;
+
+  /**
+   * Hop storage connections (S3, MinIO, Azure) to make DuckDB secrets of, separated by commas. Each
+   * one can be followed by {@code =} and the URL prefix its secret is for.
+   */
+  @GuiWidgetElement(
+      id = "storageConnections",
+      order = "50",
+      parentId = DatabaseMeta.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::DuckDBDatabaseMeta.label.StorageConnections",
+      toolTip = "i18n::DuckDBDatabaseMeta.toolTip.StorageConnections")
+  @HopMetadataProperty
+  private String storageConnections;
 
   /** DuckDB limits rows at the end of the statement. */
   @Override
@@ -274,6 +314,14 @@ public class DuckDBDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
       return URL_PREFIX;
     }
     return URL_PREFIX + ":memory:" + projectPrefix(variables) + encode(sharedName);
+  }
+
+  /** Extensions and secrets, before the connect SQL so that SQL can use them. */
+  @Override
+  public void initializeConnection(
+      java.sql.Connection connection, IVariables variables, ILogChannel log)
+      throws HopDatabaseException {
+    DuckDbSessionSetup.apply(this, connection, variables, log);
   }
 
   private static boolean isInMemory(String databaseName) {

@@ -107,6 +107,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
 
 /**
  * Database handles the process of connecting to, reading from, writing to and updating databases.
@@ -432,6 +433,10 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
       //
       connectUsingClass(databaseMeta.getDriverClass(this), partitionId);
 
+      // The database plugin's own session setup comes first, so the user's SQL can build on it.
+      //
+      initializeConnection();
+
       // See if we need to execute extra SQL statements...
       //
       String sql = resolve(databaseMeta.getConnectSql());
@@ -446,6 +451,20 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
       }
     } catch (Exception e) {
       throw new HopDatabaseException("Error occurred while trying to connect to the database", e);
+    }
+  }
+
+  private void initializeConnection() throws HopDatabaseException {
+    try {
+      databaseMeta.getIDatabase().initializeConnection(connection, this, log);
+    } catch (HopDatabaseException | RuntimeException e) {
+      try {
+        connection.close();
+      } catch (SQLException closeError) {
+        e.addSuppressed(closeError);
+      }
+      connection = null;
+      throw e;
     }
   }
 
@@ -5163,6 +5182,12 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
   @Override
   public IVariables getParentVariables() {
     return variables.getParentVariables();
+  }
+
+  /** The metadata of the execution this connection belongs to, when its variables know it. */
+  @Override
+  public IHopMetadataProvider getMetadataProvider() {
+    return variables.getMetadataProvider();
   }
 
   @Override

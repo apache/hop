@@ -1,0 +1,12 @@
+{
+  "endPointHostname": "${S3_HOSTNAME}",
+  "virtualPath": "",
+  "secretKey": "${S3_SECRET_KEY}",
+  "accessKey": "${S3_ACCESS_KEY}",
+  "partSize": "5242880",
+  "name": "lake",
+  "description": "The S3 endpoint on a local SeaweedFS container for testing",
+  "endPointPort": "${S3_PORT}",
+  "endPointSecure": false,
+  "region": "local"
+}

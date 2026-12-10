@@ -29,6 +29,7 @@ import org.apache.hop.core.database.types.DatabaseColumn;
 import org.apache.hop.core.database.validation.ColumnValueConstraints;
 import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopValueException;
+import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.HopMetadataObject;
@@ -728,6 +729,25 @@ public interface IDatabase extends Cloneable {
    */
   default Properties getConnectionProperties(IVariables variables) {
     return new Properties();
+  }
+
+  /**
+   * Prepares a connection the moment it is opened, before the SQL the user asked to run on connect.
+   *
+   * <p>This is the hook for session setup the plugin itself is responsible for, such as loading
+   * extensions or registering credentials, which the user's own connect SQL may then rely on. It is
+   * not logged the way the user's connect SQL is, so it may hold secrets.
+   *
+   * @param connection the connection that was just opened
+   * @param variables the variables to resolve the settings with
+   * @param log the log of the database the connection belongs to
+   * @throws HopDatabaseException when the connection cannot be prepared; the connection is then
+   *     closed and the connect fails
+   */
+  default void initializeConnection(
+      java.sql.Connection connection, IVariables variables, ILogChannel log)
+      throws HopDatabaseException {
+    // Most databases need nothing beyond the URL and the connection properties.
   }
 
   /**
