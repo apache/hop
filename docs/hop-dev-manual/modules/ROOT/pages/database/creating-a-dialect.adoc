@@ -53,6 +53,9 @@ public class AcmeDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
 Everything else has a default in `BaseDatabaseMeta`.
 Start there and override as the differences show up, rather than working through the whole interface.
 
+Override `getURL(variables, hostname, port, databaseName)` as well when the URL depends on a variable, like the active project.
+The default ignores the variables and calls the method above.
+
 === The annotation
 
 `type`::

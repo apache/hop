@@ -17,7 +17,7 @@ under the License.
 [[database-plugins-duckdb]]
 :documentationPath: /database/databases/
 :language: en_US
-:description: Connect Apache Hop to DuckDB: how to install the DuckDB plugin, and how DuckDB handles concurrent readers and writers.
+:description: Connect Apache Hop to DuckDB: how to install the DuckDB plugin, how to share an in-memory database between transforms, and how DuckDB handles concurrent readers and writers.
 :page-marketplace: hop-databases-duckdb
 
 = DuckDB
@@ -49,10 +49,30 @@ If you followed earlier versions of this page, replace `HOP_DRIVERS_DOWNLOAD=duc
 
 As an in-process database, DuckDB is easy to configure: specify the path to your DuckDB filename as the database name, e.g. `<PATH_TO_YOUR_DUCKDB_FILE>/duckdb`.
 
-One thing to remember is about how DuckDB manages concurrency. The things to remember are summarized below:
+== In-memory databases
+
+Use `memory` as the database name for a database that lives in memory only.
+
+By default DuckDB gives every connection a private in-memory database.
+In a pipeline every transform opens a connection of its own, so a table that one transform writes is not there for the next one.
+Fill in *Shared in-memory database* to change that: all connections of a project that use the same name in one Hop process work on the same in-memory database.
+The database lasts as long as at least one of those connections is open.
+In a pipeline that is until the pipeline ends, so use a file to hand data from one pipeline to the next.
+
+Hop puts the name of the active project in front of the name, so two projects that use the same name in one Hop GUI, Hop Web or Hop Server each have their own database.
+Two runs of the same project do share it.
+Use `${Internal.Pipeline.ID}` as the name to give every run of a pipeline a database of its own.
+
+A file is always shared by the connections of one Hop process that open it, also from different projects.
+Use `${PROJECT_HOME}` in the path to keep the file in the project.
+
+== Concurrent readers and writers
+
+DuckDB lets one process at a time write to a database file:
 
 * Only one process at a time can both read and write to the database.
-* Multiple processes can read from the database, but no processes can write. To set this behavior, remember to specify in the connection's options the property duckdb.read_only = true
+* Several processes can read from the database at the same time if none of them writes. Check *Read only* on the connection for that. The option has no effect on an in-memory database.
+* Within one Hop process all connections to a file have to agree: a read-only connection cannot open a file that another connection has open for writing, and the other way around.
 
 For details, please refer to https://duckdb.org/docs/api/java[DuckDB Java API documentation].
 
@@ -67,7 +87,7 @@ The xref:pipeline/transforms/duckdb-bulkloader.adoc[DuckDB Bulk Loader] transfor
 |Driver | Included in the DuckDB marketplace plugin
 |Hop Dependencies | The DuckDB marketplace plugin
 |Documentation | https://duckdb.org/docs/api/java.html
-|JDBC Url | jdbc:duckdb: (in memory) or jdbc:duckdb:<FILE_PATH>
+|JDBC Url | jdbc:duckdb: (in memory), jdbc:duckdb::memory:<PROJECT>/<NAME> (shared in memory) or jdbc:duckdb:<FILE_PATH>
 |===
 
 
