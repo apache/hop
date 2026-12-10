@@ -60,6 +60,14 @@ For details, please refer to https://duckdb.org/docs/api/java[DuckDB Java API do
 
 The xref:pipeline/transforms/duckdb-bulkloader.adoc[DuckDB Bulk Loader] transform loads rows with the DuckDB appender, which is much faster than INSERT statements, all of them or none.
 
+== DuckDB 2.0 database files
+
+The plugin ships the DuckDB 2.0 JDBC driver.
+It opens database files written by DuckDB 1.x, and those files stay readable by DuckDB 1.x after Hop writes to them.
+
+A database file that Hop creates with DuckDB 2.0 can't be opened by DuckDB 1.x.
+If other tools use the same file, such as the DuckDB CLI or the Python package, upgrade them to DuckDB 2.0 or later as well.
+
 [cols="2*",options="header"]
 |===
 | Option | Info

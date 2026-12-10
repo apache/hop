@@ -161,7 +161,7 @@ The MySQL, SQL Server and Oracle ones run with `-Dhop.it.batchContracts=true`.
 |MySQL |Connector/J 9.7 |`MARKS_FAILED_ROWS`; `KEEPS_PREFIX` with `continueBatchOnError=false` |`rewriteBatchedStatements=true`, another driver class
 |H2 |H2 2.5 (memory, file and TCP) |`MARKS_FAILED_ROWS` |
 |Derby |Derby 10.17 |`MARKS_FAILED_ROWS` with a hostname (network client), `KEEPS_PREFIX` without (embedded) |
-|DuckDB |DuckDB JDBC 1.5.6 |`LOSES_WHOLE_BATCH` |
+|DuckDB |DuckDB JDBC 2.0.1 |`LOSES_WHOLE_BATCH` |
 |===
 
 Not declared, after measuring: SQLite (it stops at the failed row but reports no counts), MariaDB with its own driver (a batch that spans several packets keeps the other packets while every row is reported as failed), and SQL Server through jTDS.

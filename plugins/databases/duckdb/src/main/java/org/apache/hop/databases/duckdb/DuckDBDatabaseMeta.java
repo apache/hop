@@ -185,7 +185,7 @@ public class DuckDBDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
   public DriverDownload getDriverDownload() {
     return DriverDownload.builder()
         .mavenCoordinate("org.duckdb:duckdb_jdbc")
-        .defaultVersion("1.5.6.0")
+        .defaultVersion("2.0.1.0")
         .licenseCategory("A")
         .licenseName("MIT")
         .licenseUrl("https://github.com/duckdb/duckdb-java/blob/main/LICENSE")
@@ -350,9 +350,10 @@ public class DuckDBDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
   }
 
   /**
-   * Measured with the DuckDB JDBC driver 1.5.6: a failed batch keeps none of its rows (nor anything
+   * Measured with the DuckDB JDBC driver 2.0.1: a failed batch keeps none of its rows (nor anything
    * else written in the same transaction since the last commit), and the driver closes the
-   * statement.
+   * statement. Since 2.0 the driver returns counts for the rows before the failing one, but those
+   * rows are lost as well.
    */
   @Override
   public BatchFailureContract getBatchFailureContract() {

@@ -144,16 +144,17 @@ public final class BatchContractProbe {
       // No failure at all means the probe proved nothing.
       return BatchFailureContract.UNKNOWN;
     }
+    if (surviving == 0) {
+      // Nothing survived, whatever the counts say: the other contracts keep the rows before the
+      // first bad one at least. DuckDB 2.0 returns counts for those rows and still loses them.
+      return BatchFailureContract.LOSES_WHOLE_BATCH;
+    }
     if (counts == null) {
-      // Without counts the failure can only be read when nothing survived it. A partial write
-      // without counts (SQLite) can't be attributed to rows.
-      return surviving == 0 ? BatchFailureContract.LOSES_WHOLE_BATCH : BatchFailureContract.UNKNOWN;
+      // A partial write without counts (SQLite) can't be attributed to rows.
+      return BatchFailureContract.UNKNOWN;
     }
     if (counts.length == BAD_POSITIONS[0] && surviving == BAD_POSITIONS[0]) {
       return BatchFailureContract.KEEPS_PREFIX;
-    }
-    if (counts.length == BATCH_SIZE && surviving == 0) {
-      return BatchFailureContract.LOSES_WHOLE_BATCH;
     }
     if (counts.length == BATCH_SIZE && surviving == valid && marksExactlyTheBadRows(counts)) {
       return BatchFailureContract.MARKS_FAILED_ROWS;
