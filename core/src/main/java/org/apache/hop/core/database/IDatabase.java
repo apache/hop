@@ -1468,7 +1468,7 @@ public interface IDatabase extends Cloneable {
    * This method allows a database dialect to convert database specific data types to Hop data
    * types.
    *
-   * @param resultSet The result set to use
+   * @param resultSet The result set, already positioned on a row
    * @param valueMeta The description of the value to retrieve
    * @param index the index on which we need to retrieve the value, 0-based.
    * @return The correctly converted Hop data type corresponding to the valueMeta description.

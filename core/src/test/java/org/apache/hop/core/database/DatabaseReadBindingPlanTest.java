@@ -39,6 +39,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -73,6 +74,7 @@ import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.logging.LogLevel;
+import org.apache.hop.core.logging.LoggingObjectType;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
@@ -83,6 +85,7 @@ import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaInternetAddress;
 import org.apache.hop.core.row.value.ValueMetaJson;
+import org.apache.hop.core.row.value.ValueMetaNone;
 import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.row.value.ValueMetaTimestamp;
@@ -267,6 +270,42 @@ class DatabaseReadBindingPlanTest {
     IRowMeta rowMeta = layout("c", IValueMeta.TYPE_STRING);
 
     assertEquals("readonly:r", db.getRow(oneRow("r"), NO_METADATA, rowMeta)[0]);
+  }
+
+  @Test
+  void anUntypedColumnReportsTheTransformAndColumnWithoutCallingAGetterOrWasNull()
+      throws Exception {
+    ILoggingObject transform = mock(ILoggingObject.class);
+    when(transform.getLogLevel()).thenReturn(LogLevel.NOTHING);
+    when(transform.getObjectType()).thenReturn(LoggingObjectType.TRANSFORM);
+    when(transform.getObjectName()).thenReturn("Read customer records");
+    Database db = new Database(transform, new Variables(), databaseMeta(new PlainDialect()));
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaNone("CUSTOMER_ID"));
+    ResultSet rs = mock(ResultSet.class);
+    when(rs.next()).thenReturn(true);
+
+    HopDatabaseException error =
+        assertThrows(HopDatabaseException.class, () -> db.getRow(rs, NO_METADATA, rowMeta));
+
+    assertTrue(error.getMessage().contains("Transform \"Read customer records\""));
+    assertTrue(error.getMessage().contains("result column 1 (\"CUSTOMER_ID\")"));
+    assertTrue(error.getMessage().contains("Hop type None has no JDBC reader"));
+    assertNull(error.getCause().getCause());
+    verify(rs).next();
+    verifyNoMoreInteractions(rs);
+  }
+
+  @Test
+  void anEmptyResultSetDoesNotReadColumns() throws Exception {
+    Database db = database(new PlainDialect());
+    IRowMeta rowMeta = layout("c", IValueMeta.TYPE_STRING);
+    ResultSet rs = mock(ResultSet.class);
+
+    assertNull(db.getRow(rs, NO_METADATA, rowMeta));
+
+    verify(rs).next();
+    verifyNoMoreInteractions(rs);
   }
 
   @Test

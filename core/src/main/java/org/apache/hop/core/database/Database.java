@@ -3121,6 +3121,15 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
 
       return data;
     } catch (Exception ex) {
+      if (parentLoggingObject != null
+          && parentLoggingObject.getObjectType() == LoggingObjectType.TRANSFORM) {
+        throw new HopDatabaseException(
+            BaseMessages.getString(
+                PKG,
+                "Database.Exception.UnableToReadTransformRow",
+                parentLoggingObject.getObjectName()),
+            ex);
+      }
       throw new HopDatabaseException("Couldn't get row from result set", ex);
     } finally {
       if (log.isGatheringMetrics()) {
