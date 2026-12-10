@@ -1,0 +1,50 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "shortFilename",
+          "data_set_field": "shortFilename"
+        },
+        {
+          "transform_field": "title",
+          "data_set_field": "title"
+        },
+        {
+          "transform_field": "from3",
+          "data_set_field": "from3"
+        },
+        {
+          "transform_field": "from4",
+          "data_set_field": "from4"
+        },
+        {
+          "transform_field": "pdfVersion3",
+          "data_set_field": "pdfVersion3"
+        },
+        {
+          "transform_field": "pdfVersion4",
+          "data_set_field": "pdfVersion4"
+        }
+      ],
+      "field_order": [
+        "shortFilename",
+        "from3",
+        "pdfVersion3"
+      ],
+      "transform_name": "validate",
+      "data_set_name": "golden-apache-tika-legacy-keys"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0037-apache-tika-legacy-keys UNIT",
+  "description": "",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0037-apache-tika-legacy-keys.hpl",
+  "test_type": "UNIT_TEST"
+}

@@ -47,7 +47,46 @@ Note: This name has to be unique in a single pipeline.
 |This tab has various content settings.
 For example, you can specify the file encoding, output format and so on.
 
+|Use legacy metadata keys
+|On the Content tab.
+Names the metadata keys the way Tika 3 did, in the metadata field and in the JSON output format.
+See <<legacy-metadata-keys,Legacy metadata keys>>.
+
 |Output fields tab
 |On this tab you can simply type in the names of the fields you want in the output.
 
 |===
+
+[[legacy-metadata-keys]]
+== Legacy metadata keys
+
+Tika 4 gave many metadata keys a new name.
+For example:
+
+[options="header"]
+|===
+|Tika 3 (legacy)|Tika 4
+
+|`X-TIKA:Parsed-By`
+|`tk:parsed-by`
+
+|`Message-From`
+|`message:from`
+
+|`pdf:PDFVersion`
+|`pdf:pdf-version`
+
+|`access_permission:can_print`
+|`access-permission:can-print`
+
+|===
+
+Keys such as `Content-Type`, `dc:title` and `dc:creator` have the same name in both versions.
+
+The *Use legacy metadata keys* option decides which names you get:
+
+* In a new transform the option is disabled, and you get the Tika 4 names.
+* In a pipeline that was saved before the option existed, the option is enabled when the pipeline is loaded, so transforms that read the Tika 3 names keep working.
+To move such a pipeline to the new names, disable the option and update the places where the metadata is read.
+
+A few keys that Tika 4 no longer produces, such as `X-TIKA:detectedEncoding` for some text files, are missing with either setting.

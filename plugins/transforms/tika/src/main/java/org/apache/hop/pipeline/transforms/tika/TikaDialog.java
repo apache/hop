@@ -98,6 +98,7 @@ public class TikaDialog extends BaseTransformDialog {
   private Label wlEncoding;
   private CCombo wEncoding;
   private CCombo wOutputFormat;
+  private Button wLegacyMetadataKeys;
   private boolean gotEncodings = false;
   private boolean gotPreviousFields = false;
   private TextVar wContentFieldName;
@@ -129,7 +130,7 @@ public class TikaDialog extends BaseTransformDialog {
     ClassLoader loader = input.getClass().getClassLoader();
     TikaOutput tikaOutput;
     try {
-      tikaOutput = new TikaOutput(loader, LogChannel.UI, variables);
+      tikaOutput = new TikaOutput(loader, LogChannel.UI, variables, false);
     } catch (Exception e) {
       new ErrorDialog(shell, "Tika error", "Tika error", e);
       return null;
@@ -518,6 +519,27 @@ public class TikaDialog extends BaseTransformDialog {
     fdOutputFormat.right = new FormAttachment(100, 0);
     wOutputFormat.setLayoutData(fdOutputFormat);
 
+    // Legacy metadata keys
+    Label wlLegacyMetadataKeys = new Label(wFileConf, SWT.RIGHT);
+    wlLegacyMetadataKeys.setText(
+        BaseMessages.getString(PKG, "TikaDialog.LegacyMetadataKeys.Label"));
+    wlLegacyMetadataKeys.setToolTipText(
+        BaseMessages.getString(PKG, "TikaDialog.LegacyMetadataKeys.Tooltip"));
+    PropsUi.setLook(wlLegacyMetadataKeys);
+    FormData fdlLegacyMetadataKeys = new FormData();
+    fdlLegacyMetadataKeys.left = new FormAttachment(0, 0);
+    fdlLegacyMetadataKeys.top = new FormAttachment(wOutputFormat, margin);
+    fdlLegacyMetadataKeys.right = new FormAttachment(middle, -margin);
+    wlLegacyMetadataKeys.setLayoutData(fdlLegacyMetadataKeys);
+    wLegacyMetadataKeys = new Button(wFileConf, SWT.CHECK);
+    PropsUi.setLook(wLegacyMetadataKeys);
+    wLegacyMetadataKeys.setToolTipText(
+        BaseMessages.getString(PKG, "TikaDialog.LegacyMetadataKeys.Tooltip"));
+    FormData fdLegacyMetadataKeys = new FormData();
+    fdLegacyMetadataKeys.left = new FormAttachment(middle, 0);
+    fdLegacyMetadataKeys.top = new FormAttachment(wlLegacyMetadataKeys, 0, SWT.CENTER);
+    wLegacyMetadataKeys.setLayoutData(fdLegacyMetadataKeys);
+
     FormData fdFileConf = new FormData();
     fdFileConf.left = new FormAttachment(0, margin);
     fdFileConf.top = new FormAttachment(0, margin);
@@ -791,6 +813,7 @@ public class TikaDialog extends BaseTransformDialog {
     wLimit.setText("" + meta.getRowLimit());
     wEncoding.setText(Const.NVL(meta.getEncoding(), ""));
     wOutputFormat.setText((meta.getOutputFormat() != null) ? meta.getOutputFormat() : "Plain text");
+    wLegacyMetadataKeys.setSelection(meta.isLegacyMetadataKeys());
 
     wContentFieldName.setText(Const.NVL(meta.getContentFieldName(), ""));
     wFileSizeFieldName.setText(Const.NVL(meta.getFileSizeFieldName(), ""));
@@ -832,6 +855,7 @@ public class TikaDialog extends BaseTransformDialog {
     in.setRowLimit(Const.toLongExpanded(wLimit.getText(), 0L));
     in.setEncoding(wEncoding.getText());
     in.setOutputFormat(wOutputFormat.getText());
+    in.setLegacyMetadataKeys(wLegacyMetadataKeys.getSelection());
     in.setAddingResultFile(wAddResult.getSelection());
     in.setIgnoreEmptyFile(wIgnoreEmptyFile.getSelection());
 

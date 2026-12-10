@@ -20,6 +20,8 @@ package org.apache.hop.pipeline.transforms.tika;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import lombok.Getter;
+import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.CheckResult;
@@ -33,6 +35,7 @@ import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -41,6 +44,7 @@ import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.resource.IResourceNaming;
 import org.apache.hop.resource.ResourceDefinition;
+import org.w3c.dom.Node;
 
 @Transform(
     id = "Tika",
@@ -52,6 +56,8 @@ import org.apache.hop.resource.ResourceDefinition;
     keywords = "i18n::Tika.Keywords")
 public class TikaMeta extends BaseTransformMeta<Tika, TikaData> {
   private static final Class<?> PKG = TikaMeta.class;
+
+  private static final String TAG_LEGACY_METADATA_KEYS = "legacy-metadata-keys";
 
   /** The list of files to read */
   @HopMetadataProperty(
@@ -163,6 +169,18 @@ public class TikaMeta extends BaseTransformMeta<Tika, TikaData> {
       injectionKeyDescription = "TikaMeta.Injection.MetadataFieldName")
   private String metadataFieldName;
 
+  /**
+   * Flag: name the metadata keys the way Tika 3 did, for example {@code X-TIKA:Parsed-By} instead
+   * of {@code tk:parsed-by}. Off for a new transform, on for one saved before this option existed:
+   * see {@link #convertLegacyXml(Node)}.
+   */
+  @Getter
+  @Setter
+  @HopMetadataProperty(
+      key = TAG_LEGACY_METADATA_KEYS,
+      injectionKeyDescription = "TikaMeta.Injection.LegacyMetadataKeys")
+  private boolean legacyMetadataKeys;
+
   public TikaMeta() {
     this.files = new ArrayList<>();
     this.contentFieldName = "content";
@@ -170,6 +188,17 @@ public class TikaMeta extends BaseTransformMeta<Tika, TikaData> {
     this.outputFormat = "Plain text";
     this.metadataFieldName = "metadata";
     this.filenameField = "filename";
+  }
+
+  /**
+   * A transform saved before the legacy metadata keys option existed ran on Tika 3 and may read its
+   * metadata keys further down the pipeline, so it keeps getting those.
+   */
+  @Override
+  public void convertLegacyXml(Node node) throws HopException {
+    if (node != null && XmlHandler.getSubNode(node, TAG_LEGACY_METADATA_KEYS) == null) {
+      legacyMetadataKeys = true;
+    }
   }
 
   @Override

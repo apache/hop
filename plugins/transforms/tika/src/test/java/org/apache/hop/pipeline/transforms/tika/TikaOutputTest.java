@@ -19,6 +19,8 @@ package org.apache.hop.pipeline.transforms.tika;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
@@ -42,19 +44,34 @@ class TikaOutputTest {
           + "<meta name=\"author\" content=\"Hop\"></head>"
           + "<body><h1>Heading</h1><p>First paragraph &amp; more.</p></body></html>";
 
+  private static final String MAIL =
+      "From: dev@hop.apache.org\r\nTo: users@hop.apache.org\r\nSubject: Tika\r\n"
+          + "Date: Wed, 9 Dec 2026 10:00:00 +0000\r\nMIME-Version: 1.0\r\n"
+          + "Content-Type: text/plain; charset=UTF-8\r\n\r\nHello\r\n";
+
   private TikaOutput tikaOutput;
 
   @BeforeEach
   void setUp() {
-    tikaOutput =
-        new TikaOutput(
-            getClass().getClassLoader(), new LogChannel("TikaOutputTest"), new Variables());
+    tikaOutput = createTikaOutput(false);
+  }
+
+  private TikaOutput createTikaOutput(boolean legacyMetadataKeys) {
+    return new TikaOutput(
+        getClass().getClassLoader(),
+        new LogChannel("TikaOutputTest"),
+        new Variables(),
+        legacyMetadataKeys);
   }
 
   private String parse(String format) throws Exception {
+    return parse(DOCUMENT, format);
+  }
+
+  private String parse(String document, String format) throws Exception {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     tikaOutput.parse(
-        new ByteArrayInputStream(DOCUMENT.getBytes(StandardCharsets.UTF_8)), format, out);
+        new ByteArrayInputStream(document.getBytes(StandardCharsets.UTF_8)), format, out);
     return out.toString(StandardCharsets.UTF_8);
   }
 
@@ -97,5 +114,34 @@ class TikaOutputTest {
     assertTrue(json.startsWith("{ "), json);
     assertTrue(json.contains("\"dc:title\":\"Tika test page\""), json);
     assertEquals("Tika test page", tikaOutput.getLastMetadata().get("dc:title"));
+  }
+
+  @Test
+  void tika4MetadataKeys() throws Exception {
+    String json = parse(MAIL, "JSON");
+    for (String key : new String[] {"tk:parsed-by", "message:from", "message:to"}) {
+      assertTrue(json.contains("\"" + key + "\":"), json);
+      assertNotNull(tikaOutput.getLastMetadata().get(key), key);
+    }
+    for (String key : new String[] {"X-TIKA:Parsed-By", "Message-From", "Message-To"}) {
+      assertFalse(json.contains("\"" + key + "\":"), json);
+      assertNull(tikaOutput.getLastMetadata().get(key), key);
+    }
+  }
+
+  @Test
+  void legacyMetadataKeys() throws Exception {
+    tikaOutput = createTikaOutput(true);
+    String json = parse(MAIL, "JSON");
+    for (String key : new String[] {"X-TIKA:Parsed-By", "Message-From", "Message-To"}) {
+      assertTrue(json.contains("\"" + key + "\":"), json);
+      assertNotNull(tikaOutput.getLastMetadata().get(key), key);
+    }
+    for (String key : new String[] {"tk:parsed-by", "message:from", "message:to"}) {
+      assertFalse(json.contains("\"" + key + "\":"), json);
+      assertNull(tikaOutput.getLastMetadata().get(key), key);
+    }
+    // Names that didn't change stay as they are.
+    assertEquals("Tika", tikaOutput.getLastMetadata().get("dc:title"));
   }
 }

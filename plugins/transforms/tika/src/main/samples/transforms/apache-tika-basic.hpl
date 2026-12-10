@@ -169,6 +169,7 @@ limitations under the License.
     </files>
     <ignore-empty-file>N</ignore-empty-file>
     <include-filename-field>filename</include-filename-field>
+    <legacy-metadata-keys>N</legacy-metadata-keys>
     <metadata-field>metadata</metadata-field>
     <output-format>Plain text</output-format>
     <row-limit>0</row-limit>
