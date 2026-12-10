@@ -71,6 +71,7 @@ public class WorkflowLogEditor extends MetadataEditor<WorkflowLog> {
   private Button wPeriodic;
   private Label wlInterval;
   private TextVar wInterval;
+  private Button wExcludeListed;
   private TableView wWorkflows;
 
   public WorkflowLogEditor(
@@ -336,6 +337,19 @@ public class WorkflowLogEditor extends MetadataEditor<WorkflowLog> {
     fdlSources.top = new FormAttachment(lastControl, margin);
     wlSources.setLayoutData(fdlSources);
     lastControl = wlSources;
+
+    // Exclude the listed workflows instead of logging only those?
+    //
+    wExcludeListed = new Button(parent, SWT.CHECK | SWT.LEFT);
+    PropsUi.setLook(wExcludeListed);
+    wExcludeListed.setText(
+        BaseMessages.getString(PKG, "WorkflowLoggingEditor.ExcludeListed.Label"));
+    FormData fdExcludeListed = new FormData();
+    fdExcludeListed.left = new FormAttachment(0, 0);
+    fdExcludeListed.top = new FormAttachment(lastControl, margin);
+    wExcludeListed.setLayoutData(fdExcludeListed);
+    lastControl = wExcludeListed;
+
     ColumnInfo[] columns = {
       new ColumnInfo(
           BaseMessages.getString(PKG, "WorkflowLoggingEditor.SourcesTable.Column.Pipeline"),
@@ -367,6 +381,7 @@ public class WorkflowLogEditor extends MetadataEditor<WorkflowLog> {
     wAtEnd.addListener(SWT.Selection, modifyListener);
     wPeriodic.addListener(SWT.Selection, modifyListener);
     wInterval.addListener(SWT.Modify, modifyListener);
+    wExcludeListed.addListener(SWT.Selection, modifyListener);
   }
 
   /**
@@ -480,6 +495,7 @@ public class WorkflowLogEditor extends MetadataEditor<WorkflowLog> {
     wAtEnd.setSelection(wl.isExecutingAtEnd());
     wPeriodic.setSelection(wl.isExecutingPeriodically());
     wInterval.setText(Const.NVL(wl.getIntervalInSeconds(), ""));
+    wExcludeListed.setSelection(wl.isExcludeListedWorkflows());
     wWorkflows.removeAll();
     List<String> workflowsToLog = wl.getWorkflowToLog();
     for (String workflowToLog : workflowsToLog) {
@@ -502,6 +518,7 @@ public class WorkflowLogEditor extends MetadataEditor<WorkflowLog> {
     pl.setExecutingAtEnd(wAtEnd.getSelection());
     pl.setExecutingPeriodically(wPeriodic.getSelection());
     pl.setIntervalInSeconds(wInterval.getText());
+    pl.setExcludeListedWorkflows(wExcludeListed.getSelection());
     List<String> locations = new ArrayList<>();
     List<TableItem> items = wWorkflows.getNonEmptyItems();
     for (TableItem item : items) {

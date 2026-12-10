@@ -134,25 +134,56 @@ public class PipelineStartLoggingXp implements IExtensionPoint<IPipelineEngine<P
       }
     }
 
-    // check if we need to log everything or specific pipelines only.
-    if (pipelineLog.getPipelinesToLog().isEmpty()) {
+    // Check if we need to log everything, the listed pipelines only or everything except the
+    // listed pipelines.
+    //
+    if (shouldLogPipeline(variables, pipelineLog, pipeline)) {
       logPipeline(log, pipelineLog, pipeline, loggingPipelineFilename, variables);
-    } else {
-      for (PipelineToLogLocation pipelineToLogLocation : pipelineLog.getPipelinesToLog()) {
+    }
+  }
 
-        // Check if ok to start logging.
-        if (logLocationExists(variables, pipelineToLogLocation, pipeline)) {
-          String pipelineUri = HopVfs.getFileObject(pipeline.getFilename()).getPublicURIString();
-          String pipelineToLogUri =
-              HopVfs.getFileObject(
-                      variables.resolve(pipelineToLogLocation.getPipelineToLogFilename()))
-                  .getPublicURIString();
-          if (pipelineUri.equals(pipelineToLogUri)) {
-            logPipeline(log, pipelineLog, pipeline, loggingPipelineFilename, variables);
-          }
+  /**
+   * An empty list means that every pipeline is logged. A filled list logs only the listed
+   * pipelines, or with the exclude option set, every pipeline except the listed ones.
+   */
+  static boolean shouldLogPipeline(
+      IVariables variables, PipelineLog pipelineLog, IPipelineEngine<PipelineMeta> pipeline)
+      throws HopException {
+
+    if (pipelineLog.getPipelinesToLog().isEmpty()) {
+      return true;
+    }
+
+    // Log the pipeline when it is or isn't in the list, depending on the exclude option.
+    //
+    return pipelineLog.isExcludeListedPipelines()
+        != isListedPipeline(variables, pipelineLog, pipeline);
+  }
+
+  /** Checks whether the running pipeline is one of the pipelines in the list. */
+  static boolean isListedPipeline(
+      IVariables variables, PipelineLog pipelineLog, IPipelineEngine<PipelineMeta> pipeline)
+      throws HopException {
+
+    if (StringUtils.isEmpty(pipeline.getFilename())) {
+      return false;
+    }
+
+    String pipelineUri = HopVfs.getFileObject(pipeline.getFilename()).getPublicURIString();
+    for (PipelineToLogLocation pipelineToLogLocation : pipelineLog.getPipelinesToLog()) {
+
+      // Check if ok to start logging.
+      if (logLocationExists(variables, pipelineToLogLocation, pipeline)) {
+        String pipelineToLogUri =
+            HopVfs.getFileObject(
+                    variables.resolve(pipelineToLogLocation.getPipelineToLogFilename()))
+                .getPublicURIString();
+        if (pipelineUri.equals(pipelineToLogUri)) {
+          return true;
         }
       }
     }
+    return false;
   }
 
   private void logPipeline(
@@ -311,7 +342,7 @@ public class PipelineStartLoggingXp implements IExtensionPoint<IPipelineEngine<P
     }
   }
 
-  private boolean logLocationExists(
+  private static boolean logLocationExists(
       IVariables variables,
       PipelineToLogLocation pipelineToLogLocation,
       IPipelineEngine<PipelineMeta> pipeline)

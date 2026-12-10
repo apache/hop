@@ -60,10 +60,14 @@ public class WorkflowLog extends HopMetadataBase implements IHopMetadata {
   @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.WORKFLOW_FILE)
   private List<String> workflowToLog;
 
+  /** Log all workflows except the ones in the list above instead of only the listed ones. */
+  @HopMetadataProperty private boolean excludeListedWorkflows;
+
   public WorkflowLog() {
     enabled = true;
     loggingParentsOnly = false;
     failParentOnLoggingFailure = false;
+    excludeListedWorkflows = false;
     executingAtStart = true;
     executingPeriodically = false;
     intervalInSeconds = "30";

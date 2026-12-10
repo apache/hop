@@ -60,10 +60,14 @@ public class PipelineLog extends HopMetadataBase implements IHopMetadata {
   @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.PIPELINE_FILE)
   private List<PipelineToLogLocation> pipelinesToLog;
 
+  /** Log all pipelines except the ones in the list above instead of only the listed ones. */
+  @HopMetadataProperty private boolean excludeListedPipelines;
+
   public PipelineLog() {
     enabled = true;
     loggingParentsOnly = false;
     failParentOnLoggingFailure = false;
+    excludeListedPipelines = false;
     executingAtStart = true;
     executingPeriodically = false;
     intervalInSeconds = "30";
