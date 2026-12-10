@@ -614,7 +614,10 @@ public class DatabaseMeta extends HopMetadataBase implements Cloneable, IHopMeta
 
     String baseUrl =
         iDatabase.getURL(
-            variables.resolve(hostname), variables.resolve(port), variables.resolve(databaseName));
+            variables,
+            variables.resolve(hostname),
+            variables.resolve(port),
+            variables.resolve(databaseName));
     String url = variables.resolve(baseUrl);
 
     if (iDatabase.isSupportsOptionsInURL()) {

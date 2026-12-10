@@ -17,9 +17,15 @@
 
 package org.apache.hop.databases.duckdb;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Properties;
+import lombok.Getter;
+import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.BaseDatabaseMeta;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -34,8 +40,13 @@ import org.apache.hop.core.database.types.DatabaseTypes;
 import org.apache.hop.core.database.types.IDatabaseTypeRule;
 import org.apache.hop.core.database.types.JdbcDateValues;
 import org.apache.hop.core.exception.HopDatabaseException;
+import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
+import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
+import org.apache.hop.metadata.api.HopMetadataProperty;
 
 @DatabaseMetaPlugin(
     type = "DuckDB",
@@ -44,7 +55,48 @@ import org.apache.hop.core.row.IValueMeta;
     documentationUrl = "/database/databases/duckdb.html",
     classLoaderGroup = "duckdb-db")
 @GuiPlugin(id = "GUI-DuckDBDatabaseMeta")
+@Getter
+@Setter
 public class DuckDBDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
+
+  /** The database name that stands for an in-memory database rather than a file. */
+  public static final String IN_MEMORY_DATABASE_NAME = "memory";
+
+  /** Set by the projects plugin to the name of the active project. */
+  private static final String VARIABLE_HOP_PROJECT_NAME = "HOP_PROJECT_NAME";
+
+  private static final String URL_PREFIX = "jdbc:duckdb:";
+
+  /** The JDBC connection property that opens a database for reading only. */
+  public static final String READ_ONLY_PROPERTY = "duckdb.read_only";
+
+  /**
+   * The name of an in-memory database that every connection with the same name shares, within one
+   * project in one Hop process. Used only when the database name is {@value
+   * #IN_MEMORY_DATABASE_NAME}. Empty gives every connection a database of its own, which is
+   * DuckDB's default and of little use in a pipeline, where each transform opens its own
+   * connection.
+   */
+  @GuiWidgetElement(
+      id = "sharedInMemoryName",
+      order = "10",
+      parentId = DatabaseMeta.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::DuckDBDatabaseMeta.label.SharedInMemoryName",
+      toolTip = "i18n::DuckDBDatabaseMeta.toolTip.SharedInMemoryName")
+  @HopMetadataProperty
+  private String sharedInMemoryName;
+
+  /** Open the file for reading only, so several Hop processes can read it at the same time. */
+  @GuiWidgetElement(
+      id = "readOnly",
+      order = "20",
+      parentId = DatabaseMeta.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::DuckDBDatabaseMeta.label.ReadOnly",
+      toolTip = "i18n::DuckDBDatabaseMeta.toolTip.ReadOnly")
+  @HopMetadataProperty
+  private boolean readOnly;
 
   /** DuckDB limits rows at the end of the statement. */
   @Override
@@ -202,7 +254,58 @@ public class DuckDBDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
   @Override
   public String getURL(String hostname, String port, String databaseName)
       throws HopDatabaseException {
-    return "jdbc:duckdb:" + (databaseName.equals("memory") ? "" : databaseName);
+    return getURL(new Variables(), hostname, port, databaseName);
+  }
+
+  /**
+   * A file, or an in-memory database. DuckDB shares a file between all the connections of one
+   * process, but gives each connection to {@code jdbc:duckdb:} a private in-memory database. A
+   * named one, {@code jdbc:duckdb::memory:<name>}, is shared by every connection that uses the
+   * name, which is what lets one transform read what another one wrote.
+   */
+  @Override
+  public String getURL(IVariables variables, String hostname, String port, String databaseName)
+      throws HopDatabaseException {
+    if (!isInMemory(databaseName)) {
+      return URL_PREFIX + databaseName;
+    }
+    String sharedName = StringUtils.trimToEmpty(variables.resolve(sharedInMemoryName));
+    if (sharedName.isEmpty()) {
+      return URL_PREFIX;
+    }
+    return URL_PREFIX + ":memory:" + projectPrefix(variables) + encode(sharedName);
+  }
+
+  private static boolean isInMemory(String databaseName) {
+    return StringUtils.isEmpty(databaseName) || IN_MEMORY_DATABASE_NAME.equals(databaseName);
+  }
+
+  /**
+   * The name of an in-memory database counts for the whole Hop process, where Hop GUI, Hop Web and
+   * Hop Server run several projects. The project in front of the name keeps them apart. The slash
+   * cannot be part of an encoded name, so a name without a project is never that of a project.
+   */
+  private static String projectPrefix(IVariables variables) {
+    String project = StringUtils.trimToEmpty(variables.getVariable(VARIABLE_HOP_PROJECT_NAME));
+    return project.isEmpty() ? "" : encode(project) + "/";
+  }
+
+  /** The driver reads what follows a semicolon in the URL as options. */
+  private static String encode(String name) {
+    return URLEncoder.encode(name, StandardCharsets.UTF_8);
+  }
+
+  /**
+   * Reading only is a property of the driver; an explicit option on the Options tab still wins.
+   * DuckDB refuses to open an in-memory database for reading only, so it is left out for one.
+   */
+  @Override
+  public Properties getConnectionProperties(IVariables variables) {
+    Properties properties = new Properties();
+    if (readOnly && !isInMemory(variables.resolve(getDatabaseName()))) {
+      properties.setProperty(READ_ONLY_PROPERTY, "true");
+    }
+    return properties;
   }
 
   @Override

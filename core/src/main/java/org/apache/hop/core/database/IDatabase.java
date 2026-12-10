@@ -330,6 +330,23 @@ public interface IDatabase extends Cloneable {
   String getURL(String hostname, String port, String databaseName) throws HopDatabaseException;
 
   /**
+   * Build the URL with the variables of the connection at hand, for a database whose URL depends on
+   * more than the host, the port and the database name: the project that is active, for example.
+   * The default ignores the variables.
+   *
+   * @param variables the variables to resolve with
+   * @param hostname the hostname, resolved
+   * @param port the port as a string, resolved
+   * @param databaseName the database name, resolved
+   * @return the URL to use for connecting to the database.
+   * @throws HopDatabaseException in case a configuration error is detected.
+   */
+  default String getURL(IVariables variables, String hostname, String port, String databaseName)
+      throws HopDatabaseException {
+    return getURL(hostname, port, databaseName);
+  }
+
+  /**
    * @return true if the database supports sequences
    */
   boolean isSupportsSequences();
