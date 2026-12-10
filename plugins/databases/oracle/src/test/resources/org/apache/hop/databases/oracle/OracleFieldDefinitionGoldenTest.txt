@@ -3,8 +3,8 @@
 # Records current behaviour including known bugs. See the class javadoc.
 
 [plain]
-STRING       len=      -1 prec=  -1 -        -> CLOB
-STRING       len=       0 prec=   0 -        -> CLOB
+STRING       len=      -1 prec=  -1 -        -> VARCHAR2(4000)
+STRING       len=       0 prec=   0 -        -> VARCHAR2(4000)
 STRING       len=       4 prec=   0 -        -> VARCHAR2(4)
 STRING       len=       9 prec=   0 -        -> VARCHAR2(9)
 STRING       len=      10 prec=   2 -        -> VARCHAR2(10)
@@ -227,8 +227,8 @@ BIGNUMBER    len= 9999999 prec=   0 pk       -> NUMBER(9999999)
 BIGNUMBER    len= 9999999 prec=   0 autoinc  -> NUMBER(9999999)
 
 [alter]
-STRING       len=      -1 prec=  -1 add      -> ALTER TABLE TBL ADD ( COL CLOB )
-STRING       len=      -1 prec=  -1 modify   -> ALTER TABLE TBL ADD ( COL_KTL CLOB ) ; UPDATE TBL SET COL_KTL=COL; ALTER TABLE TBL DROP ( COL ) ; ALTER TABLE TBL ADD ( COL CLOB ) ; UPDATE TBL SET COL=COL_KTL; ALTER TABLE TBL DROP ( COL_KTL )
+STRING       len=      -1 prec=  -1 add      -> ALTER TABLE TBL ADD ( COL VARCHAR2(4000) )
+STRING       len=      -1 prec=  -1 modify   -> ALTER TABLE TBL ADD ( COL_KTL VARCHAR2(4000) ) ; UPDATE TBL SET COL_KTL=COL; ALTER TABLE TBL DROP ( COL ) ; ALTER TABLE TBL ADD ( COL VARCHAR2(4000) ) ; UPDATE TBL SET COL=COL_KTL; ALTER TABLE TBL DROP ( COL_KTL )
 STRING       len=      10 prec=   2 add      -> ALTER TABLE TBL ADD ( COL VARCHAR2(10) )
 STRING       len=      10 prec=   2 modify   -> ALTER TABLE TBL ADD ( COL_KTL VARCHAR2(10) ) ; UPDATE TBL SET COL_KTL=COL; ALTER TABLE TBL DROP ( COL ) ; ALTER TABLE TBL ADD ( COL VARCHAR2(10) ) ; UPDATE TBL SET COL=COL_KTL; ALTER TABLE TBL DROP ( COL_KTL )
 STRING       len=      15 prec=   0 add      -> ALTER TABLE TBL ADD ( COL VARCHAR2(15) )

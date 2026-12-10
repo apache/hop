@@ -1245,7 +1245,7 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
 
   @Override
   public int getMaxVARCHARLength() {
-    return 2000; 
+    return 2000;
   }
 
   /**
