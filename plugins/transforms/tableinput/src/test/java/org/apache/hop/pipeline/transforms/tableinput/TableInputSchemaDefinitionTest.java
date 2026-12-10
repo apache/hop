@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.tableinput;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -28,6 +29,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.database.Database;
@@ -40,6 +43,11 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.databases.h2.H2DatabaseMeta;
+import org.apache.hop.datacatalog.DatasetRef;
+import org.apache.hop.datacatalog.PipelineDatasets;
+import org.apache.hop.datacatalog.PipelineDatasets.DeclaredDataset;
+import org.apache.hop.lineage.LineageSqlTables;
+import org.apache.hop.lineage.model.RelationalTable;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -271,5 +279,131 @@ class TableInputSchemaDefinitionTest {
         copy,
         metadataProvider);
     assertEquals(DEFINITION_NAME, copy.getSchemaDefinition());
+  }
+
+  private PipelineMeta pipelineWith(TableInputMeta meta) {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setMetadataProvider(metadataProvider);
+    pipelineMeta.addTransform(new TransformMeta("Table input", meta));
+    return pipelineMeta;
+  }
+
+  /**
+   * A connection with a host and a database, as lineage and a data catalog name tables by them, and
+   * a schema definition of its table public.orders. Nothing connects to it.
+   */
+  private DatabaseMeta warehouseWithOrdersDefinition() throws Exception {
+    DatabaseMeta warehouse =
+        new DatabaseMeta("warehouse", "H2", "Native", "db.example.com", "sales", "9092", "", "");
+    metadataProvider.getSerializer(DatabaseMeta.class).save(warehouse);
+    SchemaDefinition orders =
+        new SchemaDefinition(
+            "orders",
+            null,
+            new ArrayList<>(
+                List.of(
+                    new SchemaFieldDefinition("ID", "Integer"),
+                    new SchemaFieldDefinition("AMOUNT", "Number"))),
+            null,
+            null);
+    orders.setConnection("warehouse");
+    orders.setSchemaName("public");
+    orders.setTableName("orders");
+    metadataProvider.getSerializer(SchemaDefinition.class).save(orders);
+    return warehouse;
+  }
+
+  /**
+   * The datasets a Table input with the schema definition orders declares for a query. Hop doesn't
+   * parse SQL itself (the OpenLineage plugin registers the parser), so a parser that finds the
+   * schema.table names after FROM and JOIN stands in for it.
+   */
+  private List<DeclaredDataset> declaredForQuery(String sql) {
+    TableInputMeta meta = metaWithDefinition();
+    meta.setConnection("warehouse");
+    meta.setSql(sql);
+    meta.setSchemaDefinition("orders");
+    PipelineMeta pipelineMeta = pipelineWith(meta);
+    LineageSqlTables.register(
+        (statement, namespace) -> {
+          List<RelationalTable> tables = new ArrayList<>();
+          Matcher matcher = Pattern.compile("(?:FROM|JOIN)\\s+(\\w+)\\.(\\w+)").matcher(statement);
+          while (matcher.find()) {
+            tables.add(new RelationalTable(null, matcher.group(1), matcher.group(2)));
+          }
+          return new LineageSqlTables.Tables(tables, List.of());
+        });
+    try {
+      return PipelineDatasets.declaredBy(
+          pipelineMeta, pipelineMeta.findTransform("Table input"), variables);
+    } finally {
+      LineageSqlTables.register(null);
+    }
+  }
+
+  @Test
+  void theDataCatalogCheckComparesTheFieldsOfTheSchemaDefinitionWithTheTableTheQueryReads()
+      throws Exception {
+    DatabaseMeta warehouse = warehouseWithOrdersDefinition();
+
+    List<DeclaredDataset> declared = declaredForQuery("SELECT * FROM public.orders");
+
+    assertEquals(1, declared.size(), declared.toString());
+    DeclaredDataset table = declared.get(0);
+    assertEquals(DatasetRef.ofTable(warehouse, variables, "public", "orders"), table.dataset());
+    assertTrue(table.read());
+    assertTrue(table.wholeLayout());
+    assertEquals(List.of("ID", "AMOUNT"), List.of(table.fields().getFieldNames()));
+    assertEquals(IValueMeta.TYPE_INTEGER, table.fields().getValueMeta(0).getType());
+  }
+
+  @Test
+  void aQueryThatReadsSeveralTablesIsNotCompared() throws Exception {
+    warehouseWithOrdersDefinition();
+
+    List<DeclaredDataset> declared =
+        declaredForQuery("SELECT * FROM public.orders o JOIN public.customers c ON c.ID = o.ID");
+
+    assertEquals(2, declared.size(), declared.toString());
+    assertNull(declared.get(0).fields());
+    assertNull(declared.get(1).fields());
+  }
+
+  @Test
+  void aQueryThatNamesItsColumnsIsNotCompared() throws Exception {
+    warehouseWithOrdersDefinition();
+
+    for (String sql :
+        List.of(
+            "SELECT ID, AMOUNT * 1.21 AS GROSS FROM public.orders",
+            "SELECT ID FROM public.orders",
+            "SELECT * FROM (SELECT ID AS ORDER_ID FROM public.orders) o")) {
+      List<DeclaredDataset> declared = declaredForQuery(sql);
+
+      assertEquals(1, declared.size(), sql + ": " + declared);
+      assertNull(declared.get(0).fields(), sql);
+    }
+  }
+
+  @Test
+  void onlyASelectOfAllColumnsReturnsTheWholeTable() {
+    assertTrue(TableInputMeta.selectsAllColumns("SELECT * FROM public.orders"));
+    assertTrue(
+        TableInputMeta.selectsAllColumns(
+            "\n  select *\n  from orders\n  where id > 10 order by id"));
+    assertFalse(TableInputMeta.selectsAllColumns("SELECT o.* FROM orders o"));
+    assertFalse(TableInputMeta.selectsAllColumns("SELECT ID, NAME FROM orders"));
+    assertFalse(TableInputMeta.selectsAllColumns("SELECT * FROM a UNION SELECT * FROM b"));
+    assertFalse(
+        TableInputMeta.selectsAllColumns("WITH x AS (SELECT ID AS N FROM orders) SELECT * FROM x"));
+    assertFalse(TableInputMeta.selectsAllColumns(null));
+  }
+
+  @Test
+  void withoutSpecifyFieldsTheSchemaDefinitionDeclaresNothing() {
+    TableInputMeta meta = metaWithDefinition();
+    meta.setSpecifyFields(false);
+
+    assertNull(meta.declaredFields(pipelineWith(meta), variables));
   }
 }

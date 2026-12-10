@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.tableoutput;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -31,12 +32,16 @@ import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.DatabasePluginType;
 import org.apache.hop.core.logging.LoggingObject;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.databases.h2.H2DatabaseMeta;
+import org.apache.hop.datacatalog.DatasetRef;
+import org.apache.hop.datacatalog.PipelineDatasets;
+import org.apache.hop.datacatalog.PipelineDatasets.DeclaredDataset;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -231,5 +236,90 @@ class TableOutputSchemaDefinitionTest {
         copy,
         metadataProvider);
     assertEquals(DEFINITION_NAME, copy.getSchemaDefinition());
+  }
+
+  private PipelineMeta pipelineWith(TableOutputMeta meta) {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setMetadataProvider(metadataProvider);
+    pipelineMeta.addTransform(new TransformMeta("Table output", meta));
+    return pipelineMeta;
+  }
+
+  /**
+   * A connection with a host and a database, as lineage and a data catalog name tables by them, and
+   * a schema definition of its table public.orders. Nothing connects to it.
+   */
+  private DatabaseMeta warehouseWithOrdersDefinition() throws Exception {
+    DatabaseMeta warehouse =
+        new DatabaseMeta("warehouse", "H2", "Native", "db.example.com", "sales", "9092", "", "");
+    metadataProvider.getSerializer(DatabaseMeta.class).save(warehouse);
+    SchemaDefinition orders =
+        new SchemaDefinition(
+            "orders",
+            null,
+            new ArrayList<>(
+                List.of(
+                    new SchemaFieldDefinition("ID", "Integer"),
+                    new SchemaFieldDefinition("AMOUNT", "Number"))),
+            null,
+            null);
+    orders.setConnection("warehouse");
+    orders.setSchemaName("public");
+    orders.setTableName("orders");
+    metadataProvider.getSerializer(SchemaDefinition.class).save(orders);
+    return warehouse;
+  }
+
+  private TableOutputMeta writing(String table) {
+    TableOutputMeta meta = new TableOutputMeta();
+    meta.setDefault();
+    meta.setConnection("warehouse");
+    meta.setSchemaName("public");
+    meta.setTableName(table);
+    meta.setSchemaDefinition("orders");
+    return meta;
+  }
+
+  @Test
+  void theDataCatalogCheckComparesTheFieldsOfTheSchemaDefinitionWithTheTargetTable()
+      throws Exception {
+    DatabaseMeta warehouse = warehouseWithOrdersDefinition();
+    // The schema definition was made from orders; the transform writes orders_staging
+    PipelineMeta pipelineMeta = pipelineWith(writing("orders_staging"));
+
+    List<DeclaredDataset> declared =
+        PipelineDatasets.declaredBy(
+            pipelineMeta, pipelineMeta.findTransform("Table output"), variables);
+
+    assertEquals(1, declared.size(), declared.toString());
+    DeclaredDataset table = declared.get(0);
+    assertEquals(
+        DatasetRef.ofTable(warehouse, variables, "public", "orders_staging"), table.dataset());
+    assertFalse(table.read());
+    assertTrue(table.wholeLayout());
+    assertEquals(List.of("ID", "AMOUNT"), List.of(table.fields().getFieldNames()));
+    assertEquals(IValueMeta.TYPE_INTEGER, table.fields().getValueMeta(0).getType());
+  }
+
+  @Test
+  void aTableNamedInAFieldIsNotCompared() throws Exception {
+    warehouseWithOrdersDefinition();
+    TableOutputMeta meta = writing("orders");
+    meta.setTableNameInField(true);
+    meta.setTableNameField("table_name");
+    PipelineMeta pipelineMeta = pipelineWith(meta);
+
+    assertTrue(
+        PipelineDatasets.declaredBy(
+                pipelineMeta, pipelineMeta.findTransform("Table output"), variables)
+            .isEmpty());
+  }
+
+  @Test
+  void withoutASchemaDefinitionNothingIsDeclared() {
+    TableOutputMeta meta = metaWithDefinition();
+    meta.setSchemaDefinition(null);
+
+    assertNull(meta.declaredFields(pipelineWith(meta), variables));
   }
 }

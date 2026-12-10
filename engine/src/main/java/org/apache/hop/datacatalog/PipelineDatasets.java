@@ -103,6 +103,10 @@ public final class PipelineDatasets {
    * The datasets one transform declares, in the order it declares them, with the fields it declares
    * for each. Empty when its declaration can't be resolved (a connection that doesn't exist, a
    * variable that isn't set). Nothing runs and no database is asked for anything.
+   *
+   * <p>A transform that declares the fields of its table itself ({@link IDeclaresDatasetFields},
+   * such as with a schema definition) gives those fields, with their types, for the one table it
+   * reads or writes.
    */
   public static List<DeclaredDataset> declaredBy(
       PipelineMeta meta, TransformMeta transform, IVariables variables) {
@@ -110,7 +114,8 @@ public final class PipelineDatasets {
     try {
       declared = LineageDefinitions.declaredIo(meta, transform, variables, false);
     } catch (Exception e) {
-      return List.of();
+      // The fields the transform declares itself can still be there
+      declared = List.of();
     }
     List<DeclaredDataset> found = new ArrayList<>();
     for (LineagePayload payload : declared) {
@@ -158,7 +163,46 @@ public final class PipelineDatasets {
             outputs.size() == 1 ? columnNames(relational.getWriteColumns()) : null);
       }
     }
+    addDeclaredFields(found, meta, transform, variables);
     return found;
+  }
+
+  /**
+   * The fields a transform declares itself, with their types, such as with a schema definition.
+   * They replace the fields of the one table its lineage declaration names in the same direction.
+   * With no table or several (a join), nothing is replaced.
+   */
+  private static void addDeclaredFields(
+      List<DeclaredDataset> found,
+      PipelineMeta meta,
+      TransformMeta transform,
+      IVariables variables) {
+    if (!(transform.getTransform() instanceof IDeclaresDatasetFields declaresFields)) {
+      return;
+    }
+    IDeclaresDatasetFields.DeclaredFields declared;
+    try {
+      declared = declaresFields.declaredFields(meta, variables);
+    } catch (Exception e) {
+      return;
+    }
+    if (declared == null || declared.fields() == null || declared.fields().isEmpty()) {
+      return;
+    }
+    int index = -1;
+    for (int i = 0; i < found.size(); i++) {
+      if (found.get(i).read() == declared.read()) {
+        if (index >= 0) {
+          // Several tables, such as a join: the fields can't be told apart
+          return;
+        }
+        index = i;
+      }
+    }
+    if (index >= 0) {
+      DeclaredDataset table = found.get(index);
+      found.set(index, new DeclaredDataset(table.dataset(), table.read(), declared.fields(), true));
+    }
   }
 
   /** The fields of a file, or null when its layout is not declared. */

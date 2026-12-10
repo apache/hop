@@ -25,6 +25,7 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.datacatalog.IDeclaresDatasetFields;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
@@ -81,6 +82,28 @@ public class SchemaDefinitionUtil {
           BaseMessages.getString(PKG, "SchemaDefinitionUtil.Error.NoFields", definitionName));
     }
     return declared;
+  }
+
+  /**
+   * The fields of a schema definition, for the check against a data catalog: the whole layout of
+   * the table a transform reads or writes.
+   *
+   * @param definitionName the name of the schema definition, with variables resolved
+   * @param read true for a transform that reads the table, false for one that writes it
+   * @return the fields, or null when the schema definition can't be loaded or has no fields: the
+   *     transform's own check reports that
+   */
+  public static IDeclaresDatasetFields.DeclaredFields declaredFields(
+      IHopMetadataProvider metadataProvider, String definitionName, boolean read) {
+    if (metadataProvider == null || StringUtils.isBlank(definitionName)) {
+      return null;
+    }
+    try {
+      return new IDeclaresDatasetFields.DeclaredFields(
+          read, declaredFields(metadataProvider, definitionName));
+    } catch (Exception e) {
+      return null;
+    }
   }
 
   /**

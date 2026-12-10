@@ -1,0 +1,44 @@
+{
+  "name": "order-lines-with-discount",
+  "description": "order_lines with a discount column the catalog doesn't have",
+  "connection": "warehouse",
+  "schemaName": "public",
+  "tableName": "order_lines",
+  "fieldDefinitions": [
+    {
+      "name": "order_id",
+      "hopType": "Integer",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "line",
+      "hopType": "Integer",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "product",
+      "hopType": "String",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "amount",
+      "hopType": "Number",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "discount",
+      "hopType": "Number",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    }
+  ]
+}

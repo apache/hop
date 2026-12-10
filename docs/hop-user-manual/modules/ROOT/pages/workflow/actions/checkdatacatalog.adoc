@@ -114,6 +114,7 @@ A dataset whose name uses a variable the workflow doesn't set, such as a paramet
 
 The fields that are compared are the fields of a file that CSV file input and Text file input declare, and Text file output when it lists its fields, and the columns Table output writes when it specifies its database fields. For a table only the names are compared, and the columns it doesn't write are not reported.
 A transform that only knows its fields by asking the database, such as Table input, declares none: its datasets get the other checks only.
+Table output declares the fields of its xref:metadata-types/static-schema-definition.adoc[schema definition], with their types, as the whole layout of the table it writes: a column only the catalog has is logged as a warning. So does Table input with *Specify output fields* when its query is `SELECT * FROM` one table. A query that names its columns, or reads several tables, is not compared, and the table of a query is only found with the xref:technology/openlineage/index.adoc[OpenLineage] plugin installed.
 
 When the catalog has no fields for a dataset, *When the catalog can't answer* decides whether that fails the check.
 

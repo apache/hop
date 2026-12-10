@@ -68,6 +68,16 @@ CUSTOMERS_FILE_SCHEMA = {
     ]},
     "editableSchemaMetadata": None,
 }
+ORDER_LINES = "urn:li:dataset:(urn:li:dataPlatform:postgres,sales.public.order_lines,PROD)"
+ORDER_LINES_SCHEMA = {
+    "schemaMetadata": {"fields": [
+        {"fieldPath": "order_id", "nativeDataType": "INTEGER", "type": "NUMBER", "nullable": False, "globalTags": None, "glossaryTerms": None},
+        {"fieldPath": "line", "nativeDataType": "INTEGER", "type": "NUMBER", "nullable": False, "globalTags": None, "glossaryTerms": None},
+        {"fieldPath": "product", "nativeDataType": "VARCHAR(100)", "type": "STRING", "nullable": True, "globalTags": None, "glossaryTerms": None},
+        {"fieldPath": "amount", "nativeDataType": "NUMERIC(10,2)", "type": "NUMBER", "nullable": True, "globalTags": None, "glossaryTerms": None},
+    ]},
+    "editableSchemaMetadata": None,
+}
 TEN_MINUTES_MS = 10 * 60 * 1000
 
 
@@ -90,6 +100,7 @@ def dataset(urn):
         "urn:li:dataset:(urn:li:dataPlatform:hive,it.stale,PROD)": (False, 72 * HOUR_MS, "SUCCESS"),
         "urn:li:dataset:(urn:li:dataPlatform:hive,it.failing,PROD)": (False, TEN_MINUTES_MS, "FAILURE"),
         CUSTOMERS: healthy,
+        ORDER_LINES: healthy,
     }.get(urn)
 
 
@@ -113,6 +124,8 @@ def answer(query, urn):
             return {"dataset": CUSTOMERS_SCHEMA}
         if is_customers_file(urn):
             return {"dataset": CUSTOMERS_FILE_SCHEMA}
+        if urn == ORDER_LINES:
+            return {"dataset": ORDER_LINES_SCHEMA}
         return {"dataset": {"schemaMetadata": None}}
     if "hopDatasetAssertions" in query:
         run = {"timestampMillis": now - HOUR_MS, "result": {"type": result}}

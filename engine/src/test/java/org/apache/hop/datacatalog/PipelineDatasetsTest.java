@@ -36,6 +36,9 @@ import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.datacatalog.PipelineDatasets.DeclaredDataset;
@@ -271,6 +274,119 @@ class PipelineDatasetsTest {
     // Writing the whole incoming row names no columns without asking the transforms upstream
     assertEquals(1, fromWholeRow.size());
     assertNull(fromWholeRow.get(0).fields());
+  }
+
+  /**
+   * A Table output that declares the typed layout of its table itself, as with a schema definition.
+   */
+  @RelationalLineage(operation = RelationalIoOperation.WRITE)
+  static class SelfDeclaringTableWriteMeta extends MappedTableWriteMeta
+      implements IDeclaresDatasetFields {
+    IDeclaresDatasetFields.DeclaredFields declared;
+    boolean fail;
+
+    @Override
+    public IDeclaresDatasetFields.DeclaredFields declaredFields(
+        PipelineMeta pipelineMeta, IVariables variables) {
+      if (fail) {
+        throw new IllegalStateException("no metadata");
+      }
+      return declared;
+    }
+  }
+
+  private static IRowMeta layout() {
+    IRowMeta layout = new RowMeta();
+    layout.addValueMeta(new ValueMetaInteger("ID"));
+    layout.addValueMeta(new ValueMetaString("CUSTOMER_NAME"));
+    return layout;
+  }
+
+  private static TransformMeta selfDeclaringLoad(
+      PipelineMeta meta, SelfDeclaringTableWriteMeta writeMeta) {
+    writeMeta.fields.add(new ColumnPair("ID", "id"));
+    TransformMeta load = new TransformMeta("Load", writeMeta);
+    load.setTransformPluginId("TableOutput");
+    meta.addTransform(load);
+    return load;
+  }
+
+  @Test
+  void fieldsATransformDeclaresItselfReplaceTheFieldsOfItsTable() {
+    PipelineMeta meta = spy(new PipelineMeta());
+    doReturn(postgres()).when(meta).findDatabase(eq("sales"), any(IVariables.class));
+    SelfDeclaringTableWriteMeta writeMeta = new SelfDeclaringTableWriteMeta();
+    writeMeta.declared = new IDeclaresDatasetFields.DeclaredFields(false, layout());
+    TransformMeta load = selfDeclaringLoad(meta, writeMeta);
+
+    List<DeclaredDataset> declared = PipelineDatasets.declaredBy(meta, load, new Variables());
+
+    // The table is the one the transform writes, now with the typed layout
+    assertEquals(1, declared.size(), declared.toString());
+    assertEquals(
+        DatasetRef.of("postgres://db.example.com:5432", "sales.public.orders"),
+        declared.get(0).dataset());
+    assertFalse(declared.get(0).read());
+    assertTrue(declared.get(0).wholeLayout());
+    assertEquals(List.of("ID", "CUSTOMER_NAME"), List.of(declared.get(0).fields().getFieldNames()));
+    assertEquals(IValueMeta.TYPE_INTEGER, declared.get(0).fields().getValueMeta(0).getType());
+  }
+
+  @Test
+  void fieldsForTheOtherDirectionChangeNothing() {
+    PipelineMeta meta = spy(new PipelineMeta());
+    doReturn(postgres()).when(meta).findDatabase(eq("sales"), any(IVariables.class));
+    SelfDeclaringTableWriteMeta writeMeta = new SelfDeclaringTableWriteMeta();
+    writeMeta.declared = new IDeclaresDatasetFields.DeclaredFields(true, layout());
+    TransformMeta load = selfDeclaringLoad(meta, writeMeta);
+
+    List<DeclaredDataset> declared = PipelineDatasets.declaredBy(meta, load, new Variables());
+
+    assertEquals(1, declared.size(), declared.toString());
+    assertFalse(declared.get(0).wholeLayout());
+    assertEquals(List.of("ID"), List.of(declared.get(0).fields().getFieldNames()));
+  }
+
+  @Test
+  void fieldsForSeveralTablesSuchAsAJoinAreNotUsed() {
+    ITransformMeta joinMeta =
+        mock(
+            ITransformMeta.class,
+            withSettings().extraInterfaces(IDeclaresLineage.class, IDeclaresDatasetFields.class));
+    when(((IDeclaresLineage) joinMeta).declaredLineage(any(), any()))
+        .thenReturn(
+            List.of(
+                new IDeclaresLineage.DeclaredDataset(
+                    DatasetIoOperation.READ, "kafka://broker:9092", "orders"),
+                new IDeclaresLineage.DeclaredDataset(
+                    DatasetIoOperation.READ, "kafka://broker:9092", "customers")));
+    when(((IDeclaresDatasetFields) joinMeta).declaredFields(any(), any()))
+        .thenReturn(new IDeclaresDatasetFields.DeclaredFields(true, layout()));
+    TransformMeta join = new TransformMeta("Join", "Join", joinMeta);
+    join.setTransformPluginId("Fake");
+    PipelineMeta meta = new PipelineMeta();
+    meta.addTransform(join);
+
+    List<DeclaredDataset> declared = PipelineDatasets.declaredBy(meta, join, new Variables());
+
+    assertEquals(2, declared.size(), declared.toString());
+    assertNull(declared.get(0).fields());
+    assertNull(declared.get(1).fields());
+  }
+
+  @Test
+  void aTransformThatFailsToDeclareItsFieldsKeepsWhatLineageSays() {
+    PipelineMeta meta = spy(new PipelineMeta());
+    doReturn(postgres()).when(meta).findDatabase(eq("sales"), any(IVariables.class));
+    SelfDeclaringTableWriteMeta writeMeta = new SelfDeclaringTableWriteMeta();
+    writeMeta.fail = true;
+    TransformMeta load = selfDeclaringLoad(meta, writeMeta);
+
+    List<DeclaredDataset> declared = PipelineDatasets.declaredBy(meta, load, new Variables());
+
+    assertEquals(1, declared.size(), declared.toString());
+    assertFalse(declared.get(0).wholeLayout());
+    assertEquals(List.of("ID"), List.of(declared.get(0).fields().getFieldNames()));
   }
 
   @Test

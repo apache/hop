@@ -99,6 +99,12 @@ Types are compared by kind (text, number, date, boolean or binary), a field read
 For a table only the names of the columns written are compared.
 A transform that only knows its fields by asking the database, such as Table input, is only checked for deprecation: comparing the fields of its query with the catalog would only compare the database with itself.
 
+Table output declares the fields of its xref:metadata-types/static-schema-definition.adoc[schema definition] for the table it writes.
+So does Table input with *Specify output fields*, for the table its query reads, but only when the query is `SELECT * FROM` one table: a query that names its columns can leave columns out or rename them, so its schema definition is not the layout of the table.
+These fields are compared with their types, as the whole layout of the table: a column only the catalog has is a warning.
+A query that reads several tables, such as a join or a subquery, and a table name that comes from a field are not compared.
+Hop finds the table a query reads with the SQL parser of the xref:technology/openlineage/index.adoc[OpenLineage] plugin: without that plugin, a Table input is not compared.
+
 Checking a pipeline asks the catalog up to three questions per dataset (the dataset, its deprecation and its fields), each within the catalog's timeouts, and waits for those answers.
 
 == DataHub
