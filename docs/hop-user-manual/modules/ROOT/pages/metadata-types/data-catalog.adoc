@@ -107,6 +107,8 @@ Hop finds the table a query reads with the SQL parser of the xref:technology/ope
 
 Checking a pipeline asks the catalog up to three questions per dataset (the dataset, its deprecation and its fields), each within the catalog's timeouts, and waits for those answers.
 
+xref:how-to-guides/catch-failures-and-rerun-safely.adoc[Catch failures before a run and rerun safely] shows where this check fits with the other checks before and after a run.
+
 == DataHub
 
 The DataHub catalog type comes with the xref:technology/datahub/index.adoc[DataHub] plugin.

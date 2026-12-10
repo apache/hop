@@ -94,3 +94,5 @@ In the JUnit XML file a failed test has a `failure`, a test that could not run h
 |1 |A test failed or could not run, or a result file could not be written.
 |2 |No test could be run: there are no unit tests, a test given with `-t` doesn't exist, or the file or folder doesn't exist.
 |===
+
+xref:how-to-guides/catch-failures-and-rerun-safely.adoc[Catch failures before a run and rerun safely] shows how `hop test` fits with the checks before and after a run.

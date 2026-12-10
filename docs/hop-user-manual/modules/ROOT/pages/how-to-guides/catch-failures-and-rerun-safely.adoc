@@ -1,0 +1,283 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+[[CatchFailuresAndRerunSafely]]
+:imagesdir: ../../assets/images
+:description: This page shows how to stop a run that would fail before it starts, tell a scheduler why a run failed, and run again only the part of a workflow that failed.
+
+= Catch failures before a run and rerun safely
+
+A workflow that fails halfway leaves its work half done, and a scheduler that only sees exit code `1` can't tell a database that was down from a renamed column.
+Hop has a feature for each step around a run:
+
+[cols="1,3,2",options="header"]
+|===
+|When
+|What Hop does
+|Where
+
+|Before the run
+|Compares the fields a pipeline expects with a data catalog, and stops the workflow before the pipeline runs when they don't match.
+|<<_check_before_the_run,Check before the run>>
+
+|In CI
+|Runs the pipeline unit tests and reports transforms that would write to real tables or files.
+|<<_test_in_ci,Test in CI>>
+
+|After the run
+|Writes a result file that says why the run failed, and whether rows went to error hops.
+|<<_read_why_a_run_failed,Read why a run failed>>
+
+|On a rerun
+|Skips the actions that already finished, and runs an action again when its pipeline changed.
+|<<_rerun_only_what_failed,Rerun only what failed>>
+
+|Afterwards
+|Shows which tables and files a run read and wrote.
+|<<_see_what_a_run_touched,See what a run touched>>
+|===
+
+Hop does not fix a failed run by itself.
+These features give the scheduler, or the person on call, what they need to decide: wait and run again, or fix something first.
+The <<_example_a_workflow_that_fails_and_is_rerun,example>> at the end goes through a failure and a rerun with `hop run`.
+
+== Check before the run
+
+A pipeline that reads a column that was renamed or changed type fails halfway through, after it has written part of its output.
+A check in front of it stops the workflow before anything is written.
+
+. Describe the tables the pipeline writes and reads with a xref:metadata-types/static-schema-definition.adoc[schema definition], and select it in Table output, Insert / Update, Database lookup, Table input or Database join.
+Table input and Database join are only compared when their query is `SELECT * FROM` one table.
+File transforms such as CSV file input and Text file output declare their fields already.
+. Create a xref:metadata-types/data-catalog.adoc[Data Catalog], for example a DataHub catalog.
+. In the workflow, put a xref:workflow/actions/checkdatacatalog.adoc[Check data catalog] action just before the Pipeline action, with *Pipeline* set to the same pipeline.
+The action fails when a dataset is missing or deprecated, when its data is too old, when an assertion on it failed, or when a transform declares a field the catalog doesn't have or has with another kind of type.
+. Follow its failure hop to stop, wait or send an alert.
+
+Set the catalog as the *Default data catalog* of the project too.
+*Verify* in Hop GUI then compares the pipeline with the catalog while you work, and so does the `HOP-CHECK` rule of xref:hop-tools/hop-lint.adoc[hop lint] in CI.
+See xref:metadata-types/data-catalog.adoc#_check_pipelines_against_a_data_catalog[Check pipelines against a data catalog].
+
+Without a data catalog, skip this step: the others don't need one.
+
+== Test in CI
+
+xref:hop-tools/hop-test.adoc[hop test] runs the xref:pipeline/pipeline-unit-testing.adoc[pipeline unit tests] of a project, writes JUnit XML for the CI server, and exits with `1` when a test fails:
+
+[source,bash]
+----
+hop test -j my-project --junit target/hop-tests.xml
+----
+
+A unit test runs its pipeline, so a Table output it doesn't bypass writes to the real table.
+`hop test` lists those transforms under each test.
+Check *Refuse to run while transforms write for real* in a unit test to make it fail instead; see xref:pipeline/pipeline-unit-testing.adoc#_transforms_that_write_for_real[Transforms that write for real].
+
+== Read why a run failed
+
+Start the run with `--result-json`.
+xref:hop-run/index.adoc[Hop Run] then writes a JSON file when it ends, whether the run succeeded or failed:
+
+[source,bash]
+----
+hop run -j my-project -r local -f '${PROJECT_HOME}/workflows/main.hwf' --result-json /var/log/hop/main.json
+----
+
+* `success` is what decides the exit code.
+* `failure.category` says what kind of problem stopped the run: `CONNECTIVITY`, `AUTHENTICATION`, `SCHEMA_MISMATCH`, `DATA_CONVERSION`, `CONSTRAINT_VIOLATION`, `MISSING_INPUT`, `RESOURCE`, `CONFIGURATION` or `UNKNOWN`.
+* `failure.causedBy` names the action and the transform where the failure started.
+* `executionId` is the id a rerun needs, see <<_rerun_only_what_failed>>.
+* For a pipeline, `degraded` is `true` when the run succeeded but transforms sent rows down their error hops, and `rejectedRows` says which. The exit code stays `0`.
+
+The category tells a scheduler whether running again can help:
+
+[cols="2,3",options="header"]
+|===
+|Category
+|What usually helps
+
+|`CONNECTIVITY`, `RESOURCE`
+|Wait, then run again.
+
+|`MISSING_INPUT`
+|Wait for the file or the data, then run again.
+
+|`AUTHENTICATION`, `CONFIGURATION`
+|Fix the credentials or the settings first: running again fails the same way.
+
+|`SCHEMA_MISMATCH`, `DATA_CONVERSION`, `CONSTRAINT_VIOLATION`
+|Tell the owner of the data or of the pipeline. Running again fails the same way until the data or the pipeline changes.
+
+|`UNKNOWN`
+|Read the log.
+|===
+
+The xref:hop-run/index.adoc#_result_file[result file] section lists every field.
+The file is experimental in 2.21, so its fields can still change.
+
+A run with rows on error hops shows as *Finished (with rejected rows)* in the xref:hop-gui/perspective-execution-information.adoc#_rejected_rows[Execution Information perspective].
+
+== Rerun only what failed
+
+When a workflow fails in its third step, running it again from the start repeats the first two.
+A xref:workflow/replay-gate.adoc[replay gate] on an action records its result when it succeeds, and a run with the xref:workflow/workflow-run-configurations/replay-workflow-engine.adoc[Replay workflow engine] restores that result instead of running the action again.
+
+. Right-click each action that is safe to skip and select *Configure Replay Gate*.
+Keep *Rerun when the pipeline or workflow changed* checked: a fixed pipeline then runs again, instead of its old result being restored.
+. Create a workflow run configuration with the *Hop replay workflow engine*, for example called `replay`.
+. Run the workflow as usual. Each gated action that succeeds is sealed.
+. When the run fails, run it again with the `replay` run configuration and the `executionId` of the failed run:
++
+[source,bash]
+----
+hop run -j my-project -r replay -f '${PROJECT_HOME}/workflows/main.hwf' \
+  -s HOP_REPLAY_SOURCE_EXECUTION_ID=<executionId of the failed run>
+----
++
+In Hop GUI, *Replay this workflow* in the Execution Information perspective does the same.
+
+Replay restores Hop's result, not the data: it doesn't undo what the failed action already wrote.
+Make the actions you may run again idempotent, for example with a truncate or a delete of the same load in front of the insert.
+A change outside the gated files, such as a changed connection or new data, is not noticed: set *Start action name* in the run configuration to run an action again anyway.
+See xref:workflow/replay-gate.adoc#_responsibilities_of_the_data_engineer[Responsibilities of the data engineer].
+
+== See what a run touched
+
+A run configuration with a xref:metadata-types/lineage-sink.adoc[Lineage sink] reports each run, its outcome and the tables and files it read and wrote to xref:technology/openlineage/index.adoc[OpenLineage] or xref:technology/datahub/index.adoc[DataHub].
+After a failure, that shows which tables a half-finished run may have changed, and which other pipelines read them.
+
+== Example: a workflow that fails and is rerun
+
+The project `my-project` has a workflow `workflows/main.hwf` with two Pipeline actions, each with a replay gate:
+
+* *Load orders* runs `pipelines/load-orders.hpl`, which writes `output/orders.txt`.
+* *Build report* runs `pipelines/build-report.hpl`, which reads `input/rates.csv` with CSV file input and writes `output/report.txt`.
+
+The project has a workflow run configuration `local` with the local engine, and one called `replay` with the Hop replay workflow engine.
+
+*The first run fails*, because `input/rates.csv` isn't there yet:
+
+[source,bash]
+----
+hop run -j my-project -r local -f '${PROJECT_HOME}/workflows/main.hwf' \
+  --result-json /var/log/hop/main.json
+echo $?    # 1
+----
+
+*Load orders* succeeded, so its gate is sealed:
+
+[source]
+----
+main - Replay Gate [Load orders]: sealed execution 1a74e242-1ae6-44c8-8638-a083727cbc09 at /projects/my-project/.hop/spool/workflows/main/1a74e242-…
+main - Finished action [Build report] (result=[false])
+----
+
+*The result file says why.*
+The category and the execution id are at the top of `failure`, and `causedBy` leads from the action down to the transform:
+
+[source,bash]
+----
+jq -r '.failure.category, .executionId' /var/log/hop/main.json
+# MISSING_INPUT
+# 1a74e242-1ae6-44c8-8638-a083727cbc09
+
+jq '[.failure | recurse(.causedBy; . != null) | .component | select(. != null) | "\(.kind) \(.name)"]' /var/log/hop/main.json
+# [ "ACTION Build report", "TRANSFORM Read rates" ]
+----
+
+`.failure.causedBy.causedBy.causedBy.cause.rootCauseClass` is `java.io.FileNotFoundException`, and its `message` names the file.
+
+*Rerun after the file arrives*, with the `replay` run configuration and the execution id of the failed run:
+
+[source,bash]
+----
+hop run -j my-project -r replay -f '${PROJECT_HOME}/workflows/main.hwf' \
+  --result-json /var/log/hop/main.json \
+  -s HOP_REPLAY_SOURCE_EXECUTION_ID=1a74e242-1ae6-44c8-8638-a083727cbc09
+echo $?    # 0
+----
+
+*Load orders* is restored, not run: `output/orders.txt` isn't written again.
+*Build report* runs, and once the workflow succeeds the gates of that execution are removed:
+
+[source]
+----
+main - ReplayWorkflowEngine: action [Load orders] matches the sealed gate for execution 1a74e242-…. Skipping it and restoring the result.
+main - ReplayWorkflowEngine: action [Build report] has no matching sealed gate. This path runs from here.
+main - Finished action [Build report] (result=[true])
+main - Replay Gate: removed sealed gates for execution 1a74e242-… at /projects/my-project/.hop/spool/workflows/main/1a74e242-…
+----
+
+The replay is a run of its own, with its own `executionId` in the result file.
+When a replay fails too, replay again with the id of the *first* run: the gates are kept under that id.
+
+== A wrapper script for a scheduler
+
+The script below does the same for a scheduler: it runs the workflow, and when the run fails in a way that waiting can fix, waits and replays it, at most three runs in all.
+Other failures, and a third failure, end the script with exit code `1`, which the scheduler reports.
+It needs `jq`.
+
+[source,bash]
+----
+#!/usr/bin/env bash
+# Runs the workflow. When it fails in a way that waiting can fix, waits and
+# runs it again with the Replay engine, which skips what already finished.
+set -u
+
+HOP=/opt/hop/hop
+PROJECT=my-project
+WORKFLOW='${PROJECT_HOME}/workflows/main.hwf'
+RESULT=/var/log/hop/main.json
+ATTEMPTS=3
+WAIT_SECONDS=600
+
+"${HOP}" run -j "${PROJECT}" -r local -f "${WORKFLOW}" --result-json "${RESULT}"
+code=$?
+executionId=$(jq -r '.executionId // empty' "${RESULT}")
+
+attempt=1
+while [ "${code}" -eq 1 ] && [ -n "${executionId}" ] && [ "${attempt}" -lt "${ATTEMPTS}" ]; do
+  category=$(jq -r '.failure.category // "UNKNOWN"' "${RESULT}")
+  case "${category}" in
+    CONNECTIVITY | RESOURCE | MISSING_INPUT) ;;
+    *)
+      echo "The run failed with ${category}: running it again won't help" >&2
+      break
+      ;;
+  esac
+  sleep "${WAIT_SECONDS}"
+  attempt=$((attempt + 1))
+  "${HOP}" run -j "${PROJECT}" -r replay -f "${WORKFLOW}" --result-json "${RESULT}" \
+    -s "HOP_REPLAY_SOURCE_EXECUTION_ID=${executionId}"
+  code=$?
+done
+
+exit "${code}"
+----
+
+* `WORKFLOW` is in single quotes, so hop run resolves `+${PROJECT_HOME}+` after it enables the project.
+* `RESULT` is an absolute path.
+* The `executionId` comes from the first run only: every replay uses that id.
+* Exit code `2` (Hop Run could not start the run) and `9` (wrong options) are not retried.
+* Combine it with the overlap protection and the log settings in xref:how-to-guides/scheduling-workflows-and-pipelines.adoc#_a_wrapper_around_hop_run[Scheduling workflows and pipelines], so a slow retry doesn't overlap the next scheduled run.
+
+== See also
+
+* xref:how-to-guides/scheduling-workflows-and-pipelines.adoc[Scheduling workflows and pipelines]: the command a scheduler runs, and a recipe per scheduler
+* xref:hop-run/index.adoc[Hop Run]: options, exit codes and the result file
+* xref:workflow/replay-gate.adoc[Replay Gates and Workflow Replay]
+* xref:workflow/actions/checkdatacatalog.adoc[Check data catalog]
+* xref:hop-tools/hop-test.adoc[hop test]
