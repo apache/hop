@@ -1,0 +1,20 @@
+From: Apache Hop <dev@hop.apache.org>
+To: Tika Test <tika@example.com>
+Subject: Hop Tika mail sample
+Date: Wed, 09 Dec 2026 10:00:00 +0000
+Message-ID: <tika-sample@hop.apache.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="hop-boundary"
+
+--hop-boundary
+Content-Type: text/plain; charset=UTF-8
+
+Apache Hop reads the body of a mail message with Apache Tika.
+
+--hop-boundary
+Content-Type: text/plain; charset=UTF-8; name="attachment.txt"
+Content-Disposition: attachment; filename="attachment.txt"
+
+Text of the mail attachment.
+
+--hop-boundary--

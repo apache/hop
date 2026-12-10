@@ -155,7 +155,9 @@ class FormulaParserTest {
           @Override
           public void rowWrittenEvent(final IRowMeta rowMeta, final Object[] row) {
             assertEquals("B", row[4]);
-            assertEquals(Integer.toString(counter.getAndIncrement()), row[5]);
+            // TEXT(12, "#.###") is "12." in Excel, and in Apache POI since 6.0: a whole number
+            // keeps the decimal point of a "#." format.
+            assertEquals(counter.getAndIncrement() + ".", row[5]);
           }
         });
 

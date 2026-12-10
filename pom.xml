@@ -617,6 +617,7 @@
                         <exclude>**/integration-tests/**/*.avsc</exclude>
                         <exclude>**/integration-tests/**/*.xls</exclude>
                         <exclude>**/integration-tests/**/*.xlsx</exclude>
+                        <exclude>**/integration-tests/transforms/files/tika/**</exclude>
                         <exclude>**/integration-tests/**/*.json</exclude>
                         <exclude>**/integration-tests/**/*.json.old</exclude>
                         <exclude>**/integration-tests/**/*.edi</exclude>

@@ -1,0 +1,5 @@
+shortFilename,title,from3,from4,pdfVersion3,pdfVersion4
+tika-sample.eml,Hop Tika mail sample,,Apache Hop <dev@hop.apache.org>,,
+tika-sample.eml,Hop Tika mail sample,Apache Hop <dev@hop.apache.org>,,,
+tika-sample.pdf,Hop Tika PDF sample,,,,1.6
+tika-sample.pdf,Hop Tika PDF sample,,,1.6,

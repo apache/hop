@@ -1,0 +1,48 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "shortFilename",
+          "data_set_field": "shortFilename"
+        },
+        {
+          "transform_field": "contentType",
+          "data_set_field": "contentType"
+        },
+        {
+          "transform_field": "title",
+          "data_set_field": "title"
+        },
+        {
+          "transform_field": "creator",
+          "data_set_field": "creator"
+        },
+        {
+          "transform_field": "pages",
+          "data_set_field": "pages"
+        },
+        {
+          "transform_field": "subject",
+          "data_set_field": "subject"
+        }
+      ],
+      "field_order": [
+        "shortFilename"
+      ],
+      "transform_name": "validate",
+      "data_set_name": "golden-apache-tika-local-metadata"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0037-apache-tika-local-metadata UNIT",
+  "description": "",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0037-apache-tika-local-metadata.hpl",
+  "test_type": "UNIT_TEST"
+}

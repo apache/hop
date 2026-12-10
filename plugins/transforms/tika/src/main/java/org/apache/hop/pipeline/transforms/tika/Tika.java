@@ -472,7 +472,8 @@ public class Tika extends BaseTransform<TikaMeta, TikaData> {
       }
       try {
         ClassLoader classLoader = meta.getClass().getClassLoader();
-        data.tikaOutput = new TikaOutput(classLoader, getLogChannel(), this);
+        data.tikaOutput =
+            new TikaOutput(classLoader, getLogChannel(), this, meta.isLegacyMetadataKeys());
       } catch (Exception e) {
         logError("Tika Error", e);
       }

@@ -18,7 +18,6 @@
 package org.apache.hop.pipeline.transforms.tika;
 
 import com.google.gson.Gson;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
@@ -30,6 +29,7 @@ import java.text.NumberFormat;
 import java.text.ParsePosition;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import javax.xml.XMLConstants;
 import javax.xml.transform.OutputKeys;
@@ -42,30 +42,36 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
-import org.apache.tika.Tika;
-import org.apache.tika.config.TikaConfig;
+import org.apache.tika.config.ServiceLoader;
+import org.apache.tika.detect.DefaultDetector;
 import org.apache.tika.detect.Detector;
+import org.apache.tika.exception.TikaException;
 import org.apache.tika.io.TikaInputStream;
 import org.apache.tika.metadata.Metadata;
-import org.apache.tika.mime.MimeTypeException;
+import org.apache.tika.metadata.filter.LegacyKeyMigrationFilter;
+import org.apache.tika.mime.MimeTypes;
+import org.apache.tika.parser.AutoDetectParser;
+import org.apache.tika.parser.DefaultParser;
 import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.Parser;
 import org.apache.tika.parser.PasswordProvider;
 import org.apache.tika.sax.BodyContentHandler;
 import org.apache.tika.sax.ExpandedTitleContentHandler;
 import org.xml.sax.ContentHandler;
+import org.xml.sax.SAXException;
 import org.xml.sax.helpers.DefaultHandler;
 
 public class TikaOutput {
 
-  private final TikaConfig tikaConfig;
-  private final Tika tika;
   private final ILogChannel log;
   private final IVariables variables;
 
   private final ParseContext context;
   private final Detector detector;
   private final Parser parser;
+
+  /** Renames the metadata keys to their Tika 3 names, or <code>null</code> to leave them alone */
+  private final LegacyKeyMigrationFilter legacyKeyFilter;
 
   private Metadata lastMetadata;
 
@@ -74,20 +80,53 @@ public class TikaOutput {
 
   private final boolean prettyPrint = false;
 
-  public TikaOutput(ClassLoader classLoader, ILogChannel log, IVariables variables)
-      throws IOException, MimeTypeException {
-    tikaConfig = new TikaConfig(classLoader);
+  /**
+   * @param classLoader the class loader to find the Tika parsers and detectors with
+   * @param log the log channel to use
+   * @param variables the variables to use
+   * @param legacyMetadataKeys true to name the metadata keys the way Tika 3 did
+   */
+  public TikaOutput(
+      ClassLoader classLoader, ILogChannel log, IVariables variables, boolean legacyMetadataKeys) {
     this.log = log;
     this.variables = variables;
-    tika = new Tika(tikaConfig);
+    this.legacyKeyFilter = legacyMetadataKeys ? createLegacyKeyFilter() : null;
+
+    // The parsers and detectors are found through the plugin's class loader: the context class
+    // loader of a Hop thread doesn't see the jars in the Tika plugin's lib folder.
+    //
+    ServiceLoader serviceLoader = new ServiceLoader(classLoader);
+    MimeTypes mimeTypes = MimeTypes.getDefaultMimeTypes(classLoader);
+    detector = new DefaultDetector(mimeTypes, serviceLoader);
+    parser =
+        new AutoDetectParser(
+            detector, new DefaultParser(mimeTypes.getMediaTypeRegistry(), serviceLoader));
     context = new ParseContext();
-    detector = tika.getDetector();
-    parser = tika.getParser();
     context.set(Parser.class, parser);
 
     // TODO: add the password variable to use as an option in the Tika transform metadata
     //
     context.set(PasswordProvider.class, metadata -> variables.getVariable("TIKA_PASSWORD"));
+  }
+
+  private static LegacyKeyMigrationFilter createLegacyKeyFilter() {
+    LegacyKeyMigrationFilter.Config config = new LegacyKeyMigrationFilter.Config();
+    config.direction = LegacyKeyMigrationFilter.Direction.V4_TO_V3;
+    return new LegacyKeyMigrationFilter(config);
+  }
+
+  /**
+   * Gives the metadata with the key names to output. The given metadata isn't changed: Tika can
+   * still be working with it when the document ends.
+   */
+  private Metadata toOutputMetadata(Metadata metadata) throws TikaException {
+    if (legacyKeyFilter == null) {
+      return metadata;
+    }
+    Metadata renamed = new Metadata();
+    renamed.putAll(metadata);
+    legacyKeyFilter.filter(List.of(renamed));
+    return renamed;
   }
 
   /**
@@ -125,7 +164,10 @@ public class TikaOutput {
   private static TransformerHandler getTransformerHandler(
       OutputStream output, String method, String encoding, boolean prettyPrint)
       throws TransformerConfigurationException {
-    SAXTransformerFactory factory = (SAXTransformerFactory) TransformerFactory.newInstance();
+    // The JDK's own XSLT: the provider newInstance() finds on the class path is Saxon 8.7 from
+    // lib/core, which rejects the secure-processing attributes below.
+    //
+    SAXTransformerFactory factory = (SAXTransformerFactory) TransformerFactory.newDefaultInstance();
     factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
     factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
 
@@ -227,11 +269,12 @@ public class TikaOutput {
 
   public void parse(InputStream in, String outputFormat, OutputStream out) throws Exception {
 
-    InputStream input = TikaInputStream.get(in);
+    TikaInputStream input = TikaInputStream.get(in);
     OutputType type = getTypeByName(outputFormat);
     try {
       lastMetadata = new Metadata();
       type.process(input, out, lastMetadata);
+      lastMetadata = toOutputMetadata(lastMetadata);
     } catch (Exception e) {
       throw new HopException("Error processing output type : " + type.toString(), e);
     } finally {
@@ -254,7 +297,7 @@ public class TikaOutput {
 
   private class OutputType {
 
-    public void process(InputStream input, OutputStream output, Metadata metadata)
+    public void process(TikaInputStream input, OutputStream output, Metadata metadata)
         throws Exception {
       ContentHandler handler = getContentHandler(output, metadata);
       parser.parse(input, handler, metadata, context);
@@ -288,15 +331,21 @@ public class TikaOutput {
     }
 
     @Override
-    public void endDocument() {
-      String[] names = metadata.names();
+    public void endDocument() throws SAXException {
+      Metadata outputMetadata;
+      try {
+        outputMetadata = toOutputMetadata(metadata);
+      } catch (TikaException e) {
+        throw new SAXException("Error renaming the metadata keys", e);
+      }
+      String[] names = outputMetadata.names();
       Arrays.sort(names);
-      outputMetadata(names);
+      outputMetadata(outputMetadata, names);
       writer.flush();
       this.metOutput = true;
     }
 
-    public void outputMetadata(String[] names) {
+    public void outputMetadata(Metadata metadata, String[] names) {
       for (String name : names) {
         for (String value : metadata.getValues(name)) {
           writer.println(name + ": " + value);
@@ -322,7 +371,7 @@ public class TikaOutput {
     }
 
     @Override
-    public void outputMetadata(String[] names) {
+    public void outputMetadata(Metadata metadata, String[] names) {
       writer.print("{ ");
       boolean first = true;
       for (String name : names) {

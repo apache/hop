@@ -1,0 +1,47 @@
+shortFilename,lineNr,line
+tika-archive.zip,1,first.txt
+tika-archive.zip,2,First file inside the archive.
+tika-archive.zip,3,folder/second.txt
+tika-archive.zip,4,Second file inside the archive.
+tika-encrypted.docx,1,Hop Tika encrypted sample
+tika-encrypted.docx,2,Apache Hop reads the text of a Word document with Apache Tika.
+tika-encrypted.docx,3,Product Amount
+tika-encrypted.docx,4,Widget 12.5
+tika-encrypted.docx,5,Gadget 7.25
+tika-encrypted.docx,6,The last line of the Word document.
+tika-sample-utf8.txt,1,Hop Tika plain text sample
+tika-sample-utf8.txt,2,"Café, naïve, Ωmega, 東京"
+tika-sample.docx,1,Hop Tika Word sample
+tika-sample.docx,2,Apache Hop reads the text of a Word document with Apache Tika.
+tika-sample.docx,3,Product Amount
+tika-sample.docx,4,Widget 12.5
+tika-sample.docx,5,Gadget 7.25
+tika-sample.docx,6,The last line of the Word document.
+tika-sample.eml,1,Apache Hop reads the body of a mail message with Apache Tika.
+tika-sample.eml,2,Text of the mail attachment.
+tika-sample.html,1,Navigation link
+tika-sample.html,2,HTML heading
+tika-sample.html,3,Apache Hop reads the text of a web page with Apache Tika.
+tika-sample.html,4,First item
+tika-sample.html,5,Second item
+tika-sample.html,6,Footer text
+tika-sample.pdf,1,First page of the PDF document.
+tika-sample.pdf,2,Second page of the PDF document.
+tika-sample.pptx,1,First slide
+tika-sample.pptx,2,Apache Hop reads slides with Apache Tika.
+tika-sample.pptx,3,Second slide
+tika-sample.pptx,4,The last slide of the presentation.
+tika-sample.xls,1,Orders
+tika-sample.xls,2,Id Product Amount
+tika-sample.xls,3,1 Widget 12.5
+tika-sample.xls,4,2 Gadget 7.25
+tika-sample.xls,5,Total 19.75
+tika-sample.xls,6,Notes
+tika-sample.xls,7,Second sheet of the workbook
+tika-sample.xlsx,1,Orders
+tika-sample.xlsx,2,Id Product Amount
+tika-sample.xlsx,3,1 Widget 12.5
+tika-sample.xlsx,4,2 Gadget 7.25
+tika-sample.xlsx,5,Total 19.75
+tika-sample.xlsx,6,Notes
+tika-sample.xlsx,7,Second sheet of the workbook

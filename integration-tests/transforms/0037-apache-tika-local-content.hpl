@@ -1,0 +1,330 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0037-apache-tika-local-content</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>The text Tika extracts from each local sample file, one row per non-empty line.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <pipeline_status>0</pipeline_status>
+    <parameters>
+      <parameter>
+        <name>TIKA_PASSWORD</name>
+        <default_value>hop-tika-secret</default_value>
+        <description>Password of files/tika/tika-encrypted.docx</description>
+      </parameter>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/09 10:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/09 10:00:00.000</modified_date>
+  </info>
+  <notepads>
+  </notepads>
+  <order>
+    <hop>
+      <from>Apache Tika</from>
+      <to>split lines</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>split lines</from>
+      <to>collapse whitespace</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>collapse whitespace</from>
+      <to>trim</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>trim</from>
+      <to>non-empty lines</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>non-empty lines</from>
+      <to>line number</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>line number</from>
+      <to>select</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>select</from>
+      <to>validate</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>Apache Tika</name>
+    <type>Tika</type>
+    <description>Reads every file in files/tika. tika-encrypted.docx opens with the TIKA_PASSWORD parameter.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <add-result-file>N</add-result-file>
+    <content-field>content</content-field>
+    <dynamic-filename-field/>
+    <encoding>UTF-8</encoding>
+    <extension-field/>
+    <file-in-field>N</file-in-field>
+    <file-size-field/>
+    <files>
+      <file>
+        <exclude-mask>.*README\.md$</exclude-mask>
+        <include-sub-folders>N</include-sub-folders>
+        <mask>.*</mask>
+        <name>${PROJECT_HOME}/files/tika</name>
+        <required>Y</required>
+      </file>
+    </files>
+    <hidden-field/>
+    <ignore-empty-file>N</ignore-empty-file>
+    <include-filename-field/>
+    <include-row-number-field/>
+    <last-modification-time-field/>
+    <metadata-field>metadata</metadata-field>
+    <output-format>Plain text</output-format>
+    <path-field/>
+    <root-uri-field/>
+    <row-limit>0</row-limit>
+    <short-filename-field>shortFilename</short-filename-field>
+    <uri-field/>
+    <attributes/>
+    <GUI>
+      <xloc>96</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>split lines</name>
+    <type>SplitFieldToRows3</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <splitfield>content</splitfield>
+    <delimiter>\r?\n</delimiter>
+    <enclosure/>
+    <newfield>line</newfield>
+    <rownum>N</rownum>
+    <rownum_field/>
+    <resetrownumber>Y</resetrownumber>
+    <delimiter_is_regex>Y</delimiter_is_regex>
+    <exclude_split_field>N</exclude_split_field>
+    <attributes/>
+    <GUI>
+      <xloc>240</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>collapse whitespace</name>
+    <type>ReplaceString</type>
+    <description>Tabs, runs of spaces and non-breaking layout differ between Tika versions: every run of whitespace becomes one space.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <in_stream_name>line</in_stream_name>
+        <out_stream_name/>
+        <use_regex>Y</use_regex>
+        <replace_string>\s+</replace_string>
+        <replace_by_string> </replace_by_string>
+        <set_empty_string>N</set_empty_string>
+        <replace_field_by_string/>
+        <whole_word>N</whole_word>
+        <case_sensitive>N</case_sensitive>
+        <is_unicode>N</is_unicode>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>384</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>trim</name>
+    <type>StringOperations</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <in_stream_name>line</in_stream_name>
+        <out_stream_name/>
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>528</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>non-empty lines</name>
+    <type>FilterRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <compare>
+      <condition>
+        <conditions>
+        </conditions>
+        <function>IS NOT NULL</function>
+        <leftvalue>line</leftvalue>
+        <negated>N</negated>
+        <operator>-</operator>
+      </condition>
+    </compare>
+    <send_true_to>line number</send_true_to>
+    <send_false_to/>
+    <attributes/>
+    <GUI>
+      <xloc>672</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>line number</name>
+    <type>FieldsChangeSequence</type>
+    <description>Numbers the non-empty lines of each file from 1.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>shortFilename</name>
+      </field>
+    </fields>
+    <resultfieldName>lineNr</resultfieldName>
+    <start>1</start>
+    <increment>1</increment>
+    <attributes/>
+    <GUI>
+      <xloc>816</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>select</name>
+    <type>SelectValues</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>shortFilename</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>lineNr</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <field>
+        <name>line</name>
+        <rename/>
+        <length>-2</length>
+        <precision>-2</precision>
+      </field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>960</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>validate</name>
+    <type>Dummy</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+
+    <attributes/>
+    <GUI>
+      <xloc>1104</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>
