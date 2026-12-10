@@ -18,6 +18,7 @@
 package org.apache.hop.workflow.actions.sql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,9 +28,19 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.core.annotations.Action;
+import org.apache.hop.core.plugins.ActionPluginType;
+import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.resource.ResourceDefinition;
 import org.apache.hop.resource.SequenceResourceNaming;
+import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.action.ActionMeta;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,6 +48,13 @@ import org.junit.jupiter.api.io.TempDir;
 class ActionSqlExportResourcesTest {
 
   @TempDir Path tempDir;
+
+  @BeforeAll
+  static void setUpClass() throws Exception {
+    HopClientEnvironment.init();
+    PluginRegistry.getInstance()
+        .registerPluginClass(ActionSql.class.getName(), ActionPluginType.class, Action.class);
+  }
 
   @Test
   void bundlesTheSqlFileIntoTheExport() throws Exception {
@@ -94,5 +112,42 @@ class ActionSqlExportResourcesTest {
 
     assertNull(result);
     assertTrue(definitions.isEmpty());
+  }
+
+  @Test
+  void bundlesTheSqlFileInTheFolderOfAChildWorkflow() throws Exception {
+    // main.hwf in tempDir runs sub/child.hwf. Both folders have a q.sql: the child's statements
+    // are the ones to bundle, as the child reads them from its own folder when it runs.
+    //
+    Path childFolder = Files.createDirectories(tempDir.resolve("sub"));
+    Files.write(tempDir.resolve("q.sql"), "TRUNCATE TABLE parent".getBytes(StandardCharsets.UTF_8));
+    Files.write(
+        childFolder.resolve("q.sql"), "TRUNCATE TABLE child".getBytes(StandardCharsets.UTF_8));
+
+    ActionSql action = new ActionSql("run-ddl");
+    action.setSqlFromFile(true);
+    action.setSqlFilename("${" + Const.INTERNAL_VARIABLE_ENTRY_CURRENT_FOLDER + "}/q.sql");
+    WorkflowMeta child = new WorkflowMeta();
+    child.setName("child");
+    child.setFilename(childFolder.resolve("child.hwf").toString());
+    child.addAction(new ActionMeta(action));
+
+    // The Workflow action passes on the variables of the parent workflow.
+    //
+    IVariables parentVariables = new Variables();
+    parentVariables.setVariable(
+        Const.INTERNAL_VARIABLE_ENTRY_CURRENT_FOLDER,
+        HopVfs.getFileObject(tempDir.toString()).getName().getURI());
+
+    Map<String, ResourceDefinition> definitions = new HashMap<>();
+    child.exportResources(
+        parentVariables, definitions, new SequenceResourceNaming(), new MemoryMetadataProvider());
+
+    assertTrue(
+        definitions.values().stream().anyMatch(d -> "TRUNCATE TABLE child".equals(d.getContent())),
+        "the child's q.sql is bundled");
+    assertFalse(
+        definitions.values().stream().anyMatch(d -> "TRUNCATE TABLE parent".equals(d.getContent())),
+        "the parent's q.sql is not bundled");
   }
 }

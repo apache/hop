@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.tableinput;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,9 +28,19 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.plugins.TransformPluginType;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.resource.ResourceDefinition;
 import org.apache.hop.resource.SequenceResourceNaming;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -37,6 +48,14 @@ import org.junit.jupiter.api.io.TempDir;
 class TableInputExportResourcesTest {
 
   @TempDir Path tempDir;
+
+  @BeforeAll
+  static void setUpClass() throws Exception {
+    HopClientEnvironment.init();
+    PluginRegistry.getInstance()
+        .registerPluginClass(
+            TableInputMeta.class.getName(), TransformPluginType.class, Transform.class);
+  }
 
   @Test
   void bundlesTheSqlFileIntoTheExport() throws Exception {
@@ -114,5 +133,40 @@ class TableInputExportResourcesTest {
 
     assertNull(result);
     assertTrue(definitions.isEmpty());
+  }
+
+  @Test
+  void bundlesTheSqlFileInTheFolderOfAChildPipeline() throws Exception {
+    // A workflow in tempDir runs sub/child.hpl. Both folders have a q.sql: the child's query is
+    // the one to bundle, as the child reads it from its own folder when it runs.
+    //
+    Path childFolder = Files.createDirectories(tempDir.resolve("sub"));
+    Files.write(tempDir.resolve("q.sql"), "SELECT 'parent'".getBytes(StandardCharsets.UTF_8));
+    Files.write(childFolder.resolve("q.sql"), "SELECT 'child'".getBytes(StandardCharsets.UTF_8));
+
+    TableInputMeta tableInput = new TableInputMeta();
+    tableInput.setSqlFromFile("${" + Const.INTERNAL_VARIABLE_ENTRY_CURRENT_FOLDER + "}/q.sql");
+    PipelineMeta child = new PipelineMeta();
+    child.setName("child");
+    child.setFilename(childFolder.resolve("child.hpl").toString());
+    child.addTransform(new TransformMeta("Read query", tableInput));
+
+    // The Pipeline action passes on the variables of the parent workflow.
+    //
+    IVariables parentVariables = new Variables();
+    parentVariables.setVariable(
+        Const.INTERNAL_VARIABLE_ENTRY_CURRENT_FOLDER,
+        HopVfs.getFileObject(tempDir.toString()).getName().getURI());
+
+    Map<String, ResourceDefinition> definitions = new HashMap<>();
+    child.exportResources(
+        parentVariables, definitions, new SequenceResourceNaming(), new MemoryMetadataProvider());
+
+    assertTrue(
+        definitions.values().stream().anyMatch(d -> "SELECT 'child'".equals(d.getContent())),
+        "the child's q.sql is bundled");
+    assertFalse(
+        definitions.values().stream().anyMatch(d -> "SELECT 'parent'".equals(d.getContent())),
+        "the parent's q.sql is not bundled");
   }
 }

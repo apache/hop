@@ -3481,10 +3481,13 @@ public class PipelineMeta extends AbstractMeta
           // format...
 
           // loop over transforms, databases will be exported to XML anyway.
+          // The transforms resolve their references in the folder of this pipeline, as they do
+          // when it runs, not in the folder of a parent workflow or pipeline that exports it.
           //
+          IVariables pipelineVariables = variablesInFolderOf(variables, fileObject);
           for (TransformMeta transformMeta : pipelineMeta.getTransforms()) {
             transformMeta.exportResources(
-                variables, definitions, iResourceNaming, metadataProvider);
+                pipelineVariables, definitions, iResourceNaming, metadataProvider);
           }
 
           // Change the filename, calling this sets internal variables
@@ -3515,6 +3518,21 @@ public class PipelineMeta extends AbstractMeta
       throw new HopException(
           BaseMessages.getString(PKG, CONST_ERROR_OPENING_OR_VALIDATING, getFilename()), e);
     }
+  }
+
+  /**
+   * A copy of the given variables with the internal folder and filename variables set for the given
+   * pipeline file, the way they are set when that pipeline runs.
+   */
+  private static IVariables variablesInFolderOf(IVariables variables, FileObject fileObject) {
+    IVariables pipelineVariables = new Variables();
+    pipelineVariables.copyFrom(variables);
+    String folder = fileObject.getName().getParent().getURI();
+    pipelineVariables.setVariable(Const.INTERNAL_VARIABLE_PIPELINE_FILENAME_DIRECTORY, folder);
+    pipelineVariables.setVariable(
+        Const.INTERNAL_VARIABLE_PIPELINE_FILENAME_NAME, fileObject.getName().getBaseName());
+    pipelineVariables.setVariable(Const.INTERNAL_VARIABLE_ENTRY_CURRENT_FOLDER, folder);
+    return pipelineVariables;
   }
 
   /**
