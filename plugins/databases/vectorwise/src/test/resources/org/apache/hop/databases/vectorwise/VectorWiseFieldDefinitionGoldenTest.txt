@@ -3,8 +3,8 @@
 # Records current behaviour including known bugs. See the class javadoc.
 
 [plain]
-STRING       len=      -1 prec=  -1 -        -> VARCHAR(9999)
-STRING       len=       0 prec=   0 -        -> VARCHAR(9999)
+STRING       len=      -1 prec=  -1 -        -> VARCHAR(32000)
+STRING       len=       0 prec=   0 -        -> VARCHAR(32000)
 STRING       len=       4 prec=   0 -        -> VARCHAR(4)
 STRING       len=       9 prec=   0 -        -> VARCHAR(9)
 STRING       len=      10 prec=   2 -        -> VARCHAR(10)
@@ -227,8 +227,8 @@ BIGNUMBER    len= 9999999 prec=   0 pk       -> BIGINT PRIMARY KEY NOT NULL
 BIGNUMBER    len= 9999999 prec=   0 autoinc  -> GENERATED ALWAYS AS IDENTITY START WITH 1 INCREMENT BY 1
 
 [alter]
-STRING       len=      -1 prec=  -1 add      -> ALTER TABLE TBL ADD COLUMN COL VARCHAR(9999)
-STRING       len=      -1 prec=  -1 modify   -> ALTER TABLE TBL ALTER COLUMN COL VARCHAR(9999)
+STRING       len=      -1 prec=  -1 add      -> ALTER TABLE TBL ADD COLUMN COL VARCHAR(32000)
+STRING       len=      -1 prec=  -1 modify   -> ALTER TABLE TBL ALTER COLUMN COL VARCHAR(32000)
 STRING       len=      10 prec=   2 add      -> ALTER TABLE TBL ADD COLUMN COL VARCHAR(10)
 STRING       len=      10 prec=   2 modify   -> ALTER TABLE TBL ALTER COLUMN COL VARCHAR(10)
 STRING       len=      15 prec=   0 add      -> ALTER TABLE TBL ADD COLUMN COL VARCHAR(15)

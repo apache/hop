@@ -187,7 +187,7 @@ class GenericDatabaseMetaTest {
             "FOO", new ValueMetaString("BAR", 15, 0), "", false, "", true));
 
     assertEquals(
-        "ALTER TABLE FOO MODIFY BAR VARCHAR()",
+        "ALTER TABLE FOO MODIFY BAR TEXT",
         nativeMeta.getModifyColumnStatement(
             "FOO", new ValueMetaString("BAR"), "", false, "", true)); // I think this is a bug ..
 

@@ -453,7 +453,7 @@ class SingleStoreDatabaseMetaTest {
             "FOO", new ValueMetaString("BAR", 15, 0), "", false, "", true));
 
     assertEquals(
-        "ALTER TABLE FOO MODIFY BAR TINYTEXT",
+        "ALTER TABLE FOO MODIFY BAR LONGTEXT",
         nativeMeta.getModifyColumnStatement(
             "FOO", new ValueMetaString("BAR"), "", false, "", true));
 

@@ -183,16 +183,11 @@ public class AS400DatabaseMeta extends BaseDatabaseMeta implements IDatabase {
         }
         break;
       case IValueMeta.TYPE_STRING:
-        if (length > getMaxVARCHARLength() || length >= DatabaseMeta.CLOB_LENGTH) {
-          retval += "CLOB";
+        if (length <= 0 || length > getMaxVARCHARLength() || length >= DatabaseMeta.CLOB_LENGTH) {
+          retval += "CLOB"; // When the field length is uncertain or exceeds the limit, it should be
+          // treated as the same case.
         } else {
-          retval += "VARCHAR";
-          if (length > 0) {
-            retval += "(" + length;
-          } else {
-            retval += "("; // Maybe use some default DB String length?
-          }
-          retval += ")";
+          retval += "VARCHAR(" + length + ")";
         }
         break;
       default:

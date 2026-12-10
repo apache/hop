@@ -189,12 +189,13 @@ public class SAPDBDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
         break;
       case IValueMeta.TYPE_STRING:
         if (length < 32720) {
-          retval += "VARCHAR";
+          retval += "VARCHAR(";
           if (length > 0) {
-            retval += "(" + length + ")";
+            retval += length;
           } else {
-            retval += "(8000)"; // Maybe use some default DB String length?
+            retval += "8000";
           }
+          retval += ")";
         } else {
           retval += "BLOB SUB_TYPE TEXT";
         }

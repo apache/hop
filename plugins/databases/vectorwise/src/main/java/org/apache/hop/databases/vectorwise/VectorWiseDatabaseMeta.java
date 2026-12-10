@@ -168,7 +168,7 @@ public class VectorWiseDatabaseMeta extends IngresDatabaseMeta implements IDatab
             retval += "VARCHAR(" + length + ")";
           }
         } else {
-          retval += "VARCHAR(9999)";
+          retval += "VARCHAR(32000)";
         }
         break;
       default:

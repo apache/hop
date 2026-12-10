@@ -199,13 +199,9 @@ public class InterbaseDatabaseMeta extends BaseDatabaseMeta implements IDatabase
         }
         break;
       case IValueMeta.TYPE_STRING:
-        if (length < 32664) {
+        if (length < 32664 && length > 0) {
           retval += CONST_VARCHAR;
-          if (length > 0) {
-            retval += "(" + length + ")";
-          } else {
-            retval += "(32664)"; // Maybe use some default DB String length?
-          }
+          retval += "(" + length + ")";
         } else {
           retval += "BLOB SUB_TYPE TEXT";
         }

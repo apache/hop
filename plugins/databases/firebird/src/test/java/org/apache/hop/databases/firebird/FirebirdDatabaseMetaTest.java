@@ -843,7 +843,7 @@ class FirebirdDatabaseMetaTest {
             new ValueMetaNumber("FOO", -7, 33), "", "", false, false, false));
 
     assertEquals(
-        "VARCHAR(8000)",
+        "BLOB SUB_TYPE TEXT",
         nativeMeta.getFieldDefinition(
             new ValueMetaString("FOO", 0, 0), "", "", false, false, false));
 

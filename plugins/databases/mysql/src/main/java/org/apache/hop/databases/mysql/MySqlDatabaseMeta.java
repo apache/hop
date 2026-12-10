@@ -511,7 +511,7 @@ public class MySqlDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
             retval += "LONGTEXT";
           }
         } else {
-          retval += "TINYTEXT";
+          retval += "LONGTEXT";
         }
         break;
       case IValueMeta.TYPE_BINARY:
