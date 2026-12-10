@@ -20,6 +20,7 @@ package org.apache.hop.reflection.workflow.xp;
 import java.util.List;
 import java.util.Timer;
 import java.util.TimerTask;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
@@ -121,18 +122,47 @@ public class WorkflowStartLoggingXp implements IExtensionPoint<IWorkflowEngine<W
       }
     }
 
-    if (workflowLog.getWorkflowToLog().isEmpty()) {
+    if (shouldLogWorkflow(variables, workflowLog, workflow)) {
       logWorkflow(log, workflowLog, workflow, variables, loggingPipelineFilename);
-    } else {
-      for (String workflowToLog : workflowLog.getWorkflowToLog()) {
-        String workflowUri = HopVfs.getFileObject(workflow.getFilename()).getPublicURIString();
-        String workflowToLogUri =
-            HopVfs.getFileObject(variables.resolve(workflowToLog)).getPublicURIString();
-        if (workflowUri.equals(workflowToLogUri)) {
-          logWorkflow(log, workflowLog, workflow, variables, loggingPipelineFilename);
-        }
+    }
+  }
+
+  /**
+   * An empty list means that every workflow is logged. A filled list logs only the listed
+   * workflows, or with the exclude option set, every workflow except the listed ones.
+   */
+  static boolean shouldLogWorkflow(
+      IVariables variables, WorkflowLog workflowLog, IWorkflowEngine<WorkflowMeta> workflow)
+      throws HopException {
+
+    if (workflowLog.getWorkflowToLog().isEmpty()) {
+      return true;
+    }
+
+    // Log the workflow when it is or isn't in the list, depending on the exclude option.
+    //
+    return workflowLog.isExcludeListedWorkflows()
+        != isListedWorkflow(variables, workflowLog, workflow);
+  }
+
+  /** Checks whether the running workflow is one of the workflows in the list. */
+  static boolean isListedWorkflow(
+      IVariables variables, WorkflowLog workflowLog, IWorkflowEngine<WorkflowMeta> workflow)
+      throws HopException {
+
+    if (StringUtils.isEmpty(workflow.getFilename())) {
+      return false;
+    }
+
+    String workflowUri = HopVfs.getFileObject(workflow.getFilename()).getPublicURIString();
+    for (String workflowToLog : workflowLog.getWorkflowToLog()) {
+      String workflowToLogUri =
+          HopVfs.getFileObject(variables.resolve(workflowToLog)).getPublicURIString();
+      if (workflowUri.equals(workflowToLogUri)) {
+        return true;
       }
     }
+    return false;
   }
 
   private void logWorkflow(

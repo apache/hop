@@ -71,6 +71,7 @@ public class PipelineLogEditor extends MetadataEditor<PipelineLog> {
   private Button wPeriodic;
   private Label wlInterval;
   private TextVar wInterval;
+  private Button wExcludeListed;
   private TableView wPipelines;
 
   public PipelineLogEditor(
@@ -334,6 +335,19 @@ public class PipelineLogEditor extends MetadataEditor<PipelineLog> {
     fdlSources.top = new FormAttachment(lastControl, 2 * margin);
     wlSources.setLayoutData(fdlSources);
     lastControl = wlSources;
+
+    // Exclude the listed pipelines instead of logging only those?
+    //
+    wExcludeListed = new Button(parent, SWT.CHECK | SWT.LEFT);
+    PropsUi.setLook(wExcludeListed);
+    wExcludeListed.setText(
+        BaseMessages.getString(PKG, "PipelineLoggingEditor.ExcludeListed.Label"));
+    FormData fdExcludeListed = new FormData();
+    fdExcludeListed.left = new FormAttachment(0, 0);
+    fdExcludeListed.top = new FormAttachment(lastControl, margin);
+    wExcludeListed.setLayoutData(fdExcludeListed);
+    lastControl = wExcludeListed;
+
     ColumnInfo[] columns = {
       new ColumnInfo(
           BaseMessages.getString(PKG, "PipelineLoggingEditor.SourcesTable.Column.Pipeline"),
@@ -365,6 +379,7 @@ public class PipelineLogEditor extends MetadataEditor<PipelineLog> {
     wAtEnd.addListener(SWT.Selection, modifyListener);
     wPeriodic.addListener(SWT.Selection, modifyListener);
     wInterval.addListener(SWT.Modify, modifyListener);
+    wExcludeListed.addListener(SWT.Selection, modifyListener);
   }
 
   /**
@@ -478,6 +493,7 @@ public class PipelineLogEditor extends MetadataEditor<PipelineLog> {
     wAtEnd.setSelection(pl.isExecutingAtEnd());
     wPeriodic.setSelection(pl.isExecutingPeriodically());
     wInterval.setText(Const.NVL(pl.getIntervalInSeconds(), ""));
+    wExcludeListed.setSelection(pl.isExcludeListedPipelines());
     wPipelines.removeAll();
     List<PipelineToLogLocation> pipelinesToLog = pl.getPipelinesToLog();
     for (PipelineToLogLocation pipelineToLog : pipelinesToLog) {
@@ -500,6 +516,7 @@ public class PipelineLogEditor extends MetadataEditor<PipelineLog> {
     pl.setExecutingAtEnd(wAtEnd.getSelection());
     pl.setExecutingPeriodically(wPeriodic.getSelection());
     pl.setIntervalInSeconds(wInterval.getText());
+    pl.setExcludeListedPipelines(wExcludeListed.getSelection());
     List<PipelineToLogLocation> locations = new ArrayList<>();
     List<TableItem> items = wPipelines.getNonEmptyItems();
     for (TableItem item : items) {
