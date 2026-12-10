@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.insertupdate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -31,15 +32,20 @@ import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.DatabasePluginType;
 import org.apache.hop.core.logging.LoggingObject;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.databases.h2.H2DatabaseMeta;
+import org.apache.hop.datacatalog.DatasetRef;
+import org.apache.hop.datacatalog.PipelineDatasets;
+import org.apache.hop.datacatalog.PipelineDatasets.DeclaredDataset;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.staticschema.metadata.SchemaDefinition;
 import org.apache.hop.staticschema.metadata.SchemaFieldDefinition;
@@ -215,5 +221,78 @@ class InsertUpdateSchemaDefinitionTest {
         copy,
         metadataProvider);
     assertEquals(DEFINITION_NAME, copy.getSchemaDefinition());
+  }
+
+  /**
+   * A connection with a host and a database, as lineage and a data catalog name tables by them, and
+   * a schema definition made from its table public.orders. Nothing connects to it.
+   */
+  private DatabaseMeta warehouseWithOrdersDefinition() throws Exception {
+    DatabaseMeta warehouse =
+        new DatabaseMeta("warehouse", "H2", "Native", "db.example.com", "sales", "9092", "", "");
+    metadataProvider.getSerializer(DatabaseMeta.class).save(warehouse);
+    SchemaDefinition orders =
+        new SchemaDefinition(
+            "orders",
+            null,
+            new ArrayList<>(
+                List.of(
+                    new SchemaFieldDefinition("ID", "Integer"),
+                    new SchemaFieldDefinition("AMOUNT", "Number"))),
+            null,
+            null);
+    orders.setConnection("warehouse");
+    orders.setSchemaName("public");
+    orders.setTableName("orders");
+    metadataProvider.getSerializer(SchemaDefinition.class).save(orders);
+    return warehouse;
+  }
+
+  private PipelineMeta pipelineWith(String transformName, ITransformMeta meta) {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setMetadataProvider(metadataProvider);
+    pipelineMeta.addTransform(new TransformMeta(transformName, meta));
+    return pipelineMeta;
+  }
+
+  private List<DeclaredDataset> declared(String transformName, ITransformMeta meta) {
+    PipelineMeta pipelineMeta = pipelineWith(transformName, meta);
+    return PipelineDatasets.declaredBy(
+        pipelineMeta, pipelineMeta.findTransform(transformName), variables);
+  }
+
+  private static void assertComparedWith(
+      DatabaseMeta warehouse, String table, boolean read, List<DeclaredDataset> declared)
+      throws Exception {
+    assertEquals(1, declared.size(), declared.toString());
+    DeclaredDataset dataset = declared.get(0);
+    assertEquals(
+        DatasetRef.ofTable(warehouse, new Variables(), "public", table), dataset.dataset());
+    assertEquals(read, dataset.read());
+    assertTrue(dataset.wholeLayout());
+    assertEquals(List.of("ID", "AMOUNT"), List.of(dataset.fields().getFieldNames()));
+    assertEquals(IValueMeta.TYPE_INTEGER, dataset.fields().getValueMeta(0).getType());
+  }
+
+  @Test
+  void theDataCatalogCheckComparesTheFieldsOfTheSchemaDefinitionWithTheTargetTable()
+      throws Exception {
+    DatabaseMeta warehouse = warehouseWithOrdersDefinition();
+    // The schema definition was made from orders; the transform writes orders_staging
+    InsertUpdateMeta meta = metaWithDefinition();
+    meta.setConnection("warehouse");
+    meta.getInsertUpdateLookupField().setSchemaName("public");
+    meta.getInsertUpdateLookupField().setTableName("orders_staging");
+    meta.setSchemaDefinition("orders");
+
+    assertComparedWith(warehouse, "orders_staging", false, declared("Insert / update", meta));
+  }
+
+  @Test
+  void withoutASchemaDefinitionNothingIsDeclared() {
+    InsertUpdateMeta meta = metaWithDefinition();
+    meta.setSchemaDefinition(null);
+
+    assertNull(meta.declaredFields(pipelineWith("Insert / update", meta), variables));
   }
 }

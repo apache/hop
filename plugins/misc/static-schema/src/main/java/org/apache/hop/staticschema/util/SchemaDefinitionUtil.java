@@ -17,6 +17,8 @@
 
 package org.apache.hop.staticschema.util;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -34,6 +36,12 @@ import org.apache.hop.staticschema.metadata.SchemaDefinition;
 public class SchemaDefinitionUtil {
 
   private static final Class<?> PKG = SchemaDefinitionUtil.class;
+
+  /** A query that starts with SELECT * FROM. */
+  private static final Pattern SELECT_ALL_COLUMNS =
+      Pattern.compile("(?is)\\s*select\\s+\\*\\s+from\\s.*");
+
+  private static final Pattern SELECT = Pattern.compile("(?i)\\bselect\\b");
 
   public SchemaDefinition loadSchemaDefinition(
       IHopMetadataProvider metadataProvider, String schemaDefinitionName)
@@ -104,6 +112,43 @@ public class SchemaDefinitionUtil {
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /**
+   * The fields of a schema definition that describes the columns a query returns, for the check of
+   * the table the query reads against a data catalog. Only a query that returns every column of
+   * that table describes its layout: {@code SELECT * FROM} one table, see {@link
+   * #selectsAllColumns(String)}. A query that names its columns may leave columns out or rename
+   * them.
+   *
+   * @param definitionName the name of the schema definition, with variables resolved
+   * @param query the query as a run resolves it, or null when it can't be read
+   * @return the fields, or null for another query, or when the schema definition can't be loaded or
+   *     has no fields
+   */
+  public static IDeclaresDatasetFields.DeclaredFields declaredFieldsForQuery(
+      IHopMetadataProvider metadataProvider, String definitionName, String query) {
+    if (!selectsAllColumns(query)) {
+      return null;
+    }
+    return declaredFields(metadataProvider, definitionName, true);
+  }
+
+  /**
+   * True for a query that returns every column of the tables it reads: it starts with {@code SELECT
+   * * FROM} and has no other SELECT, so no subquery, union or common table expression. A join is
+   * left to the caller: the data catalog check only compares a query that reads one table.
+   */
+  public static boolean selectsAllColumns(String query) {
+    if (query == null || !SELECT_ALL_COLUMNS.matcher(query).matches()) {
+      return false;
+    }
+    Matcher select = SELECT.matcher(query);
+    int count = 0;
+    while (select.find()) {
+      count++;
+    }
+    return count == 1;
   }
 
   /**

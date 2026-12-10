@@ -47,6 +47,8 @@ import org.apache.hop.core.row.value.ValueMetaNone;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.datacatalog.IDeclaresDatasetFields;
+import org.apache.hop.datacatalog.IDeclaresDatasetFields.DeclaredFields;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.model.RelationalIoOperation;
@@ -78,7 +80,7 @@ import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
     })
 @GuiPlugin
 public class DatabaseJoinMeta extends BaseTransformMeta<DatabaseJoin, DatabaseJoinData>
-    implements IDeclaresLineage {
+    implements IDeclaresLineage, IDeclaresDatasetFields {
 
   private static final Class<?> PKG = DatabaseJoinMeta.class;
 
@@ -281,24 +283,47 @@ public class DatabaseJoinMeta extends BaseTransformMeta<DatabaseJoin, DatabaseJo
   @Override
   public List<IDeclaresLineage.Declaration> declaredLineage(
       IVariables variables, IRowMeta inputRowMeta) {
+    String query = preparedQuery(variables);
+    if (query == null) {
+      return List.of();
+    }
+    return List.of(
+        new IDeclaresLineage.DeclaredSql(
+            RelationalIoOperation.READ, variables.resolve(connection), query));
+  }
+
+  /** The query as a run prepares it, or null when there is none or it can't be read. */
+  private String preparedQuery(IVariables variables) {
     try {
       String query = getEffectiveSql(variables);
       if (Utils.isEmpty(query)) {
-        return List.of();
+        return null;
       }
       if (replaceVariables) {
         query = variables.resolve(query);
       }
       // The rules init() prepares the statement with
       Database.SqlSyntax syntax = sqlSyntax(findDatabaseMeta(variables));
-      return List.of(
-          new IDeclaresLineage.DeclaredSql(
-              RelationalIoOperation.READ,
-              variables.resolve(connection),
-              parseSqlParameterSpec(query, syntax).getPreparedSql()));
+      return parseSqlParameterSpec(query, syntax).getPreparedSql();
     } catch (HopException e) {
-      return List.of();
+      return null;
     }
+  }
+
+  /**
+   * The fields of the schema definition, for the check of the table the query reads against a data
+   * catalog. Only a {@code SELECT * FROM} query is compared, see {@link
+   * SchemaDefinitionUtil#declaredFieldsForQuery}.
+   */
+  @Override
+  public DeclaredFields declaredFields(PipelineMeta pipelineMeta, IVariables variables) {
+    if (!usesSchemaDefinition()) {
+      return null;
+    }
+    return SchemaDefinitionUtil.declaredFieldsForQuery(
+        pipelineMeta.getMetadataProvider(),
+        variables.resolve(schemaDefinition),
+        preparedQuery(variables));
   }
 
   /** The connection, when this transform is in a pipeline that has it. */

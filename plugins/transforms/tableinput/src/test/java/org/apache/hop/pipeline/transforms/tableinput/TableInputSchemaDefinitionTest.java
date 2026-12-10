@@ -18,7 +18,6 @@
 package org.apache.hop.pipeline.transforms.tableinput;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -383,20 +382,6 @@ class TableInputSchemaDefinitionTest {
       assertEquals(1, declared.size(), sql + ": " + declared);
       assertNull(declared.get(0).fields(), sql);
     }
-  }
-
-  @Test
-  void onlyASelectOfAllColumnsReturnsTheWholeTable() {
-    assertTrue(TableInputMeta.selectsAllColumns("SELECT * FROM public.orders"));
-    assertTrue(
-        TableInputMeta.selectsAllColumns(
-            "\n  select *\n  from orders\n  where id > 10 order by id"));
-    assertFalse(TableInputMeta.selectsAllColumns("SELECT o.* FROM orders o"));
-    assertFalse(TableInputMeta.selectsAllColumns("SELECT ID, NAME FROM orders"));
-    assertFalse(TableInputMeta.selectsAllColumns("SELECT * FROM a UNION SELECT * FROM b"));
-    assertFalse(
-        TableInputMeta.selectsAllColumns("WITH x AS (SELECT ID AS N FROM orders) SELECT * FROM x"));
-    assertFalse(TableInputMeta.selectsAllColumns(null));
   }
 
   @Test
