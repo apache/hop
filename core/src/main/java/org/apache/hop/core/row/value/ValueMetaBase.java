@@ -5862,8 +5862,8 @@ public class ValueMetaBase implements IValueMeta {
    * Get a value from a result set column based on the current value metadata
    *
    * @param iDatabase the database metadata to use
-   * @param resultSet The JDBC result set to read from
-   * @param index The column index (1-based)
+   * @param resultSet The JDBC result set, already positioned on a row
+   * @param index The column index (0-based)
    * @return The Hop native data type based on the value metadata
    * @throws HopDatabaseException in case something goes wrong.
    */
@@ -5906,7 +5906,13 @@ public class ValueMetaBase implements IValueMeta {
             break;
           }
         default:
-          break;
+          throw new HopDatabaseException(
+              BaseMessages.getString(
+                  PKG,
+                  "ValueMeta.Exception.NoResultSetReader",
+                  Integer.toString(index + 1),
+                  getName(),
+                  getTypeDesc()));
       }
       if (resultSet.wasNull()) {
         data = null;
