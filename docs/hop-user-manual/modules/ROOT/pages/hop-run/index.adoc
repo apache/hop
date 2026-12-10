@@ -251,6 +251,8 @@ Variables in the filename are resolved; any location Hop can write to works.
 Messages and stack traces in the file have credentials masked: passwords in URLs and connection strings, encrypted passwords, and the values of variables and parameters whose name contains password, pwd, token, secret or credential, or ends in API key, access key or private key (`DB_PASSWORD`, `MY_API_KEY`), when the value is at least 4 characters long.
 Other names are not masked: the value of `ENCRYPTION_KEY` shows as it is.
 
+xref:how-to-guides/catch-failures-and-rerun-safely.adoc[Catch failures before a run and rerun safely] shows a scheduler script that reads the result file and reruns only what failed.
+
 == Stopping Hop Run
 
 When Hop Run receives a termination signal (`SIGTERM`, `SIGINT` or `SIGHUP`) it stops the running pipeline or workflow the same way the Stop button in Hop GUI does, and waits for the run to end before the process exits.

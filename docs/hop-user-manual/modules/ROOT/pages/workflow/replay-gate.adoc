@@ -99,3 +99,4 @@ You can also select a Replay run configuration yourself, and set *Source executi
 * xref:workflow/workflow-run-configurations/replay-workflow-engine.adoc[Replay Workflow Engine Run Configuration]
 * xref:workflow/workflow-run-configurations/workflow-run-configurations.adoc[Workflow Run Configurations]
 * xref:hop-gui/perspective-execution-information.adoc[Execution Information Perspective]
+* xref:how-to-guides/catch-failures-and-rerun-safely.adoc[Catch failures before a run and rerun safely]: replay a failed run from a scheduler with hop run

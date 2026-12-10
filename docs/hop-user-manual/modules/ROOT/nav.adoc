@@ -690,5 +690,6 @@ under the License.
 ** xref:how-to-guides/hdfs-parquet-openshift.adoc[Write Parquet to Cloudera HDFS from OpenShift]
 ** xref:how-to-guides/scheduling-workflows-and-pipelines.adoc[Scheduling workflows and pipelines]
 ** xref:how-to-guides/run-hop-in-apache-airflow.adoc[Run Hop workflows and pipelines in Apache Airflow]
+** xref:how-to-guides/catch-failures-and-rerun-safely.adoc[Catch failures before a run and rerun safely]
 ** xref:how-to-guides/avoiding-deadlocks.adoc[Avoiding deadlocks]
 * xref:community-blogs/index.adoc[Community Posts]

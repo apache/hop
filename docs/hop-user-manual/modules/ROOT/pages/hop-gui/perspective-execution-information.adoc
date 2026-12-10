@@ -99,6 +99,7 @@ The status stored with the execution stays *Finished*, so Hop Server, remote run
 With the execution database location the tree doesn't use the background; the *Info* tab shows the status.
 
 To fail a pipeline on rejected rows instead, set the maximum number of errors in the error handling of the transform.
+Hop Run reports the same in `degraded` and `rejectedRows` of its xref:hop-run/index.adoc#_result_file[result file], see xref:how-to-guides/catch-failures-and-rerun-safely.adoc[Catch failures before a run and rerun safely].
 
 === Right-hand side tab folder
 
