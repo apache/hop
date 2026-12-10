@@ -56,6 +56,7 @@ import org.apache.hop.core.reflection.StringSearcher;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.IXml;
 import org.apache.hop.core.xml.XmlFormatter;
@@ -1728,11 +1729,14 @@ public class WorkflowMeta extends AbstractMeta
           // format...
 
           // loop over transforms, databases will be exported to XML anyway.
+          // The actions resolve their references in the folder of this workflow, as they do when
+          // it runs, not in the folder of a parent workflow that exports it.
           //
+          IVariables workflowVariables = variablesInFolderOf(variables, fileObject);
           for (ActionMeta actionMeta : workflowMeta.workflowActions) {
             actionMeta
                 .getAction()
-                .exportResources(variables, definitions, namingInterface, metadataProvider);
+                .exportResources(workflowVariables, definitions, namingInterface, metadataProvider);
           }
 
           // At the end, add ourselves to the map...
@@ -1758,6 +1762,21 @@ public class WorkflowMeta extends AbstractMeta
     }
 
     return resourceName;
+  }
+
+  /**
+   * A copy of the given variables with the internal folder and filename variables set for the given
+   * workflow file, the way they are set when that workflow runs.
+   */
+  private static IVariables variablesInFolderOf(IVariables variables, FileObject fileObject) {
+    IVariables workflowVariables = new Variables();
+    workflowVariables.copyFrom(variables);
+    String folder = fileObject.getName().getParent().getURI();
+    workflowVariables.setVariable(Const.INTERNAL_VARIABLE_WORKFLOW_FILENAME_FOLDER, folder);
+    workflowVariables.setVariable(
+        Const.INTERNAL_VARIABLE_WORKFLOW_FILENAME_NAME, fileObject.getName().getBaseName());
+    workflowVariables.setVariable(Const.INTERNAL_VARIABLE_ENTRY_CURRENT_FOLDER, folder);
+    return workflowVariables;
   }
 
   /**
