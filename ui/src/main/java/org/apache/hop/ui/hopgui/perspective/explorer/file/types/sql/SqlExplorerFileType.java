@@ -33,7 +33,7 @@ import org.apache.hop.ui.hopgui.perspective.explorer.file.types.text.BaseTextExp
     id = "SqlExplorerFileType",
     name = "SQL File Type",
     description = "SQL file handling in the explorer perspective",
-    image = "ui/images/file.svg")
+    image = "ui/images/sql.svg")
 public class SqlExplorerFileType extends BaseTextExplorerFileType<SqlExplorerFileTypeHandler> {
 
   public SqlExplorerFileType() {
