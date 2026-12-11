@@ -17,7 +17,7 @@ under the License.
 [[database-plugins-duckdb]]
 :documentationPath: /database/databases/
 :language: en_US
-:description: Connect Apache Hop to DuckDB: how to install the DuckDB plugin, how to share an in-memory database between transforms, and how DuckDB handles concurrent readers and writers.
+:description: Connect Apache Hop to DuckDB: how to install the DuckDB plugin, share an in-memory database between transforms, load extensions, read cloud storage with the credentials of Hop connections, and how DuckDB handles concurrent readers and writers.
 :page-marketplace: hop-databases-duckdb
 
 = DuckDB
@@ -73,6 +73,55 @@ DuckDB lets one process at a time write to a database file:
 * Only one process at a time can both read and write to the database.
 * Several processes can read from the database at the same time if none of them writes. Check *Read only* on the connection for that. The option has no effect on an in-memory database.
 * Within one Hop process all connections to a file have to agree: a read-only connection cannot open a file that another connection has open for writing, and the other way around.
+
+== Extensions
+
+*Extensions* lists the DuckDB extensions to install and load on every connection, separated by commas, for example `httpfs, spatial`.
+DuckDB downloads an extension the first time it is installed.
+An extension that is already in the extension folder is not downloaded again, and `json`, `parquet` and `icu` are built into the driver.
+
+*Extension folder* is where DuckDB keeps them, by default a folder in your home folder.
+To use extensions on a server without internet access, install them once on a machine that has it, copy the folder to the server and point *Extension folder* at it.
+
+Hop loads the extensions when it connects, before it runs the SQL statements you entered to run after connecting, so those statements can use them.
+
+== Reading and writing cloud storage
+
+DuckDB reads and writes files in cloud storage itself, for example in a Table input with
+
+[source,sql]
+----
+SELECT * FROM read_parquet('s3://sales/2026/*.parquet')
+----
+
+DuckDB needs credentials for that.
+Instead of writing them in SQL, list the Hop connections that hold them in *Storage connections*, separated by commas.
+When Hop connects, it creates a DuckDB secret from each of them.
+The credentials stay in the Hop connection, encrypted where Hop encrypts them, and follow its variables.
+
+[cols="1,3",options="header"]
+|===
+|Hop connection |DuckDB secret
+|S3 |An `s3` secret: the access keys, the AWS credential chain, or the profile of the connection, with the region and endpoint of the connection. Path style access is kept. A connection with its own *Credentials file* is not supported: DuckDB only reads the default AWS files. Use access keys, or leave *Credentials file* empty and set the environment variable `AWS_SHARED_CREDENTIALS_FILE` before you start Hop.
+|MinIO |An `s3` secret on the MinIO endpoint, with path style URLs.
+|Azure |An `azure` secret: the account key, the SAS token, or the Azure login for *Managed Identity*.
+|Google Cloud Storage |Not supported: DuckDB reads Google Cloud Storage with HMAC keys, not with a service account key. Create a `gcs` secret in the SQL to run after connecting instead.
+|===
+
+When several connections are of the same kind, follow a name with `=` and the URL prefix its secret is for, for example `archive=s3://archive-bucket, lake=s3://lake-bucket`.
+DuckDB then uses the secret with the longest prefix that matches the file.
+
+A secret has the name of the Hop connection, and you can see it with `SELECT * FROM duckdb_secrets()`, which leaves out the keys.
+It belongs to the one database connection Hop made it for: other connections to the same database, also those of other projects, cannot see or use it.
+It is gone when that connection closes and is never stored in the database file.
+
+Any SQL that runs on the connection can read and write what the credentials give access to, so use credentials that are limited to the storage you need.
+DuckDB shows the keys as well when you open the database with its option `allow_unredacted_secrets`.
+
+In SQL, use DuckDB's own URLs, like `s3://bucket/file.parquet` or `az://container/file.csv`, not the name of the Hop connection.
+
+S3 and MinIO secrets need DuckDB's `httpfs` extension and Azure secrets its `azure` extension.
+DuckDB installs them when they are first needed; on a server without internet access, list them in *Extensions* and provide an *Extension folder*.
 
 For details, please refer to https://duckdb.org/docs/api/java[DuckDB Java API documentation].
 

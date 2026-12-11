@@ -1,7 +1,29 @@
 {
-  "variables" : [ {
-    "name" : "DUCKDB_DIR",
-    "value" : "/tmp/duckdb",
-    "description" : ""
-  } ]
+  "variables": [
+    {
+      "name": "DUCKDB_DIR",
+      "value": "/tmp/duckdb",
+      "description": ""
+    },
+    {
+      "name": "S3_HOSTNAME",
+      "value": "seaweedfs",
+      "description": "The host of the S3 server"
+    },
+    {
+      "name": "S3_PORT",
+      "value": "8333",
+      "description": "The port of the S3 server"
+    },
+    {
+      "name": "S3_ACCESS_KEY",
+      "value": "ApacheHopAccessKey",
+      "description": "The access key"
+    },
+    {
+      "name": "S3_SECRET_KEY",
+      "value": "ApacheHopSecretKey",
+      "description": "The secret key"
+    }
+  ]
 }

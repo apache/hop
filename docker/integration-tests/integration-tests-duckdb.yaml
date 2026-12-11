@@ -22,3 +22,26 @@ services:
     extends:
       file: integration-tests-base.yaml
       service: integration_test
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    links:
+      - seaweedfs
+
+  # S3-compatible object store that DuckDB reads and writes with the credentials of the "lake"
+  # connection, the same one as in integration-tests-minio.yaml.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.48
+    hostname: seaweedfs
+    ports:
+      - "8333:8333"
+    environment:
+      AWS_ACCESS_KEY_ID: "ApacheHopAccessKey"
+      AWS_SECRET_ACCESS_KEY: "ApacheHopSecretKey"
+    command: server -s3 -dir=/data -volume.max=0 -master.volumeSizeLimitMB=64
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8333/healthz"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
