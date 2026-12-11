@@ -107,7 +107,8 @@ public class SparkGroupByHandler extends SparkBaseTransformHandler {
       grouped = SparkGenericTransformHandler.onePartition(spark, numbered);
     } else {
       Column[] keyColumns = order.subList(0, keys.size()).toArray(new Column[0]);
-      grouped = numbered.repartitionByRange(keyColumns);
+      // Kept, because Spark samples the rows first, in a job of its own
+      grouped = getPersistedDatasets().persist(numbered).repartitionByRange(keyColumns);
     }
     grouped = grouped.sortWithinPartitions(order.toArray(new Column[0])).drop(ROW_NR_COLUMN);
     log.logBasic(

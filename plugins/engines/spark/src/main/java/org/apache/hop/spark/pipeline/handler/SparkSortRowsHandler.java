@@ -87,7 +87,9 @@ public class SparkSortRowsHandler extends SparkBaseTransformHandler {
           "Sort Rows '" + transformMeta.getName() + "' has no valid sort field names");
     }
 
-    Dataset<Row> output = input.orderBy(orderCols.toArray(new Column[0]));
+    // Kept, because Spark samples the rows first, in a job of its own
+    Dataset<Row> output =
+        getPersistedDatasets().persist(input).orderBy(orderCols.toArray(new Column[0]));
 
     if (meta.isOnlyPassingUniqueRows()) {
       // Unique on the sort keys (Hop behavior approximates sorted unique)

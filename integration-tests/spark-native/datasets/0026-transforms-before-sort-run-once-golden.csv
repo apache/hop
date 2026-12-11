@@ -1,0 +1,3 @@
+before_transform,nr_rows
+Group by,1000
+Sort rows,1000
