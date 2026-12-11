@@ -1,0 +1,44 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "lid",
+          "data_set_field": "lid"
+        },
+        {
+          "transform_field": "lkey",
+          "data_set_field": "lkey"
+        },
+        {
+          "transform_field": "rid",
+          "data_set_field": "rid"
+        },
+        {
+          "transform_field": "rkey",
+          "data_set_field": "rkey"
+        },
+        {
+          "transform_field": "pos",
+          "data_set_field": "pos"
+        }
+      ],
+      "field_order": [
+        "pos"
+      ],
+      "data_set_name": "0024-merge-join-null-keys-joined-golden",
+      "transform_name": "verify joined"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0024-merge-join-null-keys-validation UNIT",
+  "description": "Checks the output of 0024-merge-join-null-keys against its golden data sets",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0024-merge-join-null-keys-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

@@ -147,4 +147,9 @@ public class SparkSampleRowsHandler extends SparkBaseTransformHandler {
       return false;
     }
   }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(SampleRowsMeta.class).read("lineNumberField", "linesRange");
+  }
 }

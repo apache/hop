@@ -78,8 +78,8 @@ public class SparkFileOutputHandler extends SparkBaseTransformHandler {
               + " (disabled hops and disconnected transforms are not executed on native Spark).");
     }
 
-    SparkFileOutputMeta meta = new SparkFileOutputMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    SparkFileOutputMeta meta =
+        transformMeta(SparkFileOutputMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
     if (log != null) {
       String phWarn = SparkProjectPackage.projectHomeDataPathWarning(meta.getFilePath());
@@ -160,5 +160,20 @@ public class SparkFileOutputHandler extends SparkBaseTransformHandler {
             + saveMode
             + " path="
             + path);
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(SparkFileOutputMeta.class)
+        .read(
+            "coalescePartitions",
+            "extraOptions",
+            "fileFormat",
+            "filePath",
+            "header",
+            "partitionByColumns",
+            "quote",
+            "saveMode",
+            "separator");
   }
 }

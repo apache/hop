@@ -54,7 +54,8 @@ import org.apache.spark.sql.types.StructField;
 import org.apache.spark.sql.types.StructType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Unique rows that rejects its duplicates to an error hop, over several partitions: the first row
@@ -91,7 +92,7 @@ class SparkUniqueRowsRejectTest {
   }
 
   /** src -> unique -> out, and unique -(error hop)-> duplicates. */
-  private static PipelineMeta pipeline() {
+  private static PipelineMeta pipeline(boolean errorLimit) {
     InjectorMeta injector = new InjectorMeta();
     injector.getInjectorFields().add(new InjectorField("key", "String", "-1", "-1"));
     injector.getInjectorFields().add(new InjectorField("n", "Integer", "-1", "-1"));
@@ -121,6 +122,10 @@ class SparkUniqueRowsRejectTest {
         new TransformErrorMeta(
             unique, duplicates, "nr_errors", "error_description", "error_fields", "error_codes");
     errorMeta.setEnabled(true);
+    if (errorLimit) {
+      // Spark can't stop at the Nth error: Hop's transform rejects the duplicates
+      errorMeta.setMaxErrors("10000");
+    }
     unique.setTransformErrorMeta(errorMeta);
     return pipelineMeta;
   }
@@ -148,8 +153,8 @@ class SparkUniqueRowsRejectTest {
     return dataset;
   }
 
-  private static Map<String, Dataset<Row>> run() throws Exception {
-    PipelineMeta pipelineMeta = pipeline();
+  private static Map<String, Dataset<Row>> run(boolean errorLimit) throws Exception {
+    PipelineMeta pipelineMeta = pipeline(errorLimit);
     IRowMeta rowMeta = new RowMeta();
     rowMeta.addValueMeta(new ValueMetaString("key"));
     rowMeta.addValueMeta(new ValueMetaInteger("n"));
@@ -172,9 +177,11 @@ class SparkUniqueRowsRejectTest {
     return datasets;
   }
 
-  @Test
-  void firstRowOfEveryKeyOutTheOthersToTheErrorHop() throws Exception {
-    Map<String, Dataset<Row>> datasets = run();
+  /** Natively, and with an error limit as Hop's transform after a shuffle on the key. */
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void firstRowOfEveryKeyOutTheOthersToTheErrorHop(boolean errorLimit) throws Exception {
+    Map<String, Dataset<Row>> datasets = run(errorLimit);
 
     List<Row> unique = datasets.get("unique").orderBy("n").collectAsList();
     assertEquals(KEYS, unique.size());

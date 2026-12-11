@@ -196,4 +196,69 @@ class SparkUniqueRowsByHashSetHandlerTest {
       assertEquals("duplicate", row.getString(3));
     }
   }
+
+  private static final StructType EDGES =
+      new StructType()
+          .add("s", DataTypes.StringType, true)
+          .add("d", DataTypes.DoubleType, true)
+          .add("n", DataTypes.LongType, true);
+
+  /** Keys Hop's equals() keeps apart or together: null and "", -0.0 and 0.0, NaN, case. */
+  private static Object[] edge(long i) {
+    String[] ss = {null, "", "A", "a", "A", null, ""};
+    double[] ds = {0.0, -0.0, Double.NaN, 1.5, Double.NaN, 0.0};
+    return new Object[] {
+      ss[(int) (i % ss.length)], i % 9 == 8 ? null : ds[(int) (i % ds.length)], i
+    };
+  }
+
+  /** The rows Unique Rows By Hashset keeps with these compare fields, on Spark and locally. */
+  private static void assertAsTheLocalEngine(String... compareFields) throws Exception {
+    NativeTransformHarness.spark();
+    UniqueRowsByHashSetMeta meta = new UniqueRowsByHashSetMeta();
+    List<CompareField> fields = new ArrayList<>();
+    for (String name : compareFields) {
+      fields.add(new CompareField(name));
+    }
+    meta.setCompareFields(fields);
+    meta.setStoreValues(true);
+    PipelineMeta pipelineMeta =
+        NativeTransformHarness.pipeline(
+            NativeTransformHarness.injector("src", "s", "String", "d", "Number", "n", "Integer"),
+            NativeTransformHarness.transform("unique", "UniqueRowsByHashSet", meta));
+    TransformMeta out = NativeTransformHarness.transform("out", "Dummy", new DummyMeta());
+    pipelineMeta.addTransform(out);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(pipelineMeta.findTransform("unique"), out));
+    List<Object[]> input = new ArrayList<>();
+    for (long i = 0; i < 60; i++) {
+      input.add(edge(i));
+    }
+    List<String> local =
+        NativeTransformHarness.localRows(pipelineMeta, input, List.of("out")).get("out");
+    List<String> spark =
+        NativeTransformHarness.text(
+            NativeTransformHarness.runAll(
+                    pipelineMeta,
+                    "unique",
+                    new SparkUniqueRowsByHashSetHandler(new SparkGenericTransformHandler()),
+                    NativeTransformHarness.rows(
+                        EDGES, 60, 4, SparkUniqueRowsByHashSetHandlerTest::edge),
+                    new Variables())
+                .get("unique")
+                .collectAsList());
+    // The kept rows; Spark gives them in the order of the partitions the shuffle made
+    assertEquals(
+        local.stream().sorted().toList(),
+        spark.stream().sorted().toList(),
+        String.join(",", compareFields));
+  }
+
+  @Test
+  void theFirstRowOfEveryKeyAsTheLocalEngine() throws Exception {
+    assertAsTheLocalEngine("s");
+    assertAsTheLocalEngine("d");
+    assertAsTheLocalEngine("s", "d");
+    // No compare fields: the whole row
+    assertAsTheLocalEngine();
+  }
 }

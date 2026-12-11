@@ -75,8 +75,8 @@ public class SparkSqlHandler extends SparkBaseTransformHandler {
       Dataset<Row> input)
       throws HopException {
 
-    SparkSqlMeta meta = new SparkSqlMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    SparkSqlMeta meta =
+        transformMeta(SparkSqlMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
     String transformName = transformMeta.getName();
     String sql = variables.resolve(meta.getSql());
@@ -256,5 +256,19 @@ public class SparkSqlHandler extends SparkBaseTransformHandler {
       }
     }
     return null;
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(SparkSqlMeta.class)
+        .read(
+            "sql",
+            "views.transformName",
+            "views.viewName",
+            "fields.formatMask",
+            "fields.hopType",
+            "fields.length",
+            "fields.name",
+            "fields.precision");
   }
 }

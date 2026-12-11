@@ -1,0 +1,19 @@
+{
+  "engineRunConfiguration": {
+    "SparkPipelineEngine": {
+      "sparkMaster": "local[4]",
+      "sparkAppName": "hop-it-spark-native",
+      "sparkConfigs": "spark.ui.enabled=false\nspark.driver.host=localhost",
+      "fatJar": "",
+      "driverMemory": "",
+      "executorMemory": "",
+      "executorCores": "",
+      "pluginsToStage": "",
+      "source_partitions": "4",
+      "native_transforms": false
+    }
+  },
+  "configurationVariables": [],
+  "name": "spark-local-4-hop-transforms",
+  "description": "As spark-local-4, with Native Spark transforms cleared: Sort rows, Merge join, Memory group by ... run as Hop's own transforms"
+}

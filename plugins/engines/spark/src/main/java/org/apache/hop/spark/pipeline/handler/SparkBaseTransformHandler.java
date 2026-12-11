@@ -18,12 +18,17 @@
 package org.apache.hop.spark.pipeline.handler;
 
 import java.util.List;
+import java.util.Map;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.spark.core.HopSparkRowConverter;
 import org.apache.hop.spark.core.HopSparkUtil;
 import org.apache.hop.spark.core.SparkNativeMetrics;
 import org.apache.hop.spark.core.SparkNativeMetricsListener;
@@ -33,7 +38,9 @@ import org.apache.hop.spark.pipeline.SparkPersistedDatasets;
 import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
+import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.functions;
+import org.apache.spark.sql.types.StructType;
 
 public abstract class SparkBaseTransformHandler implements ISparkPipelineTransformHandler {
 
@@ -94,6 +101,14 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
   }
 
   /**
+   * What the handler does with each setting of its transform. Every handler of a transform gives
+   * this: a test fails when the transform has a setting the handler doesn't take into account.
+   */
+  public SparkTransformSettings settings() {
+    return null;
+  }
+
+  /**
    * The transform's settings as its own metadata class, to read and not to change. That is the
    * pipeline's object when this engine sees the same class (one class path: the fat jar, the
    * tests). Otherwise Hop's plugin class loaders give the engine its own copy of the class, and the
@@ -102,6 +117,20 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
    */
   public static <M extends ITransformMeta> M transformMeta(
       Class<M> metaClass, TransformMeta transformMeta, PipelineMeta pipelineMeta)
+      throws HopException {
+    return transformMeta(
+        metaClass,
+        transformMeta,
+        pipelineMeta,
+        pipelineMeta == null ? null : pipelineMeta.getMetadataProvider());
+  }
+
+  /** As {@link #transformMeta(Class, TransformMeta, PipelineMeta)}, with this metadata. */
+  public static <M extends ITransformMeta> M transformMeta(
+      Class<M> metaClass,
+      TransformMeta transformMeta,
+      PipelineMeta pipelineMeta,
+      IHopMetadataProvider metadataProvider)
       throws HopException {
     ITransformMeta live = transformMeta.getTransform();
     if (metaClass.isInstance(live)) {
@@ -116,7 +145,7 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
     meta.loadXml(
         XmlHandler.getSubNode(
             XmlHandler.loadXmlString(transformMeta.getXml()), TransformMeta.XML_TAG),
-        pipelineMeta == null ? null : pipelineMeta.getMetadataProvider());
+        metadataProvider);
     if (pipelineMeta != null) {
       meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
     }
@@ -137,6 +166,49 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
       PipelineMeta pipelineMeta)
       throws HopException {
     HopSparkUtil.loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+  }
+
+  /**
+   * Whether the error handling of the transform stops a run after a number or a share of error
+   * rows: Spark can't stop a distributed run at the Nth error row the way Hop's transform does.
+   */
+  protected static boolean hasErrorLimits(TransformMeta transformMeta, IVariables variables) {
+    TransformErrorMeta errorMeta = transformMeta.getTransformErrorMeta();
+    if (errorMeta == null) {
+      return false;
+    }
+    return Const.toLong(variables.resolve(errorMeta.getMaxErrors()), -1L) > 0
+        || Const.toInt(variables.resolve(errorMeta.getMaxPercentErrors()), -1) > 0;
+  }
+
+  /**
+   * Hands the error rows of a transform with an error hop to the transform the hop leads to, as the
+   * converter expects them: the input fields followed by the error fields. Does nothing without an
+   * error hop.
+   *
+   * @param errorRows the rows in that layout, or null when no row can fail: an empty Dataset
+   */
+  protected static void putErrorRows(
+      Map<String, Dataset<Row>> transformDatasetMap,
+      IVariables variables,
+      PipelineMeta pipelineMeta,
+      TransformMeta transformMeta,
+      SparkSession spark,
+      Dataset<Row> errorRows)
+      throws HopException {
+    TransformMeta target = SparkGenericTransformHandler.errorTarget(transformMeta);
+    if (target == null) {
+      return;
+    }
+    Dataset<Row> rows = errorRows;
+    if (rows == null) {
+      StructType schema =
+          HopSparkRowConverter.toStructType(
+              pipelineMeta.getTransformFields(variables, transformMeta, target, null));
+      rows = spark.createDataFrame(List.<Row>of(), schema);
+    }
+    transformDatasetMap.put(
+        HopSparkUtil.createTargetTupleId(transformMeta.getName(), target.getName()), rows);
   }
 
   /**

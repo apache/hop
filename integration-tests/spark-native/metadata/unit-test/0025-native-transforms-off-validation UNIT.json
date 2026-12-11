@@ -1,0 +1,73 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "grp",
+          "data_set_field": "grp"
+        },
+        {
+          "transform_field": "v",
+          "data_set_field": "v"
+        },
+        {
+          "transform_field": "grp_1",
+          "data_set_field": "grp_1"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        },
+        {
+          "transform_field": "total",
+          "data_set_field": "total"
+        },
+        {
+          "transform_field": "pos",
+          "data_set_field": "pos"
+        }
+      ],
+      "field_order": [
+        "pos"
+      ],
+      "data_set_name": "0025-native-transforms-off-totals-golden",
+      "transform_name": "verify totals"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "grp",
+          "data_set_field": "grp"
+        },
+        {
+          "transform_field": "median",
+          "data_set_field": "median"
+        },
+        {
+          "transform_field": "pos",
+          "data_set_field": "pos"
+        }
+      ],
+      "field_order": [
+        "pos"
+      ],
+      "data_set_name": "0025-native-transforms-off-medians-golden",
+      "transform_name": "verify medians"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0025-native-transforms-off-validation UNIT",
+  "description": "Checks the output of 0025-native-transforms-off against its golden data sets",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0025-native-transforms-off-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

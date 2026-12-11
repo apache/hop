@@ -1,0 +1,420 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.spark.pipeline.handler;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import org.apache.hop.core.HopEnvironment;
+import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.HopLogStore;
+import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.logging.LogLevel;
+import org.apache.hop.core.metadata.SerializableMetadataProvider;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.pipeline.PipelineHopMeta;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.ITransformMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
+import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
+import org.apache.hop.pipeline.transforms.injector.InjectorField;
+import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
+import org.apache.hop.spark.core.HopSparkUtil;
+import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
+import org.apache.hop.spark.pipeline.ISparkPipelineTransformHandler;
+import org.apache.spark.api.java.JavaRDD;
+import org.apache.spark.api.java.JavaSparkContext;
+import org.apache.spark.sql.Dataset;
+import org.apache.spark.sql.Row;
+import org.apache.spark.sql.RowFactory;
+import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.types.StructField;
+import org.apache.spark.sql.types.StructType;
+import org.apache.spark.util.LongAccumulator;
+
+/**
+ * Runs a transform as Hop's own transform and as its native Spark version on the same input, and
+ * checks they give the same rows.
+ */
+public final class NativeTransformHarness {
+
+  private static SparkSession spark;
+
+  private NativeTransformHarness() {}
+
+  public static synchronized SparkSession spark() throws Exception {
+    // Other test classes in the same JVM stop their session, which may be this one
+    if (spark == null || spark.sparkContext().isStopped()) {
+      HopEnvironment.init();
+      HopLogStore.init();
+      spark =
+          SparkSession.builder()
+              .appName("hop-native-transform-harness")
+              .master("local[4]")
+              .config("spark.ui.enabled", "false")
+              .config("spark.ui.showConsoleProgress", "false")
+              .config("spark.driver.host", "localhost")
+              .config("spark.sql.shuffle.partitions", "4")
+              .getOrCreate();
+    }
+    return spark;
+  }
+
+  /** A source that declares its fields: name, Hop type, name, Hop type ... */
+  public static TransformMeta injector(String name, String... fieldsAndTypes) {
+    InjectorMeta meta = new InjectorMeta();
+    for (int i = 0; i < fieldsAndTypes.length; i += 2) {
+      meta.getInjectorFields()
+          .add(new InjectorField(fieldsAndTypes[i], fieldsAndTypes[i + 1], "-1", "-1"));
+    }
+    TransformMeta transformMeta = new TransformMeta(name, meta);
+    transformMeta.setTransformPluginId("Injector");
+    return transformMeta;
+  }
+
+  public static TransformMeta transform(String name, String pluginId, ITransformMeta meta) {
+    TransformMeta transformMeta = new TransformMeta(name, meta);
+    transformMeta.setTransformPluginId(pluginId);
+    return transformMeta;
+  }
+
+  /** source -> transform */
+  public static PipelineMeta pipeline(TransformMeta source, TransformMeta transform) {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.addTransform(source);
+    pipelineMeta.addTransform(transform);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(source, transform));
+    return pipelineMeta;
+  }
+
+  /** The pipeline's metadata, such as a schema definition a transform reads, or none. */
+  static IHopMetadataProvider metadata(PipelineMeta pipelineMeta) {
+    return pipelineMeta.getMetadataProvider() != null
+        ? pipelineMeta.getMetadataProvider()
+        : new MemoryMetadataProvider();
+  }
+
+  /** The pipeline's metadata as the executors get it. */
+  static String metadataJson(PipelineMeta pipelineMeta) throws HopException {
+    return pipelineMeta.getMetadataProvider() == null
+        ? "{}"
+        : new SerializableMetadataProvider(pipelineMeta.getMetadataProvider()).toJson();
+  }
+
+  /** Makes row i of a generated input. */
+  public interface RowMaker extends Serializable {
+    Object[] row(long i);
+  }
+
+  /** Rows 0 .. n-1 over the partitions, made on the executors. */
+  public static Dataset<Row> rows(StructType schema, long n, int partitions, RowMaker maker)
+      throws Exception {
+    List<Integer> slices = new ArrayList<>();
+    for (int p = 0; p < partitions; p++) {
+      slices.add(p);
+    }
+    JavaRDD<Row> rdd =
+        new JavaSparkContext(spark().sparkContext())
+            .parallelize(slices, partitions)
+            .mapPartitionsWithIndex((index, ignored) -> slice(index, n, partitions, maker), true);
+    return spark().createDataFrame(rdd, schema);
+  }
+
+  static Iterator<Row> slice(int index, long n, int partitions, RowMaker maker) {
+    long first = n * index / partitions;
+    long last = n * (index + 1) / partitions;
+    return new Iterator<>() {
+      long i = first;
+
+      @Override
+      public boolean hasNext() {
+        return i < last;
+      }
+
+      @Override
+      public Row next() {
+        return RowFactory.create(maker.row(i++));
+      }
+    };
+  }
+
+  /**
+   * Checks that a run reads every row of the input once. Read twice, the transforms before this one
+   * run twice on Spark, and a Table output among them writes its rows twice.
+   *
+   * @param outputs gives the Datasets of the transform, from the input that is counted
+   */
+  static void assertReadsOnce(String message, Dataset<Row> input, Outputs outputs)
+      throws Exception {
+    LongAccumulator read = spark().sparkContext().longAccumulator("rows read");
+    JavaRDD<Row> counted =
+        input
+            .toJavaRDD()
+            .map(
+                row -> {
+                  read.add(1L);
+                  return row;
+                });
+    for (Dataset<Row> output :
+        outputs.of(spark().createDataFrame(counted, input.schema())).values()) {
+      output.collectAsList();
+    }
+    assertEquals(input.count(), read.sum(), "rows read from the input: " + message);
+  }
+
+  /** Runs a transform on an input. */
+  interface Outputs {
+    Map<String, Dataset<Row>> of(Dataset<Row> input) throws Exception;
+  }
+
+  /** The output of the transform, as Hop's own transform or as the native one. */
+  public static Dataset<Row> run(
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler handler,
+      Dataset<Row> input,
+      IVariables variables)
+      throws Exception {
+    TransformMeta transformMeta = pipelineMeta.findTransform(transformName);
+    List<TransformMeta> previous = pipelineMeta.findPreviousTransforms(transformMeta, false);
+    IRowMeta rowMeta =
+        pipelineMeta.getTransformFields(variables, previous.get(0), transformMeta, null);
+    LogChannel log = new LogChannel("native-transform-harness");
+    log.setLogLevel(LogLevel.MINIMAL);
+    Map<String, Dataset<Row>> datasets = new HashMap<>();
+    handler.handleTransform(
+        log,
+        variables,
+        "spark",
+        new SparkPipelineRunConfiguration(),
+        metadata(pipelineMeta),
+        metadataJson(pipelineMeta),
+        pipelineMeta,
+        transformMeta,
+        datasets,
+        spark(),
+        rowMeta,
+        previous,
+        input);
+    return datasets.get(transformName);
+  }
+
+  /** The native version accepts the transform and gives Hop's rows, field types and order. */
+  public static void assertSameRows(
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler nativeHandler,
+      Dataset<Row> input)
+      throws Exception {
+    assertSameRows(pipelineMeta, transformName, nativeHandler, input, new Variables());
+  }
+
+  public static void assertSameRows(
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler nativeHandler,
+      Dataset<Row> input,
+      IVariables variables)
+      throws Exception {
+    TransformMeta transformMeta = pipelineMeta.findTransform(transformName);
+    assertTrue(
+        nativeHandler.accepts(pipelineMeta, transformMeta, variables),
+        "the native handler should accept " + transformName);
+    Dataset<Row> hop =
+        run(pipelineMeta, transformName, new SparkGenericTransformHandler(), input, variables);
+    Dataset<Row> spark = run(pipelineMeta, transformName, nativeHandler, input, variables);
+    // Names and types; Spark knows some native columns can't be null, Hop fields always can
+    assertEquals(fields(hop.schema()), fields(spark.schema()), "field names and types");
+    List<String> hopRows = text(hop.collectAsList());
+    List<String> sparkRows = text(spark.collectAsList());
+    assertEquals(hopRows.size(), sparkRows.size(), "row count");
+    for (int i = 0; i < hopRows.size(); i++) {
+      assertEquals(hopRows.get(i), sparkRows.get(i), "row " + i);
+    }
+  }
+
+  /**
+   * Gives the transform an error hop to a Dummy named "errors", with all four error fields:
+   * nr_errors, error_descriptions, error_fields and error_codes.
+   */
+  public static PipelineMeta withErrorHop(PipelineMeta pipelineMeta, String transformName) {
+    TransformMeta transformMeta = pipelineMeta.findTransform(transformName);
+    TransformMeta errors = transform("errors", "Dummy", new DummyMeta());
+    pipelineMeta.addTransform(errors);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(transformMeta, errors));
+    TransformErrorMeta errorMeta =
+        new TransformErrorMeta(
+            transformMeta,
+            errors,
+            "nr_errors",
+            "error_descriptions",
+            "error_fields",
+            "error_codes");
+    errorMeta.setEnabled(true);
+    transformMeta.setTransformErrorMeta(errorMeta);
+    return pipelineMeta;
+  }
+
+  /** The output rows and the error rows of a transform with an error hop to "errors". */
+  public static Map<String, Dataset<Row>> runAll(
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler handler,
+      Dataset<Row> input,
+      IVariables variables)
+      throws Exception {
+    TransformMeta transformMeta = pipelineMeta.findTransform(transformName);
+    List<TransformMeta> previous = pipelineMeta.findPreviousTransforms(transformMeta, false);
+    IRowMeta rowMeta =
+        pipelineMeta.getTransformFields(variables, previous.get(0), transformMeta, null);
+    LogChannel log = new LogChannel("native-transform-harness");
+    log.setLogLevel(LogLevel.MINIMAL);
+    Map<String, Dataset<Row>> datasets = new HashMap<>();
+    handler.handleTransform(
+        log,
+        variables,
+        "spark",
+        new SparkPipelineRunConfiguration(),
+        metadata(pipelineMeta),
+        metadataJson(pipelineMeta),
+        pipelineMeta,
+        transformMeta,
+        datasets,
+        spark(),
+        rowMeta,
+        previous,
+        input);
+    return datasets;
+  }
+
+  /**
+   * With an error hop: the native handler takes the transform and gives the rows and the error rows
+   * Hop's own transform gives, in the same layouts.
+   *
+   * @return the number of error rows
+   */
+  public static long assertSameRowsAndErrors(
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler nativeHandler,
+      Dataset<Row> input)
+      throws Exception {
+    Variables variables = new Variables();
+    TransformMeta transformMeta = pipelineMeta.findTransform(transformName);
+    assertTrue(transformMeta.isDoingErrorHandling(), "the transform should have an error hop");
+    assertTrue(
+        nativeHandler.accepts(pipelineMeta, transformMeta, variables),
+        "the native handler should accept " + transformName + " with an error hop");
+    String errorsKey = HopSparkUtil.createTargetTupleId(transformName, "errors");
+    Map<String, Dataset<Row>> hop =
+        runAll(pipelineMeta, transformName, new SparkGenericTransformHandler(), input, variables);
+    Map<String, Dataset<Row>> spark =
+        runAll(pipelineMeta, transformName, nativeHandler, input, variables);
+    for (String key : List.of(transformName, errorsKey)) {
+      assertNotNull(spark.get(key), "native " + key);
+      assertEquals(
+          fields(hop.get(key).schema()), fields(spark.get(key).schema()), "fields of " + key);
+      List<String> hopRows = text(hop.get(key).collectAsList());
+      List<String> sparkRows = text(spark.get(key).collectAsList());
+      assertEquals(hopRows.size(), sparkRows.size(), "rows of " + key);
+      for (int i = 0; i < hopRows.size(); i++) {
+        assertEquals(hopRows.get(i), sparkRows.get(i), key + " row " + i);
+      }
+    }
+    return hop.get(errorsKey).count();
+  }
+
+  static List<String> fields(StructType schema) {
+    List<String> fields = new ArrayList<>();
+    for (StructField field : schema.fields()) {
+      fields.add(field.name() + " " + field.dataType().simpleString());
+    }
+    return fields;
+  }
+
+  static List<String> text(List<Row> rows) {
+    List<String> text = new ArrayList<>();
+    for (Row row : rows) {
+      StringBuilder sb = new StringBuilder();
+      for (int i = 0; i < row.length(); i++) {
+        Object v = row.get(i);
+        sb.append(i == 0 ? "" : " | ")
+            .append(v instanceof byte[] bytes ? Arrays.toString(bytes) : String.valueOf(v));
+      }
+      text.add(sb.toString());
+    }
+    return text;
+  }
+
+  /**
+   * The rows each of the given transforms receives when the pipeline runs on Hop's local engine
+   * with these rows injected into its source "src": the reference for transforms that route rows.
+   */
+  public static Map<String, List<String>> localRows(
+      PipelineMeta pipelineMeta, List<Object[]> rows, List<String> receivers) throws Exception {
+    spark();
+    org.apache.hop.pipeline.engines.local.LocalPipelineEngine pipeline =
+        new org.apache.hop.pipeline.engines.local.LocalPipelineEngine(
+            pipelineMeta,
+            new Variables(),
+            new org.apache.hop.core.logging.LoggingObject("local-reference"));
+    pipeline.setMetadataProvider(metadata(pipelineMeta));
+    pipeline.prepareExecution();
+    Map<String, List<String>> received = new HashMap<>();
+    for (String receiver : receivers) {
+      List<String> list = java.util.Collections.synchronizedList(new ArrayList<>());
+      received.put(receiver, list);
+      pipeline
+          .getTransform(receiver, 0)
+          .addRowListener(
+              new org.apache.hop.pipeline.transform.RowAdapter() {
+                @Override
+                public void rowReadEvent(IRowMeta rowMeta, Object[] row) {
+                  StringBuilder sb = new StringBuilder();
+                  for (int f = 0; f < rowMeta.size(); f++) {
+                    sb.append(f == 0 ? "" : " | ").append(row[f]);
+                  }
+                  list.add(sb.toString());
+                }
+              });
+    }
+    org.apache.hop.pipeline.RowProducer producer = pipeline.addRowProducer("src", 0);
+    pipeline.startThreads();
+    IRowMeta srcFields =
+        pipelineMeta.getTransformFields(new Variables(), pipelineMeta.findTransform("src"));
+    for (Object[] row : rows) {
+      producer.putRow(srcFields, row);
+    }
+    producer.finished();
+    pipeline.waitUntilFinished();
+    return received;
+  }
+}

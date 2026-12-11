@@ -236,6 +236,10 @@ For named Iceberg/Delta catalogs used by Lake Table transforms in **TABLE** mode
 |Internal row conversion
 |Hands the rows to and from those transforms in Spark's internal row format instead of Spark's regular rows, which saves converting every value twice. The values are the same either way. When the Spark build doesn't offer that format (another Spark version, a vendor runtime), the engine says so in the log and uses Spark's regular rows.
 |on
+
+|Native Spark transforms
+|A transform with a Spark version, such as Sort rows or Merge join, runs as Spark code. Clear this option to run Hop's own transform instead wherever there is one, for example to compare the results or to work around a difference. Most of those transforms then need all rows in one Spark task, so they run without parallelism. Dummy and the transforms that only exist for Spark (Spark file input and output, the lake table transforms, Spark SQL) don't change.
+|on
 |===
 
 Also configure *Execution information location* and *Execution data profile* on the run configuration main tab when you want GUI metrics history and row samples.
@@ -400,6 +404,9 @@ When a transform with a Spark version runs as Hop's transform, the tooltip says 
 * Group by and Unique rows (HashSet): Spark only puts the rows of a group, or of a key, on one partition, and Hop's transform works on each partition.
 * Add sequence: it takes its values from a database sequence, or reads its counter settings from a transform.
 * Table input: it isn't a plain partitioned read.
+* Unique rows: its error hop has a limit on the number or percentage of errors, and Spark can't stop a run at the Nth error.
+* One of its settings has no Spark version, such as a collator in Sort rows.
+* *Native Spark transforms* is cleared in the run configuration.
 
 The tooltip also names the transforms of a Hop chain, and the *Spark Run Mode* that puts a transform on the driver.
 
@@ -414,6 +421,7 @@ The transforms that number, sample or compare the rows of the whole stream are h
 * *Add Sequence* (with a counter), *Sample Rows* and *Identify last row in a stream* number the rows over all partitions, in partition order, and keep running in parallel.
 * *Analytic Query*, *Add value fields changing sequence*, *Repeat fields*, *Row denormaliser*, *Reservoir Sampling*, *Detect empty stream*, *Row flattener* and *Metadata structure of stream* run on one partition with all rows in their order. The rows are spread over the partitions again after them.
 * *Combination lookup/update*, and *Dimension lookup/update* when it updates the dimension, run on one partition as well: partitions would otherwise look up the same new row at the same time and each add it, and the table maximum key method would hand out the same key twice.
+* *Sort rows*, *Unique rows*, *Unique rows (HashSet)*, *Memory group by*, *Group by*, *Sample rows*, *Identify last row in a stream* and *Add sequence* with a counter run on one partition when Hop's transform takes over from the Spark version, because of a setting or with *Native Spark transforms* cleared.
 * *Abort* with a row threshold counts the rows of all partitions: on every partition that many rows would pass.
 * *Pipeline executor* and *Workflow executor* hand groups of rows to their child: a number of rows, the rows with the same value of a field, or the rows of a time span. They run on one partition unless every row runs on its own (group size 1).
 * *JSON output* when it outputs a value in blocks of more than one row, and *Enhanced JSON output* when it outputs a value, groups by key fields or puts a group in a single item.
@@ -438,7 +446,8 @@ Some numbers still count per partition:
 A transform with an xref:pipeline/errorhandling.adoc[error hop] sends its rows with errors to the transform the error hop leads to, as on the local engine, with the error fields the hop defines.
 A transform that runs as a Hop transform on every partition hands its error rows on as one more output, next to its other rows.
 It doesn't run in a chain with its neighbours.
-Unique rows and Unique rows by hashset run as Hop transforms when they redirect their duplicates: Spark first brings the rows with the same fields to compare to one partition, in the order they came in. For Unique rows that gives the local engine's duplicates when the input is sorted, as the transform expects.
+Unique rows keeps running as Spark code when it redirects its duplicates: they go to the error hop in the order they came in, the same rows as on the local engine when the input is sorted, as the transform expects.
+When its error hop has a limit on the number or percentage of errors, it runs as a Hop transform, as Unique rows (HashSet) always does: Spark first brings the rows with the same fields to compare to one partition, in the order they came in.
 
 The error limits of the error hop (maximum number of errors, maximum percentage of errors) count per partition, as they count per copy of a transform on the local engine.
 

@@ -26,6 +26,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.spark.core.SparkNativeMetrics;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
 import org.apache.spark.sql.Dataset;
@@ -71,5 +72,10 @@ public class SparkDummyHandler extends SparkBaseTransformHandler {
         transformMeta.getName(),
         trackMetrics(output, transformMeta, SparkNativeMetrics.Role.TRANSFORM));
     log.logBasic("Handled transform '" + transformMeta.getName() + "' natively: rows passed on");
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(DummyMeta.class);
   }
 }

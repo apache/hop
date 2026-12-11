@@ -29,11 +29,13 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.mergejoin.MergeJoinMeta;
+import org.apache.hop.spark.core.SparkHopColumns;
 import org.apache.hop.spark.core.SparkNativeMetrics;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
 import org.apache.hop.spark.pipeline.HopPipelineMetaToSparkConverter;
@@ -41,11 +43,22 @@ import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.functions;
 
-/** Native Spark Dataset join for the Merge Join transform. */
+/**
+ * Merge join as a Spark join of the two inputs. As Hop's transform merges its inputs, sorted on the
+ * keys: two null keys are equal, an empty String is null, each left row is joined with every right
+ * row of its key, and the rows come out in key order, the left rows in their order and per left row
+ * the right rows in theirs.
+ */
 public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
 
   private static final String RIGHT_PREFIX = "__spark_r__";
+  private static final String LEFT_ORDER = "__hop_merge_left_order";
+  private static final String RIGHT_ORDER = "__hop_merge_right_order";
+
+  /** Spark's hint for a sort merge join, which never broadcasts a side. */
+  private static final String SHUFFLED_JOIN = "merge";
 
   @Override
   public boolean keepsInputsApart(TransformMeta transformMeta) {
@@ -70,8 +83,8 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
       Dataset<Row> input)
       throws HopException {
 
-    MergeJoinMeta meta = new MergeJoinMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    MergeJoinMeta meta =
+        transformMeta(MergeJoinMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
     String leftName = resolveLeftTransformName(meta, previousTransforms);
     String rightName = resolveRightTransformName(meta, previousTransforms);
@@ -119,28 +132,56 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
     for (String column : right.columns()) {
       rightPrefixed = rightPrefixed.withColumnRenamed(column, RIGHT_PREFIX + column);
     }
-
+    // The input order of each side, for the order of the output
+    Dataset<Row> leftNumbered =
+        left.withColumn(LEFT_ORDER, functions.monotonically_increasing_id());
+    Dataset<Row> rightNumbered =
+        rightPrefixed.withColumn(RIGHT_ORDER, functions.monotonically_increasing_id());
+    IRowMeta leftFields =
+        SparkHopColumns.normal(pipelineMeta.getTransformFields(variables, leftName));
+    IRowMeta rightFields =
+        SparkHopColumns.normal(pipelineMeta.getTransformFields(variables, rightName));
     Column joinCond = null;
+    List<Column> order = new ArrayList<>();
     for (int i = 0; i < leftKeys.size(); i++) {
-      Column part =
-          left.col(leftKeys.get(i)).equalTo(rightPrefixed.col(RIGHT_PREFIX + rightKeys.get(i)));
+      Column leftKey =
+          key(leftNumbered.col(leftKeys.get(i)), leftFields.searchValueMeta(leftKeys.get(i)));
+      Column rightKey =
+          key(
+              rightNumbered.col(RIGHT_PREFIX + rightKeys.get(i)),
+              rightFields.searchValueMeta(rightKeys.get(i)));
+      // Hop compares two nulls as equal
+      Column part = leftKey.eqNullSafe(rightKey);
       joinCond = joinCond == null ? part : joinCond.and(part);
+      order.add(functions.coalesce(leftKey, rightKey).asc());
     }
-
+    order.add(functions.col(LEFT_ORDER).asc());
+    order.add(functions.col(RIGHT_ORDER).asc());
     String sparkJoinType = toSparkJoinType(meta.getJoinType());
-    Dataset<Row> joined = left.join(rightPrefixed, joinCond, sparkJoinType);
-
-    // Build output columns: all left columns + right columns (stripped prefix).
-    // For duplicate names, keep left and rename right with _1 style only if needed.
+    // In key order, as Hop merges its sorted inputs: each left row with the right rows of its key.
+    // The sort samples its input in a job of its own. Both sides are shuffled for the join, so that
+    // job reads the shuffled rows: with a broadcast of one side it would run the transforms before
+    // the other side a second time
+    Dataset<Row> joined =
+        leftNumbered
+            .hint(SHUFFLED_JOIN)
+            .join(rightNumbered.hint(SHUFFLED_JOIN), joinCond, sparkJoinType)
+            .orderBy(order.toArray(new Column[0]));
+    // Output columns: the left fields, then the right fields with the names the transform gives
+    IRowMeta outputFields = pipelineMeta.getTransformFields(variables, transformMeta);
+    boolean outputKnown = outputFields.size() == left.columns().length + right.columns().length;
     Set<String> usedNames = new HashSet<>(Arrays.asList(left.columns()));
     List<Column> selectCols = new ArrayList<>();
     for (String c : left.columns()) {
       selectCols.add(col(c));
     }
-    for (String c : right.columns()) {
+    for (int i = 0; i < right.columns().length; i++) {
+      String c = right.columns()[i];
       String prefixed = RIGHT_PREFIX + c;
       String outName = c;
-      if (usedNames.contains(outName)) {
+      if (outputKnown) {
+        outName = outputFields.getValueMeta(left.columns().length + i).getName();
+      } else if (usedNames.contains(outName)) {
         outName = c + "_1";
         int n = 1;
         while (usedNames.contains(outName)) {
@@ -182,6 +223,16 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
     }
     return HopPipelineMetaToSparkConverter.lookupPreviousDataset(
         transformDatasetMap, previous, transformMeta, log);
+  }
+
+  /** A key as Hop compares it: an empty String is null. */
+  private static Column key(Column column, IValueMeta valueMeta) {
+    if (valueMeta != null && valueMeta.isString() && SparkHopColumns.emptyStringIsNull()) {
+      return functions
+          .when(column.equalTo(""), functions.lit(null).cast("string"))
+          .otherwise(column);
+    }
+    return column;
   }
 
   private static String toSparkJoinType(String hopJoinType) throws HopException {
@@ -226,5 +277,11 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
       return previousTransforms.get(1).getName();
     }
     throw new HopException("Unable to resolve right transform for Merge Join");
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(MergeJoinMeta.class)
+        .read("joinType", "keyFields1", "keyFields2", "leftTransformName", "rightTransformName");
   }
 }

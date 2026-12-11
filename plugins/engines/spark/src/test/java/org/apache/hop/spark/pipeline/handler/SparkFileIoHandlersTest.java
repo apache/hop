@@ -251,6 +251,69 @@ class SparkFileIoHandlersTest {
   }
 
   /**
+   * The whitespace around the values of a CSV file goes, also inside quotes, where Spark's reader
+   * leaves it, and when the reader no longer strips any (extra options).
+   */
+  @Test
+  void csvValuesWithoutTheWhitespaceAroundThem() throws Exception {
+    Path inputFile = tempDir.resolve("padded.csv");
+    Files.writeString(
+        inputFile,
+        "name;city;n;day\n  Alice  ;  New York  ; 7 ; 2020-01-02 \n"
+            + "\"  Bob \";Ghent;8;\" 2020-01-03 \"\n",
+        StandardCharsets.UTF_8);
+    for (String extraOptions :
+        new String[] {null, "ignoreLeadingWhiteSpace=false\nignoreTrailingWhiteSpace=false"}) {
+      SparkFileInputMeta inMeta = new SparkFileInputMeta();
+      inMeta.setFilePath(inputFile.toString());
+      inMeta.setFileFormat(SparkFileInputMeta.FORMAT_CSV);
+      inMeta.setHeader(true);
+      inMeta.setSeparator(";");
+      inMeta.setExtraOptions(extraOptions);
+      inMeta.getFields().add(new SparkField("name", "String"));
+      inMeta.getFields().add(new SparkField("city", "String"));
+      inMeta.getFields().add(new SparkField("n", "Integer"));
+      SparkField day = new SparkField("day", "Date");
+      day.setFormatMask("yyyy-MM-dd");
+      inMeta.getFields().add(day);
+      TransformMeta inTm = new TransformMeta("padded", inMeta);
+      inTm.setTransformPluginId(SparkConst.SPARK_FILE_INPUT_PLUGIN_ID);
+      PipelineMeta pipelineMeta = new PipelineMeta();
+      pipelineMeta.addTransform(inTm);
+
+      Map<String, Dataset<Row>> map = new HashMap<>();
+      new SparkFileInputHandler()
+          .handleTransform(
+              LogChannel.GENERAL,
+              new Variables(),
+              "spark",
+              new SparkPipelineRunConfiguration(),
+              new MemoryMetadataProvider(),
+              "{}",
+              pipelineMeta,
+              inTm,
+              map,
+              spark,
+              new RowMeta(),
+              List.of(),
+              null);
+
+      List<Row> padded = map.get("padded").orderBy("name").collectAsList();
+      Row first = padded.get(0);
+      assertEquals("Alice", first.getString(0), String.valueOf(extraOptions));
+      assertEquals("New York", first.getString(1), String.valueOf(extraOptions));
+      if (extraOptions == null) {
+        // A number is typed in the reader's own schema: only the reader strips its whitespace
+        assertEquals(7L, first.getLong(2));
+      }
+      assertNotNull(first.get(3), "the date parses: " + extraOptions);
+      Row quoted = padded.get(1);
+      assertEquals("Bob", quoted.getString(0), String.valueOf(extraOptions));
+      assertNotNull(quoted.get(3), "the quoted date parses: " + extraOptions);
+    }
+  }
+
+  /**
    * Reproduces customers-1k style issues: semicolon separator, leading spaces on integers, date as
    * yyyy/MM/dd, and a field list that omits a middle column (firstname) — values must not shift.
    */

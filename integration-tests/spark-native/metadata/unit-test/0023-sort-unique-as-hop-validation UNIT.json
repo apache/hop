@@ -1,0 +1,103 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "name",
+          "data_set_field": "name"
+        },
+        {
+          "transform_field": "pos",
+          "data_set_field": "pos"
+        }
+      ],
+      "field_order": [
+        "pos"
+      ],
+      "data_set_name": "0023-sort-unique-as-hop-ignoring-case-golden",
+      "transform_name": "verify ignoring case"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "name",
+          "data_set_field": "name"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        },
+        {
+          "transform_field": "pos",
+          "data_set_field": "pos"
+        }
+      ],
+      "field_order": [
+        "pos"
+      ],
+      "data_set_name": "0023-sort-unique-as-hop-first-per-name-golden",
+      "transform_name": "verify first per name"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "name",
+          "data_set_field": "name"
+        },
+        {
+          "transform_field": "pos",
+          "data_set_field": "pos"
+        }
+      ],
+      "field_order": [
+        "pos"
+      ],
+      "data_set_name": "0023-sort-unique-as-hop-collator-golden",
+      "transform_name": "verify collator"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "name",
+          "data_set_field": "name"
+        },
+        {
+          "transform_field": "pos",
+          "data_set_field": "pos"
+        }
+      ],
+      "field_order": [
+        "pos"
+      ],
+      "data_set_name": "0023-sort-unique-as-hop-only-unique-golden",
+      "transform_name": "verify only unique"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0023-sort-unique-as-hop-validation UNIT",
+  "description": "Checks the output of 0023-sort-unique-as-hop against its golden data sets",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0023-sort-unique-as-hop-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

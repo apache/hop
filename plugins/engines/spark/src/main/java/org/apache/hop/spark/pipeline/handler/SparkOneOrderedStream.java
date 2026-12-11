@@ -54,6 +54,17 @@ final class SparkOneOrderedStream {
           "Flattener",
           "Flatterner",
           "TransformMetaStructure",
+          // Whole-stream transforms whose native handler leaves them to Hop (a setting it can't
+          // do, or native transforms switched off in the run configuration), or inside the child
+          // pipeline of a mapping: one order, one group, one unique row, one sample, one last row
+          // for all rows, not one per partition
+          SparkConst.SORT_ROWS_PLUGIN_ID,
+          SparkConst.UNIQUE_ROWS_PLUGIN_ID,
+          SparkConst.MEMORY_GROUP_BY_PLUGIN_ID,
+          SparkConst.GROUP_BY_PLUGIN_ID,
+          SparkConst.UNIQUE_ROWS_BY_HASH_SET_PLUGIN_ID,
+          SparkConst.SAMPLE_ROWS_PLUGIN_ID,
+          SparkConst.DETECT_LAST_ROW_PLUGIN_ID,
           // One file, one database file or one import of all rows: every partition would write
           // the same one
           "AccessOutput",
@@ -69,15 +80,7 @@ final class SparkOneOrderedStream {
    * the child pipeline of a mapping, which runs on every partition.
    */
   static final Set<String> WHOLE_STREAM_IN_A_CHILD_PIPELINE =
-      Set.of(
-          "GroupBy",
-          "MemoryGroupBy",
-          "SortRows",
-          "Unique",
-          "UniqueRowsByHashSet",
-          "SampleRows",
-          "DetectLastRow",
-          "MergeJoin");
+      Set.of(SparkConst.MERGE_JOIN_PLUGIN_ID);
 
   /** How deep mappings in mappings are looked into. */
   private static final int MAX_MAPPING_DEPTH = 10;
@@ -110,6 +113,7 @@ final class SparkOneOrderedStream {
       case "AdvancedXMLOutput" -> !"Y".equalsIgnoreCase(fileTag(transformMeta, "split"));
       // Without a document id field the documents are numbered in their order
       case "TextChunker" -> Utils.isEmpty(tag(transformMeta, "sourceDocumentIdField"));
+      case SparkConst.ADD_SEQUENCE_PLUGIN_ID -> isCounterSequence(transformMeta);
       case "SimpleMapping" -> childPipelineNeedsIt(transformMeta, variables, depth);
       default -> false;
     };
@@ -187,7 +191,6 @@ final class SparkOneOrderedStream {
     }
     for (TransformMeta childTransform : child.getTransforms()) {
       if (WHOLE_STREAM_IN_A_CHILD_PIPELINE.contains(childTransform.getTransformPluginId())
-          || isCounterSequence(childTransform)
           || needed(childTransform, variables, depth + 1)) {
         return true;
       }
@@ -196,14 +199,11 @@ final class SparkOneOrderedStream {
   }
 
   /**
-   * Add sequence with a counter: the engine numbers the rows over all partitions, but in a child
-   * pipeline it is Hop's transform, with a counter per partition. A database sequence hands out the
-   * values itself, as {@link SparkAddSequenceHandler#usesDatabase} decides.
+   * Add sequence with a counter: the native handler numbers the rows over all partitions, but Hop's
+   * transform has a counter per partition. A database sequence hands out the values itself, as
+   * {@link SparkAddSequenceHandler#usesDatabase} decides.
    */
   private static boolean isCounterSequence(TransformMeta transformMeta) throws HopException {
-    if (!SparkConst.ADD_SEQUENCE_PLUGIN_ID.equals(transformMeta.getTransformPluginId())) {
-      return false;
-    }
     Node node = transformNode(transformMeta);
     return "Y".equalsIgnoreCase(XmlHandler.getTagValue(node, "use_counter"))
         && !"Y".equalsIgnoreCase(XmlHandler.getTagValue(node, "use_database"));

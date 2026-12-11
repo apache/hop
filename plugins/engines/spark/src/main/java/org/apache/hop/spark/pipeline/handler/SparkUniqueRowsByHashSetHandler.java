@@ -110,12 +110,11 @@ public class SparkUniqueRowsByHashSetHandler extends SparkBaseTransformHandler {
             + keys
             + ", a hash set per partition");
 
-    genericHandler.handleTransform(
+    genericHandler.handleArrangedTransform(
         log,
         variables,
         runConfigurationName,
         runConfiguration,
-        metadataProvider,
         metastoreJson,
         pipelineMeta,
         transformMeta,
@@ -140,5 +139,13 @@ public class SparkUniqueRowsByHashSetHandler extends SparkBaseTransformHandler {
 
   private static Column column(String name) {
     return functions.col("`" + name.replace("`", "``") + "`");
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(UniqueRowsByHashSetMeta.class)
+        .read("compareFields.name")
+        // Hop's transform keeps the set of each partition the shuffle gives it
+        .byHop("errorDescription", "rejectDuplicateRow", "storeValues");
   }
 }

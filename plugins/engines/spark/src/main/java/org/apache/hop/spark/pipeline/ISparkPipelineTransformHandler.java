@@ -63,8 +63,9 @@ public interface ISparkPipelineTransformHandler {
       throws HopException;
 
   /**
-   * Whether the transform keeps running as Hop's own transform, whose rows with errors can go to an
-   * error hop. A transform with a Spark implementation of its own has none.
+   * Whether the handler hands the rows with errors of a transform with an error hop on, as the
+   * transform the hop leads to expects them. Without, a transform with an error hop that this
+   * handler runs is refused.
    */
   default boolean supportsErrorHops() {
     return false;
@@ -79,5 +80,15 @@ public interface ISparkPipelineTransformHandler {
       PipelineMeta pipelineMeta, TransformMeta transformMeta, IVariables variables)
       throws HopException {
     return SparkTransformPlan.SPARK_CODE;
+  }
+
+  /**
+   * Whether this handler runs the transform with these settings. When it doesn't, the transform
+   * runs as Hop's own transform, with its error hop if it has one.
+   */
+  default boolean accepts(
+      PipelineMeta pipelineMeta, TransformMeta transformMeta, IVariables variables)
+      throws HopException {
+    return true;
   }
 }

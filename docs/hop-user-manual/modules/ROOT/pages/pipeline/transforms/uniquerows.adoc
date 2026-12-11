@@ -29,8 +29,8 @@ For unsorted input streams, check the xref:pipeline/transforms/uniquerowsbyhashs
 
 [NOTE]
 ====
-On the xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc[native Spark] engine, a transform that redirects its duplicate rows runs as a Hop transform: the rows with the same values in the fields to compare (all fields when none are set) are brought to one partition first, in the order they came in.
-The first row of every set of equal rows is the one kept and the other rows go to the error hop: with sorted input, the same rows as on the local engine.
+On the xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc[native Spark] engine, the first row of every set of equal rows is the one kept, in the order the rows came in, and the other rows go to the error hop when the transform redirects duplicates.
+With sorted input, these are the same rows as on the local engine.
 With unsorted input the results differ: the local engine only compares a row with the one before it, while Spark brings all equal rows together first.
 ====
 
