@@ -154,7 +154,7 @@ public final class DuckDbSecrets {
     Values values = new Values(stored.properties(), variables);
     Parameters parameters =
         switch (stored.type()) {
-          case S3_CONNECTION -> s3(values);
+          case S3_CONNECTION -> s3(name, values);
           case MINIO_CONNECTION -> minio(values);
           case AZURE_CONNECTION -> azure(name, values);
           case GOOGLE_STORAGE_CONNECTION ->
@@ -177,27 +177,28 @@ public final class DuckDbSecrets {
         List.copyOf(parameters.values));
   }
 
-  /** An S3 connection of the AWS plugin. */
-  private static Parameters s3(Values values) {
+  /** An S3 connection of the AWS plugin, with the credentials Hop itself uses for it. */
+  private static Parameters s3(String name, Values values) throws HopDatabaseException {
     Parameters parameters = new Parameters();
     parameters.keyword("TYPE", "s3");
-    String authentication =
-        StringUtils.defaultIfBlank(values.text("authenticationType"), "DEFAULT");
-    switch (authentication) {
+    switch (s3Authentication(values)) {
       case "ACCESS_KEYS" -> {
         parameters.value("KEY_ID", values.text("accessKey"));
         parameters.value("SECRET", values.secret("secretKey"));
         parameters.value("SESSION_TOKEN", values.secret("sessionToken"));
       }
       case "CREDENTIALS_FILE" -> {
-        parameters.keyword("PROVIDER", "credential_chain");
-        parameters.value("CHAIN", "config");
-        parameters.value("PROFILE", values.text("profileName"));
+        // DuckDB cannot be pointed at a file: it would use another identity than Hop does.
+        if (values.text("credentialsFile") != null) {
+          throw new HopDatabaseException(
+              BaseMessages.getString(PKG, "DuckDbSecrets.Error.S3CredentialsFile", name));
+        }
+        credentialChain(parameters, values);
       }
       case "ANONYMOUS" -> {
         // A secret without credentials reads public buckets.
       }
-      default -> parameters.keyword("PROVIDER", "credential_chain");
+      default -> credentialChain(parameters, values);
     }
     parameters.value("REGION", values.text("region"));
     endpoint(parameters, values.text("endpoint"), null);
@@ -205,6 +206,27 @@ public final class DuckDbSecrets {
       parameters.value("URL_STYLE", "path");
     }
     return parameters;
+  }
+
+  /** The authentication of an S3 connection. Without one, Hop goes by the values that are set. */
+  private static String s3Authentication(Values values) {
+    String authentication = values.text("authenticationType");
+    if (authentication != null) {
+      return authentication;
+    }
+    if (values.text("accessKey") != null || values.text("secretKey") != null) {
+      return "ACCESS_KEYS";
+    }
+    return values.text("credentialsFile") != null ? "CREDENTIALS_FILE" : "DEFAULT";
+  }
+
+  /**
+   * The AWS credential chain, or only the profile when there is one. This leaves out DuckDB's CHAIN
+   * 'config', which does not find a profile that is only in the credentials file.
+   */
+  private static void credentialChain(Parameters parameters, Values values) {
+    parameters.keyword("PROVIDER", "credential_chain");
+    parameters.value("PROFILE", values.text("profileName"));
   }
 
   /** A MinIO connection: S3 with path style URLs on the server's own endpoint. */

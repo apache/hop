@@ -102,7 +102,7 @@ The credentials stay in the Hop connection, encrypted where Hop encrypts them, a
 [cols="1,3",options="header"]
 |===
 |Hop connection |DuckDB secret
-|S3 |An `s3` secret: the access keys, the AWS credential chain, or a profile of the credentials file, with the region and endpoint of the connection. Path style access is kept.
+|S3 |An `s3` secret: the access keys, the AWS credential chain, or the profile of the connection, with the region and endpoint of the connection. Path style access is kept. A connection with its own *Credentials file* is not supported: DuckDB only reads the default AWS files. Use access keys, or leave *Credentials file* empty and set the environment variable `AWS_SHARED_CREDENTIALS_FILE` before you start Hop.
 |MinIO |An `s3` secret on the MinIO endpoint, with path style URLs.
 |Azure |An `azure` secret: the account key, the SAS token, or the Azure login for *Managed Identity*.
 |Google Cloud Storage |Not supported: DuckDB reads Google Cloud Storage with HMAC keys, not with a service account key. Create a `gcs` secret in the SQL to run after connecting instead.

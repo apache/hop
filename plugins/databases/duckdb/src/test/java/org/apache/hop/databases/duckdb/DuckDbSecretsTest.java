@@ -140,17 +140,62 @@ class DuckDbSecretsTest {
   }
 
   @Test
-  void s3WithACredentialsFileProfile() throws Exception {
+  void s3WithAProfile() throws Exception {
+    for (String authentication : List.of("DEFAULT", "CREDENTIALS_FILE")) {
+      assertSecret(
+          "TYPE s3, PROVIDER credential_chain, PROFILE ?",
+          List.of("etl"),
+          secret(
+              stored(
+                  DuckDbSecrets.S3_CONNECTION,
+                  "authenticationType",
+                  authentication,
+                  "profileName",
+                  "etl"),
+              null));
+    }
+  }
+
+  @Test
+  void s3WithItsOwnCredentialsFileIsRefused() {
+    for (String authentication : List.of("CREDENTIALS_FILE", "")) {
+      DuckDbSecrets.StoredConnection stored =
+          stored(
+              DuckDbSecrets.S3_CONNECTION,
+              "authenticationType",
+              authentication,
+              "credentialsFile",
+              "/etc/aws/etl-credentials",
+              "profileName",
+              "etl");
+      HopDatabaseException e = assertThrows(HopDatabaseException.class, () -> secret(stored, null));
+      assertTrue(e.getMessage().contains("'My Bucket'"), e.getMessage());
+      assertTrue(e.getMessage().contains("AWS_SHARED_CREDENTIALS_FILE"), e.getMessage());
+    }
+  }
+
+  @Test
+  void s3IgnoresACredentialsFileThatItsAuthenticationDoesNotUse() throws Exception {
     assertSecret(
-        "TYPE s3, PROVIDER credential_chain, CHAIN ?, PROFILE ?",
-        List.of("config", "etl"),
+        "TYPE s3, PROVIDER credential_chain",
+        List.of(),
         secret(
             stored(
                 DuckDbSecrets.S3_CONNECTION,
                 "authenticationType",
-                "CREDENTIALS_FILE",
-                "profileName",
-                "etl"),
+                "DEFAULT",
+                "credentialsFile",
+                "/etc/aws/etl-credentials"),
+            null));
+  }
+
+  @Test
+  void s3WithoutAnAuthenticationTypeUsesTheAccessKeysItHas() throws Exception {
+    assertSecret(
+        "TYPE s3, KEY_ID ?, SECRET ?",
+        List.of("AKIA123", "secret"),
+        secret(
+            stored(DuckDbSecrets.S3_CONNECTION, "accessKey", "AKIA123", "secretKey", "secret"),
             null));
   }
 
