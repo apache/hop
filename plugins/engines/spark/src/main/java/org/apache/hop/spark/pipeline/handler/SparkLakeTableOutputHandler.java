@@ -72,8 +72,8 @@ public class SparkLakeTableOutputHandler extends SparkBaseTransformHandler {
               + " (disabled hops and disconnected transforms are not executed on native Spark).");
     }
 
-    LakeTableOutputMeta meta = new LakeTableOutputMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    LakeTableOutputMeta meta =
+        transformMeta(LakeTableOutputMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
     Dataset<Row> toWrite = trackMetrics(input, transformMeta, SparkNativeMetrics.Role.OUTPUT);
     String pathSchemeMap = runConfiguration != null ? runConfiguration.getPathSchemeMap() : null;
@@ -96,5 +96,20 @@ public class SparkLakeTableOutputHandler extends SparkBaseTransformHandler {
             + meta.getSaveMode()
             + " "
             + target);
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(LakeTableOutputMeta.class)
+        .read(
+            "catalogMetadataName",
+            "coalescePartitions",
+            "extraOptions",
+            "format",
+            "identifierMode",
+            "partitionByColumns",
+            "saveMode",
+            "tableIdentifier",
+            "tablePath");
   }
 }

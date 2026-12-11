@@ -200,4 +200,24 @@ public class SparkAddSequenceHandler extends SparkBaseTransformHandler {
   static long valueAt(long start, long increment, long cycle, long index) {
     return start + (cycle > 0 ? index % cycle : index) * increment;
   }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(AddSequenceMeta.class)
+        .read(
+            "valueName",
+            "counterUsed",
+            "databaseUsed",
+            "configurationTransform",
+            "startAt",
+            "incrementBy",
+            "maxValue")
+        // A database sequence or a counter read from a transform is Hop's
+        .declined(
+            "connection", "schemaName", "sequenceName", "startField", "endField", "incrementField")
+        .differs(
+            "Hop shares a counter of this name between the transforms of a pipeline; here each"
+                + " transform numbers its own rows",
+            "counterName");
+  }
 }

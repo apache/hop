@@ -101,4 +101,9 @@ public class SparkDetectLastRowHandler extends SparkBaseTransformHandler {
             + transformMeta.getName()
             + "' natively: the last row of all partitions is flagged");
   }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(DetectLastRowMeta.class).read("resultFieldName");
+  }
 }

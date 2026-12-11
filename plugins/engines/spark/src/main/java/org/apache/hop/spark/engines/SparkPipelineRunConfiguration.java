@@ -377,6 +377,24 @@ public class SparkPipelineRunConfiguration extends EmptyPipelineRunConfiguration
   @HopMetadataProperty(key = "internal_row_conversion", defaultBoolean = true)
   private boolean internalRowConversion;
 
+  /**
+   * Runs a transform with a native Spark implementation as Spark code. Cleared, every transform
+   * that Hop has its own implementation of runs as that Hop transform: to compare the two, or to
+   * work around a difference.
+   */
+  @GuiWidgetElement(
+      id = "nativeTransforms",
+      order = "50500",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::SparkEngine.OptionsNativeTransforms.Label",
+      toolTip = "i18n::SparkEngine.OptionsNativeTransforms.ToolTip",
+      groupType = GuiWidgetGroupType.TABS,
+      group = "i18n::SparkEngine.Group.HopOnSpark",
+      groupOrder = "50")
+  @HopMetadataProperty(key = "native_transforms", defaultBoolean = true)
+  private boolean nativeTransforms;
+
   @GuiWidgetElement(
       id = WIDGET_ID_DEPLOY_MODE,
       order = "10200",
@@ -541,6 +559,7 @@ public class SparkPipelineRunConfiguration extends EmptyPipelineRunConfiguration
     this.deployMode = SparkDeployMode.CLIENT;
     this.fuseGenericTransforms = true;
     this.internalRowConversion = true;
+    this.nativeTransforms = true;
     setEnginePluginId(SparkConst.PLUGIN_ID);
     setEnginePluginName(SparkConst.PLUGIN_NAME);
   }
@@ -669,6 +688,7 @@ public class SparkPipelineRunConfiguration extends EmptyPipelineRunConfiguration
     this.sourcePartitions = config.sourcePartitions;
     this.fuseGenericTransforms = config.fuseGenericTransforms;
     this.internalRowConversion = config.internalRowConversion;
+    this.nativeTransforms = config.nativeTransforms;
     this.deployMode = config.deployMode;
     this.clusterType = config.clusterType;
     this.stagingFolder = config.stagingFolder;

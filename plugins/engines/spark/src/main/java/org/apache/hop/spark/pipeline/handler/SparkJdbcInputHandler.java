@@ -78,6 +78,39 @@ public class SparkJdbcInputHandler extends SparkBaseTransformHandler {
     return true;
   }
 
+  /**
+   * The partitioned read uses the connection, the SQL and the partitioning settings. Every setting
+   * that makes it fall back to Hop's own transform is declined, see {@link
+   * #isNativePartitionedRead}.
+   */
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(TableInputMeta.class)
+        .read(
+            "connection",
+            "sql",
+            "sqlFromFile",
+            "variableReplacementActive",
+            "jdbcPartitionColumn",
+            "jdbcLowerBound",
+            "jdbcUpperBound",
+            "jdbcNumPartitions")
+        .declined(
+            "executeEachInputRow",
+            "lookup",
+            "rowLimit",
+            "specifyFields",
+            "schemaDefinition",
+            "validateSpecifiedFields",
+            "fields.format",
+            "fields.length",
+            "fields.name",
+            "fields.precision",
+            "fields.type")
+        // Placeholders in the SQL itself decide, not this flag
+        .noEffect("useNamedParameters");
+  }
+
   @Override
   public boolean isOutput() {
     return false;

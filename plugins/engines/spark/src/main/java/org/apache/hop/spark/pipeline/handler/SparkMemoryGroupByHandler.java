@@ -54,12 +54,16 @@ import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.types.StructField;
 
 /**
  * Native Spark implementation of Memory Group By using Dataset groupBy + aggregate (global
  * shuffle).
  */
 public class SparkMemoryGroupByHandler extends SparkBaseTransformHandler {
+
+  /** How many rows came in, next to the aggregates: an aggregate of no rows isn't a row for Hop. */
+  private static final String INPUT_ROWS = "__hop_group_input_rows";
 
   @Override
   public void handleTransform(
@@ -83,8 +87,8 @@ public class SparkMemoryGroupByHandler extends SparkBaseTransformHandler {
           "Memory Group By transform '" + transformMeta.getName() + "' has no input Dataset");
     }
 
-    MemoryGroupByMeta meta = new MemoryGroupByMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    MemoryGroupByMeta meta =
+        transformMeta(MemoryGroupByMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
     List<String> groupFields = new ArrayList<>();
     for (GGroup group : meta.getGroups()) {
@@ -104,6 +108,9 @@ public class SparkMemoryGroupByHandler extends SparkBaseTransformHandler {
       if (aggCols.isEmpty()) {
         throw new HopException(
             "Memory Group By '" + transformMeta.getName() + "' has no group or aggregate fields");
+      }
+      if (!meta.isAlwaysGivingBackOneRow()) {
+        aggCols.add(count(lit(1)).alias(INPUT_ROWS));
       }
       Column[] aggs = aggCols.toArray(new Column[0]);
       if (aggs.length == 1) {
@@ -129,6 +136,8 @@ public class SparkMemoryGroupByHandler extends SparkBaseTransformHandler {
       }
     }
 
+    output = emptyInput(output, groupFields, meta, transformMeta, spark);
+
     // Reorder / project to Hop output field order when available
     IRowMeta outputMeta = pipelineMeta.getTransformFields(variables, transformMeta);
     if (outputMeta != null && outputMeta.size() > 0) {
@@ -153,6 +162,50 @@ public class SparkMemoryGroupByHandler extends SparkBaseTransformHandler {
             + groupFields
             + " aggregates="
             + meta.getAggregates().size());
+  }
+
+  /**
+   * The rows for no input as the transform gives them: none, or with "always give back one row" a
+   * single row of null group values, 0 for the counts and null for the other aggregates. Spark's
+   * aggregate without group fields gives one row for no input, with them none.
+   *
+   * <p>Never reads the input again to find out: that runs the transforms before this one a second
+   * time, and a Table output among them writes its rows twice.
+   */
+  private Dataset<Row> emptyInput(
+      Dataset<Row> output,
+      List<String> groupFields,
+      MemoryGroupByMeta meta,
+      TransformMeta transformMeta,
+      SparkSession spark) {
+    if (groupFields.isEmpty()) {
+      if (meta.isAlwaysGivingBackOneRow()) {
+        return output;
+      }
+      return output.filter(col(INPUT_ROWS).gt(0)).drop(INPUT_ROWS);
+    }
+    if (!meta.isAlwaysGivingBackOneRow()) {
+      return output;
+    }
+    List<String> counts = new ArrayList<>();
+    for (GAggregate aggregate : meta.getAggregates()) {
+      if (aggregate.getType() == GroupType.CountAll
+          || aggregate.getType() == GroupType.CountAny
+          || aggregate.getType() == GroupType.CountDistinct) {
+        counts.add(aggregate.getField());
+      }
+    }
+    List<Column> values = new ArrayList<>();
+    for (StructField field : output.schema().fields()) {
+      Object value = counts.contains(field.name()) ? 0L : null;
+      values.add(lit(value).cast(field.dataType()).as(field.name()));
+    }
+    Dataset<Row> one = spark.range(1).select(values.toArray(new Column[0]));
+    // Only when there is no output row. The groups are read twice, so they are kept
+    Dataset<Row> groups = getPersistedDatasets().persist(output);
+    // Counted here: the row metrics can't be read from a union
+    return trackMetrics(groups, transformMeta, SparkNativeMetrics.Role.TRANSFORM)
+        .unionByName(one.join(groups.select(lit(1)).limit(1), lit(true), "left_anti"));
   }
 
   static Column toSparkAgg(GAggregate aggregate) throws HopException {
@@ -208,5 +261,19 @@ public class SparkMemoryGroupByHandler extends SparkBaseTransformHandler {
                   + type.getCode()
                   + "' is not supported by the native Spark Memory Group By handler");
     };
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(MemoryGroupByMeta.class)
+        .read(
+            "aggregates.field",
+            "aggregates.subject",
+            "aggregates.valueField",
+            "alwaysGivingBackOneRow",
+            "groups.field")
+        .differs(
+            "Median and Percentile are Spark's percentile_approx, not Hop's exact value",
+            "aggregates.type");
   }
 }

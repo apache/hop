@@ -1,0 +1,32 @@
+{
+  "base_filename": "0025-native-transforms-off-medians-golden.csv",
+  "name": "0025-native-transforms-off-medians-golden",
+  "description": "The exact median of every group",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "grp",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "median",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "pos",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}

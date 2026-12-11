@@ -79,6 +79,14 @@ public interface ISparkPipelineEngineRunConfiguration
     return true;
   }
 
+  /**
+   * @return whether a transform with a native Spark implementation runs as Spark code; false runs
+   *     every transform Hop has its own implementation of as that Hop transform
+   */
+  default boolean isNativeTransforms() {
+    return true;
+  }
+
   /** Where the driver runs; null means {@link SparkDeployMode#CLIENT}. */
   SparkDeployMode getDeployMode();
 

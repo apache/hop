@@ -117,12 +117,11 @@ public class SparkGroupByHandler extends SparkBaseTransformHandler {
             + (keys.isEmpty() ? "nothing (one partition)" : keys)
             + ", aggregated by Hop per partition");
 
-    genericHandler.handleTransform(
+    genericHandler.handleArrangedTransform(
         log,
         variables,
         runConfigurationName,
         runConfiguration,
-        metadataProvider,
         metastoreJson,
         pipelineMeta,
         transformMeta,
@@ -157,5 +156,25 @@ public class SparkGroupByHandler extends SparkBaseTransformHandler {
       }
     }
     return keys;
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(GroupByMeta.class)
+        .read("groupingFields.name", "alwaysGivingBackOneRow")
+        // Hop's transform groups the rows of each key, which one partition gets in their order
+        .byHop(
+            "addingLineNrInGroup",
+            "aggregateIgnored",
+            "aggregateIgnoredField",
+            "aggregations.field",
+            "aggregations.orderField",
+            "aggregations.subject",
+            "aggregations.typeLabel",
+            "aggregations.value",
+            "lineNrInGroupField",
+            "passAllRows")
+        // Temporary files of Hop's transform
+        .noEffect("directory", "prefix");
   }
 }

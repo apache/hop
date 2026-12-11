@@ -17,13 +17,8 @@
 
 package org.apache.hop.spark.pipeline.handler;
 
-import static org.apache.spark.sql.functions.col;
-import static org.apache.spark.sql.functions.count;
-import static org.apache.spark.sql.functions.lit;
-import static org.apache.spark.sql.functions.lower;
-import static org.apache.spark.sql.functions.when;
-
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
@@ -34,9 +29,11 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.uniquerows.UniqueField;
 import org.apache.hop.pipeline.transforms.uniquerows.UniqueRowsMeta;
+import org.apache.hop.spark.core.SparkHopColumns;
 import org.apache.hop.spark.core.SparkNativeMetrics;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
 import org.apache.hop.spark.pipeline.SparkTransformPlan;
@@ -44,16 +41,27 @@ import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.expressions.Window;
+import org.apache.spark.sql.expressions.WindowSpec;
+import org.apache.spark.sql.functions;
+import org.apache.spark.sql.types.DataTypes;
 
 /**
- * Native Spark distinct / dropDuplicates for Unique Rows. Count of duplicates is supported via
- * groupBy. A transform that rejects its duplicates runs as Hop's own transform: Spark puts the rows
- * with the same compare values on one partition, in the order they came in, so with sorted input,
- * as the transform expects, the duplicates Hop's transform finds, and sends to the error hop, are
- * the ones the local engine finds. Unsorted input differs: the local engine only compares a row
- * with the one before it, Spark brings all equal rows together first.
+ * Unique rows over all partitions: the first row of each set of equal compare values (all fields
+ * when none are set), in the order the rows came in, with the size of the set as the count field.
+ * Hop's transform compares a row with the one before it, on input sorted on the compare fields:
+ * there the equal rows are next to each other and both give the same rows. As Hop's transform
+ * compares, an empty String is null, two nulls are equal and a String compares without case when
+ * its compare field says so. Rejected duplicates go to the error hop, in the order they came in,
+ * with the count of their set so far when the transform counts. With a limit on the number of
+ * errors Hop's transform rejects them, as Spark can't stop a run at the Nth error: Spark first puts
+ * the rows with the same compare values on one partition, in the order they came in.
  */
 public class SparkUniqueRowsHandler extends SparkBaseTransformHandler {
+
+  private static final String ORDER = "__hop_unique_order";
+  private static final String RANK = "__hop_unique_rank";
+  private static final String COUNT = "__hop_unique_count";
 
   private final SparkGenericTransformHandler genericHandler;
 
@@ -61,7 +69,7 @@ public class SparkUniqueRowsHandler extends SparkBaseTransformHandler {
     this.genericHandler = genericHandler;
   }
 
-  /** The rejected duplicates are rows of Hop's own transform: they can go to an error hop. */
+  /** The duplicates, when the transform rejects them: the rows after the first of each set. */
   @Override
   public boolean supportsErrorHops() {
     return true;
@@ -72,9 +80,17 @@ public class SparkUniqueRowsHandler extends SparkBaseTransformHandler {
       PipelineMeta pipelineMeta, TransformMeta transformMeta, IVariables variables)
       throws HopException {
     UniqueRowsMeta meta = transformMeta(UniqueRowsMeta.class, transformMeta, pipelineMeta);
-    return meta.isRejectDuplicateRow()
+    return rejectsWithLimits(meta, transformMeta, variables)
         ? SparkTransformPlan.of(SparkTransformPlan.Kind.HOP, "SparkTransformPlan.UniqueRows.Reject")
         : SparkTransformPlan.SPARK_CODE;
+  }
+
+  /** Hop's transform stops after a number of duplicates, which Spark can't do. */
+  private static boolean rejectsWithLimits(
+      UniqueRowsMeta meta, TransformMeta transformMeta, IVariables variables) {
+    return meta.isRejectDuplicateRow()
+        && transformMeta.isDoingErrorHandling()
+        && hasErrorLimits(transformMeta, variables);
   }
 
   @Override
@@ -93,39 +109,25 @@ public class SparkUniqueRowsHandler extends SparkBaseTransformHandler {
       List<TransformMeta> previousTransforms,
       Dataset<Row> input)
       throws HopException {
-
     if (input == null) {
       throw new HopException(
           "Unique Rows transform '" + transformMeta.getName() + "' has no input Dataset");
     }
 
-    UniqueRowsMeta meta = new UniqueRowsMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    UniqueRowsMeta meta =
+        transformMeta(UniqueRowsMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
-    List<UniqueField> compareFields = meta.getCompareFields();
-    List<String> keyNames = new ArrayList<>();
-    if (compareFields != null) {
-      for (UniqueField field : compareFields) {
-        if (StringUtils.isNotEmpty(field.getName())) {
-          keyNames.add(field.getName());
-        }
-      }
-    }
-
-    if (meta.isRejectDuplicateRow()) {
-      Dataset<Row> placed = keysTogetherInOrder(input, rejectKeys(transformMeta, meta, rowMeta));
+    if (rejectsWithLimits(meta, transformMeta, variables)) {
       log.logBasic(
           "Unique Rows '"
               + transformMeta.getName()
-              + "' rejects duplicates: rows shuffled on "
-              + (keyNames.isEmpty() ? "(all columns)" : keyNames)
-              + ", Hop's transform on every partition");
-      genericHandler.handleTransform(
+              + "' rejects duplicates with a limit on the errors: Hop's transform on every"
+              + " partition, the rows shuffled on the compare fields");
+      genericHandler.handleArrangedTransform(
           log,
           variables,
           runConfigurationName,
           runConfiguration,
-          metadataProvider,
           metastoreJson,
           pipelineMeta,
           transformMeta,
@@ -133,38 +135,69 @@ public class SparkUniqueRowsHandler extends SparkBaseTransformHandler {
           spark,
           rowMeta,
           previousTransforms,
-          placed);
+          keysTogetherInOrder(input, compareKeys(transformMeta, meta, rowMeta)));
       return;
     }
 
-    Dataset<Row> output;
+    IRowMeta fields = SparkHopColumns.normal(rowMeta);
+    List<Column> keys = compareKeys(transformMeta, meta, fields);
+    WindowSpec equal = Window.partitionBy(keys.toArray(new Column[0]));
+    Dataset<Row> numbered =
+        input
+            .withColumn(ORDER, functions.monotonically_increasing_id())
+            .withColumn(RANK, functions.row_number().over(equal.orderBy(functions.col(ORDER))));
     if (meta.isCountRows()) {
-      output = distinctWithCount(input, meta, keyNames, rowMeta);
-    } else if (keyNames.isEmpty()) {
-      output = input.dropDuplicates();
-    } else if (hasCaseInsensitive(compareFields)) {
-      output = dropDuplicatesCaseInsensitive(input, compareFields, keyNames);
-    } else {
-      output = input.dropDuplicates(keyNames.toArray(new String[0]));
+      numbered = numbered.withColumn(COUNT, functions.count(functions.lit(1)).over(equal));
     }
+    if (transformMeta.isDoingErrorHandling() && meta.isRejectDuplicateRow()) {
+      // The output and the error hop both read the rows: kept, so the transforms before this one
+      // run once
+      numbered = getPersistedDatasets().persist(numbered);
+    }
+    Dataset<Row> first =
+        numbered.filter(functions.col(RANK).equalTo(1)).orderBy(functions.col(ORDER));
 
-    output = trackMetrics(output, transformMeta, SparkNativeMetrics.Role.TRANSFORM);
-    transformDatasetMap.put(transformMeta.getName(), output);
+    IRowMeta output = fields.clone();
+    meta.getFields(output, transformMeta.getName(), null, null, variables, metadataProvider);
+    List<Column> select = new ArrayList<>();
+    for (int i = 0; i < fields.size(); i++) {
+      String name = fields.getValueMeta(i).getName();
+      select.add(SparkHopColumns.as(SparkHopColumns.col(name), output.getValueMeta(i)).as(name));
+    }
+    if (meta.isCountRows()) {
+      IValueMeta countMeta = output.getValueMeta(fields.size());
+      select.add(SparkHopColumns.as(functions.col(COUNT), countMeta).as(countMeta.getName()));
+    }
+    Dataset<Row> result = first.select(select.toArray(new Column[0]));
+
+    result = trackMetrics(result, transformMeta, SparkNativeMetrics.Role.TRANSFORM);
+    transformDatasetMap.put(transformMeta.getName(), result);
+    if (transformMeta.isDoingErrorHandling()) {
+      putErrorRows(
+          transformDatasetMap,
+          variables,
+          pipelineMeta,
+          transformMeta,
+          spark,
+          meta.isRejectDuplicateRow()
+              ? duplicates(variables, meta, pipelineMeta, transformMeta, fields, numbered)
+              : null);
+    }
     log.logBasic(
         "Handled Unique Rows (native Spark) : "
             + transformMeta.getName()
             + " keys="
-            + (keyNames.isEmpty() ? "(all columns)" : keyNames)
+            + keys
             + " countRows="
             + meta.isCountRows());
   }
 
   /**
-   * What the rows are shuffled on when Hop's transform rejects the duplicates: the compare fields
-   * (all fields when none are set), as Hop compares them. A String compares without case when the
-   * field says so, and an empty String equals null: rows Hop finds equal land on one partition.
+   * The compare fields (all fields when none are set) as Hop compares them: rows Hop finds equal
+   * have equal keys. A String compares without case when the field says so, and an empty String
+   * equals null.
    */
-  private static List<Column> rejectKeys(
+  private static List<Column> compareKeys(
       TransformMeta transformMeta, UniqueRowsMeta meta, IRowMeta rowMeta) throws HopException {
     List<UniqueField> fields = new ArrayList<>();
     if (meta.getCompareFields() != null) {
@@ -190,87 +223,87 @@ public class SparkUniqueRowsHandler extends SparkBaseTransformHandler {
                 + field.getName()
                 + "' is not in the input");
       }
-      Column key = col("`" + field.getName().replace("`", "``") + "`");
+      Column key = SparkHopColumns.col(field.getName());
       if (valueMeta.isString()) {
         if (field.isCaseInsensitive()) {
-          key = lower(key);
+          // As compareToIgnoreCase: the upper case, then the lower case of each character
+          key = functions.lower(functions.upper(key));
         }
-        key = when(key.equalTo(""), lit(null).cast("string")).otherwise(key);
+        if (SparkHopColumns.emptyStringIsNull()) {
+          key = functions.when(key.equalTo(""), functions.lit(null).cast("string")).otherwise(key);
+        }
       }
       keys.add(key);
     }
     return keys;
   }
 
-  private static boolean hasCaseInsensitive(List<UniqueField> fields) {
-    if (fields == null) {
-      return false;
-    }
-    for (UniqueField f : fields) {
-      if (f.isCaseInsensitive()) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private static Dataset<Row> dropDuplicatesCaseInsensitive(
-      Dataset<Row> input, List<UniqueField> compareFields, List<String> keyNames) {
-    // Normalize case-insensitive keys into temp columns, dropDuplicates, drop temps
-    Dataset<Row> work = input;
-    List<String> dedupeKeys = new ArrayList<>();
-    List<String> tempCols = new ArrayList<>();
-    for (UniqueField field : compareFields) {
-      if (StringUtils.isEmpty(field.getName())) {
-        continue;
-      }
-      if (field.isCaseInsensitive()) {
-        String temp = "__ci__" + field.getName();
-        work = work.withColumn(temp, lower(col(field.getName())));
-        dedupeKeys.add(temp);
-        tempCols.add(temp);
-      } else {
-        dedupeKeys.add(field.getName());
-      }
-    }
-    work = work.dropDuplicates(dedupeKeys.toArray(new String[0]));
-    for (String temp : tempCols) {
-      work = work.drop(temp);
-    }
-    return work;
-  }
-
-  private static Dataset<Row> distinctWithCount(
-      Dataset<Row> input, UniqueRowsMeta meta, List<String> keyNames, IRowMeta rowMeta)
+  /**
+   * The duplicates as Hop's transform rejects them: in the order they came in, each with the count
+   * of its set so far when the transform counts, one error, the description of the transform, the
+   * compare fields that were set and code UNR001.
+   */
+  private static Dataset<Row> duplicates(
+      IVariables variables,
+      UniqueRowsMeta meta,
+      PipelineMeta pipelineMeta,
+      TransformMeta transformMeta,
+      IRowMeta fields,
+      Dataset<Row> numbered)
       throws HopException {
-    String countField =
-        StringUtils.isNotEmpty(meta.getCountField()) ? meta.getCountField() : "count";
-
-    if (keyNames.isEmpty()) {
-      // Count duplicates across entire row
-      if (rowMeta == null || rowMeta.size() == 0) {
-        throw new HopException("Unique Rows with count requires known input fields");
-      }
-      for (int i = 0; i < rowMeta.size(); i++) {
-        keyNames.add(rowMeta.getValueMeta(i).getName());
+    List<String> compared = new ArrayList<>();
+    if (meta.getCompareFields() != null) {
+      for (UniqueField field : meta.getCompareFields()) {
+        compared.add(field.getName());
       }
     }
+    String description =
+        StringUtils.isEmpty(meta.getErrorDescription())
+            ? null
+            : variables.resolve(meta.getErrorDescription());
+    TransformErrorMeta errorMeta = transformMeta.getTransformErrorMeta();
+    Map<String, Column> errorValues = new HashMap<>();
+    errorValues.put(variables.resolve(errorMeta.getNrErrorsValueName()), functions.lit(1L));
+    errorValues.put(
+        variables.resolve(errorMeta.getErrorDescriptionsValueName()),
+        functions.lit(description).cast(DataTypes.StringType));
+    errorValues.put(
+        variables.resolve(errorMeta.getErrorFieldsValueName()),
+        functions
+            .lit(compared.isEmpty() ? null : String.join(",", compared))
+            .cast(DataTypes.StringType));
+    errorValues.put(variables.resolve(errorMeta.getErrorCodesValueName()), functions.lit("UNR001"));
 
-    Column[] groupCols = keyNames.stream().map(f -> col(f)).toArray(Column[]::new);
-    // Hop unique with count keeps one full row + the number of occurrences.
-    Dataset<Row> counts =
-        input
-            .groupBy(groupCols)
-            .agg(count(org.apache.spark.sql.functions.lit(1)).alias(countField));
-    Dataset<Row> uniqueRows = input.dropDuplicates(keyNames.toArray(new String[0]));
-    // A join on column names puts those columns first: back to Hop's layout, the input fields in
-    // their order and then the count, or a later transform reads a String where it expects a
-    // number
-    Column[] layout = new Column[input.columns().length + 1];
-    for (int i = 0; i < input.columns().length; i++) {
-      layout[i] = col(input.columns()[i]);
+    // The layout Hop gives the error hop: the input fields, the count, the error fields
+    IRowMeta errorRowMeta =
+        pipelineMeta.getTransformFields(
+            variables, transformMeta, errorMeta.getTargetTransform(), null);
+    int errorFieldsStart = errorRowMeta.size() - errorMeta.getErrorRowMeta(variables).size();
+    List<Column> select = new ArrayList<>();
+    for (int i = 0; i < errorRowMeta.size(); i++) {
+      IValueMeta valueMeta = errorRowMeta.getValueMeta(i);
+      String name = valueMeta.getName();
+      Column value;
+      if (i >= errorFieldsStart) {
+        value = errorValues.get(name);
+      } else if (i < fields.size()) {
+        value = SparkHopColumns.col(name);
+      } else {
+        // Hop's transform counts the set on after it sent the duplicate
+        value = functions.col(RANK).minus(1).cast(DataTypes.LongType);
+      }
+      select.add(SparkHopColumns.as(value, valueMeta).as(name));
     }
-    layout[layout.length - 1] = col(countField);
-    return uniqueRows.join(counts, keyNames.toArray(new String[0]), "inner").select(layout);
+    return numbered
+        .filter(functions.col(RANK).gt(1))
+        .orderBy(functions.col(ORDER))
+        .select(select.toArray(new Column[0]));
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(UniqueRowsMeta.class)
+        .read("compareFields.caseInsensitive", "compareFields.name", "countField", "countRows")
+        .read("errorDescription", "rejectDuplicateRow");
   }
 }

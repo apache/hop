@@ -143,7 +143,44 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
         spark,
         rowMeta,
         previousTransforms,
-        input);
+        input,
+        false);
+  }
+
+  /**
+   * As {@link #handleTransform}, for a native handler that hands Hop's transform rows it already
+   * placed on their partitions in their order (the rows of a group, of a key): they stay there,
+   * also for a transform that would otherwise get one ordered stream of all rows.
+   */
+  public void handleArrangedTransform(
+      ILogChannel log,
+      IVariables variables,
+      String runConfigurationName,
+      ISparkPipelineEngineRunConfiguration runConfiguration,
+      String metastoreJson,
+      PipelineMeta pipelineMeta,
+      TransformMeta transformMeta,
+      Map<String, Dataset<Row>> transformDatasetMap,
+      SparkSession spark,
+      IRowMeta rowMeta,
+      List<TransformMeta> previousTransforms,
+      Dataset<Row> input)
+      throws HopException {
+    handle(
+        log,
+        variables,
+        runConfigurationName,
+        runConfiguration,
+        metastoreJson,
+        pipelineMeta,
+        transformMeta,
+        List.of(),
+        transformDatasetMap,
+        spark,
+        rowMeta,
+        previousTransforms,
+        input,
+        true);
   }
 
   /**
@@ -179,7 +216,8 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
         spark,
         rowMeta,
         pipelineMeta.findPreviousTransforms(head, false),
-        input);
+        input,
+        false);
   }
 
   /**
@@ -266,7 +304,8 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
       SparkSession spark,
       IRowMeta rowMeta,
       List<TransformMeta> previousTransforms,
-      Dataset<Row> input)
+      Dataset<Row> input,
+      boolean inputArranged)
       throws HopException {
 
     boolean inputTransform = input == null;
@@ -470,7 +509,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
       source = spark.createDataFrame(driverRows, emptySchema).repartition(1);
     } else {
       source = input;
-      if (needsOneOrderedStream(transformMeta, variables)) {
+      if (!inputArranged && needsOneOrderedStream(transformMeta, variables)) {
         // All rows in one partition, in their order: coalesce keeps the order of the partitions
         source = onePartition(spark, input);
         oneOrderedStream = true;
@@ -692,7 +731,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
   /**
    * @return the source partitions of the run configuration, or 1 when it is empty or invalid
    */
-  static int sourcePartitions(
+  public static int sourcePartitions(
       IVariables variables, ISparkPipelineEngineRunConfiguration runConfiguration) {
     if (runConfiguration == null) {
       return 1;

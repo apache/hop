@@ -18,6 +18,7 @@
 package org.apache.hop.spark.pipeline;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -78,6 +79,21 @@ import org.apache.spark.sql.SparkSession;
  * use mapPartitions; shuffle-aware transforms use native Dataset handlers.
  */
 public class HopPipelineMetaToSparkConverter {
+
+  /**
+   * Transforms that only exist as Spark code, and Dummy, which passes its rows on: native whether
+   * or not the run configuration asks for native transforms.
+   */
+  static final Set<String> SPARK_ONLY_PLUGIN_IDS =
+      Set.of(
+          SparkConst.DUMMY_PLUGIN_ID,
+          SparkConst.SPARK_FILE_INPUT_PLUGIN_ID,
+          SparkConst.SPARK_FILE_OUTPUT_PLUGIN_ID,
+          SparkConst.SPARK_LAKE_TABLE_INPUT_PLUGIN_ID,
+          SparkConst.SPARK_LAKE_TABLE_OUTPUT_PLUGIN_ID,
+          SparkConst.SPARK_LAKE_TABLE_MERGE_PLUGIN_ID,
+          SparkConst.SPARK_LAKE_TABLE_MAINTENANCE_PLUGIN_ID,
+          SparkConst.SPARK_SQL_PLUGIN_ID);
 
   /**
    * Plugin ids with dedicated native handlers. Keep in lockstep with {@link
@@ -343,6 +359,11 @@ public class HopPipelineMetaToSparkConverter {
     }
   }
 
+  /** The native handlers by transform plugin ID, to read. */
+  public Map<String, ISparkPipelineTransformHandler> getTransformHandlers() {
+    return Collections.unmodifiableMap(transformHandlers);
+  }
+
   public void validatePipeline() throws HopException {
     for (TransformMeta transformMeta : pipelineMeta.getTransforms()) {
       validateTransformSparkUsage(transformMeta.getTransformPluginId(), transformMeta.getName());
@@ -392,21 +413,20 @@ public class HopPipelineMetaToSparkConverter {
         // when the partitioned read actually applies; any other configuration (parameters in the
         // SQL, per-row execution, incoming parameter stream, lookup, row limit) keeps the generic
         // handler so the multi-input union below and driver-side sampling are preserved.
-        ISparkPipelineTransformHandler handler =
-            transformHandlers.getOrDefault(pluginId, genericTransformHandler);
-        if (SparkConst.TABLE_INPUT_PLUGIN_ID.equals(pluginId)
-            && handler instanceof SparkJdbcInputHandler) {
+        ISparkPipelineTransformHandler handler = nativeHandlerFor(transformMeta);
+        if (handler instanceof SparkJdbcInputHandler) {
           TableInputMeta tableInputMeta = new TableInputMeta();
           HopSparkUtil.loadTransformMetadata(
               tableInputMeta, transformMeta, metadataProvider, pipelineMeta);
-          if (SparkJdbcInputHandler.isNativePartitionedRead(
+          if (!SparkJdbcInputHandler.isNativePartitionedRead(
               tableInputMeta, variables, !previousTransforms.isEmpty())) {
-            handler = transformHandlers.get(pluginId);
-          } else {
-            handler = genericTransformHandler;
+            handler = null;
           }
         }
-        boolean nativeHandler = handler != genericTransformHandler;
+        boolean nativeHandler = handler != null;
+        if (handler == null) {
+          handler = genericTransformHandler;
+        }
         if (nativeHandler && transformMeta.isDoingErrorHandling() && !handler.supportsErrorHops()) {
           // A native handler has no rows with errors to hand on: the error transform would read
           // the transform's output instead
@@ -572,12 +592,13 @@ public class HopPipelineMetaToSparkConverter {
   private SparkTransformPlan planTransform(
       TransformMeta transformMeta, Map<String, String> chainOf) {
     SparkTransformPlan handlerPlan;
-    ISparkPipelineTransformHandler handler =
-        transformHandlers.get(transformMeta.getTransformPluginId());
+    ISparkPipelineTransformHandler handler;
     try {
+      // A handler that doesn't take these settings leaves the transform to Hop, and says why
+      handler = nativeHandlerFor(transformMeta);
       handlerPlan =
           handler == null
-              ? new SparkTransformPlan(SparkTransformPlan.Kind.HOP, null)
+              ? new SparkTransformPlan(SparkTransformPlan.Kind.HOP, whyNotNative(transformMeta))
               : handler.plan(pipelineMeta, transformMeta, variables);
     } catch (HopException | RuntimeException e) {
       LogChannel.GENERAL.logDebug(
@@ -611,8 +632,11 @@ public class HopPipelineMetaToSparkConverter {
     }
     boolean oneStream = handlerPlan.kind() == SparkTransformPlan.Kind.ONE_STREAM;
     try {
+      // A handler that hands its rows to Hop's transform places them itself
       oneStream =
-          oneStream || SparkGenericTransformHandler.needsOneOrderedStream(transformMeta, variables);
+          oneStream
+              || (handler == null
+                  && SparkGenericTransformHandler.needsOneOrderedStream(transformMeta, variables));
     } catch (HopException e) {
       // A run fails on the same settings
     }
@@ -637,6 +661,17 @@ public class HopPipelineMetaToSparkConverter {
     return sparkRunConfiguration == null || sparkRunConfiguration.isFuseGenericTransforms()
         ? findFusedChains(sortedTransforms)
         : Map.of();
+  }
+
+  /** Why a transform with a Spark version runs as Hop's own; null when it has none. */
+  private String whyNotNative(TransformMeta transformMeta) {
+    if (!transformHandlers.containsKey(transformMeta.getTransformPluginId())) {
+      return null;
+    }
+    if (sparkRunConfiguration != null && !sparkRunConfiguration.isNativeTransforms()) {
+      return SparkTransformPlan.message("SparkTransformPlan.NativeTransformsOff");
+    }
+    return SparkTransformPlan.message("SparkTransformPlan.Setting");
   }
 
   /**
@@ -720,12 +755,43 @@ public class HopPipelineMetaToSparkConverter {
   private boolean keepsPartitions(TransformMeta transformMeta) {
     String pluginId = transformMeta.getTransformPluginId();
     return transformMeta.isPartitioned()
-        && (!transformHandlers.containsKey(pluginId)
-            || SparkConst.DUMMY_PLUGIN_ID.equals(pluginId));
+        && (nativeHandlerFor(transformMeta) == null || SparkConst.DUMMY_PLUGIN_ID.equals(pluginId));
+  }
+
+  /**
+   * The Spark handler of the transform, or null when it runs as Hop's own transform: it has none,
+   * its handler has no Spark equivalent for one of the settings, or the run configuration switches
+   * native transforms off.
+   */
+  private ISparkPipelineTransformHandler nativeHandlerFor(TransformMeta transformMeta) {
+    ISparkPipelineTransformHandler handler =
+        transformHandlers.get(transformMeta.getTransformPluginId());
+    if (handler == null) {
+      return null;
+    }
+    if (sparkRunConfiguration != null
+        && !sparkRunConfiguration.isNativeTransforms()
+        && !SPARK_ONLY_PLUGIN_IDS.contains(transformMeta.getTransformPluginId())) {
+      return null;
+    }
+    try {
+      if (!handler.accepts(pipelineMeta, transformMeta, variables)) {
+        return null;
+      }
+      return handler;
+    } catch (HopException e) {
+      LogChannel.GENERAL.logDetailed(
+          "Transform '"
+              + transformMeta.getName()
+              + "' runs as a Hop transform: its settings could not be read for Spark ("
+              + e.getMessage()
+              + ")");
+      return null;
+    }
   }
 
   private boolean fusable(TransformMeta transformMeta) {
-    return !transformHandlers.containsKey(transformMeta.getTransformPluginId())
+    return nativeHandlerFor(transformMeta) == null
         && SparkGenericTransformHandler.canFuse(
             variables, pipelineMeta, transformMeta, sparkRunConfiguration);
   }

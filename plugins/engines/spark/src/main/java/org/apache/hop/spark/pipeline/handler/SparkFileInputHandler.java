@@ -104,8 +104,8 @@ public class SparkFileInputHandler extends SparkBaseTransformHandler {
       Dataset<Row> input)
       throws HopException {
 
-    SparkFileInputMeta meta = new SparkFileInputMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    SparkFileInputMeta meta =
+        transformMeta(SparkFileInputMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
     if (log != null) {
       String phWarn = SparkProjectPackage.projectHomeDataPathWarning(meta.getFilePath());
@@ -560,5 +560,23 @@ public class SparkFileInputHandler extends SparkBaseTransformHandler {
       parsed = parsed == null ? attempt : org.apache.spark.sql.functions.coalesce(parsed, attempt);
     }
     return parsed;
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(SparkFileInputMeta.class)
+        .read(
+            "extraOptions",
+            "fields.formatMask",
+            "fields.hopType",
+            "fields.name",
+            "fileFormat",
+            "filePath",
+            "header",
+            "inferSchema",
+            "multiLine",
+            "quote",
+            "separator")
+        .outputFields("fields.length", "fields.precision");
   }
 }

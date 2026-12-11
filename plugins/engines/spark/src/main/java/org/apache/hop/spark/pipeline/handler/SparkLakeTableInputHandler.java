@@ -60,8 +60,8 @@ public class SparkLakeTableInputHandler extends SparkBaseTransformHandler {
       Dataset<Row> input)
       throws HopException {
 
-    LakeTableInputMeta meta = new LakeTableInputMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    LakeTableInputMeta meta =
+        transformMeta(LakeTableInputMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
     String pathSchemeMap = runConfiguration != null ? runConfiguration.getPathSchemeMap() : null;
     Dataset<Row> dataset =
@@ -87,5 +87,25 @@ public class SparkLakeTableInputHandler extends SparkBaseTransformHandler {
             + meta.getTimeTravelType()
             + " columns="
             + Arrays.toString(dataset.columns()));
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(LakeTableInputMeta.class)
+        .read(
+            "catalogMetadataName",
+            "extraOptions",
+            "fields.formatMask",
+            "fields.hopType",
+            "fields.length",
+            "fields.name",
+            "fields.precision",
+            "format",
+            "identifierMode",
+            "tableIdentifier",
+            "tablePath",
+            "timeTravelTimestamp",
+            "timeTravelType",
+            "timeTravelVersion");
   }
 }

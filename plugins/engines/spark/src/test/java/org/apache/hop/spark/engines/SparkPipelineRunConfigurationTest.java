@@ -75,5 +75,6 @@ class SparkPipelineRunConfigurationTest {
 
     assertTrue(configuration.isFuseGenericTransforms());
     assertTrue(configuration.isInternalRowConversion());
+    assertTrue(configuration.isNativeTransforms());
   }
 }

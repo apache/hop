@@ -66,8 +66,9 @@ public class SparkLakeTableMaintenanceHandler extends SparkBaseTransformHandler 
       throws HopException {
 
     // Zero-input: ignore upstream if hop-connected (KD-20)
-    LakeTableMaintenanceMeta meta = new LakeTableMaintenanceMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    LakeTableMaintenanceMeta meta =
+        transformMeta(
+            LakeTableMaintenanceMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
     String operation =
         StringUtils.isNotEmpty(meta.getOperation())
@@ -149,5 +150,22 @@ public class SparkLakeTableMaintenanceHandler extends SparkBaseTransformHandler 
     }
 
     SparkLakeActionSupport.putEmptyLeaf(transformDatasetMap, transformMeta.getName(), spark);
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(LakeTableMaintenanceMeta.class)
+        .read(
+            "acknowledgeDestructive",
+            "catalogMetadataName",
+            "format",
+            "identifierMode",
+            "operation",
+            "retainLast",
+            "retentionHours",
+            "tableIdentifier",
+            "tablePath",
+            "whereClause",
+            "zOrderColumns");
   }
 }

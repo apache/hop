@@ -71,8 +71,8 @@ public class SparkLakeTableMergeHandler extends SparkBaseTransformHandler {
               + "' requires exactly one upstream Dataset (source rows for USING).");
     }
 
-    LakeTableMergeMeta meta = new LakeTableMergeMeta();
-    loadTransformMetadata(meta, transformMeta, metadataProvider, pipelineMeta);
+    LakeTableMergeMeta meta =
+        transformMeta(LakeTableMergeMeta.class, transformMeta, pipelineMeta, metadataProvider);
 
     String pathSchemeMap = runConfiguration != null ? runConfiguration.getPathSchemeMap() : null;
     String targetSqlId =
@@ -135,5 +135,21 @@ public class SparkLakeTableMergeHandler extends SparkBaseTransformHandler {
     }
 
     SparkLakeActionSupport.putEmptyLeaf(transformDatasetMap, transformMeta.getName(), spark);
+  }
+
+  @Override
+  public SparkTransformSettings settings() {
+    return SparkTransformSettings.of(LakeTableMergeMeta.class)
+        .read(
+            "catalogMetadataName",
+            "format",
+            "identifierMode",
+            "matchedAction",
+            "mergeCondition",
+            "notMatchedAction",
+            "notMatchedBySourceAction",
+            "rawMergeSql",
+            "tableIdentifier",
+            "tablePath");
   }
 }
