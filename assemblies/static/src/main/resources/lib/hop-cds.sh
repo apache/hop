@@ -33,9 +33,10 @@
 # The JVM decides whether an archive can be used. It uses an archive only when the JDK
 # and the jars of the class path (lib/core, the Spark client, SWT, the lib/core beside an
 # extra plugins folder) are the same as when it was written; otherwise the tool starts
-# normally. Plugins are loaded by Hop's own class loaders: for those classes the JVM only
-# uses an archived class when the class file is unchanged, so a changed, added or removed
-# plugin is always loaded from its jar.
+# normally. Plugins are loaded by Hop's own class loaders. Before Java 25 those classes stay
+# out of the archive: Java 21 can give them back without their nested classes (see
+# HopURLClassLoader). From Java 25 on the JVM only uses an archived class when the class
+# file is unchanged, so a changed, added or removed plugin is always loaded from its jar.
 #
 # With HOP_CDS=auto a tool without an archive writes one when it exits. Each JVM writes a
 # file of its own, <archive>.<host>.<pid>: the JVM writes an archive by removing the file

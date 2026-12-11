@@ -202,8 +202,9 @@ Otherwise the tool starts normally, and the next run writes the archive again.
 Another Hop installation that shares the audit folder, a setup with other plugin folders, and another or updated Java each get an archive of their own.
 
 Plugins are loaded by Hop itself, not from the class path.
-For their classes, Java only uses the archived copy when the class file is unchanged.
-A plugin that is added, removed or updated, in `plugins` or in an extra plugins folder, is always loaded from its own files; it only gains less from the archive.
+Before Java 25, their classes are not in the archive, because Java 21 can give them back incomplete.
+From Java 25 on they are, and Java only uses the archived copy when the class file is unchanged.
+A plugin that is added, removed or updated, in `plugins` or in an extra plugins folder, is always loaded from its own files.
 
 The environment variable `HOP_CDS` controls it:
 
