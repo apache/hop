@@ -213,7 +213,9 @@ public class OpenFormula extends BaseTransform<OpenFormulaMeta, OpenFormulaData>
       }
     } else if (formulaResult instanceof Boolean) {
       data.returnType[i] = OpenFormulaData.RETURN_TYPE_BOOLEAN;
-      if (fn.getValueType() != IValueMeta.TYPE_BOOLEAN) {
+      // A logical value is a number in OpenFormula: TRUE is 1, FALSE is 0
+      data.needDataConversion[i] = isNumberType(fn.getValueType());
+      if (fn.getValueType() != IValueMeta.TYPE_BOOLEAN && !data.needDataConversion[i]) {
         throw new HopValueException(
             BaseMessages.getString(
                 PKG, "OpenFormula.Exception.ExpectBoolean", fn.getFieldName(), fn.getFormula()));
@@ -250,10 +252,19 @@ public class OpenFormula extends BaseTransform<OpenFormulaMeta, OpenFormulaData>
           needDataConversion
               ? convertDataToTargetValueMeta(realIndex, formulaResult)
               : formulaResult;
-      case OpenFormulaData.RETURN_TYPE_BYTE_ARRAY, OpenFormulaData.RETURN_TYPE_BOOLEAN ->
-          formulaResult;
+      case OpenFormulaData.RETURN_TYPE_BOOLEAN ->
+          needDataConversion
+              ? convertDataToTargetValueMeta(realIndex, formulaResult)
+              : formulaResult;
+      case OpenFormulaData.RETURN_TYPE_BYTE_ARRAY -> formulaResult;
       default -> null;
     };
+  }
+
+  private static boolean isNumberType(int valueType) {
+    return valueType == IValueMeta.TYPE_NUMBER
+        || valueType == IValueMeta.TYPE_INTEGER
+        || valueType == IValueMeta.TYPE_BIGNUMBER;
   }
 
   private Object convertDataToTargetValueMeta(int i, Object formulaResult) throws HopException {
