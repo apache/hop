@@ -21,6 +21,7 @@ import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
@@ -57,9 +58,11 @@ public class ImporterMeta extends BaseTransformMeta<Importer, ImporterData> {
   @HopMetadataProperty protected boolean verbose;
 
   @HopMetadataProperty(key = "high_io")
+  @ExecutionAttribute(key = "hop.graph.import.high_io")
   protected boolean highIo;
 
   @HopMetadataProperty(key = "cache_on_heap")
+  @ExecutionAttribute(key = "hop.graph.import.cache_on_heap")
   protected boolean cacheOnHeap;
 
   @HopMetadataProperty(key = "ignore_empty_strings")
@@ -72,18 +75,22 @@ public class ImporterMeta extends BaseTransformMeta<Importer, ImporterData> {
   protected boolean quotingLegacyStyle;
 
   @HopMetadataProperty(key = "multi_line")
+  @ExecutionAttribute(key = "hop.graph.import.multiline")
   protected boolean multiLine;
 
   @HopMetadataProperty(key = "normalize_types")
+  @ExecutionAttribute(key = "hop.graph.import.normalize_types")
   protected boolean normalizingTypes;
 
   @HopMetadataProperty(key = "skip_bad_entries_logging")
   protected boolean skippingBadEntriesLogging;
 
   @HopMetadataProperty(key = "skip_bad_relationships")
+  @ExecutionAttribute(key = "hop.graph.import.skip_bad_relationships")
   protected boolean skippingBadRelationships;
 
   @HopMetadataProperty(key = "skip_duplicate_nodes")
+  @ExecutionAttribute(key = "hop.graph.import.skip_duplicate_nodes")
   protected boolean skippingDuplicateNodes;
 
   @HopMetadataProperty(key = "trim_strings")
@@ -104,6 +111,7 @@ public class ImporterMeta extends BaseTransformMeta<Importer, ImporterData> {
   protected String neo4jVersion; // "4.x" or "5.x"
 
   @HopMetadataProperty(key = "overwrite_destination")
+  @ExecutionAttribute(key = "hop.graph.import.overwrite_destination")
   protected boolean overwriteDestination;
 
   public ImporterMeta() {

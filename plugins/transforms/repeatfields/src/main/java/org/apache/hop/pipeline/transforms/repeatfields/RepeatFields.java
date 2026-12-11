@@ -20,11 +20,13 @@ package org.apache.hop.pipeline.transforms.repeatfields;
 
 import com.google.common.primitives.Ints;
 import java.util.ArrayList;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -39,6 +41,19 @@ public class RepeatFields extends BaseTransform<RepeatFieldsMeta, RepeatFieldsDa
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.repeat_fields.group_field.count",
+                (long) (meta.getGroupFields() == null ? 0 : meta.getGroupFields().size()),
+                "hop.repeat_fields.mapping.count",
+                (long) (meta.getRepeats() == null ? 0 : meta.getRepeats().size())));
+    return super.init();
   }
 
   @Override

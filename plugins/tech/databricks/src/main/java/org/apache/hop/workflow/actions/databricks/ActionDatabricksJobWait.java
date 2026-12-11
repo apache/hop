@@ -33,6 +33,7 @@ import org.apache.hop.databricks.client.DatabricksRunStatus;
 import org.apache.hop.databricks.client.DatabricksRunWaiter;
 import org.apache.hop.databricks.client.RestDatabricksJobsClient;
 import org.apache.hop.databricks.metadata.DatabricksConnection;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -75,6 +76,7 @@ public class ActionDatabricksJobWait extends ActionBase implements Cloneable, IA
   private String pollIntervalSeconds = "15";
 
   @HopMetadataProperty(key = "cancel_on_stop")
+  @ExecutionAttribute(key = "hop.databricks.cancel_on_workflow_stop")
   private boolean cancelOnWorkflowStop = true;
 
   @HopMetadataProperty(key = "var_job_id")

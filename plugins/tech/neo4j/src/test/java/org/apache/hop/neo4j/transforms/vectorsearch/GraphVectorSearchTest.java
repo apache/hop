@@ -33,6 +33,11 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.execution.context.ExecutionAttributes;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
+import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformSerializationTestUtil;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -42,6 +47,27 @@ class GraphVectorSearchTest {
   @BeforeAll
   static void init() throws Exception {
     HopClientEnvironment.init();
+  }
+
+  @Test
+  void initPublishesSearchSettingsWithoutAnOptionalMinimumScore() {
+    final var meta = new GraphVectorSearchMeta();
+    meta.setDefault();
+    meta.setConnection("missing");
+    meta.setTopK("3");
+    final var pipelineMeta = new PipelineMeta();
+    final var transformMeta = new TransformMeta("search", meta);
+    pipelineMeta.addTransform(transformMeta);
+    final var pipeline = new LocalPipelineEngine(pipelineMeta);
+    pipeline.setMetadataProvider(new MemoryMetadataProvider());
+    final var search =
+        new GraphVectorSearch(
+            transformMeta, meta, new GraphVectorSearchData(), 0, pipelineMeta, pipeline);
+
+    assertFalse(search.init(), "the connection is deliberately not configured");
+    final var attributes = ExecutionAttributes.snapshot(search);
+    assertEquals(3L, attributes.get("hop.graph.vector.top_k"));
+    assertFalse(attributes.containsKey("hop.graph.vector.min_score"));
   }
 
   @Test

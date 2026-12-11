@@ -74,12 +74,14 @@ import org.apache.hop.core.gui.plugin.key.GuiOsxKeyboardShortcut;
 import org.apache.hop.core.gui.plugin.tab.GuiTabItem;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElementType;
+import org.apache.hop.core.lifecycle.HopLifecycle;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.IHasLogChannel;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.ILogParentProvided;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.logging.LoggingObjectType;
+import org.apache.hop.core.logging.LoggingRegistry;
 import org.apache.hop.core.logging.SimpleLoggingObject;
 import org.apache.hop.core.plugins.ActionPluginType;
 import org.apache.hop.core.plugins.IPlugin;
@@ -5474,6 +5476,12 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
               new SimpleLoggingObject("HOPGUI", LoggingObjectType.HOP_GUI, null);
           hopGuiLoggingObject.setContainerObjectId(hopGuiObjectId);
           hopGuiLoggingObject.setLogLevel(executionConfiguration.getLogLevel());
+          hopGuiLoggingObject.setLogChannelId(
+              LoggingRegistry.getInstance().registerLoggingSource(hopGuiLoggingObject, true));
+          final var owner = HopLifecycle.executionOwner(hopGui.getLog());
+          if (owner != null) {
+            HopLifecycle.bindOwner(hopGuiLoggingObject, owner);
+          }
 
           // Set the start transform name
           //

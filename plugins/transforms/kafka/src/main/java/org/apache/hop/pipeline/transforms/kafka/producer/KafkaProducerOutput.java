@@ -17,8 +17,10 @@
 
 package org.apache.hop.pipeline.transforms.kafka.producer;
 
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.pipeline.Pipeline;
@@ -52,6 +54,15 @@ public class KafkaProducerOutput
 
   void setKafkaFactory(KafkaFactory factory) {
     this.kafkaFactory = factory;
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of("hop.kafka.topic_from_field", meta.isTopicInField()));
+    return super.init();
   }
 
   @Override

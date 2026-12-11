@@ -22,7 +22,9 @@ import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.trim;
 import static org.apache.hop.core.util.Utils.isEmpty;
 
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -48,6 +50,18 @@ public class Html2Text extends BaseTransform<Html2TextMeta, Html2TextData> {
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    final Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    attributes.put("hop.html.clean_only", meta.isCleanOnly());
+    attributes.put("hop.html.normalised_text", meta.isNormalisedText());
+    if (meta.getSafelistType() != null) {
+      attributes.put("hop.html.safelist", meta.getSafelistType().name());
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
+    return super.init();
   }
 
   @Override

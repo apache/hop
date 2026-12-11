@@ -18,11 +18,13 @@
 package org.apache.hop.pipeline.transforms.setvariable;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -45,6 +47,19 @@ public class SetVariable extends BaseTransform<SetVariableMeta, SetVariableData>
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.set_variable.variable.count",
+                (long) (meta.getVariables() == null ? 0 : meta.getVariables().size()),
+                "hop.set_variable.use_formatting",
+                meta.isUsingFormatting()));
+    return super.init();
   }
 
   @Override

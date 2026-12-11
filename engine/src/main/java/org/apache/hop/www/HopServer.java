@@ -253,7 +253,9 @@ public class HopServer implements Runnable, IHasHopMetadataProvider, IHopCommand
         // believes is configured but is not.
         webServer.setCrossSitePolicy(CrossSitePolicy.parse(crossSitePolicy));
 
-        // Start the web server
+        // A previous server in this JVM may have left admission closed. Reopen it before Jetty
+        // begins accepting requests for this server.
+        HopServerSingleton.setServerShuttingDown(false);
         webServer.start();
 
         HopServerSingleton.setHopServer(this);

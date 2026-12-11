@@ -19,6 +19,7 @@ package org.apache.hop.neo4j.transforms.vectorsearch;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.Const;
@@ -28,6 +29,7 @@ import org.apache.hop.core.graph.IGraphDialect;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.neo4j.core.data.GraphVectors;
 import org.apache.hop.neo4j.shared.NamedGraphConnection;
@@ -76,6 +78,17 @@ public class GraphVectorSearch extends BaseTransform<GraphVectorSearchMeta, Grap
               BaseMessages.getString(PKG, "GraphVectorSearch.Error.MinScore", minScore));
         }
       }
+      final var attributes = new LinkedHashMap<String, Object>();
+      attributes.put(
+          "hop.graph.vector.element_type",
+          meta.getElementType() == null ? null : meta.getElementType().name());
+      attributes.put(
+          "hop.graph.vector.similarity",
+          meta.getSimilarity() == null ? null : meta.getSimilarity().name());
+      attributes.put("hop.graph.vector.top_k", (long) k);
+      attributes.put("hop.graph.vector.min_score", data.minScore);
+      attributes.put("hop.graph.vector.drop_unmatched", meta.isEatingRowOnNoMatch());
+      ExecutionAttributes.merge(this, attributes);
 
       NamedGraphConnection graphConnection =
           NeoConnectionUtils.getGraphConnection(

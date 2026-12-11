@@ -28,6 +28,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -67,12 +68,14 @@ public class CypherMeta extends BaseTransformMeta<Cypher, CypherData> {
       key = "read_only",
       injectionKey = "read_only",
       injectionKeyDescription = "Cypher.Injection.read_only")
+  @ExecutionAttribute(key = "hop.graph.query.read_only")
   private boolean readOnly;
 
   @HopMetadataProperty(
       key = "retry",
       injectionKey = "retry",
       injectionKeyDescription = "Cypher.Injection.retry")
+  @ExecutionAttribute(key = "hop.graph.query.retry_on_disconnect")
   private boolean retryingOnDisconnect;
 
   @HopMetadataProperty(
@@ -85,6 +88,7 @@ public class CypherMeta extends BaseTransformMeta<Cypher, CypherData> {
       key = "cypher_from_field",
       injectionKey = "cypher_from_field",
       injectionKeyDescription = "Cypher.Injection.cypher_from_field")
+  @ExecutionAttribute(key = "hop.graph.query.from_field")
   private boolean cypherFromField;
 
   @HopMetadataProperty(
@@ -97,6 +101,7 @@ public class CypherMeta extends BaseTransformMeta<Cypher, CypherData> {
       key = "unwind",
       injectionKey = "unwind",
       injectionKeyDescription = "Cypher.Injection.unwind")
+  @ExecutionAttribute(key = "hop.graph.query.use_unwind")
   private boolean usingUnwind;
 
   @HopMetadataProperty(
@@ -109,6 +114,7 @@ public class CypherMeta extends BaseTransformMeta<Cypher, CypherData> {
       key = "returning_graph",
       injectionKey = "returning_graph",
       injectionKeyDescription = "Cypher.Injection.returning_graph")
+  @ExecutionAttribute(key = "hop.graph.query.return_graph")
   private boolean returningGraph;
 
   @HopMetadataProperty(

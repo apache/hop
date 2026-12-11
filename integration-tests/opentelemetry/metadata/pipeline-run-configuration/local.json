@@ -1,0 +1,13 @@
+{
+  "engineRunConfiguration": {
+    "Local": {
+      "rowset_size": "10000",
+      "safe_mode": false,
+      "show_feedback": false,
+      "gather_metrics": false
+    }
+  },
+  "defaultSelection": true,
+  "name": "local",
+  "description": "Runs pipelines locally"
+}

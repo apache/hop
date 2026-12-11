@@ -18,6 +18,7 @@
 package org.apache.hop.lakehouse.transforms;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -45,6 +46,7 @@ import java.util.TimeZone;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.lakehouse.LakeField;
 import org.apache.hop.lakehouse.LakeFormats;
 import org.apache.hop.lakehouse.iceberg.IcebergRowReader;
@@ -492,6 +494,21 @@ class LakeTableInputLocalTest {
       assertTrue(e.getMessage().contains("AVRO format"), e.getMessage());
       assertTrue(e.getMessage().contains("Only Parquet data files"), e.getMessage());
     }
+  }
+
+  @Test
+  void inputAttributesAreAvailableBeforeReadingRows() throws Exception {
+    final var meta = pathInput();
+    meta.setTimeTravelType(null);
+    final var pipelineMeta = new PipelineMeta();
+    pipelineMeta.addTransform(new TransformMeta("input", meta));
+    final var pipeline = new LocalPipelineEngine(pipelineMeta);
+    pipeline.setMetadataProvider(metadataProvider);
+    pipeline.prepareExecution();
+
+    final var attributes = ExecutionAttributes.snapshot(pipeline.getTransform("input", 0));
+    assertEquals(LakeTableInputMeta.MODE_PATH, attributes.get("hop.lakehouse.identifier_mode"));
+    assertFalse(attributes.containsKey("hop.lakehouse.time_travel_type"));
   }
 
   @Test

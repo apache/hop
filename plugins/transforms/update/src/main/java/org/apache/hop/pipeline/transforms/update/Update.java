@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.hop.core.Const;
@@ -50,6 +51,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -1394,6 +1396,27 @@ public class Update extends BaseTransform<UpdateMeta, UpdateData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.update.skip_lookup",
+                meta.isSkipLookup(),
+                "hop.update.compare_in_database_requested",
+                meta.isCompareInDatabase(),
+                "hop.update.batch_requested",
+                meta.isUseBatchUpdate(),
+                "hop.update.lookup_key_count",
+                (long)
+                    (meta.getLookupField() == null || meta.getLookupField().getLookupKeys() == null
+                        ? 0
+                        : meta.getLookupField().getLookupKeys().size()),
+                "hop.update.configured_update_field_count",
+                (long)
+                    (meta.getLookupField() == null
+                            || meta.getLookupField().getUpdateFields() == null
+                        ? 0
+                        : meta.getLookupField().getUpdateFields().size())));
 
     if (super.init()) {
 

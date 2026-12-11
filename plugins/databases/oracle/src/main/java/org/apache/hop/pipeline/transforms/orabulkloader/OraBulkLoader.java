@@ -49,6 +49,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -608,6 +609,14 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.direct_path", meta.isDirectPath(),
+            "hop.database_component.parallel", meta.isParallel(),
+            "hop.database_component.fail_on_warning", meta.isFailOnWarning(),
+            "hop.database_component.fail_on_error", meta.isFailOnError(),
+            "hop.database_component.erase_files", meta.isEraseFiles()));
 
     IPipelineEngine pipeline = this.getPipeline();
     preview = pipeline.isPreview();

@@ -23,6 +23,7 @@ import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.ResultFile;
@@ -41,6 +42,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoContentSchema;
@@ -995,6 +997,18 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.text_output.header_enabled",
+                meta.isHeaderEnabled(),
+                "hop.text_output.footer_enabled",
+                meta.isFooterEnabled(),
+                "hop.text_output.dynamic_filename",
+                meta.isFileNameInField(),
+                "hop.text_output.configured_field_count",
+                (long) (meta.getOutputFields() == null ? 0 : meta.getOutputFields().size())));
 
     if (super.init()) {
       if (meta.ignoreFields) {

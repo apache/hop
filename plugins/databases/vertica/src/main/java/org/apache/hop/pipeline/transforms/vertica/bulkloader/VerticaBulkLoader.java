@@ -47,6 +47,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -605,6 +606,13 @@ public class VerticaBulkLoader extends BaseTransform<VerticaBulkLoaderMeta, Vert
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.truncate_table", meta.isTruncateTable(),
+            "hop.database_component.only_when_have_rows", meta.isOnlyWhenHaveRows(),
+            "hop.database_component.direct", meta.isDirect(),
+            "hop.database_component.abort_on_error", meta.isAbortOnError()));
 
     if (super.init()) {
       try {

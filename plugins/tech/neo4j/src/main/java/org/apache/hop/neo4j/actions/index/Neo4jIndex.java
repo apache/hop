@@ -29,6 +29,7 @@ import org.apache.hop.core.graph.GraphObjectType;
 import org.apache.hop.core.graph.GraphVectorIndexDefinition;
 import org.apache.hop.core.graph.IGraphDialect;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.neo4j.actions.GraphSchemaUpdates;
@@ -69,6 +70,12 @@ public class Neo4jIndex extends ActionBase implements IAction {
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.graph.index.update_count",
+            (long) (getIndexUpdates() == null ? 0 : getIndexUpdates().size())));
+
     // Success unless something goes wrong, whatever the result of the previous action
     result.setResult(true);
     GraphSchemaUpdates.execute(

@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.yamlinput;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.ResultFile;
@@ -30,6 +31,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoContentSchema;
@@ -415,6 +417,19 @@ public class YamlInput extends BaseTransform<YamlInputMeta, YamlInputData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.yaml_input.in_fields",
+                meta.isInFields(),
+                "hop.yaml_input.source_is_file",
+                meta.isSourceFile(),
+                "hop.yaml_input.row_limit",
+                (long) meta.getRowLimit(),
+                "hop.yaml_input.configured_field_count",
+                (long) (meta.getInputFields() == null ? 0 : meta.getInputFields().size())));
+
     if (super.init()) {
       data.rowIndex = 1L;
       data.nrInputFields = meta.getInputFields().size();

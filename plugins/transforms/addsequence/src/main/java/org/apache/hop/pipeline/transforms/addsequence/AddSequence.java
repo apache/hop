@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.addsequence;
 
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.Counter;
 import org.apache.hop.core.Counters;
@@ -30,6 +31,7 @@ import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -161,6 +163,18 @@ public class AddSequence extends BaseTransform<AddSequenceMeta, AddSequenceData>
 
   @Override
   public boolean init() {
+    ExecutionAttributes.mergeExportable(
+        this,
+        Map.of(
+            "hop.transform.sequence.is_database",
+            meta.isDatabaseUsed(),
+            "hop.transform.sequence.is_counter",
+            meta.isCounterUsed()));
+    ExecutionAttributes.merge(
+        this,
+        Map.of(
+            "hop.transform.sequence.configuration_from_transform",
+            meta.isConfigurationFromTransform()));
 
     if (super.init()) {
       data.realSchemaName = resolve(meta.getSchemaName());

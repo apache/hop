@@ -25,9 +25,9 @@ import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.Const;
-import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopPluginException;
+import org.apache.hop.core.lifecycle.HopLifecycle;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.plugins.HopServerPluginType;
 import org.apache.hop.core.plugins.IPlugin;
@@ -100,6 +100,8 @@ public class WebServer {
    * CrossSiteRequestHandler} wrapped around every context.
    */
   @Setter @Getter private CrossSitePolicy crossSitePolicy = CrossSitePolicy.SAME_SITE;
+
+  private HopLifecycle.Owner lifecycleOwner;
 
   public WebServer(
       ILogChannel log,
@@ -235,14 +237,22 @@ public class WebServer {
       log.logBasic(BaseMessages.getString(PKG, "WebServer.Log.WebAppPath", webAppPath));
       handler = new WebAppPathHandler(handler, webAppPath, getServedSegments(contexts));
     }
-    server.setHandler(handler);
+
+    final var owner = HopLifecycle.openOwner(HopLifecycle.OWNER_WEB_SERVER);
+    lifecycleOwner = owner;
+    server.setHandler(ServerRequestObservation.wrap(handler, log, owner));
 
     // Setup timeout to allow graceful timeout of server components
     server.setStopTimeout(1000L);
 
     // Start execution
-    createListeners();
-    server.start();
+    try {
+      createListeners();
+      server.start();
+    } catch (Exception | Error failure) {
+      owner.close();
+      throw failure;
+    }
   }
 
   private ContextHandlerCollection createContexts() throws HopPluginException {
@@ -377,11 +387,16 @@ public class WebServer {
       // Stop the server...
       //
       server.stop();
-      HopEnvironment.shutdown();
     } catch (Exception e) {
       log.logError(
           BaseMessages.getString(PKG, "WebServer.Error.FailedToStop.Title"),
           BaseMessages.getString(PKG, "WebServer.Error.FailedToStop.Msg", "" + e));
+    } finally {
+      // The Jetty stop may have thrown; the host resources (telemetry SDKs, exporters) still get
+      // their flush/close so nothing is left behind in a shared JVM.
+      if (lifecycleOwner != null) {
+        lifecycleOwner.close();
+      }
     }
   }
 

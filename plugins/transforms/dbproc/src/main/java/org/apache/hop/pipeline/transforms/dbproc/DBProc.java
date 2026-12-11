@@ -21,6 +21,7 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +39,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -357,6 +359,16 @@ public class DBProc extends BaseTransform<DBProcMeta, DBProcData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.db.auto_commit", meta.isAutoCommit());
+    attributes.put("hop.transform.procedure.result_rows", meta.isResultRows());
+    attributes.put(
+        "hop.transform.procedure.argument_count",
+        (long) (meta.getArguments() == null ? 0 : meta.getArguments().size()));
+    attributes.put(
+        "hop.transform.procedure.result_field_count",
+        (long) (meta.getResultFields() == null ? 0 : meta.getResultFields().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
       List<TransformMeta> previous = getPipelineMeta().findPreviousTransforms(getTransformMeta());

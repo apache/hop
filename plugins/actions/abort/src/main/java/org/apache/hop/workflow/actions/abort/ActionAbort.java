@@ -26,6 +26,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -96,6 +97,16 @@ public class ActionAbort extends ActionBase implements Cloneable, IAction, ILega
    */
   @Override
   public Result execute(Result result, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put(
+                "hop.abort.message.log_level",
+                getMessageLogLevel() == null ? LogLevel.ERROR.name() : getMessageLogLevel().name());
+          }
+        });
     try {
       String msg = resolve(getMessageAbort());
 

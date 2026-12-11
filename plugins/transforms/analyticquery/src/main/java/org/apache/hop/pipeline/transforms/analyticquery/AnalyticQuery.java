@@ -17,11 +17,13 @@
 
 package org.apache.hop.pipeline.transforms.analyticquery;
 
+import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -217,6 +219,13 @@ public class AnalyticQuery extends BaseTransform<AnalyticQueryMeta, AnalyticQuer
 
   @Override
   public boolean init() {
+    ExecutionAttributes.mergeExportable(
+        this,
+        Map.of(
+            "hop.transform.group.field_count",
+            meta.getGroupFields() == null ? 0 : meta.getGroupFields().size(),
+            "hop.transform.analytic.function_count",
+            meta.getQueryFields() == null ? 0 : meta.getQueryFields().size()));
     if (super.init()) {
       return true;
     } else {

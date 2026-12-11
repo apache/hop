@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.gettablenames;
 import com.google.common.annotations.VisibleForTesting;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -33,6 +34,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.EnvUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -386,6 +388,17 @@ public class GetTableNames extends BaseTransform<GetTableNamesMeta, GetTableName
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.metadata.dynamic_schema", meta.isDynamicSchema(),
+                "hop.metadata.include_tables", meta.isIncludeTable(),
+                "hop.metadata.include_views", meta.isIncludeView(),
+                "hop.metadata.include_procedures", meta.isIncludeProcedure(),
+                "hop.metadata.include_synonyms", meta.isIncludeSynonym(),
+                "hop.metadata.include_schemas", meta.isIncludeSchema(),
+                "hop.metadata.include_catalogs", meta.isIncludeCatalog()));
 
     if (super.init()) {
 

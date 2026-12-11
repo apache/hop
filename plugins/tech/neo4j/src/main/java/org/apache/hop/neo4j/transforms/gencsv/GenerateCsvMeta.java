@@ -24,6 +24,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
@@ -48,10 +49,12 @@ public class GenerateCsvMeta extends BaseTransformMeta<GenerateCsv, GenerateCsvD
   protected String baseFolder;
 
   @HopMetadataProperty(key = "uniqueness_strategy")
+  @ExecutionAttribute(key = "hop.graph.csv.uniqueness_strategy")
   protected UniquenessStrategy uniquenessStrategy;
 
   /** The header line of the CSV files. Empty in older pipelines: neo4j-admin import. */
   @HopMetadataProperty(key = "header_format")
+  @ExecutionAttribute(key = "hop.graph.csv.header_format")
   protected CsvHeaderFormat headerFormat;
 
   @HopMetadataProperty(key = "files_prefix")
@@ -62,6 +65,14 @@ public class GenerateCsvMeta extends BaseTransformMeta<GenerateCsv, GenerateCsvD
 
   @HopMetadataProperty(key = "file_type_field")
   protected String fileTypeField;
+
+  public UniquenessStrategy getUniquenessStrategy() {
+    return uniquenessStrategy == null ? UniquenessStrategy.None : uniquenessStrategy;
+  }
+
+  public CsvHeaderFormat getHeaderFormat() {
+    return headerFormat == null ? CsvHeaderFormat.NEO4J_ADMIN : headerFormat;
+  }
 
   @Override
   public void setDefault() {

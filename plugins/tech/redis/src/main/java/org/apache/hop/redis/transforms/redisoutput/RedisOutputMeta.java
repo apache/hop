@@ -22,6 +22,7 @@ import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
@@ -47,21 +48,27 @@ public class RedisOutputMeta extends BaseTransformMeta<RedisOutput, RedisOutputD
   private String connectionName;
 
   @HopMetadataProperty(key = "write_mode")
+  @ExecutionAttribute(key = "hop.redis.write.mode")
   private RedisOutputWriteMode writeMode = RedisOutputWriteMode.KEY_VALUE;
 
   @HopMetadataProperty(key = "data_structure")
+  @ExecutionAttribute(key = "hop.redis.write.structure")
   private RedisDataStructure dataStructure = RedisDataStructure.STRING;
 
   @HopMetadataProperty(key = "key_codec")
+  @ExecutionAttribute(key = "hop.redis.write.key_codec")
   private RedisCodecType keyCodec = RedisCodecType.STRING;
 
   @HopMetadataProperty(key = "value_codec")
+  @ExecutionAttribute(key = "hop.redis.write.value_codec")
   private RedisCodecType valueCodec = RedisCodecType.STRING;
 
   @HopMetadataProperty(key = "hash_key_codec")
+  @ExecutionAttribute(key = "hop.redis.write.hash_key_codec")
   private RedisCodecType hashKeyCodec = RedisCodecType.STRING;
 
   @HopMetadataProperty(key = "hash_value_codec")
+  @ExecutionAttribute(key = "hop.redis.write.hash_value_codec")
   private RedisCodecType hashValueCodec = RedisCodecType.STRING;
 
   @HopMetadataProperty(key = "key_field")
@@ -81,6 +88,7 @@ public class RedisOutputMeta extends BaseTransformMeta<RedisOutput, RedisOutputD
   private String ttlSeconds;
 
   @HopMetadataProperty(key = "list_push_direction")
+  @ExecutionAttribute(key = "hop.redis.write.list_direction")
   private RedisListPushDirection listPushDirection = RedisListPushDirection.RPUSH;
 
   /** Fields used when {@link #writeMode} is {@link RedisOutputWriteMode#STREAM_FIELDS}. */

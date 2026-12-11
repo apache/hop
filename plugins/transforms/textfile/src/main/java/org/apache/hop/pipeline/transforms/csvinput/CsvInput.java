@@ -25,6 +25,7 @@ import java.io.UnsupportedEncodingException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.io.ByteOrderMark;
 import org.apache.commons.io.input.BOMInputStream;
 import org.apache.commons.vfs2.FileObject;
@@ -41,6 +42,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoContentSchema;
@@ -919,6 +921,18 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.csv_input.header_present",
+                meta.isHeaderPresent(),
+                "hop.csv_input.lazy_conversion",
+                meta.isLazyConversionActive(),
+                "hop.csv_input.parallel_requested",
+                meta.isRunningInParallel(),
+                "hop.csv_input.configured_field_count",
+                (long) (meta.getInputFields() == null ? 0 : meta.getInputFields().size())));
 
     if (super.init()) {
       // see if a variable is used as encoding value

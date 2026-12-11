@@ -26,6 +26,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.graph.IGraphConnection;
 import org.apache.hop.core.graph.IGraphDialect;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.neo4j.shared.NamedGraphConnection;
@@ -51,6 +52,7 @@ public class CypherScript extends ActionBase implements IAction {
   private String script;
 
   @HopMetadataProperty(key = "replace_variables")
+  @ExecutionAttribute(key = "hop.graph.script.variable_substitution")
   private boolean replacingVariables;
 
   public CypherScript() {

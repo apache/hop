@@ -27,6 +27,8 @@ import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.tab.GuiTab;
 import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.VariableRegistry;
+import org.apache.hop.core.variables.VariableScope;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.ui.core.PropsUi;
@@ -136,6 +138,19 @@ public class ConfigVariablesTab {
       item.setText(col++, Const.NVL(describedVariable.getValue(), ""));
       item.setText(col, Const.NVL(describedVariable.getDescription(), ""));
     }
+    final var registry = VariableRegistry.getInstance();
+    if (registry != null) {
+      for (final var variable :
+          registry.getInjectedVariables(VariableScope.APPLICATION, VariableScope.ENGINE)) {
+        if (describedVariables.stream().noneMatch(v -> variable.getName().equals(v.getName()))) {
+          final var item = new TableItem(wFields.table, SWT.NONE);
+          item.setText(1, variable.getName());
+          // Leave unset values empty so saving another row does not persist annotation defaults.
+          item.setText(3, variable.getDescription() + " (default: " + variable.getValue() + ")");
+          item.setData(variable);
+        }
+      }
+    }
     wFields.optimizeTableView();
 
     wVarsTab.setControl(wVarsTabComp);
@@ -149,6 +164,11 @@ public class ConfigVariablesTab {
         String name = item.getText(1);
         String value = item.getText(2);
         String description = item.getText(3);
+        if (item.getData() instanceof DescribedVariable variable
+            && variable.getName().equals(name)
+            && value.isEmpty()) {
+          continue;
+        }
         variables.add(new DescribedVariable(name, value, description));
       }
       HopConfig.getInstance().setDescribedVariables(variables);

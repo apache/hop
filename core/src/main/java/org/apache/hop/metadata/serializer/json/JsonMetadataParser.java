@@ -17,8 +17,10 @@
 
 package org.apache.hop.metadata.serializer.json;
 
+import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
 import java.text.SimpleDateFormat;
@@ -45,6 +47,7 @@ import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
 
 public class JsonMetadataParser<T extends IHopMetadata> {
+  private static final JsonFactory JSON_FACTORY = new JsonFactory();
 
   private final Class<T> managedClass;
 
@@ -190,43 +193,17 @@ public class JsonMetadataParser<T extends IHopMetadata> {
           }
           fieldValue = map;
         } else if (List.class.equals(fieldType)) {
-          ParameterizedType parameterizedType = (ParameterizedType) field.getGenericType();
-          Class<?> listClass = (Class<?>) parameterizedType.getActualTypeArguments()[0];
-          if (String.class.equals(listClass)) {
-            List<String> list = new ArrayList<>();
-            while (jsonParser.nextToken() != JsonToken.END_ARRAY) {
-              list.add(jsonParser.getText());
+          if (metadataProperty.storeListAsJsonString()
+              && jsonParser.currentToken() == JsonToken.VALUE_STRING) {
+            try (JsonParser listParser = JSON_FACTORY.createParser(jsonParser.getText())) {
+              listParser.nextToken();
+              fieldValue = loadList(listParser, field, metadataProperty);
+              if (listParser.nextToken() != null) {
+                throw new HopException("Unexpected content after JSON array");
+              }
             }
-            fieldValue = list;
           } else {
-            // List of POJO
-            //
-            IHopMetadataSerializer<?> serializer = null;
-            if (metadataProperty.storeWithName()) {
-              if (!IHopMetadata.class.isAssignableFrom(listClass)) {
-                throw new HopException(
-                    "Error: metadata objects that need to be stored with a name reference need to implement IHopMetadata: "
-                        + listClass.getName());
-              }
-              serializer =
-                  metadataProvider.getSerializer((Class<? extends IHopMetadata>) listClass);
-            }
-            List list = new ArrayList<>();
-            while (jsonParser.nextToken() != JsonToken.END_ARRAY) {
-              if (metadataProperty.storeWithName()) {
-                // Load by name reference
-                //
-                String name = jsonParser.getText();
-                Object listObject = serializer.load(name);
-                list.add(listObject);
-              } else {
-                // Load the object itself
-                //
-                Object listObject = loadPojoProperties(listClass, jsonParser);
-                list.add(listObject);
-              }
-            }
-            fieldValue = list;
+            fieldValue = loadList(jsonParser, field, metadataProperty);
           }
         } else {
           // POJO
@@ -263,6 +240,37 @@ public class JsonMetadataParser<T extends IHopMetadata> {
               + objectClass.getName(),
           e);
     }
+  }
+
+  private List<?> loadList(JsonParser jsonParser, Field field, HopMetadataProperty metadataProperty)
+      throws HopException, IOException {
+    if (jsonParser.currentToken() != JsonToken.START_ARRAY) {
+      throw new HopException("Expected a JSON array");
+    }
+    ParameterizedType parameterizedType = (ParameterizedType) field.getGenericType();
+    Class<?> listClass = (Class<?>) parameterizedType.getActualTypeArguments()[0];
+    List<Object> list = new ArrayList<>();
+    if (String.class.equals(listClass)) {
+      while (jsonParser.nextToken() != JsonToken.END_ARRAY) {
+        list.add(jsonParser.getText());
+      }
+    } else if (metadataProperty.storeWithName()) {
+      if (!IHopMetadata.class.isAssignableFrom(listClass)) {
+        throw new HopException(
+            "Error: metadata objects that need to be stored with a name reference need to implement IHopMetadata: "
+                + listClass.getName());
+      }
+      IHopMetadataSerializer<?> serializer =
+          metadataProvider.getSerializer((Class<? extends IHopMetadata>) listClass);
+      while (jsonParser.nextToken() != JsonToken.END_ARRAY) {
+        list.add(serializer.load(jsonParser.getText()));
+      }
+    } else {
+      while (jsonParser.nextToken() != JsonToken.END_ARRAY) {
+        list.add(loadPojoProperties(listClass, jsonParser));
+      }
+    }
+    return list;
   }
 
   private Object loadPojoProperties(
@@ -371,7 +379,11 @@ public class JsonMetadataParser<T extends IHopMetadata> {
               jListObjects.add(jListObject);
             }
           }
-          jObject.put(key, jListObjects);
+          jObject.put(
+              key,
+              metadataProperty.storeListAsJsonString()
+                  ? jListObjects.toJSONString()
+                  : jListObjects);
         } else {
           if (metadataProperty.storeWithName()) {
             // Just save the name

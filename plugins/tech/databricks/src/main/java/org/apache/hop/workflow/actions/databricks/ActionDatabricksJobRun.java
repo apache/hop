@@ -17,6 +17,7 @@
 
 package org.apache.hop.workflow.actions.databricks;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.Getter;
@@ -39,6 +40,8 @@ import org.apache.hop.databricks.client.RestDatabricksJobsClient;
 import org.apache.hop.databricks.deploy.DatabricksJobSpecFactory;
 import org.apache.hop.databricks.deploy.HopSparkDeployHelper;
 import org.apache.hop.databricks.metadata.DatabricksConnection;
+import org.apache.hop.execution.context.ExecutionAttribute;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -113,6 +116,7 @@ public class ActionDatabricksJobRun extends ActionBase implements Cloneable, IAc
    * Executor paths under {@code PROJECT_HOME} resolve on the cluster.
    */
   @HopMetadataProperty(key = "upload_project_package")
+  @ExecutionAttribute(key = "hop.databricks.upload_project_package")
   private boolean uploadProjectPackage;
 
   /**
@@ -187,6 +191,7 @@ public class ActionDatabricksJobRun extends ActionBase implements Cloneable, IAc
    * (job_id empty) or run-now only if create fails... actually: update if job_id non-empty.
    */
   @HopMetadataProperty(key = "update_existing_job")
+  @ExecutionAttribute(key = "hop.databricks.update_existing_job")
   private boolean updateExistingJob;
 
   /** {@link #WAIT_WAIT} or {@link #WAIT_FIRE_AND_FORGET}. */
@@ -238,6 +243,24 @@ public class ActionDatabricksJobRun extends ActionBase implements Cloneable, IAc
 
   @Override
   public Result execute(Result previousResult, int nr) {
+    String resolvedRunMode = resolve(runMode);
+    String resolvedWaitMode = resolve(waitMode);
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put(
+        "hop.databricks.run_mode",
+        MODE_RUN_EXISTING.equalsIgnoreCase(resolvedRunMode)
+                || MODE_SUBMIT_ONCE.equalsIgnoreCase(resolvedRunMode)
+                || MODE_DEPLOY_AND_RUN.equalsIgnoreCase(resolvedRunMode)
+            ? resolvedRunMode
+            : null);
+    attributes.put(
+        "hop.databricks.wait_mode",
+        WAIT_WAIT.equalsIgnoreCase(resolvedWaitMode)
+                || WAIT_FIRE_AND_FORGET.equalsIgnoreCase(resolvedWaitMode)
+            ? resolvedWaitMode
+            : null);
+    ExecutionAttributes.merge(this, attributes);
+
     Result result = previousResult;
     result.setResult(false);
     result.setNrErrors(1);

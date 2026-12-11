@@ -68,6 +68,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
 import org.apache.hop.lineage.model.HttpDirection;
@@ -234,6 +235,17 @@ public class ActionHttp extends ActionBase {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.http.input.per_row", isRunForEveryRow());
+            put("hop.files.output.append", isFileAppended());
+            put("hop.files.output.date_time_added", isDateTimeAdded());
+            put("hop.files.result.add", isAddFilenameResult());
+          }
+        });
     Result result = previousResult;
     result.setResult(false);
 
@@ -295,6 +307,8 @@ public class ActionHttp extends ActionBase {
     }
 
     int rowsSucceeded = 0;
+    String requestMethod = null;
+    Integer responseStatus = null;
     for (int i = 0; i < resultRows.size() && result.getNrErrors() == 0; i++) {
       RowMetaAndData row = resultRows.get(i);
 
@@ -390,6 +404,10 @@ public class ActionHttp extends ActionBase {
 
           try (CloseableHttpResponse response = httpClient.execute(target, request)) {
             int statusCode = response.getCode();
+            if (!isRunForEveryRow()) {
+              requestMethod = request.getMethod();
+              responseStatus = statusCode;
+            }
 
             if (uploadStream != null) {
               bytesReadThisRow += uploadStream.getCount();
@@ -542,6 +560,15 @@ public class ActionHttp extends ActionBase {
 
     // Decided once, here: one failed row fails the action, also after rows that succeeded, and no
     // rows at all (an empty list of result rows) is not a success either.
+    java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    attributes.put("hop.http.requests.succeeded.count", (long) rowsSucceeded);
+    if (!isRunForEveryRow()) {
+      attributes.put("hop.http.request.method", requestMethod);
+      if (responseStatus != null) {
+        attributes.put("hop.http.response.status_code", (long) responseStatus);
+      }
+    }
+    ExecutionAttributes.merge(this, attributes);
     result.setResult(rowsSucceeded > 0 && result.getNrErrors() == 0);
     return result;
   }

@@ -1,0 +1,132 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+= Hop OpenTelemetry collector validation
+
+This folder validates the Hop OpenTelemetry plugin against a real OpenTelemetry Collector.
+
+== Automated checks
+
+`OtelCollectorTest` runs a local Hop pipeline with the Full plugin and verifies that the pinned Collector receives pipeline and transform spans, an execution metric, and a Hop log record over both gRPC and gzip-compressed HTTP/protobuf.
+`LightOtelCollectorTest` loads the staged Light plugin in isolation and verifies that the same Collector receives traces, metrics, and logs over Light's default HTTP/protobuf transport, with and without gzip.
+It uses the configuration in this folder, and Testcontainers assigns the host ports automatically.
+These tests skip when Docker is unavailable or `-DSkipTestContainers=true` is set.
+
+[source,shell]
+----
+./mvnw -pl plugins/tech/opentelemetry/full,plugins/tech/opentelemetry/light -am -Dtest=OtelCollectorTest,LightOtelCollectorTest \
+  -Dsurefire.failIfNoSpecifiedTests=false -Pskip-uitest test
+----
+
+== Collector
+
+Pin an official image version and digest; do not use `latest`.
+
+|===
+| Image | Version | Digest
+| `otel/opentelemetry-collector` | 0.166.0 | `sha256:5dfb40297a8da893e4e9b6b98d3ddbdd9082f73611170d6381e355e08b235334`
+|===
+
+The digest above was captured from the image pulled on 2026-12-07. Re-pin it when the collector
+version is upgraded:
+
+[source,shell]
+----
+docker pull otel/opentelemetry-collector:0.166.0
+docker image inspect otel/opentelemetry-collector:0.166.0 --format '{{json .RepoDigests}}'
+----
+
+== Run the collector
+
+From the repository root, in the foreground, mounting the configuration read-only and exposing the
+OTLP ports (gRPC 4317, HTTP 4318):
+
+[source,shell]
+----
+docker run --rm \
+  -p 4317:4317 -p 4318:4318 \
+  -v "$PWD/plugins/tech/opentelemetry/src/test/docker/collector.yaml:/etc/otelcol/config.yaml:ro" \
+  otel/opentelemetry-collector@sha256:5dfb40297a8da893e4e9b6b98d3ddbdd9082f73611170d6381e355e08b235334
+----
+
+The collector prints every received trace, metric and log batch on its stdout (`debug` exporter,
+`detailed` verbosity). Stop it with `Ctrl-C` (`--rm` removes the container).
+
+== Protocol matrix
+
+The plugin ships two variants. Enable telemetry by setting `OTEL_SDK_DISABLED=false`; disable it by
+leaving the variable unset or absent (or explicitly `true`). Each row below must be validated by
+actually receiving the signals in the collector output, not just by the SDK constructing an
+exporter successfully.
+
+|===
+| Variant | Transport | Port | Compression
+| Light | OTLP/HTTP protobuf | 4318 | none
+| Light | OTLP/HTTP protobuf | 4318 | gzip
+| Full | gRPC | 4317 | none
+| Full | gRPC | 4317 | gzip
+| Full | OTLP/HTTP protobuf | 4318 | none
+| Full | OTLP/HTTP protobuf | 4318 | gzip
+|===
+
+Each cell receives traces, metrics and logs. Also validate:
+
+* signal-specific endpoint/protocol overrides,
+* absent activation (no variables set) produces no exports,
+* explicit `none` opt-out per signal,
+* exporter outage: the collector stopped and restarted, with bounded cleanup,
+* no SDK threads or classloaders retained after a run finishes (`HopLifecycle` owner close).
+
+== Validation evidence
+
+On 2026-12-07, all six protocol and compression combinations above delivered traces, metrics and logs to the pinned Collector from `hop-run.sh` on Linux with JDK 21.
+The run used the local `0060-mdi-generate-rows-preserve-child.hpl` fixture, fresh Light and Full plugin ZIPs installed one at a time, and an extracted client ZIP with rebuilt Hop core and engine JARs.
+The Collector output contained the configured service name and did not contain either fixture row-value canary in any of the three signals.
+With Full over HTTP, the default-disabled launch exported nothing, and `OTEL_LOGS_EXPORTER=none` left trace and metric delivery intact.
+In a separate Full HTTP run with the Collector stopped and the OTLP timeout set to one second, Hop reported exporter connection errors and the pipeline command exited successfully in four seconds.
+A new CLI invocation after Collector restart delivered all three signals again.
+A follow-up against the pinned Collector exercised custom-CA TLS and mutual TLS using Light HTTPS, Full HTTPS and Full gRPC.
+All six positive cases delivered traces, metrics and logs with a 60-second metric interval and a 10-second export timeout.
+Light HTTPS without a client certificate was rejected by the mutual-TLS receiver and delivered no signals; Hop still completed the pipeline successfully.
+An earlier sweep with a 200-millisecond metric interval and a two-second timeout did not deliver metrics reliably.
+All six plaintext cells, all six TLS/mTLS cells, and the missing-client-certificate case were repeated on a fresh Linux client ZIP with only the respective Light or Full plugin ZIP installed.
+The installed JARs matched their archive entries byte-for-byte, with no overlays or replacements.
+All twelve positive cases delivered the explicit logical pipeline name and definition kind in the trace, metric and log resources, without the fixture's filename or row-value canaries.
+A separate byte-preserving TCP forwarding capture verified all 18 plaintext requests: HTTP gzip requests carried `Content-Encoding: gzip`, and gRPC gzip requests carried `grpc-encoding: gzip` with the compressed message flag set.
+The captured gzip payloads decompressed successfully, and the `none` cases sent uncompressed protobuf with neither compression header nor a set gRPC compressed flag.
+The Collector accepted every captured request.
+These CLI checks do not establish GUI or server behavior, in-process recovery, or complete classloader cleanup.
+
+A separate Linux Hop Server run completed two successive server generations in the same JVM against the pinned Collector without restarting the Hop environment.
+Each server execution succeeded and the telemetry runtime was no longer present after each shutdown.
+With 60-second batch schedules, the SDK span and log batch workers and OkHttp workers were still present 45 seconds after shutdown but absent at the 60-second sample in both generations.
+The Okio watchdog was absent at the 75-second sample in both generations.
+Worker termination does not establish classloader reclamation or rule out temporary worker accumulation during rapid restarts.
+
+A separate Full server run verified classloader reclamation after environment shutdown and after clearing both the plugin registry and extension-point map, as the normal environment reset does.
+Resetting only the plugin registry did not release its classloader: the extension-point map still held memoized telemetry extensions.
+After that map was cleared, the weak reference was enqueued and the JVM reported class unloading.
+This does not qualify reclamation for Light or during an ordinary host restart, which leaves the plugin registered.
+
+Under Xvfb, the packaged Full GUI ran a pipeline and a workflow and sent traces, metrics and logs to the pinned Collector.
+The GUI closed normally and reopened in a new JVM with the saved telemetry settings.
+This did not verify execution after reopening, a same-JVM GUI restart, or Light GUI export.
+
+A gated workflow also drained successfully across two successive Hop Server generations in the same JVM with a healthy Collector.
+In each generation, both direct execution endpoints returned HTTP 503 before the gate was released, shutdown completed in about eight seconds, and the Collector received the terminal workflow and action spans.
+This check used a rebuilt engine JAR in the packaged server and did not verify pipeline-transform drain or drain during a Collector outage.
+
+Do not commit captured collector output, downloaded SDK artifacts or one-off scripts.

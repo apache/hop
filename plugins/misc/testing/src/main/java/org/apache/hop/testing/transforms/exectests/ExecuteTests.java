@@ -24,6 +24,7 @@ import org.apache.hop.core.Result;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -63,6 +64,8 @@ public class ExecuteTests extends BaseTransform<ExecuteTestsMeta, ExecuteTestsDa
           return false;
         }
       }
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.testing.execute_tests_has_previous", data.hasPrevious));
     } catch (Exception e) {
       logError("Error analyzing ", e);
       setErrors(1);

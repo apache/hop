@@ -25,6 +25,7 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
@@ -50,9 +51,11 @@ public class AvroDecodeMeta extends BaseTransformMeta<AvroDecode, AvroDecodeData
   private String schemaFileName;
 
   @HopMetadataProperty(key = "remove_source_field")
+  @ExecutionAttribute(key = "hop.avro.remove_source_field")
   private boolean removingSourceField;
 
   @HopMetadataProperty(key = "ignore_missing")
+  @ExecutionAttribute(key = "hop.avro.ignore_missing_paths")
   private boolean ignoringMissingPaths;
 
   @HopMetadataProperty(groupKey = "fields", key = "field")

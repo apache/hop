@@ -42,6 +42,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.neo4j.core.GraphUsage;
@@ -80,6 +81,14 @@ public class GraphOutput extends BaseNeoTransform<GraphOutputMeta, GraphOutputDa
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.graph.write.create_indexes", meta.isCreatingIndexes(),
+            "hop.graph.write.return_graph", meta.isReturningGraph(),
+            "hop.graph.write.validate_model", meta.isValidatingAgainstModel(),
+            "hop.graph.write.allow_out_of_order", meta.isOutOfOrderAllowed()));
+
     try {
       if (!meta.isReturningGraph()) {
         // Verify some extra metadata...
@@ -115,6 +124,8 @@ public class GraphOutput extends BaseNeoTransform<GraphOutputMeta, GraphOutputDa
         }
 
         data.batchSize = Const.toLongExpanded(resolve(meta.getBatchSize()), 1);
+        ExecutionAttributes.merge(
+            this, java.util.Map.of("hop.graph.write.batch_size", data.batchSize));
       }
 
       if (StringUtils.isEmpty(meta.getModel())) {

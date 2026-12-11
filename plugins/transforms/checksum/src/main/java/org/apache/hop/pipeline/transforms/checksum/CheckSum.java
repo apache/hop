@@ -19,6 +19,8 @@ package org.apache.hop.pipeline.transforms.checksum;
 
 import java.io.ByteArrayOutputStream;
 import java.security.MessageDigest;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.zip.Adler32;
 import java.util.zip.CRC32;
 import org.apache.commons.codec.binary.Hex;
@@ -29,6 +31,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -270,6 +273,20 @@ public class CheckSum extends BaseTransform<CheckSumMeta, CheckSumData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    if (meta.getCheckSumType() != null) {
+      attributes.put("hop.transform.checksum.algorithm", meta.getCheckSumType().getCode());
+    }
+    if (meta.getResultType() != null) {
+      attributes.put("hop.transform.checksum.result_type", meta.getResultType().getCode());
+    }
+    attributes.put(
+        "hop.transform.checksum.configured_field_count",
+        (long) (meta.getFields() == null ? 0 : meta.getFields().size()));
+    attributes.put(
+        "hop.transform.checksum.all_fields",
+        meta.getFields() == null || meta.getFields().isEmpty());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       if (Utils.isEmpty(meta.getResultFieldName())) {
         logError(BaseMessages.getString(PKG, "CheckSum.Error.ResultFieldMissing"));

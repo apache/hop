@@ -82,6 +82,7 @@ import org.apache.hop.core.util.HttpClientManager;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.xml.XmlParserFactoryProducer;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
 import org.apache.hop.lineage.model.HttpDirection;
@@ -2572,6 +2573,18 @@ public class Rest extends BaseTransform<RestMeta, RestData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.rest.dynamic_method",
+                meta.isDynamicMethod(),
+                "hop.rest.url_from_field",
+                meta.isUrlInField(),
+                "hop.rest.pagination_enabled",
+                meta.isPaginationEnabled(),
+                "hop.rest.streaming_enabled",
+                meta.isStreamingEnabled()));
 
     if (super.init()) {
 

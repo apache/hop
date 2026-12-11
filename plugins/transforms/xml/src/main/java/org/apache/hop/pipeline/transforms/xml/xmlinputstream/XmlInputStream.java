@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.events.Attribute;
@@ -42,6 +43,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlParserFactoryProducer;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -650,6 +652,19 @@ public class XmlInputStream extends BaseTransform<XmlInputStreamMeta, XmlInputSt
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.xml_stream.namespaces_enabled",
+                meta.isEnableNamespaces(),
+                "hop.xml_stream.trim_enabled",
+                meta.isEnableTrim(),
+                "hop.xml_stream.rows_to_skip",
+                Const.toLongExpanded(resolve(meta.getNrRowsToSkip()), 0L),
+                "hop.xml_stream.row_limit",
+                Const.toLongExpanded(resolve(meta.getRowLimit()), 0L)));
+
     if (super.init()) {
       data.staxInstance = XmlParserFactoryProducer.createSecureXmlInputFactory();
       data.staxInstance.setProperty("javax.xml.stream.isCoalescing", false);

@@ -44,6 +44,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaNumber;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -83,6 +84,8 @@ public class GoogleAnalytics extends BaseTransform<GoogleAnalyticsMeta, GoogleAn
           rowLimit = Integer.MAX_VALUE;
         } else {
           rowLimit = meta.getRowLimit();
+          ExecutionAttributes.merge(
+              this, java.util.Map.of("hop.google.analytics.row_limit", (long) rowLimit));
         }
         inputStream = new FileInputStream(meta.getOAuthKeyFile());
         Credentials credentials = ServiceAccountCredentials.fromStream(inputStream);

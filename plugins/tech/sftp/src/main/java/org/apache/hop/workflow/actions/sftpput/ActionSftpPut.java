@@ -41,6 +41,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -105,12 +106,15 @@ public class ActionSftpPut extends ActionBase implements Cloneable, IAction {
   private String wildcard;
 
   @HopMetadataProperty(key = "copyprevious")
+  @ExecutionAttribute(key = "hop.sftp.put.copy_previous")
   private boolean copyingPrevious;
 
   @HopMetadataProperty(key = "copypreviousfiles")
+  @ExecutionAttribute(key = "hop.sftp.put.copy_previous_files")
   private boolean copyingPreviousFiles;
 
   @HopMetadataProperty(key = "addFilenameResut")
+  @ExecutionAttribute(key = "hop.sftp.put.add_result_file")
   private boolean addFilenameResut;
 
   @HopMetadataProperty(key = "usekeyfilename")
@@ -126,12 +130,15 @@ public class ActionSftpPut extends ActionBase implements Cloneable, IAction {
   private String compression;
 
   @HopMetadataProperty(key = "createRemoteFolder")
+  @ExecutionAttribute(key = "hop.sftp.put.create_remote_folder")
   private boolean createRemoteFolder;
 
   @HopMetadataProperty(key = "aftersftpput", storeWithCode = true)
+  @ExecutionAttribute(key = "hop.sftp.put.after_transfer")
   private AfterFtpAction afterSftpAction;
 
   @HopMetadataProperty(key = "preserveTargetFileTimestamp")
+  @ExecutionAttribute(key = "hop.sftp.put.preserve_timestamp")
   private boolean preserveTargetFileTimestamp;
 
   @HopMetadataProperty(key = "proxyType")
@@ -156,6 +163,7 @@ public class ActionSftpPut extends ActionBase implements Cloneable, IAction {
   private boolean createDestinationFolder;
 
   @HopMetadataProperty(key = "successWhenNoFile")
+  @ExecutionAttribute(key = "hop.sftp.put.success_when_no_file")
   private boolean successWhenNoFile;
 
   public ActionSftpPut(String n) {

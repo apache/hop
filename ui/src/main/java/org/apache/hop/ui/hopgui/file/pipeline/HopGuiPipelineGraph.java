@@ -83,6 +83,7 @@ import org.apache.hop.core.gui.plugin.key.GuiOsxKeyboardShortcut;
 import org.apache.hop.core.gui.plugin.tab.GuiTabItem;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElementType;
+import org.apache.hop.core.lifecycle.HopLifecycle;
 import org.apache.hop.core.logging.DefaultLogLevel;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.IHasLogChannel;
@@ -6540,6 +6541,12 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
               new SimpleLoggingObject("HOP GUI", LoggingObjectType.HOP_GUI, null);
           guiLoggingObject.setContainerObjectId(guiLogObjectId);
           guiLoggingObject.setLogLevel(executionConfiguration.getLogLevel());
+          guiLoggingObject.setLogChannelId(
+              LoggingRegistry.getInstance().registerLoggingSource(guiLoggingObject, true));
+          final var owner = HopLifecycle.executionOwner(hopGui.getLog());
+          if (owner != null) {
+            HopLifecycle.bindOwner(guiLoggingObject, owner);
+          }
           pipeline.setParent(guiLoggingObject);
 
           pipeline.setLogLevel(executionConfiguration.getLogLevel());

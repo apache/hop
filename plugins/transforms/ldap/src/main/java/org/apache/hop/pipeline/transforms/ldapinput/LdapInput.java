@@ -17,6 +17,8 @@
 package org.apache.hop.pipeline.transforms.ldapinput;
 
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import javax.naming.NamingEnumeration;
 import javax.naming.directory.Attribute;
 import org.apache.hop.core.Const;
@@ -28,6 +30,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -395,6 +398,14 @@ public class LdapInput extends BaseTransform<LdapInputMeta, LdapInputData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.ldap.paging", meta.isUsePaging());
+    attributes.put("hop.ldap.dynamic_search", meta.isDynamicSearch());
+    attributes.put("hop.ldap.dynamic_filter", meta.isDynamicFilter());
+    attributes.put("hop.ldap.row_limit", (long) meta.getRowLimit());
+    attributes.put("hop.ldap.time_limit", (long) meta.getTimeLimit());
+    attributes.put("hop.ldap.search_scope", (long) meta.getSearchScope());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       data.rownr = 1L;
       // Get multi valued field separator

@@ -36,6 +36,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.extension.ExtensionPointHandler;
 import org.apache.hop.core.extension.HopExtensionPoint;
 import org.apache.hop.core.json.HopJson;
+import org.apache.hop.core.lifecycle.HopLifecycle;
 import org.apache.hop.core.logging.FileLoggingEventListener;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.ILogChannel;
@@ -201,12 +202,19 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
 
   @Override
   public void run() {
+    try (var owner = HopLifecycle.openOwner(HopLifecycle.OWNER_HOP_RUN)) {
+      run(owner);
+    }
+  }
+
+  protected final void run(final HopLifecycle.Owner owner) {
     validateOptions();
     FileLoggingEventListener fileLoggingEventListener = null;
     Thread shutdownHookThread = null;
 
     try {
-      log = new LogChannel("HopRun");
+      log = new LogChannel("HopRun", null, false, true);
+      HopLifecycle.bindOwner(log, owner);
       log.setLogLevel(determineLogLevel());
       log.logDetailed("Start of Hop Run");
 
@@ -284,13 +292,21 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
       throw new ExecutionException(
           cmd, "There was an error during execution of file '" + filename + "'", e);
     } finally {
-      writeResultJson();
-      if (fileLoggingEventListener != null) {
-        HopLogStore.getAppender().removeLoggingEventListener(fileLoggingEventListener);
-      }
-      if (shutdownHook != null) {
-        shutdownHook.runFinished();
-        LineageHub.getInstance().releaseShutdownOnExit(shutdownHook.getRunOver());
+      try {
+        try {
+          writeResultJson();
+          if (fileLoggingEventListener != null) {
+            HopLogStore.getAppender().removeLoggingEventListener(fileLoggingEventListener);
+          }
+        } finally {
+          // Flush this invocation before releasing the shutdown hook's completion barrier.
+          owner.close();
+        }
+      } finally {
+        if (shutdownHook != null) {
+          shutdownHook.runFinished();
+          LineageHub.getInstance().releaseShutdownOnExit(shutdownHook.getRunOver());
+        }
       }
       if (shutdownHookThread != null) {
         try {
@@ -425,6 +441,9 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
           PipelineEngineFactory.createPipelineEngine(
               variables, pipelineRunConfigurationName, metadataProvider, pipelineMeta);
       pipelineEngine = pipeline;
+      final var pipelineLog = new LoggingObject(log);
+      pipelineLog.setLogChannelId(log.getLogChannelId());
+      pipeline.setParent(pipelineLog);
       pipeline.getPipelineMeta().setInternalHopVariables(pipeline);
       // Do not call initializeFrom(null) here: the factory already initialized the engine from
       // hop-run's variables (project + environment). Re-initializing from null would drop those
@@ -539,6 +558,7 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
       // Create a logging object to push down the correct loglevel to the Workflow
       //
       LoggingObject workflowLog = new LoggingObject(log);
+      workflowLog.setLogChannelId(log.getLogChannelId());
       workflowLog.setLogLevel(configuration.getLogLevel());
 
       IWorkflowEngine<WorkflowMeta> workflow =

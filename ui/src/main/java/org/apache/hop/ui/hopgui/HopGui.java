@@ -59,6 +59,7 @@ import org.apache.hop.core.gui.plugin.key.KeyboardShortcut;
 import org.apache.hop.core.gui.plugin.menu.GuiMenuElement;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElementType;
+import org.apache.hop.core.lifecycle.HopLifecycle;
 import org.apache.hop.core.logging.DefaultLogLevel;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.ILogChannel;
@@ -469,7 +470,7 @@ public class HopGui
     setVariables(Variables.getADefaultVariableSpace());
 
     loggingObject = new LoggingObject(APP_NAME);
-    log = new LogChannel(APP_NAME);
+    log = new LogChannel(APP_NAME, null, false, true);
 
     activePerspective = new EmptyHopPerspective();
 
@@ -676,6 +677,7 @@ public class HopGui
   }
 
   public static void main(String[] arguments) {
+    final var owner = HopLifecycle.openOwner(HopLifecycle.OWNER_HOP_GUI);
     try {
       applyStartupLogLevel();
       setupConsoleLogging();
@@ -707,6 +709,7 @@ public class HopGui
       SharedMetadata.install(Variables.getADefaultVariableSpace());
 
       HopGui hopGui = HopGui.getInstance();
+      HopLifecycle.bindOwner(hopGui.getLog(), owner);
       hopGui.getCommandLineArguments().addAll(Arrays.asList(arguments));
       PropsUi props = PropsUi.getInstance();
       hopGui.setProps(props);
@@ -740,10 +743,12 @@ public class HopGui
         errors = true;
       }
 
+      owner.close();
       System.exit(errors ? 1 : 0);
     } catch (Throwable e) {
       originalSystemErr.println("Error starting the Hop GUI: " + e.getMessage());
       e.printStackTrace(originalSystemErr);
+      owner.close();
       System.exit(1);
     }
   }

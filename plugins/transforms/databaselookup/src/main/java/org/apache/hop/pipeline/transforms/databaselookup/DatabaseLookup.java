@@ -21,7 +21,9 @@ import com.google.common.annotations.VisibleForTesting;
 import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
@@ -38,6 +40,7 @@ import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -752,6 +755,24 @@ public class DatabaseLookup extends BaseTransform<DatabaseLookupMeta, DatabaseLo
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.cache.enabled", meta.isCached());
+    attributes.put("hop.transform.cache.capacity", (long) meta.getCacheSize());
+    attributes.put("hop.transform.cache.preload", meta.isLoadingAllDataInCache());
+    final Lookup lookupConfig = meta.getLookup();
+    attributes.put(
+        "hop.transform.lookup.key_count",
+        (long)
+            (lookupConfig == null || lookupConfig.getKeyFields() == null
+                ? 0
+                : lookupConfig.getKeyFields().size()));
+    attributes.put(
+        "hop.transform.lookup.return_count",
+        (long)
+            (lookupConfig == null || lookupConfig.getReturnValues() == null
+                ? 0
+                : lookupConfig.getReturnValues().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
 

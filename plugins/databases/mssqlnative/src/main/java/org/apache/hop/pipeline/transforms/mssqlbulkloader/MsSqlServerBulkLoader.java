@@ -38,6 +38,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -68,6 +69,16 @@ public class MsSqlServerBulkLoader
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.table_lock", meta.isTableLock(),
+            "hop.database_component.keep_identity", meta.isKeepIdentity(),
+            "hop.database_component.keep_nulls", meta.isKeepNulls(),
+            "hop.database_component.check_constraints", meta.isCheckConstraints(),
+            "hop.database_component.fire_triggers", meta.isFireTriggers(),
+            "hop.database_component.allow_encrypted_value_modifications",
+                meta.isAllowEncryptedValueModifications()));
     if (!super.init()) {
       return false;
     }
@@ -87,6 +98,8 @@ public class MsSqlServerBulkLoader
       }
 
       data.batchSize = resolveBatchSize();
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.database_component.batch_size_rows", (long) data.batchSize));
 
       data.db = new Database(this, this, data.databaseMeta);
       data.db.connect();

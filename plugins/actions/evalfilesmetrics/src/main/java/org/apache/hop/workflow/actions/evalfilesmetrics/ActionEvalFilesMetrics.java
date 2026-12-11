@@ -41,6 +41,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
@@ -142,6 +143,25 @@ public class ActionEvalFilesMetrics extends ActionBase implements Cloneable, IAc
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put(
+                "hop.files.metric",
+                getEvaluationType() == null ? null : getEvaluationType().getCode());
+            put(
+                "hop.files.source.mode",
+                getSourceFilesType() == null ? null : getSourceFilesType().getCode());
+            put(
+                "hop.files.metric.comparison",
+                getSuccessConditionType() == null ? null : getSuccessConditionType().getCode());
+            put(
+                "hop.files.arguments.configured.count",
+                (long) (getSourceFiles() == null ? 0 : getSourceFiles().size()));
+          }
+        });
     result.setNrErrors(1);
     result.setResult(false);
 
@@ -343,6 +363,20 @@ public class ActionEvalFilesMetrics extends ActionBase implements Cloneable, IAc
     result.setResult(isSuccess());
     result.setNrErrors(getNrErrors());
     displayResults();
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put(
+                "hop.files.visited.count",
+                realFilesCount == null ? null : realFilesCount.longValueExact());
+            put(
+                "hop.files.size.total_bytes",
+                evaluationType == EvaluationType.SIZE && realEvaluationValue != null
+                    ? realEvaluationValue.longValueExact()
+                    : null);
+          }
+        });
 
     return result;
   }

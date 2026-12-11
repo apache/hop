@@ -39,6 +39,7 @@ import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -175,6 +176,7 @@ public class ActionAirflowTriggerDagRun extends ActionBase implements IAction {
       group = GROUP_WAIT,
       groupOrder = "30")
   @HopMetadataProperty(key = "wait_for_completion")
+  @ExecutionAttribute(key = "hop.airflow.wait_for_completion")
   private boolean waitingForCompletion;
 
   @GuiWidgetElement(

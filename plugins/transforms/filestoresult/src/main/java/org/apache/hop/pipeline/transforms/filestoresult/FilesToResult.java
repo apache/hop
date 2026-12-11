@@ -17,9 +17,11 @@
 
 package org.apache.hop.pipeline.transforms.filestoresult;
 
+import java.util.Map;
 import org.apache.hop.core.ResultFile;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -39,6 +41,17 @@ public class FilesToResult extends BaseTransform<FilesToResultMeta, FilesToResul
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    if (meta.getFileType() != null) {
+      getExtensionDataMap()
+          .put(
+              ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+              Map.of("hop.transform.file.result_type", meta.getFileType().name()));
+    }
+    return super.init();
   }
 
   @Override

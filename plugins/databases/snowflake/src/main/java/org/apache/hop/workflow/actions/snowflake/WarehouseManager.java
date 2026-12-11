@@ -35,6 +35,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -327,6 +328,17 @@ public class WarehouseManager extends ActionBase implements Cloneable, IAction {
   }
 
   public Result execute(Result previousResult, int nr) throws HopException {
+    final java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    for (String action : MANAGEMENT_ACTIONS) {
+      if (action.equals(managementAction)) {
+        attributes.put("hop.database_component.management_action", action);
+        break;
+      }
+    }
+    attributes.put("hop.database_component.replace", replace);
+    attributes.put("hop.database_component.fail_if_exists", failIfExists);
+    attributes.put("hop.database_component.fail_if_not_exists", failIfNotExists);
+    ExecutionAttributes.merge(this, attributes);
 
     Result result = previousResult;
     result.setResult(validate());

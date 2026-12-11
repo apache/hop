@@ -28,6 +28,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mongo.MongoDbException;
 import org.apache.hop.mongo.metadata.MongoDbConnection;
@@ -146,6 +147,12 @@ public class MongoDbDelete extends BaseTransform<MongoDbDeleteMeta, MongoDbDelet
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.mongodb.delete.json_query_enabled", meta.isUseJsonQuery(),
+            "hop.mongodb.delete.per_incoming_row", meta.isExecuteForEachIncomingRow()));
+
     if (super.init()) {
 
       String connectionName = resolve(meta.getConnectionName());

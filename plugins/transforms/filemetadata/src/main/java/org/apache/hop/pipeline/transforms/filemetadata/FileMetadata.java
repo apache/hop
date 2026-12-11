@@ -30,6 +30,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.vfs2.FileSystemException;
 import org.apache.hop.core.Const;
@@ -42,6 +44,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.StringEvaluator;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -75,6 +78,29 @@ public class FileMetadata extends BaseTransform<FileMetadataMeta, FileMetadataDa
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.file.source_from_field", meta.isFilenameInField());
+    final String defaultCharset = meta.getDefaultCharset();
+    if (defaultCharset != null) {
+      try {
+        attributes.put(
+            "hop.transform.file.default_charset", Charset.forName(defaultCharset).name());
+      } catch (Exception e) {
+        // omit unresolved/invalid charset
+      }
+    }
+    attributes.put(
+        "hop.transform.file.delimiter_candidate_count",
+        (long) (meta.getDelimiterCandidates() == null ? 0 : meta.getDelimiterCandidates().size()));
+    attributes.put(
+        "hop.transform.file.enclosure_candidate_count",
+        (long) (meta.getEnclosureCandidates() == null ? 0 : meta.getEnclosureCandidates().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
+    return super.init();
   }
 
   @Override

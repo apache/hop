@@ -18,6 +18,8 @@
 package org.apache.hop.pipeline.transforms.cubeoutput;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.ResultFile;
 import org.apache.hop.core.compress.gzip.GzipCompressionLevel;
@@ -28,6 +30,7 @@ import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -175,6 +178,15 @@ public class CubeOutput extends BaseTransform<CubeOutputMeta, CubeOutputData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.file.format", "hop-cube");
+    attributes.put("hop.transform.file.create_parent", meta.isFilenameCreatingParentFolders());
+    attributes.put("hop.transform.file.lazy_open", meta.isDoNotOpenNewFileInit());
+    attributes.put("hop.transform.file.add_result", meta.isAddToResultFilenames());
+    if (meta.getCompressionLevel() != null) {
+      attributes.put("hop.transform.file.compression_level", meta.getCompressionLevel().name());
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       if (!meta.isDoNotOpenNewFileInit()) {
         // Resolve the layout of the incoming stream before opening the output file. Opening

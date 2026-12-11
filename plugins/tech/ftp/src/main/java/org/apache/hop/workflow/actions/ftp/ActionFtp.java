@@ -39,6 +39,7 @@ import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -136,33 +137,41 @@ public class ActionFtp extends ActionBase implements Cloneable, IAction, IFtpCon
   private String wildcard;
 
   @HopMetadataProperty(key = "binary")
+  @ExecutionAttribute(key = "hop.ftp.binary_mode")
   private boolean binaryMode;
 
   @HopMetadataProperty(key = "timeout")
+  @ExecutionAttribute(key = "hop.ftp.timeout")
   private int timeout;
 
   @HopMetadataProperty(key = "remove")
+  @ExecutionAttribute(key = "hop.ftp.remove")
   private boolean remove;
 
   @HopMetadataProperty(key = "only_new")
+  @ExecutionAttribute(key = "hop.ftp.only_new_files")
   private boolean onlyGettingNewFiles; /* Don't overwrite files */
 
   @HopMetadataProperty(key = "active")
+  @ExecutionAttribute(key = "hop.ftp.active_connection")
   private boolean activeConnection;
 
   @HopMetadataProperty(key = "control_encoding")
   private String controlEncoding; /* how to convert list of filenames e.g. */
 
   @HopMetadataProperty(key = "movefiles")
+  @ExecutionAttribute(key = "hop.ftp.move_files")
   private boolean moveFiles;
 
   @HopMetadataProperty(key = "movetodirectory")
   private String moveToDirectory;
 
   @HopMetadataProperty(key = "adddate")
+  @ExecutionAttribute(key = "hop.ftp.add_date")
   private boolean addDate;
 
   @HopMetadataProperty(key = "addtime")
+  @ExecutionAttribute(key = "hop.ftp.add_time")
   private boolean addTime;
 
   @HopMetadataProperty(key = "SpecifyFormat")
@@ -175,9 +184,11 @@ public class ActionFtp extends ActionBase implements Cloneable, IAction, IFtpCon
   private boolean addDateBeforeExtension;
 
   @HopMetadataProperty(key = "isaddresult")
+  @ExecutionAttribute(key = "hop.ftp.add_result")
   private boolean addResult;
 
   @HopMetadataProperty(key = "createmovefolder")
+  @ExecutionAttribute(key = "hop.ftp.create_move_folder")
   private boolean createMoveFolder;
 
   @HopMetadataProperty(key = "port")

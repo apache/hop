@@ -36,6 +36,8 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttribute;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -115,9 +117,11 @@ public class ActionFtpDelete extends ActionBase implements Cloneable, IAction, I
   private String wildcard;
 
   @HopMetadataProperty(key = "timeout")
+  @ExecutionAttribute(key = "hop.ftp.timeout")
   private int timeout;
 
   @HopMetadataProperty(key = "active")
+  @ExecutionAttribute(key = "hop.ftp.active_connection")
   private boolean activeConnection;
 
   /** Authenticate with a private key instead of a password. Only used by the SFTP protocol. */
@@ -167,6 +171,7 @@ public class ActionFtpDelete extends ActionBase implements Cloneable, IAction, I
   private String successCondition;
 
   @HopMetadataProperty(key = "copyprevious")
+  @ExecutionAttribute(key = "hop.ftp.copy_previous")
   private boolean copyPrevious;
 
   public ActionFtpDelete(String n) {
@@ -250,6 +255,8 @@ public class ActionFtpDelete extends ActionBase implements Cloneable, IAction, I
 
   @Override
   public Result execute(Result result, int nr) {
+    ExecutionAttributes.merge(this, java.util.Map.of("hop.ftp.binary_mode", isBinaryMode()));
+
     logBasic(
         BaseMessages.getString(
             PKG,

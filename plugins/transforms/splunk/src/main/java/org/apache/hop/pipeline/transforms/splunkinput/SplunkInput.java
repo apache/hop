@@ -24,10 +24,12 @@ import com.splunk.Service;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -49,6 +51,12 @@ public class SplunkInput extends BaseTransform<SplunkInputMeta, SplunkInputData>
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.splunk.return_field.count",
+                (long) (meta.getReturnValues() == null ? 0 : meta.getReturnValues().size())));
 
     // Is the transform getting input?
     //

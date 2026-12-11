@@ -39,6 +39,7 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -180,6 +181,7 @@ public class PgVectorSearchMeta extends BaseTransformMeta<PgVectorSearch, PgVect
       key = "eat_row_on_no_match",
       injectionKey = "EAT_ROW_ON_NO_MATCH",
       injectionKeyDescription = "PgVectorSearchMeta.Injection.EAT_ROW_ON_NO_MATCH")
+  @ExecutionAttribute(key = "hop.pgvector.search.drop_unmatched")
   private boolean eatingRowOnNoMatch;
 
   @GuiWidgetElement(

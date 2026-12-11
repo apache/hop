@@ -157,6 +157,9 @@ public final class RemotePluginCatalog {
         info.setInstallPath(str(m.get("installPath")));
         info.setMinHopVersion(str(m.get("minHopVersion")));
         info.setMaxHopVersion(str(m.get("maxHopVersion")));
+        info.setExclusiveGroup(str(m.get("exclusiveGroup")));
+        Object fullClient = m.get("fullClient");
+        info.setFullClient(fullClient == null ? null : Boolean.valueOf(String.valueOf(fullClient)));
         info.setSource(str(m.get("source")));
         if (StringUtils.isNotBlank(info.getArtifactId())) {
           out.add(info);

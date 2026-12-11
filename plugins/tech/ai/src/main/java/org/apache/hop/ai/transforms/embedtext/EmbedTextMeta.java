@@ -34,6 +34,7 @@ import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -149,6 +150,7 @@ public class EmbedTextMeta extends BaseTransformMeta<EmbedText, EmbedTextData> {
       key = "output_format",
       injectionKey = "OUTPUT_FORMAT",
       injectionKeyDescription = "EmbedTextMeta.Injection.OUTPUT_FORMAT")
+  @ExecutionAttribute(key = "hop.ai.embedding_output_format")
   private EmbedTextOutputFormat outputFormat = EmbedTextOutputFormat.STRING;
 
   @GuiWidgetElement(
@@ -180,6 +182,7 @@ public class EmbedTextMeta extends BaseTransformMeta<EmbedText, EmbedTextData> {
       key = "include_model_metadata",
       injectionKey = "INCLUDE_MODEL_METADATA",
       injectionKeyDescription = "EmbedTextMeta.Injection.INCLUDE_MODEL_METADATA")
+  @ExecutionAttribute(key = "hop.ai.include_model_metadata")
   private boolean includeModelMetadata = true;
 
   @GuiWidgetElement(

@@ -241,6 +241,9 @@ This product bundles animal-sniffer-annotations 1.27, which is available under a
 This product bundles annotations 2.56.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles annotations 24.0.1, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles annotations 26.1.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
@@ -2059,6 +2062,9 @@ This product bundles kotlin-reflect 1.9.25, which is available under a
 This product bundles kotlin-stdlib 1.9.25, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles kotlin-stdlib 2.1.21, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles kotlin-stdlib-common 1.9.10, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
@@ -2518,6 +2524,9 @@ This product bundles ohc-core-j8 0.5.1, which is available under a
 This product bundles okhttp 4.12.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles okhttp-jvm 5.5.1, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles okhttp-urlconnection 3.12.2, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
@@ -2528,6 +2537,9 @@ This product bundles okio-fakefilesystem 3.4.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
 This product bundles okio-fakefilesystem-jvm 3.4.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles okio-jvm 3.18.1, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
 This product bundles okio-jvm 3.18.2, which is available under a
@@ -2557,10 +2569,34 @@ This product bundles openlineage-sql-java 1.54.0, which is available under a
 This product bundles opentelemetry-api 1.67.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles opentelemetry-api 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles opentelemetry-common 1.67.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles opentelemetry-common 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles opentelemetry-context 1.67.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-context 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-exporter-common 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-exporter-otlp 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-exporter-otlp-common 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-exporter-sender-jdk 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-exporter-sender-okhttp 1.68.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
 This product bundles opentelemetry-gcp-resources 1.37.0-alpha, which is available under a
@@ -2569,19 +2605,40 @@ This product bundles opentelemetry-gcp-resources 1.37.0-alpha, which is availabl
 This product bundles opentelemetry-sdk 1.67.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles opentelemetry-sdk 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles opentelemetry-sdk-common 1.67.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-sdk-common 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-sdk-extension-autoconfigure 1.68.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
 This product bundles opentelemetry-sdk-extension-autoconfigure-spi 1.67.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles opentelemetry-sdk-extension-autoconfigure-spi 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles opentelemetry-sdk-logs 1.67.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-sdk-logs 1.68.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
 This product bundles opentelemetry-sdk-metrics 1.67.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles opentelemetry-sdk-metrics 1.68.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles opentelemetry-sdk-trace 1.67.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles opentelemetry-sdk-trace 1.68.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
 This product bundles opentelemetry-semconv 1.29.0-alpha, which is available under a

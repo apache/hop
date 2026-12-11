@@ -53,6 +53,7 @@ import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -826,6 +827,18 @@ public class ActionZipFile extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.action.zip.from_previous", isFromPrevious());
+            put("hop.action.zip.include_subfolders", isIncludingSubFolders());
+            put("hop.action.zip.compression_mode", (long) getCompressionRate());
+            put("hop.action.zip.file_exists_mode", (long) getIfZipFileExists());
+            put("hop.action.zip.after_mode", (long) getAfterZip());
+          }
+        });
     Result result = previousResult;
     List<RowMetaAndData> rows = result.getRows();
 

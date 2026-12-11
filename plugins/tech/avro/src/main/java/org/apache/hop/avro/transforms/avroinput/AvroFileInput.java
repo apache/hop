@@ -27,6 +27,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.io.CountingInputStream;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
@@ -83,6 +84,8 @@ public class AvroFileInput extends BaseTransform<AvroFileInputMeta, AvroFileInpu
       }
 
       data.rowsLimit = Const.toIntExpanded(resolve(meta.getRowsLimit()), -1);
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.avro.row_limit", (long) data.rowsLimit));
 
       data.outputRowMeta = getInputRowMeta().clone();
       meta.getFields(data.outputRowMeta, getTransformName(), null, null, this, metadataProvider);

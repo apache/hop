@@ -287,6 +287,9 @@ public final class MarketplaceRepositoryDefinition {
       info.setLastUpdated(stringVal(m.get("lastUpdated")));
       info.setMinHopVersion(stringVal(m.get("minHopVersion")));
       info.setMaxHopVersion(stringVal(m.get("maxHopVersion")));
+      info.setExclusiveGroup(stringVal(m.get("exclusiveGroup")));
+      Object fullClient = m.get("fullClient");
+      info.setFullClient(fullClient == null ? null : Boolean.valueOf(String.valueOf(fullClient)));
       info.setSource(stringVal(m.get("source")));
       if (StringUtils.isBlank(info.getSource())) {
         info.setSource(defaultSource);
@@ -417,6 +420,12 @@ public final class MarketplaceRepositoryDefinition {
         }
         if (StringUtils.isNotBlank(p.getMaxHopVersion())) {
           m.put("maxHopVersion", p.getMaxHopVersion());
+        }
+        if (StringUtils.isNotBlank(p.getExclusiveGroup())) {
+          m.put("exclusiveGroup", p.getExclusiveGroup());
+        }
+        if (p.getFullClient() != null) {
+          m.put("fullClient", p.getFullClient());
         }
         plugins.add(m);
       }

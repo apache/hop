@@ -38,8 +38,10 @@ public class RunThread implements Runnable {
 
   private final ITransform transform;
   private final ILogChannel log;
+  private final TransformMetaDataCombi combi;
 
   public RunThread(TransformMetaDataCombi combi) {
+    this.combi = combi;
     this.transform = combi.transform;
     this.log = transform.getLogChannel();
   }
@@ -197,7 +199,11 @@ public class RunThread implements Runnable {
             log.logError("UnexpectedError: " + Const.getStackTracker(t));
           }
         } finally {
-          transform.markStop();
+          try {
+            combi.announceDisposal();
+          } finally {
+            transform.markStop();
+          }
         }
       }
     }

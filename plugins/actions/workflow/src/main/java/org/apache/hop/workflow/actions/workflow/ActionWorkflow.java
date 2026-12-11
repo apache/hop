@@ -35,6 +35,8 @@ import org.apache.hop.core.SqlStatement;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.annotations.ActionTransformType;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.extension.ExtensionPointHandler;
+import org.apache.hop.core.extension.HopExtensionPoint;
 import org.apache.hop.core.file.IHasFilename;
 import org.apache.hop.core.logging.LogChannelFileWriter;
 import org.apache.hop.core.logging.LogLevel;
@@ -47,6 +49,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.ExecutionWait;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -56,6 +59,7 @@ import org.apache.hop.resource.ResourceDefinition;
 import org.apache.hop.resource.ResourceEntry;
 import org.apache.hop.resource.ResourceEntry.ResourceType;
 import org.apache.hop.resource.ResourceReference;
+import org.apache.hop.workflow.WorkflowChildLaunch;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionBase;
 import org.apache.hop.workflow.action.IAction;
@@ -258,6 +262,20 @@ public class ActionWorkflow extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.mergeExportable(
+        this,
+        Map.of(
+            "hop.action.workflow.is_per_row", execPerRow,
+            "hop.action.workflow.is_parameters_from_previous", paramsFromPrevious,
+            "hop.action.workflow.is_wait_for_completion", waitingToFinish,
+            "hop.action.workflow.is_pass_all_parameters",
+                getParameterDefinition() != null
+                    && getParameterDefinition().isPassingAllParameters(),
+            "hop.action.workflow.configured_parameter_count",
+                getParameterDefinition() == null || getParameterDefinition().getParameters() == null
+                    ? 0
+                    : getParameterDefinition().getParameters().size()));
     result.setEntryNr(nr);
 
     LogChannelFileWriter logChannelFileWriter = null;
@@ -522,7 +540,19 @@ public class ActionWorkflow extends ActionBase implements Cloneable, IAction {
 
         ActionWorkflowRunner runner =
             new ActionWorkflowRunner(workflow, result, nr, getLogChannel());
-        Thread workflowRunnerThread = new Thread(runner);
+        final var scheduled =
+            new WorkflowChildLaunch(workflow, getLogChannel().getLogChannelId(), true);
+        final var released =
+            new WorkflowChildLaunch(workflow, scheduled.parentLogChannelId(), false);
+        Thread workflowRunnerThread =
+            new Thread(
+                () -> {
+                  try {
+                    runner.run();
+                  } finally {
+                    observeChildLaunch(released);
+                  }
+                });
         // added UUID to thread name, otherwise threads do share names if workflows actions are
         // executed in parallel in a
         // parent workflow
@@ -532,7 +562,13 @@ public class ActionWorkflow extends ActionBase implements Cloneable, IAction {
                     workflow.getWorkflowMeta().getName(), workflow.getWorkflowMeta().getFilename())
                 + " UUID: "
                 + UUID.randomUUID().toString());
-        workflowRunnerThread.start();
+        observeChildLaunch(scheduled);
+        try {
+          workflowRunnerThread.start();
+        } catch (RuntimeException | Error failure) {
+          observeChildLaunch(released);
+          throw failure;
+        }
 
         if (isWaitingToFinish()) {
           long timeoutMs = ExecutionWait.parseTimeoutMs(this, waitTimeout);
@@ -704,6 +740,11 @@ public class ActionWorkflow extends ActionBase implements Cloneable, IAction {
 
     // Also compare with the grand-parent (if there is any)
     verifyRecursiveExecution(parentWorkflow.getParentWorkflow(), workflowMeta);
+  }
+
+  private void observeChildLaunch(final WorkflowChildLaunch launch) {
+    ExtensionPointHandler.observe(
+        getLogChannel(), this, HopExtensionPoint.WorkflowChildLaunch, launch);
   }
 
   @Override

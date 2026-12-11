@@ -24,6 +24,7 @@ import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -64,12 +65,14 @@ public class GraphOutputMeta extends BaseTransformMeta<GraphOutput, GraphOutputD
       key = "create_indexes",
       injectionKey = "create_indexes",
       injectionKeyDescription = "GraphOutput.Injection.CREATE_INDEXES")
+  @ExecutionAttribute(key = "hop.graph.write.create_indexes")
   private boolean creatingIndexes;
 
   @HopMetadataProperty(
       key = "returning_graph",
       injectionKey = "returning_graph",
       injectionKeyDescription = "GraphOutput.Injection.RETURNING_GRAPH")
+  @ExecutionAttribute(key = "hop.graph.write.return_graph")
   private boolean returningGraph;
 
   @HopMetadataProperty(
@@ -82,12 +85,14 @@ public class GraphOutputMeta extends BaseTransformMeta<GraphOutput, GraphOutputD
       key = "validate_against_model",
       injectionKey = "validate_against_model",
       injectionKeyDescription = "GraphOutput.Injection.VALIDATE_AGAINST_MODEL")
+  @ExecutionAttribute(key = "hop.graph.write.validate_model")
   private boolean validatingAgainstModel;
 
   @HopMetadataProperty(
       key = "out_of_order_allowed",
       injectionKey = "out_of_order_allowed",
       injectionKeyDescription = "GraphOutput.Injection.OUT_OF_ORDER_ALLOWED")
+  @ExecutionAttribute(key = "hop.graph.write.allow_out_of_order")
   private boolean outOfOrderAllowed;
 
   @HopMetadataProperty(

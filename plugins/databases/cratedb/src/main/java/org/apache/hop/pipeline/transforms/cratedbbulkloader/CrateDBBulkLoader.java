@@ -45,6 +45,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -85,6 +86,13 @@ public class CrateDBBulkLoader extends BaseTransform<CrateDBBulkLoaderMeta, Crat
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.use_http_endpoint", meta.isUseHttpEndpoint(),
+            "hop.database_component.stream_to_s3_csv", meta.isStreamToS3Csv(),
+            "hop.database_component.truncate_table", meta.isTruncateTable(),
+            "hop.database_component.only_when_have_rows", meta.isOnlyWhenHaveRows()));
 
     if (super.init()) {
       try {
@@ -100,6 +108,9 @@ public class CrateDBBulkLoader extends BaseTransform<CrateDBBulkLoaderMeta, Crat
                   resolve(meta.getHttpLogin()),
                   resolve(meta.getHttpPassword()));
           data.maxBatchSize = resolveBatchSize();
+          ExecutionAttributes.merge(
+              this,
+              java.util.Map.of("hop.database_component.batch_size_rows", (long) data.maxBatchSize));
         } else if (meta.isStreamToS3Csv()) {
           String readFromFilename = resolve(meta.getReadFromFilename());
           String localPath = resolve(meta.getVolumeMapping());

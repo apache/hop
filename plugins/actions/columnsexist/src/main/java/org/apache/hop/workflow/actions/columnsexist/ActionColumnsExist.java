@@ -31,6 +31,7 @@ import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -113,6 +114,16 @@ public class ActionColumnsExist extends ActionBase implements Cloneable, IAction
 
   @Override
   public Result execute(Result result, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put(
+                "hop.db.columns.configured.count",
+                (long) (getColumns() == null ? 0 : getColumns().size()));
+          }
+        });
     result.setResult(false);
     result.setNrErrors(1);
 

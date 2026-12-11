@@ -34,6 +34,7 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.ExecutorUtil;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.SingleThreadedPipelineExecutor;
@@ -59,6 +60,9 @@ public class AzureListener extends BaseTransform<AzureListenerMeta, AzureListene
   public boolean init() {
 
     data.batchSize = Const.toIntExpanded(resolve(meta.getBatchSize()), 100);
+    ExecutionAttributes.merge(
+        this, java.util.Map.of("hop.azure.eventhubs.batch_size", (long) data.batchSize));
+
     data.prefetchSize = Const.toIntExpanded(resolve(meta.getPrefetchSize()), -1);
     data.list = new LinkedList<>();
 

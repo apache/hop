@@ -129,6 +129,24 @@ hop_pending_apply_line() {
   return 0
 }
 
+# Pending deletes do not prove absence: deletion can fail while a variant is in use.
+hop_pending_otel_present() {
+  [ -d "$1/plugins/tech/opentelemetry/$2" ] ||
+    [ -d "$1/plugins/.staging/hop-tech-opentelemetry-$2" ]
+}
+
+hop_pending_otel_copy() {
+  [ -f "$1" ] && grep -qi "^copy|[^|]*|plugins/tech/opentelemetry/$2/" "$1"
+}
+
+hop_pending_scan_home() {
+  _hp_scan_list="$1/plugins/.marketplace/pending"
+  if hop_pending_otel_present "$1" light; then _hp_light_present=1; fi
+  if hop_pending_otel_present "$1" full; then _hp_full_present=1; fi
+  if hop_pending_otel_copy "${_hp_scan_list}" light; then _hp_light_copy=1; fi
+  if hop_pending_otel_copy "${_hp_scan_list}" full; then _hp_full_copy=1; fi
+}
+
 hop_pending_apply_home() {
   _hp_list="$1/plugins/.marketplace/pending"
   [ -f "${_hp_list}" ] || return 0
@@ -193,6 +211,7 @@ ${_hp_folder}"
   done
 
   _hp_seen=""
+  _hp_light_present=0 _hp_full_present=0 _hp_light_copy=0 _hp_full_copy=0
   _hp_old_ifs="${IFS}"
   IFS='
 '
@@ -208,6 +227,20 @@ ${_hp_real}
     esac
     _hp_seen="${_hp_seen}
 ${_hp_real}"
+    hop_pending_scan_home "${_hp_real}"
+  done
+
+  # Preflight all homes before writing to any of them, including unrelated changes.
+  if { [ "${_hp_light_copy}" -eq 1 ] && [ "$((_hp_full_present + _hp_full_copy))" -gt 0 ]; } ||
+    { [ "${_hp_full_copy}" -eq 1 ] && [ "${_hp_light_present}" -eq 1 ]; }; then
+    IFS="${_hp_old_ifs}"
+    hop_pending_log "leaving pending changes untouched: OpenTelemetry Light and Full cannot coexist. Remove the conflicting variant before retrying."
+    return 0
+  fi
+  IFS='
+'
+  for _hp_real in ${_hp_seen}; do
+    IFS="${_hp_old_ifs}"
     hop_pending_apply_home "${_hp_real}"
   done
   IFS="${_hp_old_ifs}"

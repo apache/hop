@@ -21,11 +21,13 @@ package org.apache.hop.pipeline.transforms.sortedschemamerge;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -67,6 +69,15 @@ public class SortedSchemaMerge extends BaseTransform<SortedSchemaMergeMeta, Sort
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.sorted_schema_merge.configured_input.count",
+                (long) (meta.getInputs() == null ? 0 : meta.getInputs().size()),
+                "hop.sorted_schema_merge.key.count",
+                (long) (meta.getSortKeys() == null ? 0 : meta.getSortKeys().size())));
+
     if (!super.init()) {
       return false;
     }

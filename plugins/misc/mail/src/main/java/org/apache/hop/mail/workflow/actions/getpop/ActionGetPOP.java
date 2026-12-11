@@ -42,6 +42,7 @@ import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mail.common.MailConst;
 import org.apache.hop.mail.metadata.MailServerConnection;
@@ -114,15 +115,18 @@ public class ActionGetPOP extends ActionBase implements Cloneable, IAction {
   private String password;
 
   @HopMetadataProperty(key = "usessl")
+  @ExecutionAttribute(key = "hop.mail.get_pop_use_ssl")
   private boolean useSsl;
 
   @HopMetadataProperty(key = "sslport")
   private String sslPort;
 
   @HopMetadataProperty(key = "usexoauth2")
+  @ExecutionAttribute(key = "hop.mail.get_pop_use_xoauth2")
   private boolean useXOauth2;
 
   @HopMetadataProperty(key = "useproxy")
+  @ExecutionAttribute(key = "hop.mail.get_pop_use_proxy")
   private boolean useProxy;
 
   @HopMetadataProperty(key = "proxyusername")
@@ -140,17 +144,22 @@ public class ActionGetPOP extends ActionBase implements Cloneable, IAction {
   @HopMetadataProperty(key = "retrievemails")
   private int retrieveMails;
 
-  @HopMetadataProperty private boolean delete;
+  @ExecutionAttribute(key = "hop.mail.get_pop_delete")
+  @HopMetadataProperty
+  private boolean delete;
 
   @HopMetadataProperty private String protocol;
 
   @HopMetadataProperty(key = "saveattachment")
+  @ExecutionAttribute(key = "hop.mail.get_pop_save_attachment")
   private boolean saveAttachment;
 
   @HopMetadataProperty(key = "savemessage")
+  @ExecutionAttribute(key = "hop.mail.get_pop_save_message")
   private boolean saveMessage;
 
   @HopMetadataProperty(key = "usedifferentfolderforattachment")
+  @ExecutionAttribute(key = "hop.mail.get_pop_different_attachment_folder")
   private boolean useDifferentFolderForAttachment;
 
   @HopMetadataProperty(key = "attachmentfolder")
@@ -170,6 +179,7 @@ public class ActionGetPOP extends ActionBase implements Cloneable, IAction {
   private String senderSearch;
 
   @HopMetadataProperty(key = "nottermsendersearch")
+  @ExecutionAttribute(key = "hop.mail.get_pop_negate_sender_search")
   private boolean notTermSenderSearch;
 
   @HopMetadataProperty(key = "recipientsearch")
@@ -182,6 +192,7 @@ public class ActionGetPOP extends ActionBase implements Cloneable, IAction {
   private String bodySearch;
 
   @HopMetadataProperty(key = "nottermbodysearch")
+  @ExecutionAttribute(key = "hop.mail.get_pop_negate_body_search")
   private boolean notTermBodySearch;
 
   @HopMetadataProperty private String receivedDate1;
@@ -189,24 +200,30 @@ public class ActionGetPOP extends ActionBase implements Cloneable, IAction {
   @HopMetadataProperty private String receivedDate2;
 
   @HopMetadataProperty(key = "nottermsubjectsearch")
+  @ExecutionAttribute(key = "hop.mail.get_pop_negate_subject_search")
   private boolean notTermSubjectSearch;
 
   @HopMetadataProperty(key = "nottermreceipientsearh")
+  @ExecutionAttribute(key = "hop.mail.get_pop_negate_recipient_search")
   private boolean notTermRecipientSearch;
 
   @HopMetadataProperty(key = "nottermreceiveddatesearch")
+  @ExecutionAttribute(key = "hop.mail.get_pop_negate_received_date_search")
   private boolean notTermReceivedDateSearch;
 
   @HopMetadataProperty(key = "includesubfolders")
+  @ExecutionAttribute(key = "hop.mail.get_pop_include_subfolders")
   private boolean includeSubFolders;
 
   @HopMetadataProperty(key = "movetoimapfolder")
   private String moveToIMAPFolder;
 
   @HopMetadataProperty(key = "createmovetofolder")
+  @ExecutionAttribute(key = "hop.mail.get_pop_create_move_to_folder")
   private boolean createMoveToFolder;
 
   @HopMetadataProperty(key = "createlocalfolder")
+  @ExecutionAttribute(key = "hop.mail.get_pop_create_local_folder")
   private boolean createLocalFolder;
 
   @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.MAIL_SERVER_CONNECTION)

@@ -19,7 +19,9 @@ package org.apache.hop.pipeline.transforms.multimapping;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
@@ -27,6 +29,7 @@ import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -390,6 +393,14 @@ public class MultiMapping extends BaseTransform<MultiMappingMeta, MultiMappingDa
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.mapping.input_count",
+        (long) (meta.getInputMappings() == null ? 0 : meta.getInputMappings().size()));
+    attributes.put(
+        "hop.mapping.output_count",
+        (long) (meta.getOutputMappings() == null ? 0 : meta.getOutputMappings().size()));
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       try {
         data.mappingPipelineMeta =

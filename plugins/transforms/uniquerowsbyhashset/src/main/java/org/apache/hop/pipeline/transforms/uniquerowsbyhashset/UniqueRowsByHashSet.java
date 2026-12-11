@@ -17,8 +17,10 @@
 
 package org.apache.hop.pipeline.transforms.uniquerowsbyhashset;
 
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -116,6 +118,16 @@ public class UniqueRowsByHashSet
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.unique_hash.store_values",
+                meta.isStoreValues(),
+                "hop.unique_hash.reject_duplicates",
+                meta.isRejectDuplicateRow(),
+                "hop.unique_hash.configured_compare_field_count",
+                (long) (meta.getCompareFields() == null ? 0 : meta.getCompareFields().size())));
 
     if (super.init()) {
       // Add init code here.

@@ -39,6 +39,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlCheck;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -141,6 +142,19 @@ public class XmlWellFormed extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result previousResult, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.action.xml.from_previous", argFromPrevious);
+            put("hop.action.xml.include_subfolders", includeSubfolders);
+            put(
+                "hop.action.xml.configured_entry_count",
+                (long) (sourceFileFolders == null ? 0 : sourceFileFolders.size()));
+            put("hop.action.xml.result_filename_mode", getResultFilenames());
+          }
+        });
     Result result = previousResult;
     result.setNrErrors(1);
     result.setResult(false);

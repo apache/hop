@@ -18,7 +18,9 @@
 package org.apache.hop.pipeline.transforms.janino;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.plugins.IPlugin;
@@ -30,6 +32,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -269,6 +272,12 @@ public class Janino extends BaseTransform<JaninoMeta, JaninoData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.java.function_count",
+        (long) (meta.getFunctions() == null ? 0 : meta.getFunctions().size()));
+    attributes.put("hop.java.target_version", (long) meta.getEffectiveJavaTargetVersion());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     return super.init();
   }

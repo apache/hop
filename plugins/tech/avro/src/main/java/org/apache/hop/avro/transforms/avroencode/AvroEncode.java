@@ -24,6 +24,7 @@ import org.apache.avro.generic.GenericRecord;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -38,6 +39,16 @@ public class AvroEncode extends BaseTransform<AvroEncodeMeta, AvroEncodeData> {
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.avro.source_field_count",
+            (long) (meta.getSourceFields() == null ? 0 : meta.getSourceFields().size())));
+    return super.init();
   }
 
   @Override

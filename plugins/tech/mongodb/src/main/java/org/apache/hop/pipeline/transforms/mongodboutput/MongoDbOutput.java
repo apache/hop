@@ -31,6 +31,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mongo.MongoDbException;
 import org.apache.hop.mongo.metadata.MongoDbConnection;
@@ -127,6 +128,9 @@ public class MongoDbOutput extends BaseTransform<MongoDbOutputMeta, MongoDbOutpu
         batchInsertSize = Integer.parseInt(batchInsert);
       }
       batch = new ArrayList<>(batchInsertSize);
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.mongodb.write.batch_size", (long) batchInsertSize));
+
       batchRows = new ArrayList<>();
 
       // output the same as the input
@@ -447,11 +451,22 @@ public class MongoDbOutput extends BaseTransform<MongoDbOutputMeta, MongoDbOutpu
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.mongodb.write.truncate", meta.isTruncate(),
+            "hop.mongodb.write.update", meta.isUpdate(),
+            "hop.mongodb.write.upsert", meta.isUpsert(),
+            "hop.mongodb.write.multi", meta.isMulti(),
+            "hop.mongodb.write.modifier_update", meta.isModifierUpdate()));
+
     if (super.init()) {
 
       try {
         if (!StringUtils.isEmpty(meta.getWriteRetries())) {
           writeRetries = Const.toInt(meta.getWriteRetries(), MongoDbOutputMeta.RETRIES);
+          ExecutionAttributes.merge(
+              this, java.util.Map.of("hop.mongodb.write.retry_limit", (long) writeRetries));
         }
 
         if (!StringUtils.isEmpty(meta.getWriteRetryDelay())) {

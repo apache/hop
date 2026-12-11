@@ -19,12 +19,14 @@ package org.apache.hop.pipeline.transforms.coalesce;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -47,6 +49,19 @@ public class CoalesceTransform extends BaseTransform<CoalesceMeta, CoalesceData>
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.transform.coalesce.output_count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size()),
+                "hop.transform.coalesce.empty_as_null",
+                meta.isTreatEmptyStringsAsNulls()));
+    return super.init();
   }
 
   @Override

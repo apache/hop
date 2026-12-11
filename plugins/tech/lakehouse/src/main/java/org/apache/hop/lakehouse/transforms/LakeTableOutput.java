@@ -19,6 +19,7 @@ package org.apache.hop.lakehouse.transforms;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -26,6 +27,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.lakehouse.LakeFormats;
 import org.apache.hop.lakehouse.iceberg.CommitCoordinator;
 import org.apache.hop.lakehouse.iceberg.CommitCoordinator.WriteMode;
@@ -66,6 +68,40 @@ public class LakeTableOutput extends BaseTransform<LakeTableOutputMeta, LakeTabl
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    if (!super.init()) {
+      return false;
+    }
+    String resolvedFormat = resolve(meta.getFormat());
+    String resolvedSaveMode = resolve(meta.getSaveMode());
+    String resolvedIdentifierMode = resolve(meta.getIdentifierMode());
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put(
+        "hop.lakehouse.output_format",
+        LakeFormats.FORMAT_DELTA.equalsIgnoreCase(resolvedFormat)
+            ? LakeFormats.FORMAT_DELTA
+            : LakeFormats.FORMAT_ICEBERG.equalsIgnoreCase(resolvedFormat)
+                ? LakeFormats.FORMAT_ICEBERG
+                : null);
+    attributes.put(
+        "hop.lakehouse.save_mode",
+        LakeTableOutputMeta.MODE_OVERWRITE.equalsIgnoreCase(resolvedSaveMode)
+                || LakeTableOutputMeta.MODE_APPEND.equalsIgnoreCase(resolvedSaveMode)
+                || LakeTableOutputMeta.MODE_ERROR.equalsIgnoreCase(resolvedSaveMode)
+                || LakeTableOutputMeta.MODE_IGNORE.equalsIgnoreCase(resolvedSaveMode)
+            ? resolvedSaveMode
+            : null);
+    attributes.put(
+        "hop.lakehouse.identifier_mode",
+        LakeTableInputMeta.MODE_PATH.equalsIgnoreCase(resolvedIdentifierMode)
+                || LakeTableInputMeta.MODE_TABLE.equalsIgnoreCase(resolvedIdentifierMode)
+            ? resolvedIdentifierMode
+            : null);
+    ExecutionAttributes.merge(this, attributes);
+    return true;
   }
 
   @Override

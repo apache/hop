@@ -18,11 +18,13 @@
 package org.apache.hop.pipeline.transforms.setvalueconstant;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -41,6 +43,19 @@ public class SetValueConstant extends BaseTransform<SetValueConstantMeta, SetVal
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.set_value_constant.field.count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size()),
+                "hop.set_value_constant.resolve_variables",
+                meta.isUsingVariables()));
+    return super.init();
   }
 
   @Override

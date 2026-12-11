@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.splitfieldtorows;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import org.apache.hop.core.Const;
@@ -26,6 +27,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -195,6 +197,16 @@ public class SplitFieldToRows extends BaseTransform<SplitFieldToRowsMeta, SplitF
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.split_field_to_rows.regex_delimiter",
+                meta.isIsDelimiterRegex(),
+                "hop.split_field_to_rows.exclude_source",
+                meta.isExcludeSplitField(),
+                "hop.split_field_to_rows.include_row_number",
+                meta.isIncludeRowNumber()));
 
     if (super.init()) {
       data.rownr = 1L;
