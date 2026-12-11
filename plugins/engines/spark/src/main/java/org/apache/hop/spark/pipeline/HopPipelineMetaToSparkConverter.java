@@ -106,16 +106,6 @@ public class HopPipelineMetaToSparkConverter {
           SparkConst.DETECT_LAST_ROW_PLUGIN_ID);
 
   /**
-   * Native handlers that combine several input hops into one stream, like a generic transform,
-   * instead of resolving named inputs themselves.
-   */
-  static final Set<String> UNION_INPUT_NATIVE_PLUGIN_IDS =
-      Set.of(
-          SparkConst.DUMMY_PLUGIN_ID,
-          SparkConst.GROUP_BY_PLUGIN_ID,
-          SparkConst.UNIQUE_ROWS_BY_HASH_SET_PLUGIN_ID);
-
-  /**
    * Plugin ids that must not run as partition-local Hop mini-pipelines, with the reason shown to
    * the user: they give wrong rows or none on the native Spark engine. Keep in lockstep with {@link
    * org.apache.hop.spark.engines.SparkPipelineEngine#supports} and the "Native Spark=no" mark on
@@ -422,22 +412,8 @@ public class HopPipelineMetaToSparkConverter {
         IRowMeta rowMeta;
         if (previousTransforms.isEmpty()) {
           rowMeta = new org.apache.hop.core.row.RowMeta();
-        } else if (nativeHandler
-            && previousTransforms.size() > 1
-            && !UNION_INPUT_NATIVE_PLUGIN_IDS.contains(pluginId)) {
-          // Merge Join (etc.) resolves named inputs itself from transformDatasetMap
-          TransformMeta previous = previousTransforms.get(0);
-          input = lookupPreviousDataset(transformDatasetMap, previous, transformMeta, log);
-          rowMeta =
-              input != null
-                  ? pipelineMeta.getTransformFields(variables, previous, transformMeta, null)
-                  : new org.apache.hop.core.row.RowMeta();
-        } else if (!nativeHandler
-            && previousTransforms.size() > 1
-            && SparkGenericTransformHandler.readsInputsSeparately(transformMeta)) {
-          // Sorted merge, Stream schema merge, Multiway merge join ... read each input on its
-          // own (by name, or row set by row set): no union, the generic handler gives every input
-          // a stream of its own
+        } else if (previousTransforms.size() > 1 && handler.keepsInputsApart(transformMeta)) {
+          // The handler takes each input from transformDatasetMap itself
           rowMeta = new org.apache.hop.core.row.RowMeta();
         } else {
           // One or more main predecessors: resolve each Dataset (incl. target-stream keys) and
