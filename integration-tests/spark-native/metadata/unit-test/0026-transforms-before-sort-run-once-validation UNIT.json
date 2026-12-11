@@ -1,0 +1,32 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "before_transform",
+          "data_set_field": "before_transform"
+        },
+        {
+          "transform_field": "nr_rows",
+          "data_set_field": "nr_rows"
+        }
+      ],
+      "field_order": [
+        "before_transform"
+      ],
+      "data_set_name": "0026-transforms-before-sort-run-once-golden",
+      "transform_name": "verify"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0026-transforms-before-sort-run-once-validation UNIT",
+  "description": "Checks that the transforms before a Sort rows and a Group by wrote their rows once",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0026-transforms-before-sort-run-once-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

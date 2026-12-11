@@ -126,7 +126,11 @@ public class SparkSortRowsHandler extends SparkBaseTransformHandler {
     // Equal sort values keep their input order
     orderCols.add(functions.col(ORDER).asc());
 
-    Dataset<Row> numbered = input.withColumn(ORDER, functions.monotonically_increasing_id());
+    // Kept, because Spark samples the rows first, in a job of its own: the transforms before the
+    // sort run once, and every row keeps the number it got
+    Dataset<Row> numbered =
+        getPersistedDatasets()
+            .persist(input.withColumn(ORDER, functions.monotonically_increasing_id()));
     if (meta.isOnlyPassingUniqueRows()) {
       // The first row of each set of equal sort values, as the sorted rows give it
       numbered =

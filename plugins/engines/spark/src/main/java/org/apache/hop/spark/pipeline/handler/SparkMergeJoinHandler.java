@@ -61,6 +61,12 @@ public class SparkMergeJoinHandler extends SparkBaseTransformHandler {
   private static final String SHUFFLED_JOIN = "merge";
 
   @Override
+  public boolean keepsInputsApart(TransformMeta transformMeta) {
+    // The left and the right side
+    return true;
+  }
+
+  @Override
   public void handleTransform(
       ILogChannel log,
       IVariables variables,

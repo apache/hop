@@ -37,6 +37,15 @@ public interface ISparkPipelineTransformHandler {
 
   boolean isOutput();
 
+  /**
+   * Whether the handler gets the rows of several input hops one hop at a time, from {@code
+   * transformDatasetMap}, or reads no rows at all. It then gets no {@code input}. Any other handler
+   * gets the rows of all input hops as one {@code input}, as a transform does on the Local engine.
+   */
+  default boolean keepsInputsApart(TransformMeta transformMeta) {
+    return isInput();
+  }
+
   void handleTransform(
       ILogChannel log,
       IVariables variables,

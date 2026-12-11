@@ -26,6 +26,14 @@ import java.util.function.Supplier;
 
 public class HopURLClassLoader extends URLClassLoader {
 
+  /**
+   * Whether the classes of plugins stay out of the archive of class data sharing (see
+   * lib/hop-cds.sh). Java 21 can give a class that isn't from the class path back without its
+   * nested classes: {@link Class#getDeclaredClasses()} then has null entries, and the code compiler
+   * of Spark fails on them. Java 25 doesn't have this bug.
+   */
+  private static final boolean KEEP_OUT_OF_CLASS_ARCHIVE = Runtime.version().feature() < 25;
+
   private String name;
   private final ConcurrentHashMap<Class<?>, Object> cache = new ConcurrentHashMap<>();
 
@@ -87,6 +95,16 @@ public class HopURLClassLoader extends URLClassLoader {
   @Override
   public String getName() {
     return name;
+  }
+
+  @Override
+  protected Class<?> findClass(String name) throws ClassNotFoundException {
+    Class<?> found = super.findClass(name);
+    if (KEEP_OUT_OF_CLASS_ARCHIVE && found.getSigners() == null) {
+      // Java leaves signed classes out of the archive, and an empty list of signers is enough
+      setSigners(found, new Object[0]);
+    }
+    return found;
   }
 
   protected Class<?> loadClassFromThisLoader(String arg0, boolean arg1)
