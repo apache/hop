@@ -115,6 +115,11 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
   }
 
   @Override
+  public boolean keepsInputsApart(TransformMeta transformMeta) {
+    return readsInputsSeparately(transformMeta);
+  }
+
+  @Override
   public void handleTransform(
       ILogChannel log,
       IVariables variables,

@@ -49,6 +49,12 @@ public class SparkLakeTableMaintenanceHandler extends SparkBaseTransformHandler 
   }
 
   @Override
+  public boolean keepsInputsApart(TransformMeta transformMeta) {
+    // It reads no rows
+    return true;
+  }
+
+  @Override
   public void handleTransform(
       ILogChannel log,
       IVariables variables,

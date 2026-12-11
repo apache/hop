@@ -53,6 +53,12 @@ import org.apache.spark.sql.types.DataType;
 public class SparkSqlHandler extends SparkBaseTransformHandler {
 
   @Override
+  public boolean keepsInputsApart(TransformMeta transformMeta) {
+    // Every input is a view of its own
+    return true;
+  }
+
+  @Override
   public void handleTransform(
       ILogChannel log,
       IVariables variables,
