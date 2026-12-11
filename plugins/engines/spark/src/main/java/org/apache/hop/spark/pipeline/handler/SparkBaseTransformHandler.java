@@ -61,6 +61,12 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
     this.persistedDatasets = persistedDatasets;
   }
 
+  /**
+   * The Datasets of the run. A handler that has Spark read its input more than once keeps it here
+   * first: {@code orderBy} and {@code repartitionByRange} read it twice, to sample the rows and for
+   * the result. Otherwise the transforms before it run again for every read, so a Table output
+   * among them writes its rows twice.
+   */
   protected SparkPersistedDatasets getPersistedDatasets() {
     return persistedDatasets;
   }
