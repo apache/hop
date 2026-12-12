@@ -1,0 +1,3 @@
+before_transform,nr_rows
+Filter rows,1000
+Switch / case,1000
