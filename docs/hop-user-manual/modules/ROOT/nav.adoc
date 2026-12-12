@@ -33,6 +33,7 @@ under the License.
 * xref:sizing.adoc[Sizing guide]
 * xref:docker-container.adoc[Hop in Docker]
 ** xref:hop-web-docker.adoc[Hop Web in Docker]
+* xref:kubernetes.adoc[Hop on Kubernetes]
 * xref:cloud.adoc[Hop in the Cloud]
 * xref:supported-jvms.adoc[Supported Java Versions]
 * xref:hop-gui/index.adoc[Hop Gui]

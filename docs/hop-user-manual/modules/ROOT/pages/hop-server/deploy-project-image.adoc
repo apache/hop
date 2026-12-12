@@ -255,13 +255,11 @@ docker compose up -d --force-recreate
 
 === Kubernetes and OpenShift
 
-Use the baked image in a Deployment (or the https://github.com/apache/hop/tree/main/helm[Helm chart] under `helm/`).
+Use the baked image in a Deployment, or with the Helm chart: xref:kubernetes.adoc#_project_in_the_image[Hop on Kubernetes] has the values for it.
 
-* Create the Hop Server credential as a Secret.
-The chart expects `<release_name>-server` with key `pass`.
-* Mount environment JSON from a Secret or ConfigMap at `/config/prod.json`.
-* Set the same `HOP_PROJECT_*` and `HOP_ENVIRONMENT_*` variables.
-They are already listed, commented, in `helm/hop/values.yaml`.
+* Create the Hop Server password as a Secret and pass its name in `server.hop.existingSecret`.
+* Mount environment JSON from a Secret or ConfigMap with `server.extraVolumes` and `server.extraVolumeMounts`, for example at `/config/prod.json`.
+* Set the same `HOP_PROJECT_*` and `HOP_ENVIRONMENT_*` variables in `server.image.env`.
 
 [source,yaml]
 ----
@@ -274,6 +272,17 @@ server:
       HOP_PROJECT_NAME: your-project
       HOP_ENVIRONMENT_NAME: prod
       HOP_ENVIRONMENT_CONFIG_FILE_NAME_PATHS: /config/prod.json
+  hop:
+    existingSecret: hop-server-admin
+  extraVolumes:
+    - name: environment
+      secret:
+        secretName: your-project-prod-env
+  extraVolumeMounts:
+    - name: environment
+      mountPath: /config/prod.json
+      subPath: prod.json
+      readOnly: true
 ----
 
 The image already runs as non-root user `hop`.
