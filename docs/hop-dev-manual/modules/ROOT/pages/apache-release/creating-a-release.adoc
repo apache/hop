@@ -255,36 +255,45 @@ sha512sum -c apache-hop-client-X.XX.zip.sha512
 
 === Creating the Helm chart (if needed)
 
-When changes have been made to the helm chart a new release of this artifact is also needed.
+When the Helm chart in `helm/hop` changed since its last release, release a new version of the chart with Hop.
+The chart has its own version, separate from Hop: check that `version` in `helm/hop/Chart.yaml` was raised since the last release (see `https://hop.apache.org/index.yaml`), and that `appVersion` is the Hop version you are releasing.
+The Hop Server and Hop Web images default to the `appVersion` tag.
+If either is wrong, fix it on the main branch before you cut the release.
+
 This assumes helm has been installed.
 
 [source,bash]
 ----
-# Copy source to temp build location
 cd apache-hop-X.XX/helm
 
-# Run helm package
+# The package must contain LICENSE and NOTICE, and not the ci/ test values
+helm lint --strict hop
 helm package hop
+tar -tzf hop-Y.Y.Y.tgz
 
-# Copy client back (and rename)
-cp hop-X.XX.tgz ../../hop-X.XX.tgz
+# Copy the chart next to the other release files
+cp hop-Y.Y.Y.tgz ../../
 
 # Go back to root of your working dir
 cd ../..
 ----
 
+`Y.Y.Y` is the chart version, not the Hop version.
 As we now added a new binary file we also need to sign and create a sha512 for it.
 
 [source,bash]
 ----
 # Create keyfile and sha512
-gpg --armor -u username@apache.org --output hop-X.XX.tgz.asc --detach-sig hop-X.XX.tgz
-sha512sum hop-X.XX.tgz > hop-X.XX.tgz.sha512
+gpg --armor -u username@apache.org --output hop-Y.Y.Y.tgz.asc --detach-sig hop-Y.Y.Y.tgz
+sha512sum hop-Y.Y.Y.tgz > hop-Y.Y.Y.tgz.sha512
 
 # Validate
-gpg --verify hop-X.XX.tgz.asc
-sha512sum -c hop-X.XX.tgz.sha512
+gpg --verify hop-Y.Y.Y.tgz.asc
+sha512sum -c hop-Y.Y.Y.tgz.sha512
 ----
+
+Stage the three chart files with the other files below, and name the chart and its version in the vote mail.
+The vote covers the chart too: a chart release needs a vote like any other release.
 
 === Staging the files
 
@@ -307,6 +316,10 @@ apache-hop-X.XX-src.tar.gz
 apache-hop-client-X.XX.zip.sha512
 apache-hop-client-X.XX.zip.asc
 apache-hop-client-X.XX.zip
+# only when the Helm chart is released
+hop-Y.Y.Y.tgz.sha512
+hop-Y.Y.Y.tgz.asc
+hop-Y.Y.Y.tgz
 ----
 
 Add and commit the files to svn

@@ -16,6 +16,7 @@
 # under the License.
 
 {{- if .Values.web.enabled }}
+{{- $env := .Values.web.image.env | default dict }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,6 +26,10 @@ metadata:
 spec:
   {{- if not .Values.web.autoscaling.enabled }}
   replicas: {{ .Values.web.replicaCount }}
+  {{- end }}
+  {{- with (include "hop.strategy" .Values.web) }}
+  strategy:
+    {{- . | nindent 4 }}
   {{- end }}
   selector:
     matchLabels:
@@ -37,22 +42,102 @@ spec:
       {{- end }}
       labels:
         {{- include "web.selectorLabels" . | nindent 8 }}
+        {{- with .Values.web.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
       {{- with .Values.web.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if or .Values.web.serviceAccount.create .Values.web.serviceAccount.name }}
+      serviceAccountName: {{ include "web.serviceAccountName" . }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.web.podSecurityContext | nindent 8 }}
+      {{- with .Values.web.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ . }}
+      {{- end }}
+      {{- with .Values.web.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.web.securityContext | nindent 12 }}
-          image: "{{ .Values.web.image.name }}:{{ .Values.web.image.tag }}"
+          image: {{ include "hop.image" (list .Values.web.image .) | quote }}
           imagePullPolicy: {{ .Values.web.image.pullPolicy }}
           ports:
           - containerPort: {{ .Values.web.service.http.targetPort }}
             name: {{ .Values.web.service.http.name }}
             protocol: TCP
-
+          {{- if or $env .Values.web.extraEnv .Values.web.persistence.enabled }}
+          env:
+            {{- if .Values.web.persistence.enabled }}
+            {{- $mount := .Values.web.persistence.mountPath }}
+            {{- if not (hasKey $env "HOP_CONFIG_FOLDER") }}
+            - name: HOP_CONFIG_FOLDER
+              value: {{ printf "%s/config" $mount | quote }}
+            {{- end }}
+            {{- if not (hasKey $env "HOP_AUDIT_FOLDER") }}
+            - name: HOP_AUDIT_FOLDER
+              value: {{ printf "%s/audit" $mount | quote }}
+            {{- end }}
+            {{- if not (hasKey $env "HOP_OPTIONS") }}
+            {{- /* The image default plus the flag: Hop Web only creates a missing hop-config.json with it */}}
+            - name: HOP_OPTIONS
+              value: "-XX:+AggressiveHeap -DHOP_AUTO_CREATE_CONFIG=Y"
+            {{- end }}
+            {{- end }}
+            {{- include "hop.envMap" $env | indent 12 }}
+            {{- with .Values.web.extraEnv }}
+            {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- with .Values.web.envFrom }}
+          envFrom:
+            {{- tpl (toYaml .) $ | nindent 12 }}
+          {{- end }}
+          {{- include "hop.probes" (list .Values.web.probes .Values.web.service.http.name) | indent 10 }}
+          {{- with .Values.web.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if or .Values.web.persistence.enabled .Values.web.extraVolumeMounts }}
+          volumeMounts:
+            {{- if .Values.web.persistence.enabled }}
+            - name: {{ template "web.fullname" . }}-data
+              mountPath: {{ .Values.web.persistence.mountPath }}
+            {{- end }}
+            {{- with .Values.web.extraVolumeMounts }}
+            {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
+          {{- end }}
+        {{- with .Values.web.sidecars }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+      {{- if or .Values.web.persistence.enabled .Values.web.extraVolumes }}
+      volumes:
+        {{- if .Values.web.persistence.enabled }}
+        - name: {{ template "web.fullname" . }}-data
+          persistentVolumeClaim:
+            claimName: {{ include "web.claimName" . }}
+        {{- end }}
+        {{- with .Values.web.extraVolumes }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.web.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.web.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.web.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}

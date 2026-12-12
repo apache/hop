@@ -48,10 +48,14 @@ spec:
   {{- end }}
 {{- end }}
   rules:
-  {{- if .Values.web.ingress.hosts  }}
-  {{- range .Values.web.ingress.hosts }}
-    - host: {{ tpl . $}}
+  {{- /* Without hosts, one rule that matches every host */}}
+  {{- range $host := (.Values.web.ingress.hosts | default (list "")) }}
+  {{- if $host }}
+    - host: {{ tpl $host $ }}
       http:
+  {{- else }}
+    - http:
+  {{- end }}
         paths:
           - path: {{ $ingressPath }}
             pathType: {{ $ingressPathType }}
@@ -61,5 +65,4 @@ spec:
                 port:
                   number: {{ $servicePort }}
   {{- end }}
-{{- end }}
 {{- end }}
