@@ -172,3 +172,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: The `errors` variable in the script still holds the number of errors of the previous action: this action doesn't reset it before the script runs.
+
+== Samples
+
+The samples project has `workflows/javascript-parse-action-logs.hwf`, in which a Simple evaluation action fails on purpose.
+The JavaScript action on its failure hop reads the log text of that action with `previous_result.getLogText()` and puts the first line in the variable `logging_text`, which a Write to log action then writes to the log.

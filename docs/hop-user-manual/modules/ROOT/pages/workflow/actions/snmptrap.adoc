@@ -59,3 +59,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `actions/requires-setup/snmp-trap.hwf`, which sends an SNMP v1 trap with the community `public`, the OID `1.3.6.1.4.1.12345.1` and the message `Workflow snmp-trap needs attention` to port 162 of the manager in `SNMP_SERVER`.
+Set the variable `SNMP_SERVER`, and change the community and OID to the ones your manager expects, before you run it.

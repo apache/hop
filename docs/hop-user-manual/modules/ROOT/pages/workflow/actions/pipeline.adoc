@@ -135,3 +135,11 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 Without *Wait for the pipeline to complete*, the result is true as soon as the pipeline starts, and the files, rows and metrics of the pipeline are not passed on.
+
+== Samples
+
+The samples project has these workflows with Pipeline actions:
+
+* `loops/loops-process-rows-from-memory.hwf` runs `loops/child-loops-copy-rows-to-result.hpl`, which copies 10 rows to the result. It then runs `loops/child-loops-log-counter.hpl` once for each of those rows with *Execute for every result row*, and passes the field `counter` as the parameter `PRM_COUNTER`.
+* `workflows/parallel/parallel-workflow.hwf` runs `workflows/parallel/sample-pipeline.hpl` twice at the same time: its Start action runs the next actions in parallel.
+* `loops/end-repeat-pipeline.hwf` runs `loops/child-check-set-counter-value.hpl` to add 1 to `+${COUNTER}+`, see xref:workflow/actions/repeat-end.adoc[End repeat].

@@ -108,3 +108,7 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 With *Execute for every result row* and no result rows, the command doesn't run, and the result of the previous action is passed on, without an exit status.
+
+== Samples
+
+The samples project has `actions/shell.hwf`, which runs the script `echo Hello from the Shell action`, entered in the action, in the project folder. The output of the script is written to the Hop log.

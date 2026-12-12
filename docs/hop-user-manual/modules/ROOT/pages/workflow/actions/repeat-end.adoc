@@ -41,3 +41,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `loops/end-repeat-pipeline.hwf`, which writes `+${COUNTER}+` to the log and, while it is 5 or less, runs `loops/child-check-set-counter-value.hpl` to add 1 to it. When the counter is higher, it runs an End repeat action.
+The *repeat workflow* action of `loops/repeat-action.hwf` runs this workflow again and again, until the End repeat action stops it when the counter is 6.

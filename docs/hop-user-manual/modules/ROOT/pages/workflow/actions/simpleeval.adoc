@@ -142,3 +142,8 @@ This is a no-code alternative to checking the previous result log text in a Java
 |Success On: Success condition|Contains/Not contains/Regex/etc.|Check for presence or absence of a snippet
 |Success On: Value||The text snippet or regular expression to look for
 |===
+
+== Samples
+
+The samples project has `loops/end-repeat-pipeline.hwf`, which compares `+${COUNTER}+` as a number with 5, with the condition *If value is smaller or equal*.
+While the counter is 5 or less, the workflow runs the pipeline that adds 1 to it. When it is higher, the action is false and the workflow runs an End repeat action, see xref:workflow/actions/repeat-end.adoc[End repeat].

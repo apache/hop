@@ -69,3 +69,10 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has these workflows with Set variables actions:
+
+* `actions/variable-substitution.hwf` sets the variables of `files/properties-file.properties`. With *Variable substitution*, it also sets a variable named after the value of the parameter `parameter_variable` to the value of `variable1`: with the default value of the parameter, it sets `param_value` to `value1`. A Write to log action writes the variables to the log.
+* `loops/repeat-action.hwf` sets `+${COUNTER}+` to 1 before its first loop, and before its second loop sets it back to 1 and empties `+${END_LOOP}+`, see xref:workflow/actions/repeat.adoc[Repeat].
