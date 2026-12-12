@@ -24,6 +24,9 @@ import org.apache.hop.i18n.BaseMessages;
 public class TranslateUtil {
 
   public static String translate(String name, Class<?> parentObjectClass) {
+    if (name == null) {
+      return null;
+    }
     if (name.startsWith(Const.I18N_PREFIX)) {
       String[] parts = name.split(":");
       if (parts.length != 3) {

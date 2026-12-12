@@ -526,7 +526,7 @@ public class RuleManagerDialog extends Dialog {
       return;
     }
     if (!rule.isProjectEditable()) {
-      showPackRuleMessage("delete");
+      showPackRuleMessage(rule, "delete");
       return;
     }
 
@@ -598,14 +598,14 @@ public class RuleManagerDialog extends Dialog {
     return -1;
   }
 
-  private void showPackRuleMessage(String action) {
+  private void showPackRuleMessage(CustomLintRule rule, String action) {
     MessageBox messageBox = new MessageBox(shell, SWT.ICON_INFORMATION | SWT.OK);
     messageBox.setText(BaseMessages.getString(PKG, "RuleManagerDialog.Dialog.PackRule.Title"));
     messageBox.setMessage(
         "Cannot "
             + action
             + " rules from the "
-            + getSelectedRule().getPackOwner().getDisplayName()
+            + rule.getPackOwner().getDisplayName()
             + " pack.\n\n"
             + "Use Toggle Enabled to disable this rule in your project's hop-lint.yml, "
             + "or Add Project Rule to define a project-specific rule.");

@@ -120,7 +120,7 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
       DatabaseMeta databaseMeta) {
     this.host = host;
     this.workbench = workbench;
-    this.databaseMeta = databaseMeta;
+    this.databaseMeta = Objects.requireNonNull(databaseMeta, "databaseMeta");
     this.name = untitledName();
 
     control = new Composite(parent, SWT.NONE);
@@ -413,21 +413,19 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
     if (range == null || range.isBlank()) {
       return;
     }
-    if (databaseMeta != null) {
-      DatabaseMeta freshMeta = workbench.reloadConnectionMeta(databaseMeta.getName());
-      if (freshMeta == null) {
-        new ErrorDialog(
-            host.getShell(),
-            BaseMessages.getString(PKG, "DatabasePerspective.Error.Title"),
-            BaseMessages.getString(
-                PKG, "DatabasePerspective.Error.ConnectionNotFound", databaseMeta.getName()),
-            new HopException(
-                BaseMessages.getString(
-                    PKG, "DatabasePerspective.Error.ConnectionNotFound", databaseMeta.getName())));
-        return;
-      }
-      this.databaseMeta = freshMeta;
+    DatabaseMeta freshMeta = workbench.reloadConnectionMeta(databaseMeta.getName());
+    if (freshMeta == null) {
+      new ErrorDialog(
+          host.getShell(),
+          BaseMessages.getString(PKG, "DatabasePerspective.Error.Title"),
+          BaseMessages.getString(
+              PKG, "DatabasePerspective.Error.ConnectionNotFound", databaseMeta.getName()),
+          new HopException(
+              BaseMessages.getString(
+                  PKG, "DatabasePerspective.Error.ConnectionNotFound", databaseMeta.getName())));
+      return;
     }
+    this.databaseMeta = freshMeta;
     workbench.ensureConnectedForExecute(databaseMeta, () -> runSqlStatements(range, caretInEditor));
   }
 

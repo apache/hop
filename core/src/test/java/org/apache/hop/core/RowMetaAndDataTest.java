@@ -18,7 +18,9 @@
 package org.apache.hop.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.hop.core.exception.HopValueException;
@@ -216,5 +218,17 @@ class RowMetaAndDataTest {
     assertTrue(row.isEmptyValue("date"));
     assertTrue(row.isEmptyValue("timestamp"));
     assertTrue(row.isEmptyValue("inet"));
+  }
+
+  @Test
+  void isNumericFailsClearlyOnAnIndexWithoutField() {
+    row = new RowMetaAndData(rowsMeta, "text", true, 1);
+    assertFalse(row.isNumeric(0));
+    assertTrue(row.isNumeric(2));
+    int badIndex = row.size();
+    IndexOutOfBoundsException e =
+        assertThrows(IndexOutOfBoundsException.class, () -> row.isNumeric(badIndex));
+    assertTrue(e.getMessage().contains("No field at index " + badIndex), e.getMessage());
+    assertThrows(IndexOutOfBoundsException.class, () -> row.isNumeric(-1));
   }
 }

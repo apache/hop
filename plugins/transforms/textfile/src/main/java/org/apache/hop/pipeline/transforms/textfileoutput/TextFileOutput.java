@@ -264,6 +264,7 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
     }
   }
 
+  @SuppressWarnings("javabugs:S2259") // fileNameFieldIndex is checked >= 0 just before use
   public String getOutputFileName(Object[] row) throws HopException {
     String filename = null;
     if (row == null) {

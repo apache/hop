@@ -122,10 +122,12 @@ public class ConfigFileSerializer implements IHopConfigSerializer {
   }
 
   private void writeAtomicallyLocked(Path file, byte[] content) throws Exception {
+    // The file is absolute and normalized (see lockKey), so only a file system root has no parent.
     Path folder = file.getParent();
-    if (folder != null) {
-      Files.createDirectories(folder);
+    if (folder == null) {
+      throw new IOException("Unable to write a configuration file to file system root " + file);
     }
+    Files.createDirectories(folder);
     // In the same folder as the file itself: a move is only atomic within one file store.
     // Not Files.createTempFile: that always creates the file as rw-------, and the move would
     // hand those permissions to the configuration, locking out every other user sharing it.

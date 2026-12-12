@@ -390,10 +390,12 @@ public class ActionMeta
     return action.getDescription();
   }
 
+  @SuppressWarnings("javabugs:S2259") // a workflow's action metadata always holds an action
   public boolean isStart() {
     return action.isStart();
   }
 
+  @SuppressWarnings("javabugs:S2259") // a workflow's action metadata always holds an action
   public boolean isJoin() {
     return action.isJoin();
   }

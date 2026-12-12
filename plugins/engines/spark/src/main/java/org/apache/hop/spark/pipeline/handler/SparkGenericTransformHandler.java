@@ -23,6 +23,7 @@ import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
@@ -322,7 +323,9 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     // when row layouts match.
 
     // Ensure target stream subjects are bound (pipeline load usually does this already)
-    transformMeta.getTransform().searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
+    Objects.requireNonNull(
+            transformMeta.getTransform(), "a pipeline's transform always carries its metadata")
+        .searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
     List<String> targetNames = resolveTargetTransformNames(transformMeta);
 
     // Rows with errors go to the error hop's transform: a target stream of their own, with the

@@ -17,6 +17,7 @@
 
 package org.apache.hop.spark.gui;
 
+import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.action.GuiContextAction;
@@ -83,7 +84,8 @@ public class HopSparkGuiPlugin {
   public void setSparkRunMode(HopGuiPipelineTransformContext context) {
     HopGui hopGui = HopGui.getInstance();
     try {
-      TransformMeta transformMeta = context.getTransformMeta();
+      // A transform context action always has its transform
+      TransformMeta transformMeta = Objects.requireNonNull(context.getTransformMeta());
       PipelineMeta pipelineMeta = context.getPipelineMeta();
 
       String currentLabel =

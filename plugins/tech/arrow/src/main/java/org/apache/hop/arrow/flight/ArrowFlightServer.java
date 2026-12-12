@@ -21,6 +21,7 @@ package org.apache.hop.arrow.flight;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Objects;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.arrow.flight.FlightProducer;
@@ -67,7 +68,7 @@ public class ArrowFlightServer {
       throws HopException {
     this.hostname = hostname;
     this.port = port;
-    this.security = security == null ? ArrowFlightSecurity.NONE : security;
+    this.security = Objects.requireNonNullElse(security, ArrowFlightSecurity.NONE);
     this.variables = variables;
     this.metadataProvider = metadataProvider;
     this.log = log;

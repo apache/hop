@@ -100,7 +100,7 @@ public class PGBulkLoader extends BaseTransform<PGBulkLoaderMeta, PGBulkLoaderDa
    * @return a string containing the control file contents
    */
   public String getCopyCommand() throws HopException {
-    DatabaseMeta dm = getPipelineMeta().findDatabase(meta.getConnection(), variables);
+    DatabaseMeta dm = findDatabaseMeta();
 
     StringBuilder contents = new StringBuilder(500);
 
@@ -170,8 +170,9 @@ public class PGBulkLoader extends BaseTransform<PGBulkLoaderMeta, PGBulkLoaderDa
   }
 
   @VisibleForTesting
-  Database getDatabase(ILoggingObject parentObject, PGBulkLoaderMeta pgBulkLoaderMeta) {
-    DatabaseMeta dbMeta = getPipelineMeta().findDatabase(meta.getConnection(), variables);
+  Database getDatabase(ILoggingObject parentObject, PGBulkLoaderMeta pgBulkLoaderMeta)
+      throws HopException {
+    DatabaseMeta dbMeta = findDatabaseMeta();
     // If dbNameOverride is present, clone the origin db meta and override the DB name
     String dbNameOverride = resolve(pgBulkLoaderMeta.getDbNameOverride());
     if (!Utils.isEmpty(dbNameOverride)) {
@@ -193,7 +194,7 @@ public class PGBulkLoader extends BaseTransform<PGBulkLoaderMeta, PGBulkLoaderDa
     String loadAction = resolve(meta.getLoadAction());
 
     if (loadAction.equalsIgnoreCase("truncate")) {
-      DatabaseMeta dm = getPipelineMeta().findDatabase(meta.getConnection(), variables);
+      DatabaseMeta dm = findDatabaseMeta();
       String tableName =
           dm.getQuotedSchemaTableCombination(this, meta.getSchemaName(), meta.getTableName());
       if (isBasic()) {
@@ -625,11 +626,25 @@ public class PGBulkLoader extends BaseTransform<PGBulkLoaderMeta, PGBulkLoaderDa
   }
 
   protected void verifyDatabaseConnection() throws HopException {
-    // Confirming Database Connection is defined.
-    if (meta.getConnection() == null) {
+    // Confirming the Database Connection is defined and exists: an empty, deleted or unresolved
+    // connection would otherwise only fail on the first row.
+    findDatabaseMeta();
+  }
+
+  /** The transform's connection, or a clear exception when it is not set or cannot be found. */
+  private DatabaseMeta findDatabaseMeta() throws HopException {
+    String connectionName = resolve(meta.getConnection());
+    if (Utils.isEmpty(connectionName)) {
       throw new HopException(
           BaseMessages.getString(PKG, "PGBulkLoaderMeta.GetSQL.NoConnectionDefined"));
     }
+    DatabaseMeta databaseMeta = getPipelineMeta().findDatabase(meta.getConnection(), variables);
+    if (databaseMeta == null) {
+      throw new HopException(
+          BaseMessages.getString(
+              PKG, "PGBulkLoaderMeta.Exception.ConnectionNotFound", connectionName));
+    }
+    return databaseMeta;
   }
 
   @Override

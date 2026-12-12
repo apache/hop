@@ -525,6 +525,9 @@ public class ActionMssqlBulkLoad extends ActionBase {
     DatabaseMeta dbMeta = null;
     if (connection != null) {
       dbMeta = parentWorkflowMeta.findDatabase(connection, getVariables());
+    }
+    // An empty or unknown connection has no server or database to report.
+    if (dbMeta != null) {
       reference = new ResourceReference(this);
       references.add(reference);
       reference.getEntries().add(new ResourceEntry(dbMeta.getHostname(), ResourceType.SERVER));
@@ -533,7 +536,8 @@ public class ActionMssqlBulkLoad extends ActionBase {
           .add(new ResourceEntry(dbMeta.getDatabaseName(), ResourceType.DATABASENAME));
     }
     if (fileName != null) {
-      String realFilename = getRealFilename();
+      // ActionBase.getRealFilename() is always null; resolve this action's own file name.
+      String realFilename = resolve(fileName);
       if (reference == null) {
         reference = new ResourceReference(this);
         references.add(reference);

@@ -7879,9 +7879,7 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
   }
 
   private void restoreAfterSnapshot() {
-    if (pipelineMeta != null) {
-      pipelineMeta.setInternalHopVariables(variables);
-    }
+    pipelineMeta.setInternalHopVariables(variables);
     clearSettings();
     snapshotUndo.resetPositionUndoMark();
     if (pipelineGridDelegate != null) {

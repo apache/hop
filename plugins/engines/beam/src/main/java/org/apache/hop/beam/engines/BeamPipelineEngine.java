@@ -916,6 +916,10 @@ public abstract class BeamPipelineEngine extends Variables
 
   @Override
   public String getFilename() {
+    // The plugin registry creates the engine without a pipeline; it is set later.
+    if (pipelineMeta == null) {
+      return null;
+    }
     return pipelineMeta.getFilename();
   }
 

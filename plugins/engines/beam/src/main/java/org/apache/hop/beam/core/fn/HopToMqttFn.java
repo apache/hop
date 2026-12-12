@@ -75,6 +75,7 @@ public class HopToMqttFn extends DoFn<HopRow, byte[]> {
     try {
       Object value = row.getRow()[fieldIndex];
       if (value == null) throw new HopRuntimeException("MQTT payload cannot be null");
+      @SuppressWarnings("javabugs:S2259") // value is not null, so getString() is not null either
       byte[] bytes =
           "Binary".equalsIgnoreCase(payloadType)
               ? rowMeta.getValueMeta(fieldIndex).getBinary(value)

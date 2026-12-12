@@ -476,8 +476,8 @@ public class DimensionLookupMeta extends BaseTransformMeta<DimensionLookup, Dime
       throws HopDatabaseException {
     String sequence = variables.resolve(sequenceName);
 
-    DatabaseMeta databaseMeta =
-        getParentTransformMeta().getParentPipelineMeta().findDatabase(connection, variables);
+    // The connection the check is connected to: it was loaded and opened in check().
+    DatabaseMeta databaseMeta = db.getDatabaseMeta();
 
     // Check sequence
     if (databaseMeta.supportsSequences()

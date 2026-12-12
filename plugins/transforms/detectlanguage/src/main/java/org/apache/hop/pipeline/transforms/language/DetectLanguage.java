@@ -419,6 +419,7 @@ public class DetectLanguage extends BaseTransform<DetectLanguageMeta, DetectLang
     putDetection(inputRow, detect(data.detector, corpus));
   }
 
+  @SuppressWarnings("javabugs:S2259") // inputRow is a row from getRow(), processRow stops on null
   private void putDetection(Object[] inputRow, Detection detection) throws HopTransformException {
     Object[] outputRow = new Object[inputRow.length + 2 + OVER_ALLOCATE_SIZE];
     arraycopy(inputRow, 0, outputRow, 0, inputRow.length);
