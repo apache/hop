@@ -39,12 +39,11 @@ When the check passes the success hop will be followed, otherwise it will go to 
 
 If you want to perform a SMTP check, please select this option and fill Email sender (see after).
 
-Hop will extract domain name from the supplied email address (to check) and will try to get all exchangers from the domain name. Each exchanger will be queried on port 25.
-|Time out|In order to perform a SMTP check, Hop will open a socket on the target SMTP host.
-Specify here the socket time out in milliseconds (0, the default: no time out).
+Hop looks up the mail servers of the domain of each address and asks them, on port 25, whether they accept the mailbox. No message is sent.
+|Time out|How long to wait for a connection to a mail server, and for each of its replies, in milliseconds. Empty or 0 uses 10000.
 |Email sender|If you select the "SMTP check" option, this field is mandatory.
 Hop will need sender email address to query SMTP host.
-|Default SMTP server|If you know which SMTP server to query, please specify it here, Hop will then query only this one.
+|Default SMTP server|Ask this server, as `host` or `host:port`, instead of the mail servers of the domain. The domain is then not looked up in DNS. Use it for an internal server that holds the mailboxes: a relay or submission server accepts every address.
 |===
 
 == Result
@@ -55,7 +54,7 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 |Result|Value
 |True|Every address in *Email address* is valid, with 0 errors. With *SMTP check*, a mail server also accepted *Email sender* and each address.
-|False|The number of errors is 1. *Email address* is empty, an address is not a valid email address, *SMTP check* is selected while *Email sender* is empty, or with *SMTP check* the mail server refuses *Email sender* or an address, the domain doesn't exist or has no MX or A record, or the server can't be reached. The addresses are checked one after the other, and the first one that is not valid ends the check.
+|False|The number of errors is 1. *Email address* is empty, an address is not a valid email address, *SMTP check* is selected while *Email sender* is empty, or with *SMTP check* the mail server refuses *Email sender* or an address, the domain doesn't exist or accepts no mail, or no definite answer could be had (the server can't be reached or defers the answer). The addresses are checked one after the other, and the first one that is not valid ends the check.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
@@ -63,3 +62,5 @@ What this action passes on to the next action. See xref:workflow/action-results.
 NOTE: The addresses must be separated by exactly one space: two spaces, or a comma, make the check fail.
 
 NOTE: *SMTP check* connects to port 25 of the mail servers of the domain (its MX records, or its A record when it has no MX record), or of *Default SMTP server* when it is set, and asks whether it accepts *Email sender* and the address.
+
+NOTE: Many networks block outgoing connections on port 25, and many providers accept every address or defer the answer, so *SMTP check* often can't give a definite answer. When no mail server could be reached for three domains, and no connection has worked yet, the check is skipped for the remaining addresses, which then count as not valid. The xref:pipeline/transforms/mailvalidator.adoc[Mail validator transform] can also check only that the domain exists and can receive mail, and tells an unknown answer apart from an address that is not valid.

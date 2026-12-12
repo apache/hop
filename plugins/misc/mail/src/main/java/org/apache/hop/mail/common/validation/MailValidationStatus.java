@@ -15,32 +15,19 @@
  * limitations under the License.
  */
 
-package org.apache.hop.mail.workflow.actions.mailvalidator;
+package org.apache.hop.mail.common.validation;
 
-public class MailValidationResult {
+/** The outcome of validating one email address. The names are written to the status field. */
+public enum MailValidationStatus {
+  /** Every requested check passed. */
+  VALID,
 
-  private boolean isvalide;
+  /** A check gave a definite no: bad format, no such domain, or the mailbox was rejected. */
+  INVALID,
 
-  private String errMsg;
-
-  public MailValidationResult() {
-    this.isvalide = false;
-    this.errMsg = null;
-  }
-
-  public boolean isValide() {
-    return this.isvalide;
-  }
-
-  public void setValide(boolean valid) {
-    this.isvalide = valid;
-  }
-
-  public String getErrorMessage() {
-    return this.errMsg;
-  }
-
-  public void setErrorMessage(String errMsg) {
-    this.errMsg = errMsg;
-  }
+  /**
+   * No definite answer: DNS or the mail server could not be reached, or the server deferred the
+   * answer (4xx, greylisting).
+   */
+  UNKNOWN
 }

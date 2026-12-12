@@ -1,0 +1,115 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:documentationPath: /pipeline/transforms/
+:language: en_US
+:description: The Mail validator transform checks the email addresses in a field: the format, the domain, and optionally the mailbox.
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=maybe, Beam Spark=maybe, Beam Flink=maybe, Beam Dataflow=maybe
+
+= image:transforms/icons/mailvalidator.svg[Mail validator transform Icon, role="image-doc-icon"] Mail validator
+
+== Description
+
+The Mail validator transform checks the email address in a field of each row and adds the result to the row.
+
+It checks at one of three levels:
+
+[options="header", cols="1,3,1"]
+|===
+|Check|What it does|Needs
+|Syntax only|The address is well-formed: a local part, an `@` and a domain with a known top-level domain.|Nothing
+|Syntax and domain (DNS)|The domain also exists and can receive mail: it has an MX record, or an A or AAAA record when it has no MX record. A domain that publishes a null MX (`0 .`) accepts no mail. This catches mistyped domains that don't exist and domains that no longer exist.|DNS
+|Syntax, domain and mailbox (SMTP)|The mail server of the domain is also asked whether it accepts the mailbox, with `MAIL FROM` and `RCPT TO`. No message is sent.|DNS, and outgoing connections on port 25
+|===
+
+New transforms check the syntax and the domain. That works on any network and gives a definite answer for nearly every address.
+
+== The mailbox check
+
+The mailbox check is an extra and its answer is often not definite:
+
+* Many networks block outgoing connections on port 25: cloud providers, corporate networks and home connections. The check then cannot reach any mail server.
+* Large providers such as Gmail and Microsoft 365 accept every address in `RCPT TO`, or refuse to answer for clients they don't know. Others defer the answer for a first-time client (greylisting).
+* Asking many mailboxes from one address can get that address on a block list.
+
+An address that the server neither accepts nor rejects gets the status `UNKNOWN`. By default it counts as not valid in the result field, as in earlier versions; *Treat an unknown result as valid* turns that around. Use the *Status field* to tell the three apart.
+
+When no mail server could be reached for three domains, and no connection to a mail server has worked yet, the transform concludes that port 25 is blocked. It logs that once, and skips the mailbox check for the rest of the run: the remaining addresses get the status `UNKNOWN` at once, after the syntax and domain checks, instead of each waiting for a timeout.
+
+Each copy of the transform keeps one connection open per mail server and asks it about the following addresses at the same domain, up to 50 per connection. DNS answers are cached per domain and results per address, so a domain is looked up once and a repeated address is checked once. A mail server that can't be reached, or that refuses the session, is not tried again in the same run.
+
+== Options
+
+=== General tab
+
+[options="header", width="90%", cols="1,3"]
+|===
+|Option|Description
+|Transform name|Name of the transform, unique within the pipeline.
+|Email address field|The input field that holds the email address.
+|Check|*Syntax only*, *Syntax and domain (DNS)* or *Syntax, domain and mailbox (SMTP)*, see above.
+|===
+
+=== Result tab
+
+[options="header", width="90%", cols="1,3"]
+|===
+|Option|Description
+|Result field|The output field that says whether the address is valid: a Boolean, or one of the two messages below.
+|Result is a string|Write one of the two messages into the result field, instead of a Boolean.
+|Message for a valid address|Written into the result field for a valid address. Accepts variables.
+|Message for an address that is not valid|Written into the result field for an address that is not valid. Accepts variables.
+|Treat an unknown result as valid|Count an address with the status `UNKNOWN` as valid in the result field.
+|Status field|Optional output field with `VALID`, `INVALID` or `UNKNOWN`.
+|Error message field|Optional output field that says why an address is not valid or unknown, for example that the domain does not exist. Empty for a valid address.
+|===
+
+=== Mailbox check tab
+
+These options are only used by *Syntax, domain and mailbox (SMTP)*.
+
+[options="header", width="90%", cols="1,3"]
+|===
+|Option|Description
+|Sender address|The address given in `MAIL FROM`. Leave it empty for the null sender `<>`. Some servers only answer for a sender whose domain they can verify, so use an address in a domain you control. Accepts variables.
+|EHLO host name|The host name this client announces to the mail server. Empty uses the domain of the sender address, or else the name of this machine. Accepts variables.
+|Timeout (ms)|How long to wait for a connection to a mail server, and for each of its replies. Empty or 0 uses 10000. Accepts variables.
+|Mail server|Ask this server about every mailbox, as `host` or `host:port`, instead of the mail servers of each address domain. The domain is then not looked up in DNS. Use it for an internal server that holds the mailboxes of your own domain. Don't use a relay or a submission server (port 587): those accept every address. Accepts variables.
+|Take the mail server from a field|Read the mail server from an input field, per row. An empty value uses the mail servers of the address domain.
+|Mail server field|The input field with the mail server, as `host` or `host:port`.
+|===
+
+== Output
+
+The transform adds, in this order: the result field, the error message field when it is set, and the status field when it is set.
+
+[options="header", width="90%", cols="1,3"]
+|===
+|Status|Meaning
+|`VALID`|Every check of the chosen level passed.
+|`INVALID`|A check gave a definite no: the address is empty or malformed, the domain does not exist or accepts no mail, or the mail server rejected the mailbox (5xx).
+|`UNKNOWN`|No definite answer: DNS failed, no mail server could be reached, the server deferred the answer (4xx) or refused the session or the sender.
+|===
+
+An email address field (or mail server field) that is not in the input stops the transform. A value that can't be read as a string goes to the error hop when error handling is configured, and otherwise stops the transform.
+
+== Notes
+
+The syntax check follows https://commons.apache.org/proper/commons-validator/[Apache Commons Validator]: it does not accept addresses in a top-level domain it doesn't know, such as `.local` or `.corp`. Such addresses are never valid, at any level and also with the *Mail server* option.
+
+Pipelines made with the Mail validator step of Kettle or the Mail validator plugin of the project-hop repository load unchanged. Their *SMTP check* becomes the *Syntax, domain and mailbox (SMTP)* level, and the step without it becomes *Syntax only*.
+
+See also the xref:workflow/actions/mailvalidator.adoc[Mail validator action], which checks addresses in a workflow.
