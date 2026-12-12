@@ -26,8 +26,11 @@ import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.Condition;
 import org.apache.hop.core.HopEnvironment;
+import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.ValueMetaAndData;
@@ -42,6 +45,7 @@ import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.pipeline.transforms.filterrows.FilterRowsMeta;
 import org.apache.hop.pipeline.transforms.injector.InjectorField;
 import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
+import org.apache.hop.spark.core.PassThroughTransformMeta;
 import org.apache.hop.spark.core.SparkTransformMetricSlice;
 import org.apache.hop.spark.core.SparkTransformMetricsAccumulator;
 import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
@@ -66,6 +70,9 @@ class SparkFusedChainTest {
   static void startSpark() throws Exception {
     HopEnvironment.init();
     HopLogStore.init();
+    PluginRegistry.getInstance()
+        .registerPluginClass(
+            PassThroughTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
     spark =
         SparkSession.builder()
             .appName("hop-spark-fused-chain-test")
@@ -159,13 +166,35 @@ class SparkFusedChainTest {
     return rowMeta;
   }
 
+  /** src -> above -> below -> out (Dummy), with Hop transforms that have no Spark handler. */
+  private static PipelineMeta hopChain() {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    TransformMeta src = source();
+    TransformMeta above = passThrough("above");
+    TransformMeta below = passThrough("below");
+    TransformMeta out = dummy("out");
+    for (TransformMeta t : List.of(src, above, below, out)) {
+      pipelineMeta.addTransform(t);
+    }
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(src, above));
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(above, below));
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(below, out));
+    return pipelineMeta;
+  }
+
+  private static TransformMeta passThrough(String name) {
+    TransformMeta meta = new TransformMeta(name, new PassThroughTransformMeta());
+    meta.setTransformPluginId(PassThroughTransformMeta.ID);
+    return meta;
+  }
+
   @Test
   void neighbouringGenericTransformsFormOneChain() throws Exception {
-    PipelineMeta pipelineMeta = filterChain();
+    PipelineMeta pipelineMeta = hopChain();
     HopPipelineMetaToSparkConverter converter = converter(pipelineMeta);
     Map<String, List<TransformMeta>> chains =
         converter.findFusedChains(pipelineMeta.getTransforms());
-    // The source has no input and the Dummy is native (no row conversion): only the filters fuse
+    // The source has no input and the Dummy is native (no row conversion): only the middle fuses
     assertEquals(1, chains.size());
     assertEquals(
         List.of("below"), chains.get("above").stream().map(TransformMeta::getName).toList());
@@ -173,7 +202,7 @@ class SparkFusedChainTest {
 
   @Test
   void aTransformThatCopiesToSeveralHopsEndsTheChain() throws Exception {
-    PipelineMeta pipelineMeta = filterChain();
+    PipelineMeta pipelineMeta = hopChain();
     TransformMeta above = pipelineMeta.findTransform("above");
     TransformMeta extra = dummy("extra");
     pipelineMeta.addTransform(extra);
