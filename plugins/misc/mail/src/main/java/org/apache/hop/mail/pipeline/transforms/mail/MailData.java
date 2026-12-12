@@ -67,6 +67,9 @@ public class MailData extends BaseTransformData implements ITransformData {
 
   public String realSourceWildcard;
 
+  /** Whether the body is sent as HTML: the checkbox, or the HTML variable when it is set. */
+  public boolean useHtml;
+
   public int nrEmbeddedImages;
   public int nrattachedFiles;
 

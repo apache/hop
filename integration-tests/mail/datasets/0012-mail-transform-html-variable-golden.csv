@@ -1,0 +1,4 @@
+Subject,Content Type (Body)
+0012 A variable Y checkbox off,TEXT/HTML; charset=UTF-8
+0012 B variable n checkbox on,TEXT/PLAIN; charset=us-ascii
+0012 C variable not set checkbox on,TEXT/HTML; charset=UTF-8

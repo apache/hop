@@ -1,0 +1,32 @@
+{
+  "database_replacements": [],
+  "autoOpening": true,
+  "description": "Issue #5990: the HTML variable of the Mail transform decides over the checkbox",
+  "persist_filename": "",
+  "test_type": "UNIT_TEST",
+  "variableValues": [],
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "Subject",
+          "data_set_field": "Subject"
+        },
+        {
+          "transform_field": "Content Type (Body)",
+          "data_set_field": "Content Type (Body)"
+        }
+      ],
+      "field_order": [
+        "Subject"
+      ],
+      "data_set_name": "0012-mail-transform-html-variable-golden",
+      "transform_name": "verify"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0012-mail-transform-html-variable UNIT",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0012-mail-transform-html-variable-read.hpl"
+}
