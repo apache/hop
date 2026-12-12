@@ -1,0 +1,242 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:description: Run Hop Server and Hop Web on Kubernetes with the Apache Hop Helm chart, and keep projects, configuration and run history across pod restarts.
+:TOC:
+
+[[HopOnKubernetes]]
+= Hop on Kubernetes
+
+The Apache Hop Helm chart runs xref:hop-server/index.adoc[Hop Server] and xref:hop-gui/hop-web.adoc[Hop Web] on Kubernetes 1.23 or later.
+This page explains what Hop stores, how to keep it when a pod restarts, and how to install and upgrade the chart.
+
+This page describes chart 0.4.0 or later.
+`helm search repo apache-hop/hop --versions` lists the chart versions you can install.
+
+== What Hop stores, and where
+
+Hop has no database repository.
+Projects, pipelines, workflows and metadata are files.
+A pod loses every file it writes when it restarts, unless that file is on a persistent volume or comes back from somewhere else on the next start.
+
+[cols="2,3,4",options="header"]
+|===
+| What | Where | How to keep it on Kubernetes
+
+| Projects: pipelines (`.hpl`), workflows (`.hwf`), `metadata/`, `project-config.json`
+| The project home folder
+| In git. Build the project into an image, clone it when the pod starts, or keep it on a volume.
+
+| Environment configuration files
+| Any folder, see xref:projects/projects-environments.adoc[environments]
+| A Secret or ConfigMap mounted as a file. Keep passwords out of git.
+
+| Hop Web: project and environment registrations, users, project access rules
+| `HOP_CONFIG_FOLDER`
+| `web.persistence.enabled`
+
+| Hop Web: per-user UI state, such as the last opened files
+| `HOP_AUDIT_FOLDER`
+| `web.persistence.enabled`
+
+| Hop Server: status and logs of pipelines and workflows it runs
+| Memory only
+| Lost when the pod restarts. Keep run history in an execution information location, see <<RunHistory>>.
+
+| JDBC drivers that are not in the image
+| `HOP_SHARED_JDBC_FOLDERS`
+| Download them on start (`HOP_DRIVERS_DOWNLOAD`) or build them into the image, see xref:docker-container.adoc[Hop in Docker].
+|===
+
+Hop Server and Hop Web also keep state in the memory of one pod: the status of running pipelines, and the browser sessions.
+Run one replica of each.
+If you run more, enable session affinity (`service.http.sessionAffinity: ClientIP`) and sticky sessions on the ingress, so a client keeps talking to the same pod.
+
+== Install the chart
+
+Add the Apache Hop chart repository:
+
+[source,bash]
+----
+helm repo add apache-hop https://hop.apache.org
+helm repo update
+----
+
+Store the Hop Server admin password in a Secret:
+
+[source,bash]
+----
+kubectl create secret generic hop-server-admin --from-literal=pass='<password>'
+----
+
+Write your settings in a values file, for example `my-values.yaml`, and install:
+
+[source,bash]
+----
+helm install hop apache-hop/hop -f my-values.yaml
+----
+
+`helm install` prints how to reach Hop Server and Hop Web, and warns about settings that lose data.
+`helm test hop` checks that both services answer.
+
+The chart's https://github.com/apache/hop/tree/main/helm/hop/README.md[README] lists every value, and `values.yaml` in the chart explains each one.
+`helm show values apache-hop/hop` prints that file.
+
+== Hop Web
+
+Hop Web keeps project registrations, users and project access rules in `HOP_CONFIG_FOLDER`.
+Turn on persistence to keep them:
+
+[source,yaml]
+----
+web:
+  persistence:
+    enabled: true
+    size: 10Gi
+  image:
+    env:
+      HOP_WEB_SECURITY_MODE: BASIC
+      HOP_WEB_ADMIN_USER: admin
+  extraEnv:
+    - name: HOP_WEB_ADMIN_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: hop-web-admin
+          key: password
+----
+
+With persistence, the chart mounts one volume at `/hop`:
+
+* `/hop/config` is `HOP_CONFIG_FOLDER`. Hop Web creates `hop-config.json` there on the first start.
+* `/hop/audit` is `HOP_AUDIT_FOLDER`.
+* Put projects under `/hop/projects`.
+Create a project in Hop Web with its home there, or clone a git repository there with an init container, as in the Hop Server example below.
+
+Projects you register in Hop Web, users and project access rules now survive pod restarts and upgrades.
+See xref:hop-gui/hop-web.adoc#hop-web-authentication[Hop Web authentication] for the login modes and the `HOP_WEB_*` settings, and xref:hop-web-docker.adoc[Hop Web in Docker] for what to keep and what comes from a new image.
+
+The image runs as user `hop` (uid 501).
+If that user cannot write to the volume, set `web.podSecurityContext.fsGroup: 501`.
+On OpenShift, leave it out: OpenShift assigns its own ids.
+
+== Hop Server
+
+A Hop Server pod needs its project when it starts.
+The two ways below are the most common on Kubernetes.
+xref:hop-server/deploying.adoc[Deploying Hop Server] compares them with the other patterns, such as reading the project through a Git VFS connection.
+
+=== Project in the image
+
+Build an image that contains the project, and point the chart at it.
+This is the most reproducible setup: every pod runs exactly the project version you built.
+xref:hop-server/deploy-project-image.adoc[Project in a Docker image] explains how to build it.
+
+[source,yaml]
+----
+server:
+  image:
+    name: registry.example.com/my-project-hop-server
+    tag: "1.4.0"
+    env:
+      HOP_PROJECT_NAME: my-project
+      HOP_PROJECT_FOLDER: /my-project
+      HOP_ENVIRONMENT_NAME: production
+      HOP_ENVIRONMENT_CONFIG_FILE_NAME_PATHS: /config/environment/production.json
+  hop:
+    existingSecret: hop-server-admin
+  extraVolumes:
+    - name: environment
+      secret:
+        secretName: my-environment-json
+  extraVolumeMounts:
+    - name: environment
+      mountPath: /config/environment
+      readOnly: true
+----
+
+Create the Secret with the environment file first, for example `kubectl create secret generic my-environment-json --from-file=production.json`.
+
+=== Project cloned from git
+
+Keep the official image and clone the project into the pod's volume before Hop Server starts:
+
+[source,yaml]
+----
+server:
+  image:
+    env:
+      HOP_PROJECT_NAME: my-project
+      HOP_PROJECT_FOLDER: /files/projects/my-project
+  hop:
+    existingSecret: hop-server-admin
+  initContainers:
+    - name: git-clone
+      image: alpine/git:2.47.2
+      args: ["clone", "--depth=1", "--branch=main", "https://github.com/my-org/my-project.git", "/files/projects/my-project"]
+      volumeMounts:
+        - name: '{{ include "server.fullname" . }}-data'
+          mountPath: /files
+----
+
+Without `server.persistence.enabled`, `/files` is an empty folder on every start, so each pod clones a fresh copy.
+Add the environment file as in the previous example.
+For a private repository, mount a deploy key or token from a Secret into the init container.
+
+=== Status and restarts
+
+Hop Server keeps the status and logs of the pipelines and workflows it runs in memory.
+A restart or an upgrade loses them, and stops what is running.
+To let running work finish first, set `HOP_SERVER_SHUTDOWN_TIMEOUT` and a matching `server.terminationGracePeriodSeconds`, see xref:hop-server/index.adoc#_graceful_shutdown[graceful shutdown].
+
+[[RunHistory]]
+== Run history in a database
+
+The status Hop Server keeps in memory is not a history.
+To keep the history of every run in a database, PostgreSQL for example, add an xref:metadata-types/execution-information-location.adoc[execution information location] of type *Caching Database location* to your project:
+
+. Create a xref:metadata-types/rdbms-connection.adoc[relational database connection] to the database.
+. Create an execution information location of type *Caching Database location* that uses that connection.
+Use *Show table and indexes DDL* and run the statements on the database: Hop does not create the table.
+. Select that location in the pipeline and workflow run configurations your project uses.
+
+Every run then writes its status, logging and data samples to one table.
+The xref:hop-gui/perspective-execution-information.adoc[Execution Information perspective] in Hop GUI and Hop Web reads them back.
+This is the only Hop data that lives in a database: projects stay files.
+
+== Short-lived runs
+
+The chart runs long-lived services.
+To run a pipeline or workflow on a schedule, start the `apache/hop` image as a Kubernetes Job or CronJob that runs it with hop-run and exits.
+See xref:hop-server/deploy-project-image.adoc[Project in a Docker image] and xref:how-to-guides/scheduling-workflows-and-pipelines.adoc[scheduling workflows and pipelines].
+
+== Upgrade
+
+Upgrade the chart, or move to a new Hop version, with `helm upgrade`:
+
+[source,bash]
+----
+helm repo update
+helm upgrade hop apache-hop/hop -f my-values.yaml
+----
+
+An empty `image.tag` uses the Hop version the chart was released with.
+Set `image.tag` to choose another one.
+
+Volumes the chart created stay when you uninstall the release (`persistence.keepOnUninstall`), and a new release with the same name uses them again.
+Delete the PersistentVolumeClaim yourself to remove the data.
+
+Moving from chart 0.3.0 or older changes two defaults, the image tag and `persistence.existingClaim`.
+The chart README lists what to check.

@@ -145,6 +145,9 @@ Do not copy files into the image and commit a new layer for day-to-day work.
 | `HOP_CONFIG_FOLDER`
 | Directory that contains `hop-config.json` and `security/`.
 Set to the config volume, for example `/hop/config`.
+On an empty volume, Hop Web only creates `hop-config.json` when `HOP_PROJECT_NAME` is set (the entrypoint then creates it), or when `HOP_OPTIONS` contains `-DHOP_AUTO_CREATE_CONFIG=Y`.
+Otherwise Hop Web keeps its configuration in memory and loses it when the container stops.
+Keep the image default when you set `HOP_OPTIONS`, for example `-XX:+AggressiveHeap -DHOP_AUTO_CREATE_CONFIG=Y`.
 
 | `HOP_AUDIT_FOLDER`
 | Per-user audit / UI state.
@@ -292,8 +295,8 @@ Commit pipelines from the host, not from inside the image.
 Skip this mount if you use `HOP_DRIVERS_DOWNLOAD`.
 |===
 
-The same layout works under Kubernetes: persist those four paths with PersistentVolumeClaims or ConfigMaps/Secrets for environment JSON.
-The Helm chart does not yet declare them for you.
+On Kubernetes, the Helm chart sets up this layout on one volume when `web.persistence.enabled` is true.
+See xref:kubernetes.adoc[Hop on Kubernetes].
 
 .Upgrade-friendly Hop Web
 [source,yaml]
