@@ -62,3 +62,11 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has these workflows with Write to log actions:
+
+* `loops/end-repeat-pipeline.hwf` writes `+${COUNTER}+` to the log at every run, see xref:workflow/actions/repeat-end.adoc[End repeat].
+* `loops/child-workflow-executor.hwf` writes the parameter `PRM_COUNTER` to the log. The Workflow executor of `loops/workflow-executor.hpl` runs it for 10 rows, with `PRM_COUNTER` from 1 to 10.
+* `workflows/parallel/parallel-workflow.hwf` and `workflows/parallel/parallel-workflow-parent.hwf` have Write to log actions without a message after the pipelines and the workflow they run.

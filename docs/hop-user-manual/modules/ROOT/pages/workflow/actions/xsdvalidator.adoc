@@ -70,3 +70,7 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `actions/xsd-validator.hwf`, which validates `files/xml-actions/orders.xml` against the schema `files/xml-actions/orders.xsd` and writes to the log that the file matches it.

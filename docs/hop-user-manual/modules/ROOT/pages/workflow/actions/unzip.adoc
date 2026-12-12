@@ -85,3 +85,7 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: With *Nr errors less than*, the action stops and is false as soon as the number of errors reaches *Limit files* while result rows are left to process, but when the last row brings it to that number, the action is still true. For the files of a single zip file or folder, it is still true when the number of errors equals *Limit files*, and false only when it is higher. A zip file that can't be read, or that can't be deleted after extraction with *Delete files*, counts as one error and is not counted as unzipped; files already extracted from it stay in the target folder and in the result files.
+
+== Samples
+
+The samples project has `actions/unzip-file.hwf`, which extracts the zip file `files/unzip-file`, which holds `unzip.txt`, to the folder `actions/unzip-file` in the project folder, and creates that folder.

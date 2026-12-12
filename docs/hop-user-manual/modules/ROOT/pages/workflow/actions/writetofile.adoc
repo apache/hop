@@ -52,3 +52,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged. The written file is not added.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `actions/write-to-file.hwf`, which writes a line with the name of the workflow to `${java.io.tmpdir}/hop-samples/write-to-file/run.log`, and creates the folder.
+It then appends a second line with `+${PROJECT_HOME}+` to the same file.
