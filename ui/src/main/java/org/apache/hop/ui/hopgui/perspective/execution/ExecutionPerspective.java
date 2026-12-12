@@ -148,6 +148,8 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
   public static final String TOOLBAR_ITEM_REFRESH = "ExecutionPerspective-Toolbar-10100-Refresh";
   public static final String TOOLBAR_ITEM_FORCE_REFRESH =
       "ExecutionPerspective-Toolbar-10110-ForceRefresh";
+  public static final String TOOLBAR_ITEM_SELECT_OPENED_EXECUTION =
+      "ExecutionPerspective-Toolbar-10120-SelectOpenedExecution";
   public static final String TOOLBAR_ITEM_SELECT_PARENTS =
       "ExecutionPerspective-Toolbar-10150-SelectParents";
   public static final String TOOLBAR_ITEM_SELECT_FAILED =
@@ -506,6 +508,9 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
             onTabClose(event);
           }
         });
+    // Highlight the execution of the selected tab in the tree (issue #2277)
+    //
+    tabFolder.addListener(SWT.Selection, e -> selectInTree(getActiveViewer()));
     PropsUi.setLook(tabFolder, Props.WIDGET_STYLE_TAB);
 
     // Show/Hide tree
@@ -573,6 +578,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
     // Switch to the tab
     //
     tabFolder.setSelection(tabItem);
+    selectInTree(viewer);
 
     viewer.setFocus();
 
@@ -636,9 +642,115 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       if (viewer.equals(item.getData())) {
         tabFolder.setSelection(item);
         tabFolder.showItem(item);
+        selectInTree(viewer);
         viewer.setFocus();
       }
     }
+  }
+
+  /**
+   * @return location name and execution ID of every execution selected in the tree
+   */
+  List<String[]> selectedExecutionKeys() {
+    List<String[]> keys = new ArrayList<>();
+    if (tree == null || tree.isDisposed()) {
+      return keys;
+    }
+    for (TreeItem item : tree.getSelection()) {
+      TreeItem parentItem = item.getParentItem();
+      if (item.getData() instanceof Execution execution
+          && parentItem != null
+          && parentItem.getData() instanceof ExecutionInfoLocation location) {
+        keys.add(new String[] {location.getName(), execution.getId()});
+      }
+    }
+    return keys;
+  }
+
+  /**
+   * Select the given executions again after the tree was rebuilt. When nothing was selected, select
+   * the execution of the active tab. When the selected executions are gone (deleted), nothing is
+   * selected: the next Delete must not remove the execution being viewed.
+   */
+  void restoreSelectedExecutions(List<String[]> keys) {
+    if (keys.isEmpty()) {
+      selectInTree(getActiveViewer());
+      return;
+    }
+    List<TreeItem> items = new ArrayList<>();
+    for (String[] key : keys) {
+      TreeItem item = findExecutionItem(key[0], key[1]);
+      if (item != null) {
+        items.add(item);
+      }
+    }
+    tree.setSelection(items.toArray(new TreeItem[0]));
+  }
+
+  /**
+   * Select the open execution of the active tab in the tree on the left. Expands its location when
+   * needed.
+   */
+  @GuiToolbarElement(
+      root = GUI_PLUGIN_TOOLBAR_PARENT_ID,
+      id = TOOLBAR_ITEM_SELECT_OPENED_EXECUTION,
+      toolTip = "i18n::ExecutionPerspective.ToolbarElement.SelectOpenedExecution.Tooltip",
+      image = "ui/images/select-target.svg")
+  @GuiKeyboardShortcut(alt = true, key = SWT.F1)
+  @GuiOsxKeyboardShortcut(alt = true, key = SWT.F1)
+  public void selectInTree() {
+    selectInTree(getActiveViewer());
+  }
+
+  /**
+   * Select the execution shown by the given viewer in the tree. Nothing changes when the execution
+   * is not in the tree, for example because a filter hides it.
+   *
+   * @param viewer the viewer whose execution to select
+   * @return true when the execution was found and selected
+   */
+  public boolean selectInTree(IExecutionViewer viewer) {
+    if (viewer == null || tree == null || tree.isDisposed()) {
+      return false;
+    }
+    TreeItem item = findExecutionItem(viewer.getLocationName(), viewer.getLogChannelId());
+    if (item == null) {
+      return false;
+    }
+    TreeItem locationItem = item.getParentItem();
+    if (locationItem != null && !locationItem.getExpanded()) {
+      locationItem.setExpanded(true);
+      TreeMemory.getInstance().storeExpanded(EXECUTION_PERSPECTIVE_TREE, locationItem, true);
+    }
+    tree.setSelection(item);
+    tree.showItem(item);
+    updateSelection();
+    return true;
+  }
+
+  /**
+   * @param locationName the name of the execution information location, or null to look in all
+   *     locations
+   * @param executionId the ID of the execution
+   * @return the tree item of the execution, or null if it is not in the tree
+   */
+  private TreeItem findExecutionItem(String locationName, String executionId) {
+    if (executionId == null) {
+      return null;
+    }
+    for (TreeItem locationItem : tree.getItems()) {
+      if (!(locationItem.getData() instanceof ExecutionInfoLocation location)
+          || (locationName != null && !locationName.equals(location.getName()))) {
+        continue;
+      }
+      for (TreeItem executionItem : locationItem.getItems()) {
+        if (executionItem.getData() instanceof Execution execution
+            && executionId.equals(execution.getId())) {
+          return executionItem;
+        }
+      }
+    }
+    return null;
   }
 
   public IExecutionViewer getActiveViewer() {
@@ -947,6 +1059,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       locationMap.clear();
 
       tree.setRedraw(false);
+      List<String[]> selectedExecutions = selectedExecutionKeys();
       tree.removeAll();
 
       // top level: the execution information locations
@@ -1071,6 +1184,10 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
 
       TreeUtil.setOptimalWidthOnColumns(tree);
       TreeMemory.setExpandedFromMemory(tree, EXECUTION_PERSPECTIVE_TREE);
+
+      // The tree was rebuilt: select the same executions again, or else the one being viewed.
+      //
+      restoreSelectedExecutions(selectedExecutions);
 
       tree.setRedraw(true);
       updateSelection();
@@ -1865,6 +1982,12 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
     }
     if (!isRemoved && event != null) {
       event.doit = false;
+    }
+
+    // The folder shows another tab now, without a selection event
+    //
+    if (!closingAllTabs) {
+      selectInTree(getActiveViewer());
     }
 
     // If all editor are closed
