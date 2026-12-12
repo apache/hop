@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Blocking transform blocks all output until the very last row is received from the previous transform.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=no, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
 
 = image:transforms/icons/blockingtransform.svg[Blocking transform Icon, role="image-doc-icon"] Blocking transform
 
@@ -46,6 +46,11 @@ You can also give a variable: when it is set, its value (Y or N) decides whether
 Spool files are read back only once, so a low level is usually best.
 A new transform uses 1 - Fastest. A transform saved before this option existed keeps 6 - Standard, the level it always used.
 |===
+
+== Native Spark
+
+On the native Spark engine, with *Pass all rows* cleared, the transform runs on one partition with all rows and passes the last row of the whole stream.
+With *Pass all rows* checked, every partition passes its own rows once they have all arrived.
 
 == Samples
 

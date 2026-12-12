@@ -28,8 +28,8 @@ import java.util.Set;
  * HopPipelineMetaToSparkConverter#EXPLICIT_HANDLER_PLUGIN_IDS}) may work, but no test shows it.
  *
  * <p>Transforms that need the rows of the whole stream in their order (Analytic query, Repeat
- * fields, Reservoir sampling ...) are listed: the engine runs them on one ordered stream of all
- * rows, see {@code SparkGenericTransformHandler#needsOneOrderedStream}.
+ * fields, Blocking transform, XML join ...) are listed: the engine runs them on one ordered stream
+ * of all rows, see {@code SparkGenericTransformHandler#needsOneOrderedStream}.
  */
 public final class SparkVerifiedTransforms {
 
@@ -46,8 +46,10 @@ public final class SparkVerifiedTransforms {
           "AvroFileInput",
           "AvroOutput",
           "BinaryFileOutput",
+          "BlockingTransform",
           "CSVInput",
           "ChangeFileEncoding",
+          "ClosureGenerator",
           "ColumnExists",
           "CombinationLookup",
           "CreditCardValidator",
@@ -103,12 +105,14 @@ public final class SparkVerifiedTransforms {
           "MailInput",
           "MappingInput",
           "MappingOutput",
+          "MergeRows",
           "MetadataInput",
           "MonetDBBulkLoader",
           "MongoDbDelete",
           "MongoDbInput",
           "MongoDbOutput",
           "MsSqlServerBulkLoader",
+          "MultiwayMergeJoin",
           "MySqlBulkLoader",
           "Neo4JOutput",
           "Neo4jCypherBuilder",
@@ -170,6 +174,7 @@ public final class SparkVerifiedTransforms {
           "WorkflowExecutor",
           "WriteToLog",
           "XMLInputStream",
+          "XMLJoin",
           "XMLOutput",
           "XSDValidator",
           "XSLT",

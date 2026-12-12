@@ -195,9 +195,6 @@ public class HopPipelineMetaToSparkConverter {
               "BlockUntilTransformsFinish",
               "Block until transforms finish is not supported on the native Spark engine. It waits for other transforms of the same Hop pipeline, but a Spark partition only runs the transforms of its own stage, so the transforms it waits for are never found."),
           Map.entry(
-              "ClosureGenerator",
-              "Closure generator is not supported on the native Spark engine. It needs every parent-child row in one place, and on Spark every partition only sees its own rows."),
-          Map.entry(
               "FilesFromResult",
               "Get files from result is not supported on the native Spark engine. The files of the previous result are not passed to the Spark partitions, so it reads no files."),
           Map.entry(
@@ -231,23 +228,11 @@ public class HopPipelineMetaToSparkConverter {
               "SortedSchemaMerge",
               "Sorted schema merge is not supported on the native Spark engine. It merges sorted input streams in one place, which Spark partitions don't give it. Use Sort rows (native Spark sort) on the combined rows instead."),
           Map.entry(
-              "XMLJoin",
-              "XML join is not supported on the native Spark engine. It reads the target XML from another transform's stream, which a Spark partition doesn't have."),
-          Map.entry(
-              "BlockingTransform",
-              "Blocking transform is not supported on the native Spark engine. It waits for every input row, or passes only the last one, and every Spark partition only has its own rows."),
-          Map.entry(
               "Injector",
               "Injector is not supported on the native Spark engine. It receives the rows an application hands to Hop's own pipeline engine."),
           Map.entry(
               "KafkaConsumer",
-              "Kafka consumer is not supported on the native Spark engine, which has no support for unbounded streams. Use the Beam Kafka transforms on a Beam engine instead."),
-          Map.entry(
-              "MergeRows",
-              "Merge rows (diff) is not supported on the native Spark engine. It compares two sorted streams row by row in one place, which Spark partitions don't give it."),
-          Map.entry(
-              "MultiwayMergeJoin",
-              "Multiway merge join is not supported on the native Spark engine. It joins sorted streams row by row in one place, which Spark partitions don't give it. Use Merge join (native Spark join) instead."));
+              "Kafka consumer is not supported on the native Spark engine, which has no support for unbounded streams. Use the Beam Kafka transforms on a Beam engine instead."));
 
   private final IVariables variables;
   private final PipelineMeta pipelineMeta;

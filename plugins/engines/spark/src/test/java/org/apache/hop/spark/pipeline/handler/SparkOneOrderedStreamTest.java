@@ -170,6 +170,21 @@ class SparkOneOrderedStreamTest {
   }
 
   @Test
+  void blockingTransformPassingOnlyTheLastRowSeesAllRows() throws Exception {
+    assertTrue(needed("BlockingTransform", "<pass_all_rows>N</pass_all_rows>"));
+    assertTrue(needed("BlockingTransform", ""), "only the last row by default");
+    assertFalse(needed("BlockingTransform", "<pass_all_rows>Y</pass_all_rows>"));
+  }
+
+  @Test
+  void closureGeneratorXmlJoinAndMergesOfSortedInputsSeeAllRows() throws Exception {
+    assertTrue(needed("ClosureGenerator", ""));
+    assertTrue(needed("XMLJoin", ""));
+    assertTrue(needed("MergeRows", ""));
+    assertTrue(needed("MultiwayMergeJoin", ""));
+  }
+
+  @Test
   void textChunkerNumbersDocumentsWithoutADocumentIdField() throws Exception {
     assertTrue(needed("TextChunker", "<sourceDocumentIdField/>"));
     assertFalse(needed("TextChunker", "<sourceDocumentIdField>doc_id</sourceDocumentIdField>"));

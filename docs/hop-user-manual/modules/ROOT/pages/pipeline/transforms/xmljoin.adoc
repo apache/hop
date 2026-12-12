@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The XML Join transform adds xml tags from one stream into a leading XML structure from a second stream.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=no, Beam Spark=maybe, Beam Flink=maybe, Beam Dataflow=maybe
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=maybe, Beam Flink=maybe, Beam Dataflow=maybe
 
 = image:transforms/icons/XJN.svg[XML Join transform Icon, role="image-doc-icon"] XML Join
 
@@ -91,6 +91,11 @@ Without join by key, that is the first node the statement finds, the one the ele
 The tree lists the first 200 elements under a node; the line says when the node the statement finds is not among them.
 
 When you switch Join by key on or off, a statement written by a click is written again for the new setting. A statement you typed stays as it is.
+
+== Native Spark
+
+On the native Spark engine the transform runs once, in one Spark task, as on the local engine.
+The driver collects its inputs, up to 5 million rows per input, so every input has to fit in the memory of the driver.
 
 == Samples
 

@@ -1,0 +1,146 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "value",
+          "data_set_field": "value"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0050-one-stream-transforms-last-row-golden",
+      "transform_name": "verify last row"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "value",
+          "data_set_field": "value"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0050-one-stream-transforms-all-rows-golden",
+      "transform_name": "verify blocked rows"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "supervisorId",
+          "data_set_field": "supervisorId"
+        },
+        {
+          "transform_field": "employeeId",
+          "data_set_field": "employeeId"
+        },
+        {
+          "transform_field": "distance",
+          "data_set_field": "distance"
+        }
+      ],
+      "field_order": [
+        "supervisorId",
+        "employeeId"
+      ],
+      "data_set_name": "0050-one-stream-transforms-closure-golden",
+      "transform_name": "verify closure out"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "doc",
+          "data_set_field": "doc"
+        },
+        {
+          "transform_field": "xml",
+          "data_set_field": "xml"
+        },
+        {
+          "transform_field": "joined",
+          "data_set_field": "joined"
+        }
+      ],
+      "field_order": [
+        "doc"
+      ],
+      "data_set_name": "0050-one-stream-transforms-xml-join-golden",
+      "transform_name": "verify xml out"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "value",
+          "data_set_field": "value"
+        },
+        {
+          "transform_field": "flagfield",
+          "data_set_field": "flagfield"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0050-one-stream-transforms-merge-rows-golden",
+      "transform_name": "verify merged"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "key_a",
+          "data_set_field": "key_a"
+        },
+        {
+          "transform_field": "a",
+          "data_set_field": "a"
+        },
+        {
+          "transform_field": "key_b",
+          "data_set_field": "key_b"
+        },
+        {
+          "transform_field": "b",
+          "data_set_field": "b"
+        },
+        {
+          "transform_field": "key_c",
+          "data_set_field": "key_c"
+        },
+        {
+          "transform_field": "c",
+          "data_set_field": "c"
+        }
+      ],
+      "field_order": [
+        "key_a"
+      ],
+      "data_set_name": "0050-one-stream-transforms-multiway-golden",
+      "transform_name": "verify joined"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0050-one-stream-transforms-validation UNIT",
+  "description": "Checks the output of 0050-one-stream-transforms against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0050-one-stream-transforms-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

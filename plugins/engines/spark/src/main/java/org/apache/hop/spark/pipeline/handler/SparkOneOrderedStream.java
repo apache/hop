@@ -49,6 +49,12 @@ final class SparkOneOrderedStream {
           "ReservoirSampling",
           "CombinationLookup",
           "DetectEmptyStream",
+          // A tree of all rows, one XML document of all rows
+          "ClosureGenerator",
+          "XMLJoin",
+          // Sorted inputs compared or joined row by row
+          "MergeRows",
+          "MultiwayMergeJoin",
           // The rows of one record next to each other (and the plugin id of older pipelines), the
           // structure of the stream once
           "Flattener",
@@ -106,6 +112,8 @@ final class SparkOneOrderedStream {
     return switch (Objects.requireNonNullElse(pluginId, "")) {
       // A lookup only reads, an update adds rows
       case "DimensionLookup" -> "Y".equalsIgnoreCase(tag(transformMeta, "update"));
+      // Only the last row of the stream, unless it passes all rows
+      case "BlockingTransform" -> !"Y".equalsIgnoreCase(tag(transformMeta, "pass_all_rows"));
       // Counts the rows: on every partition up to the threshold would pass
       case "Abort" -> Const.toInt(variables.resolve(tag(transformMeta, "row_threshold")), -1) > 0;
       // A group of rows per execution: only one row per execution works on every partition

@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Merge Rows (Diff) transform compares and merges data within two rows of data, adding a flag for each row.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=no, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
 
 = image:transforms/icons/mergerows.svg[Merge rows (diff) transform Icon, role="image-doc-icon"] Merge rows (diff)
 
@@ -97,6 +97,12 @@ If you specify a field name for the differences in JSON, you will changes appear
   ]
 }
 ----
+
+== Native Spark
+
+On the native Spark engine the transform runs once, in one Spark task, as on the local engine.
+The driver collects its inputs, up to 5 million rows per input, so every input has to fit in the memory of the driver.
+The inputs keep their order: sort them on the keys first, as on the local engine.
 
 == See also
 
