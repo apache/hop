@@ -55,3 +55,6 @@ What this action passes on to the next action. See xref:workflow/action-results.
 
 NOTE: With *Previous results to args*, the first field of each result row is the table name and the second field the schema name. A row with an empty table name is logged as an error and counts as one: later rows are still processed.
 
+== Samples
+
+The samples project has `actions/truncate-tables.hwf`, which creates the table `PUBLIC.SAMPLE_TRUNCATE_TABLES` with three rows in the `hop-samples` H2 database, truncates it, and checks with an Evaluate rows numbers in a table action that it is empty.

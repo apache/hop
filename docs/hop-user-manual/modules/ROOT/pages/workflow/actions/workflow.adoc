@@ -140,3 +140,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 Without *Wait for remote workflow to complete*, the result is true as soon as the child workflow starts, and its files, rows and metrics are not passed on.
+
+== Samples
+
+The samples project has `workflows/parallel/parallel-workflow-parent.hwf`, which runs `workflows/parallel/parallel-workflow.hwf` with *Wait for remote workflow to complete*.
+That workflow runs `workflows/parallel/sample-pipeline.hpl` twice at the same time.

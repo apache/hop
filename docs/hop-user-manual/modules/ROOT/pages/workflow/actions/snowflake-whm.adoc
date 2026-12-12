@@ -109,3 +109,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `actions/requires-setup/snowflake-warehouse-manager.hwf`, which is set up to create the X-Small warehouse `HOP_SAMPLES_WH` when it does not exist yet, initially suspended and with an auto suspend of 60 minutes, and then to resume it and suspend it again.
+Create a Snowflake connection named `snowflake`, with a role that can create and operate warehouses, before you run it.

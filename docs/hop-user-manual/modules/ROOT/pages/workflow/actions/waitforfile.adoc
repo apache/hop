@@ -61,3 +61,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|With *Add filename to result*, the file is added when it is found. A folder is not added, and nothing is added when the action ends on the timeout. The result files of the previous action are kept.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `actions/wait-for-file.hwf`, which writes `${java.io.tmpdir}/hop-samples/wait-for-file/trigger.txt` and then waits for that file, checking every 2 seconds for at most 30 seconds.
+In a real workflow another process delivers the file. Here it is already there, so the action is true at the first check.

@@ -47,3 +47,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `actions/requires-setup/telnet-a-host.hwf`, which checks that port 5432 on the host in `DB_HOST` accepts a connection within 3 seconds, and writes to the log whether it is reachable.
+Set the variable `DB_HOST` before you run it.

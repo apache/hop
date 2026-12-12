@@ -58,3 +58,7 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result rows|Passed on unchanged.
 |===
 
+== Samples
+
+The samples project has `actions/table-exists.hwf`, which checks in the `hop-samples` H2 database that the table `PUBLIC.dim_sample` exists, which is true, and then that `PUBLIC.dim_sample_test` exists, which is false.
+It writes the result of each check to the log.

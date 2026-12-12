@@ -96,3 +96,10 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: With an empty *Source directory/file*, nothing is zipped and the action is false. With *Get arguments from previous* and no result rows, nothing is zipped and the action is false. A source file that can't be moved with *After zipping* set to *Move files* makes the action false; the zip stays in the result files when *Add Zip file to result* is selected.
+
+== Samples
+
+The samples project has these workflows with a Zip file action:
+
+* `actions/zip-file.hwf` zips `files/zip-file.txt` into the file `actions/zip-files/zip-file` in the project folder, without a `.zip` extension, and creates that folder.
+* `actions/zip-file-2.hwf` zips all files of the folder `files` and its subfolders into `actions/zip-files/zip-files`.

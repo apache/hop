@@ -71,3 +71,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 NOTE: A query that fails, for example on a table that doesn't exist, counts as a condition that is not met: the action logs the error and keeps checking until *Maximum timeout*. With the default *Maximum timeout* of 0, it keeps checking forever.
 
 NOTE: With *Custom SQL*, the action counts the rows the query returns, not a value in them: `SELECT count(*) FROM my_table` returns 1 row, also when the table is empty.
+
+== Samples
+
+The samples project has `actions/wait-for-sql.hwf`, which creates the table `PUBLIC.SAMPLE_WAIT_FOR_SQL` with three rows in the `hop-samples` H2 database, and then waits until the table has at least 3 rows, checking every 5 seconds for at most 30 seconds.
+In a real workflow another process fills the table. Here the rows are already there, so the action is true at the first check.

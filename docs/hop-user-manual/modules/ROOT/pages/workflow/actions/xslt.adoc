@@ -91,3 +91,7 @@ What this action passes on to the next action. See xref:workflow/action-results.
 NOTE: In this version, only *XML File name*, *XSL File name*, *Output Filename* and *If file exists* are stored in the workflow file. *Get filenames from previous result*, *Transformer factory*, *Add output filename to result* and the *Advanced* tab are not saved: once the workflow is saved and opened again, or run with hop-run, they have no effect. No output file is added to the result files, and the file names are never read from the previous result.
 
 NOTE: In this version, *Create new with unique name* overwrites the existing output file instead of writing a new one.
+
+== Samples
+
+The samples project has `actions/xsl-transformation.hwf`, which transforms `files/xml-actions/orders.xml` with the stylesheet `files/xml-actions/orders-to-csv.xsl` into the CSV file `${java.io.tmpdir}/hop-samples/xslt/orders.csv`, with a header line and one line for each order.
