@@ -92,7 +92,12 @@ public class ErrorDialog extends Dialog {
   private void showErrorDialog(
       Shell parent, String title, String message, Exception exception, boolean showCancelButton) {
     if (parent.isDisposed()) {
-      exception.printStackTrace();
+      // No window to show it in. An Error or a missing exception arrives here as null.
+      if (exception != null) {
+        exception.printStackTrace();
+      } else {
+        System.err.println(message);
+      }
       return;
     }
     this.props = PropsUi.getInstance();

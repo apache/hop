@@ -164,6 +164,7 @@ public final class ExecutionFailures {
    * @param causedBy the transform or action failure that brought it down, or null
    * @param throwable what the run itself threw, used when there is no failure that caused it
    */
+  @SuppressWarnings("javabugs:S2259") // run is never null: Pipeline and Workflow pass themselves
   public static ExecutionFailure forRun(
       ILoggingObject run, FailurePhase phase, ExecutionFailure causedBy, Throwable throwable) {
     ExecutionFailure failure = new ExecutionFailure();

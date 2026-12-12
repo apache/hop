@@ -88,6 +88,7 @@ public class ModPartitioner extends BasePartitioner {
 
     long value;
 
+    @SuppressWarnings("javabugs:S2259") // the index was looked up in this row metadata
     IValueMeta valueMeta = rowMeta.getValueMeta(partitionColumnIndex);
     Object valueData = row[partitionColumnIndex];
 

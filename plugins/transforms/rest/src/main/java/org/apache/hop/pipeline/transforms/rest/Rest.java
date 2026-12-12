@@ -1017,7 +1017,7 @@ public class Rest extends BaseTransform<RestMeta, RestData> {
     if (RestPaginationType.PAGE_NUMBER.equals(pagingType)) {
       state.pageNumber = resolveFirstPageNumber(connection);
     }
-    if (stopsOnEmptyPage(pagingType)) {
+    if (connection != null && stopsOnEmptyPage(pagingType)) {
       resolvePageStopExpressions(connection, state);
     }
 

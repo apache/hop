@@ -535,4 +535,19 @@ class YamlReaderTests {
     assertEquals(2, rowMeta.size());
     assertTrue(reader.getBytesReadFromFile() > 0);
   }
+
+  /** Without fields a list of scalar values has no column to go in: it gives no rows. */
+  @Test
+  void aListOfScalarsWithoutFieldsGivesNoRows() {
+    reader.loadString(
+        """
+        - one
+        - two
+        """);
+
+    Object[] row = reader.getRow(new RowMeta());
+
+    assertNotNull(row);
+    assertEquals(0, row.length);
+  }
 }

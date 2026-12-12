@@ -196,14 +196,22 @@ public final class DataHubPublisher {
    * documents (before 1.7) refuses only them. The first goes alone: when DataHub doesn't take it,
    * the others are not sent.
    *
+   * <p>Package-private for tests.
+   *
    * @return why the documents were not published, or null when they were
    */
-  private String publishDocuments(ILineageSink sink, List<LineageEvent> documents)
+  String publishDocuments(ILineageSink sink, List<LineageEvent> documents)
       throws HopException, InterruptedException {
     if (documents.isEmpty()) {
       return null;
     }
     LineageSinkHealth before = sink.health();
+    if (before == null) {
+      // The sink doesn't keep count, so a refused first document can't be told apart: send all.
+      sink.accept(documents);
+      LineagePublisher.deliver(sink, DELIVERY_TIMEOUT_MS);
+      return null;
+    }
     if (before.waiting() > 0) {
       return notPublished(
           "The documentation is not published: DataHub did not receive all pipelines and workflows"
@@ -212,6 +220,10 @@ public final class DataHubPublisher {
     sink.accept(documents.subList(0, 1));
     LineagePublisher.deliver(sink, FIRST_DOCUMENT_TIMEOUT_MS);
     LineageSinkHealth after = sink.health();
+    if (after == null) {
+      // The sink stopped keeping count: nothing tells the first document was refused.
+      after = before;
+    }
     String error = after.lastError() == null ? "" : ": " + after.lastError();
     if (after.rejected() > before.rejected() || after.dropped() > before.dropped()) {
       return notPublished(

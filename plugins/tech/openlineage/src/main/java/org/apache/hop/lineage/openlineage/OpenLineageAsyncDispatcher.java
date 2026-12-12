@@ -612,7 +612,9 @@ final class OpenLineageAsyncDispatcher implements AutoCloseable {
     if (scheduler != null) {
       scheduler.shutdownNow();
     }
-    stop(spooler);
+    if (spooler != null) {
+      stop(spooler);
+    }
     // Stuck in a delivery: an interrupt ends the client's retry backoff.
     stop(worker);
     if (worker.isAlive() || (spooler != null && spooler.isAlive())) {
@@ -652,9 +654,6 @@ final class OpenLineageAsyncDispatcher implements AutoCloseable {
 
   /** Waits for a thread until the close deadline, then interrupts it and waits a little more. */
   private void stop(Thread thread) {
-    if (thread == null) {
-      return;
-    }
     try {
       thread.join(Math.max(1, closeDeadlineMs - System.currentTimeMillis()));
       if (thread.isAlive()) {

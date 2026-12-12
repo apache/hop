@@ -96,6 +96,9 @@ public class BlockBlobAppendOutputStream extends OutputStream {
       Map<String, String> metadata,
       String eTag,
       int blockSize) {
+    if (blockSize <= 0) {
+      throw new IllegalArgumentException("The block size must be positive, got " + blockSize);
+    }
     this.blob = blob;
     this.blockIds = new ArrayList<>(committedBlockIds);
     this.headers = headers;

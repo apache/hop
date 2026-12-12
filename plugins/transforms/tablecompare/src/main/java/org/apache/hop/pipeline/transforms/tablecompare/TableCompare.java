@@ -733,6 +733,7 @@ public class TableCompare extends BaseTransform<TableCompareMeta, TableCompareDa
     return keyDesc.toString();
   }
 
+  @SuppressWarnings("javabugs:S2259") // r is the input row, processRow returns on null first
   private Object[] constructErrorRow(
       IRowMeta rowMeta, Object[] r, String keyField, String referenceValue, String compareValue) {
 

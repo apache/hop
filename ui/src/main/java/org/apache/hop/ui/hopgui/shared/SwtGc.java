@@ -525,6 +525,7 @@ public class SwtGc implements IGc {
     } else if (actionMeta.isDeprecated()) {
       swtImage = GuiResource.getInstance().getSwtImageDeprecated();
     } else {
+      @SuppressWarnings("javabugs:S2259") // an action on the canvas always wraps an IAction
       String pluginId = actionMeta.getAction().getPluginId();
       if (pluginId != null) {
         swtImage = GuiResource.getInstance().getSwtImageAction(pluginId);

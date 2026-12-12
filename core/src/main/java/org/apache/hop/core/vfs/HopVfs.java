@@ -335,13 +335,6 @@ public class HopVfs {
   }
 
   /**
-   * Make sure to close when done using!
-   *
-   * @return A new standard file system manager
-   * @throws HopException
-   */
-  @SuppressWarnings("java:S2095") // the file system manager is a process-wide singleton
-  /**
    * The metadata whose named VFS connections are registered on the process wide file system
    * manager. Anything running against this same metadata is already served by it.
    *
@@ -351,6 +344,13 @@ public class HopVfs {
     return defaultNamespaceProvider;
   }
 
+  /**
+   * Make sure to close when done using!
+   *
+   * @return A new standard file system manager
+   * @throws HopException
+   */
+  @SuppressWarnings("java:S2095") // factory: the caller owns the returned manager and closes it
   static DefaultFileSystemManager createFileSystemManager() throws HopException {
     DefaultFileSystemManager fsm = new DefaultFileSystemManager();
     try {
@@ -988,7 +988,16 @@ public class HopVfs {
     return filename.replace('\\', '/');
   }
 
+  /**
+   * Get the local filename or URI of a file object.
+   *
+   * @param fileObject the file object, may be null (for example the parent of a file system root)
+   * @return the filename, or null when the file object is null
+   */
   public static String getFilename(FileObject fileObject) {
+    if (fileObject == null) {
+      return null;
+    }
     FileName fileName = fileObject.getName();
     String root = fileName.getRootURI();
     if (!root.startsWith(CONST_FILE_2)) {

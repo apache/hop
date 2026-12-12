@@ -265,6 +265,7 @@ public class SalesforceInput extends SalesforceTransform<SalesforceInputMeta, Sa
   }
 
   // DO CONVERSIONS...
+  @SuppressWarnings("javabugs:S2259") // i < data.nrFields: both row metas hold one value per field
   void doConversions(Object[] outputRowData, int i, String value) throws HopValueException {
     IValueMeta targetValueMeta = data.outputRowMeta.getValueMeta(i);
     IValueMeta sourceValueMeta = data.convertRowMeta.getValueMeta(i);

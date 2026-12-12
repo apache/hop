@@ -1528,7 +1528,8 @@ public class SalesforceConnection {
       // Get object
       describeSObjectResult = getBinding().describeSObject(objectName);
       if (describeSObjectResult == null) {
-        return null;
+        // Nothing described: no fields, so callers can iterate without a null check
+        return new Field[0];
       }
 
       if (!describeSObjectResult.isQueryable()) {

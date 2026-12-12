@@ -18,6 +18,8 @@
 package org.apache.hop.pipeline.transforms.javascript;
 
 import java.awt.event.ComponentListener;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -28,6 +30,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.logging.ILogChannel;
+import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
@@ -51,6 +54,12 @@ public class ScriptValuesDummy implements ITransform {
 
   /** Extension points write to this, as they do to the map of a real transform. */
   private final Map<String, Object> extensionDataMap = new HashMap<>();
+
+  /** The engine adds row sets and snaps metrics on the log channel of every transform it runs. */
+  private final List<IRowSet> inputRowSets = new ArrayList<>();
+
+  private final List<IRowSet> outputRowSets = new ArrayList<>();
+  private final ILogChannel log = new LogChannel("ScriptValuesDummy");
 
   public ScriptValuesDummy(IRowMeta inputRowMeta, IRowMeta outputRowMeta) {
     this.inputRowMeta = inputRowMeta;
@@ -84,7 +93,7 @@ public class ScriptValuesDummy implements ITransform {
 
   @Override
   public List<IRowSet> getInputRowSets() {
-    return null;
+    return inputRowSets;
   }
 
   @Override
@@ -139,7 +148,7 @@ public class ScriptValuesDummy implements ITransform {
 
   @Override
   public List<IRowSet> getOutputRowSets() {
-    return null;
+    return outputRowSets;
   }
 
   public String getPartitionID() {
@@ -153,12 +162,12 @@ public class ScriptValuesDummy implements ITransform {
 
   @Override
   public List<IRowListener> getRowListeners() {
-    return null;
+    return Collections.emptyList();
   }
 
   @Override
   public List<IRowToListener> getRowToListeners() {
-    return null;
+    return Collections.emptyList();
   }
 
   @Override
@@ -405,7 +414,7 @@ public class ScriptValuesDummy implements ITransform {
 
   @Override
   public ILogChannel getLogChannel() {
-    return null;
+    return log;
   }
 
   @Override

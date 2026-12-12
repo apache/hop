@@ -409,4 +409,18 @@ class DimensionCacheLookupTest {
     assertEquals(2L, streamLookupTk(cache, stream, 42L, new Date(d(5).getTime())));
     assertNull(streamLookupTk(cache, stream, 42L, new Date(d(10).getTime())));
   }
+
+  /**
+   * A version without a date_from and without a date_to is valid from -infinity to +infinity: every
+   * lookup date falls inside it.
+   */
+  @Test
+  void aVersionWithoutDatesHoldsEveryLookupDate() throws HopException {
+    RowMeta rowMeta = integerKeyMeta();
+    DimensionCache cache = new DimensionCache(rowMeta, new int[] {1}, 2, 3);
+    Object[] row = {1L, 1L, null, null};
+
+    assertTrue(cache.isInRangeAtInsertionPoint(row, new Object[] {null, 1L, d(-100), null}));
+    assertTrue(cache.isInRangeAtInsertionPoint(row, new Object[] {null, 1L, d(100), null}));
+  }
 }

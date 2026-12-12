@@ -132,21 +132,18 @@ public class FastJsonReader implements IJsonReader {
     return config.setOptions(options.toArray(new Option[0]));
   }
 
-  @SuppressWarnings("javabugs:S2259") // the configuration is created before it is logged
   private Configuration deleteOptionFromConfiguration(Configuration config, Option option) {
     Configuration currentConf = config;
-    if (currentConf != null) {
-      EnumSet<Option> currentOptions = EnumSet.noneOf(Option.class);
-      currentOptions.addAll(currentConf.getOptions());
-      if (currentOptions.remove(option)) {
-        if (log.isDebug()) {
-          log.logDebug(
-              BaseMessages.getString(PKG, "JsonReader.Debug.Configuration.Option.Delete", option));
-        }
-        currentConf =
-            Configuration.defaultConfiguration()
-                .addOptions(currentOptions.toArray(new Option[currentOptions.size()]));
+    EnumSet<Option> currentOptions = EnumSet.noneOf(Option.class);
+    currentOptions.addAll(currentConf.getOptions());
+    if (currentOptions.remove(option)) {
+      if (log.isDebug()) {
+        log.logDebug(
+            BaseMessages.getString(PKG, "JsonReader.Debug.Configuration.Option.Delete", option));
       }
+      currentConf =
+          Configuration.defaultConfiguration()
+              .addOptions(currentOptions.toArray(new Option[currentOptions.size()]));
     }
     if (log.isDebug()) {
       log.logDebug(
