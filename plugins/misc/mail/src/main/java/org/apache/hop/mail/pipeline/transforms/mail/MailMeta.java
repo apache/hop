@@ -19,15 +19,19 @@ package org.apache.hop.mail.pipeline.transforms.mail;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.CheckResult;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
+import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
@@ -54,6 +58,8 @@ public class MailMeta extends BaseTransformMeta<Mail, MailData> {
   private static final Class<?> PKG = MailMeta.class;
   private static final String CONST_SPACE = "      ";
   private static final String CONST_SPACE_SHORT = "    ";
+  private static final Set<String> TRUE_VALUES = Set.of("Y", "YES", "TRUE", "T", "1");
+  private static final Set<String> FALSE_VALUES = Set.of("N", "NO", "FALSE", "F", "0");
 
   @HopMetadataProperty private String server;
 
@@ -138,6 +144,14 @@ public class MailMeta extends BaseTransformMeta<Mail, MailData> {
   @HopMetadataProperty(key = "use_HTML")
   private boolean useHTML;
 
+  /**
+   * Optional expression, for example <code>${MAIL_USE_HTML}</code>, that decides whether the body
+   * is sent as HTML. When it resolves to a value, that value takes precedence over the <code>
+   * useHTML</code> checkbox.
+   */
+  @HopMetadataProperty(key = "use_HTML_variable")
+  private String useHTMLVariable;
+
   @HopMetadataProperty(key = "use_secure_auth")
   private boolean usingSecureAuthentication;
 
@@ -188,6 +202,36 @@ public class MailMeta extends BaseTransformMeta<Mail, MailData> {
   public MailMeta() {
     super();
     embeddedImages = new ArrayList<>();
+  }
+
+  /**
+   * Decides whether the mail body is sent as HTML. When the HTML variable expression resolves to a
+   * value, that value decides: Y, YES, TRUE, T or 1 means HTML, N, NO, FALSE, F or 0 means plain
+   * text (case-insensitive). When the expression is empty, or refers to a variable that is not set
+   * or is empty, the checkbox decides.
+   *
+   * @param variables the variables to resolve the expression with
+   * @return true if the body is sent as HTML
+   * @throws HopTransformException if the expression resolves to any other value
+   */
+  public boolean resolveUseHtml(IVariables variables) throws HopTransformException {
+    if (Utils.isEmpty(useHTMLVariable)) {
+      return useHTML;
+    }
+    String value = Const.trim(variables.resolve(useHTMLVariable));
+    if (Utils.isEmpty(value) || StringUtil.containsVariableToken(value)) {
+      // Empty, or a variable that is not set: the checkbox decides
+      return useHTML;
+    }
+    if (TRUE_VALUES.contains(value.toUpperCase(Locale.ROOT))) {
+      return true;
+    }
+    if (FALSE_VALUES.contains(value.toUpperCase(Locale.ROOT))) {
+      return false;
+    }
+    throw new HopTransformException(
+        BaseMessages.getString(
+            PKG, "Mail.Exception.UseHTMLVariableInvalid", value, useHTMLVariable));
   }
 
   @Override

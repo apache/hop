@@ -33,6 +33,7 @@ import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.dialog.BaseDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.gui.GuiResource;
+import org.apache.hop.ui.core.widget.CheckBoxVar;
 import org.apache.hop.ui.core.widget.ColumnInfo;
 import org.apache.hop.ui.core.widget.LabelText;
 import org.apache.hop.ui.core.widget.LabelTextVar;
@@ -149,7 +150,7 @@ public class MailDialog extends BaseTransformDialog {
   private Button wIncludeSubFolders;
 
   private Button wOnlyComment;
-  private Button wUseHTML;
+  private CheckBoxVar wUseHTML;
   private Button wUsePriority;
 
   private Label wlEncoding;
@@ -1065,9 +1066,11 @@ public class MailDialog extends BaseTransformDialog {
     fdlUseHTML.left = new FormAttachment(0, 0);
     fdlUseHTML.top = new FormAttachment(wOnlyComment, margin);
     fdlUseHTML.right = new FormAttachment(middle, -margin);
+    wlUseHTML.setToolTipText(BaseMessages.getString(PKG, "Mail.UseHTMLInBody.Tooltip"));
     wlUseHTML.setLayoutData(fdlUseHTML);
-    wUseHTML = new Button(wMessageSettingsGroup, SWT.CHECK);
+    wUseHTML = new CheckBoxVar(variables, wMessageSettingsGroup, SWT.CHECK, "");
     PropsUi.setLook(wUseHTML);
+    wUseHTML.setToolTipText(BaseMessages.getString(PKG, "Mail.UseHTMLInBody.Tooltip"));
     FormData fdUseHTML = new FormData();
     fdUseHTML.left = new FormAttachment(middle, 0);
     fdUseHTML.top = new FormAttachment(wlUseHTML, 0, SWT.CENTER);
@@ -1081,6 +1084,13 @@ public class MailDialog extends BaseTransformDialog {
             input.setChanged();
           }
         });
+    wUseHTML
+        .getTextVar()
+        .addModifyListener(
+            e -> {
+              enableEncoding();
+              input.setChanged();
+            });
 
     // Encoding
     wlEncoding = new Label(wMessageSettingsGroup, SWT.RIGHT);
@@ -2245,19 +2255,23 @@ public class MailDialog extends BaseTransformDialog {
   }
 
   private void enableEncoding() {
-    wEncoding.setEnabled(wUseHTML.getSelection());
-    wlEncoding.setEnabled(wUseHTML.getSelection());
-    wlImageFilename.setEnabled(wUseHTML.getSelection());
-    wlImageFilename.setEnabled(wUseHTML.getSelection());
-    wbImageFilename.setEnabled(wUseHTML.getSelection());
-    wbaImageFilename.setEnabled(wUseHTML.getSelection());
-    wImageFilename.setEnabled(wUseHTML.getSelection());
-    wlContentID.setEnabled(wUseHTML.getSelection());
-    wContentID.setEnabled(wUseHTML.getSelection());
-    wbdImageFilename.setEnabled(wUseHTML.getSelection());
-    wbeImageFilename.setEnabled(wUseHTML.getSelection());
-    wlFields.setEnabled(wUseHTML.getSelection());
-    wFields.setEnabled(wUseHTML.getSelection());
+    // With a variable filled in, the checkbox is only the fallback for an empty or unset variable,
+    // and HTML can be on at runtime: keep the HTML options editable.
+    boolean variableSet = !Utils.isEmpty(wUseHTML.getVariableName());
+    wUseHTML.setEnabled(!variableSet);
+    boolean html = variableSet || wUseHTML.getSelection();
+    wEncoding.setEnabled(html);
+    wlEncoding.setEnabled(html);
+    wlImageFilename.setEnabled(html);
+    wbImageFilename.setEnabled(html);
+    wbaImageFilename.setEnabled(html);
+    wImageFilename.setEnabled(html);
+    wlContentID.setEnabled(html);
+    wContentID.setEnabled(html);
+    wbdImageFilename.setEnabled(html);
+    wbeImageFilename.setEnabled(html);
+    wlFields.setEnabled(html);
+    wFields.setEnabled(html);
   }
 
   protected void enableOnSetSecureConnectiontype() {
@@ -2331,6 +2345,7 @@ public class MailDialog extends BaseTransformDialog {
     wTrustedHosts.setText(Const.NVL(input.getTrustedHosts(), ""));
     wOnlyComment.setSelection(input.isOnlySendComment());
     wUseHTML.setSelection(input.isUseHTML());
+    wUseHTML.setVariableName(input.getUseHTMLVariable());
     wEncoding.setText(Const.NVL(input.getEncoding(), Const.UTF_8));
 
     wSecureConnectionType.setText(Const.NVL(input.getSecureConnectionType(), "SSL)"));
@@ -2445,6 +2460,7 @@ public class MailDialog extends BaseTransformDialog {
     meta.setUsingSecureAuthentication(wUseSecAuth.getSelection());
     meta.setOnlySendComment(wOnlyComment.getSelection());
     meta.setUseHTML(wUseHTML.getSelection());
+    meta.setUseHTMLVariable(wUseHTML.getVariableName());
     meta.setUsePriority(wUsePriority.getSelection());
     meta.setCheckServerIdentity(wCheckServerIdentity.getSelection());
     meta.setTrustedHosts(wTrustedHosts.getText());
