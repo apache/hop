@@ -72,3 +72,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: With *Success when number of errors lesser than*, the action is still true when the number of errors equals *Nr errors lesser than*. With *Limit action to* selected, an invalid regular expression in *Wildcard (RegExp)* or *Exclude wildcard (RegExp)* makes the action false with 1 error.
+
+== Samples
+
+The samples project has `actions/copy-move-result-filenames.hwf`, which writes `file-1.txt` and `file-2.txt` to `${java.io.tmpdir}/hop-samples/copy-move-result-filenames/in` and adds them to the result filenames.
+The Process result filenames action then copies those two files to `${java.io.tmpdir}/hop-samples/copy-move-result-filenames/archive`.

@@ -163,4 +163,10 @@ You can attach a log file with log of a pipeline run by the workflow prior to se
 1. In the Pipeline workflow action's options, check "Specify logfile?" and enter a name and extension for the file.
 You can also specify the desired log level.
 2. In the Mail workflow action's options, check "Attach files to message" and select (at least) the file type "Log".
-3. The next time the mail is send, it will have the pipeline's log attached. 
+3. The next time the mail is send, it will have the pipeline's log attached.
+
+== Samples
+
+The samples project has `actions/requires-setup/mail-send-and-receive.hwf`, which writes the file `report.txt`, adds it to the result filenames and sends it as an attachment with the Mail action, logging in with `MAIL_USER` and `MAIL_PASSWORD`.
+A Get mails (POP3/IMAP) action then saves the messages and attachments of the inbox to `${java.io.tmpdir}/hop-samples/mail/inbox`.
+Set the variables `MAIL_SMTP_SERVER`, `MAIL_SMTP_PORT`, `MAIL_IMAP_SERVER`, `MAIL_USER`, `MAIL_PASSWORD` and `MAIL_TO` before you run it.

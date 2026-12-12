@@ -32,13 +32,15 @@ In addition to the workflow and pipeline executor transforms, the Repeat and xre
 
 TIP: If you use a variable name for the file to repeat, ensure a default parameter is set with a file extension so Hop knows if it is a pipeline or a workflow file.
 
-== Example
+== Samples
+
 The samples project has `loops/repeat-action.hwf`, which sets `+${COUNTER}+` to 1 and then runs two Repeat actions:
 
 * *repeat pipeline* runs `loops/child-check-set-counter-value.hpl` again and again. While `+${COUNTER}+` is 10 or less, the pipeline adds 1 to it. When it is higher, the pipeline sets `+${END_LOOP}+`, which stops the repeat. The pipeline sets both variables with the scope *Valid in the Java Virtual Machine*, which also sets them in the workflow, so each run of the pipeline gets the new counter.
 * *reset +${COUNTER}+ to 1* sets `+${COUNTER}+` back to 1 and empties `+${END_LOOP}+`: a Repeat action does not run at all when its variable is already set.
 * *repeat workflow* runs `loops/end-repeat-pipeline.hwf` again and again. That workflow writes the counter to the log and runs the same pipeline while `+${COUNTER}+` is 5 or less, and runs an End repeat action when it is higher. *Keep variable values after executions* is on, so each run of the workflow starts with the counter of the run before it.
 
+The samples project also has `actions/repeat-action.hwf`, which repeats `actions/repeat-child.hpl`. Each run writes `+${COUNTER}+` to the log and adds 1 to it. When the counter is higher than 5, the pipeline sets `+${END_LOOP}+`, so it runs 6 times, with the counter from 0 to 5.
 
 == Options
 

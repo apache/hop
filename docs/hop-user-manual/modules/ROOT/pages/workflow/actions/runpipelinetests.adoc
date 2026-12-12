@@ -51,3 +51,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged: the rows that a test pipeline copies to its result are not added.
 |===
+
+== Samples
+
+The samples project has `actions/run-pipeline-tests.hwf`, which runs the unit test `run-pipeline-tests-unit` and writes to the log that all tests passed.
+The test runs `actions/run-pipeline-tests-pipeline.hpl` with the rows of the data set `run-pipeline-tests-input` in place of its Data grid *Order lines*, and compares the rows of its *Output* transform with the data set `run-pipeline-tests-golden`.

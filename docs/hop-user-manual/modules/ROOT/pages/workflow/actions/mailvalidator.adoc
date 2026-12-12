@@ -64,3 +64,8 @@ NOTE: The addresses must be separated by exactly one space: two spaces, or a com
 NOTE: *SMTP check* connects to port 25 of the mail servers of the domain (its MX records, or its A record when it has no MX record), or of *Default SMTP server* when it is set, and asks whether it accepts *Email sender* and the address.
 
 NOTE: Many networks block outgoing connections on port 25, and many providers accept every address or defer the answer, so *SMTP check* often can't give a definite answer. When no mail server could be reached for three domains, and no connection has worked yet, the check is skipped for the remaining addresses, which then count as not valid. The xref:pipeline/transforms/mailvalidator.adoc[Mail validator transform] can also check only that the domain exists and can receive mail, and tells an unknown answer apart from an address that is not valid.
+
+== Samples
+
+The samples project has `actions/mail-validator.hwf`, which checks the format of the addresses `dev@hop.apache.org` and `users@hop.apache.org`, without the SMTP check, and writes to the log that they are valid.
+Change one of them to an address that is not valid, and the action is false and the workflow takes the failure hop.

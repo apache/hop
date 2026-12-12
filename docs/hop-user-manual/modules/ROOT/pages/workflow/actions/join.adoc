@@ -68,3 +68,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|The result files of one branch are passed on. The result files of the other branches are not added: when several branches add result files, only those of one branch reach the next action.
 |Result rows|The result rows of one branch are passed on, as for the result files.
 |===
+
+== Samples
+
+The samples project has `actions/join-action.hwf`, which runs four branches in parallel that wait 1, 2, 3 and 4 seconds and then write to the log.
+The Join action waits until all four have finished, and then the workflow writes `Start after "Join"` to the log.

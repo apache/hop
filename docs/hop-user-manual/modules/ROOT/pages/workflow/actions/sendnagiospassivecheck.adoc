@@ -74,3 +74,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `actions/requires-setup/send-nagios-passive-check.hwf`, which sends the level OK for the service `hop-samples` on the host `hop-server` to the NSCA server in `NAGIOS_SERVER`, on port 5667, with the message `Workflow send-nagios-passive-check finished successfully`.
+Set the variables `NAGIOS_SERVER` and `NAGIOS_PASSWORD`, and add the service to the Nagios configuration, before you run it.

@@ -134,3 +134,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: With *Copy previous results to args*, a file in the previous result rows that doesn't exist is logged as an error, but it doesn't count as one and the other files are still sent. When none of them exists, there is no file to send.
+
+== Samples
+
+The samples project has `actions/requires-setup/sftp-put-get.hwf`, which writes `hop-sftp-sample.txt` to `${java.io.tmpdir}/hop-samples/sftp`, uploads it to the folder `/upload` of an SFTP server, and downloads it again with Get a file with SFTP.
+Set the variables `SFTP_SERVER`, `SFTP_PORT`, `SFTP_USER` and `SFTP_PASSWORD` before you run it.

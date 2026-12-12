@@ -61,3 +61,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: Without *Send SQL as single statement*, the statements run one after the other. When one fails, the changes of the statements before it are kept, and the statements after it are not run. With *Send SQL as single statement*, the script goes to the database in one piece, and what is kept after an error depends on the database: on PostgreSQL, none of the changes are kept.
+
+== Samples
+
+The samples project has `actions/sql-script.hwf`, which creates the table `PUBLIC.SAMPLE_SQL_SCRIPT` in the `hop-samples` H2 database when it does not exist, deletes its rows and inserts three rows.
+An Evaluate rows numbers in a table action then checks that the table has 3 rows.
