@@ -1,0 +1,10 @@
+{
+  "name" : "async-0025-variable-unset",
+  "enabled" : true,
+  "enabledVariable" : "${ASYNC_IT_0025_NOT_SET}",
+  "filename" : "/hop_server_volume/0025-async-noop.hwf",
+  "statusVariables" : "",
+  "bodyContentVariable" : "",
+  "runConfigurationName" : "",
+  "headerContentVariable" : ""
+}

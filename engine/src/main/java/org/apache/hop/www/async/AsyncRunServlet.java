@@ -125,7 +125,9 @@ public class AsyncRunServlet extends BaseHttpServlet implements IHopServerPlugin
                 + "'.  You can set option metadata_folder in the Hop server XML configuration");
       }
 
-      if (!webService.isEnabled()) {
+      // Only the server variables decide: request parameters are set on the workflow later on.
+      //
+      if (!webService.resolveEnabled(variables)) {
         throw new HopException("Asynchronous Web service '" + webServiceName + "' is disabled.");
       }
 

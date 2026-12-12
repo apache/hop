@@ -11,5 +11,17 @@
     "name" : "WS_0024_INVALID",
     "value" : "maybe",
     "description" : "Not a valid Enabled value: web service 0024-enabled-variable-invalid refuses requests (main-0024, issue #5989)."
+  }, {
+    "name" : "ASYNC_IT_0025_ON",
+    "value" : "Y",
+    "description" : "main-0025: enables async web service async-0025-variable-on (issue #5963)."
+  }, {
+    "name" : "ASYNC_IT_0025_OFF",
+    "value" : "no",
+    "description" : "main-0025: disables async web service async-0025-variable-off (issue #5963)."
+  }, {
+    "name" : "ASYNC_IT_0025_INVALID",
+    "value" : "maybe",
+    "description" : "main-0025: invalid value, async web service async-0025-variable-invalid refuses calls (issue #5963)."
   } ]
 }
