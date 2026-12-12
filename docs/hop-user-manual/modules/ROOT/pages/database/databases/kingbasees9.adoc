@@ -1,0 +1,51 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+[[database-plugins-kingbasees9]]
+:documentationPath: /database/databases/
+:language: en_US
+:description: Connect Apache Hop to KingbaseES V9: the JDBC driver to use and the two compatibility modes.
+
+= KingbaseES V9
+
+KingbaseES V8R6 and V9 are accessed with the `com.kingbase8.Driver` JDBC driver and the
+`jdbc:kingbase8://` URL. The older `kingbasees` database type in Hop targets the previous
+`com.kingbase.Driver` / `jdbc:kingbase://` driver; use the type below for current releases.
+
+A KingbaseES database is created in either PostgreSQL or Oracle compatibility mode. Both modes
+share the same connection settings, so select the type that matches the mode of the database:
+
+[cols="2*",options="header"]
+|===
+| Database type | Compatibility mode
+| `KingbaseES V9 (PostgreSQL mode)` | PostgreSQL: `LIMIT`, `nextval()`, `sys_class`
+| `KingbaseES V9 (Oracle mode)` | Oracle: `FETCH FIRST`, `seq.nextval`, `USER_SEQUENCES`, `USER_OBJECTS`
+|===
+
+The KingbaseES JDBC driver is not distributed with Apache Hop. Place `kingbase8.jar` in the
+`lib/jdbc` folder or in the folder pointed to by the
+xref:snippets/variables/hop-shared-jdbc-folder.adoc[`HOP_SHARED_JDBC_FOLDERS`] variable.
+
+[cols="2*",options="header"]
+|===
+| Option | Info
+|Type | Relational
+|Driver | https://www.kingbase.com.cn/zhuanti/kes/html/jdbc.html[KingbaseES JDBC driver] (not included)
+|Hop Dependencies | None
+|Documentation | https://www.kingbase.com.cn/zhuanti/kes/html/jdbc.html[Documentation Link]
+|JDBC Url | jdbc:kingbase8://host:port/database
+|Default port | 54321
+|===
