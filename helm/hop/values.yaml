@@ -15,27 +15,28 @@
 # specific language governing permissions and limitations
 # under the License.
 
-# Default values for hop.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+# Default values for the Apache Hop chart.
+#
+# Hop has no database repository: projects, pipelines, workflows and metadata
+# are files. Keep them in git (baked into an image, or cloned by an init
+# container) or on a persistent volume. See README.md.
 
-# deploy hop-server
+## @section Hop Server
 server:
   enabled: true
 
-## @param replicaCount number of replicas for the statefulset
+  # Hop Server keeps pipeline and workflow status in memory. Keep one replica,
+  # or set service.http.sessionAffinity so a client keeps talking to one pod.
   replicaCount: 1
 
-  ## @section Image
-  ## @param image.name Image name
-  ## @param image.pullPolicy Image pull policy
-  ## @param image.tag Visit: [Image tag](https://hub.docker.com/r/apache/hop/tags?page=1&ordering=last_updated)
-  ## @param image.env Environment variables
+  ## @param server.image.name Image name
+  ## @param server.image.pullPolicy Image pull policy
+  ## @param server.image.tag Image tag. Empty uses the chart's appVersion. See https://hub.docker.com/r/apache/hop/tags
+  ## @param server.image.env Environment variables, as a name: value map
   image:
     name: docker.io/apache/hop
     pullPolicy: IfNotPresent
-    # Overrides the image tag
-    tag: "latest"
+    tag: ""
     env:
       # HOP_SERVER_METADATA_FOLDER: "/files/projects/my-project/metadata"
       # HOP_CONFIG_FOLDER: "/files/config"
@@ -44,7 +45,20 @@ server:
       # HOP_PROJECT_NAME: "my-project"
       # HOP_PROJECT_FOLDER: "/files/projects/my-project"
 
-  ## @param imagePullSecrets Secret to use for pulling the image
+  ## @param server.extraEnv Extra environment variables in Kubernetes form, for values from secrets or config maps
+  extraEnv: [ ]
+    # - name: HOP_ENVIRONMENT_PASSWORD
+    #   valueFrom:
+    #     secretKeyRef:
+    #       name: my-secret
+    #       key: password
+
+  ## @param server.envFrom Load all keys of config maps or secrets as environment variables
+  envFrom: [ ]
+    # - secretRef:
+    #     name: my-hop-env
+
+  ## @param server.imagePullSecrets Secret to use for pulling the image
   imagePullSecrets: [ ]
 
   nameOverride: ""
@@ -52,8 +66,13 @@ server:
 
   podAnnotations: { }
 
+  podLabels: { }
+
+  # The image runs as user hop (uid 501, gid 501). On a volume that user
+  # cannot write to, set fsGroup: 501. OpenShift assigns its own ids: leave
+  # this empty there.
   podSecurityContext: { }
-  # fsGroup: 2000
+  # fsGroup: 501
 
   securityContext: { }
     # capabilities:
@@ -61,7 +80,16 @@ server:
     #   - ALL
     # readOnlyRootFilesystem: true
     # runAsNonRoot: true
-  # runAsUser: 1000
+  # runAsUser: 501
+
+  serviceAccount:
+    # Create a service account, for example to bind a cloud identity
+    # (GKE Workload Identity, EKS IRSA, AKS Workload Identity) for VFS access.
+    create: false
+    # Use this service account. Empty with create: true uses the full name.
+    name: ""
+    annotations: { }
+    automount: false
 
   ## @section Service
   service:
@@ -70,6 +98,11 @@ server:
       port: 80
       targetPort: 8081
       name: http
+      # Only used with type NodePort
+      nodePort:
+      # ClientIP keeps a client on one pod when there is more than one replica
+      sessionAffinity: ""
+      annotations: { }
 
   resources: { }
     # We usually recommend not to specify default resources and to leave this as a conscious
@@ -83,6 +116,32 @@ server:
     #   cpu: 100m
   #   memory: 128Mi
 
+  ## @section Probes
+  ## TCP checks on the http port. Set httpGetPath to use an HTTP check instead.
+  ## Set a probe to null (liveness: null) to leave it out.
+  probes:
+    enabled: true
+    httpGetPath: ""
+    # Up to 10 minutes to start: downloading drivers or plugins on start takes time
+    startup:
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 60
+    readiness:
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    liveness:
+      periodSeconds: 20
+      timeoutSeconds: 5
+      failureThreshold: 6
+
+  # Set a deployment strategy. Empty uses the Kubernetes default (RollingUpdate).
+  # When the chart creates a ReadWriteOnce volume, empty stops the old pod before
+  # the new one starts (maxSurge 0, maxUnavailable 1): the new pod cannot mount
+  # the volume while the old one runs.
+  strategy: { }
+
   ingress:
     enabled: false
     # className: nginx
@@ -91,17 +150,16 @@ server:
       # kubernetes.io/ingress.class: nginx
     path: /
     pathType: Prefix
+    # Without hosts, the ingress matches every host
     hosts:
       # - server.example.com
     tls: []
     #  - secretName: chart-example-tls
     #    hosts:
     #      - server.example.com
-    # Mostly for argocd or any other CI that uses `helm template | kubectl apply` or similar
-    # If helm doesn't correctly detect your ingress API version you can set it here.
-    # apiVersion: networking.k8s.io/v1
 
   ## @section Autoscaling
+  # Creates a HorizontalPodAutoscaler. Read the replicaCount note above first.
   autoscaling:
     enabled: false
     minReplicas: 1
@@ -116,29 +174,83 @@ server:
   affinity: { }
 
   ## @section Persistence
-  #
-  ## @param persistence.enabled Enable persistent storage
-  ## @param persistence.existingClaim Use an existing claim to store repository information
+  ## A volume at mountPath (/files) for projects, config and data files.
+  ## @param server.persistence.enabled Use a persistent volume instead of an emptyDir
+  ## @param server.persistence.existingClaim Use this existing claim. Empty creates one named <fullname>-data
   persistence:
     enabled: false
-    existingClaim: my-claim
+    existingClaim: ""
+    mountPath: /files
+    # Storage class for the claim the chart creates. Empty uses the cluster
+    # default; "-" sets storageClassName: "" (no dynamic provisioning).
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+    annotations: { }
+    # Keep the claim (and its data) when the release is uninstalled
+    keepOnUninstall: true
+
+  ## @section Extra containers and volumes
+  ## Values are rendered with tpl, so they can refer to the release, for example
+  ## an init container that clones a git repository into the /files volume:
+  ##   initContainers:
+  ##     - name: git-clone
+  ##       image: alpine/git:2.47.2
+  ##       args: ["clone", "--depth=1", "https://github.com/my-org/my-project.git", "/files/projects/my-project"]
+  ##       volumeMounts:
+  ##         - name: '{{ include "server.fullname" . }}-data'
+  ##           mountPath: /files
+  initContainers: [ ]
+  sidecars: [ ]
+  extraVolumes: [ ]
+    # - name: environment
+    #   secret:
+    #     secretName: my-environment-json
+  extraVolumeMounts: [ ]
+    # - name: environment
+    #   mountPath: /config/environment
+    #   readOnly: true
 
   ## @section Hop
   hop:
     port: 8081
     user: admin
-  
-## deploy hop-web
+    # The password for user. Set password to let the chart create the secret
+    # <fullname> (in plain text in your values: prefer existingSecret).
+    # Leave both empty to create secret <fullname> yourself, with key "pass".
+    password: ""
+    existingSecret: ""
+    existingSecretPasswordKey: pass
+
+## @section Hop Web
 web:
   enabled: true
 
-## @param replicaCount number of replicas for the statefulset
+  # Hop Web sessions live in the memory of one pod. With more than one replica,
+  # enable sticky sessions on the ingress and service.http.sessionAffinity.
   replicaCount: 1
   image:
     name: docker.io/apache/hop-web
     pullPolicy: IfNotPresent
-    # Overrides the image tag
-    tag: "latest"
+    # Empty uses the chart's appVersion. See https://hub.docker.com/r/apache/hop-web/tags
+    tag: ""
+    # Environment variables, as a name: value map. See the Hop Web docs for
+    # HOP_WEB_SECURITY_MODE and the other HOP_WEB_* authentication settings.
+    env: { }
+      # HOP_PROJECT_NAME: my-project
+      # HOP_PROJECT_FOLDER: /hop/projects/my-project
+      # HOP_WEB_SECURITY_MODE: BASIC
+      # HOP_WEB_ADMIN_USER: admin
+
+  extraEnv: [ ]
+    # - name: HOP_WEB_ADMIN_PASSWORD
+    #   valueFrom:
+    #     secretKeyRef:
+    #       name: hop-web-admin
+    #       key: password
+
+  envFrom: [ ]
 
   imagePullSecrets: [ ]
 
@@ -147,7 +259,19 @@ web:
 
   podAnnotations: { }
 
+  podLabels: { }
+
+  # See server.podSecurityContext. With persistence on a volume user hop
+  # (uid 501) cannot write to, set fsGroup: 501.
   podSecurityContext: { }
+
+  securityContext: { }
+
+  serviceAccount:
+    create: false
+    name: ""
+    annotations: { }
+    automount: false
 
   service:
     http:
@@ -155,6 +279,34 @@ web:
       port: 8080
       targetPort: 8080
       name: http
+      nodePort:
+      sessionAffinity: ""
+      annotations: { }
+
+  resources: { }
+
+  ## HTTP checks on a static file. Tomcat accepts connections before Hop Web
+  ## is deployed, so a TCP check reports ready too early. /ui is not used: in
+  ## security mode NONE every request to it opens an HTTP session. With BASIC or
+  ## OAUTH2 the file redirects to the login page, which also passes. With
+  ## EXTERNAL (Tomcat) authentication, set httpGetPath: "" for TCP checks.
+  probes:
+    enabled: true
+    httpGetPath: /hop.ico
+    startup:
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 60
+    readiness:
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    liveness:
+      periodSeconds: 20
+      timeoutSeconds: 5
+      failureThreshold: 6
+
+  strategy: { }
 
   ingress:
     enabled: false
@@ -162,6 +314,8 @@ web:
     className:
     annotations:
       # kubernetes.io/ingress.class: nginx
+      # Sticky sessions with ingress-nginx, for more than one replica:
+      # nginx.ingress.kubernetes.io/affinity: cookie
     path: /
     pathType: Prefix
     hosts:
@@ -170,9 +324,6 @@ web:
     #  - secretName: chart-example-tls
     #    hosts:
     #      - web.example.com
-    # Mostly for argocd or any other CI that uses `helm template | kubectl apply` or similar
-    # If helm doesn't correctly detect your ingress API version you can set it here.
-    # apiVersion: networking.k8s.io/v1
 
   autoscaling:
     enabled: false
@@ -186,3 +337,31 @@ web:
   tolerations: [ ]
 
   affinity: { }
+
+  ## @section Hop Web persistence
+  ## One volume at mountPath (/hop). The chart then sets HOP_CONFIG_FOLDER to
+  ## /hop/config (project registrations, users, project access) and
+  ## HOP_AUDIT_FOLDER to /hop/audit, unless image.env sets them. Put projects
+  ## under /hop/projects.
+  ## It also adds -DHOP_AUTO_CREATE_CONFIG=Y to HOP_OPTIONS, so Hop Web writes
+  ## hop-config.json to the empty volume. Without it Hop Web keeps the
+  ## configuration in memory. If you set HOP_OPTIONS in image.env, add it there.
+  persistence:
+    enabled: false
+    existingClaim: ""
+    mountPath: /hop
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 5Gi
+    annotations: { }
+    keepOnUninstall: true
+
+  initContainers: [ ]
+  sidecars: [ ]
+  extraVolumes: [ ]
+  extraVolumeMounts: [ ]
+
+## @section Helm tests
+tests:
+  image: busybox:1.37

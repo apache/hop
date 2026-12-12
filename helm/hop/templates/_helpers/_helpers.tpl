@@ -157,3 +157,126 @@ Create the name of the service account to use
 {{- default "default" .Values.web.serviceAccount.name }}
 {{- end }}
 {{- end }}
+{{/*
+Shared helpers
+*/}}
+
+{{/*
+Image reference. An empty tag falls back to the chart's appVersion.
+Usage: include "hop.image" .Values.server.image ... with the root context as $
+*/}}
+{{- define "hop.image" -}}
+{{- $image := index . 0 -}}
+{{- $root := index . 1 -}}
+{{- printf "%s:%s" $image.name (toString (default $root.Chart.AppVersion $image.tag)) -}}
+{{- end }}
+
+{{/*
+Environment variables from a name -> value map.
+*/}}
+{{- define "hop.envMap" -}}
+{{- range $key, $val := . }}
+- name: {{ $key }}
+  value: {{ $val | quote }}
+{{- end }}
+{{- end }}
+
+{{/*
+startup, readiness and liveness probes on the named container port.
+Usage: include "hop.probes" (list .Values.server.probes "http")
+*/}}
+{{- define "hop.probes" -}}
+{{- $probes := index . 0 -}}
+{{- $port := index . 1 -}}
+{{- if $probes.enabled }}
+{{- $handler := dict "tcpSocket" (dict "port" $port) -}}
+{{- if $probes.httpGetPath }}
+{{- $handler = dict "httpGet" (dict "path" $probes.httpGetPath "port" $port) -}}
+{{- end }}
+{{- range $kind := list "startup" "readiness" "liveness" }}
+{{- with (index $probes $kind) }}
+{{ $kind }}Probe:
+  {{- toYaml (merge (dict) $handler .) | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Deployment strategy. An explicit strategy wins. Otherwise a single
+ReadWriteOnce volume created by the chart gets Recreate, because a rolling
+update cannot attach that volume to the new pod while the old one runs.
+Usage: include "hop.strategy" .Values.server
+*/}}
+{{- define "hop.strategy" -}}
+{{- $strategy := dict -}}
+{{- if .strategy }}
+{{- $strategy = deepCopy .strategy -}}
+{{- else if and .persistence.enabled (not .persistence.existingClaim) (has "ReadWriteOnce" (.persistence.accessModes | default list)) }}
+{{- /* Stop the old pod before the new one starts: Recreate for one replica, without
+       changing the type of a Deployment that existed before (server-side apply
+       cannot drop the rollingUpdate defaults the API server set on it) */}}
+{{- $strategy = dict "type" "RollingUpdate" "rollingUpdate" (dict "maxSurge" 0 "maxUnavailable" 1) -}}
+{{- end }}
+{{- if $strategy }}
+{{- toYaml $strategy }}
+{{- /* A Deployment that used RollingUpdate keeps its rollingUpdate settings, which Recreate refuses */}}
+{{- if and (eq (toString $strategy.type) "Recreate") (not (hasKey $strategy "rollingUpdate")) }}
+rollingUpdate: null
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+PersistentVolumeClaim created by the chart.
+Usage: include "hop.pvc" (list $persistence $name $labels)
+*/}}
+{{- define "hop.pvc" -}}
+{{- $persistence := index . 0 -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ index . 1 }}
+  labels:
+    {{- index . 2 | nindent 4 }}
+  annotations:
+    {{- if $persistence.keepOnUninstall }}
+    helm.sh/resource-policy: keep
+    {{- end }}
+    {{- with $persistence.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  accessModes:
+    {{- toYaml $persistence.accessModes | nindent 4 }}
+  {{- if $persistence.storageClass }}
+  {{- if eq "-" $persistence.storageClass }}
+  storageClassName: ""
+  {{- else }}
+  storageClassName: {{ $persistence.storageClass | quote }}
+  {{- end }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $persistence.size | quote }}
+{{- end }}
+
+{{/*
+hop-server extras
+*/}}
+
+{{- define "server.secretName" -}}
+{{- default (include "server.fullname" .) .Values.server.hop.existingSecret }}
+{{- end }}
+
+{{- define "server.claimName" -}}
+{{- default (printf "%s-data" (include "server.fullname" .)) .Values.server.persistence.existingClaim }}
+{{- end }}
+
+{{/*
+hop-web extras
+*/}}
+
+{{- define "web.claimName" -}}
+{{- default (printf "%s-data" (include "web.fullname" .)) .Values.web.persistence.existingClaim }}
+{{- end }}

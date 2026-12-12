@@ -17,7 +17,17 @@
 
 apiVersion: v2
 name: hop
-description: A Helm chart for hop services
+description: Apache Hop Server and Hop Web on Kubernetes
+home: https://hop.apache.org
+icon: https://hop.apache.org/img/hop-logo.svg
+sources:
+  - https://github.com/apache/hop/tree/main/helm/hop
+keywords:
+  - apache-hop
+  - etl
+  - data-orchestration
+# autoscaling/v2 (HorizontalPodAutoscaler) is GA from 1.23
+kubeVersion: ">=1.23.0-0"
 
 # A chart can be either an 'application' or a 'library' chart.
 #
@@ -32,10 +42,11 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.3.0
+version: 0.4.0
 
 # This is the version number of the application being deployed. This version number should be
 # incremented each time you make changes to the application. Versions are not expected to
 # follow Semantic Versioning. They should reflect the version the application is using.
 # It is recommended to use it with quotes.
-appVersion: "2.6.0"
+# The images default to this tag: set it to the Hop release the chart is released with.
+appVersion: "2.20.0"

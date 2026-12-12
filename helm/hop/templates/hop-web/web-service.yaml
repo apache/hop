@@ -22,13 +22,23 @@ metadata:
   name: {{ include "web.fullname" . }}
   labels:
     {{- include "web.labels" . | nindent 4 }}
+  {{- with .Values.web.service.http.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   type: {{ .Values.web.service.http.type }}
+  {{- with .Values.web.service.http.sessionAffinity }}
+  sessionAffinity: {{ . }}
+  {{- end }}
   ports:
     - port: {{ .Values.web.service.http.port }}
       targetPort: {{ .Values.web.service.http.targetPort }}
       protocol: TCP
       name: http
+      {{- if and .Values.web.service.http.nodePort (eq .Values.web.service.http.type "NodePort") }}
+      nodePort: {{ .Values.web.service.http.nodePort }}
+      {{- end }}
   selector:
     {{- include "web.selectorLabels" . | nindent 4 }}
 {{- end }}

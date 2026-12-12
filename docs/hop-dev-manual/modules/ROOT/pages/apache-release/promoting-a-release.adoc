@@ -103,6 +103,25 @@ docker buildx build --platform linux/amd64,linux/arm64 . -f docker/web-fatjar.Do
 - Mark the Release label as Latest
 - Update the release
 
+== Publish the Helm chart
+
+Only when the release includes a Helm chart.
+`helm repo add apache-hop https://hop.apache.org` reads `static/index.yaml` in the https://github.com/apache/hop-website[hop-website] repository.
+Add the new chart to it, with a link to the archive: the archive keeps every release, while older releases leave downloads.apache.org.
+
+Wait until the chart is on https://archive.apache.org/dist/hop/[archive.apache.org] (it follows the release area within a day), then:
+
+[source,bash]
+----
+mkdir chart && cd chart
+curl -fLO https://archive.apache.org/dist/hop/X.XX/hop-Y.Y.Y.tgz
+helm repo index . --url https://archive.apache.org/dist/hop/X.XX --merge ../hop-website/static/index.yaml
+cp index.yaml ../hop-website/static/index.yaml
+----
+
+Check that `index.yaml` still lists the older chart versions, then push it with the other website changes below.
+After the website is published, `helm repo update && helm search repo apache-hop/hop --versions` shows the new version.
+
 == Update the website
 
 edit following file and add a new release

@@ -26,29 +26,48 @@ spec:
   {{- if not .Values.server.autoscaling.enabled }}
   replicas: {{ .Values.server.replicaCount }}
   {{- end }}
+  {{- with (include "hop.strategy" .Values.server) }}
+  strategy:
+    {{- . | nindent 4 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "server.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/hop-server/server-config.yaml") . | sha256sum }}
+        {{- if .Values.server.hop.password }}
+        checksum/secret: {{ include (print $.Template.BasePath "/hop-server/server-secret.yaml") . | sha256sum }}
+        {{- end }}
+        {{- /* .Values.podAnnotations is the location chart 0.3.0 and older read */}}
+        {{- with (merge (dict) (.Values.server.podAnnotations | default dict) (.Values.podAnnotations | default dict)) }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       labels:
         {{- include "server.selectorLabels" . | nindent 8 }}
+        {{- with .Values.server.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
       {{- with .Values.server.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if or .Values.server.serviceAccount.create .Values.server.serviceAccount.name }}
+      serviceAccountName: {{ include "server.serviceAccountName" . }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.server.podSecurityContext | nindent 8 }}
+      {{- with .Values.server.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.server.securityContext | nindent 12 }}
-          image: "{{ .Values.server.image.name }}:{{ .Values.server.image.tag }}"
+          image: {{ include "hop.image" (list .Values.server.image .) | quote }}
           imagePullPolicy: {{ .Values.server.image.pullPolicy }}
           ports:
           - containerPort: {{ .Values.server.service.http.targetPort }}
@@ -63,27 +82,56 @@ spec:
             - name: HOP_SERVER_PASS
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "server.fullname" . }}
-                  key: pass
+                  name: {{ include "server.secretName" . }}
+                  key: {{ .Values.server.hop.existingSecretPasswordKey | default "pass" }}
             - name: HOP_SERVER_PORT
               valueFrom:
                 configMapKeyRef:
                   name: {{ include "server.fullname" . }}
                   key: port
-            {{- include "helpers.list-extra-env-variables" . | indent 12 }}
+            {{- include "hop.envMap" .Values.server.image.env | indent 12 }}
+            {{- with .Values.server.extraEnv }}
+            {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
+          {{- with .Values.server.envFrom }}
+          envFrom:
+            {{- tpl (toYaml .) $ | nindent 12 }}
+          {{- end }}
+          {{- include "hop.probes" (list .Values.server.probes .Values.server.service.http.name) | indent 10 }}
           {{- with .Values.server.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
-          {{- end }}    
+          {{- end }}
           volumeMounts:
             - name: {{ template "server.fullname" . }}-data
-              mountPath: /files 
+              mountPath: {{ .Values.server.persistence.mountPath | default "/files" }}
+            {{- with .Values.server.extraVolumeMounts }}
+            {{- tpl (toYaml .) $ | nindent 12 }}
+            {{- end }}
+        {{- with .Values.server.sidecars }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
       volumes:
         - name: {{ template "server.fullname" . }}-data
           {{- if .Values.server.persistence.enabled }}
           persistentVolumeClaim:
-            claimName: {{ .Values.server.persistence.existingClaim | default (printf "%s-%s" (include "server.fullname" .) "data") }}
+            claimName: {{ include "server.claimName" . }}
           {{- else }}
           emptyDir: {}
           {{- end }}
- {{- end }}
+        {{- with .Values.server.extraVolumes }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+      {{- with .Values.server.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.server.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

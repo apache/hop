@@ -39,3 +39,6 @@
 .idea/
 *.tmproj
 .vscode/
+
+# Test values for the chart CI, not part of the chart
+ci/

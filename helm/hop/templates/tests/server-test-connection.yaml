@@ -15,6 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
+{{- if .Values.server.enabled }}
 apiVersion: v1
 kind: Pod
 metadata:
@@ -25,8 +26,10 @@ metadata:
     "helm.sh/hook": test
 spec:
   containers:
-    - name: wget
-      image: busybox
-      command: [ 'wget' ]
-      args: [ '{{ include "server.fullname" . }}:{{ .Values.server.service.port }}' ]
+    - name: tcp-check
+      image: {{ .Values.tests.image | quote }}
+      {{- /* A TCP check: Hop Server answers HTTP requests with 401 until you log in */}}
+      command: [ 'nc' ]
+      args: [ '-z', '-w', '10', '{{ include "server.fullname" . }}', '{{ .Values.server.service.http.port }}' ]
   restartPolicy: Never
+{{- end }}

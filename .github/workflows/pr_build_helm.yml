@@ -1,0 +1,90 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#    http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+name: Hop PR Build (Helm chart)
+
+on:
+  push:
+    paths:
+      - 'helm/**'
+      - '.github/workflows/pr_build_helm.yml'
+  pull_request:
+    branches: [ 'main', 'release/**' ]
+    paths:
+      - 'helm/**'
+      - '.github/workflows/pr_build_helm.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    name: Lint and validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # helm, kind and kubectl come with the GitHub-hosted Ubuntu runner
+      - name: Tool versions
+        run: |
+          helm version
+          kind version
+          kubectl version --client
+
+      - name: Lint
+        working-directory: helm
+        run: |
+          helm lint --strict hop
+          for values in hop/ci/*-values.yaml; do
+            helm lint --strict hop -f "${values}"
+          done
+
+      # A server-side dry run validates every rendered object against the
+      # API server's schemas without pulling the Hop images.
+      - name: Create a kind cluster
+        run: kind create cluster --name hop-chart --wait 120s
+
+      - name: Validate rendered manifests
+        working-directory: helm
+        run: |
+          # Pods are refused until the namespace has its default service account
+          for i in $(seq 1 60); do
+            kubectl get serviceaccount default >/dev/null 2>&1 && break
+            sleep 2
+          done
+          for values in hop/ci/*-values.yaml; do
+            echo "::group::${values}"
+            helm template ci hop -f "${values}" | kubectl apply --dry-run=server -f -
+            echo "::endgroup::"
+          done
+
+      - name: Package
+        working-directory: helm
+        run: |
+          helm package hop -d "${RUNNER_TEMP}"
+          tar -tzf "${RUNNER_TEMP}"/hop-*.tgz | tee "${RUNNER_TEMP}/contents.txt"
+          grep -qx 'hop/LICENSE' "${RUNNER_TEMP}/contents.txt"
+          grep -qx 'hop/NOTICE' "${RUNNER_TEMP}/contents.txt"
+          if grep -q '^hop/ci/' "${RUNNER_TEMP}/contents.txt"; then
+            echo "The chart package must not contain the CI test values" >&2
+            exit 1
+          fi

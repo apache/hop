@@ -1,0 +1,55 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+# Test values for .github/workflows/pr_build_helm.yml
+podAnnotations:
+  legacy: "yes"
+server:
+  podAnnotations:
+    fresh: "yes"
+  podLabels:
+    team: data
+  nodeSelector: {disk: ssd}
+  tolerations: [{key: k, operator: Exists}]
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          podAffinityTerm: {topologyKey: kubernetes.io/hostname, labelSelector: {matchLabels: {app: x}}}
+  autoscaling: {enabled: true, targetMemoryUtilizationPercentage: 70}
+  persistence: {enabled: true, storageClass: fast}
+  hop: {password: s3cret}
+  serviceAccount: {create: true, annotations: {iam.gke.io/gcp-service-account: hop@p.iam.gserviceaccount.com}}
+  extraEnv:
+    - name: RELEASE
+      value: '{{ .Release.Name }}'
+  initContainers:
+    - name: git-clone
+      image: alpine/git:2.47.2
+      args: [clone, https://example.com/p.git, /files/projects/p]
+      volumeMounts:
+        - name: '{{ include "server.fullname" . }}-data'
+          mountPath: /files
+  ingress: {enabled: true}
+  service: {http: {type: NodePort, nodePort: 30081, sessionAffinity: ClientIP, annotations: {a: b}}}
+web:
+  image: {env: {HOP_WEB_SECURITY_MODE: BASIC}}
+  persistence: {enabled: true, storageClass: "-"}
+  extraEnv:
+    - name: HOP_WEB_ADMIN_PASSWORD
+      valueFrom: {secretKeyRef: {name: hop-web-admin, key: password}}
+  probes: {httpGetPath: /ui, liveness: {}}

@@ -1,0 +1,60 @@
+{{- /*
+ Licensed to the Apache Software Foundation (ASF) under one
+ or more contributor license agreements.  See the NOTICE file
+ distributed with this work for additional information
+ regarding copyright ownership.  The ASF licenses this file
+ to you under the Apache License, Version 2.0 (the
+ "License"); you may not use this file except in compliance
+ with the License.  You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing,
+ software distributed under the License is distributed on an
+ "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ KIND, either express or implied.  See the License for the
+ specific language governing permissions and limitations
+ under the License.
+*/ -}}
+Apache Hop chart {{ .Chart.Version }} (Hop {{ .Chart.AppVersion }}), release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+{{- if .Values.server.enabled }}
+
+Hop Server: {{ include "hop.image" (list .Values.server.image .) }}
+{{- if .Values.server.ingress.enabled }}
+  URL: http{{ if .Values.server.ingress.tls }}s{{ end }}://{{ (first (.Values.server.ingress.hosts | default (list "<ingress address>"))) }}{{ .Values.server.ingress.path }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "server.fullname" . }} {{ .Values.server.hop.port }}:{{ .Values.server.service.http.port }}
+  then open http://localhost:{{ .Values.server.hop.port }}
+{{- end }}
+  User: {{ .Values.server.hop.user }}
+{{- if and (not .Values.server.hop.password) (not .Values.server.hop.existingSecret) }}
+  The password is read from secret "{{ include "server.fullname" . }}" (key "pass"). If it does not exist yet:
+    kubectl -n {{ .Release.Namespace }} create secret generic {{ include "server.fullname" . }} --from-literal=pass=<password>
+{{- end }}
+{{- if not .Values.server.persistence.enabled }}
+  WARNING: server.persistence.enabled is false. Files under {{ .Values.server.persistence.mountPath | default "/files" }} are lost when the pod restarts.
+{{- end }}
+{{- if or .Values.server.autoscaling.enabled (gt (int .Values.server.replicaCount) 1) }}
+  WARNING: Hop Server keeps pipeline and workflow status in memory. With more than one replica behind
+  one Service, a status request can reach a pod that did not run the pipeline. Use one replica, or
+  enable session affinity (server.service.http.sessionAffinity: ClientIP).
+{{- end }}
+{{- end }}
+{{- if .Values.web.enabled }}
+
+Hop Web: {{ include "hop.image" (list .Values.web.image .) }}
+{{- if .Values.web.ingress.enabled }}
+  URL: http{{ if .Values.web.ingress.tls }}s{{ end }}://{{ (first (.Values.web.ingress.hosts | default (list "<ingress address>"))) }}{{ .Values.web.ingress.path }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "web.fullname" . }} 8080:{{ .Values.web.service.http.port }}
+  then open http://localhost:8080/ui
+{{- end }}
+{{- if not .Values.web.persistence.enabled }}
+  WARNING: web.persistence.enabled is false. Project registrations, users and settings in
+  HOP_CONFIG_FOLDER are lost when the pod restarts.
+{{- end }}
+{{- if or .Values.web.autoscaling.enabled (gt (int .Values.web.replicaCount) 1) }}
+  WARNING: Hop Web sessions live in the memory of one pod. With more than one replica, enable
+  sticky sessions on the ingress and session affinity on the Service (web.service.http.sessionAffinity: ClientIP).
+{{- end }}
+{{- end }}
