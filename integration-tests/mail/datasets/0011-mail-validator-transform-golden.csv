@@ -1,0 +1,5 @@
+email,syntax_valid,syntax_status,mailbox_valid,mailbox_status,closed_valid,closed_status
+roadrunner@acme.be,Y,VALID,Y,VALID,N,UNKNOWN
+nobody@acme.be,Y,VALID,N,INVALID,N,UNKNOWN
+not-an-address,N,INVALID,N,INVALID,N,INVALID
+,N,INVALID,N,INVALID,N,INVALID

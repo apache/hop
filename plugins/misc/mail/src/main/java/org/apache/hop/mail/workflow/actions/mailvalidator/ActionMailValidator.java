@@ -27,6 +27,9 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.mail.common.validation.MailAddressValidator;
+import org.apache.hop.mail.common.validation.MailValidationLevel;
+import org.apache.hop.mail.common.validation.MailValidationResult;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.workflow.WorkflowMeta;
@@ -94,38 +97,39 @@ public class ActionMailValidator extends ActionBase implements Cloneable, IActio
 
     String realDefaultSMTP = resolve(defaultSMTP);
     int timeOut = Const.toInt(resolve(timeout), 0);
+    MailValidationLevel level =
+        smtpCheck ? MailValidationLevel.MAILBOX : MailValidationLevel.SYNTAX;
 
     // Split the mail-address: separated by variables
     String[] mailsCheck = realEmailAddress.split(" ");
-    boolean exitloop = false;
     boolean mailIsValid = false;
-    String mailError = null;
-    for (int i = 0; i < mailsCheck.length && !exitloop; i++) {
-      String email = mailsCheck[i];
-      if (isDetailed()) {
-        logDetailed(BaseMessages.getString(PKG, "ActionMailValidator.CheckingMail", email));
-      }
+    try (MailAddressValidator validator =
+        new MailAddressValidator(getLogChannel(), level, realSender, null, timeOut)) {
+      for (String email : mailsCheck) {
+        if (isDetailed()) {
+          logDetailed(BaseMessages.getString(PKG, "ActionMailValidator.CheckingMail", email));
+        }
 
-      // Check if address is valid
-      MailValidationResult resultValidator =
-          MailValidation.isAddressValid(
-              getLogChannel(), email, realSender, realDefaultSMTP, timeOut, smtpCheck);
+        // An unknown answer (port 25 blocked, greylisting) counts as not valid.
+        MailValidationResult resultValidator = validator.validate(email, realDefaultSMTP);
+        mailIsValid = resultValidator.isValid(false);
 
-      mailIsValid = resultValidator.isValide();
-      mailError = resultValidator.getErrorMessage();
-
-      if (isDetailed()) {
-        if (mailIsValid) {
-          logDetailed(BaseMessages.getString(PKG, "ActionMailValidator.MailValid", email));
-        } else {
-          logDetailed(BaseMessages.getString(PKG, "ActionMailValidator.MailNotValid", email));
-          logDetailed(mailError);
+        if (isDetailed()) {
+          if (mailIsValid) {
+            logDetailed(BaseMessages.getString(PKG, "ActionMailValidator.MailValid", email));
+          } else {
+            logDetailed(BaseMessages.getString(PKG, "ActionMailValidator.MailNotValid", email));
+            logDetailed(resultValidator.message());
+          }
+        }
+        // invalid mail? exit loop
+        if (!mailIsValid) {
+          break;
         }
       }
-      // invalid mail? exit loop
-      if (!resultValidator.isValide()) {
-        exitloop = true;
-      }
+    } catch (IllegalArgumentException e) {
+      logError(e.getMessage());
+      return result;
     }
 
     result.setResult(mailIsValid);

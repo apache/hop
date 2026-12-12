@@ -1,0 +1,58 @@
+{
+  "database_replacements": [],
+  "autoOpening": true,
+  "description": "",
+  "persist_filename": "",
+  "test_type": "UNIT_TEST",
+  "variableValues": [],
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "email",
+          "data_set_field": "email"
+        },
+        {
+          "transform_field": "syntax_valid",
+          "data_set_field": "syntax_valid"
+        },
+        {
+          "transform_field": "syntax_status",
+          "data_set_field": "syntax_status"
+        },
+        {
+          "transform_field": "mailbox_valid",
+          "data_set_field": "mailbox_valid"
+        },
+        {
+          "transform_field": "mailbox_status",
+          "data_set_field": "mailbox_status"
+        },
+        {
+          "transform_field": "closed_valid",
+          "data_set_field": "closed_valid"
+        },
+        {
+          "transform_field": "closed_status",
+          "data_set_field": "closed_status"
+        }
+      ],
+      "field_order": [
+        "email",
+        "syntax_valid",
+        "syntax_status",
+        "mailbox_valid",
+        "mailbox_status",
+        "closed_valid",
+        "closed_status"
+      ],
+      "data_set_name": "0011-mail-validator-transform-golden",
+      "transform_name": "Result"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0011-mail-validator-transform UNIT",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0011-mail-validator-transform.hpl"
+}
