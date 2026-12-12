@@ -136,6 +136,12 @@ server:
       timeoutSeconds: 5
       failureThreshold: 6
 
+  # Seconds Kubernetes waits for the pod to stop before it kills it. Empty uses
+  # the Kubernetes default (30). To let running pipelines and workflows finish
+  # on shutdown, set HOP_SERVER_SHUTDOWN_TIMEOUT in image.env and make this a
+  # little longer.
+  terminationGracePeriodSeconds:
+
   # Set a deployment strategy. Empty uses the Kubernetes default (RollingUpdate).
   # When the chart creates a ReadWriteOnce volume, empty stops the old pod before
   # the new one starts (maxSurge 0, maxUnavailable 1): the new pod cannot mount
@@ -305,6 +311,8 @@ web:
       periodSeconds: 20
       timeoutSeconds: 5
       failureThreshold: 6
+
+  terminationGracePeriodSeconds:
 
   strategy: { }
 

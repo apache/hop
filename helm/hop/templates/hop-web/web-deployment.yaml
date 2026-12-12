@@ -55,6 +55,9 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.web.podSecurityContext | nindent 8 }}
+      {{- with .Values.web.terminationGracePeriodSeconds }}
+      terminationGracePeriodSeconds: {{ . }}
+      {{- end }}
       {{- with .Values.web.initContainers }}
       initContainers:
         {{- tpl (toYaml .) $ | nindent 8 }}

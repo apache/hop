@@ -32,6 +32,10 @@ server:
           podAffinityTerm: {topologyKey: kubernetes.io/hostname, labelSelector: {matchLabels: {app: x}}}
   autoscaling: {enabled: true, targetMemoryUtilizationPercentage: 70}
   persistence: {enabled: true, storageClass: fast}
+  terminationGracePeriodSeconds: 330
+  image:
+    env:
+      HOP_SERVER_SHUTDOWN_TIMEOUT: "300"
   hop: {password: s3cret}
   serviceAccount: {create: true, annotations: {iam.gke.io/gcp-service-account: hop@p.iam.gserviceaccount.com}}
   extraEnv:

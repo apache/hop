@@ -129,6 +129,7 @@ Both `server` and `web` take:
 | `probes` | on | Startup, readiness and liveness checks: TCP for the server, HTTP for web |
 | `strategy` | `{}` | Deployment strategy. Empty: `RollingUpdate`, which with a chart-created ReadWriteOnce volume stops the old pod first (`maxSurge: 0`) |
 | `resources` | `{}` | CPU and memory requests and limits |
+| `terminationGracePeriodSeconds` | empty (30) | Seconds to wait for the pod to stop. For Hop Server, set it a little longer than `HOP_SERVER_SHUTDOWN_TIMEOUT` |
 | `service.http.*` | | `type`, `port`, `targetPort`, `name`, `nodePort`, `sessionAffinity`, `annotations` |
 | `ingress.*` | disabled | `enabled`, `className`, `annotations`, `path`, `pathType`, `hosts`, `tls`. Without hosts, the ingress matches every host |
 | `autoscaling.*` | disabled | Creates a HorizontalPodAutoscaler |
