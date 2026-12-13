@@ -1013,7 +1013,7 @@ public class GitCommitPerspective implements IHopPerspective {
   /**
    * The short commit id to append to the status, or nothing at all if git did not hand one back.
    */
-  private String getCommitIdLabel(String commitId) {
+  static String getCommitIdLabel(String commitId) {
     if (commitId == null || commitId.length() < 7) {
       return "";
     }

@@ -333,11 +333,15 @@ public class GitGuiPlugin
     if (perspective != null && perspective.isInitialized()) {
       perspective.activate();
     } else {
-      gitCommitOnWeb();
+      commitInDialog();
     }
   }
 
-  public void gitCommitOnWeb() {
+  /**
+   * Commit without the Git commit perspective: pick the changed files below the selection in a
+   * dialog and enter a commit message in another. Only used when that perspective is switched off.
+   */
+  private void commitInDialog() {
 
     try {
       // Ask the user to select the list of changed files in the commit...
@@ -349,11 +353,7 @@ public class GitGuiPlugin
       List<String> changedFilesToCommit = filesBelow(paths, git::getRevertPathFiles);
       List<String> committedFiles = new ArrayList<>();
       if (changedFilesToCommit.isEmpty()) {
-        MessageBox box =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-        box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToCommit.Header"));
-        box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToCommit.Message"));
-        box.open();
+        showStatusInfo(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToCommit.Message"));
       } else {
         String[] files = changedFilesToCommit.toArray(new String[0]);
         int[] selectedIndexes = new int[files.length];
@@ -401,7 +401,15 @@ public class GitGuiPlugin
                     message,
                     false);
             switch (result.outcome()) {
-              case COMMITTED -> committedFiles.addAll(selectedFiles);
+              case COMMITTED -> {
+                committedFiles.addAll(selectedFiles);
+                showStatusMessage(
+                    BaseMessages.getString(
+                        PKG,
+                        "GitCommitPerspective.Status.Committed.Message",
+                        Integer.toString(selectedFiles.size()),
+                        GitCommitPerspective.getCommitIdLabel(git.getCommitId(Constants.HEAD))));
+              }
               case REFUSED -> showCommitRefused(result.detail());
               case PARTIAL_COMMIT_DURING_OPERATION -> showPartialCommitRefused(result.detail());
             }
@@ -1145,16 +1153,6 @@ public class GitGuiPlugin
       boolean branchDeleted =
           GitBranchActions.deleteLocalBranch(HopGui.getInstance().getShell(), git, branchToDelete);
       if (branchDeleted) {
-        MessageBox pullSuccessful =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_INFORMATION);
-        pullSuccessful.setText(
-            BaseMessages.getString(
-                PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranchSuccessFul.Header"));
-        pullSuccessful.setMessage(
-            BaseMessages.getString(
-                PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranchSuccessFul.Message"));
-        pullSuccessful.open();
-
         // Refresh the git history, file explorer tree, change colors...
         //
         refreshGitPerspective(true);

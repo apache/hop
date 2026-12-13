@@ -44,7 +44,7 @@ public class GitBranchActions {
    * @param shell the parent of the dialogs
    * @param git the repository
    * @param name the short name of the local branch
-   * @return true if the branch was deleted
+   * @return true if the branch was deleted. The status bar then says so.
    */
   public static boolean deleteLocalBranch(Shell shell, UIGit git, String name) {
     // The current branch can't be deleted
@@ -91,6 +91,11 @@ public class GitBranchActions {
 
     // Confirmed, also for a branch which isn't merged: the check above is the one git does
     //
-    return git.deleteBranch(name, true);
+    if (!git.deleteBranch(name, true)) {
+      return false;
+    }
+    GitGuiPlugin.getInstance()
+        .showStatusMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Status.BranchDeleted", name));
+    return true;
   }
 }
