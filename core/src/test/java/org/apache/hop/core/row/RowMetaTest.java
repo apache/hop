@@ -518,4 +518,33 @@ class RowMetaTest {
       rowMeta.addValueMeta(i, new ValueMetaInteger(null));
     }
   }
+
+  @Test
+  void typedGettersFailClearlyOnAnIndexWithoutField() {
+    Object[] row = new Object[] {"a", 1L, null, null, null, null};
+    int badIndex = rowMeta.size();
+    List<ThrowingGetter> getters =
+        List.of(
+            rowMeta::getString,
+            rowMeta::getInteger,
+            rowMeta::getNumber,
+            rowMeta::getDate,
+            rowMeta::getBigNumber,
+            rowMeta::getBoolean,
+            rowMeta::getBinary,
+            rowMeta::isNull);
+    for (ThrowingGetter getter : getters) {
+      HopValueException e = assertThrows(HopValueException.class, () -> getter.get(row, badIndex));
+      assertTrue(
+          e.getMessage().contains("No field at index " + badIndex),
+          "Unexpected message: " + e.getMessage());
+      HopValueException negative = assertThrows(HopValueException.class, () -> getter.get(row, -1));
+      assertTrue(negative.getMessage().contains("No field at index -1"));
+    }
+  }
+
+  @FunctionalInterface
+  private interface ThrowingGetter {
+    Object get(Object[] row, int index) throws HopValueException;
+  }
 }

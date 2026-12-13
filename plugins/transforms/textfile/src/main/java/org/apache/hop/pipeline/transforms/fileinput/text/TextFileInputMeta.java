@@ -958,27 +958,27 @@ public class TextFileInputMeta
 
   @Override
   public boolean hasHeader() {
-    return content != null && content.header;
+    return content.header;
   }
 
   @Override
   public boolean skipEmptyLines() {
-    return content != null && content.isNoEmptyLines();
+    return content.isNoEmptyLines();
   }
 
   @Override
   public String getEscapeCharacter() {
-    return content == null ? null : content.escapeCharacter;
+    return content.escapeCharacter;
   }
 
   @Override
   public String getDelimiter() {
-    return content == null ? null : content.separator;
+    return content.separator;
   }
 
   @Override
   public String getEnclosure() {
-    return content == null ? null : content.enclosure;
+    return content.enclosure;
   }
 
   /**
@@ -1061,7 +1061,7 @@ public class TextFileInputMeta
 
   @Override
   public boolean isNullIfNotEnclosed() {
-    return content != null && content.nullIfNotEnclosed;
+    return content.nullIfNotEnclosed;
   }
 
   @Override

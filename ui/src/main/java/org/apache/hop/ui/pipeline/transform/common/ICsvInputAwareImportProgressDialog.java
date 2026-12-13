@@ -40,6 +40,7 @@ public interface ICsvInputAwareImportProgressDialog {
    *     exceptions are ignored and a null value is returned
    * @return the row value at the given index
    */
+  @SuppressWarnings("javabugs:S2259") // callers skip null rows before asking for a value
   default String getStringFromRow(
       final IRowMeta rowMeta, final Object[] row, final int index, final boolean failOnParseError)
       throws HopException {

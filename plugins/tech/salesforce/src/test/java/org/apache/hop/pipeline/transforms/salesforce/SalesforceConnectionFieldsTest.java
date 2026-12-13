@@ -151,6 +151,32 @@ class SalesforceConnectionFieldsTest {
     assertTrue(exception.getMessage().toLowerCase().contains("queryable"));
   }
 
+  /** An object Salesforce doesn't describe has no fields; this used to be null and NPE. */
+  @Test
+  void testGetObjectFields_undescribedObjectHasNoFields() throws Exception {
+    when(mockBinding.describeSObject("Unknown")).thenReturn(null);
+
+    assertEquals(0, connection.getObjectFields("Unknown").length);
+    assertEquals(0, connection.getObjectFields("Unknown", true).length);
+    assertEquals(0, connection.getFields("Unknown").length);
+  }
+
+  /** A reference to an object Salesforce doesn't describe adds no lookup fields. */
+  @Test
+  void testGetFields_referenceToUndescribedObject() throws Exception {
+    Field reference = mock(Field.class);
+    when(reference.getName()).thenReturn("OwnerId");
+    when(reference.getType()).thenReturn(FieldType.reference);
+    when(reference.getReferenceTo()).thenReturn(new String[] {"Unknown"});
+    when(reference.getRelationshipName()).thenReturn("Owner");
+    when(mockBinding.describeSObject("Unknown")).thenReturn(null);
+
+    String[] fieldNames = connection.getFields(new Field[] {reference}, false);
+
+    assertEquals(1, fieldNames.length);
+    assertEquals("OwnerId", fieldNames[0]);
+  }
+
   @Test
   void testGetObjectFields_excludeNonUpdatable() throws Exception {
     DescribeSObjectResult mockDescribe = mock(DescribeSObjectResult.class);

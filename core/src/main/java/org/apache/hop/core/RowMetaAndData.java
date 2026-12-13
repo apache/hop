@@ -275,7 +275,12 @@ public class RowMetaAndData implements Cloneable {
   }
 
   public boolean isNumeric(int index) {
-    return rowMeta.getValueMeta(index).isNumeric();
+    IValueMeta valueMeta = rowMeta.getValueMeta(index);
+    if (valueMeta == null) {
+      throw new IndexOutOfBoundsException(
+          "No field at index " + index + " in a row with " + rowMeta.size() + " field(s)");
+    }
+    return valueMeta.isNumeric();
   }
 
   public int size() {

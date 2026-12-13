@@ -4713,9 +4713,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
   }
 
   private void restoreAfterSnapshot() {
-    if (workflowMeta != null) {
-      workflowMeta.setInternalHopVariables(variables);
-    }
+    workflowMeta.setInternalHopVariables(variables);
     clearSettings();
     snapshotUndo.resetPositionUndoMark();
     updateGui();
@@ -5909,7 +5907,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
 
   @Override
   public List<IGuiContextHandler> getContextHandlers() {
-    return null;
+    return new ArrayList<>();
   }
 
   @GuiContextAction(

@@ -383,12 +383,14 @@ public final class LineageRemoteRuns {
   }
 
   /** The run id a pipeline run reports under: the client's when it took one over. */
+  @SuppressWarnings("javabugs:S2259") // pipeline never null; helper null checks serve others
   public static String runIdOf(IPipelineEngine<PipelineMeta> pipeline) {
     RemoteRun remoteRun = adopted(pipeline);
     return remoteRun != null ? remoteRun.runId() : pipeline.getLogChannelId();
   }
 
   /** The run id a workflow run reports under: the client's when it took one over. */
+  @SuppressWarnings("javabugs:S2259") // workflow never null; helper null checks serve others
   public static String runIdOf(IWorkflowEngine<WorkflowMeta> workflow) {
     RemoteRun remoteRun = adopted(workflow);
     return remoteRun != null ? remoteRun.runId() : workflow.getLogChannelId();

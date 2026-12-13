@@ -297,6 +297,7 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
   VectorRecord toRecord(Object[] row) throws HopException {
     String content = getString(row, data.contentFieldIndex);
     // Taken as the raw value: a field of the Vector value type is already a float[].
+    @SuppressWarnings("javabugs:S2259") // row comes from getRow(), null-checked in processRow()
     Object embedding = row[data.embeddingFieldIndex];
     if (Utils.isEmpty(content) || VectorValues.isEmpty(embedding)) {
       return null;
@@ -351,6 +352,7 @@ public class VectorStoreUpsert extends BaseTransform<VectorStoreUpsertMeta, Vect
   }
 
   /** The chunk index of a row: null when there is none. */
+  @SuppressWarnings("javabugs:S2259") // index from requireFieldIndex(): the row meta has the field
   private Long chunkIndex(Object[] row) throws HopException {
     if (data.chunkIndexFieldIndex < 0) {
       return null;

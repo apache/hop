@@ -626,9 +626,7 @@ public class MetaSelectionLine<T extends IHopMetadata> extends Composite {
    */
   public void setMetadataProvider(IHopMetadataProvider metadataProvider) {
     this.metadataProvider = metadataProvider;
-    if (manager != null) {
-      manager.setMetadataProvider(metadataProvider);
-    }
+    manager.setMetadataProvider(metadataProvider);
     try {
       fillItems();
     } catch (HopException e) {

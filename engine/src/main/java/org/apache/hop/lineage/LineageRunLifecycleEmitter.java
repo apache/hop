@@ -460,6 +460,7 @@ public final class LineageRunLifecycleEmitter {
    * Server that reports a client's run is that client's run ({@link LineageRemoteRuns}).
    */
   static LineageContext.Builder pipelineRunContext(IPipelineEngine<PipelineMeta> pipeline) {
+    @SuppressWarnings("javabugs:S2259") // pipeline never null; helper null checks serve others
     PipelineMeta meta = pipeline.getPipelineMeta();
     String filename = pipeline.getFilename();
     if (Utils.isEmpty(filename) && meta != null) {
@@ -567,6 +568,7 @@ public final class LineageRunLifecycleEmitter {
 
   /** Who a workflow run is; see {@link #pipelineRunContext}. */
   static LineageContext.Builder workflowRunContext(IWorkflowEngine<WorkflowMeta> workflow) {
+    @SuppressWarnings("javabugs:S2259") // workflow never null; helper null checks serve others
     WorkflowMeta meta = workflow.getWorkflowMeta();
     LineageContext.Builder ctx =
         LineageContext.builder()
@@ -594,6 +596,7 @@ public final class LineageRunLifecycleEmitter {
       RunLifecyclePhase phase,
       String detail,
       long timestampMillis) {
+    @SuppressWarnings("javabugs:S2259") // workflow never null; helper null checks serve others
     WorkflowMeta meta = workflow.getWorkflowMeta();
     LineageContext.Builder ctx =
         workflowRunContext(workflow)

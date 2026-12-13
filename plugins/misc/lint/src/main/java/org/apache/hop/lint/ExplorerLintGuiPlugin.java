@@ -693,10 +693,10 @@ public class ExplorerLintGuiPlugin {
   }
 
   private static void excludeFromLinting(Selection selection) throws Exception {
-    HopGui hopGui = HopGui.peekInstance();
+    // Runs from a context-menu action, so the GUI exists: getInstance(), not peekInstance().
     String reason =
         new EnterStringDialog(
-                hopGui.getShell(),
+                HopGui.getInstance().getShell(),
                 "",
                 BaseMessages.getString(PKG, "ExplorerLintGuiPlugin.Exclude.Reason.Title"),
                 BaseMessages.getString(

@@ -101,7 +101,7 @@ public class DatabaseTableInfoTab implements IHopFileTypeHandler {
       DatabaseTreeNode.Kind kind) {
     this.host = host;
     this.workbench = workbench;
-    this.databaseMeta = databaseMeta;
+    this.databaseMeta = Objects.requireNonNull(databaseMeta, "databaseMeta");
     this.schemaName = schemaName;
     this.tableName = tableName;
     this.kind = kind == null ? DatabaseTreeNode.Kind.TABLE : kind;
@@ -185,21 +185,19 @@ public class DatabaseTableInfoTab implements IHopFileTypeHandler {
   }
 
   public void loadDetails() {
-    if (databaseMeta != null) {
-      DatabaseMeta freshMeta = workbench.reloadConnectionMeta(databaseMeta.getName());
-      if (freshMeta == null) {
-        new ErrorDialog(
-            host.getShell(),
-            BaseMessages.getString(PKG, "DatabasePerspective.Error.Title"),
-            BaseMessages.getString(
-                PKG, "DatabasePerspective.Error.ConnectionNotFound", databaseMeta.getName()),
-            new HopException(
-                BaseMessages.getString(
-                    PKG, "DatabasePerspective.Error.ConnectionNotFound", databaseMeta.getName())));
-        return;
-      }
-      this.databaseMeta = freshMeta;
+    DatabaseMeta freshMeta = workbench.reloadConnectionMeta(databaseMeta.getName());
+    if (freshMeta == null) {
+      new ErrorDialog(
+          host.getShell(),
+          BaseMessages.getString(PKG, "DatabasePerspective.Error.Title"),
+          BaseMessages.getString(
+              PKG, "DatabasePerspective.Error.ConnectionNotFound", databaseMeta.getName()),
+          new HopException(
+              BaseMessages.getString(
+                  PKG, "DatabasePerspective.Error.ConnectionNotFound", databaseMeta.getName())));
+      return;
     }
+    this.databaseMeta = freshMeta;
     String qualified =
         databaseMeta.getQuotedSchemaTableCombination(host.getVariables(), schemaName, tableName);
     String description =

@@ -159,8 +159,16 @@ public class DriverKeyspace implements Keyspace {
   public void updateTableCQL3(
       String tableName, IRowMeta rowMeta, List<Integer> keyIndexes, ILogChannel log)
       throws Exception {
-    CqlSession session = getSession();
     ITableMetaData table = getTableMetaData(tableName);
+    if (table == null) {
+      throw new HopException(
+          "Unable to add columns: table '"
+              + tableName
+              + "' doesn't exist in keyspace '"
+              + name
+              + "'");
+    }
+    CqlSession session = getSession();
     for (IValueMeta valueMeta : rowMeta.getValueMetaList()) {
       if (!table.columnExistsInSchema(valueMeta.getName())) {
         DataType dataType = CassandraUtils.getCassandraDataTypeFromValueMeta(valueMeta);

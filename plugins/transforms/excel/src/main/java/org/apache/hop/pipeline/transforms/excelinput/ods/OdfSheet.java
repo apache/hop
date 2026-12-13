@@ -113,6 +113,7 @@ public class OdfSheet implements IKSheet {
   }
 
   @Override
+  @SuppressWarnings("javabugs:S2259") // getRowByIndex adds rows up to rownr, never null
   public IKCell[] getRow(int rownr) {
     if (rownr >= nrOfRows) {
       throw new ArrayIndexOutOfBoundsException("Read beyond last row: " + rownr);

@@ -213,6 +213,12 @@ public class YamlReader {
       return processMapRow(rowMeta, dataList, true);
     }
 
+    if (rowMeta.isEmpty()) {
+      // No fields to put a scalar list value in: the document gives no rows, as a map document
+      // without fields does.
+      finishDocument();
+      return new Object[0];
+    }
     IValueMeta valueMeta = rowMeta.getValueMeta(0);
     return new Object[] {getValue(dataList, valueMeta)};
   }

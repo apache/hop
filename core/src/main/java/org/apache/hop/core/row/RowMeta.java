@@ -376,6 +376,23 @@ public class RowMeta implements IRowMeta {
   }
 
   /**
+   * Like {@link #getValueMeta(int)}, but fails with a clear message instead of returning null when
+   * there is no field at the given index.
+   *
+   * @param index the index of the field
+   * @return the value metadata at that index, never null
+   * @throws HopValueException when the index is outside of this row metadata
+   */
+  private IValueMeta getExistingValueMeta(int index) throws HopValueException {
+    IValueMeta meta = getValueMeta(index);
+    if (meta == null) {
+      throw new HopValueException(
+          "No field at index " + index + " in a row with " + size() + " field(s)");
+    }
+    return meta;
+  }
+
+  /**
    * Replaces a value meta entry in the row metadata with another one
    *
    * @param index The index in the row to replace at
@@ -428,7 +445,7 @@ public class RowMeta implements IRowMeta {
     if (dataRow == null) {
       return null;
     }
-    IValueMeta meta = getValueMeta(index);
+    IValueMeta meta = getExistingValueMeta(index);
     return meta.getString(dataRow[index]);
   }
 
@@ -445,7 +462,7 @@ public class RowMeta implements IRowMeta {
     if (dataRow == null) {
       return null;
     }
-    IValueMeta meta = getValueMeta(index);
+    IValueMeta meta = getExistingValueMeta(index);
     return meta.getInteger(dataRow[index]);
   }
 
@@ -462,7 +479,7 @@ public class RowMeta implements IRowMeta {
     if (dataRow == null) {
       return null;
     }
-    IValueMeta meta = getValueMeta(index);
+    IValueMeta meta = getExistingValueMeta(index);
     return meta.getNumber(dataRow[index]);
   }
 
@@ -479,7 +496,7 @@ public class RowMeta implements IRowMeta {
     if (dataRow == null) {
       return null;
     }
-    IValueMeta meta = getValueMeta(index);
+    IValueMeta meta = getExistingValueMeta(index);
     return meta.getDate(dataRow[index]);
   }
 
@@ -496,7 +513,7 @@ public class RowMeta implements IRowMeta {
     if (dataRow == null) {
       return null;
     }
-    IValueMeta meta = getValueMeta(index);
+    IValueMeta meta = getExistingValueMeta(index);
     return meta.getBigNumber(dataRow[index]);
   }
 
@@ -514,7 +531,7 @@ public class RowMeta implements IRowMeta {
     if (dataRow == null) {
       return null;
     }
-    IValueMeta meta = getValueMeta(index);
+    IValueMeta meta = getExistingValueMeta(index);
     return meta.getBoolean(dataRow[index]);
   }
 
@@ -531,7 +548,7 @@ public class RowMeta implements IRowMeta {
     if (dataRow == null) {
       return null;
     }
-    IValueMeta meta = getValueMeta(index);
+    IValueMeta meta = getExistingValueMeta(index);
     return meta.getBinary(dataRow[index]);
   }
 
@@ -612,7 +629,7 @@ public class RowMeta implements IRowMeta {
       // I guess so...
       return true;
     }
-    return getValueMeta(index).isNull(dataRow[index]);
+    return getExistingValueMeta(index).isNull(dataRow[index]);
   }
 
   /**

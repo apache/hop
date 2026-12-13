@@ -187,6 +187,7 @@ public class KafkaProducerOutput
    * @return the topic name for this row
    * @throws HopException if the row carries no usable topic
    */
+  @SuppressWarnings("javabugs:S2259") // topicFieldIndex >= 0 was found in the input row meta
   private String resolveTopic(Object[] r) throws HopException {
     if (data.topicFieldIndex < 0) {
       return data.topic;

@@ -131,6 +131,7 @@ public class ProjectsConfigHelper {
    * Normalizes a project location. If the location points to an archive file (.zip or .jar), it is
    * converted to a Commons VFS archive URI (e.g. zip:file:///path/to/archive.zip!/).
    */
+  @SuppressWarnings("javabugs:S2259") // resolved comes from trim() on a non-empty path: never null
   public static String normalizeProjectHome(String path, IVariables variables) {
     if (StringUtils.isEmpty(path)) {
       return path;

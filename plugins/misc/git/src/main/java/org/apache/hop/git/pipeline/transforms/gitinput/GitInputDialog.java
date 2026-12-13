@@ -277,7 +277,7 @@ public class GitInputDialog extends BaseTransformDialog {
   // ---------------------------------------------------------------- widget access
 
   private String readWidgetText(String widgetId) {
-    Control control = widgets == null ? null : widgets.getWidgetsMap().get(widgetId);
+    Control control = widgets.getWidgetsMap().get(widgetId);
     if (control instanceof TextVar textVar) {
       return textVar.getText();
     } else if (control instanceof ComboVar comboVar) {
@@ -327,7 +327,7 @@ public class GitInputDialog extends BaseTransformDialog {
   }
 
   private void writeWidgetText(String widgetId, String value) {
-    Control control = widgets == null ? null : widgets.getWidgetsMap().get(widgetId);
+    Control control = widgets.getWidgetsMap().get(widgetId);
     String text = Const.NVL(value, "");
     boolean previous = applyingWidgetValues;
     applyingWidgetValues = true;
@@ -349,9 +349,6 @@ public class GitInputDialog extends BaseTransformDialog {
   }
 
   private void setComboItems(String widgetId, List<String> items) {
-    if (widgets == null) {
-      return;
-    }
     // Setting items on a ComboVar clears its text, so put the current value back afterwards.
     String current = readWidgetText(widgetId);
     applying(() -> widgets.setComboValues(widgetId, items.toArray(new String[0])));
@@ -361,7 +358,7 @@ public class GitInputDialog extends BaseTransformDialog {
   }
 
   private void setWidgetEnabled(String widgetId, boolean enabled) {
-    Control control = widgets == null ? null : widgets.getWidgetsMap().get(widgetId);
+    Control control = widgets.getWidgetsMap().get(widgetId);
     if (control != null && !control.isDisposed()) {
       control.setEnabled(enabled);
     }

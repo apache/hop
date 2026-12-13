@@ -249,4 +249,15 @@ class HopVfsTest {
       assertEquals(expectedObject.getName(), candidateObject.getName());
     }
   }
+
+  @Test
+  void getFilenameOfTheParentOfAFileSystemRootIsNull() throws Exception {
+    FileObject root = HopVfs.getFileObject("ram:///");
+    assertNull(root.getParent());
+    assertNull(HopVfs.getFilename(root.getParent()));
+    assertEquals("ram:///", HopVfs.getFilename(root));
+
+    FileObject localRoot = HopVfs.getFileObject(Path.of("/").toUri().toString());
+    assertNull(HopVfs.getFilename(localRoot.getParent()));
+  }
 }

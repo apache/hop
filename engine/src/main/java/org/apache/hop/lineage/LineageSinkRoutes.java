@@ -396,6 +396,7 @@ public final class LineageSinkRoutes {
     }
   }
 
+  @SuppressWarnings("javabugs:S2259") // pipeline never null: of() checks it first
   private static Set<String> parentSinks(IPipelineEngine<PipelineMeta> pipeline, LineageHub hub) {
     IPipelineEngine<PipelineMeta> parentPipeline =
         LineageRunLifecycleEmitter.parentPipelineOf(pipeline);
@@ -408,6 +409,7 @@ public final class LineageSinkRoutes {
     return of(actionWorkflow(pipeline.getParent()), hub);
   }
 
+  @SuppressWarnings("javabugs:S2259") // workflow never null: of() checks it first
   private static Set<String> parentSinks(IWorkflowEngine<WorkflowMeta> workflow, LineageHub hub) {
     IPipelineEngine<PipelineMeta> parentPipeline =
         LineageRunLifecycleEmitter.parentPipelineOf(workflow);

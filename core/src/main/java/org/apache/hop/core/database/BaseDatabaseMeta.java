@@ -27,6 +27,7 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -2141,6 +2142,7 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
   @Override
   public Object getValueFromResultSet(ResultSet rs, IValueMeta val, int i)
       throws HopDatabaseException {
+    Objects.requireNonNull(val, "The value metadata to read from the result set");
     // Asked here rather than inside ValueMetaBase, so that a value type which handles its own
     // reading still gets the binding its database declared.
     IValueBinding binding = DatabaseTypeMapper.getBinding(this, val);

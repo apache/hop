@@ -130,6 +130,15 @@ class BlockBlobAppendOutputStreamTest {
     return commit.getValue();
   }
 
+  /** A block size of 0 failed on the first write with an ArrayIndexOutOfBoundsException. */
+  @Test
+  void nonPositiveBlockSizeIsRefused() {
+    IllegalArgumentException e =
+        assertThrows(IllegalArgumentException.class, () -> openAppend(EXISTING_BLOCKS, 0));
+    assertTrue(e.getMessage().contains("0"), e.getMessage());
+    assertThrows(IllegalArgumentException.class, () -> openAppend(EXISTING_BLOCKS, -1));
+  }
+
   @Test
   void existingBlocksAreKeptAndTheAppendedBytesFollowThem() throws Exception {
     BlockBlobAppendOutputStream out = openAppend(EXISTING_BLOCKS, 1024);

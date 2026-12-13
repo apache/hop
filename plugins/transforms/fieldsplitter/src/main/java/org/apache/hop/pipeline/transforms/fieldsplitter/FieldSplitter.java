@@ -46,6 +46,7 @@ public class FieldSplitter extends BaseTransform<FieldSplitterMeta, FieldSplitte
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
   }
 
+  @SuppressWarnings("javabugs:S2259") // fieldnr is checked >= 0 in the row meta it indexes
   private Object[] splitField(Object[] r) throws HopException {
     if (first) {
       first = false;

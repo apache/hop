@@ -88,6 +88,7 @@ public class TransformDebugLevelRowListener implements IRowListener {
     // Error rows are handled by the error handling of the transform, leave the level alone.
   }
 
+  @SuppressWarnings("javabugs:S2259") // a running transform copy always has a log channel
   private void applyLogLevel(IRowMeta rowMeta, Object[] row) {
     long rowNumber = rowCounter.incrementAndGet();
     component

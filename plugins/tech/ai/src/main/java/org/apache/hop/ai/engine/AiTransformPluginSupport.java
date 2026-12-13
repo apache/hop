@@ -32,16 +32,29 @@ public final class AiTransformPluginSupport {
   private AiTransformPluginSupport() {}
 
   public static ITransformMeta loadTransformMeta(String pluginId) throws HopException {
+    ITransformMeta meta;
     try {
-      ITransformMeta meta =
+      meta =
           PluginRegistry.getInstance()
               .loadClass(TransformPluginType.class, pluginId, ITransformMeta.class);
-      meta.setDefault();
-      return meta;
     } catch (Exception e) {
-      throw new HopException(
-          BaseMessages.getString(PKG, "AiTransformPluginSupport.CannotLoad", pluginId), e);
+      throw cannotLoad(pluginId, e);
     }
+    if (meta == null) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "AiTransformPluginSupport.UnknownPlugin", pluginId));
+    }
+    try {
+      meta.setDefault();
+    } catch (Exception e) {
+      throw cannotLoad(pluginId, e);
+    }
+    return meta;
+  }
+
+  private static HopException cannotLoad(String pluginId, Exception cause) {
+    return new HopException(
+        BaseMessages.getString(PKG, "AiTransformPluginSupport.CannotLoad", pluginId), cause);
   }
 
   public static TransformMeta newTransformMeta(String pluginId, String name, ITransformMeta meta) {

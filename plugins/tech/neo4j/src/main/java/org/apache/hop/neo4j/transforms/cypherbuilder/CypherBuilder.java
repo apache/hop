@@ -60,22 +60,27 @@ public class CypherBuilder extends BaseTransform<CypherBuilderMeta, CypherBuilde
     //
     String connectionName = resolve(meta.getConnectionName());
     try {
+      // Fails with a clear message when the connection is empty or can't be found
       NamedGraphConnection graphConnection =
-          NeoConnectionUtils.findGraphConnection(metadataProvider, connectionName);
-      if (graphConnection != null && !graphConnection.getDialect().isCypher()) {
+          NeoConnectionUtils.getGraphConnection(metadataProvider, connectionName);
+      if (!graphConnection.getDialect().isCypher()) {
         logError(
             "The Cypher builder generates Cypher, which connection '"
                 + connectionName
                 + "' doesn't speak. Use Graph query or Graph output instead.");
         return false;
       }
-      if (graphConnection != null && !NeoConnectionUtils.isBolt(graphConnection)) {
+      if (!NeoConnectionUtils.isBolt(graphConnection)) {
         // Not Bolt: work through the generic graph connection
         //
         data.graphConnection = graphConnection.connect(getLogChannel(), this);
         return super.init();
       }
       data.connection = NeoConnectionUtils.loadConnection(metadataProvider, connectionName);
+      if (data.connection == null) {
+        // A Bolt connection always loads; this only guards against a concurrent delete.
+        throw new HopException("Unable to find Neo4j connection '" + connectionName + "'");
+      }
       data.driver = data.connection.getDriver(getLogChannel(), this);
       data.driver.verifyConnectivity();
       data.session = data.connection.getSession(getLogChannel(), data.driver, this);

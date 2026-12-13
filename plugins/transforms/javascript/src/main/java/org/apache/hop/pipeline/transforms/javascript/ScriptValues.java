@@ -393,6 +393,7 @@ public class ScriptValues extends BaseTransform<ScriptValuesMeta, ScriptValuesDa
    * still holds the exact object addFieldsToScope() bound for it. Any assignment, also of the same
    * value or of null, replaces that object.
    */
+  @SuppressWarnings("javabugs:S2259") // replaceIndex[i] >= 0 is an index found in this row meta
   private boolean isNotAssigned(
       IRowMeta rowMeta, ScriptValuesMeta.ScriptField field, int i, Object result) {
     if (result == Scriptable.NOT_FOUND) {

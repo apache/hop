@@ -126,6 +126,7 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
   }
 
   /** As {@link #transformMeta(Class, TransformMeta, PipelineMeta)}, with this metadata. */
+  @SuppressWarnings("javabugs:S2259") // handlers only get transforms of the pipeline: never null
   public static <M extends ITransformMeta> M transformMeta(
       Class<M> metaClass,
       TransformMeta transformMeta,

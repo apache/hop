@@ -286,6 +286,7 @@ public class DatabaseMaskingStore implements IMaskingStore {
             + "))");
   }
 
+  @SuppressWarnings("javabugs:S2259") // a connection's metadata always has its database type
   private String columnDefinition(IValueMeta value) {
     String type =
         databaseMeta

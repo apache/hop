@@ -3040,6 +3040,9 @@ public class Const {
   }
 
   public static String getClassicStackTrace(Throwable e) {
+    if (e == null) {
+      return "";
+    }
     StringWriter stringWriter = new StringWriter();
     PrintWriter printWriter = new PrintWriter(stringWriter);
     e.printStackTrace(printWriter);

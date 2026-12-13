@@ -18,13 +18,18 @@
 package org.apache.hop.pipeline.transforms.javascript;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.logging.ILogChannel;
+import org.apache.hop.core.logging.Metrics;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.Pipeline;
@@ -52,5 +57,28 @@ class ScriptValuesDummyTest {
         .callExtensionPoint(mock(ILogChannel.class), new Variables(), initThread);
 
     assertEquals("group", dummy.getExtensionDataMap().get(Const.CONNECTION_GROUP));
+  }
+
+  /**
+   * The engine calls the log channel and the row set lists of every transform it runs without a
+   * null check: the dummy hands out real ones instead of null.
+   */
+  @Test
+  void theEngineGetsALogChannelAndRowSetListsToWorkWith() {
+    ScriptValuesDummy dummy = new ScriptValuesDummy(new RowMeta(), new RowMeta());
+
+    ILogChannel log = dummy.getLogChannel();
+    assertNotNull(log);
+    log.snap(Metrics.METRIC_TRANSFORM_INIT_START);
+
+    IRowSet input = mock(IRowSet.class);
+    IRowSet output = mock(IRowSet.class);
+    dummy.addRowSetToInputRowSets(input);
+    dummy.addRowSetToOutputRowSets(output);
+    assertEquals(List.of(input), dummy.getInputRowSets());
+    assertEquals(List.of(output), dummy.getOutputRowSets());
+
+    assertTrue(dummy.getRowListeners().isEmpty());
+    assertTrue(dummy.getRowToListeners().isEmpty());
   }
 }

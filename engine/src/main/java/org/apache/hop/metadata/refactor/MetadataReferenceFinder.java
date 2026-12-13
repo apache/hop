@@ -350,7 +350,7 @@ public class MetadataReferenceFinder {
     if (filePath.equals(stored)) {
       return true;
     }
-    if (variables != null && !stored.isEmpty()) {
+    if (variables != null && stored != null && !stored.isEmpty()) {
       try {
         String resolved = normalizeFilePath(variables.resolve(stored));
         return resolved.equals(filePath);

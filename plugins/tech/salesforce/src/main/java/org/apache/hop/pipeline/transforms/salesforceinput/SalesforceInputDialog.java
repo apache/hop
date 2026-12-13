@@ -1484,7 +1484,7 @@ public class SalesforceInputDialog extends SalesforceTransformDialog {
       } else {
         connection.connect();
         Field[] fields = connection.getObjectFields(realModule);
-        if (fields != null) {
+        if (fields.length > 0) {
           fieldsName = new String[fields.length];
           for (int i = 0; i < fields.length; i++) {
             Field field = fields[i];

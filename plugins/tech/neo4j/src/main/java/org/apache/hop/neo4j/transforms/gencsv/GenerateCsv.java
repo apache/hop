@@ -404,7 +404,13 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
     return meta.getHeaderFormat() == CsvHeaderFormat.PLAIN;
   }
 
-  private void writeNodeCsvHeader(OutputStream os, List<IdType> props, String idFieldName)
+  private static String noTypeMessage(IdType prop) {
+    return "Property '"
+        + prop.getId()
+        + "' has no data type: this transform can't import a property without one.";
+  }
+
+  void writeNodeCsvHeader(OutputStream os, List<IdType> props, String idFieldName)
       throws HopException, IOException {
     // Write the values to the file...
     //
@@ -426,10 +432,7 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
 
         header.append(prop.getId());
         if (prop.getType() == null) {
-          throw new HopException(
-              "This transform doesn't support importing data type '"
-                  + prop.getType().name()
-                  + "' yet.");
+          throw new HopException(noTypeMessage(prop));
         }
         if (!plain) {
           header.append(":").append(prop.getType().getImportType());
@@ -576,8 +579,7 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
     }
   }
 
-  private void writeRelsCsvHeader(
-      OutputStream os, List<IdType> props, Map<String, Integer> propertyIndexes)
+  void writeRelsCsvHeader(OutputStream os, List<IdType> props, Map<String, Integer> propertyIndexes)
       throws HopException, IOException {
     StringBuffer header = new StringBuffer();
     boolean plain = isPlainHeader();
@@ -590,10 +592,7 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
 
       header.append(prop.getId());
       if (prop.getType() == null) {
-        throw new HopException(
-            "This transform doesn't support importing data type '"
-                + prop.getType().name()
-                + "' yet.");
+        throw new HopException(noTypeMessage(prop));
       }
       if (!plain) {
         header.append(":").append(prop.getType().getImportType());
@@ -612,6 +611,10 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
       ValueMetaGraph valueMetaGraph =
           (ValueMetaGraph) inputRowMeta.getValueMeta(data.graphFieldIndex);
       GraphData graphData = valueMetaGraph.getGraphData(row[data.graphFieldIndex]);
+      if (graphData == null) {
+        // An empty graph value has nothing to add, as in writeGraphDataToCsvFiles()
+        return;
+      }
 
       // Add all nodes and relationship to the indexed graph...
       //

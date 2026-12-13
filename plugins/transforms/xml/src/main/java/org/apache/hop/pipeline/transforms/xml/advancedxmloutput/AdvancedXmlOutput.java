@@ -566,7 +566,9 @@ public class AdvancedXmlOutput extends BaseTransform<AdvancedXmlOutputMeta, Adva
    */
   private boolean hasDocumentWithoutRows() {
     XmlNode root = meta.getRootNode();
-    return AdvancedXmlOutputValidator.validate(root, null).isEmpty() && !root.isLoop();
+    return root != null
+        && AdvancedXmlOutputValidator.validate(root, null).isEmpty()
+        && !root.isLoop();
   }
 
   /**

@@ -217,6 +217,7 @@ public final class LineageTransformSchemaEmitter {
     }
   }
 
+  @SuppressWarnings("javabugs:S2259") // transform never null: the caller checks it
   private static IRowMeta resolveOutputRowMetaRuntime(ITransform transform) {
     for (IRowSet rowSet : transform.getOutputRowSets()) {
       if (rowSet != null && rowSet.getRowMeta() != null && !rowSet.getRowMeta().isEmpty()) {

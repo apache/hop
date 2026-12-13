@@ -119,6 +119,7 @@ public final class HopSparkErrorRows {
   }
 
   /** The error fields of the tagged rows, under the names of the error row. */
+  @SuppressWarnings("javabugs:S2259") // only called with the error hop's row layout, never null
   public static Dataset<Row> errorColumns(
       Dataset<Row> tagged, IRowMeta outputRowMeta, IRowMeta errorRowMeta) throws HopException {
     String[] columns = tagged.columns();

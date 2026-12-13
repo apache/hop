@@ -422,7 +422,8 @@ public abstract class ActionBase
     try {
       je = (ActionBase) super.clone();
     } catch (CloneNotSupportedException cnse) {
-      return null;
+      // ActionBase implements Cloneable, so this can not happen
+      throw new IllegalStateException("Unable to clone action " + getName(), cnse);
     }
 
     // Object.clone() is shallow, so every list, map and nested value object is still shared with

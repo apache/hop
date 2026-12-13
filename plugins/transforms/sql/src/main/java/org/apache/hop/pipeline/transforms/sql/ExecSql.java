@@ -539,6 +539,8 @@ public class ExecSql extends BaseTransform<ExecSqlMeta, ExecSqlData> {
     return executePreparedStatement(paramsMeta, paramsData);
   }
 
+  @SuppressWarnings(
+      "javabugs:S2259") // init() fails without a connection, db holds one with its type
   private void prepareStatement(String sql) throws HopDatabaseException {
     DatabaseMeta databaseMeta = data.db.getDatabaseMeta();
     // The same clean-up as Database.execStatement(), done once per distinct text.

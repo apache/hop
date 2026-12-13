@@ -3896,6 +3896,11 @@ class ConstTest {
   }
 
   @Test
+  void classicStackTraceOfNullIsEmpty() {
+    assertEquals("", Const.getClassicStackTrace(null));
+  }
+
+  @Test
   void testGetSimpleStackTrace() {
     Throwable throwable =
         new HopException(

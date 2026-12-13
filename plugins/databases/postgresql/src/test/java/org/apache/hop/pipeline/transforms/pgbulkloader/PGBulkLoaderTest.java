@@ -145,6 +145,7 @@ class PGBulkLoaderTest {
         .thenReturn(getDatabaseMetaSpy());
 
     doReturn(new ArrayList<>()).when(meta).getMappings();
+    doReturn(CONNECTION_NAME).when(meta).getConnection();
     PGBulkLoaderData data = mock(PGBulkLoaderData.class);
 
     PGBulkLoader spy =
@@ -170,6 +171,7 @@ class PGBulkLoaderTest {
   void testDBNameOverridden_IfDbNameOverrideSetUp() throws Exception {
     // Db Name Override is set up
     PGBulkLoaderMeta pgBulkLoaderMock = getPgBulkLoaderMock(DB_NAME_OVVERRIDE);
+    doReturn(CONNECTION_NAME).when(transformMockHelper.iTransformMeta).getConnection();
     when(transformMockHelper.pipelineMeta.findDatabase(any(), any()))
         .thenReturn(getDatabaseMetaSpy());
     Database database = pgBulkLoader.getDatabase(pgBulkLoader, pgBulkLoaderMock);
@@ -188,6 +190,7 @@ class PGBulkLoaderTest {
   void testDBNameNOTOverridden_IfDbNameOverrideEmpty() throws Exception {
     // Db Name Override is empty
     PGBulkLoaderMeta pgBulkLoaderMock = getPgBulkLoaderMock(DB_NAME_EMPTY);
+    doReturn(CONNECTION_NAME).when(transformMockHelper.iTransformMeta).getConnection();
     DatabaseMeta databaseMeta = getDatabaseMetaSpy();
     when(transformMockHelper.pipelineMeta.findDatabase(any(), any())).thenReturn(databaseMeta);
     Database database = pgBulkLoader.getDatabase(pgBulkLoader, pgBulkLoaderMock);
@@ -206,6 +209,7 @@ class PGBulkLoaderTest {
   void testDBNameNOTOverridden_IfDbNameOverrideNull() throws Exception {
     // Db Name Override is null
     PGBulkLoaderMeta pgBulkLoaderMock = getPgBulkLoaderMock(null);
+    doReturn(CONNECTION_NAME).when(transformMockHelper.iTransformMeta).getConnection();
     DatabaseMeta databaseMeta = getDatabaseMetaSpy();
     when(transformMockHelper.pipelineMeta.findDatabase(any(), any())).thenReturn(databaseMeta);
     Database database = pgBulkLoader.getDatabase(pgBulkLoader, pgBulkLoaderMock);
@@ -248,6 +252,37 @@ class PGBulkLoaderTest {
             "Database Connection is not null, this fails the test.");
     assertTrue(
         aHopException.getMessage().contains("There is no connection defined in this transform."));
+  }
+
+  /** An empty connection name passed init() and only failed with an NPE on the first row. */
+  @Test
+  void emptyConnectionFailsInit() {
+    doReturn("").when(transformMockHelper.iTransformMeta).getConnection();
+    assertFalse(pgBulkLoader.init());
+    HopException e = assertThrows(HopException.class, pgBulkLoader::verifyDatabaseConnection);
+    assertTrue(e.getMessage().contains("There is no connection defined in this transform."));
+  }
+
+  /**
+   * A connection that was deleted, or a variable that names no connection, passed init() and only
+   * failed with an NPE on the first row. Init now fails with a message naming the connection.
+   */
+  @Test
+  void unknownConnectionFailsInitNamingTheConnection() {
+    doReturn("deleted-connection").when(transformMockHelper.iTransformMeta).getConnection();
+    when(transformMockHelper.pipelineMeta.findDatabase(any(), any())).thenReturn(null);
+    assertFalse(pgBulkLoader.init());
+    HopException e = assertThrows(HopException.class, pgBulkLoader::verifyDatabaseConnection);
+    assertTrue(e.getMessage().contains("'deleted-connection'"), e.getMessage());
+  }
+
+  /** A known connection still passes the check. */
+  @Test
+  void knownConnectionPassesVerification() {
+    doReturn(CONNECTION_NAME).when(transformMockHelper.iTransformMeta).getConnection();
+    when(transformMockHelper.pipelineMeta.findDatabase(any(), any()))
+        .thenReturn(getDatabaseMetaSpy());
+    assertDoesNotThrow(pgBulkLoader::verifyDatabaseConnection);
   }
 
   private PGBulkLoader disposableLoader(PGBulkLoaderData data, PGCopyOutputStream copyOut)

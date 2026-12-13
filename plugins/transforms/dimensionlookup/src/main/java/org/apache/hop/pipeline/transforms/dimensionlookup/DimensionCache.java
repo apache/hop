@@ -261,6 +261,7 @@ public class DimensionCache implements Comparator<Object[]> {
 
   /** {@link #searchVersions} on the pre-computed dates, with plain long comparisons. */
   private int searchVersionsFast(int start, int end, Object[] lookupRowData) throws HopException {
+    @SuppressWarnings("javabugs:S2259") // fromDateIndex is a column of rowMeta, set with it
     Date lookupDate = rowMeta.getValueMeta(fromDateIndex).getDate(lookupRowData[fromDateIndex]);
     boolean lookupNull = lookupDate == null;
     long lookupMillis = 0L;
@@ -313,13 +314,16 @@ public class DimensionCache implements Comparator<Object[]> {
    * match: does the lookup date (lookupRowData[fromDateIndex]) fall between row[fromDateIndex] and
    * row[toDateIndex]?
    */
-  private boolean isInRangeAtInsertionPoint(Object[] row, Object[] lookupRowData)
-      throws HopException {
+  boolean isInRangeAtInsertionPoint(Object[] row, Object[] lookupRowData) throws HopException {
     Date fromDate = rowMeta.getDate(row, fromDateIndex);
     Date toDate = rowMeta.getDate(row, toDateIndex);
     Date lookupDate = rowMeta.getDate(lookupRowData, fromDateIndex);
 
-    if (fromDate == null && toDate != null) {
+    if (fromDate == null && toDate == null) {
+      // Null at both ends: the range runs from -infinity to +infinity and holds every date.
+      //
+      return true;
+    } else if (fromDate == null) {
       // This is the case where the fromDate is null and the toDate is not.
       // This is a special case where null as a start date means -Infinity
       //
@@ -333,7 +337,7 @@ public class DimensionCache implements Comparator<Object[]> {
             "Key sorting problem detected during row cache lookup: the lookup date of "
                 + "the row retrieved is higher than or equal to the end of the date range.");
       }
-    } else if (fromDate != null && toDate == null) {
+    } else if (toDate == null) {
       // This is the case where the toDate is null and the fromDate is not.
       // This is a special case where null as an end date means +Infinity
       //
@@ -615,6 +619,7 @@ public class DimensionCache implements Comparator<Object[]> {
    * normal storage, ascending: then comparing the longs is exactly what {@link #compareDateRange}
    * does. Otherwise the indexed lookup compares the dates with their metadata.
    */
+  @SuppressWarnings("javabugs:S2259") // the date indexes are columns of rowMeta, set with it
   private boolean preComputeDates() throws HopValueException {
     IValueMeta fromMeta = rowMeta.getValueMeta(fromDateIndex);
     IValueMeta toMeta = rowMeta.getValueMeta(toDateIndex);
@@ -669,6 +674,7 @@ public class DimensionCache implements Comparator<Object[]> {
     }
   }
 
+  @SuppressWarnings("javabugs:S2259") // the date indexes are columns of rowMeta, set with it
   private Date getDateFromRow(Object[] row, int dateIndex) {
     try {
       return rowMeta.getValueMeta(dateIndex).getDate(row[dateIndex]);
@@ -721,6 +727,7 @@ public class DimensionCache implements Comparator<Object[]> {
     }
   }
 
+  @SuppressWarnings("javabugs:S2259") // the date indexes are columns of rowMeta, set with it
   private String formatDateRange(Date fromDate, Date toDate) {
     try {
       String fromDateText = "-infinity";

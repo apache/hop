@@ -849,6 +849,7 @@ public class GPG {
    *
    * @return temporary filename
    */
+  @SuppressWarnings("javabugs:S2259") // only called once createTempFile() has set tmpFile
   private String getTempFileName() {
     return this.tmpFile.getAbsolutePath();
   }
