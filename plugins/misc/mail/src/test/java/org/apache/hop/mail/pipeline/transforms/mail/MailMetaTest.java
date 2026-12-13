@@ -79,6 +79,7 @@ class MailMetaTest implements IInitializer<ITransformMeta> {
             "authenticationPassword",
             "onlySendComment",
             "useHTML",
+            "useHTMLVariable",
             "usingSecureAuthentication",
             "usePriority",
             "port",

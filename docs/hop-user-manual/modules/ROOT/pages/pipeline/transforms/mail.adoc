@@ -81,7 +81,15 @@ This tab determines the text content of the email.
 2+|**Message Settings**
 |Include date in message?|If checked, the date will be printed in the email body.
 |Only send comment in mail body|If checked, information about the pipeline will not be included.
-|Use HTML format in mail body?|If checked, this email will be in HTML format instead of plain text.
+|Use HTML format in mail body?a|If checked, this email will be in HTML format instead of plain text.
+
+To decide this at runtime, fill in a variable in the field next to the checkbox, for example `${MAIL_USE_HTML}`.
+When a variable is filled in, the checkbox is greyed out and the value of the variable decides (case-insensitive, surrounding spaces are ignored):
+
+* `Y`, `YES`, `TRUE`, `T` or `1`: HTML
+* `N`, `NO`, `FALSE`, `F` or `0`: plain text
+* empty, or the variable is not set: the checkbox decides
+* any other value: the transform fails at startup and sends no mail
 |Encoding|Character encoding for the text of an HTML email.
 |Manage priority|If checked, enables the following two fields to set email priority and importance levels.
 |Priority|The priority level to assign in the email metadata.

@@ -46,6 +46,7 @@ import org.apache.commons.vfs2.FileSelector;
 import org.apache.commons.vfs2.FileType;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.value.ValueMetaString;
@@ -776,7 +777,7 @@ public class Mail extends BaseTransform<MailMeta, MailData> {
     MimeBodyPart part1 = new MimeBodyPart(); // put the text in the
     // 1st part
 
-    if (meta.isUseHTML()) {
+    if (data.useHtml) {
       if (!Utils.isEmpty(meta.getEncoding())) {
         part1.setContent(messageText.toString(), "text/html; " + "charset=" + meta.getEncoding());
       } else {
@@ -1125,7 +1126,12 @@ public class Mail extends BaseTransform<MailMeta, MailData> {
   public boolean init() {
 
     if (super.init()) {
-      // Add init code here.
+      try {
+        data.useHtml = meta.resolveUseHtml(this);
+      } catch (HopTransformException e) {
+        logError(e.getMessage());
+        return false;
+      }
       return true;
     }
     return false;
