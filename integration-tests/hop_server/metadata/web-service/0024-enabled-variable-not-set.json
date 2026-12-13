@@ -1,0 +1,11 @@
+{
+  "transformName": "OUTPUT",
+  "filename": "/hop_server_volume/testService-pipeline.hpl",
+  "fieldName": "data",
+  "bodyContentVariable": "",
+  "listingStatus": false,
+  "name": "0024-enabled-variable-not-set",
+  "contentType": "application/json",
+  "enabled": true,
+  "enabledVariable": "${WS_0024_NOT_SET}"
+}

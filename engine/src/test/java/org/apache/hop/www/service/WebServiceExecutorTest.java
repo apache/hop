@@ -18,6 +18,7 @@
 package org.apache.hop.www.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -95,6 +96,38 @@ class WebServiceExecutorTest {
             WebServiceException.class, () -> executor().prepare(new WebServiceRequest("test")));
 
     assertEquals(WebServiceException.Reason.DISABLED, thrown.getReason());
+  }
+
+  @Test
+  void aVariableDisablesACheckedService() throws Exception {
+    WebService service = new WebService();
+    service.setName("test");
+    service.setEnabled(true);
+    service.setEnabledVariable("${WS_ENABLED}");
+    when(serializer.load("test")).thenReturn(service);
+    variables.setVariable("WS_ENABLED", "N");
+
+    WebServiceException thrown =
+        assertThrows(
+            WebServiceException.class, () -> executor().prepare(new WebServiceRequest("test")));
+
+    assertEquals(WebServiceException.Reason.DISABLED, thrown.getReason());
+  }
+
+  @Test
+  void aVariableEnablesAnUncheckedService() throws Exception {
+    WebService service = new WebService();
+    service.setName("test");
+    service.setEnabled(false);
+    service.setEnabledVariable("${WS_ENABLED}");
+    service.setFilename("/does/not/exist.hpl");
+    when(serializer.load("test")).thenReturn(service);
+    variables.setVariable("WS_ENABLED", "Y");
+
+    // Past the enabled check, loading the (missing) pipeline file fails.
+    HopException thrown =
+        assertThrows(HopException.class, () -> executor().prepare(new WebServiceRequest("test")));
+    assertFalse(thrown instanceof WebServiceException, thrown.getMessage());
   }
 
   @Test

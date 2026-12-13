@@ -18,8 +18,14 @@
 
 package org.apache.hop.www.service;
 
+import java.util.Locale;
+import java.util.Set;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.hop.core.Const;
+import org.apache.hop.core.util.StringUtil;
+import org.apache.hop.core.util.Utils;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.HopMetadata;
 import org.apache.hop.metadata.api.HopMetadataBase;
 import org.apache.hop.metadata.api.HopMetadataCategory;
@@ -39,7 +45,17 @@ import org.apache.hop.metadata.api.IHopMetadata;
 @Setter
 public class WebService extends HopMetadataBase implements IHopMetadata {
 
+  private static final Set<String> TRUE_VALUES = Set.of("Y", "YES", "TRUE", "T", "1");
+  private static final Set<String> FALSE_VALUES = Set.of("N", "NO", "FALSE", "F", "0");
+
   @HopMetadataProperty private boolean enabled;
+
+  /**
+   * Optional expression, for example <code>${WEB_SERVICE_ENABLED}</code>, that decides whether the
+   * service is enabled. When it resolves to a value, that value takes precedence over the <code>
+   * enabled</code> checkbox.
+   */
+  @HopMetadataProperty private String enabledVariable;
 
   @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.PIPELINE_FILE)
   private String filename;
@@ -81,5 +97,44 @@ public class WebService extends HopMetadataBase implements IHopMetadata {
     this.bodyContentVariable = bodyContentVariable;
     this.runConfigurationName = runConfigurationName;
     this.headerContentVariable = headerContentVariable;
+  }
+
+  /**
+   * Decides whether the service is enabled. When the enabled variable expression resolves to a
+   * value, that value decides: Y, YES, TRUE, T or 1 means enabled, N, NO, FALSE, F or 0 means
+   * disabled (case-insensitive). When the expression is empty, or refers to a variable that is not
+   * set or is empty, the checkbox decides.
+   *
+   * @param variables the variables to resolve the expression with
+   * @return true if the service is enabled
+   * @throws WebServiceException if the expression resolves to any other value. The service is then
+   *     not served.
+   */
+  public boolean resolveEnabled(IVariables variables) throws WebServiceException {
+    if (Utils.isEmpty(enabledVariable)) {
+      return enabled;
+    }
+    String value = Const.trim(variables.resolve(enabledVariable));
+    if (Utils.isEmpty(value) || StringUtil.containsVariableToken(value)) {
+      // Empty, or a variable that is not set: the checkbox decides
+      return enabled;
+    }
+    String upperValue = value.toUpperCase(Locale.ROOT);
+    if (TRUE_VALUES.contains(upperValue)) {
+      return true;
+    }
+    if (FALSE_VALUES.contains(upperValue)) {
+      return false;
+    }
+    // The resolved value is left out on purpose: the message reaches the HTTP client.
+    throw new WebServiceException(
+        WebServiceException.Reason.DISABLED,
+        "Web service '"
+            + getName()
+            + "' is disabled: "
+            + enabledVariable
+            + " does not resolve to a valid value for 'Enabled'. Use Y, YES, TRUE, T or 1 to"
+            + " enable the service, N, NO, FALSE, F or 0 to disable it, or leave the variable"
+            + " empty to use the checkbox.");
   }
 }

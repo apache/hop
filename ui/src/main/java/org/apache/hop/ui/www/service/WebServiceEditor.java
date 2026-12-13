@@ -35,6 +35,7 @@ import org.apache.hop.ui.core.dialog.EnterSelectionDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.metadata.MetadataEditor;
 import org.apache.hop.ui.core.metadata.MetadataManager;
+import org.apache.hop.ui.core.widget.CheckBoxVar;
 import org.apache.hop.ui.core.widget.ComboVar;
 import org.apache.hop.ui.core.widget.MetaSelectionLine;
 import org.apache.hop.ui.core.widget.NamingSchemeTypes;
@@ -61,7 +62,7 @@ public class WebServiceEditor extends MetadataEditor<WebService> {
   public static final String CONST_ERROR = "Error";
 
   private TextVar wName;
-  private Button wEnabled;
+  private CheckBoxVar wEnabled;
   private TextVar wFilename;
   private MetaSelectionLine<PipelineRunConfiguration> wRunConfiguration;
   private TextVar wTransform;
@@ -124,13 +125,15 @@ public class WebServiceEditor extends MetadataEditor<WebService> {
     Label wlEnabled = new Label(parent, SWT.RIGHT);
     PropsUi.setLook(wlEnabled);
     wlEnabled.setText(BaseMessages.getString(PKG, "WebServiceEditor.Enabled.Label"));
+    wlEnabled.setToolTipText(BaseMessages.getString(PKG, "WebServiceEditor.Enabled.Tooltip"));
     FormData fdlEnabled = new FormData();
     fdlEnabled.left = new FormAttachment(0, 0);
     fdlEnabled.right = new FormAttachment(middle, -margin);
     fdlEnabled.top = new FormAttachment(lastControl, margin);
     wlEnabled.setLayoutData(fdlEnabled);
-    wEnabled = new Button(parent, SWT.CHECK | SWT.LEFT);
+    wEnabled = new CheckBoxVar(manager.getVariables(), parent, SWT.CHECK, "");
     PropsUi.setLook(wEnabled);
+    wEnabled.setToolTipText(BaseMessages.getString(PKG, "WebServiceEditor.Enabled.Tooltip"));
     FormData fdEnabled = new FormData();
     fdEnabled.left = new FormAttachment(middle, 0);
     fdEnabled.right = new FormAttachment(100, 0);
@@ -354,6 +357,8 @@ public class WebServiceEditor extends MetadataEditor<WebService> {
     Listener modifyListener = e -> setChanged();
     wName.addListener(SWT.Modify, modifyListener);
     wEnabled.addListener(SWT.Selection, modifyListener);
+    wEnabled.getTextVar().addListener(SWT.Modify, modifyListener);
+    wEnabled.getTextVar().addListener(SWT.Modify, e -> enableFields());
     wFilename.addListener(SWT.Modify, modifyListener);
     wTransform.addListener(SWT.Modify, modifyListener);
     wField.addListener(SWT.Modify, modifyListener);
@@ -363,6 +368,13 @@ public class WebServiceEditor extends MetadataEditor<WebService> {
     wBodyContentVariable.addListener(SWT.Modify, modifyListener);
     wHeaderContentVariable.addListener(SWT.Modify, modifyListener);
     wRunConfiguration.addListener(SWT.Selection, modifyListener);
+
+    enableFields();
+  }
+
+  /** With a variable filled in, the checkbox only decides when the variable is empty or unset. */
+  private void enableFields() {
+    wEnabled.setEnabled(StringUtils.isEmpty(wEnabled.getVariableName()));
   }
 
   /**
@@ -458,6 +470,7 @@ public class WebServiceEditor extends MetadataEditor<WebService> {
 
     wName.setText(Const.NVL(ws.getName(), ""));
     wEnabled.setSelection(ws.isEnabled());
+    wEnabled.setVariableName(ws.getEnabledVariable());
     wFilename.setText(Const.NVL(ws.getFilename(), ""));
     wTransform.setText(Const.NVL(ws.getTransformName(), ""));
     wField.setText(Const.NVL(ws.getFieldName(), ""));
@@ -478,6 +491,7 @@ public class WebServiceEditor extends MetadataEditor<WebService> {
   public void getWidgetsContent(WebService ws) {
     ws.setName(wName.getText());
     ws.setEnabled(wEnabled.getSelection());
+    ws.setEnabledVariable(wEnabled.getVariableName());
     ws.setFilename(wFilename.getText());
     ws.setTransformName(wTransform.getText());
     ws.setFieldName(wField.getText());

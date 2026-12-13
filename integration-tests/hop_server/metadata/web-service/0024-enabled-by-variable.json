@@ -1,0 +1,11 @@
+{
+  "transformName": "OUTPUT",
+  "filename": "/hop_server_volume/testService-pipeline.hpl",
+  "fieldName": "data",
+  "bodyContentVariable": "",
+  "listingStatus": false,
+  "name": "0024-enabled-by-variable",
+  "contentType": "application/json",
+  "enabled": false,
+  "enabledVariable": "${WS_0024_ENABLED_FROM_CONFIG}"
+}

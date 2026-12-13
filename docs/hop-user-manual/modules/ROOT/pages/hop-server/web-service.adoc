@@ -42,7 +42,18 @@ image::hop-server/web-service-example.png[Web Service metadata example,75%,align
 This is the name that is passed into the webService URL.
 
 |Enabled
-|Enables or disabled the web service
+a|Enables or disables the web service.
+A disabled web service answers every request with an error.
+
+To decide this on the server at runtime, fill in a variable in the field next to the checkbox, for example `${WEB_SERVICE_ENABLED}`.
+The server resolves it on every request, against the variables of the server: a system property (`-D`), a variable in `hop-config.json` or in the environment configuration file of the server.
+An operating system environment variable only works when the server runs with `HOP_IMPORT_ENVIRONMENT_VARIABLES=Y`, see xref:variables.adoc[Variables].
+When a variable is filled in, the checkbox is greyed out and the value of the variable decides (case-insensitive, surrounding spaces are ignored):
+
+* `Y`, `YES`, `TRUE`, `T` or `1`: enabled
+* `N`, `NO`, `FALSE`, `F` or `0`: disabled
+* empty, or the variable is not set: the checkbox decides
+* any other value: disabled, and the request fails with an error that names the variable
 
 |Filename on the server
 |This is the filename on the server.

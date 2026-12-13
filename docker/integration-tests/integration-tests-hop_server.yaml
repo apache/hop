@@ -71,6 +71,10 @@ services:
       - HOP_PROJECT_CONFIG_FILE_NAME=project-config.json
       - HOP_ENVIRONMENT_NAME=server-dev
       - HOP_ENVIRONMENT_CONFIG_FILE_NAME_PATHS=/hop_server_volume/server-env-config.json
+      # main-0024: an OS environment variable switches off a web service whose Enabled box is on.
+      # OS environment variables only resolve as Hop variables with HOP_IMPORT_ENVIRONMENT_VARIABLES.
+      - HOP_IMPORT_ENVIRONMENT_VARIABLES=Y
+      - WS_0024_DISABLED_FROM_ENV=N
     volumes:
       - ./../../integration-tests/hop_server/:/hop_server_volume
     healthcheck:

@@ -3,5 +3,13 @@
     "name" : "SERVER_IT_MARKER",
     "value" : "from-environment",
     "description" : "Distinctive environment variable used by main-0016 to prove hop-server applied -e / HOP_ENVIRONMENT_NAME config files (issue #8284)."
+  }, {
+    "name" : "WS_0024_ENABLED_FROM_CONFIG",
+    "value" : "y",
+    "description" : "Enables web service 0024-enabled-by-variable, whose Enabled checkbox is off (main-0024, issue #5989)."
+  }, {
+    "name" : "WS_0024_INVALID",
+    "value" : "maybe",
+    "description" : "Not a valid Enabled value: web service 0024-enabled-variable-invalid refuses requests (main-0024, issue #5989)."
   } ]
 }

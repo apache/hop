@@ -104,7 +104,7 @@ public class WebServiceExecutor {
               + "'.  You can set the metadata_folder in the Hop server XML configuration");
     }
 
-    if (!webService.isEnabled()) {
+    if (!webService.resolveEnabled(variables)) {
       throw new WebServiceException(
           WebServiceException.Reason.DISABLED, "Web service '" + webServiceName + "' is disabled.");
     }
