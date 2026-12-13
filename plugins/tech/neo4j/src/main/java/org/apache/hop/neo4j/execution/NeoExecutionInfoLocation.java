@@ -125,6 +125,12 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
   public static final String EP_REGISTRATION_DATE = "registrationDate";
   public static final String EP_EXECUTION_START_DATE = "executionStartDate";
 
+  /**
+   * Set by graph logging ({@code HOP_GRAPH_LOGGING_CONNECTION}) on the Execution nodes it writes,
+   * never by this location. Both write an Execution node with the same id, see issue #9055.
+   */
+  public static final String EP_LOGGING_NODE_TYPE = "type";
+
   // The status fields
   public static final String EP_LOGGING_TEXT = "loggingText";
   public static final String EP_STATUS_DESCRIPTION = "statusDescription";
@@ -838,15 +844,14 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
                 EP_RUN_CONFIG_NAME,
                 EP_LOG_LEVEL,
                 EP_REGISTRATION_DATE,
-                EP_EXECUTION_START_DATE);
+                EP_EXECUTION_START_DATE,
+                EP_LOGGING_NODE_TYPE);
     List<Map<String, Object>> result = run(transaction, builder.cypher(), builder.parameters());
 
-    // We expect exactly one result
-    //
-    if (result.isEmpty()) {
+    Map<String, Object> record = ownExecutionRecord(result);
+    if (record == null) {
       return null;
     }
-    Map<String, Object> record = result.get(0);
 
     execution = buildExecution(executionId, record);
 
@@ -854,6 +859,30 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
     NeoLocationCache.store(execution);
 
     return execution;
+  }
+
+  /**
+   * The row of the Execution node this location wrote, out of the nodes stored with one id. Neo4j
+   * logging writes its own Execution node with the same id, and the order of the two rows depends
+   * on the node ids Neo4j hands out. Prefer the node without the logging type. A node without an
+   * execution type is not an execution of this location: it is skipped, so it is not read as one.
+   *
+   * @return the row to read, or null when no stored node is an execution of this location
+   */
+  static Map<String, Object> ownExecutionRecord(List<Map<String, Object>> records) {
+    Map<String, Object> fallback = null;
+    for (Map<String, Object> record : records) {
+      if (record.get("n." + EP_EXECUTION_TYPE) == null) {
+        continue;
+      }
+      if (record.get("n." + EP_LOGGING_NODE_TYPE) == null) {
+        return record;
+      }
+      if (fallback == null) {
+        fallback = record;
+      }
+    }
+    return fallback;
   }
 
   private @NotNull Execution buildExecution(String executionId, Map<String, Object> record) {
@@ -1186,16 +1215,15 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
                 EP_FAILURE,
                 EP_DETAILS,
                 EP_CONTAINER_ID,
-                EP_EXECUTION_END_DATE);
+                EP_EXECUTION_END_DATE,
+                EP_LOGGING_NODE_TYPE);
     List<Map<String, Object>> result =
         run(transaction, executionBuilder.cypher(), executionBuilder.parameters());
 
-    // We expect exactly one result
-    //
-    if (result.isEmpty()) {
+    Map<String, Object> record = ownExecutionRecord(result);
+    if (record == null) {
       return null;
     }
-    Map<String, Object> record = result.get(0);
 
     // Only load logging text if we're asking for it specifically.
     //
@@ -1283,16 +1311,14 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
     CypherQueryBuilder executionBuilder =
         CypherQueryBuilder.of()
             .withLabelAndKey("n", EL_EXECUTION, EP_ID, executionId)
-            .withReturnValues("n", EP_LOGGING_TEXT);
+            .withReturnValues("n", EP_LOGGING_TEXT, EP_EXECUTION_TYPE, EP_LOGGING_NODE_TYPE);
     List<Map<String, Object>> result =
         run(transaction, executionBuilder.cypher(), executionBuilder.parameters());
 
-    // We expect exactly one result
-    //
-    if (result.isEmpty()) {
+    Map<String, Object> record = ownExecutionRecord(result);
+    if (record == null) {
       return null;
     }
-    Map<String, Object> record = result.get(0);
 
     // Only return the string up to the size limit
     //

@@ -19,6 +19,7 @@ package org.apache.hop.neo4j.execution;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.LocalDateTime;
@@ -33,7 +34,10 @@ import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.execution.IExecutionSelector;
 import org.junit.jupiter.api.Test;
 
-/** Reading execution dates must survive the text Neo4j logging stores, see issue #9039. */
+/**
+ * Reading executions must survive the nodes and the text Neo4j logging stores, see issues #9039 and
+ * #9055.
+ */
 class NeoExecutionInfoLocationReadTest {
 
   private static Date at(int year, int month, int day, int hour, int minute, int second) {
@@ -96,6 +100,46 @@ class NeoExecutionInfoLocationReadTest {
                 IExecutionSelector.ALL);
 
     assertEquals(List.of("good", "logging", "later"), ids);
+  }
+
+  /**
+   * Neo4j logging writes an Execution node with the same id. Its node can come back first, and an
+   * action node of logging has no execution type: reading it failed with "Name is null", see issue
+   * #9055.
+   */
+  @Test
+  void ownExecutionNodeIsReadWhenLoggingNodeComesFirst() {
+    Map<String, Object> logging = loggingNode("action-1", null);
+    Map<String, Object> own = execution("action-1", "Action", null);
+
+    assertSame(own, NeoExecutionInfoLocation.ownExecutionRecord(List.of(logging, own)));
+    assertSame(own, NeoExecutionInfoLocation.ownExecutionRecord(List.of(own, logging)));
+  }
+
+  @Test
+  void loggingNodeWithoutExecutionTypeIsNoExecution() {
+    assertNull(NeoExecutionInfoLocation.ownExecutionRecord(List.of(loggingNode("action-1", null))));
+    assertNull(NeoExecutionInfoLocation.ownExecutionRecord(List.of()));
+  }
+
+  /** The location's state updates also write the execution type on the logging node. */
+  @Test
+  void loggingNodeWithExecutionTypeIsStillRead() {
+    Map<String, Object> logging = loggingNode("pipeline-1", "Pipeline");
+
+    assertSame(logging, NeoExecutionInfoLocation.ownExecutionRecord(List.of(logging)));
+  }
+
+  /** A node as Neo4j logging writes it, read back with the columns of the location. */
+  private static Map<String, Object> loggingNode(String id, String executionType) {
+    Map<String, Object> record = new HashMap<>();
+    record.put("n.id", id);
+    record.put("n.name", id);
+    record.put("n.type", "ACTION");
+    if (executionType != null) {
+      record.put("n.executionType", executionType);
+    }
+    return record;
   }
 
   /** A row as {@link NeoExecutionInfoLocation} reads it back from a Cypher result. */
