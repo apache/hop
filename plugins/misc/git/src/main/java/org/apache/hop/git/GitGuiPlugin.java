@@ -54,7 +54,7 @@ import org.apache.hop.git.model.UIFile;
 import org.apache.hop.git.model.UIGit;
 import org.apache.hop.git.model.VCS;
 import org.apache.hop.git.util.FileTypeUtils;
-import org.apache.hop.git.util.PreCommitCheck;
+import org.apache.hop.git.util.GitCommitter;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.ui.core.dialog.EnterSelectionDialog;
@@ -66,7 +66,6 @@ import org.apache.hop.ui.core.gui.GuiMenuWidgets;
 import org.apache.hop.ui.core.gui.GuiResource;
 import org.apache.hop.ui.core.gui.GuiToolbarWidgets;
 import org.apache.hop.ui.hopgui.HopGui;
-import org.apache.hop.ui.hopgui.delegates.HopGuiFileBeforeCommitExtension;
 import org.apache.hop.ui.hopgui.perspective.explorer.ExplorerFile;
 import org.apache.hop.ui.hopgui.perspective.explorer.ExplorerPerspective;
 import org.apache.hop.ui.hopgui.perspective.explorer.IExplorerFilePaintListener;
@@ -339,42 +338,28 @@ public class GitGuiPlugin
           String message = enterStringDialog.open();
           if (message != null) {
 
-            // Now stage/add the selected files and commit...
-            //
-            int[] selectedNrs = selectionDialog.getSelectionIndeces();
-            FileObject rootObj = HopVfs.getFileObject(git.getDirectory());
-            for (int selectedNr : selectedNrs) {
-              // If the file is gone, git.rm(), otherwise add()
-              //
-              String file = files[selectedNr];
-              committedFiles.add(file);
-              FileObject fileObj = rootObj.resolveFile(file);
-              if (fileObj.exists()) {
-                git.add(file);
-              } else {
-                git.rm(file);
-              }
+            List<String> selectedFiles = new ArrayList<>();
+            for (int selectedNr : selectionDialog.getSelectionIndeces()) {
+              selectedFiles.add(files[selectedNr]);
             }
 
-            // Let optional plugins refuse the commit, the way git's pre-commit hook can.
-            // The files stay staged when they do, again as git behaves.
+            // Commit the selected files and nothing else, the way the git commit perspective
+            // does: other staged files are unstaged instead of committed, a merge in progress is
+            // committed as a whole, and a refusal by a pre-commit listener stages nothing.
             //
-            HopGuiFileBeforeCommitExtension preCommit =
-                PreCommitCheck.check(
+            GitCommitter.Result result =
+                GitCommitter.commit(
+                    git,
                     HopGui.getInstance().getLog(),
                     HopGui.getInstance().getVariables(),
-                    git.getDirectory(),
-                    committedFiles);
-            if (preCommit.isCancelled()) {
-              showCommitRefused(preCommit.getCancelReason());
-            } else {
-              // Standard author by default
-              //
-              String authorName = git.getAuthorName(VCS.WORKINGTREE);
-
-              // Commit...
-              //
-              git.commit(authorName, message);
+                    selectedFiles,
+                    git.getAuthorName(VCS.WORKINGTREE),
+                    message,
+                    false);
+            switch (result.outcome()) {
+              case COMMITTED -> committedFiles.addAll(selectedFiles);
+              case REFUSED -> showCommitRefused(result.detail());
+              case PARTIAL_COMMIT_DURING_OPERATION -> showPartialCommitRefused(result.detail());
             }
           }
         }
@@ -420,6 +405,15 @@ public class GitGuiPlugin
             PKG,
             "GitGuiPlugin.Dialog.CommitRefused.Message",
             Const.NVL(reason, BaseMessages.getString(PKG, "GitGuiPlugin.CommitRefused.NoReason"))));
+    box.open();
+  }
+
+  /** Tell the user a merge, cherry-pick or revert in progress has to be committed as a whole. */
+  private void showPartialCommitRefused(String operation) {
+    MessageBox box = new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_WARNING);
+    box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.PartialCommit.Header"));
+    box.setMessage(
+        BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.PartialCommit.Message", operation));
     box.open();
   }
 
@@ -928,18 +922,8 @@ public class GitGuiPlugin
             BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranch.Message"));
     String branchToDelete = selectionDialog.open();
     if (branchToDelete != null) {
-      MessageBox confirmation =
-          new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_QUESTION | SWT.YES | SWT.NO);
-      confirmation.setText(
-          BaseMessages.getString(
-              PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranchConfirmation.Header"));
-      confirmation.setMessage(
-          BaseMessages.getString(
-              PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranchConfirmation.Message", branchToDelete));
-      if (confirmation.open() != SWT.YES) {
-        return;
-      }
-      boolean branchDeleted = git.deleteBranch(branchToDelete, true);
+      boolean branchDeleted =
+          GitBranchActions.deleteLocalBranch(HopGui.getInstance().getShell(), git, branchToDelete);
       if (branchDeleted) {
         MessageBox pullSuccessful =
             new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_INFORMATION);
@@ -950,11 +934,11 @@ public class GitGuiPlugin
             BaseMessages.getString(
                 PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranchSuccessFul.Message"));
         pullSuccessful.open();
-      }
 
-      // Refresh the git history, file explorer tree, change colors...
-      //
-      refreshGitPerspective(true);
+        // Refresh the git history, file explorer tree, change colors...
+        //
+        refreshGitPerspective(true);
+      }
     }
   }
 

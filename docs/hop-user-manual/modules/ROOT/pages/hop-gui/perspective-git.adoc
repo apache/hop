@@ -53,7 +53,7 @@ Right-click a branch or tag on the left:
 |Pull|Pull the current branch from the remote. Offered only when a local branch is selected.|
 |Push|Push the selected local branch or tag. Not available on a remote-tracking branch.|
 |Rename|Rename a local branch, or a remote-tracking branch other than the remote's default branch. Not available on a tag.|F2
-|Delete|Delete the branch or tag.|DEL
+|Delete|Delete the branch or tag. A local branch with commits which are neither in the current branch nor in the remote branch it tracks gets a warning that those commits are lost.|DEL
 |===
 
 == The commit history

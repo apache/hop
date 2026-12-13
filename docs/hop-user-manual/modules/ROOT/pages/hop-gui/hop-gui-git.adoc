@@ -82,6 +82,7 @@ The status bar at the bottom of the window shows the current branch next to the 
 Click it to open the branch menu:
 
 * Create branch, Merge branch, Rename branch and Delete branch.
+Delete branch warns before it deletes a branch with commits which are neither in the current branch nor in the remote branch it tracks, the way the Git perspective does.
 * Push and Pull.
 * The local and remote-tracking branches. The current local branch is marked; click another name, including a remote-tracking name, to check that ref out.
 
