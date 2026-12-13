@@ -20,6 +20,7 @@ package org.apache.hop.git.model;
 import org.apache.hop.ui.core.dialog.EnterUsernamePasswordDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.dialog.MessageBox;
+import org.apache.hop.ui.core.gui.GuiResource;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.eclipse.swt.SWT;
 
@@ -38,6 +39,17 @@ public abstract class VCS {
   /** Tells the user about something that went as expected. */
   void showMessageBox(String title, String message) {
     showMessageBox(SWT.ICON_INFORMATION, title, message);
+  }
+
+  /**
+   * Tells the user what an action did, in the status bar of Hop GUI: an outcome they don't have to
+   * act on. Only the first line is shown, the whole message is its tooltip.
+   */
+  void showStatusMessage(String message) {
+    HopGui hopGui = HopGui.peekInstance();
+    if (hopGui != null) {
+      hopGui.showStatusMessage(GuiResource.getInstance().getImageSuccess(), message);
+    }
   }
 
   /** Tells the user that something went wrong, when there is no exception to show. */

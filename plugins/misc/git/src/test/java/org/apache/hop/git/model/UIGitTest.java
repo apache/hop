@@ -120,6 +120,7 @@ public class UIGitTest extends RepositoryTestCase {
     git = new Git(db);
     uiGit = spy(new UIGit());
     doNothing().when(uiGit).showMessageBox(anyString(), anyString());
+    doNothing().when(uiGit).showStatusMessage(anyString());
     doNothing().when(uiGit).showError(anyString(), any());
     doNothing().when(uiGit).showError(anyString(), any(), any());
     doNothing().when(uiGit).showAuthenticationError(any());
@@ -528,8 +529,8 @@ public class UIGitTest extends RepositoryTestCase {
   }
 
   /**
-   * A push says what it did: which branch went to which remote, and that there was nothing to push
-   * when the remote already had it. Both used to read "Success".
+   * A push says what it did, in the status bar: which branch went to which remote, and that there
+   * was nothing to push when the remote already had it. Both used to read "Success".
    */
   @Test
   public void testPushReportsWhatWasPushed() throws Exception {
@@ -537,20 +538,17 @@ public class UIGitTest extends RepositoryTestCase {
     git.remoteAdd().setName(Constants.DEFAULT_REMOTE_NAME).setUri(uri).call();
     git.commit().setMessage("initial commit").call();
 
-    ArgumentCaptor<String> header = ArgumentCaptor.forClass(String.class);
     ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
 
     assertTrue(uiGit.push(VCS.TYPE_BRANCH, Constants.MASTER));
     assertTrue(uiGit.push(VCS.TYPE_BRANCH, Constants.MASTER));
 
-    verify(uiGit, times(2)).showMessageBox(header.capture(), message.capture());
+    verify(uiGit, times(2)).showStatusMessage(message.capture());
+    verify(uiGit, never()).showMessageBox(anyString(), anyString());
 
-    assertEquals("Push successful", header.getAllValues().get(0));
-    assertEquals("Branch 'master' was pushed.\n\nRemote: " + uri, message.getAllValues().get(0));
-
-    assertEquals("Nothing to push", header.getAllValues().get(1));
+    assertEquals("Branch 'master' was pushed. Remote: " + uri, message.getAllValues().get(0));
     assertEquals(
-        "Branch 'master' is already up to date on the remote.\n\nRemote: " + uri,
+        "Branch 'master' is already up to date on the remote. Remote: " + uri,
         message.getAllValues().get(1));
   }
 
@@ -1439,8 +1437,11 @@ public class UIGitTest extends RepositoryTestCase {
 
     assertFalse(uiGit.mergeBranch("test-branch", MergeStrategy.RECURSIVE));
 
+    // Nothing to act on: the status bar says so, no dialog to click away
+    //
     ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
-    verify(uiGit).showMessageBox(anyString(), message.capture());
+    verify(uiGit).showStatusMessage(message.capture());
+    verify(uiGit, never()).showMessageBox(anyString(), anyString());
 
     assertTrue(message.getValue(), message.getValue().contains("is already up to date with"));
     assertFalse(message.getValue().contains("You have uncommitted changes"));

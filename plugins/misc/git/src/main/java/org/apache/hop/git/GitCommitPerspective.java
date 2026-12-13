@@ -977,18 +977,18 @@ public class GitCommitPerspective implements IHopPerspective {
         }
       }
 
-      // Confirm what happened. The status stays until the next thing the user does, no dialog to
-      // click away. It goes last: refreshing the tree clears the status line.
+      // Confirm what happened in the status bar, where every git action reports its outcome. The
+      // line next to the commit buttons is for what the user still has to fix.
       //
-      showStatus(
-          GuiResource.getInstance().getImageSuccess(),
-          BaseMessages.getString(
-              PKG,
-              pushed
-                  ? "GitCommitPerspective.Status.CommittedAndPushed.Message"
-                  : "GitCommitPerspective.Status.Committed.Message",
-              Integer.toString(filesToCommit.size()),
-              getCommitIdLabel(commitId)));
+      GitGuiPlugin.getInstance()
+          .showStatusMessage(
+              BaseMessages.getString(
+                  PKG,
+                  pushed
+                      ? "GitCommitPerspective.Status.CommittedAndPushed.Message"
+                      : "GitCommitPerspective.Status.Committed.Message",
+                  Integer.toString(filesToCommit.size()),
+                  getCommitIdLabel(commitId)));
     } catch (Exception e) {
       new ErrorDialog(
           getShell(),

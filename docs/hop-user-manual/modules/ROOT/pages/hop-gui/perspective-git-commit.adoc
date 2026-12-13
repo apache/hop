@@ -78,4 +78,7 @@ Commit and Push:: commit the checked files and push the commit to the remote.
 
 Tick 'Amend' first to put the checked files into your last commit instead of creating a new one.
 
+The status bar at the bottom of the window confirms the commit, with its short commit id, and the push.
+When there is nothing to commit, for example because no file is checked, the line next to the buttons says what to do instead.
+
 `CTRL+K` (`CMD+K` on macOS) ticks all staged and unstaged files and moves the cursor to the commit message, so committing all your work in progress is `CTRL+K`, typing the message and 'Commit'.

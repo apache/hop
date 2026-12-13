@@ -27,6 +27,10 @@ When your project folder is a git repository, Hop Gui adds git options in three 
 * the branch menu in the status bar, described on this page;
 * two perspectives of their own: xref:hop-gui/perspective-git-commit.adoc[Git commit] to review and commit your changes, and xref:hop-gui/perspective-git.adoc[Git] for branches, tags and the commit history.
 
+Wherever you start a git action, the status bar at the bottom of the window says what it did, for example which files were restored or which branch was pushed.
+The message disappears after a few seconds and is also written to the log; hover over it to read all of a long message.
+A dialog only opens when you have to decide something, or when the action failed.
+
 == File Explorer Toolbar
 
 If you open the file explorer for a project that is not version controlled in git, the git icons in the file explorer's toolbar will be shown as greyed-out and disabled.
@@ -70,8 +74,6 @@ That menu has a few more:
 * Add to .gitignore: write a rule for each selected file or folder to the `.gitignore` file in the root of the repository.
 * Show text diff (`CTRL+D`): compare the first selected changed file with the last commit (HEAD), side by side. You can edit the file on the right. In Hop Web, use the inline diff in the xref:hop-gui/perspective-git.adoc[Git perspective] instead.
 * Show visual diff: for a changed pipeline or workflow, open the last commit and the version on disk in tabs, with the changed transforms or actions marked.
-
-The outcome of an action that needs no answer, such as the files that were unstaged, is shown in the status bar at the bottom of the window.
 
 == File Explorer Tree
 

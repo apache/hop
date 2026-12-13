@@ -472,7 +472,11 @@ public class GitGuiPlugin
       separator = true)
   public void gitPush() {
     try {
-      git.push();
+      if (git.push()) {
+        // The remote-tracking branches moved: refresh the refs and history of the Git perspective
+        //
+        refreshGitPerspective(false);
+      }
     } catch (Exception e) {
       new ErrorDialog(
           HopGui.getInstance().getShell(),
@@ -501,13 +505,8 @@ public class GitGuiPlugin
       refreshGitPerspective(true);
 
       if (merged) {
-        MessageBox pullSuccessful =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_INFORMATION);
-        pullSuccessful.setText(
-            BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.PullSuccessful.Header"));
-        pullSuccessful.setMessage(
-            BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.PullSuccessful.Message"));
-        pullSuccessful.open();
+        showStatusMessage(
+            BaseMessages.getString(PKG, "GitGuiPlugin.Status.Pulled", git.getBranch()));
       }
     } catch (Exception e) {
       new ErrorDialog(
@@ -721,11 +720,7 @@ public class GitGuiPlugin
       }
       List<String> revertPathFiles = filesBelow(paths, git::getRevertPathFiles);
       if (revertPathFiles.isEmpty()) {
-        MessageBox box =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-        box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToRevert.Header"));
-        box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToRevert.Message"));
-        box.open();
+        showStatusInfo(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToRevert.Message"));
       } else {
         String[] files = revertPathFiles.toArray(new String[0]);
         int[] selectedIndexes = new int[files.length];
@@ -772,12 +767,9 @@ public class GitGuiPlugin
           ExplorerPerspective.getInstance().closeTabsForFilenames(filenamesToClose);
           ExplorerPerspective.getInstance().reloadTabsForFilenames(filenamesToReload);
 
-          // Show confirmation message once after all files have been reverted
-          MessageBox box =
-              new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-          box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FilesReverted.Header"));
-          box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FilesReverted.Message"));
-          box.open();
+          showStatusMessage(
+              BaseMessages.getString(
+                  PKG, "GitGuiPlugin.Status.Restored", String.join(", ", selectedPaths)));
         }
       }
     } catch (Exception e) {
@@ -813,11 +805,7 @@ public class GitGuiPlugin
       }
       List<String> untrackedFiles = filesBelow(paths, git::getUntrackedPathFiles);
       if (untrackedFiles.isEmpty()) {
-        MessageBox box =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-        box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToClean.Header"));
-        box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToClean.Message"));
-        box.open();
+        showStatusInfo(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToClean.Message"));
       } else {
         String[] files = untrackedFiles.toArray(new String[0]);
         int[] selectedIndexes = new int[files.length];
@@ -876,12 +864,9 @@ public class GitGuiPlugin
             explorerPerspective.closeTabsForFilenames(filenamesToClose);
           }
 
-          // Show confirmation message once after all files have been deleted
-          MessageBox box =
-              new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-          box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FilesCleaned.Header"));
-          box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FilesCleaned.Message"));
-          box.open();
+          showStatusMessage(
+              BaseMessages.getString(
+                  PKG, "GitGuiPlugin.Status.Cleaned", String.join(", ", pathsToClean)));
         }
       }
     } catch (Exception e) {
@@ -1006,11 +991,22 @@ public class GitGuiPlugin
     return null;
   }
 
-  /** Tell the user in the status bar what an action did. */
+  /**
+   * Tell the user in the status bar what an action did. That is where every git action reports an
+   * outcome the user doesn't have to act on; a failure opens an error dialog.
+   */
   /* package */ void showStatusMessage(String message) {
     HopGui hopGui = HopGui.peekInstance();
     if (hopGui != null) {
       hopGui.showStatusMessage(GuiResource.getInstance().getImageSuccess(), message);
+    }
+  }
+
+  /** Tell the user in the status bar that an action had nothing to do. */
+  /* package */ void showStatusInfo(String message) {
+    HopGui hopGui = HopGui.peekInstance();
+    if (hopGui != null) {
+      hopGui.showStatusMessage(GuiResource.getInstance().getImageInfo(), message);
     }
   }
 
@@ -1034,15 +1030,8 @@ public class GitGuiPlugin
     if (message != null) {
       boolean branchCreated = git.createBranch(message);
       if (branchCreated) {
-        MessageBox pullSuccessful =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_INFORMATION);
-        pullSuccessful.setText(
-            BaseMessages.getString(
-                PKG, "GitGuiPlugin.Dialog.Branch.CreateBranchSuccessFul.Header"));
-        pullSuccessful.setMessage(
-            BaseMessages.getString(
-                PKG, "GitGuiPlugin.Dialog.Branch.CreateBranchSuccessFul.Message"));
-        pullSuccessful.open();
+        showStatusMessage(
+            BaseMessages.getString(PKG, "GitGuiPlugin.Status.BranchCreated", message));
       }
 
       // Refresh the git history, file explorer tree, change colors...
@@ -1101,15 +1090,9 @@ public class GitGuiPlugin
       try {
         boolean branchMerged = git.mergeBranch(branchToMerge, MergeStrategy.RECURSIVE);
         if (branchMerged) {
-          MessageBox mergeSuccessful =
-              new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_INFORMATION);
-          mergeSuccessful.setText(
+          showStatusMessage(
               BaseMessages.getString(
-                  PKG, "GitGuiPlugin.Dialog.Branch.MergeBranchSuccessFul.Header"));
-          mergeSuccessful.setMessage(
-              BaseMessages.getString(
-                  PKG, "GitGuiPlugin.Dialog.Branch.MergeBranchSuccessFul.Message"));
-          mergeSuccessful.open();
+                  PKG, "GitGuiPlugin.Status.BranchMerged", branchToMerge, git.getBranch()));
         }
       } catch (Exception ex) {
         new ErrorDialog(

@@ -25,7 +25,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -245,6 +247,21 @@ class GitGuiPluginSelectionTest {
 
     select("pipelines/clean.hpl");
     assertNull(plugin.getFirstSelectedChangedFile());
+  }
+
+  /** A push moves the remote-tracking branches, which the Git perspective shows. */
+  @Test
+  void aPushRefreshesTheGitPerspective() throws Exception {
+    UIGit pushing = spy(uiGit);
+    plugin.setGit(pushing);
+
+    doReturn(false).when(pushing).push();
+    plugin.gitPush();
+    verify(plugin, never()).refreshGitPerspective(false);
+
+    doReturn(true).when(pushing).push();
+    plugin.gitPush();
+    verify(plugin).refreshGitPerspective(false);
   }
 
   private static boolean isNew(String name) {

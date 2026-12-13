@@ -1161,11 +1161,9 @@ public class GitPerspective implements IHopPerspective {
    */
   private void commitFileAction(UIGit git, String path, String message) throws HopException {
     if (!git.commitPath(path, git.getAuthorName(VCS.WORKINGTREE), message)) {
-      MessageBox box = new MessageBox(getShell(), SWT.OK | SWT.ICON_INFORMATION);
-      box.setText(BaseMessages.getString(PKG, "GitPerspective.Dialog.FileUnchanged.Header"));
-      box.setMessage(
-          BaseMessages.getString(PKG, "GitPerspective.Dialog.FileUnchanged.Message", path));
-      box.open();
+      GitGuiPlugin.getInstance()
+          .showStatusInfo(
+              BaseMessages.getString(PKG, "GitPerspective.Dialog.FileUnchanged.Message", path));
     }
   }
 
@@ -1544,10 +1542,16 @@ public class GitPerspective implements IHopPerspective {
     try {
       UIGit git = GitGuiPlugin.getInstance().getGit();
       if (git != null) {
-        git.pull();
+        boolean merged = git.pull();
 
         // Refresh the explorer file, refs and commit history
         refresh(true);
+
+        if (merged) {
+          GitGuiPlugin.getInstance()
+              .showStatusMessage(
+                  BaseMessages.getString(PKG, "GitGuiPlugin.Status.Pulled", git.getBranch()));
+        }
       }
     } catch (Exception e) {
       new ErrorDialog(

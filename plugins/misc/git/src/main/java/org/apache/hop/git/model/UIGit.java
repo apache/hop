@@ -903,13 +903,17 @@ public class UIGit extends VCS {
     }
   }
 
-  /** Reset a file to HEAD (mixed) */
-  public void resetPath(String path) {
+  /**
+   * Unstage a file: reset it in the index to HEAD (mixed), the changes stay in the working tree.
+   *
+   * @throws HopException when git could not unstage the file
+   */
+  public void resetPath(String path) throws HopException {
     try {
       String normalizedPath = normalizePathForJGit(path);
       git.reset().addPath(normalizedPath).call();
     } catch (Exception e) {
-      showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
+      throw new HopException("Error unstaging '" + path + "'", e);
     }
   }
 
@@ -1372,15 +1376,9 @@ public class UIGit extends VCS {
     }
     Collections.sort(lines);
 
-    showMessageBox(
+    showStatusMessage(
         BaseMessages.getString(
-            PKG,
-            changed ? "UIGit.Dialog.PushSuccessful.Header" : "UIGit.Dialog.NothingToPush.Header"),
-        BaseMessages.getString(
-            PKG,
-            "UIGit.Dialog.PushSuccessful.Message",
-            String.join("\n", lines),
-            result.getURI().toString()));
+            PKG, "UIGit.Status.Pushed", String.join(" ", lines), result.getURI().toString()));
   }
 
   public String diff(String oldCommitId, String newCommitId) {
@@ -1850,16 +1848,19 @@ public class UIGit extends VCS {
       MergeResult result = git.merge().include(obj).setStrategy(mergeStrategy).call();
       if (result.getMergeStatus() == MergeStatus.ALREADY_UP_TO_DATE) {
         // The merge succeeded but did nothing. That is surprising to anyone with work in progress,
-        // so point out that staged or modified files are not part of a branch yet.
+        // so point out that staged or modified files are not part of a branch yet. Without any,
+        // the status bar says there was nothing to merge.
         //
-        showMessageBox(
-            BaseMessages.getString(PKG, "UIGit.Dialog.NothingToMerge.Header"),
+        String uncommittedChanges = getUncommittedChangesBlock();
+        String message =
             BaseMessages.getString(
-                PKG,
-                "UIGit.Dialog.NothingToMerge.Message",
-                value,
-                getBranch(),
-                getUncommittedChangesBlock()));
+                PKG, "UIGit.Dialog.NothingToMerge.Message", value, getBranch(), uncommittedChanges);
+        if (uncommittedChanges.isEmpty()) {
+          showStatusMessage(message);
+        } else {
+          showMessageBox(
+              BaseMessages.getString(PKG, "UIGit.Dialog.NothingToMerge.Header"), message);
+        }
         return false;
       }
       if (result.getMergeStatus().isSuccessful()) {
