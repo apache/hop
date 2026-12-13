@@ -43,6 +43,8 @@ import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
 import org.apache.hop.core.gui.plugin.callback.GuiCallback;
+import org.apache.hop.core.gui.plugin.key.GuiKeyboardShortcut;
+import org.apache.hop.core.gui.plugin.key.GuiOsxKeyboardShortcut;
 import org.apache.hop.core.gui.plugin.menu.GuiMenuElement;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElementType;
@@ -69,6 +71,8 @@ import org.apache.hop.ui.core.gui.GuiMenuWidgets;
 import org.apache.hop.ui.core.gui.GuiResource;
 import org.apache.hop.ui.core.gui.GuiToolbarWidgets;
 import org.apache.hop.ui.hopgui.HopGui;
+import org.apache.hop.ui.hopgui.HopGuiKeyHandler;
+import org.apache.hop.ui.hopgui.IKeyboardShortcutScope;
 import org.apache.hop.ui.hopgui.perspective.explorer.ExplorerFile;
 import org.apache.hop.ui.hopgui.perspective.explorer.ExplorerPerspective;
 import org.apache.hop.ui.hopgui.perspective.explorer.IExplorerFilePaintListener;
@@ -88,13 +92,15 @@ import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Tree;
 import org.eclipse.swt.widgets.TreeItem;
+import org.eclipse.swt.widgets.Widget;
 
 @GuiPlugin
 public class GitGuiPlugin
     implements IExplorerRootChangedListener,
         IExplorerFilePaintListener,
         IExplorerRefreshListener,
-        IExplorerSelectionListener {
+        IExplorerSelectionListener,
+        IKeyboardShortcutScope {
 
   public static final Class<?> PKG = GitGuiPlugin.class;
 
@@ -234,7 +240,30 @@ public class GitGuiPlugin
     //
     registerAsGuiPluginObjects();
 
+    // The keyboard shortcuts of the explorer's git actions. They only apply while the explorer
+    // tree has the focus: see isKeyboardShortcutInScope()
+    //
+    HopGuiKeyHandler.getInstance().addParentObjectToHandle(this);
+
     enableButtons();
+  }
+
+  /**
+   * The git shortcuts of the explorer act on the files selected in its tree, so they only apply
+   * while that tree has the focus: the git perspectives use the same keys, and a key pressed in an
+   * editor tab of the explorer is meant for that editor. Only the instance which holds the
+   * repository handles them; the toolbars and menus can create others.
+   */
+  @Override
+  public boolean isKeyboardShortcutInScope(Widget widget) {
+    if (this != getInstance() || widget == null) {
+      return false;
+    }
+    ExplorerPerspective explorerPerspective = ExplorerPerspective.getInstance();
+    return explorerPerspective != null
+        && explorerPerspective.isActive()
+        && explorerPerspective.getTree() != null
+        && widget == explorerPerspective.getTree();
   }
 
   /**
@@ -581,6 +610,8 @@ public class GitGuiPlugin
       id = TOOLBAR_ITEM_ADD,
       toolTip = "i18n::GitGuiPlugin.Toolbar.Add.Tooltip",
       image = "git-add.svg")
+  @GuiKeyboardShortcut(control = true, alt = true, key = 'a')
+  @GuiOsxKeyboardShortcut(control = true, alt = true, key = 'a')
   public void gitAdd() {
     try {
       List<String> paths = getSelectedPaths();
@@ -615,6 +646,8 @@ public class GitGuiPlugin
       id = TOOLBAR_ITEM_UNSTAGE,
       toolTip = "i18n::GitGuiPlugin.Toolbar.Unstage.Tooltip",
       image = "git-unstage.svg")
+  @GuiKeyboardShortcut(control = true, alt = true, key = 'u')
+  @GuiOsxKeyboardShortcut(control = true, alt = true, key = 'u')
   public void gitUnstage() {
     try {
       List<String> stagedPaths = getSelectedStagedPaths();
@@ -678,6 +711,8 @@ public class GitGuiPlugin
       id = TOOLBAR_ITEM_REVERT,
       toolTip = "i18n::GitGuiPlugin.Toolbar.Revert.Tooltip",
       image = "git-revert.svg")
+  @GuiKeyboardShortcut(control = true, alt = true, key = 'z')
+  @GuiOsxKeyboardShortcut(control = true, alt = true, key = 'z')
   public void gitRevert() {
     try {
       List<String> paths = getSelectedPaths();
@@ -917,6 +952,8 @@ public class GitGuiPlugin
       label = "i18n::GitCommitPerspective.Menu.ShowTextDiff.Text",
       image = "diff-text.svg",
       separator = true)
+  @GuiKeyboardShortcut(control = true, key = 'd')
+  @GuiOsxKeyboardShortcut(control = true, key = 'd')
   public void gitShowTextDiff() {
     UIFile file = getFirstSelectedChangedFile();
     if (file == null) {

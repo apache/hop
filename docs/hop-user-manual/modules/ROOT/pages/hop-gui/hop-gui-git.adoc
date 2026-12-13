@@ -52,14 +52,15 @@ The available options to work with files and the available git operations in thi
 |image:getting-started/icons/hide.svg[width="24px"]|Show or hide files|Show or hide files or directories.|
 |image:icons/select-target.svg[width="24px"]|Select opened file|Selects the file of the active editor tab in the tree.|ALT+F1
 |image:icons/git-info.svg[width="24px"]|Git info|Opens a tab with the git information of the selected file or folder: status, branch, revisions and changed files.|
-|image:icons/git-add.svg[width="24px"]|Git Add|Stage the unstaged changes in the selection, including edits to files git already tracks.|
-|image:icons/git-unstage.svg[width="24px"]|Git Unstage|Take the staged files in the selection out of the next commit: `git restore --staged`. The changes stay on disk.|
-|image:icons/git-revert.svg[width="24px"]|Git Restore|Throw away the changes to files in the selection that git tracks, staged or not, and put them back to the last commit (HEAD): `git restore --staged --worktree`. A new staged file is only unstaged and stays on disk; deleting it is Git Clean. A dialog lets you pick the files. Called Git Revert before Hop 2.21.|
+|image:icons/git-add.svg[width="24px"]|Git Add|Stage the unstaged changes in the selection, including edits to files git already tracks.|CTRL+ALT+A
+|image:icons/git-unstage.svg[width="24px"]|Git Unstage|Take the staged files in the selection out of the next commit: `git restore --staged`. The changes stay on disk.|CTRL+ALT+U
+|image:icons/git-revert.svg[width="24px"]|Git Restore|Throw away the changes to files in the selection that git tracks, staged or not, and put them back to the last commit (HEAD): `git restore --staged --worktree`. A new staged file is only unstaged and stays on disk; deleting it is Git Clean. A dialog lets you pick the files. Called Git Revert before Hop 2.21.|CTRL+ALT+Z
 |image:icons/git-delete.svg[width="24px"]|Git Clean|Delete files that git does not track from disk. A dialog lets you pick the files. When pipelines, workflows or metadata still refer to one of them, you are warned first, as when you delete a file.|
 |image:icons/git-commit.svg[width="24px"]|Git commit|Opens the xref:hop-gui/perspective-git-commit.adoc[Git commit perspective] to review and commit your changes. In Hop Web it opens a commit dialog instead.|
 |===
 
 The git options act on every selected file and folder: select several with CTRL or SHIFT.
+Their keyboard shortcuts work while the file tree has the focus, the same keys as in the xref:hop-gui/perspective-git-commit.adoc[Git commit perspective].
 
 NOTE: Only the options that apply are available at a given time. Git Add is available when the selection still has unstaged changes, and it is disabled once those changes are staged.
 
@@ -67,7 +68,7 @@ The git options are also available in the right-click menu of the file explorer 
 That menu has a few more:
 
 * Add to .gitignore: write a rule for each selected file or folder to the `.gitignore` file in the root of the repository.
-* Show text diff: compare the first selected changed file with the last commit (HEAD), side by side. You can edit the file on the right. In Hop Web, use the inline diff in the xref:hop-gui/perspective-git.adoc[Git perspective] instead.
+* Show text diff (`CTRL+D`): compare the first selected changed file with the last commit (HEAD), side by side. You can edit the file on the right. In Hop Web, use the inline diff in the xref:hop-gui/perspective-git.adoc[Git perspective] instead.
 * Show visual diff: for a changed pipeline or workflow, open the last commit and the version on disk in tabs, with the changed transforms or actions marked.
 
 The outcome of an action that needs no answer, such as the files that were unstaged, is shown in the status bar at the bottom of the window.
