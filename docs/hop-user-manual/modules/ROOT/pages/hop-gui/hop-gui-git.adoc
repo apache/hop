@@ -31,6 +31,38 @@ Wherever you start a git action, the status bar at the bottom of the window says
 The message disappears after a few seconds and is also written to the log; hover over it to read all of a long message.
 A dialog only opens when you have to decide something, or when the action failed.
 
+== Where to do what
+
+The three places overlap on purpose, so you can stage, unstage and restore files wherever you are working.
+Some things are only offered in one of them.
+
+[options="header", cols="2,3"]
+|===
+|To...|use
+|Stage, unstage or restore files while you work on them|the File Explorer or the Git commit perspective. Both have the same Add, Unstage and Restore, with the same shortcuts.
+|Review all your changes before a commit|the Git commit perspective. It lists every staged, unstaged and untracked file in the project, wherever it is in the folder tree.
+|Commit, amend a commit, or commit and push in one go|the Git commit perspective. 'Git commit' in the File Explorer opens it.
+|Delete files git does not track|'Git Clean' in the File Explorer, or 'Delete' in the Git commit perspective.
+|Compare a changed file with the last commit|'Show text diff' or 'Show visual diff' in the File Explorer or the Git commit perspective, or the first line of the history in the Git perspective.
+|See the history of one file or folder|'Git info' in the File Explorer.
+|Switch, create, merge, rename or delete a branch; push, pull or fetch|the branch menu in the status bar, or the Git perspective.
+|Work with tags, browse the history of the project, reset the current branch, revert or cherry-pick a commit|the Git perspective.
+|===
+
+The File Explorer and the Git commit perspective differ in a few ways:
+
+* *What an action applies to.* In the File Explorer the git options apply to the highlighted files and folders, including everything below a selected folder.
+In the Git commit perspective they apply to the files whose checkbox is ticked; only the diffs follow the highlighted row.
+* *Files that are new to git.* The File Explorer shows them in red among your other changes, and 'Git Add' stages them like any other change.
+The Git commit perspective lists them under 'Untracked' and never ticks them for you, so a new file only goes into a commit when you tick it.
+* *Deleting.* 'Git Clean' only offers files that git does not track, and lets you pick which of them to delete.
+'Delete' in the Git commit perspective deletes the ticked files, whatever their status.
+Both warn you first when pipelines, workflows or metadata still refer to a file.
+* *Restoring a new file.* Restore in either place only unstages a staged new file and leaves it on disk.
+Only the Git commit perspective can also delete it, with 'Delete local copies of added files'.
+
+In Hop Web, 'Show text diff' is only available in the Git perspective, where the differences are shown below the list of files.
+
 == File Explorer Toolbar
 
 If you open the file explorer for a project that is not version controlled in git, the git icons in the file explorer's toolbar will be shown as greyed-out and disabled.
