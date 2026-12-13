@@ -1507,9 +1507,11 @@ public class ExplorerPerspective implements IHopPerspective, TabClosable, IFileD
 
   /**
    * Same as {@link #confirmDeleteWithReferenceCheck(List, String)} but with a custom confirmation
-   * for the case where no references are found. Pass {@code null} for the standard one.
+   * for the case where no references are found. Pass {@code null} for the standard one, or {@code
+   * () -> true} when the user already confirmed the deletion and only references are worth a
+   * warning.
    */
-  private boolean confirmDeleteWithReferenceCheck(
+  public boolean confirmDeleteWithReferenceCheck(
       List<String> filePaths, String displayName, BooleanSupplier plainConfirmation)
       throws HopException {
     String projectHome = hopGui.getVariables().resolve(Const.VAR_PROJECT_HOME);

@@ -19,6 +19,7 @@ package org.apache.hop.git;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -275,7 +276,7 @@ public class GitCommitPerspective implements IHopPerspective {
               CONTEXT_MENU_SHOW_GRAPH_DIFF,
               selectedFiles.stream().anyMatch(file -> FileTypeUtils.isHopFileType(file.getName())));
           setMenuItemEnabled(
-              menuWidgets, CONTEXT_MENU_RESTORE, !getSelectedStagedFiles().isEmpty());
+              menuWidgets, CONTEXT_MENU_RESTORE, !getSelectedRestorableFiles().isEmpty());
           setMenuItemEnabled(menuWidgets, CONTEXT_MENU_DELETE, !selectedFiles.isEmpty());
 
           // Show the menu
@@ -640,20 +641,25 @@ public class GitCommitPerspective implements IHopPerspective {
         }
         ExplorerPerspective perspective = ExplorerPerspective.getInstance();
 
-        List<String> filesToClose = new ArrayList<>();
-
+        // Files which are already deleted are skipped
+        List<String> names = new ArrayList<>();
+        List<String> paths = new ArrayList<>();
         for (UIFile file : files) {
-
-          // Already deleted
-          if (file.getChangeType() == DiffEntry.ChangeType.DELETE) {
-            continue;
+          if (file.getChangeType() != DiffEntry.ChangeType.DELETE) {
+            names.add(file.getName());
+            paths.add(getAbsolutePath(git.getDirectory(), file.getName()));
           }
+        }
 
-          String path = getAbsolutePath(git.getDirectory(), file.getName());
-          if (!perspective.confirmDeleteWithReferenceCheck(List.of(path), file.getName())) {
-            break;
-          }
+        // One confirmation for all of them, with a warning about pipelines, workflows and
+        // metadata which still refer to them
+        if (paths.isEmpty()
+            || !perspective.confirmDeleteWithReferenceCheck(paths, String.join(Const.CR, names))) {
+          return;
+        }
 
+        List<String> filesToClose = new ArrayList<>();
+        for (String path : paths) {
           FileObject fileObject = HopVfs.getFileObject(path);
           if (fileObject.delete()) {
             filesToClose.add(path);
@@ -701,23 +707,28 @@ public class GitCommitPerspective implements IHopPerspective {
       return;
     }
     try {
-      // Restore only selected staged file, use delete for untracked files
-      List<UIFile> files = this.getSelectedStagedFiles();
+      // Restore the checked files git tracks, staged or not: git restore --staged --worktree.
+      // Untracked files have nothing to restore, Delete removes those.
+      List<UIFile> files = this.getSelectedRestorableFiles();
       if (!files.isEmpty()) {
 
-        // Ask confirmation if staged files will be reverted to the HEAD
-        // and optionally added or unstaged files will be deleted
+        // Ask for confirmation before the changes are thrown away. New files are only unstaged,
+        // unless the user also asks to delete their local copies.
         MessageDialogWithToggle dialog =
             new MessageDialogWithToggle(
                 getShell(),
-                "Restore changes",
-                "Are you sure you want to restore the selected files?",
+                BaseMessages.getString(PKG, "GitCommitPerspective.Dialog.Restore.Header"),
+                BaseMessages.getString(
+                    PKG,
+                    "GitCommitPerspective.Dialog.Restore.Message",
+                    Integer.toString(files.size())),
                 SWT.ICON_QUESTION,
                 new String[] {
                   BaseMessages.getString(PKG, "GitCommitPerspective.Button.Restore.Label"),
                   BaseMessages.getString(PKG, "System.Button.Cancel")
                 },
-                "Delete local copies of added files",
+                BaseMessages.getString(
+                    PKG, "GitCommitPerspective.Dialog.Restore.DeleteAdded.Label"),
                 false);
 
         if (dialog.open() == 1) { // Means: "Cancel" button clicked!
@@ -754,7 +765,19 @@ public class GitCommitPerspective implements IHopPerspective {
           }
         }
 
-        // The files which were added are untracked now: delete the local copies when asked
+        // The files which were added are untracked now: delete the local copies when asked, after
+        // warning about pipelines, workflows and metadata which still refer to them
+        if (!addedFilesToDelete.isEmpty()
+            && !ExplorerPerspective.getInstance()
+                .confirmDeleteWithReferenceCheck(
+                    addedFilesToDelete.stream()
+                        .map(name -> getAbsolutePath(git.getDirectory(), name))
+                        .toList(),
+                    String.join(Const.CR, addedFilesToDelete),
+                    () -> true)) {
+          addedFilesToDelete.clear();
+          filesToClose.clear();
+        }
         git.cleanPaths(addedFilesToDelete);
 
         // Close tabs for restored files that were deleted (untracked/added)
@@ -1085,6 +1108,22 @@ public class GitCommitPerspective implements IHopPerspective {
     return files;
   }
 
+  /**
+   * The checked files Restore puts back to the last commit: staged files and changed files git
+   * tracks, each once. Files git doesn't know about yet have nothing to restore.
+   */
+  protected List<UIFile> getSelectedRestorableFiles() {
+    Map<String, UIFile> files = new LinkedHashMap<>();
+    for (TreeItem rootItem : new TreeItem[] {stagedRootItem, unstagedRootItem}) {
+      if (isUsable(rootItem)) {
+        for (UIFile file : getSelectedFiles(rootItem.getItems(), new ArrayList<>(), true)) {
+          files.putIfAbsent(file.getName(), file);
+        }
+      }
+    }
+    return new ArrayList<>(files.values());
+  }
+
   protected List<UIFile> getUncheckedFiles() {
     if (wTree == null || wTree.isDisposed()) {
       return List.of();
@@ -1134,7 +1173,8 @@ public class GitCommitPerspective implements IHopPerspective {
     if (toolBarWidgets != null) {
       toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_ADD, !getSelectedUnstagedFiles().isEmpty());
       toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_UNSTAGE, !getSelectedStagedFiles().isEmpty());
-      toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_RESTORE, !getSelectedStagedFiles().isEmpty());
+      toolBarWidgets.enableToolbarItem(
+          TOOLBAR_ITEM_RESTORE, !getSelectedRestorableFiles().isEmpty());
       toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_DELETE, !getSelectedFiles().isEmpty());
     }
 

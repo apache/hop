@@ -833,6 +833,26 @@ public class UIGitTest extends RepositoryTestCase {
     assertEquals("Hello world", FileUtils.readFileToString(file, StandardCharsets.UTF_8));
   }
 
+  /**
+   * Restore is git restore --staged --worktree: a staged edit and an edit made after it are both
+   * thrown away. The commit perspective and the file explorer promise exactly that.
+   */
+  @Test
+  public void testRevertPathThrowsAwayStagedAndUnstagedChanges() throws Exception {
+    File file = writeTrashFile("Test.txt", "Hello world");
+    git.add().addFilepattern("Test.txt").call();
+    git.commit().setMessage("initial commit").call();
+
+    FileUtils.writeStringToFile(file, "Staged change", StandardCharsets.UTF_8);
+    git.add().addFilepattern("Test.txt").call();
+    FileUtils.writeStringToFile(file, "Unstaged change on top", StandardCharsets.UTF_8);
+
+    uiGit.revertPath("Test.txt");
+
+    assertEquals("Hello world", FileUtils.readFileToString(file, StandardCharsets.UTF_8));
+    assertTrue(git.status().call().isClean());
+  }
+
   @Test
   public void testRevertPathOnlyUnstagesAddedFile() throws Exception {
     initialCommit();

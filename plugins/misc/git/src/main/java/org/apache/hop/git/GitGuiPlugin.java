@@ -705,6 +705,19 @@ public class GitGuiPlugin
             filenames.put(filePath, getOpenFilename(filePath));
           }
 
+          // The selection above is the confirmation. Only warn again when pipelines, workflows
+          // or metadata still refer to a file, the way deleting a file in the explorer does.
+          //
+          ExplorerPerspective explorerPerspective = ExplorerPerspective.getInstance();
+          if (explorerPerspective != null
+              && !pathsToClean.isEmpty()
+              && !explorerPerspective.confirmDeleteWithReferenceCheck(
+                  new ArrayList<>(filenames.values()),
+                  String.join(Const.CR, pathsToClean),
+                  () -> true)) {
+            return;
+          }
+
           git.cleanPaths(pathsToClean);
 
           // Close the tabs of the files which were deleted
@@ -716,9 +729,8 @@ public class GitGuiPlugin
               filenamesToClose.add(filenames.get(filePath));
             }
           }
-          ExplorerPerspective explorer = ExplorerPerspective.getInstance();
-          if (explorer != null) {
-            explorer.closeTabsForFilenames(filenamesToClose);
+          if (explorerPerspective != null) {
+            explorerPerspective.closeTabsForFilenames(filenamesToClose);
           }
 
           // Show confirmation message once after all files have been deleted
