@@ -326,16 +326,14 @@ public class GitGuiPlugin
       return;
     }
 
-    // TODO: To remove when git perspective work on web
-    if (EnvironmentUtils.getInstance().isWeb()) {
-      gitCommitOnWeb();
+    // Commit in the Git commit perspective, in Hop GUI and Hop Web alike. The commit dialog is only
+    // left for when that perspective is switched off in disabledGuiElements.xml.
+    //
+    GitCommitPerspective perspective = GitCommitPerspective.getInstance();
+    if (perspective != null && perspective.isInitialized()) {
+      perspective.activate();
     } else {
-      GitCommitPerspective perspective = GitCommitPerspective.getInstance();
-      if (perspective != null && perspective.isInitialized()) {
-        perspective.activate();
-      } else {
-        gitCommitOnWeb();
-      }
+      gitCommitOnWeb();
     }
   }
 

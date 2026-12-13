@@ -60,7 +60,7 @@ The available options to work with files and the available git operations in thi
 |image:icons/git-unstage.svg[width="24px"]|Git Unstage|Take the staged files in the selection out of the next commit: `git restore --staged`. The changes stay on disk.|CTRL+ALT+U
 |image:icons/git-revert.svg[width="24px"]|Git Restore|Throw away the changes to files in the selection that git tracks, staged or not, and put them back to the last commit (HEAD): `git restore --staged --worktree`. A new staged file is only unstaged and stays on disk; deleting it is Git Clean. A dialog lets you pick the files. Called Git Revert before Hop 2.21.|CTRL+ALT+Z
 |image:icons/git-delete.svg[width="24px"]|Git Clean|Delete files that git does not track from disk. A dialog lets you pick the files. When pipelines, workflows or metadata still refer to one of them, you are warned first, as when you delete a file.|
-|image:icons/git-commit.svg[width="24px"]|Git commit|Opens the xref:hop-gui/perspective-git-commit.adoc[Git commit perspective] to review and commit your changes. In Hop Web it opens a commit dialog instead.|
+|image:icons/git-commit.svg[width="24px"]|Git commit|Opens the xref:hop-gui/perspective-git-commit.adoc[Git commit perspective] to review and commit your changes, in Hop Web as well. When that perspective is switched off, it opens a commit dialog instead.|
 |===
 
 The git options act on every selected file and folder: select several with CTRL or SHIFT.
