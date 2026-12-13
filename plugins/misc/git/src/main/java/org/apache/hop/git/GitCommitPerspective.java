@@ -861,23 +861,8 @@ public class GitCommitPerspective implements IHopPerspective {
     try {
       TreeItem treeItem = wTree.getSelection()[0];
       if (treeItem != null && treeItem.getData() instanceof UIFile file) {
-        String commitIdNew = VCS.WORKINGTREE;
-        String commitIdOld = Constants.HEAD;
-        ExplorerPerspective perspective = HopGui.getExplorerPerspective();
-
-        if (perspective != null
-            && perspective.getPipelineFileType() != null
-            && perspective.getPipelineFileType().isHandledBy(file.getName(), false)) {
-          // A pipeline
-          //
-          GitGuiPlugin.getInstance().showPipelineFileDiff(file.getName(), commitIdNew, commitIdOld);
-        } else if (perspective != null
-            && perspective.getWorkflowFileType() != null
-            && perspective.getWorkflowFileType().isHandledBy(file.getName(), false)) {
-          // A workflow
-          //
-          GitGuiPlugin.getInstance().showWorkflowFileDiff(file.getName(), commitIdNew, commitIdOld);
-        }
+        GitGuiPlugin.getInstance()
+            .showGraphFileDiff(file.getName(), VCS.WORKINGTREE, Constants.HEAD);
       }
     } catch (Exception e) {
       new ErrorDialog(

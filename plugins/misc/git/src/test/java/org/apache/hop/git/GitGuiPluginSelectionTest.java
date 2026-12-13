@@ -19,6 +19,7 @@ package org.apache.hop.git;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -169,6 +170,81 @@ class GitGuiPluginSelectionTest {
     try (Git git = Git.open(repositoryFolder.toFile())) {
       assertTrue(git.status().call().getChanged().isEmpty());
     }
+  }
+
+  /** Unstage takes the staged files below the selection out of the index, nothing else. */
+  @Test
+  void gitUnstageUnstagesTheStagedFilesBelowTheSelection() throws Exception {
+    try (Git git = Git.open(repositoryFolder.toFile())) {
+      git.add().addFilepattern("pipelines/load.hpl").addFilepattern("main.hwf").call();
+    }
+    select("pipelines");
+
+    plugin.gitUnstage();
+
+    try (Git git = Git.open(repositoryFolder.toFile())) {
+      assertEquals(Set.of("main.hwf"), git.status().call().getChanged());
+      assertTrue(git.status().call().getModified().contains("pipelines/load.hpl"));
+    }
+  }
+
+  /**
+   * A file with changes on top of staged ones shows as unstaged in the explorer, and still has
+   * something to unstage.
+   */
+  @Test
+  void aStagedFileChangedAgainCanBeUnstaged() throws Exception {
+    try (Git git = Git.open(repositoryFolder.toFile())) {
+      git.add().addFilepattern("main.hwf").call();
+    }
+    write("main.hwf", "<workflow><info/><more/></workflow>");
+    plugin.refreshChangedFiles();
+
+    select("main.hwf");
+    assertTrue(plugin.selectionContainsStagedFile());
+    assertFalse(plugin.selectionContains(file -> file.isStaged()));
+
+    select("pipelines");
+    assertFalse(plugin.selectionContainsStagedFile());
+  }
+
+  @Test
+  void aPathIsBelowItselfItsFoldersAndTheRoot() {
+    assertTrue(GitGuiPlugin.isBelow("pipelines/load.hpl", "pipelines/load.hpl"));
+    assertTrue(GitGuiPlugin.isBelow("pipelines/load.hpl", "pipelines"));
+    assertTrue(GitGuiPlugin.isBelow("pipelines/load.hpl", ""));
+    assertTrue(GitGuiPlugin.isBelow("pipelines/load.hpl", "."));
+    assertFalse(GitGuiPlugin.isBelow("pipelines-old/load.hpl", "pipelines"));
+    assertFalse(GitGuiPlugin.isBelow("main.hwf", "pipelines"));
+  }
+
+  @Test
+  void gitIgnoreWritesARuleForEverySelectedPath() throws Exception {
+    select("pipelines/new.hpl", "main.hwf");
+
+    plugin.gitIgnore();
+
+    List<String> rules = Files.readAllLines(repositoryFolder.resolve(".gitignore"));
+    assertEquals(2, rules.size(), rules.toString());
+    assertTrue(rules.get(0).endsWith("pipelines/new.hpl"), rules.toString());
+    assertTrue(rules.get(1).endsWith("main.hwf"), rules.toString());
+  }
+
+  @Test
+  void theRepositoryRootCanNotBeIgnored() {
+    select("");
+
+    assertTrue(plugin.getIgnorablePaths().isEmpty());
+  }
+
+  /** A diff shows the first selected file with a change: a folder or unchanged file has none. */
+  @Test
+  void theDiffShowsTheFirstSelectedChangedFile() throws Exception {
+    select("pipelines", "pipelines/clean.hpl", "main.hwf", "pipelines/load.hpl");
+    assertEquals("main.hwf", plugin.getFirstSelectedChangedFile().getName());
+
+    select("pipelines/clean.hpl");
+    assertNull(plugin.getFirstSelectedChangedFile());
   }
 
   private static boolean isNew(String name) {
