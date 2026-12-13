@@ -1198,6 +1198,24 @@ public class GuiToolbarWidgets extends BaseGuiWidgets implements IToolbarWidgetR
     if (toolItem != null && !toolItem.isDisposed()) {
       toolItem.setWidth(visible ? Math.max(label.computeSize(SWT.DEFAULT, SWT.DEFAULT).x, 1) : 0);
       toolItem.setEnabled(visible);
+    } else if (label.getParent() != null && !label.getParent().isDisposed()) {
+      // Hop Web lays its toolbar out with a RowLayout, which only picks up the new size of the
+      // label when it lays the toolbar out again
+      label.getParent().layout(true);
+    }
+  }
+
+  /**
+   * Set the icon of a {@link GuiToolbarElementType#LABEL} toolbar item. Call it before {@link
+   * #setToolbarLabelText(String, String, String)}, which sizes the item to fit icon and text.
+   *
+   * @param id toolbar item id
+   * @param image the icon, null for none
+   */
+  public void setToolbarLabelImage(String id, Image image) {
+    Control control = widgetsMap.get(id);
+    if (control instanceof CLabel label && !label.isDisposed()) {
+      label.setImage(image);
     }
   }
 
