@@ -33,6 +33,7 @@ import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.ValueMetaAndData;
 import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
@@ -190,6 +191,28 @@ class SparkFilterRowsHandlerTest {
       assertSameRows(atomic("n", function, "m", null));
       assertSameRows(atomic("s", function, null, string("banana")));
       assertSameRows(atomic("s", function, null, string("")));
+    }
+  }
+
+  /** IValueMeta.compare compares an Integer field with a Number constant as Numbers. */
+  @Test
+  void anIntegerAgainstANumberConstantComparesAsNumbers() throws Exception {
+    for (double constant : new double[] {2.5, 3.4, 4.0}) {
+      for (Condition.Function function :
+          List.of(
+              Condition.Function.EQUAL,
+              Condition.Function.NOT_EQUAL,
+              Condition.Function.SMALLER,
+              Condition.Function.SMALLER_EQUAL,
+              Condition.Function.LARGER,
+              Condition.Function.LARGER_EQUAL)) {
+        assertSameRows(
+            atomic(
+                "n",
+                function,
+                null,
+                new ValueMetaAndData(new ValueMetaNumber("constant"), constant)));
+      }
     }
   }
 

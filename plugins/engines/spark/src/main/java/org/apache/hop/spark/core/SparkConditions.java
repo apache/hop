@@ -195,6 +195,10 @@ public final class SparkConditions {
       }
       right = SparkHopColumns.as(r, left);
     } else if (rightMeta != null) {
+      if (left.isInteger() && rightMeta.isNumber()) {
+        // IValueMeta.compare compares an Integer with a Number as Numbers
+        throw new NotTranslatable("an Integer compares with a Number as Numbers");
+      }
       Object converted = left.convertData(rightMeta, rightData);
       rightNull = functions.lit(left.isNull(converted));
       right = SparkHopColumns.literal(left, converted);
