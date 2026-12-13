@@ -26,9 +26,11 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 import lombok.Getter;
 import org.apache.commons.vfs2.FileObject;
@@ -248,7 +250,7 @@ public class GitGuiPlugin
         .registerGuiPluginObject(hopGuiId, GitGuiPlugin.class.getName(), instanceId, this);
   }
 
-  private void refreshGitPerspective(boolean refreshAll) {
+  /* package */ void refreshGitPerspective(boolean refreshAll) {
     GitPerspective gitPerspective = GitPerspective.getInstance();
     if (gitPerspective != null && gitPerspective.isInitialized()) {
       gitPerspective.refresh(refreshAll);
@@ -294,15 +296,11 @@ public class GitGuiPlugin
     try {
       // Ask the user to select the list of changed files in the commit...
       //
-      ExplorerFile explorerFile = getSelectedFile();
-      if (git == null || explorerFile == null) {
+      List<String> paths = getSelectedPaths();
+      if (paths.isEmpty()) {
         return;
       }
-      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
-      if (relativePath == null) {
-        return;
-      }
-      List<String> changedFilesToCommit = git.getRevertPathFiles(relativePath);
+      List<String> changedFilesToCommit = filesBelow(paths, git::getRevertPathFiles);
       List<String> committedFiles = new ArrayList<>();
       if (changedFilesToCommit.isEmpty()) {
         MessageBox box =
@@ -540,19 +538,17 @@ public class GitGuiPlugin
       image = "git-add.svg")
   public void gitAdd() {
     try {
-      ExplorerFile explorerFile = getSelectedFile();
-      if (git == null || explorerFile == null) {
+      List<String> paths = getSelectedPaths();
+      if (paths.isEmpty()) {
         return;
       }
-      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
-      if (relativePath == null) {
-        return;
+      for (String path : paths) {
+        git.add(path);
       }
-      git.add(relativePath);
 
       // Refresh the tree, change colors...
       //
-      ExplorerPerspective.getInstance().refresh();
+      refreshGitPerspective(true);
       enableButtons();
     } catch (Exception e) {
       new ErrorDialog(
@@ -576,15 +572,11 @@ public class GitGuiPlugin
       image = "git-revert.svg")
   public void gitRevert() {
     try {
-      ExplorerFile explorerFile = getSelectedFile();
-      if (git == null || explorerFile == null) {
+      List<String> paths = getSelectedPaths();
+      if (paths.isEmpty()) {
         return;
       }
-      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
-      if (relativePath == null) {
-        return;
-      }
-      List<String> revertPathFiles = git.getRevertPathFiles(relativePath);
+      List<String> revertPathFiles = filesBelow(paths, git::getRevertPathFiles);
       if (revertPathFiles.isEmpty()) {
         MessageBox box =
             new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
@@ -672,15 +664,11 @@ public class GitGuiPlugin
       image = "git-delete.svg")
   public void gitClean() {
     try {
-      ExplorerFile explorerFile = getSelectedFile();
-      if (git == null || explorerFile == null) {
+      List<String> paths = getSelectedPaths();
+      if (paths.isEmpty()) {
         return;
       }
-      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
-      if (relativePath == null) {
-        return;
-      }
-      List<String> untrackedFiles = git.getUntrackedPathFiles(relativePath);
+      List<String> untrackedFiles = filesBelow(paths, git::getUntrackedPathFiles);
       if (untrackedFiles.isEmpty()) {
         MessageBox box =
             new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
@@ -959,12 +947,51 @@ public class GitGuiPlugin
     }
   }
 
-  private ExplorerFile getSelectedFile() {
+  /** The files and folders selected in the explorer tree, empty when there are none. */
+  /* package */ List<ExplorerFile> getSelectedFiles() {
     ExplorerPerspective explorerPerspective = ExplorerPerspective.getInstance();
     if (explorerPerspective == null) {
-      return null;
+      return List.of();
     }
-    return explorerPerspective.getSelectedFile();
+    List<ExplorerFile> files = explorerPerspective.getSelectedFiles();
+    return files == null ? List.of() : files;
+  }
+
+  /**
+   * The selected files and folders as paths relative to the root of the repository. Git actions act
+   * on all of them: the explorer tree lets the user select several.
+   */
+  /* package */ List<String> getSelectedPaths() {
+    List<String> paths = new ArrayList<>();
+    if (git == null) {
+      return paths;
+    }
+    for (ExplorerFile explorerFile : getSelectedFiles()) {
+      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
+      if (relativePath != null && !paths.contains(relativePath)) {
+        paths.add(relativePath);
+      }
+    }
+    return paths;
+  }
+
+  /** The files below one path that a git action offers, for example the changed ones. */
+  @FunctionalInterface
+  /* package */ interface PathFiles {
+    List<String> filesBelow(String path) throws HopException;
+  }
+
+  /**
+   * The files a git action offers for the whole selection: those below every selected path, each
+   * file once even when a folder and a file in it are both selected.
+   */
+  /* package */ static List<String> filesBelow(List<String> paths, PathFiles pathFiles)
+      throws HopException {
+    Set<String> files = new LinkedHashSet<>();
+    for (String path : paths) {
+      files.addAll(pathFiles.filesBelow(path));
+    }
+    return new ArrayList<>(files);
   }
 
   @Override
@@ -1287,10 +1314,10 @@ public class GitGuiPlugin
     enableButtons();
   }
 
-  private void enableButtons() {
+  /* package */ void enableButtons() {
 
     boolean isGit = git != null;
-    boolean isSelected = isGit && getSelectedFile() != null;
+    boolean isSelected = isGit && !getSelectedFiles().isEmpty();
 
     // Only offer the git operations which make sense for what is selected:
     //
@@ -1328,23 +1355,24 @@ public class GitGuiPlugin
   }
 
   /**
-   * Check the changed files of the selected file or folder against a condition. For a folder all
+   * Check the changed files of the selected files and folders against a condition. For a folder all
    * the changed files below it are taken into account.
    *
    * @param condition The condition to check
    * @return true if at least one changed file in the selection matches the condition
    */
-  private boolean selectionContains(Predicate<UIFile> condition) {
-    ExplorerFile explorerFile = getSelectedFile();
-    if (explorerFile == null || changedFiles == null) {
+  /* package */ boolean selectionContains(Predicate<UIFile> condition) {
+    if (changedFiles == null) {
       return false;
     }
-    String selectedPath = getAbsoluteFilename(explorerFile.getFilename());
-    for (Map.Entry<String, UIFile> entry : changedFiles.entrySet()) {
-      String path = entry.getKey();
-      if ((path.equals(selectedPath) || path.startsWith(selectedPath + "/"))
-          && condition.test(entry.getValue())) {
-        return true;
+    for (ExplorerFile explorerFile : getSelectedFiles()) {
+      String selectedPath = getAbsoluteFilename(explorerFile.getFilename());
+      for (Map.Entry<String, UIFile> entry : changedFiles.entrySet()) {
+        String path = entry.getKey();
+        if ((path.equals(selectedPath) || path.startsWith(selectedPath + "/"))
+            && condition.test(entry.getValue())) {
+          return true;
+        }
       }
     }
     return false;
