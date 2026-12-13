@@ -82,12 +82,15 @@ import org.eclipse.jgit.lib.Ref;
 import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.RepositoryState;
+import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.merge.MergeStrategy;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevTree;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.RemoteConfig;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
+import org.eclipse.jgit.treewalk.TreeWalk;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.BeforeClass;
@@ -1902,6 +1905,101 @@ public class UIGitTest extends RepositoryTestCase {
 
     assertFalse(uiGit.commitPath("Test.txt", "John Doe <john@example.com>", "Nothing to do"));
     assertEquals(first, git.getRepository().parseCommit(git.getRepository().resolve("HEAD")));
+  }
+
+  /** A branch whose commits are all in the current branch loses nothing when it is deleted. */
+  @Test
+  public void testIsBranchMergedWhenTheCurrentBranchHasItsCommits() throws Exception {
+    initialCommit();
+    commitOnBranch("feature", "Feature.txt", "feature work");
+    git.checkout().setName(Constants.MASTER).call();
+    git.merge().include(db.resolve("feature")).call();
+
+    assertTrue(uiGit.isBranchMerged("feature"));
+  }
+
+  /** Commits that only a branch has are lost when it is deleted. */
+  @Test
+  public void testIsBranchMergedIsFalseForCommitsOnlyThatBranchHas() throws Exception {
+    initialCommit();
+    commitOnBranch("feature", "Feature.txt", "feature work");
+    git.checkout().setName(Constants.MASTER).call();
+
+    assertFalse(uiGit.isBranchMerged("feature"));
+  }
+
+  /**
+   * Commits which were pushed to the remote branch the local one tracks are not lost either, the
+   * way {@code git branch -d} sees it.
+   */
+  @Test
+  public void testIsBranchMergedWhenTheTrackedRemoteBranchHasItsCommits() throws Exception {
+    setupRemote();
+    initialCommit();
+    commitOnBranch("feature", "Feature.txt", "feature work");
+    assertTrue(uiGit.push(VCS.TYPE_BRANCH, "feature"));
+    git.fetch().call();
+    StoredConfig config = db.getConfig();
+    config.setString(
+        ConfigConstants.CONFIG_BRANCH_SECTION,
+        "feature",
+        ConfigConstants.CONFIG_KEY_REMOTE,
+        Constants.DEFAULT_REMOTE_NAME);
+    config.setString(
+        ConfigConstants.CONFIG_BRANCH_SECTION,
+        "feature",
+        ConfigConstants.CONFIG_KEY_MERGE,
+        Constants.R_HEADS + "feature");
+    config.save();
+    git.checkout().setName(Constants.MASTER).call();
+
+    assertTrue(uiGit.isBranchMerged("feature"));
+
+    // A commit added locally after the push is not on the remote
+    //
+    git.checkout().setName("feature").call();
+    writeTrashFile("Feature.txt", "more work");
+    git.add().addFilepattern("Feature.txt").call();
+    git.commit().setMessage("not pushed").call();
+    git.checkout().setName(Constants.MASTER).call();
+
+    assertFalse(uiGit.isBranchMerged("feature"));
+  }
+
+  @Test
+  public void testIsBranchMergedOfAMissingBranchIsAnError() throws Exception {
+    initialCommit();
+
+    assertThrows(HopException.class, () -> uiGit.isBranchMerged("no-such-branch"));
+  }
+
+  /** The commit perspective and the explorer commit deleted files with the others. */
+  @Test
+  public void testCommitPathsCommitsADeletedFile() throws Exception {
+    initialCommit();
+    assertTrue(new File(db.getWorkTree(), "Test.txt").delete());
+
+    assertTrue(
+        uiGit.commitPaths(List.of("Test.txt"), "John Doe <john@example.com>", "Deleted", false));
+
+    assertTrue(git.status().call().isClean());
+    assertNull(TreeWalk.forPath(db, "Test.txt", headTree()));
+  }
+
+  @Test
+  public void testStagedPathsExceptTheGivenOnes() throws Exception {
+    initialCommit();
+    writeTrashFile("A.txt", "a");
+    writeTrashFile("sub/B.txt", "b");
+    git.add().addFilepattern("A.txt").addFilepattern("sub/B.txt").call();
+
+    assertEquals(List.of("sub/B.txt"), uiGit.getStagedPathsExcept(List.of("A.txt")));
+    // Paths as the explorer gives them on Windows
+    assertEquals(List.of("A.txt"), uiGit.getStagedPathsExcept(List.of("sub\\B.txt")));
+  }
+
+  private RevTree headTree() throws Exception {
+    return git.getRepository().parseCommit(db.resolve(Constants.HEAD)).getTree();
   }
 
   private void commitOnBranch(String branch, String file, String content) throws Exception {

@@ -495,20 +495,13 @@ public class UIGit extends VCS {
       List<String> pathsToCommit, String authorName, String message, boolean amend)
       throws HopException {
     try {
-      Set<String> commitPaths = new HashSet<>();
-      for (String path : pathsToCommit) {
-        commitPaths.add(normalizePathForJGit(path));
-      }
+      Set<String> commitPaths = normalizePaths(pathsToCommit);
 
       // What is staged right now, rather than what the caller last saw: a file staged in the
       // meantime must not be swept into this commit either.
       //
       if (getRepositoryState() == RepositoryState.SAFE) {
-        List<String> pathsToUnstage =
-            getStagedFiles().stream()
-                .map(UIFile::getName)
-                .filter(name -> !commitPaths.contains(name))
-                .toList();
+        List<String> pathsToUnstage = getStagedPathsExcept(pathsToCommit);
         if (!pathsToUnstage.isEmpty()) {
           ResetCommand resetCommand = git.reset();
           pathsToUnstage.forEach(resetCommand::addPath);
@@ -526,6 +519,30 @@ public class UIGit extends VCS {
     }
 
     return commit(authorName, message, amend);
+  }
+
+  /**
+   * The paths which are staged right now but are not among the given ones. A commit of the given
+   * paths leaves these out, which git only allows when it is not in the middle of a merge,
+   * cherry-pick or revert.
+   *
+   * @param paths the paths relative to the work tree
+   * @return the other staged paths, empty when there are none
+   */
+  public List<String> getStagedPathsExcept(List<String> paths) {
+    Set<String> normalized = normalizePaths(paths);
+    return getStagedFiles().stream()
+        .map(UIFile::getName)
+        .filter(name -> !normalized.contains(name))
+        .toList();
+  }
+
+  private Set<String> normalizePaths(List<String> paths) {
+    Set<String> normalized = new HashSet<>();
+    for (String path : paths) {
+      normalized.add(normalizePathForJGit(path));
+    }
+    return normalized;
   }
 
   /** Whether the given path has staged, unstaged, or untracked local changes. */
@@ -1768,6 +1785,38 @@ public class UIGit extends VCS {
     } catch (Exception e) {
       showError(BaseMessages.getString(PKG, CONST_DIALOG_ERROR), e.getMessage(), e);
       return false;
+    }
+  }
+
+  /**
+   * Whether deleting a local branch keeps all of its commits: they are in the current branch or in
+   * the remote branch it tracks. This is the check {@code git branch -d} does before it deletes.
+   *
+   * @param name the short name of the local branch
+   * @return true if no commit is lost when the branch is deleted
+   * @throws HopException if the branch or HEAD cannot be read
+   */
+  public boolean isBranchMerged(String name) throws HopException {
+    Repository repository = git.getRepository();
+    try (RevWalk walk = new RevWalk(repository)) {
+      ObjectId branchId = repository.resolve(Constants.R_HEADS + name);
+      if (branchId == null) {
+        throw new HopException("Branch '" + name + "' not found");
+      }
+      RevCommit tip = walk.parseCommit(branchId);
+
+      ObjectId headId = repository.resolve(Constants.HEAD);
+      if (headId != null && walk.isMergedInto(tip, walk.parseCommit(headId))) {
+        return true;
+      }
+
+      String upstream = new BranchConfig(repository.getConfig(), name).getRemoteTrackingBranch();
+      ObjectId upstreamId = upstream == null ? null : repository.resolve(upstream);
+      return upstreamId != null && walk.isMergedInto(tip, walk.parseCommit(upstreamId));
+    } catch (HopException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new HopException("Unable to check whether branch '" + name + "' is merged", e);
     }
   }
 

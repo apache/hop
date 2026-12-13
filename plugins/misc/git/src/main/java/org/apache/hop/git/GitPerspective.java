@@ -1720,22 +1720,7 @@ public class GitPerspective implements IHopPerspective {
         return;
       }
       String name = git.getShortenedName(ref.getName());
-
-      // Prevent deletion of the current branch
-      if (name.equals(git.getBranch())) {
-        return;
-      }
-
-      MessageBox dialog = new MessageBox(getShell(), SWT.ICON_QUESTION | SWT.YES | SWT.NO);
-      dialog.setText(
-          BaseMessages.getString(
-              PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranchConfirmation.Header"));
-      dialog.setMessage(
-          BaseMessages.getString(
-              PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranchConfirmation.Message", name));
-      if (dialog.open() == SWT.YES) {
-        git.deleteBranch(name, true);
-
+      if (GitBranchActions.deleteLocalBranch(getShell(), git, name)) {
         // Refresh refs and commit history
         refresh(false);
       }

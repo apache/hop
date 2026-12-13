@@ -37,7 +37,7 @@ import org.apache.hop.git.model.UIFile;
 import org.apache.hop.git.model.UIGit;
 import org.apache.hop.git.model.VCS;
 import org.apache.hop.git.util.FileTypeUtils;
-import org.apache.hop.git.util.PreCommitCheck;
+import org.apache.hop.git.util.GitCommitter;
 import org.apache.hop.history.AuditList;
 import org.apache.hop.history.AuditManager;
 import org.apache.hop.i18n.BaseMessages;
@@ -56,7 +56,6 @@ import org.apache.hop.ui.hopgui.HopGui;
 import org.apache.hop.ui.hopgui.HopGuiKeyHandler;
 import org.apache.hop.ui.hopgui.ToolbarFacade;
 import org.apache.hop.ui.hopgui.context.IGuiContextHandler;
-import org.apache.hop.ui.hopgui.delegates.HopGuiFileBeforeCommitExtension;
 import org.apache.hop.ui.hopgui.file.IHopFileType;
 import org.apache.hop.ui.hopgui.file.IHopFileTypeHandler;
 import org.apache.hop.ui.hopgui.perspective.HopPerspectivePlugin;
@@ -905,46 +904,45 @@ public class GitCommitPerspective implements IHopPerspective {
       String message = wMessage.getText();
       boolean amend = wAmend.getSelection();
 
-      // A merge, cherry-pick or revert has to be committed as a whole: the commit records the
-      // complete result, and for a merge it also records the second parent. Say so instead of
-      // dropping the unchecked files from the commit behind the user's back.
-      //
-      String pendingOperation = getPendingOperation(uiGit);
-      if (pendingOperation != null && !filesToIgnore.isEmpty()) {
-        showStatus(
-            GuiResource.getInstance().getImageError(),
-            BaseMessages.getString(
-                PKG, "GitCommitPerspective.Error.PartialCommit.Message", pendingOperation));
-        return;
-      }
-
       List<String> pathsToCommit = filesToCommit.stream().map(UIFile::getName).toList();
 
-      // Let optional plugins refuse the commit, the way git's pre-commit hook can. Nothing is
-      // staged or committed when they do.
+      // Stage and commit the checked files, keeping the staged files which were unchecked out of
+      // the commit. A merge, cherry-pick or revert in progress has to be committed as a whole, and
+      // optional plugins may refuse the commit the way git's pre-commit hook can: nothing is
+      // staged or committed then.
       //
-      HopGuiFileBeforeCommitExtension preCommit =
-          PreCommitCheck.check(
+      GitCommitter.Result result =
+          GitCommitter.commit(
+              uiGit,
               HopGui.getInstance().getLog(),
               HopGui.getInstance().getVariables(),
-              uiGit.getDirectory(),
-              pathsToCommit);
-      if (preCommit.isCancelled()) {
-        showStatus(
-            GuiResource.getInstance().getImageError(),
-            BaseMessages.getString(
-                PKG,
-                "GitCommitPerspective.Error.CommitRefused.Message",
-                Const.NVL(
-                    preCommit.getCancelReason(),
-                    BaseMessages.getString(PKG, "GitCommitPerspective.CommitRefused.NoReason"))));
-        return;
+              pathsToCommit,
+              authorName,
+              message,
+              amend);
+      switch (result.outcome()) {
+        case PARTIAL_COMMIT_DURING_OPERATION -> {
+          showStatus(
+              GuiResource.getInstance().getImageError(),
+              BaseMessages.getString(
+                  PKG, "GitCommitPerspective.Error.PartialCommit.Message", result.detail()));
+          return;
+        }
+        case REFUSED -> {
+          showStatus(
+              GuiResource.getInstance().getImageError(),
+              BaseMessages.getString(
+                  PKG,
+                  "GitCommitPerspective.Error.CommitRefused.Message",
+                  Const.NVL(
+                      result.detail(),
+                      BaseMessages.getString(PKG, "GitCommitPerspective.CommitRefused.NoReason"))));
+          return;
+        }
+        case COMMITTED -> {
+          // Carry on below
+        }
       }
-
-      // Stage and commit the checked files, keeping the staged files which were unchecked out of
-      // the commit
-      //
-      uiGit.commitPaths(pathsToCommit, authorName, message, amend);
       String commitId = uiGit.getCommitId(Constants.HEAD);
 
       GitGuiPlugin.getInstance().beforeRefresh();
@@ -990,25 +988,6 @@ public class GitCommitPerspective implements IHopPerspective {
           BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.CommitError.Message"),
           e);
     }
-  }
-
-  /**
-   * The name of the operation git is in the middle of, to name it in a message. Git refuses to
-   * commit part of the index while one of these is in progress.
-   *
-   * @param uiGit the repository to check
-   * @return the name of the operation, or null when git is not in the middle of one
-   */
-  private String getPendingOperation(UIGit uiGit) {
-    return switch (uiGit.getRepositoryState()) {
-      case MERGING, MERGING_RESOLVED ->
-          BaseMessages.getString(PKG, "GitCommitPerspective.Operation.Merge.Label");
-      case CHERRY_PICKING, CHERRY_PICKING_RESOLVED ->
-          BaseMessages.getString(PKG, "GitCommitPerspective.Operation.CherryPick.Label");
-      case REVERTING, REVERTING_RESOLVED ->
-          BaseMessages.getString(PKG, "GitCommitPerspective.Operation.Revert.Label");
-      default -> null;
-    };
   }
 
   /**
