@@ -1,0 +1,104 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        },
+        {
+          "transform_field": "csv",
+          "data_set_field": "csv"
+        },
+        {
+          "transform_field": "s_cut",
+          "data_set_field": "s_cut"
+        },
+        {
+          "transform_field": "t_cut",
+          "data_set_field": "t_cut"
+        },
+        {
+          "transform_field": "s_upper",
+          "data_set_field": "s_upper"
+        },
+        {
+          "transform_field": "s_padded",
+          "data_set_field": "s_padded"
+        },
+        {
+          "transform_field": "t_no_spaces",
+          "data_set_field": "t_no_spaces"
+        },
+        {
+          "transform_field": "s_an",
+          "data_set_field": "s_an"
+        },
+        {
+          "transform_field": "s_vowels",
+          "data_set_field": "s_vowels"
+        },
+        {
+          "transform_field": "s_word",
+          "data_set_field": "s_word"
+        },
+        {
+          "transform_field": "concatenated",
+          "data_set_field": "concatenated"
+        },
+        {
+          "transform_field": "part1",
+          "data_set_field": "part1"
+        },
+        {
+          "transform_field": "part2",
+          "data_set_field": "part2"
+        },
+        {
+          "transform_field": "part3",
+          "data_set_field": "part3"
+        },
+        {
+          "transform_field": "part4",
+          "data_set_field": "part4"
+        },
+        {
+          "transform_field": "t_matches",
+          "data_set_field": "t_matches"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0031-column-text-golden",
+      "transform_name": "verify output"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0031-column-text-validation UNIT",
+  "description": "Checks the output of 0031-column-text against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0031-column-text-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

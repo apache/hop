@@ -441,6 +441,32 @@ Some numbers still count per partition:
 * The row counters in scripts: `rowNumber` in *Script* and `getProcessCount()` in *JavaScript* count the rows of the partition.
 * *Write to log* with a row limit logs that many rows of every partition.
 
+==== Column operations as Spark expressions
+
+The transforms that add or change fields row by row don't run as a Hop transform on the partitions but as Spark column expressions, which Spark optimizes, generates code for and runs on its columns.
+They give the same rows as the Hop transform.
+A transform only runs that way when every setting it has has a Spark equivalent with Hop's rules, and when Spark is faster with it: trims, for example, are regular expressions in Spark and slower than in Hop.
+With any other setting, and with an error hop that the Spark version doesn't keep, it runs as a Hop transform on every partition.
+So does a transform with a setting that uses a variable each partition has its own value of, such as `${Internal.Transform.CopyNr}`, and a transform after a Text file output that pads its fields to their length.
+The log tells which: `Handled transform '...' natively` or `runs as a Hop transform`.
+
+[options="header",cols="1,3"]
+|===
+|Transform|Runs on Spark with
+|Add constants, Set field value to a constant, Get variables|the values as Spark literals, worked out once on the driver by the Hop transform itself
+|If field value is null, Null if, Coalesce, Set field value|Spark expressions with Hop's rules for null and empty strings
+|String cut, String operations, Replace in string|Spark string functions; fields that aren't untrimmed Strings stay Hop
+|Number range, Value mapper|Spark `CASE` expressions
+|Select values|a Spark select that keeps, renames and removes fields; a type change without a Spark expression runs Hop's own conversion as a Spark function, which with an error hop stays Hop
+|Schema mapping|a Spark select of the schema definition's fields, each the input field mapped to it or null; the conversions Select values makes natively, others stay Hop
+|Concat fields|Spark's `concat_ws`; numbers with the masks Spark can write as Hop does; dates, booleans, other masks and trims get their text from Hop's own code as a Spark function
+|Split fields|Spark's `split`, for a plain delimiter into String fields without a null-if, if-null or trim, and without enclosure, escape or ids
+|Add a checksum|Spark's `crc32`, `md5`, `sha1` and `sha2` over String, Integer and Boolean fields
+|Regex evaluation|Spark's `regexp_like`, for the result field without capture groups
+|===
+
+A column operation between two transforms that run as Hop transforms runs as a Hop transform too, so that the three run as one chain on the partition (*Fuse generic transforms*): converting the rows from Spark to Hop and back costs more than the Spark expression saves.
+
 ==== Error hops
 
 A transform with an xref:pipeline/errorhandling.adoc[error hop] sends its rows with errors to the transform the error hop leads to, as on the local engine, with the error fields the hop defines.

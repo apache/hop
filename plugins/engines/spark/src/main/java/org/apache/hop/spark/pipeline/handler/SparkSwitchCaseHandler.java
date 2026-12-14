@@ -39,6 +39,7 @@ import org.apache.hop.spark.core.HopSparkUtil;
 import org.apache.hop.spark.core.SparkHopColumns;
 import org.apache.hop.spark.core.SparkNativeMetrics;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
+import org.apache.hop.spark.pipeline.ISparkRowLevelHandler;
 import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
@@ -53,7 +54,8 @@ import org.apache.spark.sql.functions;
  * Java's equality (String, Integer, Boolean, Date) and "use contains" is off: otherwise the
  * transform runs as Hop's own.
  */
-public class SparkSwitchCaseHandler extends SparkBaseTransformHandler {
+public class SparkSwitchCaseHandler extends SparkBaseTransformHandler
+    implements ISparkRowLevelHandler {
 
   /** Case values per target, the targets of null, and the default target. */
   private record Cases(

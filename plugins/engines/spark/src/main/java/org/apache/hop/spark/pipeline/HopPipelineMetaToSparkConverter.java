@@ -49,13 +49,21 @@ import org.apache.hop.spark.core.SparkTransformMetricsAccumulator;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
 import org.apache.hop.spark.pipeline.handler.SparkAddSequenceHandler;
 import org.apache.hop.spark.pipeline.handler.SparkBaseTransformHandler;
+import org.apache.hop.spark.pipeline.handler.SparkCheckSumHandler;
+import org.apache.hop.spark.pipeline.handler.SparkCoalesceHandler;
+import org.apache.hop.spark.pipeline.handler.SparkColumnTransformHandler;
+import org.apache.hop.spark.pipeline.handler.SparkConcatFieldsHandler;
+import org.apache.hop.spark.pipeline.handler.SparkConstantHandler;
 import org.apache.hop.spark.pipeline.handler.SparkDetectLastRowHandler;
 import org.apache.hop.spark.pipeline.handler.SparkDummyHandler;
+import org.apache.hop.spark.pipeline.handler.SparkFieldSplitterHandler;
 import org.apache.hop.spark.pipeline.handler.SparkFileInputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkFileOutputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkFilterRowsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkGenericTransformHandler;
+import org.apache.hop.spark.pipeline.handler.SparkGetVariableHandler;
 import org.apache.hop.spark.pipeline.handler.SparkGroupByHandler;
+import org.apache.hop.spark.pipeline.handler.SparkIfNullHandler;
 import org.apache.hop.spark.pipeline.handler.SparkJdbcInputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkLakeTableInputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkLakeTableMaintenanceHandler;
@@ -63,12 +71,23 @@ import org.apache.hop.spark.pipeline.handler.SparkLakeTableMergeHandler;
 import org.apache.hop.spark.pipeline.handler.SparkLakeTableOutputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkMemoryGroupByHandler;
 import org.apache.hop.spark.pipeline.handler.SparkMergeJoinHandler;
+import org.apache.hop.spark.pipeline.handler.SparkNullIfHandler;
+import org.apache.hop.spark.pipeline.handler.SparkNumberRangeHandler;
+import org.apache.hop.spark.pipeline.handler.SparkRegexEvalHandler;
+import org.apache.hop.spark.pipeline.handler.SparkReplaceStringHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSampleRowsHandler;
+import org.apache.hop.spark.pipeline.handler.SparkSchemaMappingHandler;
+import org.apache.hop.spark.pipeline.handler.SparkSelectValuesHandler;
+import org.apache.hop.spark.pipeline.handler.SparkSetValueConstantHandler;
+import org.apache.hop.spark.pipeline.handler.SparkSetValueFieldHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSortRowsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSqlHandler;
+import org.apache.hop.spark.pipeline.handler.SparkStringCutHandler;
+import org.apache.hop.spark.pipeline.handler.SparkStringOperationsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSwitchCaseHandler;
 import org.apache.hop.spark.pipeline.handler.SparkUniqueRowsByHashSetHandler;
 import org.apache.hop.spark.pipeline.handler.SparkUniqueRowsHandler;
+import org.apache.hop.spark.pipeline.handler.SparkValueMapperHandler;
 import org.apache.hop.spark.util.SparkConst;
 import org.apache.hop.spark.util.SparkJobNames;
 import org.apache.hop.spark.util.SparkRunMode;
@@ -121,6 +140,23 @@ public class HopPipelineMetaToSparkConverter {
           SparkConst.UNIQUE_ROWS_BY_HASH_SET_PLUGIN_ID,
           SparkConst.FILTER_ROWS_PLUGIN_ID,
           SparkConst.SWITCH_CASE_PLUGIN_ID,
+          SparkConst.CONSTANT_PLUGIN_ID,
+          SparkConst.SET_VALUE_CONSTANT_PLUGIN_ID,
+          SparkConst.GET_VARIABLE_PLUGIN_ID,
+          SparkConst.IF_NULL_PLUGIN_ID,
+          SparkConst.NULL_IF_PLUGIN_ID,
+          SparkConst.STRING_CUT_PLUGIN_ID,
+          SparkConst.COALESCE_PLUGIN_ID,
+          SparkConst.SET_VALUE_FIELD_PLUGIN_ID,
+          SparkConst.NUMBER_RANGE_PLUGIN_ID,
+          SparkConst.VALUE_MAPPER_PLUGIN_ID,
+          SparkConst.SELECT_VALUES_PLUGIN_ID,
+          SparkConst.REPLACE_STRING_PLUGIN_ID,
+          SparkConst.STRING_OPERATIONS_PLUGIN_ID,
+          SparkConst.CONCAT_FIELDS_PLUGIN_ID,
+          SparkConst.FIELD_SPLITTER_PLUGIN_ID,
+          SparkConst.CHECKSUM_PLUGIN_ID,
+          SparkConst.REGEX_EVAL_PLUGIN_ID,
           SparkConst.ADD_SEQUENCE_PLUGIN_ID,
           SparkConst.SAMPLE_ROWS_PLUGIN_ID,
           SparkConst.DETECT_LAST_ROW_PLUGIN_ID);
@@ -327,6 +363,24 @@ public class HopPipelineMetaToSparkConverter {
     register(SparkConst.DUMMY_PLUGIN_ID, () -> new SparkDummyHandler());
     register(SparkConst.FILTER_ROWS_PLUGIN_ID, () -> new SparkFilterRowsHandler());
     register(SparkConst.SWITCH_CASE_PLUGIN_ID, () -> new SparkSwitchCaseHandler());
+    register(SparkConst.CONSTANT_PLUGIN_ID, () -> new SparkConstantHandler());
+    register(SparkConst.SET_VALUE_CONSTANT_PLUGIN_ID, () -> new SparkSetValueConstantHandler());
+    register(SparkConst.GET_VARIABLE_PLUGIN_ID, () -> new SparkGetVariableHandler());
+    register(SparkConst.IF_NULL_PLUGIN_ID, () -> new SparkIfNullHandler());
+    register(SparkConst.NULL_IF_PLUGIN_ID, () -> new SparkNullIfHandler());
+    register(SparkConst.STRING_CUT_PLUGIN_ID, () -> new SparkStringCutHandler());
+    register(SparkConst.COALESCE_PLUGIN_ID, () -> new SparkCoalesceHandler());
+    register(SparkConst.SET_VALUE_FIELD_PLUGIN_ID, () -> new SparkSetValueFieldHandler());
+    register(SparkConst.NUMBER_RANGE_PLUGIN_ID, () -> new SparkNumberRangeHandler());
+    register(SparkConst.VALUE_MAPPER_PLUGIN_ID, () -> new SparkValueMapperHandler());
+    register(SparkConst.SELECT_VALUES_PLUGIN_ID, () -> new SparkSelectValuesHandler());
+    register(SparkConst.SCHEMA_MAPPING_PLUGIN_ID, () -> new SparkSchemaMappingHandler());
+    register(SparkConst.REPLACE_STRING_PLUGIN_ID, () -> new SparkReplaceStringHandler());
+    register(SparkConst.STRING_OPERATIONS_PLUGIN_ID, () -> new SparkStringOperationsHandler());
+    register(SparkConst.CONCAT_FIELDS_PLUGIN_ID, () -> new SparkConcatFieldsHandler());
+    register(SparkConst.FIELD_SPLITTER_PLUGIN_ID, () -> new SparkFieldSplitterHandler());
+    register(SparkConst.CHECKSUM_PLUGIN_ID, () -> new SparkCheckSumHandler());
+    register(SparkConst.REGEX_EVAL_PLUGIN_ID, () -> new SparkRegexEvalHandler());
     register(SparkConst.GROUP_BY_PLUGIN_ID, () -> new SparkGroupByHandler(genericTransformHandler));
     register(
         SparkConst.ADD_SEQUENCE_PLUGIN_ID,
@@ -336,6 +390,12 @@ public class HopPipelineMetaToSparkConverter {
         SparkConst.UNIQUE_ROWS_BY_HASH_SET_PLUGIN_ID,
         () -> new SparkUniqueRowsByHashSetHandler(genericTransformHandler));
     register(SparkConst.DETECT_LAST_ROW_PLUGIN_ID, () -> new SparkDetectLastRowHandler());
+    // A column operation that can't be computed natively after all runs as a Hop transform
+    for (ISparkPipelineTransformHandler handler : transformHandlers.values()) {
+      if (handler instanceof SparkColumnTransformHandler columnHandler) {
+        columnHandler.setFallback(genericTransformHandler);
+      }
+    }
   }
 
   /**
@@ -653,6 +713,13 @@ public class HopPipelineMetaToSparkConverter {
     if (sparkRunConfiguration != null && !sparkRunConfiguration.isNativeTransforms()) {
       return SparkTransformPlan.message("SparkTransformPlan.NativeTransformsOff");
     }
+    if (transformMeta.isDoingErrorHandling()) {
+      return SparkTransformPlan.message("SparkTransformPlan.ErrorHop");
+    }
+    if (transformHandlers.get(transformMeta.getTransformPluginId()) instanceof ISparkRowLevelHandler
+        && splitsFusedChain(transformMeta)) {
+      return SparkTransformPlan.message("SparkTransformPlan.SplitsChain");
+    }
     return SparkTransformPlan.message("SparkTransformPlan.Setting");
   }
 
@@ -760,6 +827,11 @@ public class HopPipelineMetaToSparkConverter {
       if (!handler.accepts(pipelineMeta, transformMeta, variables)) {
         return null;
       }
+      if (handler instanceof ISparkRowLevelHandler && splitsFusedChain(transformMeta)) {
+        // Between two Hop transforms that run fused, a native column operation only adds two row
+        // conversions: measured, it is slower than staying in the Hop chain
+        return null;
+      }
       return handler;
     } catch (HopException e) {
       LogChannel.GENERAL.logDetailed(
@@ -770,6 +842,26 @@ public class HopPipelineMetaToSparkConverter {
               + ")");
       return null;
     }
+  }
+
+  private boolean splitsFusedChain(TransformMeta transformMeta) {
+    if (sparkRunConfiguration != null && !sparkRunConfiguration.isFuseGenericTransforms()) {
+      return false;
+    }
+    List<TransformMeta> previous = pipelineMeta.findPreviousTransforms(transformMeta, true);
+    List<TransformMeta> next = pipelineMeta.findNextTransforms(transformMeta);
+    return previous.size() == 1
+        && next.size() == 1
+        && SparkGenericTransformHandler.canFuse(
+            variables, pipelineMeta, transformMeta, sparkRunConfiguration)
+        && fusesAsHopTransform(previous.get(0))
+        && fusesAsHopTransform(next.get(0));
+  }
+
+  private boolean fusesAsHopTransform(TransformMeta transformMeta) {
+    return !transformHandlers.containsKey(transformMeta.getTransformPluginId())
+        && SparkGenericTransformHandler.canFuse(
+            variables, pipelineMeta, transformMeta, sparkRunConfiguration);
   }
 
   private boolean fusable(TransformMeta transformMeta) {

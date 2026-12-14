@@ -28,9 +28,12 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.logging.HopLogStore;
+import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.metadata.SerializableMetadataProvider;
@@ -48,6 +51,7 @@ import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.pipeline.transforms.injector.InjectorField;
 import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
 import org.apache.hop.spark.core.HopSparkUtil;
+import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
 import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
 import org.apache.hop.spark.pipeline.ISparkPipelineTransformHandler;
 import org.apache.spark.api.java.JavaRDD;
@@ -58,11 +62,12 @@ import org.apache.spark.sql.RowFactory;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.types.StructField;
 import org.apache.spark.sql.types.StructType;
+import org.apache.spark.storage.StorageLevel;
 import org.apache.spark.util.LongAccumulator;
 
 /**
  * Runs a transform as Hop's own transform and as its native Spark version on the same input, and
- * checks they give the same rows.
+ * checks they give the same rows; with -Dhop.bench=true it also times both.
  */
 public final class NativeTransformHarness {
 
@@ -88,6 +93,10 @@ public final class NativeTransformHarness {
     return spark;
   }
 
+  public static boolean benchmarking() {
+    return Boolean.getBoolean("hop.bench");
+  }
+
   /** A source that declares its fields: name, Hop type, name, Hop type ... */
   public static TransformMeta injector(String name, String... fieldsAndTypes) {
     InjectorMeta meta = new InjectorMeta();
@@ -98,6 +107,41 @@ public final class NativeTransformHarness {
     TransformMeta transformMeta = new TransformMeta(name, meta);
     transformMeta.setTransformPluginId("Injector");
     return transformMeta;
+  }
+
+  /**
+   * A source whose fields carry the metadata an upstream transform leaves on them: a trim type, or
+   * the padding of a Text file output.
+   */
+  public static TransformMeta injector(
+      String name, Consumer<IRowMeta> metadata, String... fieldsAndTypes) {
+    InjectorMeta meta = new MetadataInjectorMeta(metadata);
+    for (int i = 0; i < fieldsAndTypes.length; i += 2) {
+      meta.getInjectorFields()
+          .add(new InjectorField(fieldsAndTypes[i], fieldsAndTypes[i + 1], "-1", "-1"));
+    }
+    return new TransformMeta("Injector", name, meta);
+  }
+
+  private static final class MetadataInjectorMeta extends InjectorMeta {
+    private final transient Consumer<IRowMeta> metadata;
+
+    MetadataInjectorMeta(Consumer<IRowMeta> metadata) {
+      this.metadata = metadata;
+    }
+
+    @Override
+    public void getFields(
+        IRowMeta rowMeta,
+        String origin,
+        IRowMeta[] info,
+        TransformMeta nextTransform,
+        IVariables variables,
+        IHopMetadataProvider metadataProvider)
+        throws HopTransformException {
+      super.getFields(rowMeta, origin, info, nextTransform, variables, metadataProvider);
+      metadata.accept(rowMeta);
+    }
   }
 
   public static TransformMeta transform(String name, String pluginId, ITransformMeta meta) {
@@ -132,6 +176,11 @@ public final class NativeTransformHarness {
   /** Makes row i of a generated input. */
   public interface RowMaker extends Serializable {
     Object[] row(long i);
+  }
+
+  /** These rows, over two partitions. */
+  public static Dataset<Row> rows(StructType schema, Object[]... rows) throws Exception {
+    return rows(schema, rows.length, 2, i -> rows[(int) i]);
   }
 
   /** Rows 0 .. n-1 over the partitions, made on the executors. */
@@ -244,13 +293,48 @@ public final class NativeTransformHarness {
       Dataset<Row> input,
       IVariables variables)
       throws Exception {
+    assertSameRows(pipelineMeta, transformName, nativeHandler, input, variables, true);
+  }
+
+  /**
+   * As {@link #assertSameRows}, for a column operation that accepts the transform but then leaves
+   * it to Hop's transform, as it finds out while it runs.
+   */
+  public static void assertSameRowsLeftToHop(
+      PipelineMeta pipelineMeta,
+      String transformName,
+      SparkColumnTransformHandler nativeHandler,
+      Dataset<Row> input)
+      throws Exception {
+    assertSameRows(pipelineMeta, transformName, nativeHandler, input, new Variables(), false);
+  }
+
+  private static void assertSameRows(
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler nativeHandler,
+      Dataset<Row> input,
+      IVariables variables,
+      boolean natively)
+      throws Exception {
     TransformMeta transformMeta = pipelineMeta.findTransform(transformName);
     assertTrue(
         nativeHandler.accepts(pipelineMeta, transformMeta, variables),
         "the native handler should accept " + transformName);
     Dataset<Row> hop =
         run(pipelineMeta, transformName, new SparkGenericTransformHandler(), input, variables);
+    // A column operation can still leave the transform to Hop while it runs, with Hop's rows
+    RecordingFallback fallback = new RecordingFallback();
+    if (nativeHandler instanceof SparkColumnTransformHandler column) {
+      column.setFallback(fallback);
+    }
     Dataset<Row> spark = run(pipelineMeta, transformName, nativeHandler, input, variables);
+    assertEquals(
+        !natively,
+        fallback.used,
+        natively
+            ? "'" + transformName + "' ran as Hop's transform, not natively"
+            : "'" + transformName + "' ran natively, not as Hop's transform");
     // Names and types; Spark knows some native columns can't be null, Hop fields always can
     assertEquals(fields(hop.schema()), fields(spark.schema()), "field names and types");
     List<String> hopRows = text(hop.collectAsList());
@@ -258,6 +342,44 @@ public final class NativeTransformHarness {
     assertEquals(hopRows.size(), sparkRows.size(), "row count");
     for (int i = 0; i < hopRows.size(); i++) {
       assertEquals(hopRows.get(i), sparkRows.get(i), "row " + i);
+    }
+  }
+
+  /** The fallback of a column operation: Hop's transform, noting that it ran. */
+  private static final class RecordingFallback extends SparkGenericTransformHandler {
+    private boolean used;
+
+    @Override
+    public void handleTransform(
+        ILogChannel log,
+        IVariables variables,
+        String runConfigurationName,
+        ISparkPipelineEngineRunConfiguration runConfiguration,
+        IHopMetadataProvider metadataProvider,
+        String metastoreJson,
+        PipelineMeta pipelineMeta,
+        TransformMeta transformMeta,
+        Map<String, Dataset<Row>> transformDatasetMap,
+        SparkSession spark,
+        IRowMeta rowMeta,
+        List<TransformMeta> previousTransforms,
+        Dataset<Row> input)
+        throws HopException {
+      used = true;
+      super.handleTransform(
+          log,
+          variables,
+          runConfigurationName,
+          runConfiguration,
+          metadataProvider,
+          metastoreJson,
+          pipelineMeta,
+          transformMeta,
+          transformDatasetMap,
+          spark,
+          rowMeta,
+          previousTransforms,
+          input);
     }
   }
 
@@ -372,6 +494,106 @@ public final class NativeTransformHarness {
       text.add(sb.toString());
     }
     return text;
+  }
+
+  /** Dataset code written by hand for Spark, the comparison for Hop's and the native version. */
+  public interface PlainSpark {
+    Dataset<Row> apply(Dataset<Row> input);
+  }
+
+  /** Something that builds the Dataset to time. */
+  private interface Job {
+    Dataset<Row> build() throws Exception;
+  }
+
+  /**
+   * With -Dhop.bench=true: the median of 5 runs (after one warm-up) of the transform as Hop's own
+   * transform and as the native one, over a cached input; printed as a BENCH line.
+   */
+  public static void bench(
+      String name,
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler nativeHandler,
+      Dataset<Row> input)
+      throws Exception {
+    bench(name, pipelineMeta, transformName, nativeHandler, input, new Variables(), null);
+  }
+
+  public static void bench(
+      String name,
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler nativeHandler,
+      Dataset<Row> input,
+      IVariables variables)
+      throws Exception {
+    bench(name, pipelineMeta, transformName, nativeHandler, input, variables, null);
+  }
+
+  public static void bench(
+      String name,
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler nativeHandler,
+      Dataset<Row> input,
+      PlainSpark plainSpark)
+      throws Exception {
+    bench(name, pipelineMeta, transformName, nativeHandler, input, new Variables(), plainSpark);
+  }
+
+  /**
+   * As above, and when plainSpark is given also the same work written by hand as Spark Dataset
+   * code: the cost of running a Hop pipeline over writing the Spark job yourself.
+   */
+  public static void bench(
+      String name,
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler nativeHandler,
+      Dataset<Row> input,
+      IVariables variables,
+      PlainSpark plainSpark)
+      throws Exception {
+    if (!benchmarking()) {
+      return;
+    }
+    Dataset<Row> cached = input.persist(StorageLevel.MEMORY_ONLY());
+    long rows = cached.count();
+    long hop =
+        median(
+            () ->
+                run(
+                    pipelineMeta,
+                    transformName,
+                    new SparkGenericTransformHandler(),
+                    cached,
+                    variables));
+    long nat = median(() -> run(pipelineMeta, transformName, nativeHandler, cached, variables));
+    if (plainSpark == null) {
+      System.out.printf(
+          "BENCH %-28s %,d rows  Hop %6d ms  native %6d ms  (%.1fx)%n",
+          name, rows, hop, nat, nat == 0 ? 0.0 : (double) hop / nat);
+    } else {
+      long plain = median(() -> plainSpark.apply(cached));
+      System.out.printf(
+          "BENCH3 %-28s %,d rows  Hop %6d ms  native %6d ms  plain Spark %6d ms%n",
+          name, rows, hop, nat, plain);
+    }
+    cached.unpersist();
+  }
+
+  private static long median(Job job) throws Exception {
+    List<Long> times = new ArrayList<>();
+    for (int r = 0; r < 6; r++) {
+      long t0 = System.nanoTime();
+      job.build().write().format("noop").mode("overwrite").save();
+      if (r > 0) {
+        times.add((System.nanoTime() - t0) / 1_000_000);
+      }
+    }
+    times.sort(Long::compare);
+    return times.get(2);
   }
 
   /**

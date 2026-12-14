@@ -41,7 +41,22 @@
     <!-- Transforms with a native handler: it reads their metadata classes -->
     <folder>../../transforms/groupby</folder>
     <folder>../../transforms/uniquerowsbyhashset</folder>
+    <folder>../../transforms/setvalueconstant</folder>
+    <folder>../../transforms/getvariable</folder>
+    <folder>../../transforms/ifnull</folder>
+    <folder>../../transforms/nullif</folder>
+    <folder>../../transforms/stringcut</folder>
+    <folder>../../transforms/coalesce</folder>
+    <folder>../../transforms/setvaluefield</folder>
+    <folder>../../transforms/numberrange</folder>
+    <folder>../../transforms/valuemapper</folder>
+    <folder>../../transforms/replacestring</folder>
+    <folder>../../transforms/concatfields</folder>
+    <folder>../../transforms/fieldsplitter</folder>
+    <folder>../../transforms/checksum</folder>
+    <folder>../../transforms/regexeval</folder>
     <folder>../../transforms/addsequence</folder>
     <folder>../../transforms/samplerows</folder>
     <folder>../../transforms/detectlastrow</folder>
+    <folder>../../transforms/schemamapping</folder>
 </dependencies>

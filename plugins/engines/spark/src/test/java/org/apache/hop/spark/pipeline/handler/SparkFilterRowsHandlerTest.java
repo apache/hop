@@ -18,9 +18,11 @@
 package org.apache.hop.spark.pipeline.handler;
 
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.assertReadsOnce;
+import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.bench;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.injector;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.rows;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.transform;
+import static org.apache.spark.sql.functions.col;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -367,5 +369,29 @@ class SparkFilterRowsHandlerTest {
             .searchValueMeta("n")
             .isSortedDescending());
     assertFalse(new SparkFilterRowsHandler().accepts(pipelineMeta, filter, new Variables()));
+  }
+
+  @Test
+  void benchmark() throws Exception {
+    PipelineMeta pipelineMeta =
+        filter(atomic("n", Condition.Function.LARGER, null, integer(4)), false);
+    bench(
+        "Filter rows",
+        pipelineMeta,
+        "filter",
+        new SparkFilterRowsHandler(),
+        rows(INPUT, 2_000_000, 4, SparkFilterRowsHandlerTest::row),
+        in -> in.filter(col("n").gt(4)));
+  }
+
+  @Test
+  void benchmarkHopsEvaluation() throws Exception {
+    bench(
+        "Filter rows, Hop's evaluation",
+        filter(atomic("s", Condition.Function.IN_LIST, null, string("apple;;banana")), false),
+        "filter",
+        new SparkFilterRowsHandler(),
+        rows(INPUT, 2_000_000, 4, SparkFilterRowsHandlerTest::row),
+        in -> in.filter(col("s").isin("apple", "", "banana")));
   }
 }

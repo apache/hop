@@ -1,0 +1,49 @@
+id,s,t,n,x,csv,c_integer,c_number,c_string,c_date,c_boolean,c_empty,v_country,v_limit,v_text,s_or_t,n_or_id
+1,apple,1,1,1.5,a;b;c,42,1234.5,apple,2026-11-14,Y,,BE,250,code-BE,apple,1
+2,Banana,,-1,2.0,a;;c;,42,1234.5,Banana,2026-11-14,Y,,BE,250,code-BE,Banana,2
+3,unknown,x,3,0.0,,42,1234.5,,2026-11-14,Y,,BE,250,code-BE,x,3
+4,unknown,,-4,-2.5,,42,1234.5,,2026-11-14,Y,,BE,250,code-BE,,-4
+5,  padded  ,,15,15.25,;x,42,1234.5,  padded  ,2026-11-14,Y,,BE,250,code-BE,  padded  ,15
+6,cherry pie,07,-1,0.0,A;b;c;d;e,42,1234.5,cherry pie,2026-11-14,Y,,BE,250,code-BE,cherry pie,0
+7,a.b,abc12,22,20.0,;;,42,1234.5,a.b,2026-11-14,Y,,BE,250,code-BE,a.b,22
+8,Apple,ABC,7,1234.5,,42,1234.5,Apple,2026-11-14,Y,,BE,250,code-BE,Apple,7
+9,an apple a day,b c,-1,9.99,x|y;z,42,1234.5,an apple a day,2026-11-14,Y,,BE,250,code-BE,an apple a day,9
+10,BANANA split,line,100,0.0,one,42,1234.5,BANANA split,2026-11-14,Y,,BE,250,code-BE,BANANA split,100
+11,n/a, t ,5,5.0,1;2;3,42,1234.5,n/a,2026-11-14,Y,,BE,250,code-BE,n/a,5
+12,x,z9,18,18.75,p;q,42,1234.5,x,2026-11-14,Y,,BE,250,code-BE,x,18
+13,apple,1,1,1.5,a;b;c,42,1234.5,apple,2026-11-14,Y,,BE,250,code-BE,apple,1
+14,Banana,,-1,2.0,a;;c;,42,1234.5,Banana,2026-11-14,Y,,BE,250,code-BE,Banana,14
+15,unknown,x,3,0.0,,42,1234.5,,2026-11-14,Y,,BE,250,code-BE,x,3
+16,unknown,,-4,-2.5,,42,1234.5,,2026-11-14,Y,,BE,250,code-BE,,-4
+17,  padded  ,,15,15.25,;x,42,1234.5,  padded  ,2026-11-14,Y,,BE,250,code-BE,  padded  ,15
+18,cherry pie,07,-1,0.0,A;b;c;d;e,42,1234.5,cherry pie,2026-11-14,Y,,BE,250,code-BE,cherry pie,0
+19,a.b,abc12,22,20.0,;;,42,1234.5,a.b,2026-11-14,Y,,BE,250,code-BE,a.b,22
+20,Apple,ABC,7,1234.5,,42,1234.5,Apple,2026-11-14,Y,,BE,250,code-BE,Apple,7
+21,an apple a day,b c,-1,9.99,x|y;z,42,1234.5,an apple a day,2026-11-14,Y,,BE,250,code-BE,an apple a day,21
+22,BANANA split,line,100,0.0,one,42,1234.5,BANANA split,2026-11-14,Y,,BE,250,code-BE,BANANA split,100
+23,n/a, t ,5,5.0,1;2;3,42,1234.5,n/a,2026-11-14,Y,,BE,250,code-BE,n/a,5
+24,x,z9,18,18.75,p;q,42,1234.5,x,2026-11-14,Y,,BE,250,code-BE,x,18
+25,apple,1,1,1.5,a;b;c,42,1234.5,apple,2026-11-14,Y,,BE,250,code-BE,apple,1
+26,Banana,,-1,2.0,a;;c;,42,1234.5,Banana,2026-11-14,Y,,BE,250,code-BE,Banana,26
+27,unknown,x,3,0.0,,42,1234.5,,2026-11-14,Y,,BE,250,code-BE,x,3
+28,unknown,,-4,-2.5,,42,1234.5,,2026-11-14,Y,,BE,250,code-BE,,-4
+29,  padded  ,,15,15.25,;x,42,1234.5,  padded  ,2026-11-14,Y,,BE,250,code-BE,  padded  ,15
+30,cherry pie,07,-1,0.0,A;b;c;d;e,42,1234.5,cherry pie,2026-11-14,Y,,BE,250,code-BE,cherry pie,0
+31,a.b,abc12,22,20.0,;;,42,1234.5,a.b,2026-11-14,Y,,BE,250,code-BE,a.b,22
+32,Apple,ABC,7,1234.5,,42,1234.5,Apple,2026-11-14,Y,,BE,250,code-BE,Apple,7
+33,an apple a day,b c,-1,9.99,x|y;z,42,1234.5,an apple a day,2026-11-14,Y,,BE,250,code-BE,an apple a day,33
+34,BANANA split,line,100,0.0,one,42,1234.5,BANANA split,2026-11-14,Y,,BE,250,code-BE,BANANA split,100
+35,n/a, t ,5,5.0,1;2;3,42,1234.5,n/a,2026-11-14,Y,,BE,250,code-BE,n/a,5
+36,x,z9,18,18.75,p;q,42,1234.5,x,2026-11-14,Y,,BE,250,code-BE,x,18
+37,apple,1,1,1.5,a;b;c,42,1234.5,apple,2026-11-14,Y,,BE,250,code-BE,apple,1
+38,Banana,,-1,2.0,a;;c;,42,1234.5,Banana,2026-11-14,Y,,BE,250,code-BE,Banana,38
+39,unknown,x,3,0.0,,42,1234.5,,2026-11-14,Y,,BE,250,code-BE,x,3
+40,unknown,,-4,-2.5,,42,1234.5,,2026-11-14,Y,,BE,250,code-BE,,-4
+41,  padded  ,,15,15.25,;x,42,1234.5,  padded  ,2026-11-14,Y,,BE,250,code-BE,  padded  ,15
+42,cherry pie,07,-1,0.0,A;b;c;d;e,42,1234.5,cherry pie,2026-11-14,Y,,BE,250,code-BE,cherry pie,0
+43,a.b,abc12,22,20.0,;;,42,1234.5,a.b,2026-11-14,Y,,BE,250,code-BE,a.b,22
+44,Apple,ABC,7,1234.5,,42,1234.5,Apple,2026-11-14,Y,,BE,250,code-BE,Apple,7
+45,an apple a day,b c,-1,9.99,x|y;z,42,1234.5,an apple a day,2026-11-14,Y,,BE,250,code-BE,an apple a day,45
+46,BANANA split,line,100,0.0,one,42,1234.5,BANANA split,2026-11-14,Y,,BE,250,code-BE,BANANA split,100
+47,n/a, t ,5,5.0,1;2;3,42,1234.5,n/a,2026-11-14,Y,,BE,250,code-BE,n/a,5
+48,x,z9,18,18.75,p;q,42,1234.5,x,2026-11-14,Y,,BE,250,code-BE,x,18

@@ -1,0 +1,49 @@
+id,s,t,n,x,csv,s_cut,t_cut,s_upper,s_padded,t_no_spaces,s_an,s_vowels,s_word,concatenated,part1,part2,part3,part4,t_matches
+1,apple,1,1,1.5,a;b;c,ppl,1,APPLE,*******apple,1,apple,_ppl_,pear,apple;1;1,a,b,c,,N
+2,Banana,,,2.0,a;;c;,ana,,BANANA,******banana,,BANANa,B_n_n_,Banana,Banana;<null>;,a,,c,,N
+3,,x,3,,,,x,,,x,,,,;x;3,,,,,Y
+4,,,-4,-2.5,,,,,,,,,,;<null>;-4,,,,,N
+5,  padded  ,n/a,15,15.25,;x, pa,n/,  PADDED  ,**  padded  ,n/a,  padded  ,  p_dd_d  ,  padded  ,  padded  ;n/a;15,,x,,,N
+6,cherry pie,07,0,0.0,A;b;c;d;e,her,07,CHERRY PIE,**cherry pie,07,cherry pie,ch_rry p__,cherry pie,cherry pie;07;0,A,b,c,d,N
+7,a.b,abc12,22,20.0,;;,.b,ab,A.B,*********a.b,abc12,a.b,_.b,a.b,a.b;abc12;22,,,,,Y
+8,Apple,ABC,7,1234.5,,ppl,AB,APPLE,*******apple,ABC,Apple,Appl_,pear,Apple;ABC;7,,,,,N
+9,an apple a day,b c,,9.99,x|y;z,n a,b ,AN APPLE A DAY,an apple a day,bc,AN apple a day,_n _ppl_ _ d_y,an pear a day,an apple a day;b c;,x|y,z,,,N
+10,BANANA split,line,100,,one,ANA,li,BANANA SPLIT,banana split,line,BANANA split,BANANA spl_t,BANANA split,BANANA split;line;100,one,,,,Y
+11,n/a, t ,5,5.0,1;2;3,/a, t,N/A,*********n/a,t,n/a,n/_,n/a,n/a; t ;5,1,2,3,,N
+12,x,z9,18,18.75,p;q,,z9,X,***********x,z9,x,x,x,x;z9;18,p,q,,,Y
+13,apple,1,1,1.5,a;b;c,ppl,1,APPLE,*******apple,1,apple,_ppl_,pear,apple;1;1,a,b,c,,N
+14,Banana,,,2.0,a;;c;,ana,,BANANA,******banana,,BANANa,B_n_n_,Banana,Banana;<null>;,a,,c,,N
+15,,x,3,,,,x,,,x,,,,;x;3,,,,,Y
+16,,,-4,-2.5,,,,,,,,,,;<null>;-4,,,,,N
+17,  padded  ,n/a,15,15.25,;x, pa,n/,  PADDED  ,**  padded  ,n/a,  padded  ,  p_dd_d  ,  padded  ,  padded  ;n/a;15,,x,,,N
+18,cherry pie,07,0,0.0,A;b;c;d;e,her,07,CHERRY PIE,**cherry pie,07,cherry pie,ch_rry p__,cherry pie,cherry pie;07;0,A,b,c,d,N
+19,a.b,abc12,22,20.0,;;,.b,ab,A.B,*********a.b,abc12,a.b,_.b,a.b,a.b;abc12;22,,,,,Y
+20,Apple,ABC,7,1234.5,,ppl,AB,APPLE,*******apple,ABC,Apple,Appl_,pear,Apple;ABC;7,,,,,N
+21,an apple a day,b c,,9.99,x|y;z,n a,b ,AN APPLE A DAY,an apple a day,bc,AN apple a day,_n _ppl_ _ d_y,an pear a day,an apple a day;b c;,x|y,z,,,N
+22,BANANA split,line,100,,one,ANA,li,BANANA SPLIT,banana split,line,BANANA split,BANANA spl_t,BANANA split,BANANA split;line;100,one,,,,Y
+23,n/a, t ,5,5.0,1;2;3,/a, t,N/A,*********n/a,t,n/a,n/_,n/a,n/a; t ;5,1,2,3,,N
+24,x,z9,18,18.75,p;q,,z9,X,***********x,z9,x,x,x,x;z9;18,p,q,,,Y
+25,apple,1,1,1.5,a;b;c,ppl,1,APPLE,*******apple,1,apple,_ppl_,pear,apple;1;1,a,b,c,,N
+26,Banana,,,2.0,a;;c;,ana,,BANANA,******banana,,BANANa,B_n_n_,Banana,Banana;<null>;,a,,c,,N
+27,,x,3,,,,x,,,x,,,,;x;3,,,,,Y
+28,,,-4,-2.5,,,,,,,,,,;<null>;-4,,,,,N
+29,  padded  ,n/a,15,15.25,;x, pa,n/,  PADDED  ,**  padded  ,n/a,  padded  ,  p_dd_d  ,  padded  ,  padded  ;n/a;15,,x,,,N
+30,cherry pie,07,0,0.0,A;b;c;d;e,her,07,CHERRY PIE,**cherry pie,07,cherry pie,ch_rry p__,cherry pie,cherry pie;07;0,A,b,c,d,N
+31,a.b,abc12,22,20.0,;;,.b,ab,A.B,*********a.b,abc12,a.b,_.b,a.b,a.b;abc12;22,,,,,Y
+32,Apple,ABC,7,1234.5,,ppl,AB,APPLE,*******apple,ABC,Apple,Appl_,pear,Apple;ABC;7,,,,,N
+33,an apple a day,b c,,9.99,x|y;z,n a,b ,AN APPLE A DAY,an apple a day,bc,AN apple a day,_n _ppl_ _ d_y,an pear a day,an apple a day;b c;,x|y,z,,,N
+34,BANANA split,line,100,,one,ANA,li,BANANA SPLIT,banana split,line,BANANA split,BANANA spl_t,BANANA split,BANANA split;line;100,one,,,,Y
+35,n/a, t ,5,5.0,1;2;3,/a, t,N/A,*********n/a,t,n/a,n/_,n/a,n/a; t ;5,1,2,3,,N
+36,x,z9,18,18.75,p;q,,z9,X,***********x,z9,x,x,x,x;z9;18,p,q,,,Y
+37,apple,1,1,1.5,a;b;c,ppl,1,APPLE,*******apple,1,apple,_ppl_,pear,apple;1;1,a,b,c,,N
+38,Banana,,,2.0,a;;c;,ana,,BANANA,******banana,,BANANa,B_n_n_,Banana,Banana;<null>;,a,,c,,N
+39,,x,3,,,,x,,,x,,,,;x;3,,,,,Y
+40,,,-4,-2.5,,,,,,,,,,;<null>;-4,,,,,N
+41,  padded  ,n/a,15,15.25,;x, pa,n/,  PADDED  ,**  padded  ,n/a,  padded  ,  p_dd_d  ,  padded  ,  padded  ;n/a;15,,x,,,N
+42,cherry pie,07,0,0.0,A;b;c;d;e,her,07,CHERRY PIE,**cherry pie,07,cherry pie,ch_rry p__,cherry pie,cherry pie;07;0,A,b,c,d,N
+43,a.b,abc12,22,20.0,;;,.b,ab,A.B,*********a.b,abc12,a.b,_.b,a.b,a.b;abc12;22,,,,,Y
+44,Apple,ABC,7,1234.5,,ppl,AB,APPLE,*******apple,ABC,Apple,Appl_,pear,Apple;ABC;7,,,,,N
+45,an apple a day,b c,,9.99,x|y;z,n a,b ,AN APPLE A DAY,an apple a day,bc,AN apple a day,_n _ppl_ _ d_y,an pear a day,an apple a day;b c;,x|y,z,,,N
+46,BANANA split,line,100,,one,ANA,li,BANANA SPLIT,banana split,line,BANANA split,BANANA spl_t,BANANA split,BANANA split;line;100,one,,,,Y
+47,n/a, t ,5,5.0,1;2;3,/a, t,N/A,*********n/a,t,n/a,n/_,n/a,n/a; t ;5,1,2,3,,N
+48,x,z9,18,18.75,p;q,,z9,X,***********x,z9,x,x,x,x;z9;18,p,q,,,Y

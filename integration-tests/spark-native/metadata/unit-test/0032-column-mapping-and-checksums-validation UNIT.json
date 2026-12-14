@@ -1,0 +1,68 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        },
+        {
+          "transform_field": "csv",
+          "data_set_field": "csv"
+        },
+        {
+          "transform_field": "x_range",
+          "data_set_field": "x_range"
+        },
+        {
+          "transform_field": "s_code",
+          "data_set_field": "s_code"
+        },
+        {
+          "transform_field": "md5",
+          "data_set_field": "md5"
+        },
+        {
+          "transform_field": "crc32",
+          "data_set_field": "crc32"
+        },
+        {
+          "transform_field": "sha256",
+          "data_set_field": "sha256"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0032-column-mapping-and-checksums-golden",
+      "transform_name": "verify output"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0032-column-mapping-and-checksums-validation UNIT",
+  "description": "Checks the output of 0032-column-mapping-and-checksums against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0032-column-mapping-and-checksums-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

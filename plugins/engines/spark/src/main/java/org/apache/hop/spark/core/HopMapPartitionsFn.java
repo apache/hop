@@ -1334,7 +1334,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
    * Sets partition-scoped {@code Internal.Transform.*} variables on a variable space (readable ID =
    * {@code transformName-partitionId}).
    */
-  static void applyPartitionInternalVariables(
+  public static void applyPartitionInternalVariables(
       IVariables variables, String transformName, int partitionId) {
     if (variables == null) {
       return;
