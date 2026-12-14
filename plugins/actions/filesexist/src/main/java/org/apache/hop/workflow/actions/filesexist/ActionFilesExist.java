@@ -33,6 +33,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -68,6 +69,16 @@ public class ActionFilesExist extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result result, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put(
+                "hop.files.arguments.configured.count",
+                (long) (getFileItems() == null ? 0 : getFileItems().size()));
+          }
+        });
     result.setResult(false);
     result.setNrErrors(0);
     int missingFiles = 0;
@@ -145,6 +156,8 @@ public class ActionFilesExist extends ActionBase implements Cloneable, IAction {
     }
 
     result.setNrErrors(nrErrors);
+    ExecutionAttributes.merge(
+        this, java.util.Map.of("hop.files.requirements.missing.count", (long) missingFiles));
 
     if (missingFiles == 0) {
       result.setResult(true);

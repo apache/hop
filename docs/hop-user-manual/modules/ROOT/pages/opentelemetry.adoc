@@ -1,0 +1,134 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+= OpenTelemetry
+:description: Learn how to configure Apache Hop to export traces, metrics and logs using OpenTelemetry.
+
+Apache Hop can export traces, metrics and logs over OTLP.
+Install one OpenTelemetry variant from Marketplace: **Light** for OTLP/HTTP or **Full** for OTLP/HTTP and OTLP/gRPC.
+Do not install both variants in the same Hop installation.
+Use a plugin version that matches your Hop client.
+
+== Getting started with Docker
+
+This local lab uses one Grafana LGTM container: the included OpenTelemetry Collector sends traces to Tempo, logs to Loki and metrics to Prometheus.
+It is intended for synthetic data on a developer machine, not for production.
+You need Docker Compose and a Hop installation with the OpenTelemetry plugin.
+
+Download xref:attachment$opentelemetry/compose.yaml[compose.yaml] and xref:attachment$opentelemetry/demo.hpl[demo.hpl] into the same directory.
+In that directory, start the stack:
+
+[source,bash]
+----
+docker compose up -d --wait --wait-timeout 120
+----
+
+Open http://127.0.0.1:13000[Grafana] and sign in with `admin` / `admin`.
+The lab binds its ports to loopback only.
+
+Set `HOP_HOME` to your Hop installation directory, then run the sample pipeline from the lab directory:
+
+[source,bash]
+----
+OTEL_SDK_DISABLED=false \
+OTEL_SERVICE_NAME=hop-otel-demo \
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 \
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+OTEL_EXPORTER_OTLP_COMPRESSION=gzip \
+"$HOP_HOME/hop-run.sh" -r local -f "$PWD/demo.hpl"
+----
+
+The pipeline generates one synthetic row and passes it to a Dummy transform.
+For gRPC with Full, set the protocol to `grpc` and use `http://127.0.0.1:14317`.
+
+In Grafana, open *Explore*, select *Last 15 minutes*, and switch the data source for each query:
+
+[options="header"]
+|===
+|Signal |Data source |Query
+|Traces |Tempo (TraceQL) |`{ resource.service.name = "hop-otel-demo" }`
+|Logs |Loki (LogQL) |`{service_name="hop-otel-demo"}`
+|Metrics |Prometheus (PromQL) |`hop_execution_completed_total{service_name="hop-otel-demo"}`
+|===
+
+Look for a `hop-run` trace containing `pipeline Hop Telemetry Demo` and its two transform spans.
+`hop.rows.written=1` on `Generate rows` means it emitted a row into the pipeline, while `hop.rows.input=0` and `hop.rows.output=0` mean it did not read or write an external system.
+Loki shows Hop messages, including startup messages from the standalone runner, when OTLP logs are enabled.
+If results are missing, allow time for ingestion, check `docker compose ps`, and check for signal-specific endpoint overrides or a disabled exporter.
+
+To stop the lab without removing its data, run `docker compose stop`.
+To remove the lab container and its volumes, run `docker compose down -v`.
+
+== Keep logs in a local file and correlate them with traces
+
+Download xref:attachment$opentelemetry/log4j2-local.xml[log4j2-local.xml] into the lab directory, then run:
+
+[source,bash]
+----
+HOP_OPTIONS="${HOP_OPTIONS:--Xmx2048m} -Dlog4j2.enableDirectEncoders=false" \
+LOG4J_CONFIGURATION_FILE="$PWD/log4j2-local.xml" \
+HOP_LOCAL_LOG_FILE="$PWD/hop-local.log" \
+OTEL_SDK_DISABLED=false \
+OTEL_TRACES_EXPORTER=otlp \
+OTEL_LOGS_EXPORTER=none \
+OTEL_METRICS_EXPORTER=none \
+OTEL_SERVICE_NAME=hop-otel-local-logs \
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:14318 \
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf \
+"$HOP_HOME/hop-run.sh" -r local -f "$PWD/demo.hpl"
+----
+
+Hop sends traces through OTLP but writes its logs to `hop-local.log` using the Log4j 2 file appender, not `hop-run.sh -lf`.
+The lab disables Log4j 2 direct encoders because its bundled version otherwise dropped INFO events in this file configuration.
+Use `trace_id` to open the corresponding trace in Tempo and `span_id` to identify the span.
+Hop resolves these IDs from the event's log channel, independently of whether OTLP log export is enabled.
+When process-level tracing is enabled for standalone `hop-run.sh`, the launcher creates a `hop-run` span that parents the local pipeline or workflow span.
+Hop startup messages forwarded to SLF4J are buffered during plugin discovery and use the launcher span, as do messages that have no active span for their channel during the run.
+Messages with an active span use that span ID and keep the same trace ID for the local execution.
+The startup buffer is bounded; older events are written without waiting if it fills.
+Outside standalone `hop-run.sh`, messages without a matching trace context do not use this fallback.
+
+For production, prefer collecting the local files with an independent log scraper on persistent storage when you need logs to survive a Hop process crash.
+A scraper can resume collecting lines already written to disk if it keeps durable read positions and handles log rotation.
+This reduces reliance on Hop flushing its OTLP log queue at shutdown, but does not recover unwritten events or protect against storage loss.
+Keep `trace_id` and `span_id` as parsed fields when shipping the files; correlation still works without OTLP log export from Hop.
+
+== Execution and server configuration
+
+Telemetry for local pipelines and workflows is disabled by default.
+Enable it with `OTEL_SDK_DISABLED=false` in the process environment or via the OpenTelemetry group in the local run configuration editor.
+Use `OTEL_TRACES_EXPORTER=none`, `OTEL_METRICS_EXPORTER=none` or `OTEL_LOGS_EXPORTER=none` to turn off individual signals.
+For the standalone `hop-run.sh` process, process-level log enablement also exports Hop messages outside an active execution channel, including startup.
+
+WARNING: Exported log messages may include application data and local paths.
+Use a trusted collector and do not test with sensitive inputs.
+
+SDK shutdown runs in the background when a pipeline or workflow finishes, so an unavailable collector does not hold up other executions.
+When the telemetry runtime closes, Hop waits up to 10 seconds for pending SDK shutdowns by default.
+Set `HOP_OTEL_SHUTDOWN_TIMEOUT_MILLIS` under *System variables* in Hop GUI (or in `hop-config.json`) to override this wait.
+For automated deployments, set the environment variable of the same name or pass `-DHOP_OTEL_SHUTDOWN_TIMEOUT_MILLIS=2000`.
+For a given name, the JVM property takes precedence over the environment variable, which takes precedence over `hop-config.json`.
+If you use an alias, Hop checks `hopOtelShutdownTimeoutMillis` first, then `hop.otel.shutdown.timeout.millis`, then `HOP_OTEL_SHUTDOWN_TIMEOUT_MILLIS`.
+Use a non-negative integer in milliseconds (`0` means do not wait); a shorter wait may leave telemetry unexported when the process exits.
+
+Hop Server incoming HTTP traces are disabled by default and independent from pipeline and workflow telemetry.
+Start Hop Server with `HOP_SERVER_OTEL_ENABLED=true` to enable HTTP tracing, even when `OTEL_SDK_DISABLED=true` disables execution telemetry.
+Conversely, leaving `HOP_SERVER_OTEL_ENABLED` unset or setting it to `false` does not disable execution telemetry.
+Set `HOP_SERVER_OTEL_SERVICE_NAME` and `HOP_SERVER_OTEL_EXPORTER_OTLP_ENDPOINT` to give the HTTP traces a dedicated service name or destination.
+Set `HOP_SERVER_OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` to use the lab collector with Light.
+The equivalent JVM properties are `hop.server.otel.enabled`, `hop.server.otel.service.name` and `hop.server.otel.exporter.otlp.endpoint`.
+The server HTTP integration exports traces only.
+When both integrations are active, a pipeline or workflow started by a request has its own trace, linked to the HTTP span.

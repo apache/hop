@@ -89,6 +89,10 @@ public class ExecPipelineServlet extends BaseHttpServlet implements IHopServerPl
       return;
     }
 
+    if (refuseIfShuttingDown(response)) {
+      return;
+    }
+
     if (log.isDebug()) {
       logDebug("Execute pipeline requested");
     }
@@ -235,6 +239,7 @@ public class ExecPipelineServlet extends BaseHttpServlet implements IHopServerPl
       pipeline.setContainerId(serverObjectId);
 
       // Execute the pipeline synchronously
+      ServerRequestObservation.associate(request, pipeline);
       executePipeline(pipeline);
 
       // Get logging output

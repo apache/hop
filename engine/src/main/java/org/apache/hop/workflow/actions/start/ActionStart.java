@@ -27,6 +27,8 @@ import org.apache.hop.core.Result;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.exception.HopWorkflowException;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.workflow.WorkflowMeta;
@@ -56,7 +58,10 @@ public class ActionStart extends ActionBase implements Cloneable, IAction {
   public static final int MONTHLY = 4;
   public static final String STRING_START_REPEAT_LOOP = "START_REPEAT_LOOP";
 
-  @HopMetadataProperty private boolean repeat = false;
+  @ExecutionAttribute(key = "hop.engine.start_repeat")
+  @HopMetadataProperty
+  private boolean repeat = false;
+
   @HopMetadataProperty private int schedulerType = NOSCHEDULING;
   @HopMetadataProperty private String intervalSeconds = "0";
   @HopMetadataProperty private String intervalMinutes = "60";
@@ -67,7 +72,10 @@ public class ActionStart extends ActionBase implements Cloneable, IAction {
   @HopMetadataProperty private String weekDay = "1";
   @HopMetadataProperty private String minutes = "0";
   @HopMetadataProperty private String hour = "12";
-  @HopMetadataProperty private boolean doNotWaitOnFirstExecution;
+
+  @ExecutionAttribute(key = "hop.engine.start_do_not_wait_on_first_execution")
+  @HopMetadataProperty
+  private boolean doNotWaitOnFirstExecution;
 
   public ActionStart() {
     this(null);
@@ -84,6 +92,18 @@ public class ActionStart extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result previousResult, int nr) throws HopWorkflowException {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.engine.start_scheduler_type",
+            switch (schedulerType) {
+              case INTERVAL -> "INTERVAL";
+              case DAILY -> "DAILY";
+              case WEEKLY -> "WEEKLY";
+              case MONTHLY -> "MONTHLY";
+              default -> "NOSCHEDULING";
+            }));
+
     try {
       boolean firstExecution = isFirstRepeatExecution();
       long sleepTime = getNextExecutionTime(firstExecution);

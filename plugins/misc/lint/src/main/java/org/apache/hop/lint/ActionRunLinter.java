@@ -41,6 +41,8 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttribute;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -104,6 +106,7 @@ public class ActionRunLinter extends ActionBase implements IAction {
       groupOrder = "10",
       groupType = GuiWidgetGroupType.BOXES)
   @HopMetadataProperty(key = "include_metadata")
+  @ExecutionAttribute(key = "hop.lint.include_metadata")
   private boolean includeMetadata;
 
   /** A hop-lint.yml to use instead of the project's; empty uses the project's. */
@@ -133,6 +136,7 @@ public class ActionRunLinter extends ActionBase implements IAction {
       groupOrder = "20",
       groupType = GuiWidgetGroupType.BOXES)
   @HopMetadataProperty(key = "minimum_severity")
+  @ExecutionAttribute(key = "hop.lint.minimum_severity")
   private LintSeverity.Level minimumSeverity;
 
   @GuiWidgetElement(
@@ -147,6 +151,7 @@ public class ActionRunLinter extends ActionBase implements IAction {
       groupOrder = "20",
       groupType = GuiWidgetGroupType.BOXES)
   @HopMetadataProperty(key = "fail_on")
+  @ExecutionAttribute(key = "hop.lint.fail_on")
   private LintSeverity.FailOn failOn;
 
   /** Fail when more warnings than this are found; empty for no limit. */
@@ -202,6 +207,7 @@ public class ActionRunLinter extends ActionBase implements IAction {
       groupOrder = "30",
       groupType = GuiWidgetGroupType.BOXES)
   @HopMetadataProperty(key = "report_format")
+  @ExecutionAttribute(key = "hop.lint.report_format")
   private LintReportFormat reportFormat;
 
   public ActionRunLinter() {
@@ -232,7 +238,10 @@ public class ActionRunLinter extends ActionBase implements IAction {
       }
       run.setSeverityFilter(minimumSeverity);
       run.setFailOn(failOn == null ? LintSeverity.FailOn.ERROR : failOn);
-      run.setMaxWarnings(resolveMaxWarnings());
+      int maxWarnings = resolveMaxWarnings();
+      run.setMaxWarnings(maxWarnings);
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.lint.max_warnings", (long) maxWarnings));
       run.setBaseline(readBaseline());
       run.setBaselineName(resolve(baselineFile));
 

@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.edi2xml;
 
+import java.util.Map;
 import org.antlr.runtime.ANTLRStringStream;
 import org.antlr.runtime.CommonTokenStream;
 import org.antlr.runtime.MismatchedTokenException;
@@ -26,6 +27,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -52,6 +54,15 @@ public class Edi2Xml extends BaseTransform<Edi2XmlMeta, Edi2XmlData> {
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of("hop.transform.conversion.replace_input", Utils.isEmpty(meta.getOutputField())));
+    return super.init();
   }
 
   @Override

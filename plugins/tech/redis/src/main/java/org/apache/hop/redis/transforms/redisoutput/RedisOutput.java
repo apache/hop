@@ -19,11 +19,13 @@ package org.apache.hop.redis.transforms.redisoutput;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -48,6 +50,32 @@ public class RedisOutput extends BaseTransform<RedisOutputMeta, RedisOutputData>
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put(
+        "hop.redis.write.mode", meta.getWriteMode() == null ? null : meta.getWriteMode().name());
+    attributes.put(
+        "hop.redis.write.structure",
+        meta.getDataStructure() == null ? null : meta.getDataStructure().name());
+    attributes.put(
+        "hop.redis.write.key_codec", meta.getKeyCodec() == null ? null : meta.getKeyCodec().name());
+    attributes.put(
+        "hop.redis.write.value_codec",
+        meta.getValueCodec() == null ? null : meta.getValueCodec().name());
+    attributes.put(
+        "hop.redis.write.hash_key_codec",
+        meta.getHashKeyCodec() == null ? null : meta.getHashKeyCodec().name());
+    attributes.put(
+        "hop.redis.write.hash_value_codec",
+        meta.getHashValueCodec() == null ? null : meta.getHashValueCodec().name());
+    attributes.put(
+        "hop.redis.write.list_direction",
+        meta.getListPushDirection() == null ? null : meta.getListPushDirection().name());
+    ExecutionAttributes.merge(this, attributes);
+    return super.init();
   }
 
   @Override

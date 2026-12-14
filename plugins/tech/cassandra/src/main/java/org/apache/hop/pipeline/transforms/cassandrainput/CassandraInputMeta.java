@@ -34,6 +34,7 @@ import org.apache.hop.databases.cassandra.spi.ITableMetaData;
 import org.apache.hop.databases.cassandra.spi.Keyspace;
 import org.apache.hop.databases.cassandra.util.CqlUtils;
 import org.apache.hop.databases.cassandra.util.Selector;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -75,6 +76,7 @@ public class CassandraInputMeta extends BaseTransformMeta<CassandraInput, Cassan
       key = "execute_for_each_row",
       injectionKey = "EXECUTE_FOR_EACH_ROW",
       injectionKeyDescription = "CassandraInput.Injection.EXECUTE_FOR_EACH_ROW")
+  @ExecutionAttribute(key = "hop.cassandra.execute_per_input_row")
   protected boolean executeForEachIncomingRow;
 
   /** Max size of the object can be transported - blank means use default (16384000) */
@@ -106,6 +108,7 @@ public class CassandraInputMeta extends BaseTransformMeta<CassandraInput, Cassan
   protected int colBatchSize = 100;
   protected List<String> specificCols;
 
+  @ExecutionAttribute(key = "hop.cassandra.use_driver")
   private boolean useDriver = true;
 
   @Override

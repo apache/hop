@@ -45,6 +45,7 @@ import org.apache.hop.core.util.Assert;
 import org.apache.hop.core.util.ConfigurableStreamLogger;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -118,6 +119,11 @@ public class TeraFast extends BaseTransform<TeraFastMeta, TeraFastData> {
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.truncate_table", meta.isTruncateTable(),
+            "hop.database_component.use_control_file", meta.isUseControlFile()));
     simpleDateFormat = new SimpleDateFormat(FastloadControlBuilder.DEFAULT_DATE_FORMAT);
     if (super.init()) {
       try {
@@ -369,6 +375,17 @@ public class TeraFast extends BaseTransform<TeraFastMeta, TeraFastData> {
     DatabaseMeta databaseMeta = getPipelineMeta().findDatabase(meta.getConnectionName(), variables);
     builder.setSessions(this.meta.getSessions());
     builder.setErrorLimit(this.meta.getErrorLimit());
+
+    java.util.Map<String, Object> teraFastAttributes = new java.util.LinkedHashMap<>();
+    if (this.meta.getSessions() != null) {
+      teraFastAttributes.put(
+          "hop.database_component.sessions", this.meta.getSessions().longValue());
+    }
+    if (this.meta.getErrorLimit() != null) {
+      teraFastAttributes.put(
+          "hop.database_component.error_limit", this.meta.getErrorLimit().longValue());
+    }
+    ExecutionAttributes.merge(this, teraFastAttributes);
     final String logon = logonCommand(databaseMeta, this, false);
     builder.logon(logon);
     builder.setRecordFormat(FastloadControlBuilder.RECORD_VARTEXT);

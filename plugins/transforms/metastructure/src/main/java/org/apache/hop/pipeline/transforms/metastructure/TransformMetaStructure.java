@@ -17,11 +17,13 @@
 
 package org.apache.hop.pipeline.transforms.metastructure;
 
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -43,6 +45,12 @@ public class TransformMetaStructure
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    attributes.put("hop.structure.include_comments", meta.isIncludeCommentsField());
+    attributes.put("hop.structure.include_masks", meta.isIncludeMaskField());
+    attributes.put("hop.structure.include_origin", meta.isIncludeOriginField());
+    attributes.put("hop.structure.output_rowcount", meta.isOutputRowcount());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       // Add init code here.
       data.rowCount = 0;

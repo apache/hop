@@ -57,6 +57,8 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionAttribute;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mail.metadata.MailServerConnection;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -115,6 +117,7 @@ public class ActionMail extends ActionBase implements Cloneable, IAction {
   @HopMetadataProperty private String subject;
 
   @HopMetadataProperty(key = "include_date")
+  @ExecutionAttribute(key = "hop.mail.action_include_date")
   private boolean includeDate;
 
   @HopMetadataProperty(key = "contact_persion")
@@ -126,21 +129,26 @@ public class ActionMail extends ActionBase implements Cloneable, IAction {
   @HopMetadataProperty private String comment;
 
   @HopMetadataProperty(key = "include_files")
+  @ExecutionAttribute(key = "hop.mail.action_include_files")
   private boolean includingFiles;
 
   @HopMetadataProperty(groupKey = "fileTypes", key = "fileType")
   private List<String> fileTypes;
 
   @HopMetadataProperty(key = "zip_files")
+  @ExecutionAttribute(key = "hop.mail.action_zip_files")
   private boolean zipFiles;
 
   @HopMetadataProperty(key = "zip_name")
   private String zipFilename;
 
   @HopMetadataProperty(key = "use_auth")
+  @ExecutionAttribute(key = "hop.mail.action_use_authentication")
   private boolean usingAuthentication;
 
-  @HopMetadataProperty private boolean usexoauth2;
+  @ExecutionAttribute(key = "hop.mail.action_use_xoauth2")
+  @HopMetadataProperty
+  private boolean usexoauth2;
 
   @HopMetadataProperty(key = "auth_user")
   private String authenticationUser;
@@ -149,21 +157,26 @@ public class ActionMail extends ActionBase implements Cloneable, IAction {
   private String authenticationPassword;
 
   @HopMetadataProperty(key = "only_comment")
+  @ExecutionAttribute(key = "hop.mail.action_only_send_comment")
   private boolean onlySendComment;
 
   @HopMetadataProperty(key = "use_HTML")
+  @ExecutionAttribute(key = "hop.mail.action_use_html")
   private boolean useHTML;
 
   @HopMetadataProperty(key = "use_secure_auth")
+  @ExecutionAttribute(key = "hop.mail.action_use_secure_authentication")
   private boolean usingSecureAuthentication;
 
   @HopMetadataProperty(key = "use_Priority")
+  @ExecutionAttribute(key = "hop.mail.action_use_priority")
   private boolean usePriority;
 
   @HopMetadataProperty(key = "trusted_hosts")
   private String trustedHosts;
 
   @HopMetadataProperty(key = "check_server_identity")
+  @ExecutionAttribute(key = "hop.mail.action_check_server_identity")
   private boolean checkServerIdentity;
 
   @HopMetadataProperty private String port;
@@ -203,6 +216,14 @@ public class ActionMail extends ActionBase implements Cloneable, IAction {
 
     session = null;
     String protocol = "smtp";
+
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.mail.action_file_type_count",
+            (long) (fileTypes == null ? 0 : fileTypes.size()),
+            "hop.mail.action_embedded_image_count",
+            (long) (embeddedimages == null ? 0 : embeddedimages.size())));
 
     if (!StringUtils.isEmpty(connectionName)) {
       try {

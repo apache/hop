@@ -28,6 +28,7 @@ import org.apache.hop.core.exception.HopRowException;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -683,6 +684,16 @@ public class UserDefinedJavaClass
       return false;
     }
 
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.java.definition_count",
+                (long) (meta.getDefinitions() == null ? 0 : meta.getDefinitions().size()),
+                "hop.java.output_field_count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size()),
+                "hop.java.target_version",
+                (long) meta.getEffectiveJavaTargetVersion()));
     if (meta.getCookedTransformClass() == null) {
       logError("No UDFC marked as Pipeline class");
       return false;

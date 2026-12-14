@@ -39,6 +39,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vectorstore.VectorDistanceMetric;
 import org.apache.hop.core.vectorstore.VectorStoreFields;
 import org.apache.hop.core.vectorstore.VectorStoreMeta;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -189,6 +190,7 @@ public class VectorStoreUpsertMeta
       group = TAB_MAIN,
       groupOrder = TAB_MAIN_ORDER)
   @HopMetadataProperty(key = "metric")
+  @ExecutionAttribute(key = "hop.vectorstore.upsert.metric")
   private VectorDistanceMetric metric = VectorDistanceMetric.COSINE;
 
   @GuiWidgetElement(
@@ -201,6 +203,7 @@ public class VectorStoreUpsertMeta
       group = TAB_MAIN,
       groupOrder = TAB_MAIN_ORDER)
   @HopMetadataProperty(key = "createCollectionIfMissing")
+  @ExecutionAttribute(key = "hop.vectorstore.upsert.create_collection")
   private boolean createCollectionIfMissing = true;
 
   @GuiWidgetElement(
@@ -213,6 +216,7 @@ public class VectorStoreUpsertMeta
       group = TAB_MAIN,
       groupOrder = TAB_MAIN_ORDER)
   @HopMetadataProperty(key = "deleteDocumentBeforeUpsert")
+  @ExecutionAttribute(key = "hop.vectorstore.upsert.delete_document_first")
   private boolean deleteDocumentBeforeUpsert = false;
 
   @GuiWidgetElement(

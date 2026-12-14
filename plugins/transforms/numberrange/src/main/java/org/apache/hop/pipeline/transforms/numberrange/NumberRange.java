@@ -17,8 +17,10 @@
 
 package org.apache.hop.pipeline.transforms.numberrange;
 
+import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -111,6 +113,13 @@ public class NumberRange extends BaseTransform<NumberRangeMeta, NumberRangeData>
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.numberrange.rule.count",
+                (long) (meta.getRules() == null ? 0 : meta.getRules().size())));
+
     return super.init();
   }
 

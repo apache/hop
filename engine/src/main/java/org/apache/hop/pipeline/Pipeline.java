@@ -306,6 +306,8 @@ public abstract class Pipeline
   private final AtomicInteger status;
 
   /** Boolean to check if pipeline is already stopped */
+  private final AtomicBoolean terminalAnnounced = new AtomicBoolean();
+
   private final AtomicBoolean isAlreadyStopped = new AtomicBoolean(false);
 
   @Getter @Setter
@@ -346,6 +348,8 @@ public abstract class Pipeline
 
   /** Whether the pipeline is ready to start. */
   private boolean readyToStart;
+
+  private boolean preparedWithoutWorkers;
 
   @Getter @Setter private Map<String, List<PerformanceSnapShot>> transformPerformanceSnapShots;
 
@@ -636,6 +640,7 @@ public abstract class Pipeline
     HopVfsNamespace previous = null;
     boolean namespaceBound = false;
     boolean prepared = false;
+    final var previousLog = log;
     try {
       vfsNamespaceProvider = getMetadataProvider();
       vfsNamespace =
@@ -653,6 +658,9 @@ public abstract class Pipeline
         if (cleanupFailure != e) {
           e.addSuppressed(cleanupFailure);
         }
+      }
+      if (log != previousLog) {
+        announceExecutionFinished();
       }
       throw e;
     } finally {
@@ -684,7 +692,9 @@ public abstract class Pipeline
    * cleaned up. See issue #3861.
    */
   protected void flagPreparationFailure(Throwable e) {
-    errors.incrementAndGet();
+    if (!isFinished() || errors.get() == 0) {
+      errors.incrementAndGet();
+    }
     // Nothing else logs this: the exception travels up to whoever asked for the execution, which
     // on a server is an HTTP reply that the pipeline's own log never sees. Report it the way a
     // pipeline reports any other error, so it shows up wherever the log does.
@@ -703,6 +713,7 @@ public abstract class Pipeline
   }
 
   private void prepareExecutionInternal() throws HopException {
+    preparedWithoutWorkers = false;
     setPreparing(true);
     failures.clear();
     runFailure = null;
@@ -715,13 +726,18 @@ public abstract class Pipeline
     //
     this.log = new LogChannel(this, parent, isGatheringMetrics(), true);
     this.log.setLogLevel(logLevel);
+    terminalAnnounced.set(false);
 
     try (final var scope = ExecutionContexts.activate(getLogChannelId())) {
-      prepareExecutionWithContext();
+      prepareExecutionSetup();
+    }
+    // Take a fresh activation after the prepare hook without mutating the setup scope.
+    try (final var scope = ExecutionContexts.activate(getLogChannelId())) {
+      prepareTransforms();
     }
   }
 
-  private void prepareExecutionWithContext() throws HopException {
+  private void prepareExecutionSetup() throws HopException {
     // We changed the log channel which changes a few internal variables:
     //
     setInternalLoggingVariables();
@@ -810,7 +826,9 @@ public abstract class Pipeline
 
     ExtensionPointHandler.callExtensionPoint(
         log, this, HopExtensionPoint.PipelinePrepareExecution.id, this);
+  }
 
+  private void prepareTransforms() throws HopException {
     activateParameters(this);
 
     if (pipelineMeta.getName() == null) {
@@ -1340,6 +1358,7 @@ public abstract class Pipeline
     }
 
     if (!ok) {
+      errors.incrementAndGet();
       // Halt the other threads as well, signal end-of-the line to the outside
       // world...
       // Also explicitly call dispose() to clean up resources opened during
@@ -1388,6 +1407,7 @@ public abstract class Pipeline
       throw e;
     }
 
+    preparedWithoutWorkers = true;
     setReadyToStart(true);
   }
 
@@ -1401,6 +1421,9 @@ public abstract class Pipeline
       return;
     }
     for (TransformMetaDataCombi combi : transforms) {
+      if (combi.isDisposalAnnounced()) {
+        continue;
+      }
       // Dispose will overwrite the status, but we set it back right after this.
       //
       ComponentExecutionStatus status = combi.data.getStatus();
@@ -1413,6 +1436,8 @@ public abstract class Pipeline
         log.logError("Error disposing transform " + combi.transformName, e);
         combi.transform.setErrors(combi.transform.getErrors() + 1);
         reportTransformFailure(combi.transform, FailurePhase.FINISH, e);
+      } finally {
+        combi.announceDisposal();
       }
       combi.data.setStatus(
           status == ComponentExecutionStatus.STATUS_STOPPED
@@ -1434,6 +1459,7 @@ public abstract class Pipeline
   @SuppressWarnings("java:S1143")
   @Override
   public void startThreads() throws HopException {
+    preparedWithoutWorkers = false;
     HopVfsNamespace previous = HopVfsNamespaces.bindThread(vfsNamespace);
     final var launched = new ArrayList<TransformMetaDataCombi>();
     Throwable startupFailure = null;
@@ -1460,11 +1486,23 @@ public abstract class Pipeline
               ExecutionContexts.activate(combi.transform.getLogChannelId())) {
             try {
               combi.transform.dispose();
+            } catch (Throwable disposalFailure) {
+              combi.transform.setErrors(combi.transform.getErrors() + 1);
+              reportTransformFailure(combi.transform, FailurePhase.FINISH, disposalFailure);
+              if (disposalFailure != e) {
+                e.addSuppressed(disposalFailure);
+              }
             } finally {
-              combi.transform.markStop();
+              try {
+                combi.announceDisposal();
+              } finally {
+                combi.transform.markStop();
+              }
             }
-          } catch (Throwable disposalFailure) {
-            e.addSuppressed(disposalFailure);
+          } catch (Throwable stopFailure) {
+            if (stopFailure != e) {
+              e.addSuppressed(stopFailure);
+            }
           }
         }
       }
@@ -1775,23 +1813,28 @@ public abstract class Pipeline
         return;
       }
     }
+    boolean failureCounted = false;
     try (ExecutionScope executionScope = ExecutionContexts.activate(getLogChannelId())) {
-      HopException listenerException = null;
+      Throwable listenerException = null;
       synchronized (executionFinishedListeners) {
-        if (!executionFinishedListeners.isEmpty()) {
-          // prevent Exception from one listener to block others execution
-          List<HopException> badGuys = new ArrayList<>(executionFinishedListeners.size());
-          for (IExecutionFinishedListener<IPipelineEngine<PipelineMeta>> listener :
-              executionFinishedListeners) {
-            try {
-              listener.finished(this);
-            } catch (HopException e) {
-              badGuys.add(e);
+        // Prevent one listener's exception from blocking the remaining listeners.
+        for (IExecutionFinishedListener<IPipelineEngine<PipelineMeta>> listener :
+            executionFinishedListeners) {
+          try {
+            listener.finished(this);
+          } catch (HopException | RuntimeException | Error e) {
+            if (listenerException == null) {
+              listenerException = e;
+              errors.incrementAndGet();
+              failureCounted = true;
+              reportRunFailure(FailurePhase.FINISH, e);
+            } else if (!(e instanceof HopException) && listenerException instanceof HopException) {
+              // An unchecked failure escaped even when an earlier listener failed checked.
+              e.addSuppressed(listenerException);
+              listenerException = e;
+            } else if (e != listenerException) {
+              listenerException.addSuppressed(e);
             }
-          }
-          if (!badGuys.isEmpty()) {
-            // FIFO
-            listenerException = badGuys.get(0);
           }
         }
       }
@@ -1808,17 +1851,31 @@ public abstract class Pipeline
         reportRunFailure(FailurePhase.RUN, null);
       }
 
-      ExtensionPointHandler.callExtensionPoint(
-          log, this, HopExtensionPoint.PipelineCompleted.id, this);
+      try {
+        ExtensionPointHandler.callExtensionPoint(
+            log, this, HopExtensionPoint.PipelineCompleted.id, this);
+      } catch (HopException | RuntimeException | Error e) {
+        if (listenerException == null) {
+          throw e;
+        }
+        if (e != listenerException) {
+          listenerException.addSuppressed(e);
+        }
+      }
 
-      if (listenerException != null) {
-        throw listenerException;
+      if (listenerException instanceof HopException checked) {
+        throw checked;
+      } else if (listenerException instanceof RuntimeException unchecked) {
+        throw unchecked;
+      } else if (listenerException instanceof Error error) {
+        throw error;
       }
     } catch (Throwable e) {
-      // Count the failure before the waiters are released: a released caller reads the result
-      // straight away, hop-run its exit code for one.
-      //
-      errors.incrementAndGet();
+      // Classify before releasing waiters, without counting a listener failure twice.
+      if (!failureCounted) {
+        errors.incrementAndGet();
+      }
+      reportRunFailure(FailurePhase.FINISH, e);
       throw e;
     } finally {
       // Now the status and everything else is set correctly. We've completed the pipeline.
@@ -1827,10 +1884,19 @@ public abstract class Pipeline
       // be able to deadlock a caller. The failure itself still propagates.
       //
       try {
+        announceExecutionFinished();
         pipelineCompleted();
       } finally {
         // Everything above can still touch files of this namespace.
         releaseVfsNamespace();
+      }
+    }
+  }
+
+  private void announceExecutionFinished() {
+    if (terminalAnnounced.compareAndSet(false, true)) {
+      try (final var scope = ExecutionContexts.activate(getLogChannelId())) {
+        ExtensionPointHandler.observe(log, this, HopExtensionPoint.PipelineExecutionFinished, this);
       }
     }
   }
@@ -1937,7 +2003,14 @@ public abstract class Pipeline
    */
   @Override
   public void cleanup() {
+    final var abandonedPreparation = preparedWithoutWorkers && !terminalAnnounced.get();
+    preparedWithoutWorkers = false;
     try {
+      if (abandonedPreparation) {
+        setReadyToStart(false);
+        setStopped(true);
+        disposeInitializedTransforms();
+      }
       cleanupRowSets();
 
       // Close all open server sockets.
@@ -1950,9 +2023,26 @@ public abstract class Pipeline
       for (TransformMetaDataCombi combi : transforms) {
         combi.transform.cleanup();
       }
+    } catch (RuntimeException | Error failure) {
+      if (abandonedPreparation) {
+        errors.incrementAndGet();
+        reportRunFailure(FailurePhase.FINISH, failure);
+      }
+      throw failure;
     } finally {
-      // After the transforms: closing the namespace invalidates the files they resolved through it
-      releaseVfsNamespace();
+      try {
+        if (abandonedPreparation) {
+          if (getErrors() > 0) {
+            reportRunFailure(FailurePhase.FINISH, null);
+          }
+          executionEndDate = new Date();
+          setFinished(true);
+          announceExecutionFinished();
+        }
+      } finally {
+        // Closing the namespace invalidates files resolved through it.
+        releaseVfsNamespace();
+      }
     }
   }
 

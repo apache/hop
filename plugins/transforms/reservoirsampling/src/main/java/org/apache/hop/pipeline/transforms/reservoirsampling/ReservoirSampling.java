@@ -19,9 +19,11 @@ package org.apache.hop.pipeline.transforms.reservoirsampling;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -96,6 +98,10 @@ public class ReservoirSampling extends BaseTransform<ReservoirSamplingMeta, Rese
       data.initialize(
           Integer.parseInt(expandedSampleSize != null ? expandedSampleSize : sampleSize),
           Integer.parseInt(seed));
+      getExtensionDataMap()
+          .put(
+              ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+              Map.of("hop.reservoir_sampling.sample_size", (long) data.sampleSize));
 
       // no real reason to determine the output fields here
       // as we don't add/delete any fields

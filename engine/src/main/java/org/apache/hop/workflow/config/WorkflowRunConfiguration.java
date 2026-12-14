@@ -17,10 +17,15 @@
 
 package org.apache.hop.workflow.config;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.variables.DescribedVariable;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.HopMetadata;
 import org.apache.hop.metadata.api.HopMetadataBase;
 import org.apache.hop.metadata.api.HopMetadataCategory;
@@ -58,6 +63,12 @@ public class WorkflowRunConfiguration extends HopMetadataBase implements Cloneab
   @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.LINEAGE_SINK)
   private String lineageSinkName;
 
+  /** Standard configuration variables applied to the workflow variables before execution. */
+  @Getter
+  @Setter
+  @HopMetadataProperty(storeListAsJsonString = true)
+  private List<DescribedVariable> configurationVariables;
+
   @HopMetadataProperty protected boolean defaultSelection;
 
   /** When set, log the workflow description at Basic level at the start of the run. */
@@ -66,7 +77,9 @@ public class WorkflowRunConfiguration extends HopMetadataBase implements Cloneab
   @HopMetadataProperty(defaultBoolean = false)
   private boolean logDescriptionAtStart;
 
-  public WorkflowRunConfiguration() {}
+  public WorkflowRunConfiguration() {
+    configurationVariables = new ArrayList<>();
+  }
 
   public WorkflowRunConfiguration(
       String name,
@@ -83,6 +96,7 @@ public class WorkflowRunConfiguration extends HopMetadataBase implements Cloneab
   }
 
   public WorkflowRunConfiguration(WorkflowRunConfiguration c) {
+    this();
     this.name = c.name;
     this.description = c.description;
     this.executionInfoLocationName = c.executionInfoLocationName;
@@ -92,6 +106,21 @@ public class WorkflowRunConfiguration extends HopMetadataBase implements Cloneab
     }
     this.defaultSelection = c.defaultSelection;
     this.logDescriptionAtStart = c.logDescriptionAtStart;
+    if (c.configurationVariables != null) {
+      this.configurationVariables.addAll(
+          c.configurationVariables.stream()
+              .map(v -> v == null ? null : new DescribedVariable(v))
+              .collect(java.util.stream.Collectors.toList()));
+    }
+  }
+
+  /** Applies the standard configuration variables to the given variable scope. */
+  public void applyToVariables(IVariables variables) {
+    for (DescribedVariable vvd : configurationVariables) {
+      if (StringUtils.isNotEmpty(vvd.getName())) {
+        variables.setVariable(vvd.getName(), variables.resolve(vvd.getValue()));
+      }
+    }
   }
 
   @Override

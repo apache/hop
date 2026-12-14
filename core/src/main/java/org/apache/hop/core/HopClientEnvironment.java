@@ -33,6 +33,7 @@ import org.apache.hop.core.exception.HopPluginException;
 import org.apache.hop.core.extension.ExtensionPointMap;
 import org.apache.hop.core.extension.ExtensionPointPluginType;
 import org.apache.hop.core.graph.GraphDatabasePluginType;
+import org.apache.hop.core.lifecycle.HopLifecycle;
 import org.apache.hop.core.logging.ConsoleLoggingEventListener;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.ILoggingPlugin;
@@ -232,6 +233,7 @@ public class HopClientEnvironment {
   }
 
   public static void reset() {
+    HopLifecycle.closeOwner(HopLifecycle.OWNER_HOP_CLIENT_ENVIRONMENT);
     if (HopLogStore.isInitialized()) {
       HopLogStore.getInstance().reset();
     }

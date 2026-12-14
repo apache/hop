@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,6 +38,7 @@ import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -420,6 +422,19 @@ public class Denormaliser extends BaseTransform<DenormaliserMeta, DenormaliserDa
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.transform.denormalise.target_count",
+        (long)
+            (meta.getDenormaliserTargetFields() == null
+                ? 0
+                : meta.getDenormaliserTargetFields().size()));
+    ExecutionAttributes.merge(this, attributes);
+    ExecutionAttributes.mergeExportable(
+        this,
+        Map.of(
+            "hop.transform.group.field_count",
+            meta.getGroupFields() == null ? 0 : meta.getGroupFields().size()));
     if (super.init()) {
       data.counters = new long[meta.getDenormaliserTargetFields().size()];
       data.sum = new Object[meta.getDenormaliserTargetFields().size()];

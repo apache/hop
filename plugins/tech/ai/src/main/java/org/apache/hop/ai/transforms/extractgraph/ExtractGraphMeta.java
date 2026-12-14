@@ -36,6 +36,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -192,6 +193,7 @@ public class ExtractGraphMeta extends BaseTransformMeta<ExtractGraph, ExtractGra
       key = "pass_rows_without_results",
       injectionKey = "PASS_ROWS_WITHOUT_RESULTS",
       injectionKeyDescription = "ExtractGraphMeta.Injection.PASS_ROWS_WITHOUT_RESULTS")
+  @ExecutionAttribute(key = "hop.ai.pass_rows_without_results")
   private boolean passRowsWithoutResults;
 
   @GuiWidgetElement(

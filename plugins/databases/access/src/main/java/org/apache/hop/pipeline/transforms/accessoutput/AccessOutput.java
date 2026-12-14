@@ -37,6 +37,7 @@ import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -189,6 +190,16 @@ public class AccessOutput extends BaseTransform<AccessOutputMeta, AccessOutputDa
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.wait_first_row_to_create_file",
+                meta.isWaitFirstRowToCreateFile(),
+            "hop.database_component.create_file", meta.isCreateFile(),
+            "hop.database_component.create_table", meta.isCreateTable(),
+            "hop.database_component.truncate_table", meta.isTruncateTable(),
+            "hop.database_component.commit_size", (long) meta.getCommitSize(),
+            "hop.database_component.add_to_result_file", meta.isAddToResultFile()));
 
     if (super.init()) {
       if (!meta.isWaitFirstRowToCreateFile()) {

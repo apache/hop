@@ -243,6 +243,27 @@ plugins:
       read and write to DataHub. Install this plugin with the OpenLineage plugin.
     installPath: plugins/tech/datahub
     modulePath: plugins/tech/datahub
+  - artifactId: hop-tech-opentelemetry-light
+    name: OpenTelemetry Light
+    category: Technology
+    description: >-
+      OpenTelemetry runtime instrumentation over OTLP/HTTP protobuf with gzip, without the gRPC
+      stack. Telemetry stays disabled unless OTEL_SDK_DISABLED is explicitly false.
+    installPath: plugins/tech/opentelemetry/light
+    modulePath: plugins/tech/opentelemetry/light
+    exclusiveGroup: org.apache.hop:opentelemetry
+    fullClient: false
+  - artifactId: hop-tech-opentelemetry-full
+    name: OpenTelemetry Full
+    category: Technology
+    description: >-
+      OpenTelemetry runtime instrumentation with the complete SDK: gRPC and HTTP exporters, gzip,
+      traces, metrics and logs. Telemetry stays disabled unless OTEL_SDK_DISABLED is explicitly
+      false.
+    installPath: plugins/tech/opentelemetry/full
+    modulePath: plugins/tech/opentelemetry/full
+    exclusiveGroup: org.apache.hop:opentelemetry
+    fullClient: false
   - artifactId: hop-tech-salesforce
     name: SaleForce
     category: Technology

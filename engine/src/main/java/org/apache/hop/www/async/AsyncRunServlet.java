@@ -59,6 +59,7 @@ import org.apache.hop.workflow.engines.local.LocalWorkflowEngine;
 import org.apache.hop.www.BaseHttpServlet;
 import org.apache.hop.www.IHopServerPlugin;
 import org.apache.hop.www.PipelineMap;
+import org.apache.hop.www.ServerRequestObservation;
 import org.apache.hop.www.WebServiceServlet;
 import org.json.simple.JSONObject;
 
@@ -165,6 +166,7 @@ public class AsyncRunServlet extends BaseHttpServlet implements IHopServerPlugin
                 workflowMeta,
                 servletLoggingObject);
       }
+      ServerRequestObservation.associate(request, workflow);
       workflow.setContainerId(serverObjectId);
       workflow.setMetadataProvider(metadataProvider);
       workflow.setLogLevel(LogLevel.BASIC);

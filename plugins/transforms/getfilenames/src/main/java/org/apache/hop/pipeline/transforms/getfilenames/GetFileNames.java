@@ -19,7 +19,9 @@ package org.apache.hop.pipeline.transforms.getfilenames;
 
 import java.io.IOException;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileType;
 import org.apache.hop.core.Const;
@@ -31,6 +33,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -339,6 +342,14 @@ public class GetFileNames extends BaseTransform<GetFileNamesMeta, GetFileNamesDa
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.dynamic", meta.isFileField());
+    attributes.put(
+        "hop.files.configured_count",
+        (long) (meta.getFilesList() == null ? 0 : meta.getFilesList().size()));
+    attributes.put("hop.files.row_limit", meta.getRowLimit());
+    attributes.put("hop.files.add_to_result", meta.isAddResultFile());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
 
     if (super.init()) {
 

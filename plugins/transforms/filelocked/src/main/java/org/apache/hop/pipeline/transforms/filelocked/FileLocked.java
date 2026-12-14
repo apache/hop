@@ -17,11 +17,14 @@
 
 package org.apache.hop.pipeline.transforms.filelocked;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.hop.core.ResultFile;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -151,6 +154,9 @@ public class FileLocked extends BaseTransform<FileLockedMeta, FileLockedData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.file.add_result", meta.isAddresultfilenames());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       if (Utils.isEmpty(meta.getResultfieldname())) {
         logError(BaseMessages.getString(PKG, "FileLocked.Error.ResultFieldMissing"));

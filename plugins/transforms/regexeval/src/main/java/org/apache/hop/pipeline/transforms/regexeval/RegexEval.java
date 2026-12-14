@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.regexeval;
 
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.hop.core.exception.HopException;
@@ -25,6 +26,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -223,6 +225,16 @@ public class RegexEval extends BaseTransform<RegexEvalMeta, RegexEvalData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.regex_eval.capture_groups",
+                meta.isAllowingCaptureGroups(),
+                "hop.regex_eval.replace_fields",
+                meta.isReplacingFields(),
+                "hop.regex_eval.case_insensitive",
+                meta.isCaseInsensitive()));
 
     if (super.init()) {
       // Embedded options

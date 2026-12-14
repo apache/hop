@@ -38,6 +38,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -105,21 +106,26 @@ public class ActionSftp extends ActionBase implements Cloneable, IAction {
   private String wildcard;
 
   @HopMetadataProperty(key = "remove")
+  @ExecutionAttribute(key = "hop.sftp.get.remove_remote")
   private boolean remove;
 
   @HopMetadataProperty(key = "isaddresult")
+  @ExecutionAttribute(key = "hop.sftp.get.add_result_file")
   private boolean addFilenameToResult;
 
   @HopMetadataProperty(key = "createtargetfolder")
+  @ExecutionAttribute(key = "hop.sftp.get.create_target_folder")
   private boolean createTargetFolder;
 
   @HopMetadataProperty(key = "copyprevious")
+  @ExecutionAttribute(key = "hop.sftp.get.copy_previous")
   private boolean copyPrevious;
 
   @HopMetadataProperty(key = "usekeyfilename")
   private boolean useKeyFilename;
 
   @HopMetadataProperty(key = "preserveTargetFileTimestamp")
+  @ExecutionAttribute(key = "hop.sftp.get.preserve_timestamp")
   private boolean preserveTargetFileTimestamp;
 
   @HopMetadataProperty(key = "keyfilename")

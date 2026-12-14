@@ -27,6 +27,7 @@ import org.apache.hop.core.graph.IGraphConnection;
 import org.apache.hop.core.graph.IGraphDialect;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.neo4j.shared.NamedGraphConnection;
 import org.apache.hop.neo4j.shared.NeoConnectionUtils;
@@ -59,6 +60,8 @@ public class GetGraphSchema extends BaseTransform<GetGraphSchemaMeta, GetGraphSc
     String sampleSize = resolve(meta.getSampleSize());
     data.sampleSize =
         Utils.isEmpty(sampleSize) ? GraphSchema.DEFAULT_SAMPLE_SIZE : Const.toInt(sampleSize, -1);
+    ExecutionAttributes.merge(
+        this, java.util.Map.of("hop.graph.schema.sample_size", (long) data.sampleSize));
     if (data.sampleSize < 1) {
       logError(BaseMessages.getString(PKG, "GetGraphSchema.Error.SampleSize", sampleSize));
       return false;

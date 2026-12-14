@@ -57,6 +57,8 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.marketplace.catalog.OptionalPluginCatalog;
+import org.apache.hop.marketplace.catalog.OptionalPluginInfo;
 import org.apache.hop.marketplace.config.MarketplaceConfig;
 import org.apache.hop.marketplace.config.MarketplaceRepository;
 import org.apache.hop.marketplace.install.InstallReceipt.SharedFile;
@@ -172,7 +174,27 @@ public class PluginInstaller {
       String preferredRepoId,
       IInstallListener listener)
       throws HopException {
-    return install(coordinates, activateImmediately, forceRepoId, preferredRepoId, listener, false);
+    return install(
+        coordinates, activateImmediately, forceRepoId, preferredRepoId, listener, false, null);
+  }
+
+  /**
+   * Installs with exclusive-group enforcement. When {@code candidate} (or the optional-plugin
+   * registry, for entries it knows) declares an exclusive group, the install is rejected before any
+   * download, staging or activation when a different plugin from the same exclusive group is
+   * already installed or pending activation. Updating the same artifact is always allowed. Pass
+   * {@code null} to skip enforcement for artifacts outside the registry.
+   */
+  public InstallReceipt install(
+      MavenCoordinates coordinates,
+      boolean activateImmediately,
+      String forceRepoId,
+      String preferredRepoId,
+      IInstallListener listener,
+      OptionalPluginInfo candidate)
+      throws HopException {
+    return install(
+        coordinates, activateImmediately, forceRepoId, preferredRepoId, listener, false, candidate);
   }
 
   /**
@@ -185,9 +207,14 @@ public class PluginInstaller {
       String forceRepoId,
       String preferredRepoId,
       IInstallListener listener,
-      boolean again)
+      boolean again,
+      OptionalPluginInfo candidate)
       throws HopException {
     IInstallListener progress = listener == null ? IInstallListener.NONE : listener;
+    if (candidate == null && StringUtils.isNotBlank(coordinates.groupId())) {
+      candidate = OptionalPluginCatalog.lookup(coordinates.groupId(), coordinates.artifactId());
+    }
+    enforceExclusiveGroup(candidate, "install " + coordinates.artifactId());
     InstallReceipt already = again ? null : satisfiedInstall(coordinates);
     if (already != null) {
       // An earlier update may have left files of the previous version that were in use.
@@ -422,7 +449,7 @@ public class PluginInstaller {
     MavenCoordinates coordinates =
         new MavenCoordinates(groupIdOf(current, null), artifactId, current.getVersion());
     InstallReceipt receipt =
-        install(coordinates, true, null, current.getRepositoryId(), listener, true);
+        install(coordinates, true, null, current.getRepositoryId(), listener, true, null);
     List<String> repackaged = filesWithOtherContent(current, receipt);
     if (!repackaged.isEmpty()) {
       // A SNAPSHOT, or a repository that serves other files under the same version
@@ -519,6 +546,8 @@ public class PluginInstaller {
     }
     MavenCoordinates coordinates =
         new MavenCoordinates(groupIdOf(saved, current), artifactId, saved.getVersion());
+    enforceExclusiveGroup(
+        OptionalPluginCatalog.lookup(coordinates.groupId(), artifactId), "roll back " + artifactId);
     try {
       InstallReceipt receipt =
           installZip(
@@ -966,6 +995,27 @@ public class PluginInstaller {
   }
 
   /**
+   * Rejects the install before any download, staging or activation when the candidate belongs to an
+   * exclusive group that a different installed (or pending) plugin already occupies, including
+   * unmanaged installs recognized by the catalog install paths.
+   */
+  private void enforceExclusiveGroup(OptionalPluginInfo candidate, String action)
+      throws HopException {
+    if (candidate == null || StringUtils.isBlank(candidate.getExclusiveGroup())) {
+      return;
+    }
+    final var conflict =
+        PluginInstallConstraints.batchConflictError(
+            PluginInstallConstraints.batchConflicts(
+                List.of(candidate),
+                PluginInstallConstraints.readInstalledVariants(hopHome, config.getGroupId(), log)),
+            action);
+    if (conflict != null) {
+      throw conflict;
+    }
+  }
+
+  /**
    * Whether every file the receipt lists is on disk, so installing the same version again would not
    * download anything. When a file is missing, that install repairs the plugin.
    */
@@ -1031,10 +1081,26 @@ public class PluginInstaller {
   private void activateStagedFolders(Path staging) throws HopException {
     try {
       try (var stream = Files.list(staging)) {
-        for (Path staged : stream.filter(Files::isDirectory).toList()) {
-          if (staged.getFileName().toString().startsWith(".")) {
-            continue;
-          }
+        final var stagedFolders =
+            stream
+                .filter(Files::isDirectory)
+                .filter(path -> !path.getFileName().toString().startsWith("."))
+                .toList();
+        final var candidates = new ArrayList<OptionalPluginInfo>();
+        for (final var staged : stagedFolders) {
+          candidates.add(OptionalPluginCatalog.lookup(null, staged.getFileName().toString()));
+        }
+        final var conflict =
+            PluginInstallConstraints.batchConflictError(
+                PluginInstallConstraints.batchConflicts(
+                    candidates,
+                    PluginInstallConstraints.readInstalledVariants(
+                        hopHome, config.getGroupId(), log)),
+                "activate staged plugins");
+        if (conflict != null) {
+          throw conflict;
+        }
+        for (Path staged : stagedFolders) {
           String artifactId = staged.getFileName().toString();
           List<String> paths = collectRelativePaths(staged);
           // A receipt problem must not stop the other plugins from activating.

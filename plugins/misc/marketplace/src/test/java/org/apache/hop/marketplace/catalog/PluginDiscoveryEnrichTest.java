@@ -18,6 +18,8 @@
 package org.apache.hop.marketplace.catalog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -77,5 +79,32 @@ class PluginDiscoveryEnrichTest {
     PluginDiscovery.enrichWithDefinitionMetadata(List.of(live), repo);
     assertEquals("Community", live.getCategory());
     assertEquals("Data Vault", live.getName());
+  }
+
+  @Test
+  void enrichCopiesExclusiveGroupAndFullClient() {
+    OptionalPluginInfo live = new OptionalPluginInfo();
+    live.setGroupId("org.apache.hop");
+    live.setArtifactId("hop-tech-opentelemetry-light");
+    live.setName("hop-tech-opentelemetry-light");
+    live.setCategory("auto-discovered");
+
+    OptionalPluginInfo meta = new OptionalPluginInfo();
+    meta.setGroupId("org.apache.hop");
+    meta.setArtifactId("hop-tech-opentelemetry-light");
+    meta.setName("OpenTelemetry Light");
+    meta.setCategory("Technology");
+    meta.setExclusiveGroup("org.apache.hop:opentelemetry");
+    meta.setFullClient(false);
+
+    MarketplaceRepository repo = new MarketplaceRepository("c", "https://x/");
+    repo.setPlugins(List.of(meta));
+
+    PluginDiscovery.enrichWithDefinitionMetadata(List.of(live), repo);
+    assertEquals("Technology", live.getCategory());
+    assertEquals("org.apache.hop:opentelemetry", live.getExclusiveGroup());
+    assertEquals(false, live.getFullClient());
+    assertFalse(live.isFullClient());
+    assertTrue(live.getExclusiveGroup().startsWith("org.apache.hop"));
   }
 }

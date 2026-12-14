@@ -34,6 +34,7 @@ import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -172,6 +173,7 @@ public class SalesforceInputMeta
       key = "specifyQuery",
       injectionKey = "USE_SPECIFIED_QUERY",
       injectionKeyDescription = "SalesforceInputMeta.Injection.USE_SPECIFIED_QUERY")
+  @ExecutionAttribute(key = "hop.salesforce.input.explicit_query")
   private boolean specifyQuery;
 
   // ** query entered by user **/
@@ -206,6 +208,7 @@ public class SalesforceInputMeta
       key = "use_field_api_names",
       injectionKey = "USE_FIELD_API_NAMES",
       injectionKeyDescription = "SalesforceInputMeta.Injection.USE_FIELD_API_NAMES")
+  @ExecutionAttribute(key = "hop.salesforce.input.use_field_api_names")
   private boolean useFieldApiNames;
 
   /** Query all records including deleted ones */
@@ -213,6 +216,7 @@ public class SalesforceInputMeta
       key = "queryAll",
       injectionKey = "QUERY_ALL",
       injectionKeyDescription = "SalesforceInputMeta.Injection.QUERY_ALL")
+  @ExecutionAttribute(key = "hop.salesforce.input.query_all")
   private boolean queryAll;
 
   public SalesforceInputMeta() {

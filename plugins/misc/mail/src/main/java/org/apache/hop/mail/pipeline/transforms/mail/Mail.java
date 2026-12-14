@@ -53,6 +53,7 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mail.metadata.MailServerConnection;
 import org.apache.hop.pipeline.Pipeline;
@@ -1132,6 +1133,11 @@ public class Mail extends BaseTransform<MailMeta, MailData> {
         logError(e.getMessage());
         return false;
       }
+      ExecutionAttributes.merge(
+          this,
+          java.util.Map.of(
+              "hop.mail.transform_embedded_image_count",
+              (long) (meta.getEmbeddedImages() == null ? 0 : meta.getEmbeddedImages().size())));
       return true;
     }
     return false;

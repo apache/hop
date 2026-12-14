@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.injector;
 
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -43,6 +44,15 @@ public class Injector extends BaseTransform<InjectorMeta, InjectorData> {
   }
 
   @Override
+  public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.engine.injector_field_count",
+            (long) (meta.getInjectorFields() == null ? 0 : meta.getInjectorFields().size())));
+    return super.init();
+  }
+
   public boolean processRow() throws HopException {
     // Get a row from the previous transform OR from an extra IRowSet
     //

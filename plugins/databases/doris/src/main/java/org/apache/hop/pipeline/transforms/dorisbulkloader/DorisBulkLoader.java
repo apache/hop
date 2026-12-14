@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
 import org.apache.hop.pipeline.Pipeline;
@@ -43,6 +44,16 @@ public class DorisBulkLoader extends BaseTransform<DorisBulkLoaderMeta, DorisBul
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.buffer_size_bytes", (long) meta.getBufferSize(),
+            "hop.database_component.buffer_count", (long) meta.getBufferCount()));
+    return super.init();
   }
 
   @Override

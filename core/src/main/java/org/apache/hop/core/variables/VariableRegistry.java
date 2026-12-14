@@ -19,6 +19,7 @@ package org.apache.hop.core.variables;
 
 import java.io.File;
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -26,6 +27,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -50,6 +52,8 @@ public class VariableRegistry {
 
   private final Map<VariableScope, List<DescribedVariable>> variableScopes;
   private final List<String> deprecatedNames;
+  private final Set<String> injectedNames = new HashSet<>();
+  private final Set<String> injectedAliases = new HashSet<>();
 
   private VariableRegistry() {
     variableScopes = new EnumMap<>(VariableScope.class);
@@ -127,8 +131,14 @@ public class VariableRegistry {
     // Register described variable with annotation
     Variable variable = field.getAnnotation(Variable.class);
     String description = TranslateUtil.translate(variable.description(), clazz);
-    DescribedVariable describedVariable =
-        new DescribedVariable(field.getName(), variable.value(), description);
+    String key = field.getName();
+    if (!Modifier.isStatic(field.getModifiers())) {
+      final var aliases = VariableInjector.aliases(key);
+      key = aliases.getLast();
+      instance.injectedNames.add(key);
+      instance.injectedAliases.addAll(aliases);
+    }
+    DescribedVariable describedVariable = new DescribedVariable(key, variable.value(), description);
     List<DescribedVariable> list = instance.variableScopes.get(variable.scope());
     if (list != null) {
       list.add(describedVariable);
@@ -137,8 +147,20 @@ public class VariableRegistry {
     // Keep list of described variables with <code>@Deprecated</code> annotation
     Deprecated deprecated = field.getAnnotation(Deprecated.class);
     if (deprecated != null) {
-      instance.deprecatedNames.add(field.getName());
+      instance.deprecatedNames.add(key);
     }
+  }
+
+  /** Whether this name belongs to an instance variable, including any of its lookup aliases. */
+  public boolean isInjectedVariable(final String name) {
+    return injectedAliases.contains(name);
+  }
+
+  /** Registered instance variables, using their canonical configuration names. */
+  public List<DescribedVariable> getInjectedVariables(final VariableScope... scopes) {
+    return getDescribedVariables(scopes).stream()
+        .filter(variable -> injectedNames.contains(variable.getName()))
+        .toList();
   }
 
   protected static URLClassLoader createUrlClassLoader(URL jarFileUrl, ClassLoader classLoader) {

@@ -25,6 +25,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.util.SocketUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -119,6 +120,10 @@ public class ActionTelnet extends ActionBase implements Cloneable, IAction {
     String hostname = getRealHostname();
     int port = Const.toInt(getRealPort(), DEFAULT_PORT);
     int timeoutInt = Const.toInt(getRealTimeOut(), -1);
+    // Execution attributes
+    java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    attributes.put("hop.action.telnet.timeout_ms", (long) timeoutInt);
+    ExecutionAttributes.merge(this, attributes);
 
     if (Utils.isEmpty(hostname)) {
       // No Host was specified

@@ -33,6 +33,7 @@ import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mail.workflow.actions.getpop.MailConnectionMeta;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -103,9 +104,11 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
   private String password;
 
   @HopMetadataProperty(key = "usessl")
+  @ExecutionAttribute(key = "hop.mail.input_use_ssl")
   private boolean useSsl;
 
   @HopMetadataProperty(key = "usexoauth2")
+  @ExecutionAttribute(key = "hop.mail.input_use_xoauth2")
   private boolean useXOAuth2;
 
   @HopMetadataProperty(key = "sslport")
@@ -117,7 +120,9 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
   @HopMetadataProperty(key = "retrievemails")
   public int retrieveMails;
 
-  @HopMetadataProperty private boolean delete;
+  @ExecutionAttribute(key = "hop.mail.input_delete")
+  @HopMetadataProperty
+  private boolean delete;
 
   @HopMetadataProperty private String protocol;
 
@@ -130,7 +135,9 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
   // search term
   @HopMetadataProperty private String senderSearch;
 
-  @HopMetadataProperty private boolean notTermSenderSearch;
+  @ExecutionAttribute(key = "hop.mail.input_negate_sender_search")
+  @HopMetadataProperty
+  private boolean notTermSenderSearch;
 
   @HopMetadataProperty private String recipientSearch;
 
@@ -140,16 +147,24 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
 
   @HopMetadataProperty private String receivedDate2;
 
-  @HopMetadataProperty private boolean notTermSubjectSearch;
+  @ExecutionAttribute(key = "hop.mail.input_negate_subject_search")
+  @HopMetadataProperty
+  private boolean notTermSubjectSearch;
 
-  @HopMetadataProperty private boolean notTermRecipientSearch;
+  @ExecutionAttribute(key = "hop.mail.input_negate_recipient_search")
+  @HopMetadataProperty
+  private boolean notTermRecipientSearch;
 
-  @HopMetadataProperty private boolean notTermReceivedDateSearch;
+  @ExecutionAttribute(key = "hop.mail.input_negate_received_date_search")
+  @HopMetadataProperty
+  private boolean notTermReceivedDateSearch;
 
   @HopMetadataProperty(key = "includesubfolders")
+  @ExecutionAttribute(key = "hop.mail.input_include_subfolders")
   private boolean includeSubFolders;
 
   @HopMetadataProperty(key = "useproxy")
+  @ExecutionAttribute(key = "hop.mail.input_use_proxy")
   private boolean useProxy;
 
   @HopMetadataProperty(key = "proxyusername")
@@ -159,6 +174,7 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
   private String folderField;
 
   @HopMetadataProperty(key = "usedynamicfolder")
+  @ExecutionAttribute(key = "hop.mail.input_dynamic_folder")
   private boolean useDynamicFolder;
 
   @HopMetadataProperty(key = "rowlimit")
@@ -174,6 +190,7 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
   private List<MailInputField> inputFields;
 
   @HopMetadataProperty(key = "USE_BATCH")
+  @ExecutionAttribute(key = "hop.mail.input_use_batch")
   private boolean useBatch;
 
   @HopMetadataProperty(key = "startMsg")
@@ -185,7 +202,9 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
   @HopMetadataProperty(key = "BATCH_SIZE")
   private Integer batchSize = DEFAULT_BATCH_SIZE;
 
-  @HopMetadataProperty private boolean stopOnError;
+  @ExecutionAttribute(key = "hop.mail.input_stop_on_error")
+  @HopMetadataProperty
+  private boolean stopOnError;
 
   public MailInputMeta() {
     super(); // allocate BaseTransformMeta

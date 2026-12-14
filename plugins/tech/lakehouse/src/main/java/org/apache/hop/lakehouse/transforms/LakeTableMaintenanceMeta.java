@@ -23,6 +23,7 @@ import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.lakehouse.LakeFormats;
 import org.apache.hop.lakehouse.LakehouseConst;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -90,6 +91,7 @@ public class LakeTableMaintenanceMeta
    * acknowledgement that data files / snapshots may be removed.
    */
   @HopMetadataProperty(key = "acknowledge_destructive", injectionKey = "ACKNOWLEDGE_DESTRUCTIVE")
+  @ExecutionAttribute(key = "hop.lakehouse.maintenance.acknowledge_destructive")
   private boolean acknowledgeDestructive;
 
   public LakeTableMaintenanceMeta() {

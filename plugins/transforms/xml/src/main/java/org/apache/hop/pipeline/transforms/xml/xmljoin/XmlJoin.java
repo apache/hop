@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.xml.xmljoin;
 
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.util.Map;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
@@ -36,6 +37,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.core.xml.XmlParserFactoryProducer;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -294,6 +296,17 @@ public class XmlJoin extends BaseTransform<XmlJoinMeta, XmlJoinData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.xml_join.complex",
+                meta.isComplexJoin(),
+                "hop.xml_join.omit_header",
+                meta.isOmitXmlHeader(),
+                "hop.xml_join.omit_null_values",
+                meta.isOmitNullValues()));
+
     if (!super.init()) {
       return false;
     }

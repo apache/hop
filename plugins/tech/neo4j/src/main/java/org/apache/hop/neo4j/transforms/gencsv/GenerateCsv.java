@@ -24,6 +24,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
@@ -31,6 +32,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.neo4j.core.data.GraphData;
 import org.apache.hop.neo4j.core.data.GraphNodeData;
 import org.apache.hop.neo4j.core.data.GraphPropertyData;
@@ -66,6 +68,15 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put("hop.graph.csv.uniqueness_strategy", meta.getUniquenessStrategy().name());
+    attributes.put("hop.graph.csv.header_format", meta.getHeaderFormat().name());
+    ExecutionAttributes.merge(this, attributes);
+    return super.init();
   }
 
   @Override

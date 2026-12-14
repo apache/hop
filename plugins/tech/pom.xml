@@ -57,6 +57,7 @@
         <module>neo4j</module>
         <module>openlineage</module>
         <module>opensearch</module>
+        <module>opentelemetry</module>
         <module>parquet</module>
         <module>pgvector</module>
         <module>qdrant</module>

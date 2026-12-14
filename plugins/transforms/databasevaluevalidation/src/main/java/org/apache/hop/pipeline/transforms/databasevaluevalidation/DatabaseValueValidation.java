@@ -17,9 +17,11 @@
 package org.apache.hop.pipeline.transforms.databasevaluevalidation;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
@@ -33,6 +35,7 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -55,6 +58,14 @@ public class DatabaseValueValidation
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.transform.validation.mapping_count",
+        (long) (meta.getFields() == null ? 0 : meta.getFields().size()));
+    attributes.put("hop.transform.validation.omit_values", meta.isOmitValues());
+    attributes.put(
+        "hop.transform.validation.require_mapped", meta.isFailIfRequiredColumnsUnmapped());
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (!super.init()) {
       return false;
     }
@@ -106,6 +117,14 @@ public class DatabaseValueValidation
     Object[] row = getRow();
     if (row == null) {
       logValidationSummary();
+      final Object existing =
+          getExtensionDataMap().get(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY);
+      if (existing instanceof Map) {
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> attributes = new LinkedHashMap<>((Map<String, Object>) existing);
+        attributes.put("hop.transform.validation.rejected_count", data.rowsRejected);
+        getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
+      }
       setOutputDone();
       return false;
     }

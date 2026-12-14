@@ -17,13 +17,16 @@
 
 package org.apache.hop.pipeline.transforms.delay;
 
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -43,6 +46,22 @@ public class Delay extends BaseTransform<DelayMeta, DelayData> {
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.transform.delay.timeout_from_field", !Utils.isEmpty(meta.getTimeoutField()));
+    attributes.put("hop.transform.delay.unit_from_field", meta.isScaleTimeFromField());
+    if (!meta.isScaleTimeFromField()) {
+      final int scaleTimeCode = meta.getScaleTimeCode();
+      if (scaleTimeCode >= 0 && scaleTimeCode < 3) {
+        attributes.put("hop.transform.delay.unit_code", (long) scaleTimeCode);
+      }
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
+    return super.init();
   }
 
   @Override

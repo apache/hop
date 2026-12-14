@@ -19,6 +19,7 @@ package org.apache.hop.marketplace.catalog;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -67,5 +68,32 @@ class OptionalPluginCatalogTest {
     assertFalse(OptionalPluginCatalog.query(null).isEmpty());
     assertEquals(
         OptionalPluginCatalog.listOptional().size(), OptionalPluginCatalog.query("  ").size());
+  }
+
+  @Test
+  void registryParsesExclusiveGroupAndFullClient() {
+    OptionalPluginInfo light =
+        OptionalPluginCatalog.lookup("org.apache.hop", "hop-tech-opentelemetry-light");
+    assertTrue(light != null, "light variant present in registry");
+    assertEquals("org.apache.hop:opentelemetry", light.getExclusiveGroup());
+    assertEquals(false, light.getFullClient());
+    assertFalse(light.isFullClient());
+
+    OptionalPluginInfo full =
+        OptionalPluginCatalog.lookup("org.apache.hop", "hop-tech-opentelemetry-full");
+    assertTrue(full != null, "full variant present in registry");
+    assertEquals("org.apache.hop:opentelemetry", full.getExclusiveGroup());
+    assertEquals(false, full.getFullClient());
+    assertFalse(full.isFullClient());
+  }
+
+  @Test
+  void lookupIgnoresBlankArtifactAndUnknownArtifact() {
+    assertNull(OptionalPluginCatalog.lookup("org.apache.hop", null));
+    assertNull(OptionalPluginCatalog.lookup("org.apache.hop", "  "));
+    assertNull(OptionalPluginCatalog.lookup("org.apache.hop", "hop-no-such-artifact-zzz"));
+    // Registry entries carry no groupId, so lookup matches by artifactId regardless of the group
+    // requested (receipts fall back to the default group). Enforcement relies on this leniency.
+    assertTrue(OptionalPluginCatalog.lookup("com.example", "hop-tech-opentelemetry-light") != null);
   }
 }

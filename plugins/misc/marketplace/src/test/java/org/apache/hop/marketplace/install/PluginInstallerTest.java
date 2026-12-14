@@ -54,6 +54,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.marketplace.catalog.OptionalPluginInfo;
 import org.apache.hop.marketplace.command.MarketplaceCommand;
 import org.apache.hop.marketplace.config.MarketplaceConfig;
 import org.apache.hop.marketplace.config.MarketplaceRepository;
@@ -2169,6 +2170,131 @@ class PluginInstallerTest {
     entries.put("plugins/tech/test/plugin.jar", "plugin-3");
     entries.put("plugins/tech/test/lib/dep-3.0.jar", "dep-3.0");
     return zip(entries);
+  }
+
+  @Test
+  void exclusiveGroupRejectsCrossVariantInstallBeforeDownload() throws Exception {
+    byte[] zipBytes = version1Zip();
+    HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+    server.createContext(
+        "/org/apache/hop/hop-tech-opentelemetry-light/1.0.0/hop-tech-opentelemetry-light-1.0.0.zip",
+        exchange -> {
+          exchange.getResponseHeaders().add("Content-Type", "application/zip");
+          exchange.sendResponseHeaders(200, zipBytes.length);
+          exchange.getResponseBody().write(zipBytes);
+          exchange.close();
+        });
+    server.createContext(
+        "/org/apache/hop/hop-tech-opentelemetry-full/1.0.0/hop-tech-opentelemetry-full-1.0.0.zip",
+        exchange -> {
+          exchange.getResponseHeaders().add("Content-Type", "application/zip");
+          exchange.sendResponseHeaders(200, zipBytes.length);
+          exchange.getResponseBody().write(zipBytes);
+          exchange.close();
+        });
+    server.start();
+    try {
+      int port = server.getAddress().getPort();
+      Path hopHome = tempDir.resolve("hop-otel");
+      Files.createDirectories(hopHome.resolve("plugins"));
+      MarketplaceConfig config = new MarketplaceConfig();
+      config.getRepositories().clear();
+      config
+          .getRepositories()
+          .add(new MarketplaceRepository("local", "http://127.0.0.1:" + port + "/", true));
+      PluginInstaller installer = new PluginInstaller(new LogChannel("test"), hopHome, config);
+
+      OptionalPluginInfo light = new OptionalPluginInfo();
+      light.setGroupId("org.apache.hop");
+      light.setArtifactId("hop-tech-opentelemetry-light");
+      light.setExclusiveGroup("org.apache.hop:opentelemetry");
+
+      OptionalPluginInfo full = new OptionalPluginInfo();
+      full.setGroupId("org.apache.hop");
+      full.setArtifactId("hop-tech-opentelemetry-full");
+      full.setExclusiveGroup("org.apache.hop:opentelemetry");
+
+      // First install of the light variant succeeds.
+      MavenCoordinates lightCoords =
+          new MavenCoordinates("org.apache.hop", "hop-tech-opentelemetry-light", "1.0.0");
+      assertDoesNotThrow(
+          () -> installer.install(lightCoords, true, null, null, IInstallListener.NONE, light));
+
+      // The full variant of the same exclusive group is rejected before any download.
+      MavenCoordinates fullCoords =
+          new MavenCoordinates("org.apache.hop", "hop-tech-opentelemetry-full", "1.0.0");
+      HopException e =
+          assertThrows(
+              HopException.class,
+              () -> installer.install(fullCoords, true, null, null, IInstallListener.NONE, full));
+      assertTrue(e.getMessage().contains("mutually exclusive"));
+      assertTrue(e.getMessage().contains("hop-tech-opentelemetry-light"));
+      // Nothing was staged or downloaded for the rejected variant.
+      assertNull(PluginInstaller.readReceipt(hopHome, "hop-tech-opentelemetry-full"));
+      assertFalse(Files.exists(hopHome.resolve("plugins/.staging/hop-tech-opentelemetry-full")));
+
+      // Updating the same light artifact is not a conflict.
+      assertDoesNotThrow(
+          () -> installer.install(lightCoords, true, null, null, IInstallListener.NONE, light));
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void exclusiveGroupRejectsBatchWithBothVariants() throws Exception {
+    byte[] zipBytes = version1Zip();
+    HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+    server.createContext(
+        "/org/apache/hop/hop-tech-opentelemetry-light/1.0.0/hop-tech-opentelemetry-light-1.0.0.zip",
+        exchange -> {
+          exchange.getResponseHeaders().add("Content-Type", "application/zip");
+          exchange.sendResponseHeaders(200, zipBytes.length);
+          exchange.getResponseBody().write(zipBytes);
+          exchange.close();
+        });
+    server.createContext(
+        "/org/apache/hop/hop-tech-opentelemetry-full/1.0.0/hop-tech-opentelemetry-full-1.0.0.zip",
+        exchange -> {
+          exchange.getResponseHeaders().add("Content-Type", "application/zip");
+          exchange.sendResponseHeaders(200, zipBytes.length);
+          exchange.getResponseBody().write(zipBytes);
+          exchange.close();
+        });
+    server.start();
+    try {
+      int port = server.getAddress().getPort();
+      Path hopHome = tempDir.resolve("hop-otel-batch");
+      Files.createDirectories(hopHome.resolve("plugins"));
+      MarketplaceConfig config = new MarketplaceConfig();
+      config.getRepositories().clear();
+      config
+          .getRepositories()
+          .add(new MarketplaceRepository("local", "http://127.0.0.1:" + port + "/", true));
+      PluginInstaller installer = new PluginInstaller(new LogChannel("test"), hopHome, config);
+
+      OptionalPluginInfo light = new OptionalPluginInfo();
+      light.setGroupId("org.apache.hop");
+      light.setArtifactId("hop-tech-opentelemetry-light");
+      light.setExclusiveGroup("org.apache.hop:opentelemetry");
+      OptionalPluginInfo full = new OptionalPluginInfo();
+      full.setGroupId("org.apache.hop");
+      full.setArtifactId("hop-tech-opentelemetry-full");
+      full.setExclusiveGroup("org.apache.hop:opentelemetry");
+
+      // Whole-selection preflight (as the CLI/GUI do) rejects installing both variants at once.
+      Map<OptionalPluginInfo, String> conflicts =
+          PluginInstallConstraints.batchConflicts(List.of(light, full), List.of());
+      assertEquals(2, conflicts.size());
+      HopException error =
+          PluginInstallConstraints.batchConflictError(conflicts, "install the selected plugin(s)");
+      assertTrue(error != null && error.getMessage().contains("Cannot install"));
+      // Nothing was installed.
+      assertNull(PluginInstaller.readReceipt(hopHome, "hop-tech-opentelemetry-light"));
+      assertNull(PluginInstaller.readReceipt(hopHome, "hop-tech-opentelemetry-full"));
+    } finally {
+      server.stop(0);
+    }
   }
 
   /** Builds a zip; a null value makes a directory entry. */

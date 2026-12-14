@@ -22,12 +22,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.provider.local.LocalFile;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -48,6 +50,21 @@ public class WatchFiles extends BaseTransform<WatchFilesMeta, WatchFilesData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.watch_files.include_subdirectories",
+                meta.isIncludeSubdirectories(),
+                "hop.watch_files.created_enabled",
+                meta.isCreated(),
+                "hop.watch_files.modified_enabled",
+                meta.isModified(),
+                "hop.watch_files.deleted_enabled",
+                meta.isDeleted(),
+                "hop.watch_files.maximum_run_ms",
+                meta.maximumRunMillis(this)));
+
     if (!super.init()) {
       return false;
     }

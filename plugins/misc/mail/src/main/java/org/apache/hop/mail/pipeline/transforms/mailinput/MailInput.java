@@ -33,6 +33,7 @@ import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.mail.common.MailConst;
 import org.apache.hop.mail.metadata.MailServerConnection;
@@ -498,6 +499,16 @@ public class MailInput extends BaseTransform<MailInputMeta, MailInputData> {
   public boolean init() {
     if (!super.init()) {
       return false;
+    }
+
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.mail.input_field_count",
+            (long) (meta.getInputFields() == null ? 0 : meta.getInputFields().size())));
+    if (meta.getBatchSize() != null) {
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.mail.input_batch_size", (long) meta.getBatchSize()));
     }
 
     if (!meta.isUseDynamicFolder()) {

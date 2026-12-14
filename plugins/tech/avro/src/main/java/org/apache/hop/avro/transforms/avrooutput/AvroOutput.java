@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import org.apache.avro.Schema;
 import org.apache.avro.Schema.Field;
@@ -41,6 +42,7 @@ import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -703,6 +705,22 @@ public class AvroOutput extends BaseTransform<AvroOutputMeta, AvroOutputData> {
 
   @Override
   public boolean init() {
+    String resolvedOutputType = resolve(meta.getOutputType());
+    String resolvedCompressionType = resolve(meta.getCompressionType());
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put(
+        "hop.avro.output_type",
+        java.util.Arrays.stream(AvroOutputMeta.OUTPUT_TYPES)
+            .filter(t -> t.equalsIgnoreCase(resolvedOutputType))
+            .findFirst()
+            .orElse(null));
+    attributes.put(
+        "hop.avro.compression",
+        java.util.Arrays.stream(AvroOutputMeta.compressionTypes)
+            .filter(c -> c.equalsIgnoreCase(resolvedCompressionType))
+            .findFirst()
+            .orElse(null));
+    ExecutionAttributes.merge(this, attributes);
 
     if (super.init()) {
       try {

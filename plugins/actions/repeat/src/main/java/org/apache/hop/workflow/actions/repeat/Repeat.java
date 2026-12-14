@@ -44,6 +44,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -161,6 +162,15 @@ public class Repeat extends ActionBase implements IAction, Cloneable {
   @Override
   public Result execute(Result prevResult, int nr) throws HopException {
 
+    // Execution attributes
+    java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    attributes.put("hop.action.repeat.keep_values", keepingValues);
+    attributes.put("hop.action.repeat.pass_all_parameters", passingAllParameters);
+    attributes.put(
+        "hop.action.repeat.configured_parameter_count",
+        (long) (parameters == null ? 0 : parameters.size()));
+    ExecutionAttributes.merge(this, attributes);
+
     // So now we execute the transformation or workflow and continue until the variable has a
     // certain value.
     //
@@ -240,6 +250,11 @@ public class Repeat extends ActionBase implements IAction, Cloneable {
     if (executionResult != null) {
       prevResult.add(executionResult.result);
     }
+
+    // Execution attributes
+    java.util.Map<String, Object> repetitionAttributes = new java.util.LinkedHashMap<>();
+    repetitionAttributes.put("hop.action.repeat.execution_count", (long) repetitionNr);
+    ExecutionAttributes.merge(this, repetitionAttributes);
 
     return prevResult;
   }

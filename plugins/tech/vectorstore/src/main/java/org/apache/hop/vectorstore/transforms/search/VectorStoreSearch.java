@@ -18,6 +18,7 @@
 package org.apache.hop.vectorstore.transforms.search;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
@@ -33,6 +34,7 @@ import org.apache.hop.core.vectorstore.VectorSearchRequest;
 import org.apache.hop.core.vectorstore.VectorStoreFields;
 import org.apache.hop.core.vectorstore.VectorStoreMeta;
 import org.apache.hop.core.vectorstore.VectorValues;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -86,6 +88,12 @@ public class VectorStoreSearch extends BaseTransform<VectorStoreSearchMeta, Vect
         return false;
       }
     }
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put("hop.vectorstore.search.top_k", (long) data.topK);
+    if (data.minScore != null && Double.isFinite(data.minScore)) {
+      attributes.put("hop.vectorstore.search.min_score", data.minScore);
+    }
+    ExecutionAttributes.merge(this, attributes);
     return super.init();
   }
 

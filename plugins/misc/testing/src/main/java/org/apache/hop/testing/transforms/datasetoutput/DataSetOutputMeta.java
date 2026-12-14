@@ -33,6 +33,7 @@ import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -109,6 +110,7 @@ public class DataSetOutputMeta extends BaseTransformMeta<DataSetOutput, DataSetO
       groupType = GuiWidgetGroupType.BOXES,
       group = "Data Set")
   @HopMetadataProperty
+  @ExecutionAttribute(key = "hop.testing.dataset_output_recreate")
   private boolean recreateDataSet;
 
   @GuiWidgetElement(
@@ -121,6 +123,7 @@ public class DataSetOutputMeta extends BaseTransformMeta<DataSetOutput, DataSetO
       groupType = GuiWidgetGroupType.BOXES,
       group = "Data Set")
   @HopMetadataProperty
+  @ExecutionAttribute(key = "hop.testing.dataset_output_validate")
   private boolean validateDataSet;
 
   public DataSetOutputMeta() {

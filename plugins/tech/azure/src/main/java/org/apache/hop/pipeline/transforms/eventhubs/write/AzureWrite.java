@@ -28,6 +28,7 @@ import java.util.concurrent.Executors;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -49,6 +50,9 @@ public class AzureWrite extends BaseTransform<AzureWriterMeta, AzureWriterData> 
   public boolean init() {
 
     data.batchSize = Const.toLongExpanded(resolve(meta.getBatchSize()), 1);
+    ExecutionAttributes.merge(
+        this, java.util.Map.of("hop.azure.eventhubs.batch_size", data.batchSize));
+
     data.list = new LinkedList<>();
 
     return super.init();

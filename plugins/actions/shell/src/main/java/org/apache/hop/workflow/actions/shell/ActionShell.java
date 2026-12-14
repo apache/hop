@@ -47,6 +47,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -236,6 +237,16 @@ public class ActionShell extends ActionBase implements ILegacyXml {
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+    // Execution attributes
+    java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+    attributes.put("hop.action.shell.inline_script", insertScript);
+    attributes.put("hop.action.shell.per_row", execPerRow);
+    attributes.put("hop.action.shell.arguments_from_previous", argFromPrevious);
+    attributes.put(
+        "hop.action.shell.configured_argument_count",
+        (long) (arguments == null ? 0 : arguments.size()));
+    ExecutionAttributes.merge(this, attributes);
+
     FileLoggingEventListener loggingEventListener = null;
     LogLevel shellLogLevel = parentWorkflow.getLogLevel();
     if (setLogfile) {
@@ -543,6 +554,13 @@ public class ActionShell extends ActionBase implements ILegacyXml {
       // otherwise you get "Too many open files, java.io.IOException" after a lot of iterations
       proc.getErrorStream().close();
       proc.getOutputStream().close();
+
+      // Execution attributes
+      if (proc != null) {
+        java.util.Map<String, Object> attrs = new java.util.LinkedHashMap<>();
+        attrs.put("hop.action.shell.last_exit_code", (long) result.getExitStatus());
+        ExecutionAttributes.merge(this, attrs);
+      }
 
     } catch (IOException ioe) {
       logError(

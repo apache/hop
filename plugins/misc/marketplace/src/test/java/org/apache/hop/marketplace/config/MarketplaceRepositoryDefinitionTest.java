@@ -116,6 +116,50 @@ class MarketplaceRepositoryDefinitionTest {
   }
 
   @Test
+  void roundTripPreservesExclusiveGroupAndFullClient() throws Exception {
+    Path file = tempDir.resolve("otel-repo.yaml");
+    Files.writeString(
+        file,
+        """
+        kind: hop-marketplace-repository
+        id: community
+        url: https://repository.example/repository/hop/
+        browse: true
+        plugins:
+          - groupId: org.apache.hop
+            artifactId: hop-tech-opentelemetry-light
+            version: 2.21.0-SNAPSHOT
+            category: Technology
+            exclusiveGroup: org.apache.hop:opentelemetry
+            fullClient: false
+          - groupId: org.apache.hop
+            artifactId: hop-tech-opentelemetry-full
+            version: 2.21.0-SNAPSHOT
+            category: Technology
+            exclusiveGroup: org.apache.hop:opentelemetry
+            fullClient: true
+        """);
+
+    MarketplaceRepository loaded = MarketplaceRepositoryDefinition.load(file);
+    assertEquals(2, loaded.getPlugins().size());
+    OptionalPluginInfo light = loaded.getPlugins().get(0);
+    assertEquals("org.apache.hop:opentelemetry", light.getExclusiveGroup());
+    assertEquals(false, light.getFullClient());
+
+    Path out = tempDir.resolve("out-otel.yaml");
+    MarketplaceRepositoryDefinition.save(out, loaded);
+    String saved = Files.readString(out);
+    assertTrue(saved.contains("exclusiveGroup"));
+    assertTrue(saved.contains("org.apache.hop:opentelemetry"));
+    assertTrue(saved.contains("fullClient"));
+
+    MarketplaceRepository reloaded = MarketplaceRepositoryDefinition.load(out);
+    OptionalPluginInfo reLight = reloaded.getPlugins().get(0);
+    assertEquals("org.apache.hop:opentelemetry", reLight.getExclusiveGroup());
+    assertEquals(false, reLight.getFullClient());
+  }
+
+  @Test
   void applyToConfigMergesPluginsFromSameIdImports() throws Exception {
     MarketplaceConfig config = new MarketplaceConfig();
 

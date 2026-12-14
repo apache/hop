@@ -29,6 +29,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -87,6 +88,15 @@ public class ActionCreateFile extends ActionBase implements Cloneable {
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.fail_if_exists", isFailIfFileExists());
+            put("hop.files.result.add", isAddFilenameToResult());
+          }
+        });
     result.setResult(false);
 
     if (filename != null) {

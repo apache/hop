@@ -47,6 +47,7 @@ import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -199,6 +200,24 @@ public class ActionCopyFiles extends ActionBase implements ILegacyXml {
 
   @Override
   public Result execute(Result previousResult, int nr) throws HopException {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put("hop.files.arguments.from_previous", isArgFromPrevious());
+            put(
+                "hop.files.arguments.configured.count",
+                (long) (getFileRows() == null ? 0 : getFileRows().size()));
+            put("hop.files.recursive", isIncludeSubFolders());
+            put("hop.files.empty_folders.copy", isCopyEmptyFolders());
+            put("hop.files.overwrite", isOverwriteFiles());
+            put("hop.files.source.remove", isRemoveSourceFiles());
+            put("hop.files.destination.is_file", isDestinationIsAFile());
+            put("hop.files.destination.create_folder", isCreateDestinationFolder());
+            put("hop.files.result.add", isAddResultFilenames());
+          }
+        });
     Result result = previousResult;
 
     List<RowMetaAndData> rows = result.getRows();

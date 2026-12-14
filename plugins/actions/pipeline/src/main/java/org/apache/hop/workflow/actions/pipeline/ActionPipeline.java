@@ -45,6 +45,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.ExecutionWait;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -298,6 +299,19 @@ public class ActionPipeline extends ActionBase implements Cloneable, IAction {
    */
   @Override
   public Result execute(Result result, int nr) throws HopException {
+
+    ExecutionAttributes.mergeExportable(
+        this,
+        Map.of(
+            "hop.action.pipeline.is_per_row", execPerRow,
+            "hop.action.pipeline.is_parameters_from_previous", paramsFromPrevious,
+            "hop.action.pipeline.is_wait_for_completion", waitingToFinish,
+            "hop.action.pipeline.is_pass_all_parameters",
+                parameterDefinition != null && parameterDefinition.isPassingAllParameters(),
+            "hop.action.pipeline.configured_parameter_count",
+                parameterDefinition == null || parameterDefinition.getParameters() == null
+                    ? 0
+                    : parameterDefinition.getParameters().size()));
     result.setEntryNr(nr);
 
     LogChannelFileWriter logChannelFileWriter = null;

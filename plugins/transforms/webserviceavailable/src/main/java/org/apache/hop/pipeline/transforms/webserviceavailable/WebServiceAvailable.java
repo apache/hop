@@ -20,11 +20,13 @@ package org.apache.hop.pipeline.transforms.webserviceavailable;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.io.CountingInputStream;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
 import org.apache.hop.lineage.model.HttpDirection;
@@ -195,6 +197,14 @@ public class WebServiceAvailable
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.webservice_available.connect_timeout",
+                (long) Const.toInt(resolve(meta.getConnectTimeOut()), 0),
+                "hop.webservice_available.read_timeout",
+                (long) Const.toInt(resolve(meta.getReadTimeOut()), 0)));
 
     if (super.init()) {
       if (Utils.isEmpty(meta.getResultFieldName())) {

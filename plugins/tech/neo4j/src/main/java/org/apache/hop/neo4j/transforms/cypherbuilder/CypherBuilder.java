@@ -27,6 +27,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.neo4j.core.data.GraphPropertyDataType;
 import org.apache.hop.neo4j.model.GraphPropertyType;
 import org.apache.hop.neo4j.shared.NamedGraphConnection;
@@ -56,6 +57,14 @@ public class CypherBuilder extends BaseTransform<CypherBuilderMeta, CypherBuilde
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.graph.builder.operation_count",
+            (long) (meta.getOperations() == null ? 0 : meta.getOperations().size()),
+            "hop.graph.builder.parameter_count",
+            (long) (meta.getParameters() == null ? 0 : meta.getParameters().size())));
+
     // Connect to Neo4j
     //
     String connectionName = resolve(meta.getConnectionName());

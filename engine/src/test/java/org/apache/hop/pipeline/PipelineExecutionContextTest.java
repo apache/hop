@@ -41,6 +41,9 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.extension.ExtensionPointMap;
 import org.apache.hop.core.extension.HopExtensionPoint;
 import org.apache.hop.core.extension.IExtensionPoint;
+import org.apache.hop.core.lifecycle.HopLifecycle;
+import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.logging.LoggingRegistry;
 import org.apache.hop.core.plugins.IClassLoadingPlugin;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -80,6 +83,7 @@ class PipelineExecutionContextTest {
     CountDownLatch disposed;
     final HopException runFailure = new HopException("run failure");
     final List<Visit> visits = new CopyOnWriteArrayList<>();
+    final List<HopLifecycle.Owner> owners = new CopyOnWriteArrayList<>();
   }
 
   public static class ProbeData extends BaseTransformData {}
@@ -103,6 +107,7 @@ class PipelineExecutionContextTest {
 
     private void visit(String phase) {
       meta.visits.add(new Visit(phase, this, CONTEXT.get(), Thread.currentThread()));
+      meta.owners.add(HopLifecycle.executionOwner(getLogChannel()));
     }
 
     @Override
@@ -268,6 +273,62 @@ class PipelineExecutionContextTest {
         thread.join(5000);
         assertFalse(thread.isAlive(), "Transform worker must release its activation scope");
       }
+    }
+  }
+
+  @Test
+  void hostOwnerFollowsExecutionLoggingAcrossWorkersAndNestedPipelines() throws Exception {
+    final var worker = Executors.newSingleThreadExecutor();
+    worker.submit(() -> {}).get();
+    try (var cli = HopLifecycle.openOwner(HopLifecycle.OWNER_HOP_RUN);
+        var gui = HopLifecycle.openOwner(HopLifecycle.OWNER_HOP_GUI)) {
+      final var cliLog = new LogChannel("host", null, false, true);
+      final var guiLog = new LogChannel("host", null, false, true);
+      HopLifecycle.bindOwner(cliLog, cli);
+      HopLifecycle.bindOwner(guiLog, gui);
+      final var rootProbe = new ProbeMeta();
+      final var root = pipeline(rootProbe, 2);
+      root.setParent(LoggingRegistry.getInstance().getLoggingObject(cliLog.getLogChannelId()));
+      worker
+          .submit(
+              () -> {
+                run(root);
+                return null;
+              })
+          .get();
+      joinWorkers(rootProbe);
+      assertFalse(rootProbe.owners.isEmpty());
+      assertTrue(rootProbe.owners.stream().allMatch(owner -> owner == cli));
+      final var childProbe = new ProbeMeta();
+      final var child = pipeline(childProbe, 2);
+      child.setParent(root);
+      worker
+          .submit(
+              () -> {
+                run(child);
+                return null;
+              })
+          .get();
+      joinWorkers(childProbe);
+      assertTrue(childProbe.owners.stream().allMatch(owner -> owner == cli));
+      final var guiProbe = new ProbeMeta();
+      final var guiRun = pipeline(guiProbe, 1);
+      guiRun.setParent(LoggingRegistry.getInstance().getLoggingObject(guiLog.getLogChannelId()));
+      worker
+          .submit(
+              () -> {
+                run(guiRun);
+                return null;
+              })
+          .get();
+      joinWorkers(guiProbe);
+      assertTrue(guiProbe.owners.stream().allMatch(owner -> owner == gui));
+      cli.close();
+      assertSame(cli, HopLifecycle.executionOwner(child.getLogChannel()));
+      assertFalse(HopLifecycle.executionOwner(child.getLogChannel()).register(() -> {}));
+      assertTrue(gui.register(() -> {}));
+    } finally {
+      worker.shutdownNow();
     }
   }
 
@@ -478,12 +539,18 @@ class PipelineExecutionContextTest {
                 throw new HopException("startup failure");
               }
             });
+    final var disposalCount = new AtomicInteger();
+    final var disposalObserver =
+        extension(
+            HopExtensionPoint.TransformDisposed,
+            (log, variables, subject) -> disposalCount.incrementAndGet());
     try (final var registration = ExecutionContexts.addListener(recorder)) {
       run.prepareExecution();
       assertThrows(HopException.class, run::startThreads);
       assertEquals(1, probe.visits.stream().filter(v -> v.phase().equals("run")).count());
       assertEquals(
           partial ? 1 : 0, probe.visits.stream().filter(v -> v.phase().equals("dispose")).count());
+      assertEquals(partial ? 1 : 0, disposalCount.get());
       assertNull(
           CONTEXT.get(), "The startup caller must be restored while the worker remains active");
       assertTrue(
@@ -495,12 +562,14 @@ class PipelineExecutionContextTest {
       probe.release.countDown();
       run.waitUntilFinished();
       verifyVisits(probe, recorder, run);
+      assertEquals(partial ? 2 : 1, disposalCount.get());
       assertNotNull(run.getRunFailure());
       assertEquals(
           partial ? 2 : 1, probe.visits.stream().filter(v -> v.phase().equals("dispose")).count());
     } finally {
       probe.release.countDown();
       ExtensionPointMap.getInstance().removeExtensionPoint(plugin);
+      ExtensionPointMap.getInstance().removeExtensionPoint(disposalObserver);
     }
   }
 

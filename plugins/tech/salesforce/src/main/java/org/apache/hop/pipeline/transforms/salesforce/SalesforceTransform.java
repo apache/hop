@@ -25,6 +25,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.pipeline.Pipeline;
@@ -50,6 +51,9 @@ public abstract class SalesforceTransform<
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this, java.util.Map.of("hop.salesforce.compression", meta.isCompression()));
+
     if (!super.init()) {
       return false;
     }

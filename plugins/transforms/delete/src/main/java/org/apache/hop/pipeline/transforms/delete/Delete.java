@@ -21,8 +21,10 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
@@ -45,6 +47,7 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -725,6 +728,15 @@ public class Delete extends BaseTransform<DeleteMeta, DeleteData> {
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.transform.db.batch_configured", meta.isUseBatchUpdate());
+    attributes.put("hop.transform.db.commit_size", (long) meta.getCommitSize(this));
+    attributes.put(
+        "hop.transform.db.rows_per_statement_configured", (long) meta.getRowsPerStatement(this));
+    if (meta.getLookup() != null && meta.getLookup().getFields() != null) {
+      attributes.put("hop.transform.delete.key_count", (long) meta.getLookup().getFields().size());
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (super.init()) {
       if (Utils.isEmpty(meta.getConnection())) {
         logError(BaseMessages.getString(PKG, "Delete.Init.ConnectionMissing", getTransformName()));

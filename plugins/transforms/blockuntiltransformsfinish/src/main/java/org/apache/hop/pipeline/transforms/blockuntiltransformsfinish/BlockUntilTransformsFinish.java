@@ -18,9 +18,11 @@
 package org.apache.hop.pipeline.transforms.blockuntiltransformsfinish;
 
 import java.util.Iterator;
+import java.util.Map;
 import java.util.Map.Entry;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -43,6 +45,20 @@ public class BlockUntilTransformsFinish
       PipelineMeta pipelineMeta,
       Pipeline pipeline) {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.transform.wait.target_count",
+                (long)
+                    (meta.getBlockingTransforms() == null
+                        ? 0
+                        : meta.getBlockingTransforms().size())));
+    return super.init();
   }
 
   @Override

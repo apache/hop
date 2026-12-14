@@ -26,6 +26,7 @@ import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
@@ -42,6 +43,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 public class WorkflowLoggingMeta extends BaseTransformMeta<WorkflowLogging, WorkflowLoggingData> {
 
   @HopMetadataProperty(key = "log_transforms")
+  @ExecutionAttribute(key = "hop.reflection.workflow_logging_action_results")
   private boolean loggingActionResults;
 
   public WorkflowLoggingMeta() {

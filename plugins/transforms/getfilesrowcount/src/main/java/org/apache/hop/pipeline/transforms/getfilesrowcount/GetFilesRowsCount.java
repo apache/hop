@@ -20,6 +20,8 @@ package org.apache.hop.pipeline.transforms.getfilesrowcount;
 import static org.apache.hop.pipeline.transforms.getfilesrowcount.GetFilesRowsCountMeta.SeparatorFormat.CRLF;
 
 import java.io.InputStream;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileType;
 import org.apache.hop.core.ResultFile;
@@ -28,6 +30,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -299,6 +302,16 @@ public class GetFilesRowsCount extends BaseTransform<GetFilesRowsCountMeta, GetF
 
   @Override
   public boolean init() {
+    final Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.dynamic", meta.isFileFromField());
+    attributes.put(
+        "hop.files.configured_count",
+        (long) (meta.getFiles() == null ? 0 : meta.getFiles().size()));
+    attributes.put("hop.files.smart_count", meta.isSmartCount());
+    if (meta.getRowSeparatorFormat() != null) {
+      attributes.put("hop.files.separator_format", meta.getRowSeparatorFormat().name());
+    }
+    getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, attributes);
     if (!super.init()) {
       return false;
     }

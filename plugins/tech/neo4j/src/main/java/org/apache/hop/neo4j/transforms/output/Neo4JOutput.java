@@ -36,6 +36,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.neo4j.core.GraphUsage;
 import org.apache.hop.neo4j.core.data.GraphData;
 import org.apache.hop.neo4j.core.data.GraphNodeData;
@@ -822,6 +823,14 @@ public class Neo4JOutput extends BaseNeoTransform<Neo4JOutputMeta, Neo4JOutputDa
 
   @Override
   public boolean init() {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.graph.write.create_indexes", meta.isCreatingIndexes(),
+            "hop.graph.write.use_create", meta.isUsingCreate(),
+            "hop.graph.write.relationships_only", meta.isOnlyCreatingRelationships(),
+            "hop.graph.write.return_graph", meta.isReturningGraph()));
+
     if (!meta.isReturningGraph()) {
 
       // Connect to Neo4j using info metastore Neo4j Connection metadata
@@ -859,6 +868,8 @@ public class Neo4JOutput extends BaseNeoTransform<Neo4JOutputMeta, Neo4JOutputDa
       }
 
       data.batchSize = Const.toLongExpanded(resolve(meta.getBatchSize()), 1);
+      ExecutionAttributes.merge(
+          this, java.util.Map.of("hop.graph.write.batch_size", data.batchSize));
     }
 
     return super.init();

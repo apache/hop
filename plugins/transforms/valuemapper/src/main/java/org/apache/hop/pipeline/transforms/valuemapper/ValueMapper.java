@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.valuemapper;
 
 import java.util.HashMap;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
@@ -26,6 +27,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -272,6 +274,16 @@ public class ValueMapper extends BaseTransform<ValueMapperMeta, ValueMapperData>
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.value_mapper.configured_entry_count",
+                (long) (meta.getValues() == null ? 0 : meta.getValues().size()),
+                "hop.value_mapper.keep_original_on_nonmatch",
+                meta.isKeepOriginalValueOnNonMatch(),
+                "hop.value_mapper.replace_source_field",
+                meta.getTargetField() == null || meta.getTargetField().isEmpty()));
 
     if (super.init()) {
       data.mapValues = new HashMap<>();

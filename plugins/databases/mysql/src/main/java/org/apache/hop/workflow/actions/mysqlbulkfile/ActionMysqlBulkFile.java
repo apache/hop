@@ -35,6 +35,7 @@ import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -146,6 +147,12 @@ public class ActionMysqlBulkFile extends ActionBase {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.database_component.high_priority", highPriority,
+            "hop.database_component.optionally_enclosed", isOptionEnclosed(),
+            "hop.database_component.add_to_result_file", addFileToResult));
 
     String limitNbrLignes = "";
     String listOfColumn = "*";

@@ -33,6 +33,7 @@ import org.apache.hop.core.config.plugin.ConfigPluginType;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.extension.ExtensionPointHandler;
 import org.apache.hop.core.extension.HopExtensionPoint;
+import org.apache.hop.core.lifecycle.HopLifecycle;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.notifications.NotificationProviderPluginType;
 import org.apache.hop.core.plugins.ActionPluginType;
@@ -148,10 +149,22 @@ public class HopEnvironment {
         AiAdvisorPluginType.getInstance());
   }
 
+  private static final Object ENVIRONMENT_LIFECYCLE_LOCK = new Object();
+  private static HopLifecycle.Owner environmentOwner;
+
   public static void init(List<IPluginType> pluginTypes) throws HopException {
 
-    SettableFuture<Boolean> ready;
-    if (initialized.compareAndSet(null, ready = SettableFuture.create())) {
+    final SettableFuture<Boolean> ready = SettableFuture.create();
+    final HopLifecycle.Owner owner;
+    synchronized (ENVIRONMENT_LIFECYCLE_LOCK) {
+      if (initialized.compareAndSet(null, ready)) {
+        environmentOwner = HopLifecycle.openEnvironmentOwner();
+        owner = environmentOwner;
+      } else {
+        owner = null;
+      }
+    }
+    if (owner != null) {
       initializing.set(true);
       // Swaps out System Properties for a thread safe version.
       // This is not that important since we're no longer using System properties
@@ -195,13 +208,16 @@ public class HopEnvironment {
         // or if new variables are added
         //
         HopConfig hopConfig = HopConfig.getInstance();
+        final var variableRegistry = VariableRegistry.getInstance();
         for (DescribedVariable describedVariable :
-            VariableRegistry.getInstance()
-                .getDescribedVariables(VariableScope.APPLICATION, VariableScope.ENGINE)) {
+            variableRegistry.getDescribedVariables(
+                VariableScope.APPLICATION, VariableScope.ENGINE)) {
           DescribedVariable variable = hopConfig.findDescribedVariable(describedVariable.getName());
           if (variable == null) {
             // Add the variable if it does not exist
-            hopConfig.setDescribedVariable(new DescribedVariable(describedVariable));
+            if (!variableRegistry.isInjectedVariable(describedVariable.getName())) {
+              hopConfig.setDescribedVariable(new DescribedVariable(describedVariable));
+            }
           } else {
             // Update the variable description
             variable.setDescription(describedVariable.getDescription());
@@ -215,7 +231,10 @@ public class HopEnvironment {
           if (StringUtils.isNotEmpty(describedVariable.getName())) {
             String propName = describedVariable.getName();
             // Don't override command-line system properties (e.g., -Dname=value)
-            if (!System.getProperties().containsKey(propName)) {
+            // Instance variables use layered lookup. Promoting file values to JVM properties
+            // would make them indistinguishable from explicit -D overrides.
+            if (!variableRegistry.isInjectedVariable(propName)
+                && !System.getProperties().containsKey(propName)) {
               System.setProperty(propName, Const.NVL(describedVariable.getValue(), ""));
             }
           }
@@ -232,6 +251,7 @@ public class HopEnvironment {
 
         ready.set(true);
       } catch (Throwable t) {
+        owner.close();
         ready.setException(t);
         // If it's a HopException, throw it, otherwise wrap it in a HopException
         throw ((t instanceof HopException hopException) ? hopException : new HopException(t));
@@ -247,10 +267,10 @@ public class HopEnvironment {
         return;
       }
       // A different thread is initializing
-      ready = initialized.get();
+      final var current = initialized.get();
       // Block until environment is initialized
       try {
-        ready.get();
+        current.get();
       } catch (Throwable t) {
         throw new HopException(t);
       }
@@ -262,6 +282,7 @@ public class HopEnvironment {
 
   // Shutdown the Hop environment programmatically
   public static void shutdown() {
+    closeEnvironmentOwner();
     LineageHub.getInstance().shutdown();
   }
 
@@ -294,7 +315,19 @@ public class HopEnvironment {
     executor.setExecutingUser(System.getProperty("user.name"));
   }
 
+  private static void closeEnvironmentOwner() {
+    final HopLifecycle.Owner owner;
+    synchronized (ENVIRONMENT_LIFECYCLE_LOCK) {
+      owner = environmentOwner;
+    }
+    if (owner != null) {
+      owner.close();
+    }
+  }
+
   public static void reset() {
+    closeEnvironmentOwner();
+    HopLifecycle.closeOwner(HopLifecycle.OWNER_HOP_CLIENT_ENVIRONMENT);
     LineageHub.getInstance().shutdown();
     HopClientEnvironment.reset();
     initialized.set(null);

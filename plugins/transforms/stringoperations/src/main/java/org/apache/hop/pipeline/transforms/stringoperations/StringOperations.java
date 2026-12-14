@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.stringoperations;
 
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -24,6 +25,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.ValueDataUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -180,6 +182,17 @@ public class StringOperations extends BaseTransform<StringOperationsMeta, String
       }
     }
     return rowData;
+  }
+
+  @Override
+  public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.string_operations.operation.count",
+                (long) (meta.getOperations() == null ? 0 : meta.getOperations().size())));
+    return super.init();
   }
 
   @Override

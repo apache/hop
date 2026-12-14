@@ -28,6 +28,7 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.BooleanUtils;
@@ -42,6 +43,7 @@ import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -388,6 +390,30 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
 
   @Override
   public boolean init() {
+    String inputMode = null;
+    for (String candidate : TokenReplacementMeta.INPUT_TYPES) {
+      if (candidate.equalsIgnoreCase(meta.getInputType())) {
+        inputMode = candidate;
+        break;
+      }
+    }
+    String outputMode = null;
+    for (String candidate : TokenReplacementMeta.OUTPUT_TYPES) {
+      if (candidate.equalsIgnoreCase(meta.getOutputType())) {
+        outputMode = candidate;
+        break;
+      }
+    }
+    final var attributes = new LinkedHashMap<String, Object>();
+    attributes.put("hop.token_replacement.input_mode", inputMode);
+    attributes.put("hop.token_replacement.output_mode", outputMode);
+    attributes.put(
+        "hop.token_replacement.configured_token_count",
+        (long)
+            (meta.getTokenReplacementFields() == null
+                ? 0
+                : meta.getTokenReplacementFields().size()));
+    ExecutionAttributes.merge(this, attributes);
 
     return super.init();
   }

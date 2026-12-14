@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.rowgenerator;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.Const;
@@ -36,6 +37,7 @@ import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -262,6 +264,15 @@ public class RowGenerator extends BaseTransform<RowGeneratorMeta, RowGeneratorDa
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.row_generator.never_ending",
+                meta.isNeverEnding(),
+                "hop.row_generator.field.count",
+                (long) (meta.getFields() == null ? 0 : meta.getFields().size())));
+
     try {
 
       if (super.init()) {

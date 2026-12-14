@@ -18,6 +18,7 @@
 package org.apache.hop.workflow.actions.waitforfile;
 
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileType;
 import org.apache.hop.core.Const;
@@ -28,6 +29,7 @@ import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -144,6 +146,14 @@ public class ActionWaitForFile extends ActionBase implements Cloneable, IAction 
             logBasic("Check cycle time invalid, reset to " + iCycleTime);
           }
         }
+
+        ExecutionAttributes.mergeExportable(
+            this,
+            Map.of(
+                "hop.action.wait_file.maximum_timeout_s", iMaximumTimeout,
+                "hop.action.wait_file.check_cycle_s", iCycleTime,
+                "hop.action.wait_file.is_success_on_timeout", successOnTimeout,
+                "hop.action.wait_file.is_check_stable_size", fileSizeCheck));
 
         if (iMaximumTimeout == 0) {
           if (isBasic()) {

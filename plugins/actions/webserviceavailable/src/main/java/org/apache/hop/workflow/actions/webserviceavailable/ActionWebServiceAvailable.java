@@ -27,6 +27,7 @@ import org.apache.hop.core.Result;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.io.CountingInputStream;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
 import org.apache.hop.lineage.model.HttpDirection;
@@ -77,6 +78,11 @@ public class ActionWebServiceAvailable extends ActionBase implements Cloneable, 
     if (!Utils.isEmpty(realURL)) {
       int connectTimeOut = Const.toInt(resolve(getConnectTimeOut()), 0);
       int readTimeOut = Const.toInt(resolve(getReadTimeOut()), 0);
+      // Execution attributes
+      java.util.Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+      attributes.put("hop.action.webservice.connect_timeout_ms", (long) connectTimeOut);
+      attributes.put("hop.action.webservice.read_timeout_ms", (long) readTimeOut);
+      ExecutionAttributes.merge(this, attributes);
       long httpStart = System.currentTimeMillis();
       Integer httpStatus = null;
       Long httpRespBytes = null;
@@ -128,6 +134,12 @@ public class ActionWebServiceAvailable extends ActionBase implements Cloneable, 
           }
         }
       }
+
+      // Execution attributes
+      java.util.Map<String, Object> statusAttributes = new java.util.LinkedHashMap<>();
+      statusAttributes.put(
+          "hop.action.webservice.status_code", httpStatus == null ? null : httpStatus.longValue());
+      ExecutionAttributes.merge(this, statusAttributes);
     } else {
       result.setNrErrors(1);
       String message =

@@ -31,6 +31,7 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -66,14 +67,17 @@ public class Neo4JOutputMeta extends BaseTransformMeta<Neo4JOutput, Neo4JOutputD
   private String batchSize;
 
   @HopMetadataProperty(key = "create_indexes", injectionKey = "CREATE_INDEXES")
+  @ExecutionAttribute(key = "hop.graph.write.create_indexes")
   private boolean creatingIndexes;
 
   @HopMetadataProperty(key = "use_create", injectionKey = "USE_CREATE")
+  @ExecutionAttribute(key = "hop.graph.write.use_create")
   private boolean usingCreate;
 
   @HopMetadataProperty(
       key = "only_create_relationships",
       injectionKey = "ONLY_CREATE_RELATIONSHIPS")
+  @ExecutionAttribute(key = "hop.graph.write.relationships_only")
   private boolean onlyCreatingRelationships;
 
   @HopMetadataProperty(
@@ -90,6 +94,7 @@ public class Neo4JOutputMeta extends BaseTransformMeta<Neo4JOutput, Neo4JOutputD
   private String arrayEnclosure;
 
   @HopMetadataProperty(key = "returning_graph", injectionKey = "RETURNING_GRAPH")
+  @ExecutionAttribute(key = "hop.graph.write.return_graph")
   private boolean returningGraph;
 
   @HopMetadataProperty(key = "return_graph_field", injectionKey = "RETURNING_GRAPH_FIELD")

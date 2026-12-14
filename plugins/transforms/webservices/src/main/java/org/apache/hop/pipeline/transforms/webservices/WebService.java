@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.Hashtable;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.stream.XMLInputFactory;
@@ -77,6 +78,7 @@ import org.apache.hop.core.util.HttpClientManager;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.core.xml.XmlParserFactoryProducer;
+import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
 import org.apache.hop.lineage.model.HttpDirection;
@@ -587,6 +589,18 @@ public class WebService extends BaseTransform<WebServiceMeta, WebServiceData> {
 
   @Override
   public boolean init() {
+    getExtensionDataMap()
+        .put(
+            ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
+            Map.of(
+                "hop.webservice_lookup.configured_input_field_count",
+                (long) (meta.getFieldsIn() == null ? 0 : meta.getFieldsIn().size()),
+                "hop.webservice_lookup.configured_output_field_count",
+                (long) (meta.getFieldsOut() == null ? 0 : meta.getFieldsOut().size()),
+                "hop.webservice_lookup.rows_per_call",
+                (long) meta.getCallTransform(),
+                "hop.webservice_lookup.return_reply_as_string",
+                meta.isReturningReplyAsString()));
 
     data.indexMap = new Hashtable<>();
     data.realUrl = resolve(meta.getUrl());

@@ -17,7 +17,27 @@
 
 package org.apache.hop.pipeline.transform;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.apache.hop.core.extension.ExtensionPointHandler;
+import org.apache.hop.core.extension.HopExtensionPoint;
+
 public class TransformMetaDataCombi {
+
+  private final AtomicBoolean disposalAnnounced = new AtomicBoolean();
+
+  public boolean isDisposalAnnounced() {
+    return disposalAnnounced.get();
+  }
+
+  /** Observes disposal once for this local copy, before pipeline waiters are released. */
+  public void announceDisposal() {
+    if (!disposalAnnounced.compareAndSet(false, true)) {
+      return;
+    }
+    final var log = transform.getLogChannel();
+    ExtensionPointHandler.observe(
+        log, transform.getPipeline(), HopExtensionPoint.TransformDisposed, this);
+  }
 
   public TransformMeta transformMeta;
   public String transformName;
@@ -26,6 +46,9 @@ public class TransformMetaDataCombi {
   public ITransform transform;
   public ITransformMeta meta;
   public ITransformData data;
+
+  /** Initialization threw even when it did not set a transform error counter. */
+  public volatile boolean initFailed;
 
   public String toString() {
     return transform.toString();

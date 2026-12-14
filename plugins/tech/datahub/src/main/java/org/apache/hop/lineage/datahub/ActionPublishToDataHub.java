@@ -26,6 +26,7 @@ import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.metadata.LineageSink;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -89,6 +90,7 @@ public class ActionPublishToDataHub extends ActionBase implements IAction {
       group = GROUP_OPTIONS,
       groupType = GuiWidgetGroupType.BOXES)
   @HopMetadataProperty(key = "include_documentation")
+  @ExecutionAttribute(key = "hop.datahub.include_documentation")
   private boolean includingDocumentation;
 
   @GuiWidgetElement(
@@ -101,6 +103,7 @@ public class ActionPublishToDataHub extends ActionBase implements IAction {
       group = GROUP_OPTIONS,
       groupType = GuiWidgetGroupType.BOXES)
   @HopMetadataProperty(key = "include_parameters")
+  @ExecutionAttribute(key = "hop.datahub.include_parameters")
   private boolean includingParameters;
 
   @GuiWidgetElement(
@@ -113,6 +116,7 @@ public class ActionPublishToDataHub extends ActionBase implements IAction {
       group = GROUP_OPTIONS,
       groupType = GuiWidgetGroupType.BOXES)
   @HopMetadataProperty(key = "include_notes")
+  @ExecutionAttribute(key = "hop.datahub.include_notes")
   private boolean includingNotes;
 
   public ActionPublishToDataHub() {

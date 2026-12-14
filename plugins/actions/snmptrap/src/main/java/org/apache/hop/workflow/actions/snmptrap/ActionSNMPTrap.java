@@ -23,6 +23,7 @@ import org.apache.hop.core.Result;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.workflow.action.ActionBase;
@@ -300,6 +301,24 @@ public class ActionSNMPTrap extends ActionBase implements Cloneable, IAction {
 
   @Override
   public Result execute(Result previousResult, int nr) {
+
+    ExecutionAttributes.merge(
+        this,
+        new java.util.LinkedHashMap<String, Object>() {
+          {
+            put(
+                "hop.action.snmp.target_mode",
+                "community".equals(targettype)
+                    ? "community"
+                    : "user".equals(targettype) ? "user" : null);
+            put(
+                "hop.action.snmp.timeout_ms",
+                (long) Const.toInt(resolve(timeout), DEFAULT_TIME_OUT));
+            put(
+                "hop.action.snmp.retry_count",
+                (long) Const.toInt(resolve(nrretry), DEFAULT_RETRIES));
+          }
+        });
     Result result = previousResult;
     result.setNrErrors(1);
     result.setResult(false);

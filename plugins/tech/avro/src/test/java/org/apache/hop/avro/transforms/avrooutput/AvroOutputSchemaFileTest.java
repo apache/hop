@@ -46,6 +46,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -94,6 +95,18 @@ class AvroOutputSchemaFileTest {
   @AfterEach
   void tearDown() {
     mockHelper.cleanUp();
+  }
+
+  @Test
+  void initOmitsUnrecognizedCompression() {
+    AvroOutputMeta meta = new AvroOutputMeta();
+    meta.setCompressionType("unrecognized");
+    AvroOutput transform = createTransform(meta);
+
+    assertTrue(transform.init());
+    final var attributes = ExecutionAttributes.snapshot(transform);
+    assertEquals("BinaryFile", attributes.get("hop.avro.output_type"));
+    assertFalse(attributes.containsKey("hop.avro.compression"));
   }
 
   @Test

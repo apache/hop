@@ -52,6 +52,7 @@ import org.apache.hop.marketplace.env.HopInstallSpecLoader;
 import org.apache.hop.marketplace.install.HopHome;
 import org.apache.hop.marketplace.install.InstallReceipt;
 import org.apache.hop.marketplace.install.PendingChanges;
+import org.apache.hop.marketplace.install.PluginInstallConstraints;
 import org.apache.hop.marketplace.install.PluginInstaller;
 import org.apache.hop.marketplace.install.PluginUninstaller;
 import org.apache.hop.marketplace.install.PluginVerifier;
@@ -279,8 +280,6 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
 
         Path hopHome = HopHome.resolve();
         PluginInstaller installer = new PluginInstaller(log, hopHome, config);
-        // Activate any previously staged plugins first
-        installer.activateAllPending();
 
         // Resolve the whole list before fetching anything: an unknown or ambiguous coordinate at
         // the end of the line should not surface after three plugins have already downloaded.
@@ -295,6 +294,26 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
           printResolution(coordinate, target);
           targets.add(target);
         }
+
+        // Exclusive-group preflight on the whole selection before the first download: installing
+        // two variants of the same group (for example the OpenTelemetry light and full variants) or
+        // a variant that conflicts with an already installed plugin is rejected up front.
+        List<OptionalPluginInfo> candidates = new ArrayList<>();
+        for (PluginDiscovery.InstallTarget target : targets) {
+          MavenCoordinates coordinates = target.coordinates();
+          candidates.add(
+              OptionalPluginCatalog.lookup(coordinates.groupId(), coordinates.artifactId()));
+        }
+        final var installedVariants =
+            PluginInstallConstraints.readInstalledVariants(hopHome, config.getGroupId(), log);
+        HopException conflicts =
+            PluginInstallConstraints.batchConflictError(
+                PluginInstallConstraints.batchConflicts(candidates, installedVariants),
+                "install the selected plugin(s)");
+        if (conflicts != null) {
+          throw conflicts;
+        }
+        installer.activateAllPending();
 
         List<String> failed = new ArrayList<>();
         int installed = 0;
@@ -311,7 +330,7 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
                 preferred = adHoc.getId();
               }
               InstallReceipt receipt =
-                  installer.install(gav, true, forceRepoId, preferred, progress);
+                  installer.install(gav, true, forceRepoId, preferred, progress, candidates.get(i));
               installed++;
               System.out.println(installedMessage(gav, receipt, hopHome, targets.size() == 1));
             } catch (Exception e) {
@@ -535,6 +554,29 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
         }
         Path hopHome = HopHome.resolve();
         PluginInstaller installer = new PluginInstaller(log, hopHome, config);
+
+        // Check the requested selection before activation, then retain version discovery from
+        // the newly activated receipts, including plugins that were only staged at entry.
+        final var requestedUpdates = new ArrayList<OptionalPluginInfo>();
+        for (final var receipt : PluginInstaller.readAllReceipts(hopHome, log)) {
+          if (!receipt.isUninstallPending()
+              && (all || artifactIds.contains(receipt.getArtifactId()))) {
+            requestedUpdates.add(
+                OptionalPluginCatalog.lookup(
+                    StringUtils.defaultIfBlank(receipt.getGroupId(), config.getGroupId()),
+                    receipt.getArtifactId()));
+          }
+        }
+        final var requestedConflicts =
+            PluginInstallConstraints.batchConflictError(
+                PluginInstallConstraints.batchConflicts(
+                    requestedUpdates,
+                    PluginInstallConstraints.readInstalledVariants(
+                        hopHome, config.getGroupId(), log)),
+                "update the selected plugin(s)");
+        if (requestedConflicts != null) {
+          throw requestedConflicts;
+        }
         installer.activateAllPending();
 
         List<String> failed = new ArrayList<>();
@@ -575,6 +617,22 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
         Set<String> outdated = new HashSet<>();
         for (PluginUpdates.Update update : updates) {
           outdated.add(update.receipt().getArtifactId());
+        }
+        // Check the whole update selection against installed and pending variants before downloads.
+        List<OptionalPluginInfo> updateCandidates = new ArrayList<>();
+        for (PluginUpdates.Update update : updates) {
+          MavenCoordinates coords = PluginUpdates.coordinates(update, config);
+          updateCandidates.add(OptionalPluginCatalog.lookup(coords.groupId(), coords.artifactId()));
+        }
+        HopException updateConflicts =
+            PluginInstallConstraints.batchConflictError(
+                PluginInstallConstraints.batchConflicts(
+                    updateCandidates,
+                    PluginInstallConstraints.readInstalledVariants(
+                        hopHome, config.getGroupId(), log)),
+                "update the selected plugin(s)");
+        if (updateConflicts != null) {
+          throw updateConflicts;
         }
         for (InstallReceipt receipt : receipts) {
           if (outdated.contains(receipt.getArtifactId())) {

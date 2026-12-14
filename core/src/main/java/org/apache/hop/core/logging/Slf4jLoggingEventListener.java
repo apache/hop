@@ -25,8 +25,10 @@ import static org.apache.hop.core.logging.LoggingObjectType.TRANSFORM;
 import static org.apache.hop.core.logging.LoggingObjectType.WORKFLOW;
 
 import com.google.common.annotations.VisibleForTesting;
+import java.util.ArrayDeque;
 import java.util.Iterator;
 import java.util.LinkedList;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import org.apache.hop.core.util.Utils;
 import org.slf4j.Logger;
@@ -43,6 +45,92 @@ public class Slf4jLoggingEventListener implements IHopLoggingEventListener {
 
   /** MDC key holding the (detailed) subject associated with the log record. */
   public static final String MDC_SUBJECT = "hop.subject";
+
+  private static final CopyOnWriteArrayList<Function<String, TraceIds>> TRACE_RESOLVERS =
+      new CopyOnWriteArrayList<>();
+
+  private static final int MAX_STARTUP_EVENTS = 1024;
+  private static volatile StartupBuffer startupBuffer;
+
+  /** Defers only SLF4J output until a standalone runner has loaded its tracing plugin. */
+  public static synchronized TraceRegistration bufferStandaloneStartup() {
+    if (startupBuffer != null) {
+      throw new IllegalStateException("Standalone logging startup is already in progress");
+    }
+    final var buffer = new StartupBuffer();
+    startupBuffer = buffer;
+    return () -> {
+      try {
+        buffer.flush();
+      } finally {
+        synchronized (Slf4jLoggingEventListener.class) {
+          if (startupBuffer == buffer) {
+            startupBuffer = null;
+          }
+        }
+      }
+    };
+  }
+
+  private static final class StartupBuffer {
+    private final ArrayDeque<Runnable> pending = new ArrayDeque<>();
+    private boolean closed;
+
+    synchronized void accept(final Runnable emit) {
+      if (closed) {
+        emit.run();
+      } else {
+        if (pending.size() == MAX_STARTUP_EVENTS) {
+          pending.removeFirst().run();
+        }
+        pending.addLast(emit);
+      }
+    }
+
+    synchronized void flush() {
+      closed = true;
+      while (!pending.isEmpty()) {
+        pending.removeFirst().run();
+      }
+    }
+  }
+
+  public record TraceIds(String traceId, String spanId) {}
+
+  @FunctionalInterface
+  public interface TraceRegistration extends AutoCloseable {
+    @Override
+    void close();
+  }
+
+  /** Registers a channel-based correlation provider for the lifetime of a tracing plugin. */
+  public static TraceRegistration addTraceResolver(final Function<String, TraceIds> resolver) {
+    final Function<String, TraceIds> registration = resolver::apply;
+    TRACE_RESOLVERS.add(registration);
+    return () -> TRACE_RESOLVERS.remove(registration);
+  }
+
+  private static TraceIds resolveTrace(final String channelId) {
+    for (final var resolver : TRACE_RESOLVERS) {
+      try {
+        final var ids = resolver.apply(channelId);
+        if (ids != null) {
+          return ids;
+        }
+      } catch (RuntimeException ignored) {
+        // A tracing provider must not prevent application logging.
+      }
+    }
+    return null;
+  }
+
+  private static void setMdc(final String key, final String value) {
+    if (value == null) {
+      MDC.remove(key);
+    } else {
+      MDC.put(key, value);
+    }
+  }
 
   @VisibleForTesting
   Logger pipelineLogger = LoggerFactory.getLogger("org.apache.hop.pipeline.Pipeline");
@@ -65,32 +153,55 @@ public class Slf4jLoggingEventListener implements IHopLoggingEventListener {
     Object messageObject = event.getMessage();
     checkNotNull(messageObject, "Expected log message to be defined.");
     if (messageObject instanceof LogMessage message) {
-      ILoggingObject loggingObject = logObjProvider.apply(message.getLogChannelId());
-      String subject = subjectOf(loggingObject, message);
+      final var buffer = startupBuffer;
+      final var throwable = message.getThrowable();
+      if (buffer == null) {
+        emit(message, throwable);
+      } else {
+        buffer.accept(() -> emit(message, throwable));
+      }
+    }
+  }
 
-      // Publish the Hop context as MDC so custom log4j2 appenders (agent, collector, Kafka, ...)
-      // can correlate records and preserve the 7 native Hop levels regardless of how many SLF4J
-      // levels the backing provider exposes.
-      try (MDC.MDCCloseable channel = MDC.putCloseable(MDC_CHANNEL_ID, message.getLogChannelId());
-          MDC.MDCCloseable level = MDC.putCloseable(MDC_LOG_LEVEL, message.getLevel().getCode());
-          MDC.MDCCloseable ignored = MDC.putCloseable(MDC_SUBJECT, subject)) {
-        if (loggingObject == null) {
-          // this can happen if logObject has been discarded while log events are still in flight.
-          logToLogger(
-              hopLogger,
-              message.getLevel(),
-              message.getSubject() + " " + message.getMessage(),
-              message.getThrowable());
-        } else if (loggingObject.getObjectType() == PIPELINE
-            || loggingObject.getObjectType() == TRANSFORM
-            || loggingObject.getObjectType() == DATABASE) {
-          logToLogger(pipelineLogger, message.getLevel(), loggingObject, message);
-        } else if (loggingObject.getObjectType() == WORKFLOW
-            || loggingObject.getObjectType() == ACTION) {
-          logToLogger(workflowLogger, message.getLevel(), loggingObject, message);
-        } else {
-          logToLogger(hopLogger, message.getLevel(), loggingObject, message);
-        }
+  private void emit(final LogMessage message, final Throwable throwable) {
+    ILoggingObject loggingObject = logObjProvider.apply(message.getLogChannelId());
+    String subject = subjectOf(loggingObject, message);
+
+    // Publish the Hop context as MDC so custom log4j2 appenders (agent, collector, Kafka, ...)
+    // can correlate records and preserve the 7 native Hop levels regardless of how many SLF4J
+    // levels the backing provider exposes.
+    final var correlate = !TRACE_RESOLVERS.isEmpty();
+    final var ids = correlate ? resolveTrace(message.getLogChannelId()) : null;
+    final var previousTrace = MDC.get("trace_id");
+    final var previousSpan = MDC.get("span_id");
+    try (MDC.MDCCloseable channel = MDC.putCloseable(MDC_CHANNEL_ID, message.getLogChannelId());
+        MDC.MDCCloseable level = MDC.putCloseable(MDC_LOG_LEVEL, message.getLevel().getCode());
+        MDC.MDCCloseable ignored = MDC.putCloseable(MDC_SUBJECT, subject)) {
+      if (correlate) {
+        setMdc("trace_id", ids == null ? null : ids.traceId());
+        setMdc("span_id", ids == null ? null : ids.spanId());
+      }
+      if (loggingObject == null) {
+        // this can happen if logObject has been discarded while log events are still in flight.
+        logToLogger(
+            hopLogger,
+            message.getLevel(),
+            message.getSubject() + " " + message.getMessage(),
+            throwable);
+      } else if (loggingObject.getObjectType() == PIPELINE
+          || loggingObject.getObjectType() == TRANSFORM
+          || loggingObject.getObjectType() == DATABASE) {
+        logToLogger(pipelineLogger, message.getLevel(), loggingObject, message, throwable);
+      } else if (loggingObject.getObjectType() == WORKFLOW
+          || loggingObject.getObjectType() == ACTION) {
+        logToLogger(workflowLogger, message.getLevel(), loggingObject, message, throwable);
+      } else {
+        logToLogger(hopLogger, message.getLevel(), loggingObject, message, throwable);
+      }
+    } finally {
+      if (correlate) {
+        setMdc("trace_id", previousTrace);
+        setMdc("span_id", previousSpan);
       }
     }
   }
@@ -103,12 +214,16 @@ public class Slf4jLoggingEventListener implements IHopLoggingEventListener {
   }
 
   private void logToLogger(
-      Logger logger, LogLevel logLevel, ILoggingObject loggingObject, LogMessage message) {
+      Logger logger,
+      LogLevel logLevel,
+      ILoggingObject loggingObject,
+      LogMessage message,
+      Throwable throwable) {
     logToLogger(
         logger,
         logLevel,
         "[" + getDetailedSubject(loggingObject) + "]  " + message.getMessage(),
-        message.getThrowable());
+        throwable);
   }
 
   private void logToLogger(Logger logger, LogLevel logLevel, String message, Throwable throwable) {

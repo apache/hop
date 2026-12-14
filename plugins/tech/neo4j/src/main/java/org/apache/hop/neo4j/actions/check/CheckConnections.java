@@ -24,6 +24,7 @@ import org.apache.hop.core.Result;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.annotations.ActionTransformType;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.neo4j.shared.NamedGraphConnection;
@@ -65,6 +66,12 @@ public class CheckConnections extends ActionBase implements IAction {
 
   @Override
   public Result execute(Result result, int nr) throws HopException {
+    ExecutionAttributes.merge(
+        this,
+        java.util.Map.of(
+            "hop.graph.check.connection_count",
+            (long) (getConnectionNames() == null ? 0 : getConnectionNames().size())));
+
     // Success unless something goes wrong, whatever the result of the previous action
     result.setResult(true);
 

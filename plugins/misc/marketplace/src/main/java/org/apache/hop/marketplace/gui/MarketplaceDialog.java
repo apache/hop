@@ -48,6 +48,7 @@ import org.apache.hop.marketplace.env.HopInstallSpecFiles;
 import org.apache.hop.marketplace.install.HopHome;
 import org.apache.hop.marketplace.install.InstallReceipt;
 import org.apache.hop.marketplace.install.PendingChanges;
+import org.apache.hop.marketplace.install.PluginInstallConstraints;
 import org.apache.hop.marketplace.install.PluginInstaller;
 import org.apache.hop.marketplace.install.PluginUninstaller;
 import org.apache.hop.marketplace.install.PluginVerifier;
@@ -1228,6 +1229,30 @@ public class MarketplaceDialog extends Dialog {
     // The messages say "installed", "rolled back" or "reinstalled".
     Kind kind = requests.get(0).kind();
     String messages = kind.messages;
+    // Exclusive-group preflight on the whole selection before any download: two variants of the
+    // same group or a variant conflicting with an installed plugin is rejected up front.
+    List<OptionalPluginInfo> candidates = new ArrayList<>();
+    for (InstallRequest request : requests) {
+      candidates.add(
+          OptionalPluginCatalog.lookup(
+              request.coordinates().groupId(), request.coordinates().artifactId()));
+    }
+    final List<PluginInstallConstraints.InstalledVariant> installedVariants;
+    try {
+      installedVariants =
+          PluginInstallConstraints.readInstalledVariants(hopHome, config.getGroupId(), log);
+    } catch (HopException e) {
+      showInstallError(requests, e, messages);
+      return;
+    }
+    HopException conflict =
+        PluginInstallConstraints.batchConflictError(
+            PluginInstallConstraints.batchConflicts(candidates, installedVariants),
+            kind == Kind.INSTALL ? "install the selected plugin(s)" : "apply the change");
+    if (conflict != null) {
+      showInstallError(requests, conflict, messages);
+      return;
+    }
     InstallOutcome outcome;
     try {
       wStatus.setText(installingStatus(requests));

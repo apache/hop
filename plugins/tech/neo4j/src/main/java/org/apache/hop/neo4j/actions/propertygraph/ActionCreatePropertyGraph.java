@@ -32,6 +32,7 @@ import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
+import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -127,6 +128,7 @@ public class ActionCreatePropertyGraph extends ActionBase implements IAction {
       group = GROUP_GRAPH,
       groupOrder = "10")
   @HopMetadataProperty(key = "create_tables")
+  @ExecutionAttribute(key = "hop.graph.property_graph.create_tables")
   private boolean creatingTables;
 
   @GuiWidgetElement(
@@ -140,6 +142,7 @@ public class ActionCreatePropertyGraph extends ActionBase implements IAction {
       group = GROUP_GRAPH,
       groupOrder = "10")
   @HopMetadataProperty(key = "replace_graph")
+  @ExecutionAttribute(key = "hop.graph.property_graph.replace_graph")
   private boolean replacingGraph;
 
   @GuiWidgetElement(
