@@ -17,7 +17,9 @@
 
 services:
   integration_test:
-    image: hop-base-image
+    # hop-base-image holds the full client. A suite with a marketplace-plugins.txt runs on its own
+    # lean image instead: run-tests-docker.sh sets HOP_IT_IMAGE and HOP_IT_CLIENT_DIR for it.
+    image: ${HOP_IT_IMAGE:-hop-base-image}
     build:
       context: ../../.
       dockerfile: docker/integration-tests/unit-tests.Dockerfile
@@ -29,6 +31,7 @@ services:
         - JENKINS_UID=${JENKINS_UID:-1000}
         - JENKINS_GROUP=${JENKINS_GROUP:-jenkins}
         - JENKINS_GID=${JENKINS_GID:-1000}
+        - HOP_CLIENT_DIR=${HOP_IT_CLIENT_DIR:-./assemblies/client/target/hop}
     volumes:
       - ../../integration-tests/:/files
       # Real GCP service-account JSON, staged by run-tests-docker.sh (GCP_KEY_FILE=...).
