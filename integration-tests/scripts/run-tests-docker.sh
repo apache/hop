@@ -337,8 +337,27 @@ else
   echo "Skipping client unzip (CLIENT_UNZIP=${CLIENT_UNZIP}, using existing ${HOP_DIR})"
 fi
 
+# The full client (every full-client marketplace plugin, hop-base-image) is only prepared when a
+# project of this run needs it: one without a marketplace-plugins.txt runs on it. A run of lean
+# projects only (e.g. PROJECT_NAME=spark-native) skips it, each lean project builds its own image.
+NEED_FULL_CLIENT="false"
+for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
+  if [[ "$d" == *"scripts/" ]] || [[ "$d" == *"surefire-reports/" ]]; then
+    continue
+  fi
+  if [ -f "$d/disabled.txt" ] && ! is_included "$(basename "${d}")"; then
+    continue
+  fi
+  if [ ! -f "$d/marketplace-plugins.txt" ]; then
+    NEED_FULL_CLIENT="true"
+    break
+  fi
+done
+
 # Optional plugins (Wave 1) are not in hop-client.zip; install from reactor zips for ITs.
-if [ -x "${REPO_ROOT}/tools/install-wave1-plugins.sh" ]; then
+if [ "${NEED_FULL_CLIENT}" != "true" ]; then
+  echo "Only lean projects in this run; not installing the marketplace plugins into ${HOP_DIR}"
+elif [ -x "${REPO_ROOT}/tools/install-wave1-plugins.sh" ]; then
   echo "Installing Wave 1 marketplace plugins into ${HOP_DIR} for integration tests"
   "${REPO_ROOT}/tools/install-wave1-plugins.sh" "${HOP_DIR}" || {
     echo "WARNING: install-wave1-plugins.sh reported errors; some ITs may fail if plugins are missing"
@@ -351,29 +370,35 @@ fi
 # HOP_SPARK_CLIENT_VERSION=… finds lib/spark-clients/<ver>/ (includes spark-streaming, etc.).
 # Also copy the selected pack into lib/spark-client/ so the default driver classpath always
 # has spark-core + spark-streaming even if hop-run only loads lib/spark-client/*.
-HOP_HOME_FOR_PACK="${CURRENT_DIR}/../../assemblies/client/target/hop"
-if [ -n "${HOP_SPARK_CLIENT_VERSION}" ]; then
-  MATERIALIZE_SCRIPT="${CURRENT_DIR}/../../tools/spark-client-pack/materialize-pack.sh"
-  if [ -f "${MATERIALIZE_SCRIPT}" ]; then
-    echo "Materialising Spark client pack ${HOP_SPARK_CLIENT_VERSION} into ${HOP_HOME_FOR_PACK}"
-    bash "${MATERIALIZE_SCRIPT}" "${HOP_SPARK_CLIENT_VERSION}" "${HOP_HOME_FOR_PACK}"
-    PACK_DIR="${HOP_HOME_FOR_PACK}/lib/spark-clients/${HOP_SPARK_CLIENT_VERSION}"
-    if [ -d "${PACK_DIR}" ] && [ -f "${PACK_DIR}/spark-core_2.12-${HOP_SPARK_CLIENT_VERSION}.jar" ]; then
-      echo "Activating pack ${HOP_SPARK_CLIENT_VERSION} as lib/spark-client (driver classpath)"
-      rm -rf "${HOP_HOME_FOR_PACK}/lib/spark-client"
-      mkdir -p "${HOP_HOME_FOR_PACK}/lib/spark-client"
-      cp -a "${PACK_DIR}/." "${HOP_HOME_FOR_PACK}/lib/spark-client/"
-      # Prove critical jars are present for the driver
-      ls -1 "${HOP_HOME_FOR_PACK}/lib/spark-client"/spark-core*.jar \
-            "${HOP_HOME_FOR_PACK}/lib/spark-client"/spark-streaming*.jar
+materialize_spark_client_pack() {
+  local HOP_HOME_FOR_PACK="$1"
+  if [ -n "${HOP_SPARK_CLIENT_VERSION}" ]; then
+    MATERIALIZE_SCRIPT="${CURRENT_DIR}/../../tools/spark-client-pack/materialize-pack.sh"
+    if [ -f "${MATERIALIZE_SCRIPT}" ]; then
+      echo "Materialising Spark client pack ${HOP_SPARK_CLIENT_VERSION} into ${HOP_HOME_FOR_PACK}"
+      bash "${MATERIALIZE_SCRIPT}" "${HOP_SPARK_CLIENT_VERSION}" "${HOP_HOME_FOR_PACK}"
+      PACK_DIR="${HOP_HOME_FOR_PACK}/lib/spark-clients/${HOP_SPARK_CLIENT_VERSION}"
+      if [ -d "${PACK_DIR}" ] && [ -f "${PACK_DIR}/spark-core_2.12-${HOP_SPARK_CLIENT_VERSION}.jar" ]; then
+        echo "Activating pack ${HOP_SPARK_CLIENT_VERSION} as lib/spark-client (driver classpath)"
+        rm -rf "${HOP_HOME_FOR_PACK}/lib/spark-client"
+        mkdir -p "${HOP_HOME_FOR_PACK}/lib/spark-client"
+        cp -a "${PACK_DIR}/." "${HOP_HOME_FOR_PACK}/lib/spark-client/"
+        # Prove critical jars are present for the driver
+        ls -1 "${HOP_HOME_FOR_PACK}/lib/spark-client"/spark-core*.jar \
+              "${HOP_HOME_FOR_PACK}/lib/spark-client"/spark-streaming*.jar
+      else
+        echo "ERROR: Spark client pack incomplete at ${PACK_DIR}" >&2
+        ls -la "${PACK_DIR}" 2>/dev/null || true
+        exit 1
+      fi
     else
-      echo "ERROR: Spark client pack incomplete at ${PACK_DIR}" >&2
-      ls -la "${PACK_DIR}" 2>/dev/null || true
-      exit 1
+      echo "WARNING: ${MATERIALIZE_SCRIPT} not found; pack ${HOP_SPARK_CLIENT_VERSION} may be missing"
     fi
-  else
-    echo "WARNING: ${MATERIALIZE_SCRIPT} not found; pack ${HOP_SPARK_CLIENT_VERSION} may be missing"
   fi
+}
+HOP_HOME_FOR_PACK="${HOP_DIR}"
+if [ "${NEED_FULL_CLIENT}" = "true" ]; then
+  materialize_spark_client_pack "${HOP_HOME_FOR_PACK}"
 fi
 
 # Bust docker cache for the hop COPY layer when packs change
@@ -391,7 +416,7 @@ fi
 # Build base image only once (must run AFTER pack materialise so jars are in the image).
 # Bail out on failure: "docker compose up" would otherwise silently rebuild hop-base-image from the
 # compose file defaults, hiding the real build error behind confusing test failures.
-if ! docker compose -f ${DOCKER_FILES_DIR}/integration-tests-base.yaml build --build-arg JENKINS_USER=${JENKINS_USER} --build-arg JENKINS_UID=${JENKINS_UID} --build-arg JENKINS_GROUP=${JENKINS_GROUP} --build-arg JENKINS_GID=${JENKINS_GID}; then
+if [ "${NEED_FULL_CLIENT}" = "true" ] && ! docker compose -f ${DOCKER_FILES_DIR}/integration-tests-base.yaml build --build-arg JENKINS_USER=${JENKINS_USER} --build-arg JENKINS_UID=${JENKINS_UID} --build-arg JENKINS_GROUP=${JENKINS_GROUP} --build-arg JENKINS_GID=${JENKINS_GID}; then
   echo "ERROR: could not build hop-base-image; aborting integration tests" >&2
   exit 1
 fi
@@ -444,6 +469,41 @@ cleanup_project() {
   done
 }
 
+# A suite with a marketplace-plugins.txt runs on a lean client: the bare hop-client zip plus only
+# the marketplace plugins it lists, in its own image (hop-lean-<project>-image). Every other suite
+# runs on hop-base-image, the client with all full-client marketplace plugins installed. A plugin
+# that only works because another plugin brings the jars it needs fails on the lean client.
+LEAN_CLIENT_ROOT="${HOP_CLIENT_TARGET_DIR}/lean"
+
+lean_image_name() {
+  echo "hop-lean-$(echo "$1" | tr '[:upper:]_' '[:lower:]-')-image"
+}
+
+build_lean_image() {
+  local project="$1"
+  local plugins_file="$2"
+  local lean_dir="${LEAN_CLIENT_ROOT}/${project}"
+  local plugins=()
+  local id
+  while IFS= read -r id; do
+    plugins+=("${id}")
+  done < <(grep -v '^[[:space:]]*#' "${plugins_file}" | tr -d '\r' | awk 'NF { print $1 }')
+
+  echo "Project ${project} runs on a lean client with: ${plugins[*]:-no marketplace plugins}"
+  rm -rf "${lean_dir}"
+  mkdir -p "${lean_dir}"
+  unzip -o -q "${HOP_CLIENT_TARGET_DIR}"/*.zip -d "${lean_dir}" || return 1
+  if [ ${#plugins[@]} -gt 0 ]; then
+    "${REPO_ROOT}/tools/install-wave1-plugins.sh" "${lean_dir}/hop" "${plugins[@]}" || return 1
+  fi
+  materialize_spark_client_pack "${lean_dir}/hop"
+  HOP_IT_IMAGE="$(lean_image_name "${project}")" \
+    HOP_IT_CLIENT_DIR="./assemblies/client/target/lean/${project}/hop" \
+    docker compose -f ${DOCKER_FILES_DIR}/integration-tests-base.yaml build \
+    --build-arg JENKINS_USER=${JENKINS_USER} --build-arg JENKINS_UID=${JENKINS_UID} \
+    --build-arg JENKINS_GROUP=${JENKINS_GROUP} --build-arg JENKINS_GID=${JENKINS_GID}
+}
+
 # Loop over project folders
 for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
 
@@ -472,7 +532,9 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
 
   # If this project references the Hop fat jar (Beam runners), make sure hop-beam-image exists.
   # Built once per run, and only when such a project is actually enabled.
-  if [ "${BEAM_IMAGE_BUILT}" != "true" ] && grep -rqs "hop-fatjar.jar" "$d" 2>/dev/null; then
+  # A lean project runs on its own image, not on hop-beam-image (built FROM the full hop-base-image).
+  if [ "${BEAM_IMAGE_BUILT}" != "true" ] && [ ! -f "$d/marketplace-plugins.txt" ] \
+    && grep -rqs "hop-fatjar.jar" "$d" 2>/dev/null; then
     echo "Project ${PROJECT_NAME} needs the Hop fat jar; building hop-beam-image (once)."
     if [ -n "${HOP_SPARK_CLIENT_VERSION}" ]; then
       echo "Spark client pack for fat jar: ${HOP_SPARK_CLIENT_VERSION}"
@@ -486,6 +548,24 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
 
   if [ -n "${TEST_FILTER}" ]; then
     echo "TEST_FILTER: ${TEST_FILTER}"
+  fi
+
+  LEAN_IMAGE=""
+  if [ -f "$d/marketplace-plugins.txt" ]; then
+    LEAN_IMAGE="$(lean_image_name "${PROJECT_NAME}")"
+    if ! build_lean_image "${PROJECT_NAME}" "$d/marketplace-plugins.txt"; then
+      echo "ERROR: could not build ${LEAN_IMAGE} for ${PROJECT_NAME}" >&2
+      if [ "${SUREFIRE_REPORT}" = "true" ]; then
+        write_surefire_env_failure "${PROJECT_NAME}" \
+          "Could not build the lean client image ${LEAN_IMAGE} from $d/marketplace-plugins.txt. Check the log above."
+      fi
+      docker rmi "${LEAN_IMAGE}" 2>/dev/null || true
+      rm -rf "${LEAN_CLIENT_ROOT:?}/${PROJECT_NAME}"
+      continue
+    fi
+    # The compose files run integration_test on ${HOP_IT_IMAGE:-hop-base-image}
+    export HOP_IT_IMAGE="${LEAN_IMAGE}"
+    export HOP_IT_CLIENT_DIR="./assemblies/client/target/lean/${PROJECT_NAME}/hop"
   fi
 
   COMPOSE_EXIT=0
@@ -548,6 +628,15 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
 
   if [ "${KEEP_IMAGES}" != "true" ]; then
     cleanup_project "${PROJECT_NAME}"
+  fi
+  if [ -n "${LEAN_IMAGE}" ]; then
+    unset HOP_IT_IMAGE HOP_IT_CLIENT_DIR
+    if [ "${KEEP_IMAGES}" != "true" ]; then
+      # cleanup_project already removed it when the project has its own compose file
+      docker rmi "${LEAN_IMAGE}" 2>/dev/null || true
+      rm -rf "${LEAN_CLIENT_ROOT:?}/${PROJECT_NAME}"
+      rmdir "${LEAN_CLIENT_ROOT}" 2>/dev/null || true
+    fi
   fi
 done
 

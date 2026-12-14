@@ -98,7 +98,10 @@ RUN set -eu; \
   chown ${JENKINS_UID}:${JENKINS_GID} "/home/${JENKINS_USER}" ${DEPLOYMENT_PATH} ${VOLUME_MOUNT_POINT}
 
 
-COPY --chown=${JENKINS_UID}:${JENKINS_GID} ./assemblies/client/target/hop ${DEPLOYMENT_PATH}/hop
+# The Hop client to test: the full client by default, or the lean client of a suite that lists its
+# marketplace plugins (integration-tests/<project>/marketplace-plugins.txt, see run-tests-docker.sh).
+ARG HOP_CLIENT_DIR=./assemblies/client/target/hop
+COPY --chown=${JENKINS_UID}:${JENKINS_GID} ${HOP_CLIENT_DIR} ${DEPLOYMENT_PATH}/hop
 
 # Wave 1 optional plugins (marketplace) — expect host to have run tools/install-wave1-plugins.sh
 # into assemblies/client/target/hop before this build (run-tests-docker.sh and Jenkins do this).

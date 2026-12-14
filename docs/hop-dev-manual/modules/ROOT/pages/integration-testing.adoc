@@ -67,6 +67,27 @@ Give the project a meaningful name that explains the subject you will be testing
 
 important:: the project should have a workflow engine named `local`
 
+=== Running a project on a lean client
+
+By default every project runs on the Hop client with all the marketplace plugins installed (`hop-base-image`).
+A project that tests one marketplace plugin can run on a lean client instead: the bare client with only the plugins the project needs.
+That catches a plugin that only works because another plugin happens to bring the jars it needs.
+
+List the plugins in `integration-tests/<project>/marketplace-plugins.txt`, one `artifactId` from the marketplace catalog (`optional-plugins.yaml`) per line, with `#` for comments:
+
+----
+hop-engines-spark
+# AvroOutput, AvroFileInput and AvroDecode
+hop-tech-avro
+----
+
+`run-tests-docker.sh` then unzips the client into `assemblies/client/target/lean/<project>`, installs only those plugins with `tools/install-wave1-plugins.sh`, and runs the project on its own image, `hop-lean-<project>-image`.
+Every listed plugin has to be built: a plugin that is not in the catalog or has no zip fails the project before it runs.
+An empty list runs the project on the bare client.
+When every project of a run has a `marketplace-plugins.txt`, for example `PROJECT_NAME=spark-native`, the full client and `hop-base-image` are not built at all.
+The native Spark projects (`spark-native`, `spark-native-standalone` and `spark-native-kubernetes`) run this way.
+A project with its own compose file has to extend `integration-tests-base.yaml` to get the lean image.
+
 == Running tests locally
 
 You can also run the integration tests on your local system.

@@ -16,12 +16,13 @@
 # under the License.
 
 # Native SparkPipelineEngine smoke (local[2] only — no Spark cluster).
-# Extends hop-beam-image so /tmp/hop-fatjar.jar is present for future cluster tests
-# (spark-local run config leaves fatJar empty for Spark 4.1 plugin classpath).
+# Runs on a lean client with only the plugins in integration-tests/spark-native/marketplace-plugins.txt,
+# so the native Spark engine is tested without Beam or any other optional plugin installed.
+# The spark-local run configuration leaves fatJar empty (Spark 4.1 plugin classpath).
 services:
   hop-spark-native-test:
     extends:
-      file: integration-tests-beam-base.yaml
+      file: integration-tests-base.yaml
       service: integration_test
     environment:
       - FLASK_ENV=docker

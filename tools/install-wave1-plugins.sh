@@ -12,8 +12,12 @@
 # Plugin list is read only from optional-plugins.yaml (via list-marketplace-plugins.sh).
 #
 # Usage:
-#   ./tools/install-wave1-plugins.sh [HOP_INSTALL_DIR]
+#   ./tools/install-wave1-plugins.sh [HOP_INSTALL_DIR [PLUGIN_ID ...]]
 # Default install dir: assemblies/client/target/hop
+#
+# With plugin ids after the install dir, only those plugins are installed (an integration-test
+# suite that runs on a lean client, see integration-tests/<project>/marketplace-plugins.txt).
+# Every id must be in optional-plugins.yaml and its zip must be built; fullClient does not apply.
 #
 # Bulk install selects the full-client safe set (plugins with fullClient != false) by default,
 # so it never installs mutually exclusive variants together (e.g. both
@@ -30,6 +34,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 INSTALL_DIR="${1:-${ROOT}/assemblies/client/target/hop}"
+SELECTED=("${@:2}")
 LIST_SCRIPT="${ROOT}/tools/list-marketplace-plugins.sh"
 ZIP_DIR="${HOP_PLUGIN_ZIP_DIR:-}"
 
@@ -47,27 +52,51 @@ fi
 # so the mutually exclusive OpenTelemetry variants are never installed into the same client.
 # Distinguish the two allowed spellings from an explicit opt-out (FULL_CLIENT=0), which would
 # otherwise silently install every variant (e.g. both light and full OTel) into one install.
-case "${FULL_CLIENT:-}" in
-  "" | 1)
-    LIST_ARGS=("--zips" "--full-client")
-    ;;
-  0)
-    echo "FULL_CLIENT=0 is not supported: bulk install must not mix mutually exclusive plugin variants." >&2
-    echo "Leave FULL_CLIENT unset (default full-client safe set) or set FULL_CLIENT=1." >&2
-    exit 1
-    ;;
-  *)
-    echo "FULL_CLIENT must be unset, empty or 1 (got '${FULL_CLIENT}')." >&2
-    exit 1
-    ;;
-esac
+if [[ ${#SELECTED[@]} -gt 0 ]]; then
+  LIST_ARGS=("--zips")
+else
+  case "${FULL_CLIENT:-}" in
+    "" | 1)
+      LIST_ARGS=("--zips" "--full-client")
+      ;;
+    0)
+      echo "FULL_CLIENT=0 is not supported: bulk install must not mix mutually exclusive plugin variants." >&2
+      echo "Leave FULL_CLIENT unset (default full-client safe set) or set FULL_CLIENT=1." >&2
+      exit 1
+      ;;
+    *)
+      echo "FULL_CLIENT must be unset, empty or 1 (got '${FULL_CLIENT}')." >&2
+      exit 1
+      ;;
+  esac
+fi
 
 # `mapfile` is a bash 4+ builtin and macOS still ships bash 3.2, where it aborts the whole
 # script under `set -e` and no plugin ever gets installed. Read the list portably instead.
-PLUGINS=()
+CATALOG=()
 while IFS= read -r entry; do
-  [[ -n "${entry}" ]] && PLUGINS+=("${entry}")
+  [[ -n "${entry}" ]] && CATALOG+=("${entry}")
 done < <("${LIST_SCRIPT}" "${LIST_ARGS[@]}")
+
+PLUGINS=()
+if [[ ${#SELECTED[@]} -gt 0 ]]; then
+  for id in "${SELECTED[@]}"; do
+    found=""
+    for entry in "${CATALOG[@]}"; do
+      if [[ "${entry%%|*}" == "${id}" ]]; then
+        found="${entry}"
+        break
+      fi
+    done
+    if [[ -z "${found}" ]]; then
+      echo "ERROR: ${id} is not a plugin in optional-plugins.yaml" >&2
+      exit 1
+    fi
+    PLUGINS+=("${found}")
+  done
+else
+  PLUGINS=(${CATALOG[@]+"${CATALOG[@]}"})
+fi
 
 installed=0
 skipped=0
@@ -78,6 +107,10 @@ for entry in ${PLUGINS[@]+"${PLUGINS[@]}"}; do
   zip="${ROOT}/${rel}"
   if [[ ! -f "${zip}" && -n "${ZIP_DIR}" && -f "${ZIP_DIR}/${rel##*/}" ]]; then
     zip="${ZIP_DIR}/${rel##*/}"
+  fi
+  if [[ ! -f "${zip}" && ${#SELECTED[@]} -gt 0 ]]; then
+    echo "ERROR: ${id} is not built: ${rel}" >&2
+    exit 1
   fi
   if [[ ! -f "${zip}" ]]; then
     echo "SKIP (not built): ${id} — ${rel}"

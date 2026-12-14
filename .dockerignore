@@ -10,6 +10,9 @@
 !assemblies/client/target/hop/
 !assemblies/client/target/hop/**
 !assemblies/client/target/hop-*
+# Lean clients: one per integration-test suite with a marketplace-plugins.txt (run-tests-docker.sh)
+!assemblies/client/target/lean/
+!assemblies/client/target/lean/**
 
 # ---- Integration-test resources ----
 !integration-tests/
