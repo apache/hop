@@ -63,11 +63,4 @@ public class HopWebServletContextListener extends RWTServletContextListener {
     HopSecurity.setProvider(new RapSecurityContextProvider());
     super.contextInitialized(event);
   }
-
-  @Override
-  public void contextDestroyed(ServletContextEvent event) {
-    super.contextDestroyed(event);
-    // Kill all remaining things in this VM!
-    System.exit(0);
-  }
 }
