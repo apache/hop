@@ -29,6 +29,14 @@ public interface IExecutionViewer {
 
   String getLogChannelId();
 
+  /**
+   * @return the name of the execution information location this execution was read from, or null
+   *     when it is not known
+   */
+  default String getLocationName() {
+    return null;
+  }
+
   Image getTitleImage();
 
   String getTitleToolTip();
