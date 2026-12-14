@@ -19,6 +19,7 @@ package org.apache.hop.databases.duckdb;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,16 +56,22 @@ public final class DuckDbSessionSetup {
   }
 
   /**
-   * The statements that set the extension folder and install and load the extensions. INSTALL does
-   * nothing for an extension that is already in the folder or built into the driver, so this works
-   * offline once the folder holds them.
+   * Whether DuckDB has an extension without downloading it: built into the driver, or already in
+   * the extension folder. INSTALL downloads even an extension that is built in.
    */
-  static List<String> extensionStatements(String directory, String extensions)
-      throws HopDatabaseException {
-    List<String> statements = new ArrayList<>();
-    if (StringUtils.isNotBlank(directory)) {
-      statements.add("SET extension_directory = " + quote(directory.trim()));
-    }
+  static final String INSTALLED_SQL =
+      "SELECT installed FROM duckdb_extensions() WHERE extension_name = ?";
+
+  /** The statement that sets the extension folder, or null to keep DuckDB's default. */
+  static String folderStatement(String directory) {
+    return StringUtils.isBlank(directory)
+        ? null
+        : "SET extension_directory = " + quote(directory.trim());
+  }
+
+  /** The names of the extensions to load, in their order. */
+  static List<String> extensionNames(String extensions) throws HopDatabaseException {
+    List<String> names = new ArrayList<>();
     for (String extension : StringUtils.defaultString(extensions).split(",")) {
       String name = extension.trim();
       if (name.isEmpty()) {
@@ -74,10 +81,9 @@ public final class DuckDbSessionSetup {
         throw new HopDatabaseException(
             BaseMessages.getString(PKG, "DuckDbSessionSetup.Error.ExtensionName", name));
       }
-      statements.add("INSTALL " + name);
-      statements.add("LOAD " + name);
+      names.add(name);
     }
-    return statements;
+    return names;
   }
 
   /** Prepares the connection, with the metadata of the execution it belongs to. */
@@ -114,17 +120,19 @@ public final class DuckDbSessionSetup {
       ILogChannel log,
       IHopMetadataProvider metadataProvider)
       throws HopDatabaseException {
-    List<String> extensions =
-        extensionStatements(
-            variables.resolve(dialect.getExtensionDirectory()),
-            variables.resolve(dialect.getExtensions()));
+    String folder = folderStatement(variables.resolve(dialect.getExtensionDirectory()));
+    List<String> extensions = extensionNames(variables.resolve(dialect.getExtensions()));
     List<Secret> secrets = secrets(dialect, variables, metadataProvider);
 
-    for (String statement : extensions) {
-      execute(connection, statement, List.of(), statement);
-      if (log != null && log.isDetailed()) {
-        log.logDetailed("DuckDB: " + statement);
+    if (folder != null) {
+      execute(connection, folder, log);
+    }
+    // The folder is set first: whether an extension is installed depends on it.
+    for (String extension : extensions) {
+      if (!isInstalled(connection, extension)) {
+        execute(connection, "INSTALL " + extension, log);
       }
+      execute(connection, "LOAD " + extension, log);
     }
     for (Secret secret : secrets) {
       execute(
@@ -172,6 +180,36 @@ public final class DuckDbSessionSetup {
   /** A string literal: DuckDB doubles a quote inside one, and knows no other escape. */
   private static String quote(String value) {
     return "'" + value.replace("'", "''") + "'";
+  }
+
+  /**
+   * Asks DuckDB instead of trying LOAD first: on a connection without auto-commit a failed
+   * statement aborts the transaction, and the INSTALL after it would fail as well.
+   */
+  private static boolean isInstalled(Connection connection, String extension)
+      throws HopDatabaseException {
+    try (PreparedStatement statement = connection.prepareStatement(INSTALLED_SQL)) {
+      statement.setString(1, extension);
+      try (ResultSet resultSet = statement.executeQuery()) {
+        return resultSet.next() && resultSet.getBoolean(1);
+      }
+    } catch (SQLException e) {
+      throw new HopDatabaseException(
+          BaseMessages.getString(
+              PKG,
+              "DuckDbSessionSetup.Error.Statement",
+              "LOAD " + extension,
+              StringUtils.substringBefore(e.getMessage(), "\n")));
+    }
+  }
+
+  /** Runs a statement of the extension setup, which shows as itself in an error. */
+  private static void execute(Connection connection, String sql, ILogChannel log)
+      throws HopDatabaseException {
+    execute(connection, sql, List.of(), sql);
+    if (log != null && log.isDetailed()) {
+      log.logDetailed("DuckDB: " + sql);
+    }
   }
 
   /** Runs one statement. Of a DuckDB error only the first line says what is wrong. */
