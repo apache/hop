@@ -26,9 +26,12 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 import lombok.Getter;
 import org.apache.commons.vfs2.FileObject;
@@ -40,6 +43,8 @@ import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
 import org.apache.hop.core.gui.plugin.callback.GuiCallback;
+import org.apache.hop.core.gui.plugin.key.GuiKeyboardShortcut;
+import org.apache.hop.core.gui.plugin.key.GuiOsxKeyboardShortcut;
 import org.apache.hop.core.gui.plugin.menu.GuiMenuElement;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElement;
 import org.apache.hop.core.gui.plugin.toolbar.GuiToolbarElementType;
@@ -66,6 +71,8 @@ import org.apache.hop.ui.core.gui.GuiMenuWidgets;
 import org.apache.hop.ui.core.gui.GuiResource;
 import org.apache.hop.ui.core.gui.GuiToolbarWidgets;
 import org.apache.hop.ui.hopgui.HopGui;
+import org.apache.hop.ui.hopgui.HopGuiKeyHandler;
+import org.apache.hop.ui.hopgui.IKeyboardShortcutScope;
 import org.apache.hop.ui.hopgui.perspective.explorer.ExplorerFile;
 import org.apache.hop.ui.hopgui.perspective.explorer.ExplorerPerspective;
 import org.apache.hop.ui.hopgui.perspective.explorer.IExplorerFilePaintListener;
@@ -75,6 +82,7 @@ import org.apache.hop.ui.hopgui.perspective.explorer.IExplorerSelectionListener;
 import org.apache.hop.ui.util.EnvironmentUtils;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.eclipse.jgit.diff.DiffEntry.ChangeType;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.merge.MergeStrategy;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.graphics.Color;
@@ -84,13 +92,15 @@ import org.eclipse.swt.widgets.MenuItem;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swt.widgets.Tree;
 import org.eclipse.swt.widgets.TreeItem;
+import org.eclipse.swt.widgets.Widget;
 
 @GuiPlugin
 public class GitGuiPlugin
     implements IExplorerRootChangedListener,
         IExplorerFilePaintListener,
         IExplorerRefreshListener,
-        IExplorerSelectionListener {
+        IExplorerSelectionListener,
+        IKeyboardShortcutScope {
 
   public static final Class<?> PKG = GitGuiPlugin.class;
 
@@ -103,9 +113,11 @@ public class GitGuiPlugin
   public static final String CONTEXT_MENU_GIT_DELETE_BRANCH = "context-menu-git-20030-DeleteBranch";
   public static final String CONTEXT_MENU_GIT_PUSH = "context-menu-git-30000-Push";
   public static final String CONTEXT_MENU_GIT_PULL = "context-menu-git-30010-Pull";
+  public static final String CONTEXT_MENU_GIT_FETCH = "context-menu-git-30020-Fetch";
 
   public static final String TOOLBAR_ITEM_GIT_INFO = "ExplorerPerspective-Toolbar-20100-GitInfo";
   public static final String TOOLBAR_ITEM_ADD = "ExplorerPerspective-Toolbar-20200-Add";
+  public static final String TOOLBAR_ITEM_UNSTAGE = "ExplorerPerspective-Toolbar-20250-Unstage";
   public static final String TOOLBAR_ITEM_REVERT = "ExplorerPerspective-Toolbar-20300-Revert";
   public static final String TOOLBAR_ITEM_CLEAN = "ExplorerPerspective-Toolbar-20400-Clean";
   public static final String TOOLBAR_ITEM_COMMIT = "ExplorerPerspective-Toolbar-21000-Commit";
@@ -113,10 +125,18 @@ public class GitGuiPlugin
   public static final String CONTEXT_MENU_GIT_INFO =
       "ExplorerPerspective-ContextMenu-20000-GitInfo";
   public static final String CONTEXT_MENU_GIT_ADD = "ExplorerPerspective-ContextMenu-20100-GitAdd";
+  public static final String CONTEXT_MENU_GIT_UNSTAGE =
+      "ExplorerPerspective-ContextMenu-20150-GitUnstage";
   public static final String CONTEXT_MENU_GIT_REVERT =
       "ExplorerPerspective-ContextMenu-20200-GitRevert";
   public static final String CONTEXT_MENU_GIT_CLEAN =
       "ExplorerPerspective-ContextMenu-20300-GitClean";
+  public static final String CONTEXT_MENU_GIT_IGNORE =
+      "ExplorerPerspective-ContextMenu-20400-GitIgnore";
+  public static final String CONTEXT_MENU_GIT_TEXT_DIFF =
+      "ExplorerPerspective-ContextMenu-20500-GitTextDiff";
+  public static final String CONTEXT_MENU_GIT_GRAPH_DIFF =
+      "ExplorerPerspective-ContextMenu-20510-GitGraphDiff";
   public static final String CONTEXT_MENU_GIT_COMMIT =
       "ExplorerPerspective-ContextMenu-21000-GitCommit";
 
@@ -128,6 +148,13 @@ public class GitGuiPlugin
   @Getter private Map<String, UIFile> changedFiles;
 
   @Getter private Map<String, String> ignoredFiles;
+
+  /**
+   * The absolute names of the files with staged changes. {@link #changedFiles} keeps one state per
+   * file, unstaged when a file has changes on top of staged ones, so it can't tell whether there is
+   * anything to unstage.
+   */
+  private Set<String> stagedFiles = new HashSet<>();
 
   /**
    * File systems store modification times in whole seconds, FAT even in two: a file saved just
@@ -213,7 +240,30 @@ public class GitGuiPlugin
     //
     registerAsGuiPluginObjects();
 
+    // The keyboard shortcuts of the explorer's git actions. They only apply while the explorer
+    // tree has the focus: see isKeyboardShortcutInScope()
+    //
+    HopGuiKeyHandler.getInstance().addParentObjectToHandle(this);
+
     enableButtons();
+  }
+
+  /**
+   * The git shortcuts of the explorer act on the files selected in its tree, so they only apply
+   * while that tree has the focus: the git perspectives use the same keys, and a key pressed in an
+   * editor tab of the explorer is meant for that editor. Only the instance which holds the
+   * repository handles them; the toolbars and menus can create others.
+   */
+  @Override
+  public boolean isKeyboardShortcutInScope(Widget widget) {
+    if (this != getInstance() || widget == null) {
+      return false;
+    }
+    ExplorerPerspective explorerPerspective = ExplorerPerspective.getInstance();
+    return explorerPerspective != null
+        && explorerPerspective.isActive()
+        && explorerPerspective.getTree() != null
+        && widget == explorerPerspective.getTree();
   }
 
   /**
@@ -248,7 +298,7 @@ public class GitGuiPlugin
         .registerGuiPluginObject(hopGuiId, GitGuiPlugin.class.getName(), instanceId, this);
   }
 
-  private void refreshGitPerspective(boolean refreshAll) {
+  /* package */ void refreshGitPerspective(boolean refreshAll) {
     GitPerspective gitPerspective = GitPerspective.getInstance();
     if (gitPerspective != null && gitPerspective.isInitialized()) {
       gitPerspective.refresh(refreshAll);
@@ -276,40 +326,34 @@ public class GitGuiPlugin
       return;
     }
 
-    // TODO: To remove when git perspective work on web
-    if (EnvironmentUtils.getInstance().isWeb()) {
-      gitCommitOnWeb();
+    // Commit in the Git commit perspective, in Hop GUI and Hop Web alike. The commit dialog is only
+    // left for when that perspective is switched off in disabledGuiElements.xml.
+    //
+    GitCommitPerspective perspective = GitCommitPerspective.getInstance();
+    if (perspective != null && perspective.isInitialized()) {
+      perspective.activate();
     } else {
-      GitCommitPerspective perspective = GitCommitPerspective.getInstance();
-      if (perspective != null && perspective.isInitialized()) {
-        perspective.activate();
-      } else {
-        gitCommitOnWeb();
-      }
+      commitInDialog();
     }
   }
 
-  public void gitCommitOnWeb() {
+  /**
+   * Commit without the Git commit perspective: pick the changed files below the selection in a
+   * dialog and enter a commit message in another. Only used when that perspective is switched off.
+   */
+  private void commitInDialog() {
 
     try {
       // Ask the user to select the list of changed files in the commit...
       //
-      ExplorerFile explorerFile = getSelectedFile();
-      if (git == null || explorerFile == null) {
+      List<String> paths = getSelectedPaths();
+      if (paths.isEmpty()) {
         return;
       }
-      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
-      if (relativePath == null) {
-        return;
-      }
-      List<String> changedFilesToCommit = git.getRevertPathFiles(relativePath);
+      List<String> changedFilesToCommit = filesBelow(paths, git::getRevertPathFiles);
       List<String> committedFiles = new ArrayList<>();
       if (changedFilesToCommit.isEmpty()) {
-        MessageBox box =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-        box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToCommit.Header"));
-        box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToCommit.Message"));
-        box.open();
+        showStatusInfo(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToCommit.Message"));
       } else {
         String[] files = changedFilesToCommit.toArray(new String[0]);
         int[] selectedIndexes = new int[files.length];
@@ -357,7 +401,15 @@ public class GitGuiPlugin
                     message,
                     false);
             switch (result.outcome()) {
-              case COMMITTED -> committedFiles.addAll(selectedFiles);
+              case COMMITTED -> {
+                committedFiles.addAll(selectedFiles);
+                showStatusMessage(
+                    BaseMessages.getString(
+                        PKG,
+                        "GitCommitPerspective.Status.Committed.Message",
+                        Integer.toString(selectedFiles.size()),
+                        GitCommitPerspective.getCommitIdLabel(git.getCommitId(Constants.HEAD))));
+              }
               case REFUSED -> showCommitRefused(result.detail());
               case PARTIAL_COMMIT_DURING_OPERATION -> showPartialCommitRefused(result.detail());
             }
@@ -426,7 +478,11 @@ public class GitGuiPlugin
       separator = true)
   public void gitPush() {
     try {
-      git.push();
+      if (git.push()) {
+        // The remote-tracking branches moved: refresh the refs and history of the Git perspective
+        //
+        refreshGitPerspective(false);
+      }
     } catch (Exception e) {
       new ErrorDialog(
           HopGui.getInstance().getShell(),
@@ -455,19 +511,40 @@ public class GitGuiPlugin
       refreshGitPerspective(true);
 
       if (merged) {
-        MessageBox pullSuccessful =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_INFORMATION);
-        pullSuccessful.setText(
-            BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.PullSuccessful.Header"));
-        pullSuccessful.setMessage(
-            BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.PullSuccessful.Message"));
-        pullSuccessful.open();
+        showStatusMessage(
+            BaseMessages.getString(PKG, "GitGuiPlugin.Status.Pulled", git.getBranch()));
       }
     } catch (Exception e) {
       new ErrorDialog(
           HopGui.getInstance().getShell(),
           BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.PullError.Header"),
           BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.PullError.Message"),
+          e);
+    }
+  }
+
+  @GuiMenuElement(
+      root = ID_CONTEXT_MENU_GIT,
+      parentId = ID_CONTEXT_MENU_GIT,
+      id = CONTEXT_MENU_GIT_FETCH,
+      label = "i18n::GitPerspective.Menu.Fetch.Text",
+      image = "fetch.svg")
+  public void gitFetch() {
+    if (git == null) {
+      return;
+    }
+    try {
+      // False when the user cancelled the credentials dialog
+      //
+      if (git.fetch()) {
+        refreshGitPerspective(false);
+        showStatusMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Status.Fetched"));
+      }
+    } catch (Exception e) {
+      new ErrorDialog(
+          HopGui.getInstance().getShell(),
+          BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FetchError.Header"),
+          BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FetchError.Message"),
           e);
     }
   }
@@ -538,21 +615,21 @@ public class GitGuiPlugin
       id = TOOLBAR_ITEM_ADD,
       toolTip = "i18n::GitGuiPlugin.Toolbar.Add.Tooltip",
       image = "git-add.svg")
+  @GuiKeyboardShortcut(control = true, alt = true, key = 'a')
+  @GuiOsxKeyboardShortcut(control = true, alt = true, key = 'a')
   public void gitAdd() {
     try {
-      ExplorerFile explorerFile = getSelectedFile();
-      if (git == null || explorerFile == null) {
+      List<String> paths = getSelectedPaths();
+      if (paths.isEmpty()) {
         return;
       }
-      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
-      if (relativePath == null) {
-        return;
+      for (String path : paths) {
+        git.add(path);
       }
-      git.add(relativePath);
 
       // Refresh the tree, change colors...
       //
-      ExplorerPerspective.getInstance().refresh();
+      refreshGitPerspective(true);
       enableButtons();
     } catch (Exception e) {
       new ErrorDialog(
@@ -566,6 +643,71 @@ public class GitGuiPlugin
   @GuiMenuElement(
       root = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
       parentId = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
+      id = CONTEXT_MENU_GIT_UNSTAGE,
+      label = "i18n::GitGuiPlugin.Menu.Unstage.Text",
+      image = "git-unstage.svg")
+  @GuiToolbarElement(
+      root = ExplorerPerspective.GUI_PLUGIN_TOOLBAR_PARENT_ID,
+      id = TOOLBAR_ITEM_UNSTAGE,
+      toolTip = "i18n::GitGuiPlugin.Toolbar.Unstage.Tooltip",
+      image = "git-unstage.svg")
+  @GuiKeyboardShortcut(control = true, alt = true, key = 'u')
+  @GuiOsxKeyboardShortcut(control = true, alt = true, key = 'u')
+  public void gitUnstage() {
+    try {
+      List<String> stagedPaths = getSelectedStagedPaths();
+      if (stagedPaths.isEmpty()) {
+        return;
+      }
+      // Take the files out of the next commit, the changes stay in the working tree
+      //
+      for (String path : stagedPaths) {
+        git.resetPath(path);
+      }
+
+      refreshGitPerspective(true);
+      enableButtons();
+      showStatusMessage(
+          BaseMessages.getString(
+              PKG, "GitGuiPlugin.Status.Unstaged", String.join(", ", stagedPaths)));
+    } catch (Exception e) {
+      new ErrorDialog(
+          HopGui.getInstance().getShell(),
+          BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.UnstageError.Header"),
+          BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.UnstageError.Message"),
+          e);
+    }
+  }
+
+  /**
+   * The files with staged changes among the selected files and below the selected folders, as paths
+   * relative to the root of the repository.
+   */
+  /* package */ List<String> getSelectedStagedPaths() {
+    List<String> stagedPaths = new ArrayList<>();
+    List<String> paths = getSelectedPaths();
+    if (paths.isEmpty()) {
+      return stagedPaths;
+    }
+    for (UIFile file : git.getStagedFiles()) {
+      if (paths.stream().anyMatch(path -> isBelow(file.getName(), path))) {
+        stagedPaths.add(file.getName());
+      }
+    }
+    return stagedPaths;
+  }
+
+  /** Whether a file is the given path or lies below it, the root of the repository included. */
+  /* package */ static boolean isBelow(String file, String path) {
+    if (path.isEmpty() || ".".equals(path)) {
+      return true;
+    }
+    return file.equals(path) || file.startsWith(path + "/");
+  }
+
+  @GuiMenuElement(
+      root = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
+      parentId = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
       id = CONTEXT_MENU_GIT_REVERT,
       label = "i18n::GitGuiPlugin.Menu.Revert.Text",
       image = "git-revert.svg")
@@ -574,23 +716,17 @@ public class GitGuiPlugin
       id = TOOLBAR_ITEM_REVERT,
       toolTip = "i18n::GitGuiPlugin.Toolbar.Revert.Tooltip",
       image = "git-revert.svg")
+  @GuiKeyboardShortcut(control = true, alt = true, key = 'z')
+  @GuiOsxKeyboardShortcut(control = true, alt = true, key = 'z')
   public void gitRevert() {
     try {
-      ExplorerFile explorerFile = getSelectedFile();
-      if (git == null || explorerFile == null) {
+      List<String> paths = getSelectedPaths();
+      if (paths.isEmpty()) {
         return;
       }
-      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
-      if (relativePath == null) {
-        return;
-      }
-      List<String> revertPathFiles = git.getRevertPathFiles(relativePath);
+      List<String> revertPathFiles = filesBelow(paths, git::getRevertPathFiles);
       if (revertPathFiles.isEmpty()) {
-        MessageBox box =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-        box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToRevert.Header"));
-        box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToRevert.Message"));
-        box.open();
+        showStatusInfo(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToRevert.Message"));
       } else {
         String[] files = revertPathFiles.toArray(new String[0]);
         int[] selectedIndexes = new int[files.length];
@@ -637,12 +773,9 @@ public class GitGuiPlugin
           ExplorerPerspective.getInstance().closeTabsForFilenames(filenamesToClose);
           ExplorerPerspective.getInstance().reloadTabsForFilenames(filenamesToReload);
 
-          // Show confirmation message once after all files have been reverted
-          MessageBox box =
-              new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-          box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FilesReverted.Header"));
-          box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FilesReverted.Message"));
-          box.open();
+          showStatusMessage(
+              BaseMessages.getString(
+                  PKG, "GitGuiPlugin.Status.Restored", String.join(", ", selectedPaths)));
         }
       }
     } catch (Exception e) {
@@ -672,21 +805,13 @@ public class GitGuiPlugin
       image = "git-delete.svg")
   public void gitClean() {
     try {
-      ExplorerFile explorerFile = getSelectedFile();
-      if (git == null || explorerFile == null) {
+      List<String> paths = getSelectedPaths();
+      if (paths.isEmpty()) {
         return;
       }
-      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
-      if (relativePath == null) {
-        return;
-      }
-      List<String> untrackedFiles = git.getUntrackedPathFiles(relativePath);
+      List<String> untrackedFiles = filesBelow(paths, git::getUntrackedPathFiles);
       if (untrackedFiles.isEmpty()) {
-        MessageBox box =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-        box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToClean.Header"));
-        box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToClean.Message"));
-        box.open();
+        showStatusInfo(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.NoFilesToClean.Message"));
       } else {
         String[] files = untrackedFiles.toArray(new String[0]);
         int[] selectedIndexes = new int[files.length];
@@ -717,6 +842,19 @@ public class GitGuiPlugin
             filenames.put(filePath, getOpenFilename(filePath));
           }
 
+          // The selection above is the confirmation. Only warn again when pipelines, workflows
+          // or metadata still refer to a file, the way deleting a file in the explorer does.
+          //
+          ExplorerPerspective explorerPerspective = ExplorerPerspective.getInstance();
+          if (explorerPerspective != null
+              && !pathsToClean.isEmpty()
+              && !explorerPerspective.confirmDeleteWithReferenceCheck(
+                  new ArrayList<>(filenames.values()),
+                  String.join(Const.CR, pathsToClean),
+                  () -> true)) {
+            return;
+          }
+
           git.cleanPaths(pathsToClean);
 
           // Close the tabs of the files which were deleted
@@ -728,17 +866,13 @@ public class GitGuiPlugin
               filenamesToClose.add(filenames.get(filePath));
             }
           }
-          ExplorerPerspective explorer = ExplorerPerspective.getInstance();
-          if (explorer != null) {
-            explorer.closeTabsForFilenames(filenamesToClose);
+          if (explorerPerspective != null) {
+            explorerPerspective.closeTabsForFilenames(filenamesToClose);
           }
 
-          // Show confirmation message once after all files have been deleted
-          MessageBox box =
-              new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_INFORMATION);
-          box.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FilesCleaned.Header"));
-          box.setMessage(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.FilesCleaned.Message"));
-          box.open();
+          showStatusMessage(
+              BaseMessages.getString(
+                  PKG, "GitGuiPlugin.Status.Cleaned", String.join(", ", pathsToClean)));
         }
       }
     } catch (Exception e) {
@@ -776,6 +910,113 @@ public class GitGuiPlugin
   }
 
   @GuiMenuElement(
+      root = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
+      parentId = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
+      id = CONTEXT_MENU_GIT_IGNORE,
+      label = "i18n::GitCommitPerspective.Menu.AddToGitIgnore.Text",
+      image = "ignore.svg")
+  public void gitIgnore() {
+    List<String> paths = getIgnorablePaths();
+    if (paths.isEmpty()) {
+      return;
+    }
+    for (String path : paths) {
+      git.addPathToIgnore(path);
+    }
+    refreshGitPerspective(true);
+    enableButtons();
+    showStatusMessage(
+        BaseMessages.getString(PKG, "GitGuiPlugin.Status.Ignored", String.join(", ", paths)));
+  }
+
+  /** The selected paths a .gitignore rule can be written for: anything but the repository root. */
+  /* package */ List<String> getIgnorablePaths() {
+    return getSelectedPaths().stream()
+        .filter(path -> !path.isEmpty() && !".".equals(path))
+        .toList();
+  }
+
+  @GuiMenuElement(
+      root = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
+      parentId = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
+      id = CONTEXT_MENU_GIT_TEXT_DIFF,
+      label = "i18n::GitCommitPerspective.Menu.ShowTextDiff.Text",
+      image = "diff-text.svg",
+      separator = true)
+  @GuiKeyboardShortcut(control = true, key = 'd')
+  @GuiOsxKeyboardShortcut(control = true, key = 'd')
+  public void gitShowTextDiff() {
+    UIFile file = getFirstSelectedChangedFile();
+    if (file == null) {
+      return;
+    }
+    try {
+      showTextFileDiff(file.getName(), VCS.WORKINGTREE, Constants.HEAD);
+    } catch (Exception e) {
+      new ErrorDialog(
+          HopGui.getInstance().getShell(),
+          BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.ShowDiffError.Header"),
+          BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.ShowDiffError.Message"),
+          e);
+    }
+  }
+
+  @GuiMenuElement(
+      root = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
+      parentId = ExplorerPerspective.GUI_PLUGIN_CONTEXT_MENU_PARENT_ID,
+      id = CONTEXT_MENU_GIT_GRAPH_DIFF,
+      label = "i18n::GitCommitPerspective.Menu.ShowGraphDiff.Text",
+      image = "diff-graph.svg")
+  public void gitShowGraphDiff() {
+    UIFile file = getFirstSelectedChangedFile();
+    if (file == null) {
+      return;
+    }
+    try {
+      showGraphFileDiff(file.getName(), VCS.WORKINGTREE, Constants.HEAD);
+    } catch (Exception e) {
+      new ErrorDialog(
+          HopGui.getInstance().getShell(),
+          BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.ShowDiffError.Header"),
+          BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.ShowDiffError.Message"),
+          e);
+    }
+  }
+
+  /**
+   * The first selected file git sees a change in. A diff shows one file, and a folder has no diff
+   * of its own.
+   */
+  /* package */ UIFile getFirstSelectedChangedFile() {
+    for (ExplorerFile explorerFile : getSelectedFiles()) {
+      UIFile file = getChangedFile(explorerFile.getFilename());
+      if (file != null) {
+        return file;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Tell the user in the status bar what an action did. That is where every git action reports an
+   * outcome the user doesn't have to act on; a failure opens an error dialog.
+   */
+  /* package */ void showStatusMessage(String message) {
+    HopGui hopGui = HopGui.peekInstance();
+    if (hopGui != null) {
+      hopGui.showStatusMessage(GuiResource.getInstance().getImageSuccess(), message);
+    }
+  }
+
+  /** Tell the user in the status bar that an action had nothing to do. */
+  /* package */ void showStatusInfo(String message) {
+    HopGui hopGui = HopGui.peekInstance();
+    if (hopGui != null) {
+      hopGui.showStatusMessage(GuiResource.getInstance().getImageInfo(), message);
+    }
+  }
+
+  @GuiMenuElement(
       root = ID_CONTEXT_MENU_GIT,
       parentId = ID_CONTEXT_MENU_GIT,
       id = CONTEXT_MENU_GIT_CREATE_BRANCH,
@@ -795,15 +1036,8 @@ public class GitGuiPlugin
     if (message != null) {
       boolean branchCreated = git.createBranch(message);
       if (branchCreated) {
-        MessageBox pullSuccessful =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_INFORMATION);
-        pullSuccessful.setText(
-            BaseMessages.getString(
-                PKG, "GitGuiPlugin.Dialog.Branch.CreateBranchSuccessFul.Header"));
-        pullSuccessful.setMessage(
-            BaseMessages.getString(
-                PKG, "GitGuiPlugin.Dialog.Branch.CreateBranchSuccessFul.Message"));
-        pullSuccessful.open();
+        showStatusMessage(
+            BaseMessages.getString(PKG, "GitGuiPlugin.Status.BranchCreated", message));
       }
 
       // Refresh the git history, file explorer tree, change colors...
@@ -862,15 +1096,9 @@ public class GitGuiPlugin
       try {
         boolean branchMerged = git.mergeBranch(branchToMerge, MergeStrategy.RECURSIVE);
         if (branchMerged) {
-          MessageBox mergeSuccessful =
-              new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_INFORMATION);
-          mergeSuccessful.setText(
+          showStatusMessage(
               BaseMessages.getString(
-                  PKG, "GitGuiPlugin.Dialog.Branch.MergeBranchSuccessFul.Header"));
-          mergeSuccessful.setMessage(
-              BaseMessages.getString(
-                  PKG, "GitGuiPlugin.Dialog.Branch.MergeBranchSuccessFul.Message"));
-          mergeSuccessful.open();
+                  PKG, "GitGuiPlugin.Status.BranchMerged", branchToMerge, git.getBranch()));
         }
       } catch (Exception ex) {
         new ErrorDialog(
@@ -925,16 +1153,6 @@ public class GitGuiPlugin
       boolean branchDeleted =
           GitBranchActions.deleteLocalBranch(HopGui.getInstance().getShell(), git, branchToDelete);
       if (branchDeleted) {
-        MessageBox pullSuccessful =
-            new MessageBox(HopGui.getInstance().getShell(), SWT.ICON_INFORMATION);
-        pullSuccessful.setText(
-            BaseMessages.getString(
-                PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranchSuccessFul.Header"));
-        pullSuccessful.setMessage(
-            BaseMessages.getString(
-                PKG, "GitGuiPlugin.Dialog.Branch.DeleteBranchSuccessFul.Message"));
-        pullSuccessful.open();
-
         // Refresh the git history, file explorer tree, change colors...
         //
         refreshGitPerspective(true);
@@ -959,12 +1177,51 @@ public class GitGuiPlugin
     }
   }
 
-  private ExplorerFile getSelectedFile() {
+  /** The files and folders selected in the explorer tree, empty when there are none. */
+  /* package */ List<ExplorerFile> getSelectedFiles() {
     ExplorerPerspective explorerPerspective = ExplorerPerspective.getInstance();
     if (explorerPerspective == null) {
-      return null;
+      return List.of();
     }
-    return explorerPerspective.getSelectedFile();
+    List<ExplorerFile> files = explorerPerspective.getSelectedFiles();
+    return files == null ? List.of() : files;
+  }
+
+  /**
+   * The selected files and folders as paths relative to the root of the repository. Git actions act
+   * on all of them: the explorer tree lets the user select several.
+   */
+  /* package */ List<String> getSelectedPaths() {
+    List<String> paths = new ArrayList<>();
+    if (git == null) {
+      return paths;
+    }
+    for (ExplorerFile explorerFile : getSelectedFiles()) {
+      String relativePath = calculateRelativePath(git.getDirectory(), explorerFile);
+      if (relativePath != null && !paths.contains(relativePath)) {
+        paths.add(relativePath);
+      }
+    }
+    return paths;
+  }
+
+  /** The files below one path that a git action offers, for example the changed ones. */
+  @FunctionalInterface
+  /* package */ interface PathFiles {
+    List<String> filesBelow(String path) throws HopException;
+  }
+
+  /**
+   * The files a git action offers for the whole selection: those below every selected path, each
+   * file once even when a folder and a file in it are both selected.
+   */
+  /* package */ static List<String> filesBelow(List<String> paths, PathFiles pathFiles)
+      throws HopException {
+    Set<String> files = new LinkedHashSet<>();
+    for (String path : paths) {
+      files.addAll(pathFiles.filesBelow(path));
+    }
+    return new ArrayList<>(files);
   }
 
   @Override
@@ -1111,14 +1368,16 @@ public class GitGuiPlugin
     String stamp = git != null ? git.getStateStamp() : null;
     Map<String, UIFile> newChangedFiles = new HashMap<>();
     Map<String, String> newIgnoredFiles = new HashMap<>();
+    Set<String> newStagedFiles = new HashSet<>();
 
     if (git != null) {
       UIGit.FileStatus status = git.getFileStatus(statusPath);
-      addFileStatus(status, newChangedFiles, newIgnoredFiles);
+      addFileStatus(status, newChangedFiles, newIgnoredFiles, newStagedFiles);
       setBranchLabel(git.getBranch());
     }
     changedFiles = newChangedFiles;
     ignoredFiles = newIgnoredFiles;
+    stagedFiles = newStagedFiles;
     lastStatusTime = startTime;
     lastStatusStamp = stamp;
     fileStatusTimes.clear();
@@ -1135,7 +1394,7 @@ public class GitGuiPlugin
       return changedFiles;
     }
     Map<String, UIFile> files = new HashMap<>();
-    addFileStatus(git.getFileStatus(null), files, new HashMap<>());
+    addFileStatus(git.getFileStatus(null), files, new HashMap<>(), new HashSet<>());
     return files;
   }
 
@@ -1167,7 +1426,13 @@ public class GitGuiPlugin
   }
 
   private void addFileStatus(
-      UIGit.FileStatus status, Map<String, UIFile> changed, Map<String, String> ignored) {
+      UIGit.FileStatus status,
+      Map<String, UIFile> changed,
+      Map<String, String> ignored,
+      Set<String> staged) {
+    for (UIFile file : status.staged()) {
+      staged.add(getAbsoluteFilename(git.getDirectory(), file.getName()));
+    }
     // Staged first: a file with unstaged changes on top of staged ones shows as unstaged
     List<UIFile> files = new ArrayList<>(status.staged());
     files.addAll(status.unstaged());
@@ -1255,7 +1520,8 @@ public class GitGuiPlugin
     UIGit.FileStatus status = git.getFileStatus(relativePath);
     changedFiles.remove(path);
     ignoredFiles.remove(path);
-    addFileStatus(status, changedFiles, ignoredFiles);
+    stagedFiles.remove(path);
+    addFileStatus(status, changedFiles, ignoredFiles, stagedFiles);
     fileStatusTimes.put(path, startTime);
     return true;
   }
@@ -1287,10 +1553,10 @@ public class GitGuiPlugin
     enableButtons();
   }
 
-  private void enableButtons() {
+  /* package */ void enableButtons() {
 
     boolean isGit = git != null;
-    boolean isSelected = isGit && getSelectedFile() != null;
+    boolean isSelected = isGit && !getSelectedFiles().isEmpty();
 
     // Only offer the git operations which make sense for what is selected:
     //
@@ -1304,10 +1570,16 @@ public class GitGuiPlugin
     boolean canCommit = isSelected && selectionContains(file -> true);
     boolean canRevert = isSelected && selectionContains(file -> !isUntracked(file));
     boolean canClean = isSelected && selectionContains(GitGuiPlugin::isUntracked);
+    boolean canUnstage = isSelected && selectionContainsStagedFile();
+    boolean canIgnore = isSelected && !getIgnorablePaths().isEmpty();
+    UIFile diffFile = isSelected ? getFirstSelectedChangedFile() : null;
+    boolean canTextDiff = diffFile != null;
+    boolean canGraphDiff = diffFile != null && FileTypeUtils.isHopFileType(diffFile.getName());
 
     GuiToolbarWidgets toolBarWidgets = ExplorerPerspective.getInstance().getToolBarWidgets();
     toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_GIT_INFO, isGit);
     toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_ADD, canAdd);
+    toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_UNSTAGE, canUnstage);
     toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_REVERT, canRevert);
     toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_CLEAN, canClean);
     toolBarWidgets.enableToolbarItem(TOOLBAR_ITEM_COMMIT, canCommit);
@@ -1318,6 +1590,10 @@ public class GitGuiPlugin
     menuWidgets.enableMenuItem(CONTEXT_MENU_GIT_COMMIT, canCommit);
     menuWidgets.enableMenuItem(CONTEXT_MENU_GIT_REVERT, canRevert);
     menuWidgets.enableMenuItem(CONTEXT_MENU_GIT_CLEAN, canClean);
+    menuWidgets.enableMenuItem(CONTEXT_MENU_GIT_UNSTAGE, canUnstage);
+    menuWidgets.enableMenuItem(CONTEXT_MENU_GIT_IGNORE, canIgnore);
+    menuWidgets.enableMenuItem(CONTEXT_MENU_GIT_TEXT_DIFF, canTextDiff);
+    menuWidgets.enableMenuItem(CONTEXT_MENU_GIT_GRAPH_DIFF, canGraphDiff);
 
     HopGui.getInstance().getStatusToolbarWidgets().enableToolbarItem(ID_TOOLBAR_ITEM_GIT, isGit);
   }
@@ -1327,24 +1603,38 @@ public class GitGuiPlugin
     return file.getChangeType() == ChangeType.ADD && !file.isStaged();
   }
 
+  /** Whether a selected file, or a file below a selected folder, has staged changes. */
+  /* package */ boolean selectionContainsStagedFile() {
+    for (ExplorerFile explorerFile : getSelectedFiles()) {
+      String selectedPath = getAbsoluteFilename(explorerFile.getFilename());
+      for (String path : stagedFiles) {
+        if (path.equals(selectedPath) || path.startsWith(selectedPath + "/")) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   /**
-   * Check the changed files of the selected file or folder against a condition. For a folder all
+   * Check the changed files of the selected files and folders against a condition. For a folder all
    * the changed files below it are taken into account.
    *
    * @param condition The condition to check
    * @return true if at least one changed file in the selection matches the condition
    */
-  private boolean selectionContains(Predicate<UIFile> condition) {
-    ExplorerFile explorerFile = getSelectedFile();
-    if (explorerFile == null || changedFiles == null) {
+  /* package */ boolean selectionContains(Predicate<UIFile> condition) {
+    if (changedFiles == null) {
       return false;
     }
-    String selectedPath = getAbsoluteFilename(explorerFile.getFilename());
-    for (Map.Entry<String, UIFile> entry : changedFiles.entrySet()) {
-      String path = entry.getKey();
-      if ((path.equals(selectedPath) || path.startsWith(selectedPath + "/"))
-          && condition.test(entry.getValue())) {
-        return true;
+    for (ExplorerFile explorerFile : getSelectedFiles()) {
+      String selectedPath = getAbsoluteFilename(explorerFile.getFilename());
+      for (Map.Entry<String, UIFile> entry : changedFiles.entrySet()) {
+        String path = entry.getKey();
+        if ((path.equals(selectedPath) || path.startsWith(selectedPath + "/"))
+            && condition.test(entry.getValue())) {
+          return true;
+        }
       }
     }
     return false;
@@ -1516,6 +1806,33 @@ public class GitGuiPlugin
     } catch (Exception e) {
       return null;
     }
+  }
+
+  /**
+   * Show the visual diff of a pipeline or workflow: the two versions side by side in their editor.
+   *
+   * @param filename the file, relative to the root of the repository
+   * @param commitIdNew the newer version, {@link VCS#WORKINGTREE} for the file on disk
+   * @param commitIdOld the older version
+   * @return false if the file is neither a pipeline nor a workflow
+   */
+  public boolean showGraphFileDiff(String filename, String commitIdNew, String commitIdOld)
+      throws HopException {
+    ExplorerPerspective perspective = HopGui.getExplorerPerspective();
+    if (perspective == null) {
+      return false;
+    }
+    if (perspective.getPipelineFileType() != null
+        && perspective.getPipelineFileType().isHandledBy(filename, false)) {
+      showPipelineFileDiff(filename, commitIdNew, commitIdOld);
+      return true;
+    }
+    if (perspective.getWorkflowFileType() != null
+        && perspective.getWorkflowFileType().isHandledBy(filename, false)) {
+      showWorkflowFileDiff(filename, commitIdNew, commitIdOld);
+      return true;
+    }
+    return false;
   }
 
   public void showPipelineFileDiff(String filename, String commitIdNew, String commitIdOld)

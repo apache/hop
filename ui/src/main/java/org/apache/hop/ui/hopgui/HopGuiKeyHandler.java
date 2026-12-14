@@ -398,6 +398,13 @@ public class HopGuiKeyHandler extends KeyAdapter {
         return false;
       }
     }
+    if (parentObject instanceof IKeyboardShortcutScope scope) {
+      try {
+        return shortcut.isGlobal() || scope.isKeyboardShortcutInScope(event.widget);
+      } catch (Exception e) {
+        return false;
+      }
+    }
     return true;
   }
 

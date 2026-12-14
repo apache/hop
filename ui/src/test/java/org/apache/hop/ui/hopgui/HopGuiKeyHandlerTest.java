@@ -662,6 +662,72 @@ class HopGuiKeyHandlerTest {
   }
 
   /** Register the shortcuts of a class the same way HopGuiEnvironment does at startup. */
+  /** A shortcut declared with an upper case letter: SWT reports the key in lower case. */
+  public static class UpperCaseShortcut {
+    public int diffs;
+
+    @GuiKeyboardShortcut(control = true, key = 'D')
+    @GuiOsxKeyboardShortcut(control = true, key = 'D')
+    public void showDiff() {
+      diffs++;
+    }
+  }
+
+  @Test
+  void anUpperCaseShortcutLetterMatchesTheKey() {
+    UpperCaseShortcut shortcuts = new UpperCaseShortcut();
+    registerShortcutsLikeHopGuiEnvironment(UpperCaseShortcut.class);
+
+    HopGuiKeyHandler keyHandler = HopGuiKeyHandler.getInstance();
+    keyHandler.addParentObjectToHandle(shortcuts);
+    try {
+      keyHandler.keyPressed(keyEvent(mock(Tree.class), 'd', SWT.CONTROL));
+      assertEquals(1, shortcuts.diffs, "Ctrl+D must run a shortcut declared as key = 'D'");
+    } finally {
+      keyHandler.removeParentObjectToHandle(shortcuts);
+    }
+  }
+
+  /** Shortcuts that only apply to one tree, like the git actions of the file explorer. */
+  public static class ScopedShortcuts implements IKeyboardShortcutScope {
+    public Tree scope;
+    public int adds;
+
+    @GuiKeyboardShortcut(control = true, alt = true, key = 'a')
+    @GuiOsxKeyboardShortcut(control = true, alt = true, key = 'a')
+    public void add() {
+      adds++;
+    }
+
+    @Override
+    public boolean isKeyboardShortcutInScope(org.eclipse.swt.widgets.Widget widget) {
+      return widget == scope;
+    }
+  }
+
+  @Test
+  void aScopedShortcutLeavesKeysOutsideItsScopeAlone() {
+    ScopedShortcuts shortcuts = new ScopedShortcuts();
+    shortcuts.scope = mock(Tree.class);
+    registerShortcutsLikeHopGuiEnvironment(ScopedShortcuts.class);
+
+    HopGuiKeyHandler keyHandler = HopGuiKeyHandler.getInstance();
+    keyHandler.addParentObjectToHandle(shortcuts);
+    try {
+      KeyEvent elsewhere = keyEvent(mock(Tree.class), 'a', SWT.CONTROL | SWT.ALT);
+      keyHandler.keyPressed(elsewhere);
+      assertEquals(0, shortcuts.adds, "The shortcut must not run outside its scope");
+      assertTrue(elsewhere.doit, "A key outside the scope must not be consumed");
+
+      KeyEvent inScope = keyEvent(shortcuts.scope, 'a', SWT.CONTROL | SWT.ALT);
+      keyHandler.keyPressed(inScope);
+      assertEquals(1, shortcuts.adds, "The shortcut runs in its scope");
+      assertFalse(inScope.doit, "The key is consumed when the shortcut ran");
+    } finally {
+      keyHandler.removeParentObjectToHandle(shortcuts);
+    }
+  }
+
   private void registerShortcutsLikeHopGuiEnvironment(Class<?> guiPluginClass) {
     GuiRegistry registry = GuiRegistry.getInstance();
     if (registry.getKeyboardShortcuts(guiPluginClass.getName()) != null) {

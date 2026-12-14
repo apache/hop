@@ -34,6 +34,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.io.output.TeeOutputStream;
@@ -318,6 +319,15 @@ public class HopGui
   public static final String ID_MAIN_TOOLBAR_LOG_OFF = "toolbar-10900-log-off";
 
   public static final String ID_STATUS_TOOLBAR = "HopGui-Status-Toolbar";
+
+  /**
+   * The status bar label showing the outcome of the last action, see {@link #showStatusMessage}.
+   */
+  public static final String ID_STATUS_TOOLBAR_MESSAGE = "toolbar-item-90000-status-message";
+
+  /** How long a status message stays before it is cleared, in milliseconds. */
+  public static final int STATUS_MESSAGE_DURATION_MS = 10_000;
+
   public static final String ID_NOTIFICATION_TOOLBAR = "HopGui-Notification-Toolbar";
 
   public static final String GUI_PLUGIN_PERSPECTIVES_PARENT_ID = "HopGui-Perspectives";
@@ -368,6 +378,11 @@ public class HopGui
 
   private Control statusToolbar;
   private GuiToolbarWidgets statusToolbarWidgets;
+
+  /** Clears the status message once its time is up. Replaced by every new message. */
+  @Getter(AccessLevel.NONE)
+  @Setter(AccessLevel.NONE)
+  private Runnable statusMessageClearer;
 
   private Control notificationToolbar;
   private GuiToolbarWidgets notificationToolbarWidgets;
@@ -1629,6 +1644,58 @@ public class HopGui
       toolTip = "i18n::HopGui.Toolbar.User.Tooltip")
   public void toolbarLoggedInUser() {
     // Display-only label; no action
+  }
+
+  /**
+   * Status bar label with the outcome of the last action, such as "3 files restored". Text and icon
+   * are set by {@link #showStatusMessage(Image, String)}. Click is a no-op.
+   */
+  @GuiToolbarElement(
+      root = ID_STATUS_TOOLBAR,
+      id = ID_STATUS_TOOLBAR_MESSAGE,
+      type = GuiToolbarElementType.LABEL,
+      label = "",
+      separator = true)
+  public void statusToolbarMessage() {
+    // Display-only label; no action
+  }
+
+  /**
+   * Tell the user what an action did, in the status bar at the bottom of the window. Use it for an
+   * outcome the user doesn't have to act on; an error belongs in an {@link ErrorDialog}. Only the
+   * first line is shown, the whole message is the tooltip. The message is also written to the log,
+   * and it is cleared after {@link #STATUS_MESSAGE_DURATION_MS} or by the next message.
+   *
+   * @param image the icon in front of the message, for example {@link
+   *     GuiResource#getImageSuccess()}; null for none
+   * @param message the message; null or empty clears the status bar
+   */
+  public void showStatusMessage(Image image, String message) {
+    if (statusToolbarWidgets == null || display == null || display.isDisposed()) {
+      return;
+    }
+    if (display.getThread() != Thread.currentThread()) {
+      display.asyncExec(() -> showStatusMessage(image, message));
+      return;
+    }
+    if (statusMessageClearer != null) {
+      display.timerExec(-1, statusMessageClearer);
+      statusMessageClearer = null;
+    }
+    if (StringUtils.isEmpty(message)) {
+      statusToolbarWidgets.setToolbarLabelImage(ID_STATUS_TOOLBAR_MESSAGE, null);
+      statusToolbarWidgets.setToolbarLabelText(ID_STATUS_TOOLBAR_MESSAGE, "", "");
+      return;
+    }
+    getLog().logBasic(message);
+
+    statusToolbarWidgets.setToolbarLabelImage(ID_STATUS_TOOLBAR_MESSAGE, image);
+    statusToolbarWidgets.setToolbarLabelText(
+        ID_STATUS_TOOLBAR_MESSAGE, StatusLine.of(message), message);
+
+    Runnable clearer = () -> showStatusMessage(null, null);
+    statusMessageClearer = clearer;
+    display.timerExec(STATUS_MESSAGE_DURATION_MS, clearer);
   }
 
   @GuiMenuElement(

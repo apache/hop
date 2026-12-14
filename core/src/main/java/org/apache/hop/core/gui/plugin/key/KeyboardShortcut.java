@@ -51,7 +51,7 @@ public class KeyboardShortcut {
     this.control = shortcut.control();
     this.shift = shortcut.shift();
     this.command = shortcut.command();
-    this.keyCode = shortcut.key();
+    this.keyCode = normalizeKeyCode(shortcut.key());
     this.global = shortcut.global();
     this.parentClassName = parentMethod.getDeclaringClass().getName();
     this.parentMethodName = parentMethod.getName();
@@ -63,7 +63,7 @@ public class KeyboardShortcut {
     this.control = shortcut.control();
     this.shift = shortcut.shift();
     this.command = shortcut.command();
-    this.keyCode = shortcut.key();
+    this.keyCode = normalizeKeyCode(shortcut.key());
     this.global = shortcut.global();
     this.parentClassName = parentMethod.getDeclaringClass().getName();
     this.parentMethodName = parentMethod.getName();
@@ -317,7 +317,22 @@ public class KeyboardShortcut {
    * @param keyCode The keyCode to set
    */
   public void setKeyCode(int keyCode) {
-    this.keyCode = keyCode;
+    this.keyCode = normalizeKeyCode(keyCode);
+  }
+
+  /**
+   * The key code a key event carries for a key. SWT reports a letter key in lower case, with or
+   * without Shift, so a shortcut written with an upper case letter ({@code key = 'D'}) would never
+   * match: store it in lower case.
+   *
+   * @param keyCode the key of a shortcut
+   * @return the key code to match key events against
+   */
+  public static int normalizeKeyCode(int keyCode) {
+    if (keyCode >= 'A' && keyCode <= 'Z') {
+      return Character.toLowerCase(keyCode);
+    }
+    return keyCode;
   }
 
   /**
