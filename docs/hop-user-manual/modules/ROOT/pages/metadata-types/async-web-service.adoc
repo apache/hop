@@ -30,7 +30,19 @@ This web service variant is used to execute long-running workflows. Instead of g
 |===
 |Option |Description
 |Name|The name to be used for this Asynchronous Web Services
-|Enabled|Boolean flag to indicated whether this web service is enabled or not
+|Enabled a|Boolean flag to indicate whether this web service is enabled or not.
+
+Fill in a variable in the field next to the checkbox, for example `${ASYNC_SERVICE_ENABLED}`, to decide this on the server.
+When a variable is filled in, the checkbox is greyed out. Hop Server resolves the variable on every `asyncRun` call (case-insensitive, surrounding spaces are ignored):
+
+* `Y`, `YES`, `TRUE`, `T` or `1`: enabled
+* `N`, `NO`, `FALSE`, `F` or `0`: disabled
+* empty, or the variable is not set: the checkbox decides
+* any other value: the call is refused and Hop Server logs an error
+
+The variable is resolved with the variables of Hop Server: system properties (`-D`), `hop-config.json` and the project or environment configuration of the server.
+Operating system environment variables count only when xref:variables.adoc#_available_global_variables[HOP_IMPORT_ENVIRONMENT_VARIABLES] is enabled.
+Parameters of the `asyncRun` call are passed to the workflow and do not enable or disable the service.
 |Filename|The workflow to use for this web service, with options to open the selected workflow ('Open'), create a new workflow ('New'), or browse to select an existing workflow ('Browse')
 |Status variables (, separated)|List the variables that are being reported back when the asynchronous status service is queried
 |Content variable|The name of the variable which will contain the content body of the service call

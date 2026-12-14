@@ -1,0 +1,10 @@
+{
+  "name" : "async-0025-variable-invalid",
+  "enabled" : true,
+  "enabledVariable" : "${ASYNC_IT_0025_INVALID}",
+  "filename" : "/hop_server_volume/0025-async-noop.hwf",
+  "statusVariables" : "",
+  "bodyContentVariable" : "",
+  "runConfigurationName" : "",
+  "headerContentVariable" : ""
+}
