@@ -23,20 +23,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.database.Database;
@@ -55,21 +52,20 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Extensions and secrets on a new connection, against the real DuckDB driver. */
+/**
+ * The session setup without network or extensions. Installing and loading real extensions, and the
+ * secrets DuckDB makes from storage connections, are tested in integration-tests/duckdb.
+ */
 class DuckDbSessionSetupTest {
 
   @BeforeAll
   static void setUpClass() throws Exception {
     HopClientEnvironment.init();
     PluginRegistry registry = PluginRegistry.getInstance();
-    for (Class<?> type :
-        List.of(
-            DuckDbSecretsTest.TestMinioConnection.class,
-            DuckDbSecretsTest.TestAzureConnection.class)) {
-      String key = type.getAnnotation(HopMetadata.class).key();
-      if (registry.findPluginWithId(MetadataPluginType.class, key) == null) {
-        registry.registerPluginClass(type.getName(), MetadataPluginType.class, HopMetadata.class);
-      }
+    Class<?> type = DuckDbSecretsTest.TestMinioConnection.class;
+    String key = type.getAnnotation(HopMetadata.class).key();
+    if (registry.findPluginWithId(MetadataPluginType.class, key) == null) {
+      registry.registerPluginClass(type.getName(), MetadataPluginType.class, HopMetadata.class);
     }
   }
 
@@ -87,31 +83,21 @@ class DuckDbSessionSetupTest {
         new SimpleLoggingObject("test", LoggingObjectType.GENERAL, null), variables, databaseMeta);
   }
 
-  private static String setting(Connection connection, String sql) throws SQLException {
-    try (PreparedStatement statement = connection.prepareStatement(sql);
-        ResultSet resultSet = statement.executeQuery()) {
-      return resultSet.next() ? resultSet.getString(1) : null;
-    }
-  }
-
   @Test
-  void theFolderComesFirstThenEachExtensionIsInstalledAndLoaded() throws Exception {
+  void theFolderIsQuotedAndTheExtensionsAreNames() throws Exception {
     assertEquals(
-        List.of(
-            "SET extension_directory = '/opt/duck''s'",
-            "INSTALL httpfs",
-            "LOAD httpfs",
-            "INSTALL spatial",
-            "LOAD spatial"),
-        DuckDbSessionSetup.extensionStatements(" /opt/duck's ", "httpfs, ,spatial"));
-    assertTrue(DuckDbSessionSetup.extensionStatements(null, null).isEmpty());
+        "SET extension_directory = '/opt/duck''s'",
+        DuckDbSessionSetup.folderStatement(" /opt/duck's "));
+    assertNull(DuckDbSessionSetup.folderStatement(" "));
+    assertEquals(
+        List.of("httpfs", "spatial"), DuckDbSessionSetup.extensionNames("httpfs, ,spatial"));
+    assertTrue(DuckDbSessionSetup.extensionNames(null).isEmpty());
   }
 
   @Test
   void anExtensionNameIsAnIdentifier() {
     assertThrows(
-        HopDatabaseException.class,
-        () -> DuckDbSessionSetup.extensionStatements(null, "json; DROP TABLE x"));
+        HopDatabaseException.class, () -> DuckDbSessionSetup.extensionNames("json; DROP TABLE x"));
   }
 
   @Test
@@ -119,30 +105,54 @@ class DuckDbSessionSetupTest {
     assertFalse(DuckDbSessionSetup.isNeeded(new DuckDBDatabaseMeta()));
   }
 
-  /** json is built into the driver, so this needs no download. */
+  /** INSTALL downloads even an extension that is built into the driver, like json. */
   @Test
-  void theConnectionUsesTheExtensionFolderAndLoadsTheExtensions(@TempDir Path folder)
-      throws Exception {
-    DuckDBDatabaseMeta dialect = new DuckDBDatabaseMeta();
-    dialect.setExtensionDirectory("${EXTENSIONS}");
-    dialect.setExtensions("json");
-    Variables variables = new Variables();
-    variables.setVariable("EXTENSIONS", folder.toString());
+  void anExtensionDuckDbAlreadyHasIsLoadedWithoutInstallingIt() throws Exception {
+    assertEquals(
+        List.of(
+            "SET extension_directory = '/opt/duckdb'",
+            DuckDbSessionSetup.INSTALLED_SQL,
+            "LOAD json"),
+        statementsFor("json", true));
+  }
 
-    Database database = database(connection(dialect), variables);
-    database.connect();
-    try {
-      assertEquals(
-          folder.toString(),
-          setting(database.getConnection(), "SELECT current_setting('extension_directory')"));
-      assertEquals(
-          "true",
-          setting(
-              database.getConnection(),
-              "SELECT loaded FROM duckdb_extensions() WHERE extension_name = 'json'"));
-    } finally {
-      database.disconnect();
-    }
+  @Test
+  void anExtensionDuckDbDoesNotHaveIsInstalledThenLoaded() throws Exception {
+    assertEquals(
+        List.of(
+            "SET extension_directory = '/opt/duckdb'",
+            DuckDbSessionSetup.INSTALLED_SQL,
+            "INSTALL httpfs",
+            "LOAD httpfs"),
+        statementsFor("httpfs", false));
+  }
+
+  /** The statements the setup prepares, where DuckDB says whether the extension is installed. */
+  private static List<String> statementsFor(String extension, boolean installed) throws Exception {
+    List<String> statements = new ArrayList<>();
+    ResultSet answer = mock(ResultSet.class);
+    when(answer.next()).thenReturn(true);
+    when(answer.getBoolean(1)).thenReturn(installed);
+    PreparedStatement check = mock(PreparedStatement.class);
+    when(check.executeQuery()).thenReturn(answer);
+    Connection connection = mock(Connection.class);
+    when(connection.prepareStatement(anyString()))
+        .thenAnswer(
+            invocation -> {
+              String sql = invocation.getArgument(0);
+              statements.add(sql);
+              return DuckDbSessionSetup.INSTALLED_SQL.equals(sql)
+                  ? check
+                  : mock(PreparedStatement.class);
+            });
+
+    DuckDBDatabaseMeta dialect = new DuckDBDatabaseMeta();
+    dialect.setExtensionDirectory("/opt/duckdb");
+    dialect.setExtensions(extension);
+    DuckDbSessionSetup.apply(dialect, connection, new Variables(), null, null);
+
+    verify(check).setString(1, extension);
+    return statements;
   }
 
   @Test
@@ -159,114 +169,6 @@ class DuckDbSessionSetupTest {
     assertNull(database.getConnection());
   }
 
-  /**
-   * The secret really is created. S3 secrets come with DuckDB's httpfs extension, which DuckDB
-   * downloads the first time, so this is skipped where it cannot be had.
-   */
-  @Test
-  void aMinioConnectionBecomesAnS3Secret() throws Exception {
-    try (Connection connection = DriverManager.getConnection("jdbc:duckdb:")) {
-      assumeTrue(available(connection, "httpfs"), "httpfs cannot be installed");
-
-      MemoryMetadataProvider provider = metadata("lake");
-      DuckDBDatabaseMeta dialect = new DuckDBDatabaseMeta();
-      dialect.setStorageConnections("lake=s3://lake-bucket");
-      DuckDbSessionSetup.apply(dialect, connection, new Variables(), null, provider);
-
-      assertEquals(
-          "s3 ['s3://lake-bucket']",
-          setting(
-              connection,
-              "SELECT type || ' ' || CAST(scope AS VARCHAR) FROM duckdb_secrets()"
-                  + " WHERE name = 'lake'"));
-    }
-  }
-
-  /**
-   * The transforms of a pipeline connect at the same moment, and each makes the same secrets. With
-   * secrets of the whole database DuckDB fails most of them with a write-write conflict.
-   */
-  @Test
-  void connectionsOpenedAtTheSameTimeAllGetTheSecret(@TempDir Path folder) throws Exception {
-    assumeExtension("httpfs");
-    DatabaseMeta databaseMeta = file(folder, "lake");
-    IVariables execution = execution(metadata("lake"));
-
-    int transforms = 16;
-    CountDownLatch together = new CountDownLatch(1);
-    List<Future<String>> connects = new ArrayList<>();
-    try (Database open = database(databaseMeta, execution);
-        ExecutorService executor = Executors.newFixedThreadPool(transforms)) {
-      open.connect();
-      for (int i = 0; i < transforms; i++) {
-        connects.add(
-            executor.submit(
-                () -> {
-                  together.await();
-                  try (Database database = database(databaseMeta, execution)) {
-                    database.connect();
-                    return setting(database.getConnection(), "SELECT name FROM duckdb_secrets()");
-                  }
-                }));
-      }
-      together.countDown();
-      for (Future<String> connect : connects) {
-        assertEquals("lake", connect.get());
-      }
-    }
-  }
-
-  /** A file can be open in several projects at once: each connection has the secrets of its own. */
-  @Test
-  void aSecretIsOnlyThereForItsOwnConnection(@TempDir Path folder) throws Exception {
-    assumeExtension("httpfs");
-    DatabaseMeta databaseMeta = file(folder, "lake");
-    String whichKey =
-        "SELECT regexp_extract(secret_string, 'key_id=([^;]*)', 1) FROM duckdb_secrets()";
-
-    try (Database sales = database(databaseMeta, execution(minio("lake", "sales-key", "pw")));
-        Database finance = database(databaseMeta, execution(minio("lake", "finance-key", "pw")));
-        Database reader = database(file(folder, null), execution(metadata("x")))) {
-      sales.connect();
-      finance.connect();
-      reader.connect();
-
-      assertEquals("sales-key", setting(sales.getConnection(), whichKey));
-      assertEquals("finance-key", setting(finance.getConnection(), whichKey));
-      assertNull(setting(reader.getConnection(), whichKey));
-      assertNull(
-          setting(reader.getConnection(), "SELECT name FROM which_secret('s3://lake/x', 's3')"));
-    }
-  }
-
-  /** Any SQL can turn on DuckDB's query log, which holds the text of every statement after that. */
-  @Test
-  void theQueryLogHoldsTheStatementsWithoutTheCredentials(@TempDir Path folder) throws Exception {
-    assumeExtension("httpfs");
-    assumeExtension("azure");
-    MemoryMetadataProvider provider = minio("lake", "minioadmin", "minio-pw");
-    DuckDbSecretsTest.TestAzureConnection azure = new DuckDbSecretsTest.TestAzureConnection();
-    azure.setName("archive");
-    azure.setStorageAccountName("acct");
-    azure.setStorageAccountKey("YXp1cmUtcHc=");
-    provider.getSerializer(DuckDbSecretsTest.TestAzureConnection.class).save(azure);
-
-    try (Database other = database(file(folder, null), execution(metadata("x")));
-        Database database = database(file(folder, "lake, archive"), execution(provider))) {
-      other.connect();
-      setting(other.getConnection(), "CALL enable_logging(level = 'trace')");
-      database.connect();
-      assertEquals("2", setting(database.getConnection(), "SELECT count(*) FROM duckdb_secrets()"));
-
-      // The values searched for are put together, not to find this query itself.
-      String count = "SELECT count(DISTINCT message) FROM duckdb_logs WHERE message LIKE ";
-      assertEquals(
-          "2", setting(other.getConnection(), count + "'CREATE OR REPLACE SECRET%IN connection%'"));
-      assertEquals("0", setting(other.getConnection(), count + "'%minio' || '-pw%'"));
-      assertEquals("0", setting(other.getConnection(), count + "'%YXp1' || 'cmUtcHc%'"));
-    }
-  }
-
   /** A pipeline sent to a Hop Server brings its own metadata, which is not that of the server. */
   @Test
   void theStorageConnectionsAreThoseOfTheExecution(@TempDir Path folder) throws Exception {
@@ -276,16 +178,11 @@ class DuckDbSessionSetupTest {
   }
 
   private static MemoryMetadataProvider metadata(String storageConnection) throws Exception {
-    return minio(storageConnection, "minioadmin", "minio-pw");
-  }
-
-  private static MemoryMetadataProvider minio(String name, String accessKey, String secretKey)
-      throws Exception {
     MemoryMetadataProvider provider = new MemoryMetadataProvider();
     DuckDbSecretsTest.TestMinioConnection minio = new DuckDbSecretsTest.TestMinioConnection();
-    minio.setName(name);
-    minio.setAccessKey(accessKey);
-    minio.setSecretKey(secretKey);
+    minio.setName(storageConnection);
+    minio.setAccessKey("minioadmin");
+    minio.setSecretKey("minio-pw");
     minio.setEndPointHostname("localhost:9000");
     provider.getSerializer(DuckDbSecretsTest.TestMinioConnection.class).save(minio);
     return provider;
@@ -307,22 +204,5 @@ class DuckDbSessionSetupTest {
     DatabaseMeta databaseMeta = connection(dialect);
     databaseMeta.setDBName(folder.resolve("shared.duckdb").toString());
     return databaseMeta;
-  }
-
-  private static void assumeExtension(String extension) throws SQLException {
-    try (Connection connection = DriverManager.getConnection("jdbc:duckdb:")) {
-      assumeTrue(available(connection, extension), extension + " cannot be installed");
-    }
-  }
-
-  private static boolean available(Connection connection, String extension) {
-    try (PreparedStatement install = connection.prepareStatement("INSTALL " + extension);
-        PreparedStatement load = connection.prepareStatement("LOAD " + extension)) {
-      install.execute();
-      load.execute();
-      return true;
-    } catch (SQLException e) {
-      return false;
-    }
   }
 }

@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0014-query-log</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Any SQL can turn on DuckDB's query log, which then holds the text of every statement. The log is turned on first, then a pipeline connects with a storage connection. The log has the statement that made the secret, without the secret key.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/14 12:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/14 12:00:00.000</modified_date>
+  </info>
+  <notepads>
+  </notepads>
+  <order>
+    <hop>
+      <from>Turn on the query log</from>
+      <to>Make the secret</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Make the secret</from>
+      <to>Read the query log</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Read the query log</from>
+      <to>got &lt;&gt; expected?</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>got &lt;&gt; expected?</from>
+      <to>Abort</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>got &lt;&gt; expected?</from>
+      <to>ok</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>Turn on the query log</name>
+    <type>TableInput</type>
+    <description>The connection turns on the query log when it connects.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>duckdb-query-log</connection>
+    <sql>SELECT 1 AS go</sql>
+    <limit>0</limit>
+    <lookup></lookup>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>N</variables_active>
+    <specify_fields>N</specify_fields>
+    <validate_specified_fields>N</validate_specified_fields>
+    <attributes/>
+    <GUI>
+      <xloc>64</xloc>
+      <yloc>48</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Make the secret</name>
+    <type>PipelineExecutor</type>
+    <description>Connects to the database later than the other transforms, with a storage connection.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <run_configuration>local</run_configuration>
+    <filename>${PROJECT_HOME}/0014-query-log-secret.hpl</filename>
+    <group_size>1</group_size>
+    <group_field/>
+    <group_time/>
+    <parameters>
+      <inherit_all_vars>Y</inherit_all_vars>
+    </parameters>
+    <execution_result_target_transform>Read the query log</execution_result_target_transform>
+    <execution_time_field></execution_time_field>
+    <execution_result_field></execution_result_field>
+    <execution_errors_field>ExecutionNrErrors</execution_errors_field>
+    <execution_lines_read_field></execution_lines_read_field>
+    <execution_lines_written_field></execution_lines_written_field>
+    <execution_lines_input_field></execution_lines_input_field>
+    <execution_lines_output_field></execution_lines_output_field>
+    <execution_lines_rejected_field></execution_lines_rejected_field>
+    <execution_lines_updated_field></execution_lines_updated_field>
+    <execution_lines_deleted_field></execution_lines_deleted_field>
+    <execution_files_retrieved_field></execution_files_retrieved_field>
+    <execution_exit_status_field></execution_exit_status_field>
+    <execution_log_text_field></execution_log_text_field>
+    <execution_log_channelid_field></execution_log_channelid_field>
+    <result_rows_target_transform/>
+    <result_files_target_transform/>
+    <result_files_file_name_field/>
+    <executors_output_transform/>
+    <attributes/>
+    <GUI>
+      <xloc>192</xloc>
+      <yloc>48</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Read the query log</name>
+    <type>TableInput</type>
+    <description>Its connection is open from the start, so the database and its log stay while the other pipeline runs. Gets the number of errors of that pipeline.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>duckdb-query-log</connection>
+    <sql>SELECT 'query log: the pipeline that made the secret ran' AS chk, CAST(? AS BIGINT) AS got, CAST(0 AS BIGINT) AS expected
+UNION ALL
+SELECT 'query log: the statement that made the secret is logged' AS chk, COUNT(DISTINCT message) AS got, 1 AS expected FROM duckdb_logs WHERE message LIKE 'CREATE OR REPLACE SECRET%IN connection%'
+UNION ALL
+-- The key is put together, not to find this query itself.
+SELECT 'query log: the secret key is not' AS chk, COUNT(*) AS got, 0 AS expected FROM duckdb_logs WHERE message LIKE '%' || 'ApacheHopSecret' || 'Key%'</sql>
+    <limit>0</limit>
+    <lookup>Make the secret</lookup>
+    <execute_each_row>Y</execute_each_row>
+    <variables_active>N</variables_active>
+    <specify_fields>N</specify_fields>
+    <validate_specified_fields>N</validate_specified_fields>
+    <attributes/>
+    <GUI>
+      <xloc>320</xloc>
+      <yloc>160</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>got &lt;&gt; expected?</name>
+    <type>FilterRows</type>
+    <description></description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <send_true_to>Abort</send_true_to>
+    <send_false_to>ok</send_false_to>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <leftvalue>got</leftvalue>
+        <function>&lt;&gt;</function>
+        <rightvalue>expected</rightvalue>
+      </condition>
+    </compare>
+    <attributes/>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>160</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Abort</name>
+    <type>Abort</type>
+    <description>A check failed: the row is logged.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <row_threshold>0</row_threshold>
+    <message>The DuckDB query log holds a credential of a storage connection</message>
+    <always_log_rows>Y</always_log_rows>
+    <abort_option>ABORT_WITH_ERROR</abort_option>
+    <attributes/>
+    <GUI>
+      <xloc>784</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>ok</name>
+    <type>Dummy</type>
+    <description></description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <attributes/>
+    <GUI>
+      <xloc>784</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>
