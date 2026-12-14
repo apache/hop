@@ -248,7 +248,10 @@ public class TextFileInput extends BaseFileInputTransform<TextFileInputMeta, Tex
     return true;
   }
 
-  /** What the copies of one transform share: their file lists, and the plan when in parallel. */
+  /**
+   * What the copies of one transform share: their file lists, the count of files found, and the
+   * plan when in parallel.
+   */
   private static final class Shared {
     /**
      * The files of each copy, by copy number: its own file list, or the filenames it received from
@@ -258,6 +261,11 @@ public class TextFileInput extends BaseFileInputTransform<TextFileInputMeta, Tex
 
     /** The copies that still have to hand in their files. */
     private int copiesToHandIn;
+
+    /** The copies that still have to count the files they found, and the files found so far. */
+    private int copiesToCount;
+
+    private int filesFound;
 
     /** A copy reported a file that several copies would read; the others stop quietly. */
     private boolean problemReported;
@@ -274,6 +282,7 @@ public class TextFileInput extends BaseFileInputTransform<TextFileInputMeta, Tex
 
     private Shared(int copies, int copiesHere) {
       copiesToHandIn = copiesHere;
+      copiesToCount = copiesHere;
       for (int copy = 0; copy < copies; copy++) {
         sourcesByCopy.add(List.of());
       }
@@ -298,6 +307,25 @@ public class TextFileInput extends BaseFileInputTransform<TextFileInputMeta, Tex
    */
   private int copiesHere() {
     return Math.max(1, getPipeline().getComponentCopies(getTransformName()).size());
+  }
+
+  /**
+   * Count the files this copy found. The last copy to count warns when no copy found any: a copy
+   * without files of its own is no reason to warn while another copy reads.
+   */
+  private void countFilesFound() {
+    if (isStopped()) {
+      return;
+    }
+    Shared shared = shared();
+    boolean noFiles;
+    synchronized (shared) {
+      shared.filesFound += data.files.nrOfFiles();
+      noFiles = --shared.copiesToCount == 0 && shared.filesFound == 0;
+    }
+    if (noFiles) {
+      logNoFilesFoundWarning();
+    }
   }
 
   /**
@@ -517,6 +545,7 @@ public class TextFileInput extends BaseFileInputTransform<TextFileInputMeta, Tex
     if (first) {
       first = false;
       prepareToRowProcessing(meta.getErrorHandling().isErrorIgnored());
+      countFilesFound();
 
       if (sharesFiles() && (!shareFiles() || (!data.parallel && !everyFileReadByOneCopy()))) {
         setOutputDone();
