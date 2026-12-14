@@ -44,9 +44,24 @@ public final class SparkHopColumns {
             Const.NVL(System.getProperty(Const.HOP_EMPTY_STRING_DIFFERS_FROM_NULL, "N"), "N"));
   }
 
+  /** Hop's null test: for a String field an empty string is null too. */
+  public static Column isNull(Column column, IValueMeta valueMeta) {
+    if (valueMeta.isString() && emptyStringIsNull()) {
+      return column.isNull().or(column.equalTo(""));
+    }
+    return column.isNull();
+  }
+
   /** The column as the Spark type the field travels as. */
   public static Column as(Column column, IValueMeta valueMeta) throws HopException {
     return column.cast(HopSparkRowConverter.toDataType(valueMeta));
+  }
+
+  /** A Hop value of the field as a Spark literal of the field's Spark type; null stays null. */
+  public static Column literal(IValueMeta valueMeta, Object hopValue) throws HopException {
+    Object sparkValue =
+        hopValue == null ? null : HopSparkRowConverter.toSparkValue(valueMeta, hopValue);
+    return as(functions.lit(sparkValue), valueMeta);
   }
 
   /**

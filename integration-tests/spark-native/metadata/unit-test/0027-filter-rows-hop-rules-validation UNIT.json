@@ -1,0 +1,305 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-s-equals-empty-golden",
+      "transform_name": "verify s equals empty"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-s-is-null-golden",
+      "transform_name": "verify s is null"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-n-larger-than-2-golden",
+      "transform_name": "verify n larger than 2"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-n-smaller-than-x-golden",
+      "transform_name": "verify n smaller than x"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-s-like-a-golden",
+      "transform_name": "verify s like a"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-s-regexp-golden",
+      "transform_name": "verify s regexp"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-s-in-list-golden",
+      "transform_name": "verify s in list"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-t-equals-n-golden",
+      "transform_name": "verify t equals n"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-not-n-or-s-golden",
+      "transform_name": "verify not n or s"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0027-filter-rows-hop-rules-s-and-x-golden",
+      "transform_name": "verify s and x"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0027-filter-rows-hop-rules-validation UNIT",
+  "description": "Checks the output of 0027-filter-rows-hop-rules against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0027-filter-rows-hop-rules-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

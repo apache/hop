@@ -57,6 +57,8 @@ public final class SparkConst {
   public static final String JOIN_ROWS_PLUGIN_ID = "JoinRows";
   public static final String MASK_FIELDS_PLUGIN_ID = "MaskFields";
   public static final String DUMMY_PLUGIN_ID = "Dummy";
+  public static final String FILTER_ROWS_PLUGIN_ID = "FilterRows";
+  public static final String SWITCH_CASE_PLUGIN_ID = "SwitchCase";
 
   /** Add sequence: one counter over all partitions instead of one per partition. */
   public static final String ADD_SEQUENCE_PLUGIN_ID = "Sequence";

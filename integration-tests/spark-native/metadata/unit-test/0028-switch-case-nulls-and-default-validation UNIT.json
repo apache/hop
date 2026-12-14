@@ -1,0 +1,247 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0028-switch-case-nulls-and-default-apple-golden",
+      "transform_name": "verify apple"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0028-switch-case-nulls-and-default-Apple-or-b-golden",
+      "transform_name": "verify Apple or b"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0028-switch-case-nulls-and-default-banana-and-apple-golden",
+      "transform_name": "verify banana and apple"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0028-switch-case-nulls-and-default-null-or-empty-golden",
+      "transform_name": "verify null or empty"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0028-switch-case-nulls-and-default-other-s-golden",
+      "transform_name": "verify other s"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0028-switch-case-nulls-and-default-one-golden",
+      "transform_name": "verify one"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0028-switch-case-nulls-and-default-three-or-nine-golden",
+      "transform_name": "verify three or nine"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "t",
+          "data_set_field": "t"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0028-switch-case-nulls-and-default-other-n-golden",
+      "transform_name": "verify other n"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0028-switch-case-nulls-and-default-validation UNIT",
+  "description": "Checks the output of 0028-switch-case-nulls-and-default against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0028-switch-case-nulls-and-default-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

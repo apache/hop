@@ -253,6 +253,12 @@
         </dependency>
         <dependency>
             <groupId>org.apache.hop</groupId>
+            <artifactId>hop-transform-filterrows</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.hop</groupId>
             <artifactId>hop-transform-groupby</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
@@ -280,6 +286,12 @@
         <dependency>
             <groupId>org.apache.hop</groupId>
             <artifactId>hop-transform-sort</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.hop</groupId>
+            <artifactId>hop-transform-switchcase</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
@@ -449,13 +461,6 @@
         <dependency>
             <groupId>org.apache.hop</groupId>
             <artifactId>hop-transform-filestoresult</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <!-- Filter Rows for target-stream unit tests -->
-        <dependency>
-            <groupId>org.apache.hop</groupId>
-            <artifactId>hop-transform-filterrows</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

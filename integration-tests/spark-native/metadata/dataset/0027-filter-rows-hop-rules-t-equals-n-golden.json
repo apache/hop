@@ -1,0 +1,48 @@
+{
+  "base_filename": "0027-filter-rows-hop-rules-t-equals-n-golden.csv",
+  "name": "0027-filter-rows-hop-rules-t-equals-n-golden",
+  "description": "Local engine: t = n: a String compared with an Integer field, evaluated with Hop's own code",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "id",
+      "field_format": "#"
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "s",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "t",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "n",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "x",
+      "field_format": ""
+    }
+  ],
+  "folder_name": ""
+}

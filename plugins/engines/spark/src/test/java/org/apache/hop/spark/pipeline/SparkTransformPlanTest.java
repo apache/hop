@@ -23,10 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
-import org.apache.hop.core.Condition;
 import org.apache.hop.core.HopEnvironment;
-import org.apache.hop.core.row.ValueMetaAndData;
-import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -34,12 +34,12 @@ import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.addsequence.AddSequenceMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
-import org.apache.hop.pipeline.transforms.filterrows.FilterRowsMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupByMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupingField;
 import org.apache.hop.pipeline.transforms.injector.InjectorField;
 import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
 import org.apache.hop.pipeline.transforms.tableinput.TableInputMeta;
+import org.apache.hop.spark.core.PassThroughTransformMeta;
 import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
 import org.apache.hop.spark.pipeline.SparkTransformPlan.Kind;
 import org.apache.hop.spark.util.SparkConst;
@@ -53,6 +53,9 @@ class SparkTransformPlanTest {
   @BeforeAll
   static void init() throws Exception {
     HopEnvironment.init();
+    PluginRegistry.getInstance()
+        .registerPluginClass(
+            PassThroughTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
   }
 
   @Test
@@ -64,7 +67,7 @@ class SparkTransformPlanTest {
 
   @Test
   void aHopTransformOnItsOwnRunsOnEveryPartition() throws Exception {
-    Map<String, SparkTransformPlan> plan = plan(pipeline(source(), filter("above"), dummy("out")));
+    Map<String, SparkTransformPlan> plan = plan(pipeline(source(), hop("above"), dummy("out")));
 
     assertEquals(new SparkTransformPlan(Kind.HOP, null), plan.get("above"));
   }
@@ -72,7 +75,7 @@ class SparkTransformPlanTest {
   @Test
   void neighbouringHopTransformsRunInOneChain() throws Exception {
     Map<String, SparkTransformPlan> plan =
-        plan(pipeline(source(), filter("above"), filter("below"), dummy("out")));
+        plan(pipeline(source(), hop("above"), hop("below"), dummy("out")));
 
     for (String name : new String[] {"above", "below"}) {
       assertEquals(Kind.HOP_FUSED, plan.get(name).kind());
@@ -142,9 +145,9 @@ class SparkTransformPlanTest {
   @Test
   void aChainStartsWhereTheRunStartsItWhateverOrderTheTransformsWereAdded() throws Exception {
     TransformMeta src = source();
-    TransformMeta a = filter("a");
-    TransformMeta b = filter("b");
-    TransformMeta c = filter("c");
+    TransformMeta a = hop("a");
+    TransformMeta b = hop("b");
+    TransformMeta c = hop("c");
     TransformMeta out = dummy("out");
     PipelineMeta pipelineMeta = new PipelineMeta();
     for (TransformMeta transformMeta : new TransformMeta[] {out, c, b, a, src}) {
@@ -165,8 +168,8 @@ class SparkTransformPlanTest {
 
   @Test
   void aTransformThatIsNotConnectedIsLeftOutAsARunLeavesItOut() throws Exception {
-    PipelineMeta pipelineMeta = pipeline(source(), filter("above"), dummy("out"));
-    pipelineMeta.addTransform(filter("loose"));
+    PipelineMeta pipelineMeta = pipeline(source(), hop("above"), dummy("out"));
+    pipelineMeta.addTransform(hop("loose"));
 
     Map<String, SparkTransformPlan> plan = plan(pipelineMeta);
 
@@ -176,11 +179,11 @@ class SparkTransformPlanTest {
 
   @Test
   void aTransformForcedOntoTheDriverRunsThere() throws Exception {
-    TransformMeta above = filter("above");
+    TransformMeta above = hop("above");
     SparkRunMode.setOverride(above, SparkRunMode.OVERRIDE_FORCE_DRIVER_ONLY);
 
     SparkTransformPlan plan =
-        plan(pipeline(source(), above, filter("below"), dummy("out"))).get("above");
+        plan(pipeline(source(), above, hop("below"), dummy("out"))).get("above");
 
     assertEquals(Kind.DRIVER, plan.kind());
     assertEquals("Spark Run Mode of the transform: Force Driver Only.", plan.reason());
@@ -190,13 +193,13 @@ class SparkTransformPlanTest {
   void theRunConfigurationPutsHopTransformsOnTheDriver() throws Exception {
     SparkPipelineRunConfiguration runConfiguration = new SparkPipelineRunConfiguration();
     runConfiguration.setGenericTransformRunMode(SparkRunMode.DRIVER_ONLY.name());
-    TransformMeta below = filter("below");
+    TransformMeta below = hop("below");
     SparkRunMode.setOverride(below, SparkRunMode.OVERRIDE_FORCE_DISTRIBUTED);
 
     Map<String, SparkTransformPlan> plan =
         HopPipelineMetaToSparkConverter.plan(
             new Variables(),
-            pipeline(source(), filter("above"), below, dummy("out")),
+            pipeline(source(), hop("above"), below, dummy("out")),
             runConfiguration);
 
     assertEquals(Kind.DRIVER, plan.get("above").kind());
@@ -255,15 +258,9 @@ class SparkTransformPlanTest {
     return of(name, SparkConst.DUMMY_PLUGIN_ID, new DummyMeta());
   }
 
-  private static TransformMeta filter(String name) throws Exception {
-    FilterRowsMeta meta = new FilterRowsMeta();
-    meta.setCondition(
-        new Condition(
-            "n",
-            Condition.Function.LARGER,
-            null,
-            new ValueMetaAndData(new ValueMetaInteger("constant"), 2L)));
-    return of(name, "FilterRows", meta);
+  /** A Hop transform without a Spark version. */
+  private static TransformMeta hop(String name) {
+    return of(name, PassThroughTransformMeta.ID, new PassThroughTransformMeta());
   }
 
   private static TransformMeta of(String name, String pluginId, ITransformMeta meta) {

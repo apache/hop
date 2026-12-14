@@ -53,6 +53,7 @@ import org.apache.hop.spark.pipeline.handler.SparkDetectLastRowHandler;
 import org.apache.hop.spark.pipeline.handler.SparkDummyHandler;
 import org.apache.hop.spark.pipeline.handler.SparkFileInputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkFileOutputHandler;
+import org.apache.hop.spark.pipeline.handler.SparkFilterRowsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkGenericTransformHandler;
 import org.apache.hop.spark.pipeline.handler.SparkGroupByHandler;
 import org.apache.hop.spark.pipeline.handler.SparkJdbcInputHandler;
@@ -65,6 +66,7 @@ import org.apache.hop.spark.pipeline.handler.SparkMergeJoinHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSampleRowsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSortRowsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSqlHandler;
+import org.apache.hop.spark.pipeline.handler.SparkSwitchCaseHandler;
 import org.apache.hop.spark.pipeline.handler.SparkUniqueRowsByHashSetHandler;
 import org.apache.hop.spark.pipeline.handler.SparkUniqueRowsHandler;
 import org.apache.hop.spark.util.SparkConst;
@@ -117,6 +119,8 @@ public class HopPipelineMetaToSparkConverter {
           SparkConst.DUMMY_PLUGIN_ID,
           SparkConst.GROUP_BY_PLUGIN_ID,
           SparkConst.UNIQUE_ROWS_BY_HASH_SET_PLUGIN_ID,
+          SparkConst.FILTER_ROWS_PLUGIN_ID,
+          SparkConst.SWITCH_CASE_PLUGIN_ID,
           SparkConst.ADD_SEQUENCE_PLUGIN_ID,
           SparkConst.SAMPLE_ROWS_PLUGIN_ID,
           SparkConst.DETECT_LAST_ROW_PLUGIN_ID);
@@ -321,6 +325,8 @@ public class HopPipelineMetaToSparkConverter {
     register(SparkConst.SPARK_SQL_PLUGIN_ID, () -> new SparkSqlHandler());
     register(SparkConst.TABLE_INPUT_PLUGIN_ID, () -> new SparkJdbcInputHandler());
     register(SparkConst.DUMMY_PLUGIN_ID, () -> new SparkDummyHandler());
+    register(SparkConst.FILTER_ROWS_PLUGIN_ID, () -> new SparkFilterRowsHandler());
+    register(SparkConst.SWITCH_CASE_PLUGIN_ID, () -> new SparkSwitchCaseHandler());
     register(SparkConst.GROUP_BY_PLUGIN_ID, () -> new SparkGroupByHandler(genericTransformHandler));
     register(
         SparkConst.ADD_SEQUENCE_PLUGIN_ID,
