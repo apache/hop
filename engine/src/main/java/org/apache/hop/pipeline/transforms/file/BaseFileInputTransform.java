@@ -116,6 +116,12 @@ public abstract class BaseFileInputTransform<
     return true;
   }
 
+  protected void logNoFilesFoundWarning() {
+    if (!isStopped() && isBasic()) {
+      logBasic(BaseMessages.getString(PKG, "BaseFileInputTransform.Log.Warning.NoFilesFound"));
+    }
+  }
+
   protected boolean handleOpenFileException(
       Exception e, boolean errorIgnored, boolean skipBadFiles) {
     String errorMsg =
@@ -283,10 +289,6 @@ public abstract class BaseFileInputTransform<
     }
 
     if (data.files.nrOfFiles() == 0) {
-      if (isDetailed()) {
-        logDetailed(
-            BaseMessages.getString(PKG, "BaseFileInputTransform.Log.Error.NoFilesSpecified"));
-      }
       return null;
     }
     return infoTransform;

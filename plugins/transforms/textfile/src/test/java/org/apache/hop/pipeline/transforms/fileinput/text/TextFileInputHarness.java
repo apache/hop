@@ -103,6 +103,14 @@ final class TextFileInputHarness {
     addFile(meta, file.toString());
   }
 
+  /** Adds an optional file (fileRequired = false) by its VFS name or path. */
+  static void addOptionalFile(TextFileInputMeta meta, String file) {
+    InputFile inputFile = new InputFile();
+    inputFile.setFileName(file);
+    inputFile.setFileRequired(false);
+    meta.getFileInput().getInputFiles().add(inputFile);
+  }
+
   /** Adds a file by its VFS name, like ram:///data/file.csv. */
   static void addFile(TextFileInputMeta meta, String file) {
     InputFile inputFile = new InputFile();
@@ -125,7 +133,12 @@ final class TextFileInputHarness {
 
   /** Runs the transform with its static file list. */
   static Result run(TextFileInputMeta meta, int copies) throws HopException {
-    return execute(meta, copies, null);
+    return run(meta, copies, LogLevel.ERROR);
+  }
+
+  /** Runs the transform with its static file list at the given log level. */
+  static Result run(TextFileInputMeta meta, int copies, LogLevel logLevel) throws HopException {
+    return execute(meta, copies, null, true, logLevel);
   }
 
   /**
@@ -135,6 +148,12 @@ final class TextFileInputHarness {
   static Result runWithFilenames(TextFileInputMeta meta, int copies, List<Path> files)
       throws HopException {
     return runWithFilenames(meta, copies, files, true);
+  }
+
+  /** As above, at the given log level. */
+  static Result runWithFilenames(
+      TextFileInputMeta meta, int copies, List<Path> files, LogLevel logLevel) throws HopException {
+    return runWithFilenames(meta, copies, files, true, FILENAME_FIELD, logLevel);
   }
 
   /**
@@ -155,19 +174,30 @@ final class TextFileInputHarness {
       boolean distribute,
       String filenameField)
       throws HopException {
+    return runWithFilenames(meta, copies, files, distribute, filenameField, LogLevel.ERROR);
+  }
+
+  /** As above, at the given log level. */
+  static Result runWithFilenames(
+      TextFileInputMeta meta,
+      int copies,
+      List<Path> files,
+      boolean distribute,
+      String filenameField,
+      LogLevel logLevel)
+      throws HopException {
     meta.getFileInput().setAcceptingFilenames(true);
     meta.getFileInput().setAcceptingTransformName(FILENAMES);
     meta.getFileInput().setAcceptingField(filenameField);
-    return execute(meta, copies, files, distribute);
-  }
-
-  private static Result execute(TextFileInputMeta meta, int copies, List<Path> filenames)
-      throws HopException {
-    return execute(meta, copies, filenames, true);
+    return execute(meta, copies, files, distribute, logLevel);
   }
 
   private static Result execute(
-      TextFileInputMeta meta, int copies, List<Path> filenames, boolean distribute)
+      TextFileInputMeta meta,
+      int copies,
+      List<Path> filenames,
+      boolean distribute,
+      LogLevel logLevel)
       throws HopException {
     PipelineMeta pipelineMeta = new PipelineMeta();
     pipelineMeta.setName("Text file input harness");
@@ -188,7 +218,7 @@ final class TextFileInputHarness {
     }
 
     LocalPipelineEngine pipeline = new LocalPipelineEngine(pipelineMeta);
-    pipeline.setLogLevel(LogLevel.ERROR);
+    pipeline.setLogLevel(logLevel);
     List<List<Object[]>> rowsByCopy = new ArrayList<>();
     IRowMeta[] rowMeta = new IRowMeta[1];
     try {
