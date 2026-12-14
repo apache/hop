@@ -31,6 +31,13 @@ public class OptionalPluginInfo {
   private String description;
   private String installPath;
 
+  /**
+   * A file, relative to the Hop home, whose presence means this plugin is installed. Needed when
+   * several plugins install into the same folder, as the Beam runner plugins do: there the folder
+   * alone does not tell which of them is installed. Empty to use the installPath folder.
+   */
+  private String installMarker;
+
   /** Where this entry came from (e.g. {@code apache}, repository id, catalog URL). */
   private String source;
 

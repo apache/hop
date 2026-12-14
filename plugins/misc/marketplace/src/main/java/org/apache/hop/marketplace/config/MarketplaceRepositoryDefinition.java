@@ -288,6 +288,7 @@ public final class MarketplaceRepositoryDefinition {
       info.setMinHopVersion(stringVal(m.get("minHopVersion")));
       info.setMaxHopVersion(stringVal(m.get("maxHopVersion")));
       info.setExclusiveGroup(stringVal(m.get("exclusiveGroup")));
+      info.setInstallMarker(stringVal(m.get("installMarker")));
       Object fullClient = m.get("fullClient");
       info.setFullClient(fullClient == null ? null : Boolean.valueOf(String.valueOf(fullClient)));
       info.setSource(stringVal(m.get("source")));
@@ -420,6 +421,9 @@ public final class MarketplaceRepositoryDefinition {
         }
         if (StringUtils.isNotBlank(p.getMaxHopVersion())) {
           m.put("maxHopVersion", p.getMaxHopVersion());
+        }
+        if (StringUtils.isNotBlank(p.getInstallMarker())) {
+          m.put("installMarker", p.getInstallMarker());
         }
         if (StringUtils.isNotBlank(p.getExclusiveGroup())) {
           m.put("exclusiveGroup", p.getExclusiveGroup());

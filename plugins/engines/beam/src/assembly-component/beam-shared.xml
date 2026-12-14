@@ -1,0 +1,105 @@
+<!--
+  ~ Licensed to the Apache Software Foundation (ASF) under one or more
+  ~ contributor license agreements.  See the NOTICE file distributed with
+  ~ this work for additional information regarding copyright ownership.
+  ~ The ASF licenses this file to You under the Apache License, Version 2.0
+  ~ (the "License"); you may not use this file except in compliance with
+  ~ the License.  You may obtain a copy of the License at
+  ~
+  ~       http://www.apache.org/licenses/LICENSE-2.0
+  ~
+  ~ Unless required by applicable law or agreed to in writing, software
+  ~ distributed under the License is distributed on an "AS IS" BASIS,
+  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  ~ See the License for the specific language governing permissions and
+  ~ limitations under the License.
+  -->
+
+<!--
+  The part every Beam plugin zip shares: the shared Beam jar, the plugin folder files, the
+  samples, lib/core and the plugin lib folder. Two Beam plugins installed side by side write these
+  files twice, so they must be the same in every zip (checked in the all module).
+-->
+<component xmlns="http://maven.apache.org/ASSEMBLY-COMPONENT/2.2.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/ASSEMBLY-COMPONENT/2.2.0 http://maven.apache.org/xsd/assembly-component-2.2.0.xsd">
+    <files>
+        <file>
+            <source>${project.basedir}/../core/src/main/resources/version.xml</source>
+            <outputDirectory>plugins/engines/beam</outputDirectory>
+            <filtered>true</filtered>
+        </file>
+        <file>
+            <source>${project.basedir}/../core/src/main/resources/dependencies.xml</source>
+            <outputDirectory>plugins/engines/beam</outputDirectory>
+            <filtered>true</filtered>
+        </file>
+    </files>
+
+    <fileSets>
+        <fileSet>
+            <directory>${project.basedir}/../core/src/main/samples</directory>
+            <outputDirectory>config/projects/samples/</outputDirectory>
+        </fileSet>
+    </fileSets>
+
+    <dependencySets>
+        <!-- The shared Beam jar, and in the all-runners zip the runner engine jars -->
+        <dependencySet>
+            <scope>runtime</scope>
+            <useProjectArtifact>false</useProjectArtifact>
+            <includes>
+                <include>org.apache.hop:hop-engines-beam-*:jar</include>
+            </includes>
+            <outputDirectory>plugins/engines/beam</outputDirectory>
+        </dependencySet>
+
+        <!-- The Beam SDK, the runner and everything they need. The Hop jars of the Beam plugins go
+             to the plugin folder, the Spark client pack to lib/spark-client. -->
+        <dependencySet>
+            <scope>runtime</scope>
+            <useProjectArtifact>false</useProjectArtifact>
+            <excludes>
+                <exclude>org.apache.hop:hop-engines-beam*</exclude>
+                <exclude>org.apache.spark:spark-core_2.12</exclude>
+                <exclude>org.apache.spark:spark-streaming_2.12</exclude>
+                <exclude>org.apache.spark:spark-launcher_2.12</exclude>
+                <exclude>org.apache.spark:spark-kvstore_2.12</exclude>
+                <exclude>org.apache.spark:spark-network-common_2.12</exclude>
+                <exclude>org.apache.spark:spark-network-shuffle_2.12</exclude>
+                <exclude>org.apache.spark:spark-unsafe_2.12</exclude>
+                <exclude>org.apache.spark:spark-tags_2.12</exclude>
+                <!-- snowflake-jdbc embeds com.github.luben.zstd.Zstd. Keep that jar, and the
+                     Snowflake IO jar that loads it, off the shared lib/core classpath. -->
+                <exclude>org.apache.beam:beam-sdks-java-io-snowflake</exclude>
+                <exclude>net.snowflake:snowflake-jdbc</exclude>
+                <!-- The hop launcher adds plugins/engines/beam/lib/* to the application
+                     classpath. A PostgreSQL driver in either lib/core or that plugin lib is
+                     loaded by the app classloader, and PostgreSQL Bulk Loader cannot cast
+                     that PgConnection to the database plugin's PGConnection. The connector
+                     is packaged under plugins/engines/beam/lib without the driver. The
+                     driver stays in lib/jdbc. This exclude is a backstop if a dependency
+                     pulls org.postgresql:postgresql back into the runtime tree. -->
+                <exclude>io.debezium:debezium-connector-postgres</exclude>
+                <exclude>org.postgresql:postgresql</exclude>
+                <!-- hadoop-common depends on com.jcraft:jsch 0.1.55. A second jsch jar
+                     in lib/core is loaded in filesystem order. 0.1.55 fails the SSH
+                     private-key test with "Auth fail" against OpenSSH 9.x. mwiede
+                     jsch, packaged by hop-core, stays. -->
+                <exclude>com.jcraft:jsch</exclude>
+            </excludes>
+            <outputDirectory>lib/core</outputDirectory>
+        </dependencySet>
+
+        <dependencySet>
+            <scope>runtime</scope>
+            <useProjectArtifact>false</useProjectArtifact>
+            <includes>
+                <include>org.apache.beam:beam-sdks-java-io-snowflake:jar</include>
+                <include>net.snowflake:snowflake-jdbc:jar</include>
+                <include>io.debezium:debezium-connector-postgres:jar</include>
+            </includes>
+            <outputDirectory>plugins/engines/beam/lib</outputDirectory>
+        </dependencySet>
+    </dependencySets>
+</component>

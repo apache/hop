@@ -106,8 +106,12 @@ public class PluginUninstaller {
         leftovers.add(relative);
       }
     }
+    // A file another installed plugin also ships stays: plugins that share a folder, as the Beam
+    // runner plugins do, each list the shared files.
+    Set<String> otherReceiptPaths = PluginInstaller.pathsOfOtherReceipts(hopHome, artifactId, log);
     for (String relative : PluginInstaller.nullSafe(receipt.getPaths())) {
-      if (obsolete.contains(relative)) {
+      if (obsolete.contains(relative)
+          || otherReceiptPaths.contains(PluginInstaller.normalizeRelative(relative))) {
         continue;
       }
       try {

@@ -22,8 +22,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class OptionalPluginCatalogTest {
 
@@ -95,5 +98,24 @@ class OptionalPluginCatalogTest {
     // Registry entries carry no groupId, so lookup matches by artifactId regardless of the group
     // requested (receipts fall back to the default group). Enforcement relies on this leniency.
     assertTrue(OptionalPluginCatalog.lookup("com.example", "hop-tech-opentelemetry-light") != null);
+  }
+
+  @Test
+  void beamPluginsSharingAFolderAreInstalledByTheirOwnMarker(@TempDir Path hopHome)
+      throws Exception {
+    OptionalPluginInfo dataflow =
+        OptionalPluginCatalog.lookup("org.apache.hop", "hop-engines-beam-dataflow");
+    OptionalPluginInfo flink =
+        OptionalPluginCatalog.lookup("org.apache.hop", "hop-engines-beam-flink");
+    assertEquals("plugins/engines/beam", dataflow.getInstallPath());
+    assertEquals(dataflow.getInstallPath(), flink.getInstallPath());
+    assertFalse(dataflow.getFullClient());
+
+    // Only the Dataflow plugin is installed: the shared folder alone says nothing
+    Files.createDirectories(hopHome.resolve("plugins/engines/beam"));
+    Files.writeString(hopHome.resolve(dataflow.getInstallMarker()), "{}");
+
+    assertTrue(OptionalPluginCatalog.isInstalledOnDisk(hopHome, dataflow));
+    assertFalse(OptionalPluginCatalog.isInstalledOnDisk(hopHome, flink));
   }
 }

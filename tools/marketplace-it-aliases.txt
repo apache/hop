@@ -25,7 +25,7 @@
 # Add a line only when the names genuinely differ — a new plugin whose IT project
 # matches its module name needs nothing here.
 
-beam      beam_directrunner
+all       beam_directrunner
 google    gcp
 mongodb   mongo
 script    scripting

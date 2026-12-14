@@ -67,6 +67,9 @@ import org.w3c.dom.NodeList;
  * --version 2.20.0 [--deps dependency-list.txt] [--pom pom.xml] [--out target/plugin-manifest.json]
  * </pre>
  *
+ * <p>With {@code --shared-folder true} the manifest is named after the artifact, for a plugin that
+ * shares its folder with other plugins.
+ *
  * <p>With {@code --base true} it describes the base of a client zip instead: the jars under {@code
  * lib/} that come from the client module's own dependencies (hop-core, hop-engine, hop-ui and what
  * they need), not the plugins it bundles. See {@link #generateBase}.
@@ -89,6 +92,12 @@ public class PluginManifestGenerator {
   private static final List<String> ID_MEMBERS = List.of("id", "key", "type", "code");
 
   private final Consumer<String> warnings;
+
+  /**
+   * Other plugins install into the same plugin folder: see {@link
+   * PluginManifest#getSharedFolder()}.
+   */
+  private boolean sharedFolder;
 
   /** Warnings go to standard output. */
   public PluginManifestGenerator() {
@@ -125,6 +134,7 @@ public class PluginManifestGenerator {
 
     PluginManifest manifest =
         new PluginManifestGenerator()
+            .sharedFolder(Boolean.parseBoolean(options.get("shared-folder")))
             .run(
                 zip,
                 require(options, "group"),
@@ -135,6 +145,18 @@ public class PluginManifestGenerator {
                 Boolean.parseBoolean(options.get("base")),
                 out);
     System.out.println("[hop-manifest] " + summary(manifest));
+  }
+
+  /**
+   * Mark the plugin as one of several that install into the same folder, so its manifest is named
+   * after the artifact.
+   *
+   * @param sharedFolder true when other plugins share the plugin folder
+   * @return this generator
+   */
+  public PluginManifestGenerator sharedFolder(boolean sharedFolder) {
+    this.sharedFolder = sharedFolder;
+    return this;
   }
 
   /**
@@ -237,6 +259,9 @@ public class PluginManifestGenerator {
         manifest.setKind(PluginManifest.Kind.PLUGIN);
         String versionFile = versionFiles.get(0);
         manifest.setFolder(versionFile.substring(0, versionFile.lastIndexOf('/')));
+        if (sharedFolder) {
+          manifest.setSharedFolder(true);
+        }
       } else {
         manifest.setKind(PluginManifest.Kind.ENGINE);
       }

@@ -32,12 +32,40 @@ plugins:
     description: Run pipelines on Apache Spark (local or cluster).
     installPath: plugins/engines/spark
     modulePath: plugins/engines/spark
+  # The Beam plugins all install into plugins/engines/beam and can be installed side by side:
+  # installMarker (each plugin's own manifest) tells which of them is installed. Each one carries
+  # the shared Beam code, the Direct runner and all Beam transforms.
   - artifactId: hop-engines-beam
-    name: Apache Beam engine
+    name: Apache Beam (all runners)
     category: Engines
-    description: Beam pipeline engine and transforms; SDKs unpack into lib/core with the plugin.
+    description: Beam pipeline engines for Direct, Dataflow, Flink and Spark, and the Beam transforms.
     installPath: plugins/engines/beam
-    modulePath: plugins/engines/beam
+    installMarker: plugins/engines/beam/hop-engines-beam.plugin-manifest.json
+    modulePath: plugins/engines/beam/all
+  - artifactId: hop-engines-beam-dataflow
+    name: Apache Beam Dataflow
+    category: Engines
+    description: Beam pipeline engines for Direct and Google Cloud Dataflow, and the Beam transforms.
+    installPath: plugins/engines/beam
+    installMarker: plugins/engines/beam/hop-engines-beam-dataflow.plugin-manifest.json
+    modulePath: plugins/engines/beam/dataflow
+    fullClient: false
+  - artifactId: hop-engines-beam-flink
+    name: Apache Beam Flink
+    category: Engines
+    description: Beam pipeline engines for Direct and Apache Flink, and the Beam transforms.
+    installPath: plugins/engines/beam
+    installMarker: plugins/engines/beam/hop-engines-beam-flink.plugin-manifest.json
+    modulePath: plugins/engines/beam/flink
+    fullClient: false
+  - artifactId: hop-engines-beam-spark
+    name: Apache Beam Spark
+    category: Engines
+    description: Beam pipeline engines for Direct and Apache Spark, and the Beam transforms.
+    installPath: plugins/engines/beam
+    installMarker: plugins/engines/beam/hop-engines-beam-spark.plugin-manifest.json
+    modulePath: plugins/engines/beam/spark
+    fullClient: false
   #
   # Transforms
   #

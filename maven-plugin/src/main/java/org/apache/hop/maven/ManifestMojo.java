@@ -95,6 +95,14 @@ public class ManifestMojo extends AbstractMojo {
   private boolean base;
 
   /**
+   * Other plugins install into the same plugin folder, as the Beam runner plugins do. The manifest
+   * is then named {@code <artifactId>.plugin-manifest.json} instead of {@code
+   * plugin-manifest.json}.
+   */
+  @Parameter(property = "hop.manifest.sharedFolder", defaultValue = "false")
+  private boolean sharedFolder;
+
+  /**
    * Only dependencies in this scope get coordinates, as with {@code dependency:list}: {@code
    * runtime} (compile and runtime), {@code compile} (compile, provided and system), {@code
    * provided}, {@code system} or {@code test}. Empty for all of them.
@@ -118,7 +126,8 @@ public class ManifestMojo extends AbstractMojo {
           "includeScope must be runtime, compile, provided, system or test, not " + includeScope);
     }
     Path zipPath = zipToDescribe();
-    PluginManifestGenerator generator = new PluginManifestGenerator(getLog()::warn);
+    PluginManifestGenerator generator =
+        new PluginManifestGenerator(getLog()::warn).sharedFolder(sharedFolder);
     try {
       PluginManifest manifest =
           generator.run(

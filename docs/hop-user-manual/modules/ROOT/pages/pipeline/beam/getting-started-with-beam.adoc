@@ -47,6 +47,28 @@ Here is the documentation for the relevant plugins:
 ** xref:pipeline/beam/dataflowPipeline/google-dataflow-pipeline.adoc[Dataflow pipeline template]
 * xref:pipeline/pipeline-run-configurations/beam-direct-pipeline-engine.adoc[Beam Direct pipeline engine]
 
+== Installing the Beam engines
+
+The Beam engines come from the marketplace.
+Install the plugin for the runner you use, or the one with all runners:
+
+[options="header"]
+|===
+|Marketplace plugin |Engines
+|Apache Beam Dataflow (`hop-engines-beam-dataflow`) |Direct, Dataflow
+|Apache Beam Flink (`hop-engines-beam-flink`) |Direct, Flink
+|Apache Beam Spark (`hop-engines-beam-spark`) |Direct, Spark
+|Apache Beam (all runners) (`hop-engines-beam`) |Direct, Dataflow, Flink, Spark
+|===
+
+Every one of them carries all the Beam transforms, so a single install is enough.
+A runner plugin leaves out the libraries of the other runners: a Dataflow install has no Spark or Flink jars in `lib/core`, and its fat jar has none either.
+The plugins install side by side, into the same `plugins/engines/beam` folder: installing the Flink plugin next to the Dataflow one adds the Flink engine, and removing it again leaves the Dataflow engine working.
+Keep the Beam plugins you install at the same version: the marketplace refuses a Beam plugin whose shared files differ from those of a Beam plugin that is installed already.
+
+Your pipelines and run configurations do not change with the plugin you pick.
+A run configuration for an engine whose plugin is not installed does not load until you install it.
+
 [[supportedversions]]
 == What software versions are supported
 

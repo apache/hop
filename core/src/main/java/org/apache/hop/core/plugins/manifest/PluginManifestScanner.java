@@ -27,7 +27,8 @@ import java.util.stream.Stream;
 
 /**
  * Finds the manifests of everything installed in a Hop home: {@code plugins/**}{@code
- * /plugin-manifest.json} for plugins and {@code lib/core/*-manifest.json} for engine modules.
+ * /plugin-manifest.json} (or {@code <artifactId>.plugin-manifest.json} in a shared folder) for
+ * plugins and {@code lib/core/*-manifest.json} for engine modules.
  */
 public class PluginManifestScanner {
 
@@ -44,7 +45,7 @@ public class PluginManifestScanner {
       try (Stream<Path> stream = Files.walk(plugins, PLUGIN_FOLDER_DEPTH)) {
         for (Path file :
             stream
-                .filter(p -> p.getFileName().toString().equals(PluginManifest.PLUGIN_FILE_NAME))
+                .filter(p -> PluginManifest.isPluginManifestFileName(p.getFileName().toString()))
                 .toList()) {
           PluginManifest manifest = PluginManifest.read(file);
           found.put(relative(hopHome, file), manifest);

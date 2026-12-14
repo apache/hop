@@ -123,6 +123,8 @@ Without it, an object created by one classloader will not cast to the class the 
 == The plugin manifest
 
 Every plugin zip carries a record of what it installs: `plugins/<category>/<plugin>/plugin-manifest.json`, next to `version.xml`.
+Plugins that install into the same folder, as the Beam runner plugins do in `plugins/engines/beam`, set `hop.manifest.sharedFolder=true` so each manifest is named after its artifact: `plugins/engines/beam/hop-engines-beam-dataflow.plugin-manifest.json`.
+The marketplace keeps a file of a shared folder until the last plugin that lists it is uninstalled, and refuses to install a plugin that would replace such a file with other content.
 A module whose zip only fills `lib/core`, such as `hop-misc-naming` or `hop-misc-static-schema`, carries the same record as `lib/core/<artifactId>-manifest.json`.
 The client describes its own base the same way, in `lib/core/hop-client-manifest.json`: the jars `hop-core`, `hop-engine`, `hop-ui` and `hop-ui-rcp` bring along, and the SWT jars, but not the plugins it bundles (their own manifests describe those).
 

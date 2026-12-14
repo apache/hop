@@ -310,6 +310,20 @@ public class PluginInstaller {
     Map<String, String> checksums = new LinkedHashMap<>();
     List<String> relativePaths = unzipAllowedEntries(zipFile, stageRoot, checksums);
 
+    // Plugins may install the same file into a shared plugin folder, as the Beam runner plugins
+    // do, but only with the same content: refuse to overwrite what another plugin relies on.
+    List<String> conflicts =
+        conflictingPluginFiles(hopHome, coordinates.artifactId(), checksums, log);
+    if (!conflicts.isEmpty()) {
+      deleteRecursive(stageRoot);
+      throw new HopException(
+          "Cannot install "
+              + coordinates.gav()
+              + ": it would replace files another installed plugin also ships, with other"
+              + " content. Update that plugin to the same version first: "
+              + String.join(", ", conflicts));
+    }
+
     // Read the receipt of the version installed now before the new receipt replaces it: the
     // files only that version has must go, or both versions end up on the classpath.
     InstallReceipt previous = readReceipt(hopHome, coordinates.artifactId());
@@ -1841,6 +1855,35 @@ public class PluginInstaller {
   }
 
   /** Paths (normalised) that the receipts of every other marketplace artifact list. */
+  /**
+   * The plugin files (not the shared {@code lib/core} jars) that another installed plugin also
+   * ships with other content than the zip being installed.
+   *
+   * @param checksums the SHA-256 of each file of the zip being installed, by relative path
+   * @return one line per conflicting file, naming the plugin that installed it
+   */
+  static List<String> conflictingPluginFiles(
+      Path hopHome, String artifactId, Map<String, String> checksums, ILogChannel log)
+      throws HopException {
+    List<String> conflicts = new ArrayList<>();
+    for (InstallReceipt other : readAllReceipts(hopHome, log)) {
+      if (artifactId.equals(other.getArtifactId()) || other.isUninstallPending()) {
+        continue;
+      }
+      for (Map.Entry<String, String> entry : nullSafe(other.getChecksums()).entrySet()) {
+        String relative = normalizeRelative(entry.getKey());
+        String ours = checksums.get(relative);
+        if (ours != null
+            && !isSharedCorePath(relative)
+            && entry.getValue() != null
+            && !ours.equalsIgnoreCase(entry.getValue())) {
+          conflicts.add(relative + " (" + other.getArtifactId() + ")");
+        }
+      }
+    }
+    return conflicts;
+  }
+
   static Set<String> pathsOfOtherReceipts(Path hopHome, String artifactId, ILogChannel log)
       throws HopException {
     Set<String> paths = new HashSet<>();

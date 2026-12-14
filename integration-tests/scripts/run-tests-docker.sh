@@ -479,6 +479,11 @@ lean_image_name() {
   echo "hop-lean-$(echo "$1" | tr '[:upper:]_' '[:lower:]-')-image"
 }
 
+# The lean image of a project that uses the Hop fat jar, with the fat jar built from its lean client
+lean_beam_image_name() {
+  echo "hop-lean-$(echo "$1" | tr '[:upper:]_' '[:lower:]-')-beam-image"
+}
+
 build_lean_image() {
   local project="$1"
   local plugins_file="$2"
@@ -501,7 +506,15 @@ build_lean_image() {
     HOP_IT_CLIENT_DIR="./assemblies/client/target/lean/${project}/hop" \
     docker compose -f ${DOCKER_FILES_DIR}/integration-tests-base.yaml build \
     --build-arg JENKINS_USER=${JENKINS_USER} --build-arg JENKINS_UID=${JENKINS_UID} \
-    --build-arg JENKINS_GROUP=${JENKINS_GROUP} --build-arg JENKINS_GID=${JENKINS_GID}
+    --build-arg JENKINS_GROUP=${JENKINS_GROUP} --build-arg JENKINS_GID=${JENKINS_GID} || return 1
+  if grep -rqs "hop-fatjar.jar" "$(dirname "${plugins_file}")" 2>/dev/null; then
+    echo "Project ${project} needs the Hop fat jar; building $(lean_beam_image_name "${project}")"
+    HOP_IT_IMAGE="$(lean_image_name "${project}")" \
+      HOP_IT_BEAM_IMAGE="$(lean_beam_image_name "${project}")" \
+      HOP_SPARK_CLIENT_VERSION="${HOP_SPARK_CLIENT_VERSION}" \
+      docker compose -f ${DOCKER_FILES_DIR}/integration-tests-beam-base.yaml build \
+      --build-arg HOP_SPARK_CLIENT_VERSION="${HOP_SPARK_CLIENT_VERSION}" || return 1
+  fi
 }
 
 # Loop over project folders
@@ -559,12 +572,14 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
         write_surefire_env_failure "${PROJECT_NAME}" \
           "Could not build the lean client image ${LEAN_IMAGE} from $d/marketplace-plugins.txt. Check the log above."
       fi
-      docker rmi "${LEAN_IMAGE}" 2>/dev/null || true
+      docker rmi "$(lean_beam_image_name "${PROJECT_NAME}")" "${LEAN_IMAGE}" 2>/dev/null || true
       rm -rf "${LEAN_CLIENT_ROOT:?}/${PROJECT_NAME}"
       continue
     fi
-    # The compose files run integration_test on ${HOP_IT_IMAGE:-hop-base-image}
+    # The compose files run integration_test on ${HOP_IT_IMAGE:-hop-base-image}, or for a project
+    # that uses the fat jar on ${HOP_IT_BEAM_IMAGE:-hop-beam-image}
     export HOP_IT_IMAGE="${LEAN_IMAGE}"
+    export HOP_IT_BEAM_IMAGE="$(lean_beam_image_name "${PROJECT_NAME}")"
     export HOP_IT_CLIENT_DIR="./assemblies/client/target/lean/${PROJECT_NAME}/hop"
   fi
 
@@ -630,10 +645,10 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
     cleanup_project "${PROJECT_NAME}"
   fi
   if [ -n "${LEAN_IMAGE}" ]; then
-    unset HOP_IT_IMAGE HOP_IT_CLIENT_DIR
+    unset HOP_IT_IMAGE HOP_IT_BEAM_IMAGE HOP_IT_CLIENT_DIR
     if [ "${KEEP_IMAGES}" != "true" ]; then
-      # cleanup_project already removed it when the project has its own compose file
-      docker rmi "${LEAN_IMAGE}" 2>/dev/null || true
+      # cleanup_project already removed them when the project has its own compose file
+      docker rmi "$(lean_beam_image_name "${PROJECT_NAME}")" "${LEAN_IMAGE}" 2>/dev/null || true
       rm -rf "${LEAN_CLIENT_ROOT:?}/${PROJECT_NAME}"
       rmdir "${LEAN_CLIENT_ROOT}" 2>/dev/null || true
     fi

@@ -19,14 +19,17 @@
 # at /tmp/hop-fatjar.jar. Only the Beam-based projects (spark, flink, gcp) extend this service.
 # hop-beam-image is FROM hop-base-image, so the base image must be built first (run-tests-docker.sh
 # builds the base image up-front and this beam image on demand when a Beam project runs).
+# A project with a marketplace-plugins.txt runs on hop-lean-<project>-beam-image instead, built FROM
+# its lean image: run-tests-docker.sh sets HOP_IT_BEAM_IMAGE and HOP_IT_IMAGE for it.
 services:
   integration_test:
-    image: hop-beam-image
+    image: ${HOP_IT_BEAM_IMAGE:-hop-beam-image}
     build:
       context: ../../.
       dockerfile: docker/integration-tests/unit-tests-beam.Dockerfile
       args:
         HOP_SPARK_CLIENT_VERSION: ${HOP_SPARK_CLIENT_VERSION:-}
+        HOP_BASE_IMAGE: ${HOP_IT_IMAGE:-hop-base-image}
     volumes:
       - ../../integration-tests/:/files
       # Same GCP key mount as integration-tests-base.yaml: hop-beam-image is FROM hop-base-image,

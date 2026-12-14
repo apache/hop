@@ -85,7 +85,8 @@ hop-tech-avro
 Every listed plugin has to be built: a plugin that is not in the catalog or has no zip fails the project before it runs.
 An empty list runs the project on the bare client.
 When every project of a run has a `marketplace-plugins.txt`, for example `PROJECT_NAME=spark-native`, the full client and `hop-base-image` are not built at all.
-The native Spark projects (`spark-native`, `spark-native-standalone` and `spark-native-kubernetes`) run this way.
+The native Spark projects (`spark-native`, `spark-native-standalone` and `spark-native-kubernetes`) run this way, and so do the Beam projects: `flink`, `spark` and `gcp` each install only their own runner plugin (`hop-engines-beam-flink`, `-spark` or `-dataflow`), and `beam_directrunner` installs the all-runners plugin `hop-engines-beam`.
+A lean project that uses the Hop fat jar (`/tmp/hop-fatjar.jar`) gets it from `hop-lean-<project>-beam-image`, built from its own lean client, so the fat jar only holds the plugins that project lists.
 A project with its own compose file has to extend `integration-tests-base.yaml` to get the lean image.
 
 == Running tests locally
