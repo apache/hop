@@ -122,6 +122,34 @@ class SparkIfNullHandlerTest {
             }));
   }
 
+  /**
+   * A Date with microseconds, from a native source such as Lake table input: Hop's Date goes to the
+   * millisecond, in a field the transform sets and in one it passes on.
+   */
+  @Test
+  void aDateWithMicroseconds() throws Exception {
+    IfNullMeta namesOnly = new IfNullMeta();
+    namesOnly.setSelectFields(true);
+    namesOnly.getFields().add(field("name", "unknown", null));
+    for (IfNullMeta meta : new IfNullMeta[] {perFieldMeta(), namesOnly}) {
+      assertSameRows(
+          ifNull(meta),
+          "ifnull",
+          new SparkIfNullHandler(),
+          rows(
+              INPUT,
+              12,
+              4,
+              i -> {
+                Object[] row = row(i);
+                Timestamp day = new Timestamp(1_700_000_000_000L + i);
+                day.setNanos(day.getNanos() + 500_000);
+                row[3] = day;
+                return row;
+              }));
+    }
+  }
+
   @Test
   void perType() throws Exception {
     IfNullMeta meta = new IfNullMeta();
