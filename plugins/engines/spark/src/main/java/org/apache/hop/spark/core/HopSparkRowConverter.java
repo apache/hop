@@ -291,7 +291,7 @@ public final class HopSparkRowConverter {
     return hopRow;
   }
 
-  static Object toSparkValue(IValueMeta valueMeta, Object hopValue) throws HopException {
+  public static Object toSparkValue(IValueMeta valueMeta, Object hopValue) throws HopException {
     if (hopValue == null) {
       return null;
     }
@@ -376,7 +376,7 @@ public final class HopSparkRowConverter {
     return false;
   }
 
-  static Object toHopValue(IValueMeta valueMeta, Object sparkValue) throws HopException {
+  public static Object toHopValue(IValueMeta valueMeta, Object sparkValue) throws HopException {
     if (sparkValue == null) {
       return null;
     }

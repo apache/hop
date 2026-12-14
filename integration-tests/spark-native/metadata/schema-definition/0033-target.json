@@ -1,0 +1,41 @@
+{
+  "name": "0033-target",
+  "description": "The layout Schema mapping maps the rows of 0033-select-values-and-schema-mapping onto",
+  "fieldDefinitions": [
+    {
+      "name": "id",
+      "hopType": "Integer",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "customer",
+      "hopType": "String",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "amount",
+      "hopType": "Number",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "quantity",
+      "hopType": "String",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    },
+    {
+      "name": "comment",
+      "hopType": "String",
+      "length": -1,
+      "precision": -1,
+      "trimType": 0
+    }
+  ]
+}

@@ -79,6 +79,19 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
   }
 
   /**
+   * Hop's own transform, for a handler that leaves a transform to it or asks it for a row: the
+   * generic handler, whose kept rows the run releases with its own. A probe counts no rows.
+   */
+  protected SparkGenericTransformHandler hopTransformHandler(boolean countRows) {
+    SparkGenericTransformHandler handler = new SparkGenericTransformHandler();
+    handler.setPersistedDatasets(persistedDatasets);
+    if (countRows) {
+      handler.setMetricsAccumulator(metricsAccumulator);
+    }
+    return handler;
+  }
+
+  /**
    * Attach native row tracking for this transform when a metrics accumulator is registered. Returns
    * {@code dataset} unchanged when metrics are disabled.
    */

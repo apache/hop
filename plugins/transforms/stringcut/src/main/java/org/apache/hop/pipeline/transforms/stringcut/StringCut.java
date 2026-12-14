@@ -46,7 +46,10 @@ public class StringCut extends BaseTransform<StringCutMeta, StringCutData> {
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
   }
 
-  private String cutString(String string, int cutFrom, int cutTo) {
+  /**
+   * The part of the string from cutFrom to cutTo, in UTF-16 units; negative counts from the end.
+   */
+  public static String cutString(String string, int cutFrom, int cutTo) {
     String rcode = string;
 
     if (!Utils.isEmpty(rcode)) {

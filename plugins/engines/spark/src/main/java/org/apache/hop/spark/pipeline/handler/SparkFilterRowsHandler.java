@@ -35,6 +35,7 @@ import org.apache.hop.spark.core.SparkConditions;
 import org.apache.hop.spark.core.SparkHopColumns;
 import org.apache.hop.spark.core.SparkNativeMetrics;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
+import org.apache.hop.spark.pipeline.ISparkRowLevelHandler;
 import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
@@ -48,7 +49,8 @@ import org.apache.spark.sql.functions;
  * without an exact Spark equivalent, or a field it uses that isn't there, leaves the transform to
  * Hop.
  */
-public class SparkFilterRowsHandler extends SparkBaseTransformHandler {
+public class SparkFilterRowsHandler extends SparkBaseTransformHandler
+    implements ISparkRowLevelHandler {
 
   @Override
   public boolean accepts(

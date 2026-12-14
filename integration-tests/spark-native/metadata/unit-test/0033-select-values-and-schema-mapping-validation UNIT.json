@@ -1,0 +1,44 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "customer",
+          "data_set_field": "customer"
+        },
+        {
+          "transform_field": "amount",
+          "data_set_field": "amount"
+        },
+        {
+          "transform_field": "quantity",
+          "data_set_field": "quantity"
+        },
+        {
+          "transform_field": "comment",
+          "data_set_field": "comment"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0033-select-values-and-schema-mapping-golden",
+      "transform_name": "verify output"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0033-select-values-and-schema-mapping-validation UNIT",
+  "description": "Checks the output of 0033-select-values-and-schema-mapping against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0033-select-values-and-schema-mapping-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

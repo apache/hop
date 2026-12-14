@@ -210,4 +210,51 @@ class SparkSwitchCaseHandlerTest {
     assertSameRows(
         switchCase("n", "Integer", target("1", "a"), target("2", "b"), target("3", "b")));
   }
+
+  @Test
+  void benchmark() throws Exception {
+    if (!NativeTransformHarness.benchmarking()) {
+      return;
+    }
+    NativeTransformHarness.spark();
+    PipelineMeta pipelineMeta =
+        switchCase("code", "String", target("A", "a"), target("B", "b"), target("", "nulls"));
+    Dataset<Row> input =
+        rows(INPUT, 2_000_000, 4, SparkSwitchCaseHandlerTest::row)
+            .persist(org.apache.spark.storage.StorageLevel.MEMORY_ONLY());
+    input.count();
+    long[] median = new long[2];
+    ISparkPipelineTransformHandler[] handlers = {
+      new SparkGenericTransformHandler(), new SparkSwitchCaseHandler()
+    };
+    for (int h = 0; h < 2; h++) {
+      List<Long> times = new ArrayList<>();
+      for (int r = 0; r < 4; r++) {
+        long t0 = System.nanoTime();
+        Map<String, Dataset<Row>> out = run(pipelineMeta, handlers[h], input);
+        // As the converter does: the output several hops read is computed once
+        Dataset<Row> shared = out.get(HopSparkUtil.createSharedOutputId("switch"));
+        if (shared != null) {
+          shared.persist(org.apache.spark.storage.StorageLevel.MEMORY_AND_DISK());
+        }
+        for (String target : TARGETS) {
+          Dataset<Row> rows = out.get(HopSparkUtil.createTargetTupleId("switch", target));
+          if (rows != null) {
+            rows.write().format("noop").mode("overwrite").save();
+          }
+        }
+        if (shared != null) {
+          shared.unpersist();
+        }
+        if (r > 0) {
+          times.add((System.nanoTime() - t0) / 1_000_000);
+        }
+      }
+      Collections.sort(times);
+      median[h] = times.get(1);
+    }
+    System.out.printf(
+        "BENCH %-28s 2,000,000 rows  Hop %6d ms  native %6d ms  (%.1fx)%n",
+        "Switch / case", median[0], median[1], (double) median[0] / median[1]);
+  }
 }
