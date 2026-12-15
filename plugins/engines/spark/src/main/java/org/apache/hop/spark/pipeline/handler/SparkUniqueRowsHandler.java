@@ -194,8 +194,8 @@ public class SparkUniqueRowsHandler extends SparkBaseTransformHandler {
 
   /**
    * The compare fields (all fields when none are set) as Hop compares them: rows Hop finds equal
-   * have equal keys. A String compares without case when the field says so, and an empty String
-   * equals null.
+   * have equal keys. A String compares as Hop reads it, trimmed for example, and without case when
+   * the field says so, and an empty String equals null.
    */
   private static List<Column> compareKeys(
       TransformMeta transformMeta, UniqueRowsMeta meta, IRowMeta rowMeta) throws HopException {
@@ -208,8 +208,8 @@ public class SparkUniqueRowsHandler extends SparkBaseTransformHandler {
       }
     }
     if (fields.isEmpty()) {
-      for (String name : rowMeta.getFieldNames()) {
-        fields.add(new UniqueField(name, false));
+      for (IValueMeta valueMeta : rowMeta.getValueMetaList()) {
+        fields.add(new UniqueField(valueMeta.getName(), valueMeta.isCaseInsensitive()));
       }
     }
     List<Column> keys = new ArrayList<>();
@@ -223,17 +223,9 @@ public class SparkUniqueRowsHandler extends SparkBaseTransformHandler {
                 + field.getName()
                 + "' is not in the input");
       }
-      Column key = SparkHopColumns.col(field.getName());
-      if (valueMeta.isString()) {
-        if (field.isCaseInsensitive()) {
-          // As compareToIgnoreCase: the upper case, then the lower case of each character
-          key = functions.lower(functions.upper(key));
-        }
-        if (SparkHopColumns.emptyStringIsNull()) {
-          key = functions.when(key.equalTo(""), functions.lit(null).cast("string")).otherwise(key);
-        }
-      }
-      keys.add(key);
+      keys.add(
+          SparkHopColumns.sortKey(
+              SparkHopColumns.col(field.getName()), valueMeta, !field.isCaseInsensitive()));
     }
     return keys;
   }

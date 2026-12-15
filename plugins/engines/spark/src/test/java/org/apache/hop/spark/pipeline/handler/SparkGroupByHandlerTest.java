@@ -26,12 +26,14 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaBoolean;
 import org.apache.hop.core.row.value.ValueMetaInteger;
@@ -56,6 +58,8 @@ import org.apache.hop.spark.pipeline.SparkPersistedDatasets;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
+import org.apache.spark.sql.types.DataTypes;
+import org.apache.spark.sql.types.StructType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -424,5 +428,105 @@ class SparkGroupByHandlerTest {
     for (String row : local) {
       assertTrue(row.matches("(\\w+=\\d+;)+"), "unpadded counts: " + row);
     }
+  }
+
+  /** The groups of keys that are sorted as Hop compares them, which the metadata decides. */
+  private static void assertGroupsAsHop(Consumer<IRowMeta> metadata, String... keys)
+      throws Exception {
+    GroupByMeta groupBy =
+        groupBy(
+            List.of("key"),
+            List.of(
+                aggregation("n", "id", Aggregation.TYPE_GROUP_COUNT_ALL, null),
+                aggregation("ids", "id", Aggregation.TYPE_GROUP_CONCAT_COMMA, null),
+                aggregation("min", "key", Aggregation.TYPE_GROUP_MIN, null)));
+    NativeTransformHarness.assertSameRowsFromInputs(
+        NativeTransformHarness.pipeline(
+            NativeTransformHarness.injector("src", metadata, "key", "String", "id", "Integer"),
+            NativeTransformHarness.transform("group", "GroupBy", groupBy)),
+        "group",
+        new SparkGroupByHandler(new SparkGenericTransformHandler()),
+        Map.of(
+            "src",
+            NativeTransformHarness.rows(
+                new StructType()
+                    .add("key", DataTypes.StringType, true)
+                    .add("id", DataTypes.LongType, true),
+                keys.length,
+                1,
+                i -> new Object[] {keys[(int) i], i})),
+        true);
+  }
+
+  /** Null and an empty String are one group for Hop, which gives the key of its first row. */
+  @Test
+  void nullAndEmptyAreOneGroup() throws Exception {
+    assertGroupsAsHop(fields -> {}, null, "", null, "a", "a", "b");
+    assertGroupsAsHop(fields -> {}, "", null, "a");
+  }
+
+  /** Hop groups on the trimmed value of a field with a trim type. */
+  @Test
+  void aKeyWithATrimTypeGroupsTrimmedAsHop() throws Exception {
+    assertGroupsAsHop(
+        fields -> fields.getValueMeta(0).setTrimType(IValueMeta.TRIM_TYPE_BOTH),
+        null,
+        "",
+        "  ",
+        " ",
+        " a",
+        "a",
+        "a ",
+        "ab",
+        "\tb",
+        "b",
+        "\u00a0c");
+    assertGroupsAsHop(
+        fields -> fields.getValueMeta(0).setTrimType(IValueMeta.TRIM_TYPE_LEFT),
+        " a",
+        "a",
+        "a ",
+        " a ",
+        "b");
+    assertGroupsAsHop(
+        fields -> fields.getValueMeta(0).setTrimType(IValueMeta.TRIM_TYPE_RIGHT),
+        " a",
+        " a ",
+        "a ",
+        "a",
+        "b");
+  }
+
+  /** After a Text file output that pads its fields Hop groups on the value padded, or cut. */
+  @Test
+  void aPaddedKeyGroupsPaddedAsHop() throws Exception {
+    assertGroupsAsHop(
+        fields -> {
+          fields.getValueMeta(0).setLength(2);
+          fields.getValueMeta(0).setOutputPaddingEnabled(true);
+        },
+        null,
+        "a",
+        "a ",
+        "abc",
+        "abd",
+        "ab",
+        "b");
+  }
+
+  /** Sort rows marks the fields it sorted without case or descending: Hop groups them so. */
+  @Test
+  void keysSortedWithoutCaseOrDescendingAsHop() throws Exception {
+    assertGroupsAsHop(
+        fields -> fields.getValueMeta(0).setCaseInsensitive(true),
+        "",
+        "a",
+        "A",
+        "a",
+        "B",
+        "b",
+        "c");
+    assertGroupsAsHop(
+        fields -> fields.getValueMeta(0).setSortedDescending(true), "c", "b", "b", "a", "", null);
   }
 }

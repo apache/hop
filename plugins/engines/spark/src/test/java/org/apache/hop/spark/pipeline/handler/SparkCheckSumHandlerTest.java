@@ -19,6 +19,7 @@ package org.apache.hop.spark.pipeline.handler;
 
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.assertSameRows;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.assertSameRowsAndErrors;
+import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.assertSameRowsFromInputs;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.bench;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.injector;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.pipeline;
@@ -31,6 +32,8 @@ import static org.apache.spark.sql.functions.sha2;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import java.util.Map;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transforms.checksum.CheckSumMeta;
@@ -151,6 +154,49 @@ class SparkCheckSumHandlerTest {
                 moment
               };
             }));
+  }
+
+  /** Hop hashes the trimmed value of a field with a trim type. */
+  @Test
+  void aFieldWithATrimTypeHashesTrimmedAsHop() throws Exception {
+    String[] texts = {"a", " a", "a ", "\t a b\u00a0", "  ", "", null};
+    for (int trimType :
+        new int[] {
+          IValueMeta.TRIM_TYPE_LEFT, IValueMeta.TRIM_TYPE_RIGHT, IValueMeta.TRIM_TYPE_BOTH
+        }) {
+      for (CheckSumMeta.CheckSumType type :
+          new CheckSumMeta.CheckSumType[] {
+            CheckSumMeta.CheckSumType.CRC32, CheckSumMeta.CheckSumType.SHA256
+          }) {
+        CheckSumMeta meta = new CheckSumMeta();
+        meta.setCheckSumType(type);
+        meta.setResultType(CheckSumMeta.ResultType.HEXADECIMAL);
+        meta.setResultFieldName("sum");
+        meta.setSeparator("|");
+        assertSameRowsFromInputs(
+            pipeline(
+                injector(
+                    "src",
+                    fields -> fields.getValueMeta(0).setTrimType(trimType),
+                    "text",
+                    "String",
+                    "other",
+                    "String"),
+                transform("checksum", "CheckSum", meta)),
+            "checksum",
+            new SparkCheckSumHandler(),
+            Map.of(
+                "src",
+                rows(
+                    new StructType()
+                        .add("text", DataTypes.StringType, true)
+                        .add("other", DataTypes.StringType, true),
+                    14,
+                    1,
+                    i -> new Object[] {texts[(int) (i % 7)], i < 7 ? " x " : null})),
+            true);
+      }
+    }
   }
 
   @Test

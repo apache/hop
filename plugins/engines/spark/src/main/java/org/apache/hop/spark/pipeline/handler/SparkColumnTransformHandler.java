@@ -269,12 +269,7 @@ public abstract class SparkColumnTransformHandler extends SparkBaseTransformHand
         }
         column = SparkHopColumns.col(name);
       }
-      if (valueMeta.getType() == IValueMeta.TYPE_DATE) {
-        // Hop's Date goes to the millisecond: a native source can give microseconds, which Hop's
-        // transform would have cut, also in the fields it passes on
-        column = functions.date_trunc("millisecond", column);
-      }
-      select.add(SparkHopColumns.as(column, valueMeta).as(name));
+      select.add(SparkHopColumns.carried(column, valueMeta).as(name));
     }
     return select;
   }

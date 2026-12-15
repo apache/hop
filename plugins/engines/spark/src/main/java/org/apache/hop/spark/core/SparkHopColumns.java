@@ -26,7 +26,9 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.spark.sql.Column;
+import org.apache.spark.sql.api.java.UDF1;
 import org.apache.spark.sql.functions;
+import org.apache.spark.sql.types.DataTypes;
 
 /**
  * Spark column expressions that follow Hop's value rules, for the transforms that run as Spark
@@ -35,7 +37,20 @@ import org.apache.spark.sql.functions;
  */
 public final class SparkHopColumns {
 
+  /** Every character Hop trims, tabs, line ends and the spaces of Unicode among them. */
+  private static final String TRIMMED = trimmedCharacters();
+
   private SparkHopColumns() {}
+
+  private static String trimmedCharacters() {
+    StringBuilder characters = new StringBuilder();
+    for (int c = 0; c <= Character.MAX_VALUE; c++) {
+      if (Const.isSpace((char) c)) {
+        characters.append((char) c);
+      }
+    }
+    return characters.toString();
+  }
 
   /** The column of a field, whatever characters its name has. */
   public static Column col(String name) {
@@ -60,6 +75,73 @@ public final class SparkHopColumns {
   /** The column as the Spark type the field travels as. */
   public static Column as(Column column, IValueMeta valueMeta) throws HopException {
     return column.cast(HopSparkRowConverter.toDataType(valueMeta));
+  }
+
+  /**
+   * A field a transform passes on, as Hop's row carries it: in the field's Spark type, and a Date
+   * to the millisecond. A native source can give microseconds, which Hop's transform would have
+   * cut.
+   */
+  public static Column carried(Column column, IValueMeta valueMeta) throws HopException {
+    return as(
+        valueMeta.getType() == IValueMeta.TYPE_DATE
+            ? functions.date_trunc("millisecond", column)
+            : column,
+        valueMeta);
+  }
+
+  /**
+   * A String as Hop reads it, IValueMeta.getString: trimmed by the trim type of the field, then
+   * padded or cut to its length when the field pads its output. Null stays null, and a String of
+   * blanks that are trimmed becomes empty. The column as it is for any other type.
+   */
+  public static Column asRead(Column column, IValueMeta valueMeta) {
+    if (valueMeta == null || !valueMeta.isString()) {
+      return column;
+    }
+    Column read =
+        switch (valueMeta.getTrimType()) {
+          case IValueMeta.TRIM_TYPE_LEFT -> functions.ltrim(column, TRIMMED);
+          case IValueMeta.TRIM_TYPE_RIGHT -> functions.rtrim(column, TRIMMED);
+          case IValueMeta.TRIM_TYPE_BOTH -> functions.trim(column, TRIMMED);
+          default -> column;
+        };
+    if (valueMeta.isOutputPaddingEnabled() && valueMeta.getLength() > 0) {
+      read = functions.udf(new Padding(valueMeta.getLength()), DataTypes.StringType).apply(read);
+    }
+    return read;
+  }
+
+  /** Whether Hop reads a String of the field as it is, not trimmed and not padded. */
+  public static boolean isReadAsIs(IValueMeta valueMeta) {
+    return valueMeta.getTrimType() == IValueMeta.TRIM_TYPE_NONE
+        && !(valueMeta.isOutputPaddingEnabled() && valueMeta.getLength() > 0);
+  }
+
+  /** Pads or cuts a String as Hop does: Spark's rpad counts some characters differently. */
+  private record Padding(int length) implements UDF1<String, String> {
+    @Override
+    public String call(String value) {
+      return value == null ? null : Const.rightPad(value, length);
+    }
+  }
+
+  /**
+   * What Hop compares a field by when it sorts, merges or groups: an empty String is null, other
+   * Strings compare as Hop reads them, trimmed and padded by the rules of the field, and without
+   * case as compareToIgnoreCase does, by the upper, then the lower case of each character.
+   */
+  public static Column sortKey(Column column, IValueMeta valueMeta, boolean caseSensitive) {
+    if (valueMeta == null || !valueMeta.isString()) {
+      return column;
+    }
+    Column key = column;
+    if (emptyStringIsNull()) {
+      // Before the trimming: a String of blanks is empty then, not null
+      key = functions.when(key.equalTo(""), functions.lit(null).cast("string")).otherwise(key);
+    }
+    key = asRead(key, valueMeta);
+    return caseSensitive ? key : functions.lower(functions.upper(key));
   }
 
   /** A Hop value of the field as a Spark literal of the field's Spark type; null stays null. */

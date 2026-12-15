@@ -584,7 +584,7 @@ Keep these in mind when moving a local pipeline to native Spark.
 |See the authoritative list on
 xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc#transforms-not-supported-on-native-spark[Native Spark Pipeline Engine — Transforms not supported].
 It is derived from each transform page’s *Supported Engines* table (*Native Spark* row).
-Examples: Beam-only I/O, barriers (*Blocking until transforms finish*), result-row hops, *Kafka consumer*, multi-way / sorted merges.
+Examples: Beam-only I/O, barriers (*Blocking until transforms finish*), result-row hops, *Kafka consumer*, *Multiway merge join*, *Sorted schema merge*.
 
 |Sorted *Group By*
 |*Native.* Spark shuffles the rows on the grouping fields and Group By aggregates every partition: the local engine's results for every aggregation type. See xref:pipeline/transforms/groupby.adoc#_native_spark[Group By].

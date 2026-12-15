@@ -116,13 +116,14 @@ public class SparkCheckSumHandler extends SparkColumnTransformHandler {
     for (String name : fieldNames(meta, context.inputRowMeta())) {
       IValueMeta valueMeta = context.inputRowMeta().searchValueMeta(name);
       Column value = SparkHopColumns.col(name);
-      // Java's toString of the value: Spark writes Strings, Integers and Booleans the same way,
-      // numbers and dates through Hop's own value
+      // Java's toString of the value: a String as Hop reads it, trimmed when the field has a trim
+      // type. Spark writes Integers and Booleans the same way, numbers and dates go through Hop's
+      // own value
       values.add(
           valueMeta.isString()
                   || valueMeta.getType() == IValueMeta.TYPE_INTEGER
                   || valueMeta.getType() == IValueMeta.TYPE_BOOLEAN
-              ? value.cast("string")
+              ? SparkHopColumns.asRead(value.cast("string"), valueMeta)
               : SparkHopText.javaText(value, valueMeta));
       allNull = allNull.and(value.isNull());
     }

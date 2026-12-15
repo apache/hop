@@ -19,6 +19,8 @@ package org.apache.hop.spark.pipeline.handler;
 
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.assertReadsOnce;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.injector;
+import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.localRows;
+import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.pipeline;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.rows;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.transform;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,9 +29,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.apache.hop.core.Condition;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.ValueMetaAndData;
 import org.apache.hop.core.variables.Variables;
@@ -121,8 +126,7 @@ class SparkMergeJoinHandlerTest {
       for (long i = 0; i < KEYS.length; i++) {
         injected.add(row(i));
       }
-      List<String> expected =
-          NativeTransformHarness.localRows(pipelineMeta, injected, List.of("out")).get("out");
+      List<String> expected = localRows(pipelineMeta, injected, List.of("out")).get("out");
 
       Dataset<Row> all = rows(INPUT, KEYS.length, 3, SparkMergeJoinHandlerTest::row);
       Dataset<Row> joined =
@@ -132,6 +136,95 @@ class SparkMergeJoinHandlerTest {
               all.filter(functions.col("side").equalTo("R")));
       assertEquals(expected, NativeTransformHarness.text(joined.collectAsList()), joinType);
     }
+  }
+
+  private static final StructType KEY_AND_ID =
+      new StructType().add("k", DataTypes.StringType, true).add("id", DataTypes.LongType, true);
+
+  private static Dataset<Row> keys(long start, String... keys) throws Exception {
+    return rows(KEY_AND_ID, keys.length, 2, i -> new Object[] {keys[(int) i], start + i});
+  }
+
+  /** Every join type on two inputs that are sorted as Hop compares their keys. */
+  private static void assertJoinsAsHop(
+      Consumer<IRowMeta> leftMetadata,
+      Consumer<IRowMeta> rightMetadata,
+      Dataset<Row> left,
+      Dataset<Row> right)
+      throws Exception {
+    for (String joinType : MergeJoinMeta.joinTypes) {
+      MergeJoinMeta meta = new MergeJoinMeta();
+      meta.setJoinType(joinType);
+      meta.setLeftTransformName("left");
+      meta.setRightTransformName("right");
+      meta.setKeyFields1(List.of("k"));
+      meta.setKeyFields2(List.of("k"));
+      PipelineMeta pipelineMeta =
+          pipeline(
+              List.of(
+                  injector("left", leftMetadata, "k", "String", "id", "Integer"),
+                  injector("right", rightMetadata, "k", "String", "id", "Integer")),
+              transform("join", "MergeJoin", meta));
+      meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
+      assertEquals(
+          localRows(pipelineMeta, "join", Map.of("left", left, "right", right)),
+          NativeTransformHarness.text(join(pipelineMeta, left, right).collectAsList()),
+          joinType);
+    }
+  }
+
+  private static Consumer<IRowMeta> trim(int trimType) {
+    return fields -> fields.getValueMeta(0).setTrimType(trimType);
+  }
+
+  /** Hop compares the trimmed keys of a field with a trim type, and passes on the keys. */
+  @Test
+  void trimmedKeysAsHop() throws Exception {
+    Dataset<Row> left = keys(0, null, "", " ", " a", "a", "a ", "b", "\tc", "e");
+    Dataset<Row> right = keys(100, "", "  ", "a", "a ", "\u00a0b", "c", "d");
+    Consumer<IRowMeta> both = trim(IValueMeta.TRIM_TYPE_BOTH);
+    assertJoinsAsHop(both, both, left, right);
+  }
+
+  /** The rules of the left field decide for both keys, the right field has no say. */
+  @Test
+  void theTrimTypeOfTheLeftFieldAsHop() throws Exception {
+    Consumer<IRowMeta> both = trim(IValueMeta.TRIM_TYPE_BOTH);
+    Consumer<IRowMeta> none = trim(IValueMeta.TRIM_TYPE_NONE);
+    assertJoinsAsHop(both, none, keys(0, " a", "b ", "d"), keys(100, "a ", " b", "c"));
+    assertJoinsAsHop(none, both, keys(0, " a", "b", "c"), keys(100, "a", "b ", "c"));
+    assertJoinsAsHop(
+        trim(IValueMeta.TRIM_TYPE_LEFT),
+        none,
+        keys(0, " a", "a ", "b"),
+        keys(100, "a", " a ", " b"));
+    assertJoinsAsHop(
+        trim(IValueMeta.TRIM_TYPE_RIGHT),
+        none,
+        keys(0, " a", "a ", "b"),
+        keys(100, " a ", "a", "b "));
+  }
+
+  /** After a Text file output that pads its fields Hop compares the keys padded, or cut. */
+  @Test
+  void paddedKeysAsHop() throws Exception {
+    Consumer<IRowMeta> padded =
+        fields -> {
+          fields.getValueMeta(0).setLength(2);
+          fields.getValueMeta(0).setOutputPaddingEnabled(true);
+        };
+    assertJoinsAsHop(padded, padded, keys(0, null, "a", "abc", "b"), keys(100, "a ", "abd", "c"));
+  }
+
+  /** Sort rows marks the fields it sorted without case or descending: Hop joins them so. */
+  @Test
+  void keysSortedWithoutCaseOrDescendingAsHop() throws Exception {
+    Consumer<IRowMeta> withoutCase = fields -> fields.getValueMeta(0).setCaseInsensitive(true);
+    assertJoinsAsHop(
+        withoutCase, withoutCase, keys(0, "", "a", "A", "B", "d"), keys(100, "A", "b", "C"));
+    Consumer<IRowMeta> descending = fields -> fields.getValueMeta(0).setSortedDescending(true);
+    assertJoinsAsHop(
+        descending, descending, keys(0, "d", "b", "a", "a", null), keys(100, "c", "b", "a", ""));
   }
 
   /**

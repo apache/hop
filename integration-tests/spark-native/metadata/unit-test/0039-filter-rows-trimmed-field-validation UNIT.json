@@ -1,0 +1,49 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0039-filter-rows-trimmed-field-apples-golden",
+      "transform_name": "verify apples"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0039-filter-rows-trimmed-field-others-golden",
+      "transform_name": "verify others"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0039-filter-rows-trimmed-field-validation UNIT",
+  "description": "Checks the output of 0039-filter-rows-trimmed-field against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0039-filter-rows-trimmed-field-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

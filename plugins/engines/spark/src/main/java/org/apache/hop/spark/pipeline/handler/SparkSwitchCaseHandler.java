@@ -79,6 +79,10 @@ public class SparkSwitchCaseHandler extends SparkBaseTransformHandler
     if (field == null || caseMeta == null || field.getType() != caseMeta.getType()) {
       return false;
     }
+    if (field.isOutputPaddingEnabled() && field.getLength() > 0) {
+      // Hop compares the value padded, or cut, to the field's length, null as blanks
+      return false;
+    }
     switch (field.getType()) {
       case IValueMeta.TYPE_STRING,
           IValueMeta.TYPE_INTEGER,
@@ -165,7 +169,8 @@ public class SparkSwitchCaseHandler extends SparkBaseTransformHandler
     String fieldName = meta.getFieldName();
     IValueMeta field = SparkHopColumns.normal(rowMeta).searchValueMeta(fieldName);
     Cases cases = cases(meta, caseMeta(meta));
-    Column key = SparkHopColumns.col(fieldName);
+    // Hop looks up a String as it reads it, trimmed when the field has a trim type
+    Column key = SparkHopColumns.asRead(SparkHopColumns.col(fieldName), field);
     Column isNull = SparkHopColumns.isNull(key, field);
 
     // A value that matches no case goes to the default

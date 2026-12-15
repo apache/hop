@@ -1,0 +1,36 @@
+id,s,n,x,discount,reason
+1,Banana,7,1.5,2.5,
+2,,14,3.0,2.5,
+6,banana,2,9.0,2.5,
+7,date,9,10.5,2.5,
+8,elder,,12.0,2.5,
+12,,4,18.0,2.5,
+13,cherry,11,19.5,2.5,
+14,Apple,18,21.0,2.5,
+17,date,,25.5,2.5,
+18,elder,6,27.0,2.5,
+19,grape,13,28.5,2.5,
+20,apple,20,30.0,2.5,
+23,cherry,1,34.5,2.5,
+24,Apple,8,36.0,2.5,
+25,fig,15,37.5,2.5,
+26,banana,,39.0,2.5,
+29,grape,3,43.5,2.5,
+30,apple,10,45.0,2.5,
+31,Banana,17,46.5,2.5,
+35,fig,,52.5,2.5,
+36,banana,12,54.0,2.5,
+37,date,19,55.5,2.5,
+40,apple,0,60.0,2.5,
+201,cherry,25 pcs,,,broken
+202,banana,30 pcs,,,
+203,grape,35 pcs,,,broken
+204,,,,,broken
+205,fig,5 pcs,,,
+206,elder,10 pcs,,,broken
+207,Banana,15 pcs,,,broken
+208,Apple,,,,
+209,date,25 pcs,,,broken
+210,apple,30 pcs,,,broken
+211,cherry,35 pcs,,,
+212,banana,,,,broken

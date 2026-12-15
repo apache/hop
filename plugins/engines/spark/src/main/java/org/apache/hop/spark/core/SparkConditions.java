@@ -228,7 +228,8 @@ public final class SparkConditions {
       case IValueMeta.TYPE_STRING ->
           valueMeta.isCollatorDisabled()
               && !valueMeta.isCaseInsensitive()
-              && !valueMeta.isIgnoreWhitespace();
+              && !valueMeta.isIgnoreWhitespace()
+              && SparkHopColumns.isReadAsIs(valueMeta);
       case IValueMeta.TYPE_INTEGER,
           IValueMeta.TYPE_NUMBER,
           IValueMeta.TYPE_BIGNUMBER,
@@ -250,7 +251,7 @@ public final class SparkConditions {
   }
 
   private static void requireString(IValueMeta left) throws NotTranslatable {
-    if (!left.isString() || left.getTrimType() != IValueMeta.TRIM_TYPE_NONE) {
+    if (!left.isString() || !SparkHopColumns.isReadAsIs(left)) {
       throw new NotTranslatable("field '" + left.getName() + "' isn't a plain String");
     }
   }

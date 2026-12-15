@@ -48,6 +48,7 @@ import org.apache.hop.spark.core.SparkNativeMetricsListener;
 import org.apache.hop.spark.core.SparkTransformMetricsAccumulator;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
 import org.apache.hop.spark.pipeline.handler.SparkAddSequenceHandler;
+import org.apache.hop.spark.pipeline.handler.SparkAppendHandler;
 import org.apache.hop.spark.pipeline.handler.SparkBaseTransformHandler;
 import org.apache.hop.spark.pipeline.handler.SparkCheckSumHandler;
 import org.apache.hop.spark.pipeline.handler.SparkCoalesceHandler;
@@ -65,6 +66,7 @@ import org.apache.hop.spark.pipeline.handler.SparkGetVariableHandler;
 import org.apache.hop.spark.pipeline.handler.SparkGroupByHandler;
 import org.apache.hop.spark.pipeline.handler.SparkIfNullHandler;
 import org.apache.hop.spark.pipeline.handler.SparkJdbcInputHandler;
+import org.apache.hop.spark.pipeline.handler.SparkJoinRowsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkLakeTableInputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkLakeTableMaintenanceHandler;
 import org.apache.hop.spark.pipeline.handler.SparkLakeTableMergeHandler;
@@ -81,7 +83,9 @@ import org.apache.hop.spark.pipeline.handler.SparkSelectValuesHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSetValueConstantHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSetValueFieldHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSortRowsHandler;
+import org.apache.hop.spark.pipeline.handler.SparkSortedMergeHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSqlHandler;
+import org.apache.hop.spark.pipeline.handler.SparkStreamSchemaMergeHandler;
 import org.apache.hop.spark.pipeline.handler.SparkStringCutHandler;
 import org.apache.hop.spark.pipeline.handler.SparkStringOperationsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSwitchCaseHandler;
@@ -153,6 +157,10 @@ public class HopPipelineMetaToSparkConverter {
           SparkConst.SELECT_VALUES_PLUGIN_ID,
           SparkConst.REPLACE_STRING_PLUGIN_ID,
           SparkConst.STRING_OPERATIONS_PLUGIN_ID,
+          SparkConst.APPEND_PLUGIN_ID,
+          SparkConst.STREAM_SCHEMA_MERGE_PLUGIN_ID,
+          SparkConst.JOIN_ROWS_PLUGIN_ID,
+          SparkConst.SORTED_MERGE_PLUGIN_ID,
           SparkConst.CONCAT_FIELDS_PLUGIN_ID,
           SparkConst.FIELD_SPLITTER_PLUGIN_ID,
           SparkConst.CHECKSUM_PLUGIN_ID,
@@ -169,9 +177,6 @@ public class HopPipelineMetaToSparkConverter {
    */
   public static final Map<String, String> HARD_BANNED_PLUGIN_IDS =
       Map.ofEntries(
-          Map.entry(
-              SparkConst.JOIN_ROWS_PLUGIN_ID,
-              "Join Rows is not supported on the native Spark engine. A cartesian product needs every row of every input in one place, but every partition would only combine the rows it happens to hold, so combinations would go missing. Add the same constant field to both inputs and use Merge Join on that field instead."),
           Map.entry(
               SparkConst.MASK_FIELDS_PLUGIN_ID,
               "Mask fields is not supported on the native Spark engine. Every partition keeps its own mapping and sequence, so the same source value would not stay the same token."),
@@ -212,17 +217,11 @@ public class HopPipelineMetaToSparkConverter {
               "SetVariable",
               "Set variables is not supported on the native Spark engine. It would set the variables in a Spark partition, and the parent workflow or pipeline never sees them."),
           Map.entry(
-              "SortedMerge",
-              "Sorted merge is not supported on the native Spark engine. It merges sorted input streams in one place, which Spark partitions don't give it. Use Sort rows (native Spark sort) on the combined rows instead."),
-          Map.entry(
               "SortedSchemaMerge",
               "Sorted schema merge is not supported on the native Spark engine. It merges sorted input streams in one place, which Spark partitions don't give it. Use Sort rows (native Spark sort) on the combined rows instead."),
           Map.entry(
               "XMLJoin",
               "XML join is not supported on the native Spark engine. It reads the target XML from another transform's stream, which a Spark partition doesn't have."),
-          Map.entry(
-              "Append",
-              "Append streams is not supported on the native Spark engine. It outputs every row of the head stream before those of the tail stream, an order Spark partitions don't keep."),
           Map.entry(
               "BlockingTransform",
               "Blocking transform is not supported on the native Spark engine. It waits for every input row, or passes only the last one, and every Spark partition only has its own rows."),
@@ -237,10 +236,7 @@ public class HopPipelineMetaToSparkConverter {
               "Merge rows (diff) is not supported on the native Spark engine. It compares two sorted streams row by row in one place, which Spark partitions don't give it."),
           Map.entry(
               "MultiwayMergeJoin",
-              "Multiway merge join is not supported on the native Spark engine. It joins sorted streams row by row in one place, which Spark partitions don't give it. Use Merge join (native Spark join) instead."),
-          Map.entry(
-              "StreamSchema",
-              "Stream schema merge is not supported on the native Spark engine. When Spark combines inputs with different layouts, rows go missing."));
+              "Multiway merge join is not supported on the native Spark engine. It joins sorted streams row by row in one place, which Spark partitions don't give it. Use Merge join (native Spark join) instead."));
 
   private final IVariables variables;
   private final PipelineMeta pipelineMeta;
@@ -377,6 +373,10 @@ public class HopPipelineMetaToSparkConverter {
     register(SparkConst.SCHEMA_MAPPING_PLUGIN_ID, () -> new SparkSchemaMappingHandler());
     register(SparkConst.REPLACE_STRING_PLUGIN_ID, () -> new SparkReplaceStringHandler());
     register(SparkConst.STRING_OPERATIONS_PLUGIN_ID, () -> new SparkStringOperationsHandler());
+    register(SparkConst.APPEND_PLUGIN_ID, () -> new SparkAppendHandler());
+    register(SparkConst.STREAM_SCHEMA_MERGE_PLUGIN_ID, () -> new SparkStreamSchemaMergeHandler());
+    register(SparkConst.JOIN_ROWS_PLUGIN_ID, () -> new SparkJoinRowsHandler());
+    register(SparkConst.SORTED_MERGE_PLUGIN_ID, () -> new SparkSortedMergeHandler());
     register(SparkConst.CONCAT_FIELDS_PLUGIN_ID, () -> new SparkConcatFieldsHandler());
     register(SparkConst.FIELD_SPLITTER_PLUGIN_ID, () -> new SparkFieldSplitterHandler());
     register(SparkConst.CHECKSUM_PLUGIN_ID, () -> new SparkCheckSumHandler());
@@ -498,7 +498,8 @@ public class HopPipelineMetaToSparkConverter {
         IRowMeta rowMeta;
         if (previousTransforms.isEmpty()) {
           rowMeta = new org.apache.hop.core.row.RowMeta();
-        } else if (previousTransforms.size() > 1 && handler.keepsInputsApart(transformMeta)) {
+        } else if (SparkGenericTransformHandler.takesInputsItself(
+            handler, transformMeta, previousTransforms)) {
           // The handler takes each input from transformDatasetMap itself
           rowMeta = new org.apache.hop.core.row.RowMeta();
         } else {

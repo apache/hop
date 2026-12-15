@@ -1,0 +1,44 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        },
+        {
+          "transform_field": "pos",
+          "data_set_field": "pos"
+        }
+      ],
+      "field_order": [
+        "pos"
+      ],
+      "data_set_name": "0036-sorted-merge-golden",
+      "transform_name": "verify output"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0036-sorted-merge-validation UNIT",
+  "description": "Checks the output of 0036-sorted-merge against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0036-sorted-merge-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

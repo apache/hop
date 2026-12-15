@@ -24,7 +24,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
-import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -44,14 +43,16 @@ import org.apache.spark.sql.functions;
 /**
  * Sort rows as one Spark sort over all partitions. Rows with the same sort values keep their order,
  * as in Hop's sort; the input order of a Spark dataset is the order of its partitions. Nulls come
- * first ascending and last descending, as Hop compares them; a String sorted without case compares
- * as Java's compareToIgnoreCase does for the letters a case change keeps one character. "Only pass
- * unique rows" keeps the first row of each set of equal sort values. A field sorted with a collator
- * runs as Hop's transform, on one partition with all rows.
+ * first ascending and last descending, as Hop compares them; a String of a field with a trim type
+ * sorts on its trimmed value, and a String sorted without case compares as Java's
+ * compareToIgnoreCase does for the letters a case change keeps one character. "Only pass unique
+ * rows" keeps the first row of each set of equal sort values. A field sorted with a collator runs
+ * as Hop's transform, on one partition with all rows.
  */
 public class SparkSortRowsHandler extends SparkBaseTransformHandler {
 
   private static final String ORDER = "__hop_sort_order";
+  private static final String KEY = "__hop_sort_key_";
 
   @Override
   public boolean accepts(
@@ -99,22 +100,18 @@ public class SparkSortRowsHandler extends SparkBaseTransformHandler {
     }
 
     IRowMeta fields = SparkHopColumns.normal(rowMeta);
+    SparkSortKeys sortKeys = new SparkSortKeys(KEY);
     List<Column> keys = new ArrayList<>();
     List<Column> orderCols = new ArrayList<>();
     for (SortRowsField field : sortFields) {
       if (StringUtils.isEmpty(field.getFieldName())) {
         continue;
       }
-      Column key = SparkHopColumns.col(field.getFieldName());
-      IValueMeta valueMeta = fields.searchValueMeta(field.getFieldName());
-      if (valueMeta != null && valueMeta.isString() && SparkHopColumns.emptyStringIsNull()) {
-        // Hop compares an empty String as null
-        key = functions.when(key.equalTo(""), functions.lit(null).cast("string")).otherwise(key);
-      }
-      if (!field.isCaseSensitive() && valueMeta != null && valueMeta.isString()) {
-        // As compareToIgnoreCase: the upper case, then the lower case of each character
-        key = functions.lower(functions.upper(key));
-      }
+      Column key =
+          sortKeys.key(
+              SparkHopColumns.col(field.getFieldName()),
+              fields.searchValueMeta(field.getFieldName()),
+              field.isCaseSensitive());
       keys.add(key);
       // Hop: ascending=true means ASC; false means DESC
       orderCols.add(field.isAscending() ? key.asc() : key.desc());
@@ -130,7 +127,8 @@ public class SparkSortRowsHandler extends SparkBaseTransformHandler {
     // sort run once, and every row keeps the number it got
     Dataset<Row> numbered =
         getPersistedDatasets()
-            .persist(input.withColumn(ORDER, functions.monotonically_increasing_id()));
+            .persist(
+                sortKeys.addTo(input.withColumn(ORDER, functions.monotonically_increasing_id())));
     if (meta.isOnlyPassingUniqueRows()) {
       // The first row of each set of equal sort values, as the sorted rows give it
       numbered =
@@ -145,7 +143,8 @@ public class SparkSortRowsHandler extends SparkBaseTransformHandler {
               .filter(functions.col(ORDER + "_rank").equalTo(1))
               .drop(ORDER + "_rank");
     }
-    Dataset<Row> output = numbered.orderBy(orderCols.toArray(new Column[0])).drop(ORDER);
+    Dataset<Row> output =
+        sortKeys.dropFrom(numbered.orderBy(orderCols.toArray(new Column[0])).drop(ORDER));
 
     output = trackMetrics(output, transformMeta, SparkNativeMetrics.Role.TRANSFORM);
     transformDatasetMap.put(transformMeta.getName(), output);
