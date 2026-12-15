@@ -35,15 +35,15 @@ share the same connection settings, so select the type that matches the mode of 
 | `KingbaseES V9 (Oracle mode)` | Oracle: `FETCH FIRST`, `seq.nextval`, `USER_SEQUENCES`, `USER_OBJECTS`
 |===
 
-The KingbaseES JDBC driver is not distributed with Apache Hop. Place `kingbase8.jar` in the
-`lib/jdbc` folder or in the folder pointed to by the
-xref:snippets/variables/hop-shared-jdbc-folder.adoc[`HOP_SHARED_JDBC_FOLDERS`] variable.
+The KingbaseES JDBC driver is not included with Apache Hop. Click *Download driver* in the database
+connection editor, or run `hop driver install kingbasees9`. Both database types use the same driver.
 
 [cols="2*",options="header"]
 |===
 | Option | Info
 |Type | Relational
 |Driver | https://www.kingbase.com.cn/zhuanti/kes/html/jdbc.html[KingbaseES JDBC driver] (not included)
+|Install | `hop driver install kingbasees9`
 |Hop Dependencies | None
 |Documentation | https://www.kingbase.com.cn/zhuanti/kes/html/jdbc.html[Documentation Link]
 |JDBC Url | jdbc:kingbase8://host:port/database

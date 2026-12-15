@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package org.apache.hop.databases.kingbasees9;
+package org.apache.hop.databases.kingbasees;
 
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -36,7 +36,7 @@ import org.apache.hop.core.row.IValueMeta;
     type = "KINGBASEES9ORACLE",
     typeDescription = "KingbaseES V9 (Oracle mode)",
     documentationUrl = "/database/databases/kingbasees9.html",
-    classLoaderGroup = "kingbasees9-db")
+    classLoaderGroup = "kingbasees-db")
 @GuiPlugin(id = "GUI-KingbaseES9OracleDatabaseMeta")
 public class KingbaseES9OracleDatabaseMeta extends KingbaseES9DatabaseMeta {
 

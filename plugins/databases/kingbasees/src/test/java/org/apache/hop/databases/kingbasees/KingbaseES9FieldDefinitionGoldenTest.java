@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.apache.hop.databases.kingbasees9;
+package org.apache.hop.databases.kingbasees;
 
 import org.apache.hop.core.database.IDatabase;
 import org.apache.hop.junit.database.BaseFieldDefinitionGoldenTest;
