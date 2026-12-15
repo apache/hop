@@ -1387,23 +1387,40 @@ public class MarketplaceDialog extends Dialog {
           listener.begin(
               installTaskName(requests),
               requests.size() == 1 ? requests.get(0).displayName() : null);
+          if (requests.get(0).kind() == Kind.INSTALL) {
+            installer.setRequestedVersions(
+                requests.stream().map(InstallRequest::coordinates).toList());
+          }
+          // Plugins that share files change together: one that went along with an earlier request
+          // is done, and rolling it back again would return both to the newer version.
+          Set<String> done = new HashSet<>();
           for (int i = 0; i < requests.size(); i++) {
             if (monitor.isCanceled()) {
               cancelled.set(true);
               break;
             }
             InstallRequest request = requests.get(i);
+            if (done.contains(request.coordinates().artifactId())) {
+              continue;
+            }
             // Drives the "3 of 12" line and scales the bar across the batch.
             listener.item(request.displayName(), i, requests.size());
             try {
-              switch (request.kind()) {
-                case ROLLBACK -> installer.rollback(request.coordinates().artifactId(), listener);
-                case REINSTALL -> installer.reinstall(request.coordinates().artifactId(), listener);
-                case INSTALL ->
-                    installer.install(
-                        request.coordinates(), true, null, request.preferredRepo(), listener);
-              }
+              InstallReceipt receipt =
+                  switch (request.kind()) {
+                    case ROLLBACK ->
+                        installer.rollback(request.coordinates().artifactId(), listener);
+                    case REINSTALL ->
+                        installer.reinstall(request.coordinates().artifactId(), listener);
+                    case INSTALL ->
+                        installer.install(
+                            request.coordinates(), true, null, request.preferredRepo(), listener);
+                  };
               installed.add(request.coordinates().gav());
+              for (MavenCoordinates other : receipt.getInstalledTogether()) {
+                done.add(other.artifactId());
+                installed.add(other.gav());
+              }
             } catch (Exception e) {
               // Catching Exception (not just HopException) is what keeps a RuntimeException from
               // killing the worker thread silently and hanging the dialog forever.

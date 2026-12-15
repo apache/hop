@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.hop.marketplace.resolve.MavenCoordinates;
 
 @Getter
 @Setter
@@ -85,6 +86,12 @@ public class InstallReceipt {
 
   /** Set when {@code install} returned this receipt without downloading again. Not persisted. */
   @JsonIgnore private boolean alreadyPresent;
+
+  /**
+   * The other plugins that changed to this version in the same install, because they share files
+   * with this one. Not persisted.
+   */
+  @JsonIgnore private List<MavenCoordinates> installedTogether = new ArrayList<>();
 
   public InstallReceipt() {
     // Jackson

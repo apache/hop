@@ -126,6 +126,19 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
             : "; it was installed from '" + receipt.getRepositoryId() + "'.");
   }
 
+  /** The plugins that changed along because they share files with the one asked for, if any. */
+  static void printInstalledTogether(InstallReceipt receipt) {
+    for (MavenCoordinates other : receipt.getInstalledTogether()) {
+      System.out.println(
+          other.artifactId()
+              + " is now at version "
+              + other.version()
+              + " too: it shares files with "
+              + receipt.getArtifactId()
+              + ".");
+    }
+  }
+
   /** The file changes left for the next Hop start because the files were in use, if any. */
   static void printPendingChanges(Path hopHome, ILogChannel log) {
     try {
@@ -314,6 +327,8 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
           throw conflicts;
         }
         installer.activateAllPending();
+        installer.setRequestedVersions(
+            targets.stream().map(PluginDiscovery.InstallTarget::coordinates).toList());
 
         List<String> failed = new ArrayList<>();
         int installed = 0;
@@ -333,6 +348,7 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
                   installer.install(gav, true, forceRepoId, preferred, progress, candidates.get(i));
               installed++;
               System.out.println(installedMessage(gav, receipt, hopHome, targets.size() == 1));
+              printInstalledTogether(receipt);
             } catch (Exception e) {
               // One plugin failing shouldn't cost the user the rest of the batch. Everything that
               // went wrong is listed at the end, and the exit code still reports failure.
@@ -646,6 +662,12 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
           }
         }
 
+        List<MavenCoordinates> requested = new ArrayList<>();
+        for (PluginUpdates.Update update : updates) {
+          requested.add(PluginUpdates.coordinates(update, config));
+        }
+        installer.setRequestedVersions(requested);
+
         int updated = 0;
         ConsoleInstallListener progress = ConsoleInstallListener.forStdOut();
         try {
@@ -655,8 +677,9 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
             MavenCoordinates gav = PluginUpdates.coordinates(update, config);
             progress.item(gav.artifactId(), i, updates.size());
             try {
-              installer.install(
-                  gav, true, null, PluginUpdates.preferredRepository(update, config), progress);
+              InstallReceipt after =
+                  installer.install(
+                      gav, true, null, PluginUpdates.preferredRepository(update, config), progress);
               progress.complete();
               updated++;
               System.out.println(
@@ -671,6 +694,7 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
                       + "' puts "
                       + receipt.getVersion()
                       + " back.");
+              printInstalledTogether(after);
             } catch (Exception e) {
               progress.complete();
               failed.add(gav.artifactId());
@@ -738,6 +762,7 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
                 + " to "
                 + after.getVersion()
                 + ". Restart Hop.");
+        printInstalledTogether(after);
         printPendingChanges(hopHome, log);
       } catch (Exception e) {
         System.err.println(CONST_ERROR + e.getMessage());
@@ -907,6 +932,7 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
               progress.complete();
               reinstalled++;
               System.out.println("Reinstalled " + artifactId + " " + receipt.getVersion() + ".");
+              printInstalledTogether(receipt);
             } catch (Exception e) {
               progress.complete();
               failed.add(artifactId);

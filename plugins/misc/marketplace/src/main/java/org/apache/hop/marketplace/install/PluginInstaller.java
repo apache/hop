@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.zip.Deflater;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -110,6 +111,9 @@ public class PluginInstaller {
   @Setter(AccessLevel.PACKAGE)
   private boolean filesLockedWhileInUse = Const.isWindows();
 
+  /** See {@link #setRequestedVersions}. */
+  private final Map<String, String> requestedVersions = new HashMap<>();
+
   public PluginInstaller(ILogChannel log, Path hopHome, MarketplaceConfig config) {
     this(
         log != null ? log : new LogChannel(CONST_PLUGIN_INSTALLER),
@@ -125,6 +129,18 @@ public class PluginInstaller {
     this.config = config;
     this.client = client;
     this.pending = new PendingChanges(hopHome);
+  }
+
+  /**
+   * The versions a batch asks for. A plugin that shares files with the one being installed is
+   * brought to the same version with it, but never to another version than the batch asks for: that
+   * install is refused instead.
+   */
+  public void setRequestedVersions(Collection<MavenCoordinates> requested) {
+    requestedVersions.clear();
+    for (MavenCoordinates coordinates : requested) {
+      requestedVersions.put(coordinates.artifactId(), coordinates.version());
+    }
   }
 
   /**
@@ -230,55 +246,21 @@ public class PluginInstaller {
               + "); skipping download.");
       return already;
     }
-    Path downloadDir = hopHome.resolve(STAGING_DIR).resolve(".download");
-    Path zipFile =
-        downloadDir.resolve(coordinates.artifactId() + "-" + coordinates.version() + ".zip");
     try {
-      progress.phase(IInstallListener.Phase.RESOLVE, coordinates.gav());
-      List<MarketplaceRepository> repos = resolveRepositories(forceRepoId, preferredRepoId);
-      MarketplaceRepository used = null;
-      List<String> errors = new ArrayList<>();
-      for (MarketplaceRepository repo : repos) {
-        if (progress.isCancelled()) {
-          throw new HopException("Install of " + coordinates.gav() + " was cancelled");
-        }
-        try {
-          progress.phase(IInstallListener.Phase.DOWNLOAD, repo.displayName());
-          client.downloadZip(repo, coordinates, zipFile, progress);
-          used = repo;
-          break;
-        } catch (HopException e) {
-          // A cancel is a user decision, not a repository failure — do not fall through to the
-          // next repository and start the whole download again.
-          if (progress.isCancelled()) {
-            throw e;
-          }
-          errors.add(
-              repo.getId()
-                  + " @ "
-                  + repo.normalizedUrl()
-                  + " → "
-                  + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
-          log.logBasic("Repository attempt failed: " + errors.get(errors.size() - 1));
-        }
-      }
-      if (used == null) {
-        throw new HopException(
-            "Could not download "
-                + coordinates.gav()
-                + " from any configured repository:\n  - "
-                + String.join("\n  - ", errors));
-      }
-
+      PluginZip zip = download(coordinates, forceRepoId, preferredRepoId, progress);
       InstallReceipt receipt =
           installZip(
               coordinates,
-              zipFile,
-              used.getId(),
-              used.normalizedUrl(),
+              zip,
               activateImmediately,
+              (other, version) ->
+                  download(
+                      new MavenCoordinates(groupIdOf(other, null), other.getArtifactId(), version),
+                      forceRepoId,
+                      zip.repositoryId(),
+                      progress),
               progress);
-      Files.deleteIfExists(zipFile);
+      Files.deleteIfExists(zip.file());
       log.logBasic(
           "Installed "
               + coordinates.gav()
@@ -291,145 +273,531 @@ public class PluginInstaller {
     }
   }
 
+  /** Download a plugin zip from the first repository that has it. */
+  private PluginZip download(
+      MavenCoordinates coordinates,
+      String forceRepoId,
+      String preferredRepoId,
+      IInstallListener progress)
+      throws HopException {
+    Path zipFile =
+        hopHome
+            .resolve(STAGING_DIR)
+            .resolve(".download")
+            .resolve(coordinates.artifactId() + "-" + coordinates.version() + ".zip");
+    progress.phase(IInstallListener.Phase.RESOLVE, coordinates.gav());
+    List<String> errors = new ArrayList<>();
+    for (MarketplaceRepository repo : resolveRepositories(forceRepoId, preferredRepoId)) {
+      if (progress.isCancelled()) {
+        throw new HopException("Install of " + coordinates.gav() + " was cancelled");
+      }
+      try {
+        progress.phase(IInstallListener.Phase.DOWNLOAD, repo.displayName());
+        client.downloadZip(repo, coordinates, zipFile, progress);
+        return new PluginZip(zipFile, repo.getId(), repo.normalizedUrl(), true);
+      } catch (HopException e) {
+        // A cancel is a user decision, not a repository failure — do not fall through to the
+        // next repository and start the whole download again.
+        if (progress.isCancelled()) {
+          throw e;
+        }
+        errors.add(
+            repo.getId()
+                + " @ "
+                + repo.normalizedUrl()
+                + " → "
+                + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        log.logBasic("Repository attempt failed: " + errors.get(errors.size() - 1));
+      }
+    }
+    throw new HopException(
+        "Could not download "
+            + coordinates.gav()
+            + " from any configured repository:\n  - "
+            + String.join("\n  - ", errors));
+  }
+
+  /**
+   * A plugin zip on disk and the repository it came from.
+   *
+   * @param temporary whether the zip is a download to remove after the install
+   */
+  private record PluginZip(
+      Path file, String repositoryId, String repositoryUrl, boolean temporary) {}
+
+  /** Gets another version of a plugin that has to change together with the one being installed. */
+  @FunctionalInterface
+  private interface IPluginZipSource {
+    PluginZip fetch(InstallReceipt installed, String version) throws HopException;
+  }
+
+  /** One plugin of an install: what is staged, what it replaces, and how far activation got. */
+  private static final class StagedInstall {
+    private MavenCoordinates coordinates;
+    private PluginZip zip;
+    private Path stageRoot;
+    private List<String> paths;
+    private final Map<String, String> checksums = new LinkedHashMap<>();
+
+    /** The receipt of the version installed until now, or null. */
+    private InstallReceipt previous;
+
+    /** Where the version installed until now is backed up, or null when there is none. */
+    private Path backup;
+
+    private InstallReceipt receipt;
+
+    /** Whether the installation may have been changed for this plugin. */
+    private boolean activating;
+
+    /** What activation did to the shared files, also when it fails half-way. */
+    private final Map<String, SharedFile> activated = new LinkedHashMap<>();
+
+    private String artifactId() {
+      return coordinates.artifactId();
+    }
+  }
+
   /**
    * Install a plugin zip that is on disk already: stage it, back up the version installed now, then
    * activate it and write the receipt. When activation fails, the backed-up files are put back.
+   *
+   * <p>Plugins may install the same file into a shared plugin folder, as the Beam runner plugins
+   * do, but only with the same content. When this install replaces a version and other plugins of
+   * that version share such files, they change to the new version together: all of them are staged
+   * and backed up before the first one is activated, and when one fails all are put back.
+   *
+   * @param source where to get the new version of the plugins that have to change too
    */
   private InstallReceipt installZip(
       MavenCoordinates coordinates,
-      Path zipFile,
-      String repositoryId,
-      String repositoryUrl,
+      PluginZip zip,
       boolean activateImmediately,
+      IPluginZipSource source,
       IInstallListener progress)
       throws HopException, IOException {
-    progress.phase(IInstallListener.Phase.UNZIP, coordinates.artifactId());
-    Path stageRoot = hopHome.resolve(STAGING_DIR).resolve(coordinates.artifactId());
-    deleteRecursive(stageRoot);
-    Files.createDirectories(stageRoot);
-    Map<String, String> checksums = new LinkedHashMap<>();
-    List<String> relativePaths = unzipAllowedEntries(zipFile, stageRoot, checksums);
-
-    // Plugins may install the same file into a shared plugin folder, as the Beam runner plugins
-    // do, but only with the same content: refuse to overwrite what another plugin relies on.
-    List<String> conflicts =
-        conflictingPluginFiles(hopHome, coordinates.artifactId(), checksums, log);
-    if (!conflicts.isEmpty()) {
-      deleteRecursive(stageRoot);
-      throw new HopException(
-          "Cannot install "
-              + coordinates.gav()
-              + ": it would replace files another installed plugin also ships, with other"
-              + " content. Update that plugin to the same version first: "
-              + String.join(", ", conflicts));
-    }
-
-    // Read the receipt of the version installed now before the new receipt replaces it: the
-    // files only that version has must go, or both versions end up on the classpath.
-    InstallReceipt previous = readReceipt(hopHome, coordinates.artifactId());
-
-    Path backup;
+    StagedInstall main =
+        stage(
+            coordinates,
+            zip,
+            hopHome.resolve(STAGING_DIR).resolve(coordinates.artifactId()),
+            progress);
+    List<StagedInstall> group = new ArrayList<>(List.of(main));
     try {
-      backup = backUpInstalledVersion(previous, coordinates.version());
-      if (backup == null) {
-        backup = backUpForReinstall(previous, coordinates.version());
+      addPluginsSharingFiles(group, activateImmediately, source, progress);
+      for (StagedInstall staged : group) {
+        staged.backup = backUpInstalledVersion(staged.previous, staged.coordinates.version());
+        if (staged.backup == null) {
+          staged.backup = backUpForReinstall(staged.previous, staged.coordinates.version());
+        }
       }
-    } catch (HopException e) {
-      deleteRecursive(stageRoot);
+    } catch (HopException | IOException | RuntimeException e) {
+      discard(group);
       throw e;
     }
 
+    if (!activateImmediately) {
+      main.receipt = newReceipt(main, true);
+      writeReceipt(main.receipt);
+      return main.receipt;
+    }
+    try {
+      for (StagedInstall staged : group) {
+        // Only now: the receipts of the plugins activated before this one decide which files of
+        // the previous version are obsolete.
+        staged.receipt = newReceipt(staged, false);
+        staged.activating = true;
+        activate(staged, progress);
+      }
+    } catch (HopException | RuntimeException e) {
+      if (main.activating && main.backup == null) {
+        throw e;
+      }
+      if (!main.activating) {
+        discard(group);
+        throw e;
+      }
+      throw restoreAfterFailedInstall(group, e);
+    }
+    finish(group);
+    return main.receipt;
+  }
+
+  /** Unzip a plugin into {@code stageRoot}, without changing the installation. */
+  private StagedInstall stage(
+      MavenCoordinates coordinates, PluginZip zip, Path stageRoot, IInstallListener progress)
+      throws HopException, IOException {
+    progress.phase(IInstallListener.Phase.UNZIP, coordinates.artifactId());
+    deleteRecursive(stageRoot);
+    Files.createDirectories(stageRoot);
+    StagedInstall staged = new StagedInstall();
+    staged.coordinates = coordinates;
+    staged.zip = zip;
+    staged.stageRoot = stageRoot;
+    staged.paths = unzipAllowedEntries(zip.file(), stageRoot, staged.checksums);
+    // Read the receipt of the version installed now before the new receipt replaces it: the
+    // files only that version has must go, or both versions end up on the classpath.
+    staged.previous = readReceipt(hopHome, coordinates.artifactId());
+    return staged;
+  }
+
+  /**
+   * Where the plugins of a group are staged. A folder name starting with a dot is never activated
+   * as a staged plugin: when Hop stops before the whole group is staged, none of it is installed.
+   */
+  private Path groupStagingDir() {
+    return hopHome.resolve(STAGING_DIR).resolve(".group");
+  }
+
+  /**
+   * Stage the installed plugins that ship a file of the staged one with other content, and the ones
+   * that conflict with those in turn. Refuses the install when one of them cannot change together
+   * with it: what another plugin relies on is never overwritten.
+   *
+   * @param group holds the plugin being installed; receives the others
+   */
+  private void addPluginsSharingFiles(
+      List<StagedInstall> group,
+      boolean activateImmediately,
+      IPluginZipSource source,
+      IInstallListener progress)
+      throws HopException, IOException {
+    StagedInstall main = group.get(0);
+    String version = main.coordinates.version();
+    Set<String> members = new HashSet<>(Set.of(main.artifactId()));
+    // The group grows while it is checked.
+    for (int i = 0; i < group.size(); i++) {
+      List<PluginConflict> conflicts =
+          conflictingPlugins(hopHome, members, group.get(i).checksums, log);
+      if (conflicts.isEmpty()) {
+        continue;
+      }
+      for (PluginConflict conflict : conflicts) {
+        String advice = whyNotTogether(main, conflict, activateImmediately);
+        if (advice != null) {
+          throw new HopException(
+              "Cannot install "
+                  + main.coordinates.gav()
+                  + ": it would replace files another installed plugin also ships, with other"
+                  + " content: "
+                  + conflicts.stream()
+                      .map(PluginConflict::toString)
+                      .collect(Collectors.joining(", "))
+                  + ". "
+                  + advice);
+        }
+      }
+      if (group.size() == 1) {
+        deleteRecursive(groupStagingDir());
+        Files.createDirectories(groupStagingDir());
+        Path moved = groupStagingDir().resolve(main.artifactId());
+        Files.move(main.stageRoot, moved);
+        main.stageRoot = moved;
+      }
+      for (PluginConflict conflict : conflicts) {
+        InstallReceipt other = conflict.installed();
+        PluginZip zip;
+        try {
+          zip = source.fetch(other, version);
+        } catch (HopException e) {
+          if (progress.isCancelled()) {
+            throw e;
+          }
+          throw new HopException(
+              "Cannot install "
+                  + main.coordinates.gav()
+                  + ": "
+                  + other.getArtifactId()
+                  + " shares files with it and has to change to version "
+                  + version
+                  + " too, but Hop could not get that version. Nothing was changed.",
+              e);
+        }
+        try {
+          group.add(
+              stage(
+                  new MavenCoordinates(groupIdOf(other, null), other.getArtifactId(), version),
+                  zip,
+                  groupStagingDir().resolve(other.getArtifactId()),
+                  progress));
+        } finally {
+          if (zip.temporary()) {
+            Files.deleteIfExists(zip.file());
+          }
+        }
+        members.add(other.getArtifactId());
+      }
+    }
+    refuseDifferentBuilds(group);
+  }
+
+  /**
+   * Why an installed plugin cannot change to the new version together with the plugin being
+   * installed, as advice for the user. Null when it can: both are installed at the same version, so
+   * they were released together, and nobody asked for another version of it.
+   */
+  private String whyNotTogether(
+      StagedInstall main, PluginConflict conflict, boolean activateImmediately) {
+    InstallReceipt previous = main.previous;
+    InstallReceipt other = conflict.installed();
+    String version = main.coordinates.version();
+    if (previous == null || previous.isUninstallPending()) {
+      return version.equals(other.getVersion())
+          ? "Reinstall " + other.getArtifactId() + " first, then install this plugin."
+          : "Install both at the same version: "
+              + other.getArtifactId()
+              + " is at version "
+              + other.getVersion()
+              + ".";
+    }
+    String requested = requestedVersions.get(other.getArtifactId());
+    if (requested != null && !requested.equals(version)) {
+      return "Both need the same version, but version "
+          + requested
+          + " of "
+          + other.getArtifactId()
+          + " was asked for.";
+    }
+    if (!activateImmediately
+        || previous.isPendingActivation()
+        || other.isPendingActivation()
+        || StringUtils.isBlank(previous.getVersion())
+        || !previous.getVersion().equals(other.getVersion())
+        || !groupIdOf(previous, null).equals(groupIdOf(other, null))
+        || conflict.files().stream().noneMatch(file -> file.startsWith("plugins/"))) {
+      return "Uninstall " + other.getArtifactId() + " first.";
+    }
+    return null;
+  }
+
+  /** The new versions must agree on the files they share, or the last one activated would win. */
+  private static void refuseDifferentBuilds(List<StagedInstall> group) throws HopException {
+    Map<String, StagedInstall> shippedBy = new HashMap<>();
+    for (StagedInstall staged : group) {
+      for (Map.Entry<String, String> entry : staged.checksums.entrySet()) {
+        String path = normalizeRelative(entry.getKey());
+        if (isSharedCorePath(path)) {
+          continue;
+        }
+        StagedInstall first = shippedBy.putIfAbsent(path, staged);
+        if (first != null && !entry.getValue().equalsIgnoreCase(first.checksums.get(path))) {
+          throw new HopException(
+              "Cannot install "
+                  + first.coordinates.gav()
+                  + " and "
+                  + staged.coordinates.gav()
+                  + " together: they ship "
+                  + path
+                  + " with different content, so they are not from the same build. Nothing was"
+                  + " changed.");
+        }
+      }
+    }
+  }
+
+  /** The receipt of a staged plugin, built on what earlier installs recorded. */
+  private InstallReceipt newReceipt(StagedInstall staged, boolean pendingActivation)
+      throws HopException {
+    MavenCoordinates coordinates = staged.coordinates;
     InstallReceipt receipt = new InstallReceipt();
     receipt.setGroupId(coordinates.groupId());
     receipt.setArtifactId(coordinates.artifactId());
     receipt.setVersion(coordinates.version());
     receipt.setInstalledAt(Instant.now().toString());
-    receipt.setRepositoryId(repositoryId);
-    receipt.setRepositoryUrl(repositoryUrl);
-    receipt.setPaths(relativePaths);
-    receipt.setChecksums(checksums);
-    receipt.setPreviousVersion(previousVersion(previous, coordinates.version()));
-    receipt.setSharedFiles(sharedFilesFromEarlierInstalls(relativePaths, previous, coordinates));
+    receipt.setRepositoryId(staged.zip.repositoryId());
+    receipt.setRepositoryUrl(staged.zip.repositoryUrl());
+    receipt.setPaths(staged.paths);
+    receipt.setChecksums(staged.checksums);
+    receipt.setPreviousVersion(previousVersion(staged.previous, coordinates.version()));
+    receipt.setSharedFiles(
+        sharedFilesFromEarlierInstalls(staged.paths, staged.previous, coordinates));
     receipt.setObsoletePaths(
         obsoletePaths(
-            previous, relativePaths, pathsOfOtherReceipts(hopHome, coordinates.artifactId(), log)));
-    receipt.setPendingActivation(!activateImmediately);
-
-    if (!activateImmediately) {
-      writeReceipt(receipt);
-      return receipt;
-    }
-    // What activation did to the shared files, also when it fails half-way.
-    Map<String, SharedFile> activated = new LinkedHashMap<>();
-    try {
-      writeReceipt(receipt);
-      progress.phase(IInstallListener.Phase.ACTIVATE, coordinates.artifactId());
-      receipt.setSharedFiles(
-          activateStaged(
-              coordinates.artifactId(),
-              coordinates.version(),
-              stageRoot,
-              relativePaths,
-              receipt.getSharedFiles(),
-              activated));
-      receipt.setPendingActivation(false);
-      removeObsoleteFiles(receipt);
-      writeReceipt(receipt);
-    } catch (HopException | RuntimeException e) {
-      if (backup == null) {
-        throw e;
-      }
-      Map<String, SharedFile> attempted = new LinkedHashMap<>(nullSafe(receipt.getSharedFiles()));
-      attempted.putAll(activated);
-      receipt.setSharedFiles(attempted);
-      throw restoreAfterFailedInstall(coordinates, receipt, backup, e);
-    }
-    deleteRecursive(stageRoot);
-    removeReinstallBackup(coordinates.artifactId());
-    // Only the version this one replaced can be rolled back to.
-    pruneRollbackBackups(hopHome, coordinates.artifactId(), coordinates.version(), log);
+            staged.previous,
+            staged.paths,
+            pathsOfOtherReceipts(hopHome, coordinates.artifactId(), log)));
+    receipt.setPendingActivation(pendingActivation);
     return receipt;
   }
 
-  /**
-   * Put the backed-up version back after a failed install of another version.
-   *
-   * @return the exception to throw, which says whether the earlier version is back
-   */
-  private HopException restoreAfterFailedInstall(
-      MavenCoordinates coordinates, InstallReceipt attempted, Path backup, Exception failure) {
-    String restoredVersion = "the version installed before";
-    try {
-      InstallReceipt saved = readRollbackReceipt(backup);
-      if (saved != null) {
-        restoredVersion = "version " + saved.getVersion();
-      }
-      restoreBackup(coordinates.artifactId(), backup, attempted);
-      deleteRecursive(hopHome.resolve(STAGING_DIR).resolve(coordinates.artifactId()));
-      // The restored version is installed again: its copy here is not needed any more.
-      try {
-        removeRollbackBackup(backup);
-      } catch (IOException e) {
-        log.logError("Could not remove the backup " + backup + " that is not needed any more", e);
-      }
-      removeReinstallBackup(coordinates.artifactId());
-      return new HopException(
-          "Failed to install " + coordinates.gav() + ". Hop put " + restoredVersion + " back.",
-          failure);
-    } catch (Exception restoreFailure) {
-      HopException e =
-          new HopException(
-              "Failed to install "
-                  + coordinates.gav()
-                  + ", and putting "
-                  + restoredVersion
-                  + " back failed too. Its files are in "
-                  + backup.resolve(ROLLBACK_ZIP)
-                  + ".",
-              failure);
-      e.addSuppressed(restoreFailure);
-      return e;
+  private void activate(StagedInstall staged, IInstallListener progress) throws HopException {
+    InstallReceipt receipt = staged.receipt;
+    writeReceipt(receipt);
+    progress.phase(IInstallListener.Phase.ACTIVATE, staged.artifactId());
+    receipt.setSharedFiles(
+        activateStaged(
+            staged.artifactId(),
+            staged.coordinates.version(),
+            staged.stageRoot,
+            staged.paths,
+            receipt.getSharedFiles(),
+            staged.activated));
+    receipt.setPendingActivation(false);
+    removeObsoleteFiles(receipt);
+    writeReceipt(receipt);
+  }
+
+  /** Clean up after every plugin of the group is activated. */
+  private void finish(List<StagedInstall> group) throws IOException {
+    StagedInstall main = group.get(0);
+    if (group.size() > 1) {
+      removeGroupLeftovers(group.stream().map(staged -> staged.receipt).toList());
     }
+    for (StagedInstall staged : group) {
+      deleteRecursive(staged.stageRoot);
+      removeReinstallBackup(staged.artifactId());
+      // Only the version this one replaced can be rolled back to.
+      pruneRollbackBackups(hopHome, staged.artifactId(), staged.coordinates.version(), log);
+      if (staged != main) {
+        main.receipt.getInstalledTogether().add(staged.coordinates);
+        log.logBasic(
+            "Installed "
+                + staged.coordinates.gav()
+                + " too: it shares files with "
+                + main.artifactId()
+                + ".");
+      }
+    }
+    if (group.size() > 1) {
+      deleteRecursive(groupStagingDir());
+    }
+  }
+
+  /**
+   * A shared file stayed while the receipt of a plugin later in the group still listed it. Now that
+   * all of them changed, remove what none of them needs. Best effort.
+   */
+  private void removeGroupLeftovers(List<InstallReceipt> receipts) {
+    for (InstallReceipt receipt : receipts) {
+      try {
+        if (removeLeftovers(receipt)) {
+          writeReceipt(receipt);
+        }
+      } catch (HopException e) {
+        log.logError(
+            "Could not remove the leftover files of the previous version of "
+                + receipt.getArtifactId(),
+            e);
+      }
+    }
+  }
+
+  /** Drop what was staged and backed up for an install that did not change anything. */
+  private void discard(List<StagedInstall> group) {
+    for (StagedInstall staged : group) {
+      try {
+        deleteRecursive(staged.stageRoot);
+        if (staged.backup != null) {
+          removeRollbackBackup(staged.backup);
+        }
+      } catch (IOException e) {
+        log.logError("Could not clean up after the install of " + staged.artifactId(), e);
+      }
+      removeReinstallBackup(staged.artifactId());
+    }
+    try {
+      deleteRecursive(groupStagingDir());
+    } catch (IOException e) {
+      log.logError("Could not remove " + groupStagingDir(), e);
+    }
+  }
+
+  /**
+   * Put the backed-up versions back after a failed install of other versions, the last one changed
+   * first.
+   *
+   * @return the exception to throw, which says whether the earlier versions are back
+   */
+  private HopException restoreAfterFailedInstall(List<StagedInstall> group, Exception failure) {
+    List<StagedInstall> changed = new ArrayList<>();
+    for (StagedInstall staged : group) {
+      if (staged.activating) {
+        changed.add(0, staged);
+      }
+    }
+    List<String> restored = new ArrayList<>();
+    List<String> notRestored = new ArrayList<>();
+    List<Exception> restoreFailures = new ArrayList<>();
+    for (StagedInstall staged : changed) {
+      Map<String, SharedFile> attempted =
+          new LinkedHashMap<>(nullSafe(staged.receipt.getSharedFiles()));
+      attempted.putAll(staged.activated);
+      staged.receipt.setSharedFiles(attempted);
+      String name = "the version installed before";
+      try {
+        InstallReceipt saved = readRollbackReceipt(staged.backup);
+        if (saved != null) {
+          name = "version " + saved.getVersion();
+        }
+        if (group.size() > 1) {
+          name += " of " + staged.artifactId();
+        }
+        restoreBackup(staged.artifactId(), staged.backup, staged.receipt);
+        restored.add(name);
+      } catch (Exception e) {
+        restoreFailures.add(e);
+        notRestored.add(name + " (its files are in " + staged.backup.resolve(ROLLBACK_ZIP) + ")");
+        // Keeps its backup
+        staged.backup = null;
+      }
+    }
+    if (restoreFailures.isEmpty()) {
+      if (changed.size() > 1) {
+        removeRestoredLeftovers(changed);
+      }
+      // The restored versions are installed again: their copies here are not needed any more.
+      discard(group);
+      return new HopException(
+          "Failed to install "
+              + group.get(0).coordinates.gav()
+              + ". Hop put "
+              + String.join(" and ", restored)
+              + " back.",
+          failure);
+    }
+    try {
+      deleteRecursive(groupStagingDir());
+    } catch (IOException e) {
+      log.logError("Could not remove " + groupStagingDir(), e);
+    }
+    // Keep the backups of what could not be put back
+    for (StagedInstall staged : group) {
+      if (staged.backup != null) {
+        try {
+          removeRollbackBackup(staged.backup);
+        } catch (IOException e) {
+          log.logError("Could not remove the backup " + staged.backup, e);
+        }
+      }
+    }
+    HopException e =
+        new HopException(
+            "Failed to install "
+                + group.get(0).coordinates.gav()
+                + ", and putting "
+                + String.join(" and ", notRestored)
+                + " back failed too."
+                + (restored.isEmpty()
+                    ? ""
+                    : " Hop put " + String.join(" and ", restored) + " back."),
+            failure);
+    restoreFailures.forEach(e::addSuppressed);
+    return e;
+  }
+
+  private void removeRestoredLeftovers(List<StagedInstall> restored) {
+    List<InstallReceipt> receipts = new ArrayList<>();
+    for (StagedInstall staged : restored) {
+      try {
+        InstallReceipt receipt = readReceipt(hopHome, staged.artifactId());
+        if (receipt != null) {
+          receipts.add(receipt);
+        }
+      } catch (HopException e) {
+        log.logError("Could not read the install receipt of " + staged.artifactId(), e);
+      }
+    }
+    removeGroupLeftovers(receipts);
   }
 
   /**
@@ -566,10 +934,13 @@ public class PluginInstaller {
       InstallReceipt receipt =
           installZip(
               coordinates,
-              backup.resolve(ROLLBACK_ZIP),
-              saved.getRepositoryId(),
-              saved.getRepositoryUrl(),
+              new PluginZip(
+                  backup.resolve(ROLLBACK_ZIP),
+                  saved.getRepositoryId(),
+                  saved.getRepositoryUrl(),
+                  false),
               true,
+              (other, version) -> rollbackZip(other, version, saved.getRepositoryId(), progress),
               progress);
       log.logBasic(
           "Rolled back "
@@ -583,6 +954,27 @@ public class PluginInstaller {
     } catch (IOException e) {
       throw new HopException("Failed to roll back " + artifactId + " to " + saved.getVersion(), e);
     }
+  }
+
+  /**
+   * The zip of a plugin that has to roll back together with another one: its own backup when that
+   * is the version asked for, else a download.
+   */
+  private PluginZip rollbackZip(
+      InstallReceipt installed, String version, String preferredRepoId, IInstallListener progress)
+      throws HopException {
+    String artifactId = installed.getArtifactId();
+    if (version.equals(rollbackVersion(hopHome, installed))) {
+      Path backup = rollbackDir(hopHome, artifactId, installed.getVersion());
+      InstallReceipt saved = readRollbackReceipt(backup);
+      return new PluginZip(
+          backup.resolve(ROLLBACK_ZIP), saved.getRepositoryId(), saved.getRepositoryUrl(), false);
+    }
+    return download(
+        new MavenCoordinates(groupIdOf(installed, null), artifactId, version),
+        null,
+        preferredRepoId,
+        progress);
   }
 
   /**
@@ -1854,22 +2246,30 @@ public class PluginInstaller {
     return receipts;
   }
 
-  /** Paths (normalised) that the receipts of every other marketplace artifact list. */
+  /** An installed plugin and the files it ships with other content than a staged plugin. */
+  private record PluginConflict(InstallReceipt installed, List<String> files) {
+    @Override
+    public String toString() {
+      return String.join(", ", files) + " (" + installed.getArtifactId() + ")";
+    }
+  }
+
   /**
-   * The plugin files (not the shared {@code lib/core} jars) that another installed plugin also
-   * ships with other content than the zip being installed.
+   * The installed plugins that ship plugin files (not the shared {@code lib/core} jars) of a staged
+   * plugin with other content.
    *
-   * @param checksums the SHA-256 of each file of the zip being installed, by relative path
-   * @return one line per conflicting file, naming the plugin that installed it
+   * @param ignore the artifact ids of the plugins being installed
+   * @param checksums the SHA-256 of each file of the staged plugin, by relative path
    */
-  static List<String> conflictingPluginFiles(
-      Path hopHome, String artifactId, Map<String, String> checksums, ILogChannel log)
+  private static List<PluginConflict> conflictingPlugins(
+      Path hopHome, Set<String> ignore, Map<String, String> checksums, ILogChannel log)
       throws HopException {
-    List<String> conflicts = new ArrayList<>();
+    List<PluginConflict> conflicts = new ArrayList<>();
     for (InstallReceipt other : readAllReceipts(hopHome, log)) {
-      if (artifactId.equals(other.getArtifactId()) || other.isUninstallPending()) {
+      if (ignore.contains(other.getArtifactId()) || other.isUninstallPending()) {
         continue;
       }
+      List<String> files = new ArrayList<>();
       for (Map.Entry<String, String> entry : nullSafe(other.getChecksums()).entrySet()) {
         String relative = normalizeRelative(entry.getKey());
         String ours = checksums.get(relative);
@@ -1877,13 +2277,17 @@ public class PluginInstaller {
             && !isSharedCorePath(relative)
             && entry.getValue() != null
             && !ours.equalsIgnoreCase(entry.getValue())) {
-          conflicts.add(relative + " (" + other.getArtifactId() + ")");
+          files.add(relative);
         }
+      }
+      if (!files.isEmpty()) {
+        conflicts.add(new PluginConflict(other, files));
       }
     }
     return conflicts;
   }
 
+  /** Paths (normalised) that the receipts of every other marketplace artifact list. */
   static Set<String> pathsOfOtherReceipts(Path hopHome, String artifactId, ILogChannel log)
       throws HopException {
     Set<String> paths = new HashSet<>();

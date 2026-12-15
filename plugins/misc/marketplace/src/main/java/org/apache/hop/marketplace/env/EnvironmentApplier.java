@@ -152,6 +152,21 @@ public class EnvironmentApplier {
     preflightExclusiveGroups(env, config);
     installer.activateAllPending();
 
+    // Plugins that share files change version together, but not to another version than listed
+    // here.
+    List<MavenCoordinates> requested = new ArrayList<>();
+    for (HopInstallSpec.PluginRef ref : nullSafe(env.getPlugins())) {
+      String version = StringUtils.defaultIfBlank(ref.getVersion(), defaultVersion);
+      if (StringUtils.isNoneBlank(ref.getArtifactId(), version)) {
+        requested.add(
+            new MavenCoordinates(
+                StringUtils.defaultIfBlank(ref.getGroupId(), config.getGroupId()),
+                ref.getArtifactId(),
+                version));
+      }
+    }
+    installer.setRequestedVersions(requested);
+
     Set<String> desiredArtifacts = new HashSet<>();
     for (HopInstallSpec.PluginRef ref : nullSafe(env.getPlugins())) {
       if (StringUtils.isBlank(ref.getArtifactId())) {
