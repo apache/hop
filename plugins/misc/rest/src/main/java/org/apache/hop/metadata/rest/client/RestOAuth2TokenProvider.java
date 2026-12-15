@@ -22,8 +22,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,6 +39,7 @@ import org.apache.hc.core5.http.HttpHeaders;
 import org.apache.hc.core5.http.NameValuePair;
 import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.apache.hc.core5.http.message.BasicNameValuePair;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 
@@ -46,8 +50,8 @@ import org.apache.hop.core.util.Utils;
  * builds one authenticator per copy, so eight copies would otherwise mean eight token requests per
  * run and eight more whenever one expires. Token endpoints are commonly rate-limited, and some
  * providers invalidate the previous token every time they issue one — which would make the copies
- * knock each other offline. Entries are keyed on what identifies the token, so two connections
- * pointing at the same endpoint with the same client and scope share one.
+ * knock each other offline. Entries are keyed on everything that decides which token the endpoint
+ * hands out, credentials included, so only connections with the same credentials share one.
  *
  * <p>The token request is issued with a client built from the caller's own {@link
  * RestClientSettings}, so it inherits the proxy, the TLS configuration and the timeouts. Fetching
@@ -145,17 +149,39 @@ public final class RestOAuth2TokenProvider {
   }
 
   /**
-   * What makes two requests share a token: the endpoint, the client, the grant and the scope. The
-   * secret is deliberately not part of it — it is not an identity, and keeping it out means the key
-   * can be logged when diagnosing a cache problem.
+   * What makes two requests share a token: the endpoint, the client, the grant, the scope and the
+   * credentials (issue #10006). A refresh token decides which user the access token belongs to, and
+   * a token obtained with one client secret says nothing about another one. The refresh token only
+   * counts for the grant that sends it. Secrets go in as a hash, so the key holds no readable ones.
    */
   private static String cacheKey(RestClientSettings settings) {
+    RestOAuth2Grant grant = grantOf(settings);
     return String.join(
         "\n",
-        Utils.isEmpty(settings.getOauth2TokenUrl()) ? "" : settings.getOauth2TokenUrl(),
-        Utils.isEmpty(settings.getOauth2ClientId()) ? "" : settings.getOauth2ClientId(),
-        settings.getOauth2Grant() == null ? "" : settings.getOauth2Grant().name(),
-        Utils.isEmpty(settings.getOauth2Scope()) ? "" : settings.getOauth2Scope());
+        Const.NVL(settings.getOauth2TokenUrl(), ""),
+        Const.NVL(settings.getOauth2ClientId(), ""),
+        grant.name(),
+        Const.NVL(settings.getOauth2Scope(), ""),
+        String.valueOf(settings.isOauth2CredentialsInBody()),
+        sha256(settings.getOauth2ClientSecret()),
+        grant == RestOAuth2Grant.REFRESH_TOKEN ? sha256(settings.getOauth2RefreshToken()) : "");
+  }
+
+  private static RestOAuth2Grant grantOf(RestClientSettings settings) {
+    return settings.getOauth2Grant() == null
+        ? RestOAuth2Grant.CLIENT_CREDENTIALS
+        : settings.getOauth2Grant();
+  }
+
+  private static String sha256(String value) {
+    try {
+      byte[] digest =
+          MessageDigest.getInstance("SHA-256")
+              .digest(Const.NVL(value, "").getBytes(StandardCharsets.UTF_8));
+      return HexFormat.of().formatHex(digest);
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 is not available", e);
+    }
   }
 
   private static CachedToken requestToken(RestClientSettings settings, long nowMs)
@@ -168,10 +194,7 @@ public final class RestOAuth2TokenProvider {
     post.setHeader(HttpHeaders.ACCEPT, "application/json");
 
     List<NameValuePair> form = new ArrayList<>();
-    RestOAuth2Grant grant =
-        settings.getOauth2Grant() == null
-            ? RestOAuth2Grant.CLIENT_CREDENTIALS
-            : settings.getOauth2Grant();
+    RestOAuth2Grant grant = grantOf(settings);
     form.add(new BasicNameValuePair("grant_type", grant.getWireName()));
     if (grant == RestOAuth2Grant.REFRESH_TOKEN) {
       if (Utils.isEmpty(settings.getOauth2RefreshToken())) {
