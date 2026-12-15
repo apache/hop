@@ -16,58 +16,66 @@
  */
 package org.apache.hop.core;
 
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import org.apache.hop.core.exception.HopEofException;
-import org.apache.hop.core.exception.HopFileException;
 import org.junit.jupiter.api.Test;
 
 class DbCacheEntryTest {
 
+  private static final String SQL = "SELECT * FROM customer";
+
   @Test
-  void testClass() throws IOException, HopFileException {
-    final String dbName = "dbName";
-    final String sql = "sql query";
-    DbCacheEntry entry = new DbCacheEntry(dbName, sql);
-    assertTrue(entry.sameDB("dbName"));
-    assertFalse(entry.sameDB("otherDb"));
-    assertEquals(dbName.toLowerCase().hashCode() ^ sql.toLowerCase().hashCode(), entry.hashCode());
-    DbCacheEntry otherEntry = new DbCacheEntry();
-    assertFalse(otherEntry.sameDB("otherDb"));
-    assertEquals(0, otherEntry.hashCode());
-    assertNotEquals(entry, otherEntry);
-    assertNotEquals(new Object(), entry);
+  void theConnectionNameIgnoresCase() {
+    DbCacheEntry entry = new DbCacheEntry("crm", "f", SQL);
 
-    ByteArrayOutputStream baos = new ByteArrayOutputStream();
-    DataOutputStream dos = new DataOutputStream(baos);
+    assertTrue(entry.sameDB("CRM"));
+    assertFalse(entry.sameDB("other"));
+    assertFalse(entry.sameDB(null));
+    assertEquals(entry, new DbCacheEntry("CRM", "f", SQL));
+    assertEquals(entry.hashCode(), new DbCacheEntry("CRM", "f", SQL).hashCode());
+  }
 
-    dos.writeUTF(dbName);
-    dos.writeUTF(sql);
+  @Test
+  void theSqlIsComparedExactly() {
+    assertNotEquals(
+        new DbCacheEntry("crm", "f", "SELECT \"Id\" FROM t"),
+        new DbCacheEntry("crm", "f", "SELECT \"ID\" FROM t"));
+  }
 
-    byte[] bytes = baos.toByteArray();
-    InputStream is = new ByteArrayInputStream(bytes);
-    DataInputStream dis = new DataInputStream(is);
-    DbCacheEntry disEntry = new DbCacheEntry(dis);
-    assertEquals(disEntry, entry);
-    assertThrows(
-        HopEofException.class,
-        () -> new DbCacheEntry(dis),
-        "Should throw HopEofException on EOFException");
+  @Test
+  void whereTheConnectionPointsToIsPartOfTheKey() {
+    DbCacheEntry entry = new DbCacheEntry("crm", "one", SQL);
 
-    baos.reset();
+    assertNotEquals(entry, new DbCacheEntry("crm", "two", SQL));
+    assertNotEquals(entry, new DbCacheEntry("crm", SQL));
+  }
 
-    assertTrue(disEntry.write(dos));
-    assertArrayEquals(bytes, baos.toByteArray());
+  @Test
+  void anEntryWithoutValuesCanBeCompared() {
+    DbCacheEntry empty = new DbCacheEntry(null, null);
+
+    assertTrue(empty.sameDB(null));
+    assertEquals(empty, new DbCacheEntry(null, null));
+    assertNotEquals(empty, new DbCacheEntry("crm", SQL));
+    assertNotEquals(new Object(), empty);
+  }
+
+  @Test
+  void aFingerprintKeepsTheSettingsApart() {
+    assertEquals(DbCacheEntry.fingerprint("a", "b"), DbCacheEntry.fingerprint("a", "b"));
+    assertNotEquals(DbCacheEntry.fingerprint("ab", "c"), DbCacheEntry.fingerprint("a", "bc"));
+    assertNotEquals(DbCacheEntry.fingerprint("a", null), DbCacheEntry.fingerprint("a", ""));
+    assertNotEquals(DbCacheEntry.fingerprint("a", null), DbCacheEntry.fingerprint("a"));
+  }
+
+  @Test
+  void anEntryDoesNotShowTheSettings() {
+    String fingerprint = DbCacheEntry.fingerprint("jdbc:x://host/db?password=secret");
+
+    assertFalse(fingerprint.contains("secret"));
+    assertFalse(new DbCacheEntry("crm", fingerprint, SQL).toString().contains(fingerprint));
   }
 }

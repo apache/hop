@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -2679,7 +2680,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     // Check the cache first!
     //
     if (dbcache != null) {
-      entry = new DbCacheEntry(databaseMeta.getName(), sql);
+      entry = createDbCacheEntry(sql);
       fields = dbcache.get(entry);
       if (fields != null) {
         return fields;
@@ -2735,6 +2736,47 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     }
 
     return fields;
+  }
+
+  /**
+   * The key of a query in the database cache. Next to the name of the connection it covers every
+   * setting that decides which database answers and how names in the SQL are looked up there. One
+   * setting too many costs a query, one too few returns the fields of another database.
+   *
+   * @param sql the query
+   * @return the key, or null when the connection can't be resolved and nothing should be cached
+   */
+  private DbCacheEntry createDbCacheEntry(String sql) {
+    List<String> settings = new ArrayList<>();
+    try {
+      settings.add(databaseMeta.getPluginId());
+      // The configured URL, also with an SSH tunnel: the local port of a tunnel is different every
+      // time. Which network that URL is valid in depends on the servers the tunnel goes through.
+      settings.add(resolve(databaseMeta.getURL(this)));
+      settings.add(resolve(databaseMeta.getUsername()));
+      settings.add(resolve(databaseMeta.getConnectSql()));
+      if (databaseMeta.isSshTunnelEnabled()) {
+        settings.add(resolve(databaseMeta.getSshTunnelHost()));
+        settings.add(resolve(databaseMeta.getSshTunnelPort()));
+        for (SshJumpHost jumpHost : databaseMeta.getSshTunnelJumpHosts()) {
+          settings.add(resolve(jumpHost.getHost()));
+          settings.add(resolve(jumpHost.getPort()));
+        }
+      }
+      // Not every database has its options in the URL.
+      new TreeMap<>(databaseMeta.getExtraOptionsMap())
+          .forEach(
+              (option, value) -> {
+                settings.add(resolve(option));
+                settings.add(resolve(value));
+              });
+    } catch (Exception e) {
+      // Connecting reports what is wrong. The message is left out here: it can hold the URL.
+      log.logDebug("The database cache is not used: the connection settings can't be resolved");
+      return null;
+    }
+    return new DbCacheEntry(
+        databaseMeta.getName(), DbCacheEntry.fingerprint(settings.toArray(new String[0])), sql);
   }
 
   private boolean isDataServiceConnection() {

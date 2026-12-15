@@ -35,6 +35,7 @@ import org.apache.batik.transcoder.image.PNGTranscoder;
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.DbCache;
 import org.apache.hop.core.HopVersionProvider;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
@@ -88,6 +89,7 @@ public class HopWeb implements ApplicationConfiguration {
     HopMetadataInstance.setScope(
         new RapSessionScope<>(RapSessionScope.MetadataProviderHolder.class));
     HopVfsNamespaces.setScope(new RapSessionScope<>(RapSessionScope.VfsNamespaceHolder.class));
+    DbCache.setScope(new RapSessionScope<>(RapSessionScope.DbCacheHolder.class));
 
     // Once for the process. createContents runs for every browser session and must not install
     // again: that would replace the provider the sessions that are already open are using.

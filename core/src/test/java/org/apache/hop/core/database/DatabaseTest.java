@@ -60,7 +60,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.regex.Pattern;
 import org.apache.hop.core.DbCache;
-import org.apache.hop.core.DbCacheEntry;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.exception.HopDatabaseBatchException;
@@ -1028,7 +1027,7 @@ class DatabaseTest {
     IRowMeta result = db.getQueryFields(sql, false);
 
     assertEquals(columnName, result.getValueMeta(0).getName());
-    assertNull(cache.get(new DbCacheEntry("conn", sql)));
+    assertEquals(0, cache.size());
   }
 
   @Test
@@ -1047,7 +1046,8 @@ class DatabaseTest {
     IRowMeta result = db.getQueryFields(sql, false);
 
     assertEquals(columnName, result.getValueMeta(0).getName());
-    assertEquals(columnName, cache.get(new DbCacheEntry("conn", sql)).getValueMeta(0).getName());
+    assertEquals(columnName, db.getQueryFields(sql, false).getValueMeta(0).getName());
+    verify(db, times(1)).getQueryFieldsFromPreparedStatement(sql);
   }
 
   @Test

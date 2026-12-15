@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.DbCache;
 import org.apache.hop.core.extension.ExtensionPointHandler;
 import org.apache.hop.core.extension.HopExtensionPoint;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
@@ -265,6 +266,11 @@ public class HopWebEntryPoint extends AbstractEntryPoint {
       }
     }
 
+    // A database cache of its own for this session, before anything in it reads a database or
+    // starts a thread.
+    DbCache sessionDbCache = new DbCache();
+    DbCache.setInstance(sessionDbCache);
+
     HopGui.getInstance().setCommandLineArguments(args);
     HopGui.getInstance().setShell(parent.getShell());
     PropsUi props = PropsUi.getInstance();
@@ -324,6 +330,10 @@ public class HopWebEntryPoint extends AbstractEntryPoint {
             new UISessionListener() {
               @Override
               public void beforeDestroy(UISessionEvent event) {
+                // A thread started by this session can outlive it and still refer to its database
+                // cache, so leave nothing in there.
+                sessionDbCache.setActive(false);
+                sessionDbCache.clear(null);
                 // Stop this session's notification polling and let go of its server push channel.
                 // Both are started per session, and nothing else would ever end them: the threads
                 // and the open push connection would otherwise accumulate for as long as the

@@ -17,96 +17,96 @@
 
 package org.apache.hop.core;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.EOFException;
-import org.apache.hop.core.exception.HopEofException;
-import org.apache.hop.core.exception.HopFileException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.Objects;
+import org.apache.hop.core.exception.HopRuntimeException;
 
 /**
- * This class represents a single entry in a database cache. A single entry in this case usually
- * means: a single SQL query.
+ * This class represents a single entry in a database cache: the name of a connection, what that
+ * connection resolves to, and the SQL that was run on it.
+ *
+ * <p>The name alone does not identify a database. Two projects can each have a connection called
+ * "crm", and one connection can point somewhere else as soon as a variable changes.
+ *
+ * <p>What the connection resolves to is only kept as a {@link #fingerprint(String...)}: a JDBC URL
+ * can hold a password or a token. Keep it that way, and do not add a getter or a toString() for it.
  */
 public class DbCacheEntry {
-  private String dbname;
-  private String sql;
-  private int hashCode;
+  private final String dbname;
+  private final String connectionFingerprint;
+  private final String sql;
 
+  /**
+   * An entry which says nothing about where the connection points to. It never equals an entry that
+   * does.
+   *
+   * @param dbname the name of the connection
+   * @param sql the SQL
+   */
   public DbCacheEntry(String dbname, String sql) {
+    this(dbname, null, sql);
+  }
+
+  /**
+   * @param dbname the name of the connection
+   * @param connectionFingerprint the {@link #fingerprint(String...)} of the resolved settings of
+   *     the connection
+   * @param sql the SQL
+   */
+  public DbCacheEntry(String dbname, String connectionFingerprint, String sql) {
     this.dbname = dbname;
+    this.connectionFingerprint = connectionFingerprint;
     this.sql = sql;
   }
 
-  public DbCacheEntry() {
-    this(null, null);
+  /**
+   * Reduce the settings of a connection to a digest, so they can be compared without being kept.
+   *
+   * @param settings the resolved settings, in a fixed order. Null and empty are different values.
+   * @return the digest of the settings
+   */
+  public static String fingerprint(String... settings) {
+    try {
+      MessageDigest digest = MessageDigest.getInstance("SHA-256");
+      for (String setting : settings) {
+        // The length goes in front, so "ab" + "c" is not the same as "a" + "bc".
+        byte[] bytes = setting == null ? null : setting.getBytes(StandardCharsets.UTF_8);
+        digest.update(ByteBuffer.allocate(4).putInt(bytes == null ? -1 : bytes.length).array());
+        if (bytes != null) {
+          digest.update(bytes);
+        }
+      }
+      return HexFormat.of().formatHex(digest.digest());
+    } catch (NoSuchAlgorithmException e) {
+      throw new HopRuntimeException("SHA-256 is not available", e);
+    }
   }
 
+  /**
+   * @param otherDb the name of a connection
+   * @return true when this entry belongs to a connection with that name, wherever it points to
+   */
   public boolean sameDB(String otherDb) {
-    // ESCA-JAVA0071:
-    if (dbname == otherDb) {
-      // String comparison is actually ok here!!! This will check whether the strings
-      // are really the same string object. If they're not the same String object, but they
-      // contain the same value this will be catched later on in this method.
-      //
-      // This is supposed to be an optimization (not by me). Sven Boden
-
-      return true; // short-circuit object equivalence, treat nulls as
-      // equal
-    }
-    if (null != dbname) {
-      return dbname.equalsIgnoreCase(otherDb);
-    }
-    return false;
+    return dbname == null ? otherDb == null : dbname.equalsIgnoreCase(otherDb);
   }
 
   @Override
   public int hashCode() {
-    if ((0 >= hashCode) && (null != dbname) && (null != sql)) {
-      hashCode = dbname.toLowerCase().hashCode() ^ sql.toLowerCase().hashCode();
-    }
-    return hashCode;
+    return Objects.hash(
+        dbname == null ? null : dbname.toLowerCase(Locale.ROOT), connectionFingerprint, sql);
   }
 
+  /** The SQL is compared exactly: {@code SELECT "Id"} and {@code SELECT "ID"} can both exist. */
   @Override
   public boolean equals(Object o) {
-    if (o instanceof DbCacheEntry dbCacheEntry) {
-      return dbname.equalsIgnoreCase(dbCacheEntry.dbname) && sql.equalsIgnoreCase(dbCacheEntry.sql);
-    }
-    return false;
-  }
-
-  /**
-   * Read the data for this Cache entry from a data input stream
-   *
-   * @param dis The DataInputStream to read this entry from.
-   * @throws HopFileException if the cache can't be read from disk when it should be able to. If the
-   *     cache file doesn't exist, no exception is thrown
-   */
-  public DbCacheEntry(DataInputStream dis) throws HopFileException {
-    try {
-      dbname = dis.readUTF();
-      sql = dis.readUTF();
-    } catch (EOFException eof) {
-      throw new HopEofException("End of file reached", eof);
-    } catch (Exception e) {
-      throw new HopFileException("Unable to read cache entry from data input stream", e);
-    }
-  }
-
-  /**
-   * Write the data for this Cache entry to a data output stream
-   *
-   * @param dos The DataOutputStream to write this entry to.
-   * @return True if all went well, false if an error occured!
-   */
-  public boolean write(DataOutputStream dos) {
-    try {
-      dos.writeUTF(dbname);
-      dos.writeUTF(sql);
-
-      return true;
-    } catch (Exception e) {
-      return false;
-    }
+    return o instanceof DbCacheEntry other
+        && sameDB(other.dbname)
+        && Objects.equals(connectionFingerprint, other.connectionFingerprint)
+        && Objects.equals(sql, other.sql);
   }
 }
