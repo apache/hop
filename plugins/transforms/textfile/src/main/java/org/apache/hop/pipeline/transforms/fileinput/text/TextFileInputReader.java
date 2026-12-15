@@ -483,12 +483,15 @@ public class TextFileInputReader implements IBaseFileInputReader {
         }
         lineScanner.close();
         data.filename = null; // send it down the next time.
+        // Running in parallel, the copies share the file object: the transform closes it after its
+        // last chunk (see TextFileChunkPlan.finish)
         if (data.file != null) {
-          try {
-            data.file.close();
-            data.file = null;
-          } catch (Exception e) {
-            log.logError("Error closing file", e);
+          if (!data.parallel) {
+            try {
+              data.file.close();
+            } catch (Exception e) {
+              log.logError("Error closing file", e);
+            }
           }
           data.file = null;
         }

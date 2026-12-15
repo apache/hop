@@ -19,17 +19,21 @@ package org.apache.hop.pipeline.transforms.fileinput.text;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.TreeSet;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -109,6 +113,49 @@ class TextFileChunkInputStreamTest {
     }
     joined.write(readChunk(file, start, file.length, lineFeed, readSize));
     return joined.toByteArray();
+  }
+
+  /** Reads a chunk of a file whose storage returns only its first {@code returned} bytes. */
+  private static void readTruncated(byte[] file, int returned, long start, long end)
+      throws IOException {
+    long openedAt = start == 0 ? 0 : start - LF.length;
+    InputStream source =
+        new ByteArrayInputStream(file, (int) openedAt, Math.max(0, returned - (int) openedAt));
+    try (TextFileChunkInputStream in =
+        new TextFileChunkInputStream(source, openedAt, start, end, LF)) {
+      in.readAllBytes();
+    }
+  }
+
+  /**
+   * The bytes up to the end of a chunk were in the file when it was split. A stream that ends
+   * before them, such as an empty one from storage that lost the file's size (#9978), is an error:
+   * stopping there would lose rows without one.
+   */
+  @Test
+  void aChunkThatEndsEarlyIsAnError() {
+    byte[] file = "a,1\nb,2\nc,3\nd,4\n".getBytes(StandardCharsets.UTF_8);
+    // Nothing at all, at the start of the file and inside it
+    assertThrows(IOException.class, () -> readTruncated(file, 0, 0, 8));
+    assertThrows(IOException.class, () -> readTruncated(file, 0, 8, file.length));
+    // Part of the chunk, ending while skipping the first line and while passing lines on
+    assertThrows(IOException.class, () -> readTruncated(file, 10, 9, file.length));
+    assertThrows(IOException.class, () -> readTruncated(file, 12, 8, file.length));
+  }
+
+  /** A chunk that ends inside a character can't be read up to its end: an error, not a hang. */
+  @Test
+  void aChunkNotCutOnACharacterIsAnError() {
+    byte[] file = "a\nb\n".getBytes(StandardCharsets.UTF_16LE);
+    assertTimeoutPreemptively(
+        Duration.ofSeconds(10),
+        () -> assertThrows(IOException.class, () -> readChunk(file, 0, 3, LF_UTF16LE, 8192)));
+  }
+
+  @Test
+  void aLastLineWithoutLineFeedEndsTheLastChunk() throws IOException {
+    byte[] file = "a,1\nb,2\nc,3".getBytes(StandardCharsets.UTF_8);
+    assertArrayEquals(file, readAllChunks(file, List.of(4L, 8L), LF, 8192));
   }
 
   @ParameterizedTest
