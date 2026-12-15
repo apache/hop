@@ -122,17 +122,22 @@ public class Variables implements IVariables {
       getProperties().putAll(System.getenv());
     }
 
-    List<DescribedVariable> describedVariables = HopConfig.getInstance().getDescribedVariables();
-    for (DescribedVariable describedVariable : describedVariables) {
-      getProperties().put(describedVariable.getName(), describedVariable.getValue());
-    }
-
-    // Clone the system properties to avoid ConcurrentModificationException while iterating.
-    // Apply them after hop-config defaults so explicit launcher options keep their precedence.
+    // Clone the system properties to avoid ConcurrentModificationException while iterating
+    // and then add all of them to properties variable.
     //
     Set<String> systemPropertiesNames = System.getProperties().stringPropertyNames();
     for (String key : systemPropertiesNames) {
       getProperties().put(key, System.getProperties().getProperty(key));
+    }
+
+    // The hop-config variables win over the system properties, except over the ones that were given
+    // explicitly, for example by a launcher script with -D.
+    //
+    List<DescribedVariable> describedVariables = HopConfig.getInstance().getDescribedVariables();
+    for (DescribedVariable describedVariable : describedVariables) {
+      if (!HopResolvedSettings.isExplicitSystemProperty(describedVariable.getName())) {
+        getProperties().put(describedVariable.getName(), describedVariable.getValue());
+      }
     }
 
     if (parent != null) {

@@ -42,6 +42,7 @@ import java.util.concurrent.Future;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.config.HopConfig;
+import org.apache.hop.core.config.HopResolvedSettings;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
@@ -312,6 +313,67 @@ class VariablesTest {
       } else {
         System.setProperty(name, systemValue);
       }
+    }
+  }
+
+  /** Hop copies hop-config to the system properties at start-up: later edits must win over that. */
+  @Test
+  void editedHopConfigValueWinsOverItsStartupCopy() {
+    String name = "VARIABLES_TEST_STARTUP_COPY";
+    List<DescribedVariable> configuredVariables = HopConfig.getInstance().getDescribedVariables();
+    DescribedVariable configured = new DescribedVariable(name, "/data/old", "");
+    configuredVariables.add(configured);
+    try {
+      HopResolvedSettings.copyConfigToSystemProperty(name, configured.getValue());
+      assertEquals("/data/old", System.getProperty(name));
+
+      configured.setValue("/data/new");
+      Variables variables = new Variables();
+      variables.initializeFrom(null);
+
+      assertEquals("/data/new", variables.getVariable(name));
+    } finally {
+      configuredVariables.remove(configured);
+      System.clearProperty(name);
+    }
+  }
+
+  /** The start-up copy leaves a launcher option alone, and that option keeps winning. */
+  @Test
+  void startupCopyKeepsAnExplicitSystemProperty() {
+    String name = "VARIABLES_TEST_EXPLICIT";
+    List<DescribedVariable> configuredVariables = HopConfig.getInstance().getDescribedVariables();
+    DescribedVariable configured = new DescribedVariable(name, "configured", "");
+    configuredVariables.add(configured);
+    System.setProperty(name, "launcher");
+    try {
+      HopResolvedSettings.copyConfigToSystemProperty(name, configured.getValue());
+      Variables variables = new Variables();
+      variables.initializeFrom(null);
+
+      assertEquals("launcher", variables.getVariable(name));
+    } finally {
+      configuredVariables.remove(configured);
+      System.clearProperty(name);
+    }
+  }
+
+  /** The container images pass -Dname="" for what is not configured: that is not an override. */
+  @Test
+  void emptySystemPropertyDoesNotHideHopConfig() {
+    String name = "VARIABLES_TEST_EMPTY";
+    List<DescribedVariable> configuredVariables = HopConfig.getInstance().getDescribedVariables();
+    DescribedVariable configured = new DescribedVariable(name, "configured", "");
+    configuredVariables.add(configured);
+    System.setProperty(name, "");
+    try {
+      Variables variables = new Variables();
+      variables.initializeFrom(null);
+
+      assertEquals("configured", variables.getVariable(name));
+    } finally {
+      configuredVariables.remove(configured);
+      System.clearProperty(name);
     }
   }
 

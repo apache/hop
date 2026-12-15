@@ -18,7 +18,10 @@
 package org.apache.hop.core.config;
 
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.hop.core.Const;
+import org.apache.hop.core.util.Utils;
 
 /**
  * Resolves Hop settings from layered configuration so callers can treat {@code hop-config.json},
@@ -49,7 +52,42 @@ import org.apache.hop.core.Const;
  */
 public final class HopResolvedSettings {
 
+  /**
+   * The names of the system properties that Hop itself set to a hop-config.json value at start-up.
+   */
+  private static final Set<String> COPIED_FROM_CONFIG = ConcurrentHashMap.newKeySet();
+
   private HopResolvedSettings() {}
+
+  /**
+   * Sets a system property to its hop-config.json value, unless the property is already set (for
+   * example with {@code -Dname=value}). The name is remembered, so that {@link
+   * #isExplicitSystemProperty(String)} can tell this copy from a value given at launch.
+   *
+   * @param name the name of the hop-config.json variable
+   * @param value its value, null is copied as an empty string
+   */
+  public static void copyConfigToSystemProperty(String name, String value) {
+    if (!System.getProperties().containsKey(name)) {
+      COPIED_FROM_CONFIG.add(name);
+      System.setProperty(name, Const.NVL(value, ""));
+    }
+  }
+
+  /**
+   * Whether a system property was given explicitly and so overrides hop-config.json. A value that
+   * Hop copied from hop-config.json does not count: it goes stale when the configuration is edited.
+   * An empty value does not count either, because the container images pass {@code -Dname=""} for
+   * settings that are not configured.
+   *
+   * @param name the name of the system property
+   * @return true if the system property wins over the hop-config.json variable with that name
+   */
+  public static boolean isExplicitSystemProperty(String name) {
+    return !Utils.isEmpty(name)
+        && !COPIED_FROM_CONFIG.contains(name)
+        && !Utils.isEmpty(System.getProperty(name));
+  }
 
   /**
    * @param name setting / variable name (for example {@link Const#HOP_DISABLE_CONSOLE_LOGGING})
