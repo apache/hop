@@ -19,15 +19,27 @@ package org.apache.hop.neo4j.logging.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import org.apache.hop.core.graph.IGraphTransaction;
+import org.apache.hop.core.logging.ILogChannel;
+import org.apache.hop.core.logging.LoggingHierarchy;
+import org.apache.hop.core.logging.LoggingObject;
+import org.apache.hop.core.logging.LoggingObjectType;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -115,5 +127,64 @@ class LoggingCoreTest {
   void missingPropertyIsNull() {
     assertNull(LoggingCore.getDateValue(execution(null), "registrationDate"));
     assertNull(LoggingCore.getDateValue(Map.of(), "other"));
+  }
+
+  @Test
+  void loggingMergesTheExecutionOnItsIdAlone() {
+    // The execution information location merges on the id too: one node per execution, #9981
+    assertEquals(
+        "MERGE (e:Execution { id : $id } ) SET e.name = $name, e.type = $type ",
+        LoggingCore.mergeExecutionCypher("e", "$name"));
+  }
+
+  @Test
+  void hierarchiesKeepTheRegistrationDateOfTheLocation() throws Exception {
+    List<String> statements = new ArrayList<>();
+    IGraphTransaction transaction = mock(IGraphTransaction.class);
+    when(transaction.execute(anyString(), anyMap()))
+        .thenAnswer(
+            invocation -> {
+              statements.add(invocation.getArgument(0));
+              return List.of();
+            });
+    LoggingObject workflow = new LoggingObject("main");
+    workflow.setObjectType(LoggingObjectType.WORKFLOW);
+    workflow.setLogChannelId("workflow-id");
+    workflow.setObjectName("main");
+    workflow.setRegistrationDate(new Date());
+
+    LoggingCore.writeHierarchies(
+        mock(ILogChannel.class),
+        transaction,
+        List.of(new LoggingHierarchy("workflow-id", workflow)),
+        "workflow-id");
+
+    assertEquals(1, statements.size(), statements.toString());
+    String merge = statements.get(0);
+    assertTrue(merge.startsWith("MERGE (e:Execution { id : $id } ) "), merge);
+    assertTrue(
+        merge.contains(
+            "e.registrationDate = CASE WHEN e.executionType IS NULL "
+                + "OR e.registrationDate IS NULL THEN $registrationDate "
+                + "ELSE e.registrationDate END"),
+        merge);
+  }
+
+  @Test
+  void registrationDateStringOfGraphLoggingIsKept() {
+    assertEquals(
+        "2026/09/30T14:15:16",
+        LoggingCore.getRegistrationDateString(
+            execution("2026/09/30T14:15:16"), "registrationDate"));
+  }
+
+  @Test
+  void registrationDateOfTheLocationInTheFormatOfGraphLogging() {
+    // The node graph logging shares with the location holds the date of the location, #9981
+    assertEquals(
+        "2026/09/30T14:15:16",
+        LoggingCore.getRegistrationDateString(
+            execution(LocalDateTime.of(2026, 9, 30, 14, 15, 16)), "registrationDate"));
+    assertNull(LoggingCore.getRegistrationDateString(execution(null), "registrationDate"));
   }
 }

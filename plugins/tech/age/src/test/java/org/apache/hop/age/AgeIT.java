@@ -57,6 +57,7 @@ import org.apache.hop.core.graph.IGraphTransaction;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.neo4j.execution.LoggingNodeMerger;
 import org.apache.hop.neo4j.execution.path.base.NeoExecutionViewerTabBase;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -455,6 +456,102 @@ class AgeIT {
                 connection, NeoExecutionViewerTabBase.buildPathToFailedCypher(dialect), "w"));
       } finally {
         connection.execute("MATCH (n:Execution) DETACH DELETE n", Map.of());
+      }
+    }
+  }
+
+  /**
+   * Since Hop 2.21 graph logging writes onto the Execution node of the location, which then has a
+   * type as well, and it hangs nodes of its own under an execution, such as a database connection.
+   * The paths keep to the executions of the location (issue #9981).
+   */
+  @Test
+  void testExecutionPathsWithOneNodePerExecution() throws Exception {
+    try (IGraphConnection connection = graphDatabase.connect(LogChannel.GENERAL, variables, "it")) {
+      connection.execute("MATCH (n:Execution) DETACH DELETE n", Map.of());
+      connection.execute(
+          "CREATE (w:Execution {id: 'w', type: 'WORKFLOW', executorXml: '<workflow/>',"
+              + " failed: true})-[:EXECUTES]->"
+              + "(p:Execution {id: 'p', type: 'PIPELINE', parentId: 'w', failed: true})"
+              + "-[:EXECUTES]->"
+              + "(f:Execution {id: 'f', type: 'TRANSFORM', parentId: 'p', failed: true})"
+              + "-[:EXECUTES]->(d:Execution {id: 'd', type: 'DATABASE'}), "
+              + "(p)-[:EXECUTES]->(o:Execution {id: 'o', type: 'TRANSFORM', parentId: 'p',"
+              + " failed: false})",
+          Map.of());
+      IGraphDialect dialect = connection.getGraphDialect();
+      try {
+        assertEquals(
+            List.of(List.of("w", "p", "f")),
+            executionPaths(
+                connection, NeoExecutionViewerTabBase.buildPathToRootCypher(true, dialect), "f"));
+        assertEquals(
+            List.of(List.of("w", "p", "f")),
+            executionPaths(
+                connection, NeoExecutionViewerTabBase.buildPathToFailedCypher(dialect), "w"));
+      } finally {
+        connection.execute("MATCH (n:Execution) DETACH DELETE n", Map.of());
+      }
+    }
+  }
+
+  /**
+   * Hop 2.20 and before wrote a second Execution node per execution when graph logging used the
+   * database of the location. Merging moves the properties and relationships of those nodes onto
+   * the nodes of the location (issue #9981).
+   */
+  @Test
+  void testMergeTheLoggingNodesOfHop220() throws Exception {
+    try (IGraphConnection connection = graphDatabase.connect(LogChannel.GENERAL, variables, "it")) {
+      connection.execute("MATCH (n:Execution) DETACH DELETE n", Map.of());
+      connection.execute("MATCH (n:Workflow) DETACH DELETE n", Map.of());
+      connection.execute(
+          "CREATE (w:Execution {id: 'w', executorXml: '<workflow/>', failed: true})"
+              + "-[:EXECUTES]->"
+              + "(p:Execution {id: 'p', parentId: 'w', failed: true})-[:EXECUTES]->"
+              + "(f:Execution {id: 'f', parentId: 'p', failed: true}), "
+              + "(p)-[:EXECUTES]->(o:Execution {id: 'o', parentId: 'p', failed: false})",
+          Map.of());
+      connection.execute(
+          "CREATE (lw:Execution {id: 'w', type: 'WORKFLOW', status: 'Finished', failed: true})"
+              + "-[:EXECUTES]->"
+              + "(lp:Execution {id: 'p', type: 'PIPELINE', failed: true})-[:EXECUTES]->"
+              + "(lf:Execution {id: 'f', type: 'TRANSFORM', failed: true}), "
+              + "(lw)-[:EXECUTION_OF_WORKFLOW]->(:Workflow {name: 'main'})",
+          Map.of());
+      IGraphDialect dialect = connection.getGraphDialect();
+      try {
+        assertEquals(3L, LoggingNodeMerger.countPairs(connection));
+        assertEquals(3L, LoggingNodeMerger.mergeAll(connection, null, 2));
+        assertEquals(0L, LoggingNodeMerger.countPairs(connection));
+
+        List<Map<String, Object>> rows =
+            connection.execute(
+                "MATCH (n:Execution) WHERE n.id = 'w' "
+                    + "OPTIONAL MATCH (n)-[:EXECUTION_OF_WORKFLOW]->(m:Workflow) "
+                    + "RETURN n.type AS type, n.status AS status, n.executorXml AS xml, "
+                    + "m.name AS workflow",
+                Map.of());
+        assertEquals(1, rows.size(), rows.toString());
+        assertEquals("WORKFLOW", rows.get(0).get("type"));
+        assertEquals("Finished", rows.get(0).get("status"));
+        assertEquals("<workflow/>", rows.get(0).get("xml"));
+        assertEquals("main", rows.get(0).get("workflow"));
+        assertEquals(
+            4L,
+            ((Number)
+                    connection
+                        .execute("MATCH (n:Execution) RETURN count(n) AS nodes", Map.of())
+                        .get(0)
+                        .get("nodes"))
+                .longValue());
+        assertEquals(
+            List.of(List.of("w", "p", "f")),
+            executionPaths(
+                connection, NeoExecutionViewerTabBase.buildPathToFailedCypher(dialect), "w"));
+      } finally {
+        connection.execute("MATCH (n:Execution) DETACH DELETE n", Map.of());
+        connection.execute("MATCH (n:Workflow) DETACH DELETE n", Map.of());
       }
     }
   }

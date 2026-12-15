@@ -92,5 +92,9 @@ class PipelineLoggingExtensionPointTest {
     verify(log, never()).logError(anyString(), any(Throwable.class));
     assertEquals(1, statements.size(), "only the pipeline is logged: " + statements);
     assertTrue(statements.get(0).contains("EXECUTION_OF_PIPELINE"), statements.get(0));
+    // One node per execution with the execution information location, issue #9981
+    assertTrue(
+        statements.get(0).contains("MERGE (exec:Execution { id : $id } ) SET exec.name"),
+        statements.get(0));
   }
 }

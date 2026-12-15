@@ -581,7 +581,8 @@ public class HopNeo4jPerspective implements IHopPerspective {
           pathExecution.setName(LoggingCore.getStringValue(node, "name"));
           pathExecution.setType(LoggingCore.getStringValue(node, "type"));
           pathExecution.setCopy(LoggingCore.getStringValue(node, "copy"));
-          pathExecution.setRegistrationDate(LoggingCore.getStringValue(node, "registrationDate"));
+          pathExecution.setRegistrationDate(
+              LoggingCore.getRegistrationDateString(node, "registrationDate"));
           pathExecution.setWritten(LoggingCore.getLongValue(node, "linesWritten"));
           pathExecution.setRead(LoggingCore.getLongValue(node, "linesRead"));
           pathExecution.setInput(LoggingCore.getLongValue(node, "linesInput"));

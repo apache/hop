@@ -118,13 +118,14 @@ public abstract class NeoExecutionViewerTabBase {
   }
 
   /**
-   * Neo4j logging (NEO4J_LOGGING_CONNECTION) writes Execution nodes with the same IDs as the
-   * execution information location, so the same execution can show up twice in a path. Neo4j
-   * logging always sets a type property and the execution information location never does, so this
-   * keeps a path to the nodes of the execution information location.
+   * Graph logging (HOP_GRAPH_LOGGING_CONNECTION) writes Execution nodes with the same IDs as the
+   * execution information location. Before Hop 2.21 that was a second node per execution, so the
+   * same execution could show up twice in a path. Since 2.21 both write one node (issue #9981).
+   * This keeps a path to the nodes of the execution information location, see {@link
+   * NeoExecutionInfoLocation#locationNodeCondition(String)}.
    */
   public static final String EXECUTION_INFORMATION_NODES_ONLY =
-      "all(n IN nodes(p) WHERE n.type IS NULL) ";
+      "all(n IN nodes(p) WHERE " + NeoExecutionInfoLocation.locationNodeCondition("n") + ") ";
 
   /**
    * {@link #EXECUTION_INFORMATION_NODES_ONLY} for the databases without shortestPath: Apache AGE
@@ -132,7 +133,17 @@ public abstract class NeoExecutionViewerTabBase {
    * comprehension works on all of them.
    */
   public static final String EXECUTION_INFORMATION_NODES_ONLY_IN_LIST =
-      "size([n IN nodes(p) WHERE n.type IS NOT NULL]) = 0 ";
+      "size([n IN nodes(p) WHERE " + NeoExecutionInfoLocation.loggingNodeCondition("n") + "]) = 0 ";
+
+  /**
+   * The failed execution {@code child} executed nothing of the execution information location
+   * itself. Graph logging can hang nodes of its own under it, such as the database connections of a
+   * transform, now that both write the same Execution node (issue #9981): those don't count.
+   */
+  public static final String EXECUTED_NOTHING =
+      "size([(child)-[:EXECUTES]->(grandChild:Execution) WHERE "
+          + NeoExecutionInfoLocation.locationNodeCondition("grandChild")
+          + "| grandChild]) = 0 ";
 
   /**
    * Cypher that walks from a child execution to the root parent using directed EXECUTES
@@ -200,7 +211,10 @@ public abstract class NeoExecutionViewerTabBase {
         + Const.CR
         + "AND   child.id <> $executionId "
         + Const.CR
-        + "OPTIONAL MATCH (child)-[grandChild:EXECUTES]->() "
+        + "OPTIONAL MATCH (child)-[:EXECUTES]->(grandChild:Execution) "
+        + Const.CR
+        + "WHERE "
+        + NeoExecutionInfoLocation.locationNodeCondition("grandChild")
         + Const.CR
         + "WITH p, count(grandChild) AS grandChildren "
         + Const.CR
@@ -218,8 +232,9 @@ public abstract class NeoExecutionViewerTabBase {
   }
 
   /**
-   * Cypher that walks from the current execution to failed leaf executions. The leaf predicate uses
-   * a pattern predicate rather than {@code size((n)-[:EXECUTES]->())}, which Neo4j 5 removed.
+   * Cypher that walks from the current execution to failed leaf executions. The leaf predicate,
+   * {@link #EXECUTED_NOTHING}, counts a pattern comprehension rather than {@code
+   * size((n)-[:EXECUTES]->())} on a pattern expression, which Neo4j 5 removed.
    */
   public static String buildPathToFailedCypher() {
     return "MATCH (top:Execution {id: $executionId }) "
@@ -230,7 +245,8 @@ public abstract class NeoExecutionViewerTabBase {
         + Const.CR
         + "AND   child.id <> $executionId "
         + Const.CR
-        + "AND   NOT (child)-[:EXECUTES]->() "
+        + CONST_AND
+        + EXECUTED_NOTHING
         + Const.CR
         + CONST_AND
         + EXECUTION_INFORMATION_NODES_ONLY

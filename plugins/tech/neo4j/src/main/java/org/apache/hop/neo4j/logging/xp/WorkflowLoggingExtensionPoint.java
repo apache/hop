@@ -237,10 +237,8 @@ public class WorkflowLoggingExtensionPoint
 
             StringBuilder workflowCypher = new StringBuilder();
             workflowCypher.append("MATCH (w:Workflow { name : $workflowName} ) ");
-            workflowCypher.append(
-                "MERGE (e:Execution { name : $workflowName, type : $type, id : $id} ) ");
-            workflowCypher.append("SET ");
-            workflowCypher.append("  e.executionStart = $executionStart ");
+            workflowCypher.append(LoggingCore.mergeExecutionCypher("e", "$workflowName"));
+            workflowCypher.append(", e.executionStart = $executionStart ");
             workflowCypher.append(", e.containerId = $containerId ");
             workflowCypher.append("MERGE (e)-[r:EXECUTION_OF_WORKFLOW]->(w) ");
 
@@ -306,9 +304,8 @@ public class WorkflowLoggingExtensionPoint
             workflowPars.put("status", workflow.getStatusDescription());
 
             String execCypher =
-                "MERGE (e:Execution { name : $workflowName, type : $type, id : $id } ) "
-                    + "SET "
-                    + "  e.executionEnd = $executionEnd "
+                LoggingCore.mergeExecutionCypher("e", "$workflowName")
+                    + ", e.executionEnd = $executionEnd "
                     + ", e.durationMs = $durationMs "
                     + ", e.errors = $errors "
                     + ", e.linesInput = $linesInput "
@@ -355,9 +352,8 @@ public class WorkflowLoggingExtensionPoint
               actionPars.put("linesRejected", result.getNrLinesRejected());
 
               String actionExecCypher =
-                  "MERGE (e:Execution { name : $name, type : $type, id : $id } ) "
-                      + "SET "
-                      + "  e.workflowId = $workflowId "
+                  LoggingCore.mergeExecutionCypher("e", "$name")
+                      + ", e.workflowId = $workflowId "
                       + ", e.loggingText = $loggingText "
                       + ", e.comment = $comment "
                       + ", e.reason = $reason "
