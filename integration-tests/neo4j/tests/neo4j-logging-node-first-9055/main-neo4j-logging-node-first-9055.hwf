@@ -21,7 +21,7 @@ limitations under the License.
   <name>main-neo4j-logging-node-first-9055</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
   <description>Runs a workflow while graph logging and the Neo4j execution information location share the database, puts the logging node of each action first, then reads the actions through the location. See issue #9055.</description>
-  <extended_description>Graph logging writes its own Execution node with the id of each execution. The node of an action has no executionType. Reading an action through the location failed with "Name is null" when Neo4j returned that node first.</extended_description>
+  <extended_description>Graph logging writes its own Execution node with the id of each execution. The node of an action has no executionType. Reading an action through the location failed with "Name is null" when Neo4j returned that node first. Since Hop 2.21 graph logging writes onto the node of the location (issue #9981), so the check recreates the pairs Hop 2.20 wrote first.</extended_description>
   <workflow_version/>
   <created_user>-</created_user>
   <created_date>2026/10/20 14:00:00.000</created_date>

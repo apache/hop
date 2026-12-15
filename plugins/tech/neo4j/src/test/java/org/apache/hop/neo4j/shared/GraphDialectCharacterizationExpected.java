@@ -137,10 +137,10 @@ final class GraphDialectCharacterizationExpected {
     // executes it
     e.put(
         "NEO4J|path|toRoot",
-        "MATCH (child:Execution {id: $executionId }) \nMATCH p = (top:Execution)-[:EXECUTES*]->(child) \nWHERE NOT ()-[:EXECUTES]->(top) \nAND   all(n IN nodes(p) WHERE n.type IS NULL) \nRETURN p \nORDER BY size(RELATIONSHIPS(p)) DESC \nLIMIT 10 \n");
+        "MATCH (child:Execution {id: $executionId }) \nMATCH p = (top:Execution)-[:EXECUTES*]->(child) \nWHERE NOT ()-[:EXECUTES]->(top) \nAND   all(n IN nodes(p) WHERE (n.type IS NULL OR n.parentId IS NOT NULL OR n.executorXml IS NOT NULL) ) \nRETURN p \nORDER BY size(RELATIONSHIPS(p)) DESC \nLIMIT 10 \n");
     e.put(
         "NEO4J|path|toFailed",
-        "MATCH (top:Execution {id: $executionId }) \nMATCH p = shortestPath((top)-[:EXECUTES*]->(child:Execution)) \nWHERE child.failed = true \nAND   child.id <> $executionId \nAND   NOT (child)-[:EXECUTES]->() \nAND   all(n IN nodes(p) WHERE n.type IS NULL) \nRETURN p \nORDER BY size(RELATIONSHIPS(p)) \nLIMIT 10 \n");
+        "MATCH (top:Execution {id: $executionId }) \nMATCH p = shortestPath((top)-[:EXECUTES*]->(child:Execution)) \nWHERE child.failed = true \nAND   child.id <> $executionId \nAND   size([(child)-[:EXECUTES]->(grandChild:Execution) WHERE (grandChild.type IS NULL OR grandChild.parentId IS NOT NULL OR grandChild.executorXml IS NOT NULL) | grandChild]) = 0 \nAND   all(n IN nodes(p) WHERE (n.type IS NULL OR n.parentId IS NOT NULL OR n.executorXml IS NOT NULL) ) \nRETURN p \nORDER BY size(RELATIONSHIPS(p)) \nLIMIT 10 \n");
     e.put("MEMGRAPH|index.create|A", "CREATE INDEX ON :`Person`(`name`, `age`)");
     e.put("MEMGRAPH|index.drop|A", "DROP INDEX ON :`Person`(`name`, `age`)");
     e.put("MEMGRAPH|index.create|B", "CREATE EDGE INDEX ON :`KNOWS`(`since`)");
@@ -225,10 +225,10 @@ final class GraphDialectCharacterizationExpected {
     e.put("MEMGRAPH|flag|relationshipConstraintTypes", "[]");
     e.put(
         "MEMGRAPH|path|toRoot",
-        "MATCH p = (top:Execution)-[:EXECUTES*]->(child:Execution {id: $executionId }) \nWHERE top.parentId IS NULL \nAND   size([n IN nodes(p) WHERE n.type IS NOT NULL]) = 0 \nRETURN p \nLIMIT 10 \n");
+        "MATCH p = (top:Execution)-[:EXECUTES*]->(child:Execution {id: $executionId }) \nWHERE top.parentId IS NULL \nAND   size([n IN nodes(p) WHERE (n.type IS NOT NULL AND n.parentId IS NULL AND n.executorXml IS NULL) ]) = 0 \nRETURN p \nLIMIT 10 \n");
     e.put(
         "MEMGRAPH|path|toFailed",
-        "MATCH p = (top:Execution {id: $executionId })-[:EXECUTES*]->(child:Execution) \nWHERE child.failed = true \nAND   child.id <> $executionId \nOPTIONAL MATCH (child)-[grandChild:EXECUTES]->() \nWITH p, count(grandChild) AS grandChildren \nWHERE grandChildren = 0 \nAND   size([n IN nodes(p) WHERE n.type IS NOT NULL]) = 0 \nRETURN p \nORDER BY length(p) \nLIMIT 10 \n");
+        "MATCH p = (top:Execution {id: $executionId })-[:EXECUTES*]->(child:Execution) \nWHERE child.failed = true \nAND   child.id <> $executionId \nOPTIONAL MATCH (child)-[:EXECUTES]->(grandChild:Execution) \nWHERE (grandChild.type IS NULL OR grandChild.parentId IS NOT NULL OR grandChild.executorXml IS NOT NULL) \nWITH p, count(grandChild) AS grandChildren \nWHERE grandChildren = 0 \nAND   size([n IN nodes(p) WHERE (n.type IS NOT NULL AND n.parentId IS NULL AND n.executorXml IS NULL) ]) = 0 \nRETURN p \nORDER BY length(p) \nLIMIT 10 \n");
     e.put("NEPTUNE|index.create|A", "!ERROR");
     e.put("NEPTUNE|index.drop|A", "!ERROR");
     e.put("NEPTUNE|index.create|B", "!ERROR");
@@ -296,10 +296,10 @@ final class GraphDialectCharacterizationExpected {
     e.put("NEPTUNE|flag|relationshipConstraintTypes", "[]");
     e.put(
         "NEPTUNE|path|toRoot",
-        "MATCH p = (top:Execution)-[:EXECUTES*]->(child:Execution {id: $executionId }) \nWHERE top.parentId IS NULL \nAND   size([n IN nodes(p) WHERE n.type IS NOT NULL]) = 0 \nRETURN p \nLIMIT 10 \n");
+        "MATCH p = (top:Execution)-[:EXECUTES*]->(child:Execution {id: $executionId }) \nWHERE top.parentId IS NULL \nAND   size([n IN nodes(p) WHERE (n.type IS NOT NULL AND n.parentId IS NULL AND n.executorXml IS NULL) ]) = 0 \nRETURN p \nLIMIT 10 \n");
     e.put(
         "NEPTUNE|path|toFailed",
-        "MATCH p = (top:Execution {id: $executionId })-[:EXECUTES*]->(child:Execution) \nWHERE child.failed = true \nAND   child.id <> $executionId \nOPTIONAL MATCH (child)-[grandChild:EXECUTES]->() \nWITH p, count(grandChild) AS grandChildren \nWHERE grandChildren = 0 \nAND   size([n IN nodes(p) WHERE n.type IS NOT NULL]) = 0 \nRETURN p \nORDER BY length(p) \nLIMIT 10 \n");
+        "MATCH p = (top:Execution {id: $executionId })-[:EXECUTES*]->(child:Execution) \nWHERE child.failed = true \nAND   child.id <> $executionId \nOPTIONAL MATCH (child)-[:EXECUTES]->(grandChild:Execution) \nWHERE (grandChild.type IS NULL OR grandChild.parentId IS NOT NULL OR grandChild.executorXml IS NOT NULL) \nWITH p, count(grandChild) AS grandChildren \nWHERE grandChildren = 0 \nAND   size([n IN nodes(p) WHERE (n.type IS NOT NULL AND n.parentId IS NULL AND n.executorXml IS NULL) ]) = 0 \nRETURN p \nORDER BY length(p) \nLIMIT 10 \n");
     return e;
   }
 }

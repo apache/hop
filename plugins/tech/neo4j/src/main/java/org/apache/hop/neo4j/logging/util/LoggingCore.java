@@ -175,6 +175,51 @@ public class LoggingCore {
     }
   }
 
+  /**
+   * The start of the statement which writes the Execution node of one execution, up to and
+   * including the {@code SET} of its name and type. Parameters {@code $id} and {@code $type}, and
+   * the given name parameter.
+   *
+   * <p>The node is merged on the log channel id alone. The execution information location merges
+   * its Execution node on that id as well, so when both write to the same database the execution is
+   * one node with the properties of both. Before Hop 2.21 graph logging merged on name, type and
+   * id, which made a second node next to the one of the location (issue #9981).
+   *
+   * @param variable The variable of the node in the statement
+   * @param nameParameter The parameter holding the name, with its {@code $}
+   */
+  public static String mergeExecutionCypher(String variable, String nameParameter) {
+    return "MERGE ("
+        + variable
+        + ":Execution { id : $id } ) "
+        + "SET "
+        + variable
+        + ".name = "
+        + nameParameter
+        + ", "
+        + variable
+        + ".type = $type ";
+  }
+
+  /**
+   * The registration date of an execution as graph logging stores it: a string in {@link
+   * #REGISTRATION_DATE_FORMAT}. When the execution information location wrote the same node, the
+   * node holds the location's date: that is returned in the same format (issue #9981).
+   *
+   * @return the date as a string, null if there is none
+   */
+  public static String getRegistrationDateString(Map<String, Object> properties, String name) {
+    Object value = properties.get(name);
+    if (value == null || value instanceof String) {
+      return (String) value;
+    }
+    Date date = getDateValue(properties, name);
+    if (date == null) {
+      return value.toString();
+    }
+    return new SimpleDateFormat(REGISTRATION_DATE_FORMAT).format(date);
+  }
+
   public static final void writeHierarchies(
       ILogChannel log,
       IGraphTransaction transaction,
@@ -201,12 +246,15 @@ public class LoggingCore {
                 .format(loggingObject.getRegistrationDate()));
 
         StringBuilder execCypher = new StringBuilder();
-        execCypher.append("MERGE (e:Execution { name : $name, type : $type, id : $id } ) ");
-        execCypher.append("SET ");
-        execCypher.append("  e.containerId = $containerId ");
+        execCypher.append(mergeExecutionCypher("e", "$name"));
+        execCypher.append(", e.containerId = $containerId ");
         execCypher.append(", e.logLevel = $logLevel ");
         execCypher.append(", e.copy = $copy ");
-        execCypher.append(", e.registrationDate = $registrationDate ");
+        // The execution information location registered this node with its own date: keep it.
+        //
+        execCypher.append(", e.registrationDate = CASE WHEN e.executionType IS NULL ");
+        execCypher.append("OR e.registrationDate IS NULL THEN $registrationDate ");
+        execCypher.append("ELSE e.registrationDate END ");
         execCypher.append(", e.root = $root ");
 
         transaction.execute(execCypher.toString(), execPars);

@@ -21,6 +21,7 @@ package org.apache.hop.neo4j.execution;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.lang.reflect.InvocationTargetException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
@@ -38,6 +39,7 @@ import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.IProgressMonitor;
+import org.apache.hop.core.IRunnableWithProgress;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.failure.ExecutionFailure;
@@ -77,6 +79,7 @@ import org.apache.hop.execution.IExecutionSelector;
 import org.apache.hop.execution.LastPeriod;
 import org.apache.hop.execution.ListedExecution;
 import org.apache.hop.execution.plugin.ExecutionInfoLocationPlugin;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.neo4j.actions.index.IndexUpdate;
@@ -98,10 +101,13 @@ import org.apache.hop.neo4j.shared.NeoConnectionUtils;
 import org.apache.hop.ui.core.dialog.EnterTextDialog;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.dialog.MessageBox;
+import org.apache.hop.ui.core.dialog.ProgressMonitorDialog;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.apache.hop.ui.hopgui.file.workflow.delegates.HopGuiWorkflowClipboardDelegate;
+import org.apache.hop.ui.util.EnvironmentUtils;
 import org.apache.hop.workflow.action.ActionMeta;
 import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Shell;
 import org.jetbrains.annotations.NotNull;
 
 @GuiPlugin(description = "Neo4j execution information location GUI elements")
@@ -110,6 +116,8 @@ import org.jetbrains.annotations.NotNull;
     name = "Graph database location",
     description = "Stores execution information in a graph database which speaks Cypher")
 public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
+  private static final Class<?> PKG = NeoExecutionInfoLocation.class;
+
   public static final String EL_EXECUTION = "Execution";
   public static final String EP_ID = "id";
   public static final String EP_NAME = "name";
@@ -130,6 +138,56 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
    * never by this location. Both write an Execution node with the same id, see issue #9055.
    */
   public static final String EP_LOGGING_NODE_TYPE = "type";
+
+  /**
+   * A Cypher condition which holds when node {@code variable} is an execution of this location.
+   *
+   * <p>Graph logging writes Execution nodes with the same ids as this location. Since Hop 2.21 both
+   * write the same node (issue #9981): that node has the logging {@code type} and was registered
+   * here, so it has a {@code parentId} (a child execution) or an {@code executorXml} (a top level
+   * workflow or pipeline). Graph logging writes neither. Before 2.21 graph logging wrote a second
+   * node per id, with a {@code type}, and the state updates of this location reached it as well.
+   * Such a node has neither property and is not an execution of this location.
+   *
+   * @param variable The variable of the node in the statement
+   * @return the condition, in parentheses
+   */
+  public static String locationNodeCondition(String variable) {
+    return "("
+        + variable
+        + "."
+        + EP_LOGGING_NODE_TYPE
+        + " IS NULL OR "
+        + variable
+        + "."
+        + EP_PARENT_ID
+        + " IS NOT NULL OR "
+        + variable
+        + "."
+        + EP_EXECUTOR_XML
+        + " IS NOT NULL) ";
+  }
+
+  /**
+   * The negation of {@link #locationNodeCondition(String)}: a node written by graph logging alone,
+   * such as the second node per execution Hop 2.20 and before wrote. Without {@code NOT}, which
+   * Apache AGE can't evaluate in every place.
+   */
+  public static String loggingNodeCondition(String variable) {
+    return "("
+        + variable
+        + "."
+        + EP_LOGGING_NODE_TYPE
+        + " IS NOT NULL AND "
+        + variable
+        + "."
+        + EP_PARENT_ID
+        + " IS NULL AND "
+        + variable
+        + "."
+        + EP_EXECUTOR_XML
+        + " IS NULL) ";
+  }
 
   // The status fields
   public static final String EP_LOGGING_TEXT = "loggingText";
@@ -378,6 +436,96 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
             ? Neo4jGraphDialect.INSTANCE
             : graphConnection.getDialect(variables);
     return dialect.getCreateNodeIndexStatement(indexName, label, keys);
+  }
+
+  /**
+   * Merge the Execution nodes graph logging wrote next to the ones of this location before Hop 2.21
+   * into this location's nodes (issue #9981).
+   */
+  @GuiWidgetElement(
+      id = "mergeLoggingNodesButton",
+      order = "025",
+      parentId = ExecutionInfoLocation.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.BUTTON,
+      label = "i18n::NeoExecutionInfoLocation.MergeLoggingNodes.Label",
+      toolTip = "i18n::NeoExecutionInfoLocation.MergeLoggingNodes.Tooltip")
+  public void mergeLoggingNodesButton(Object object) {
+    HopGui hopGui = HopGui.getInstance();
+    Shell shell = hopGui.getShell();
+    try {
+      String name =
+          hopGui.getVariables().resolve(((NeoExecutionInfoLocation) object).getConnectionName());
+      NamedGraphConnection graphConnection =
+          StringUtils.isEmpty(name)
+              ? null
+              : NeoConnectionUtils.findGraphConnection(hopGui.getMetadataProvider(), name);
+      if (graphConnection == null) {
+        throw new HopException(
+            BaseMessages.getString(PKG, "NeoExecutionInfoLocation.MergeLoggingNodes.NoConnection"));
+      }
+      try (IGraphConnection graph = graphConnection.connect(LogChannel.UI, hopGui.getVariables())) {
+        long pairs = LoggingNodeMerger.countPairs(graph);
+        if (pairs == 0) {
+          showMergeMessage(
+              shell,
+              SWT.OK | SWT.ICON_INFORMATION,
+              BaseMessages.getString(
+                  PKG, "NeoExecutionInfoLocation.MergeLoggingNodes.NothingToDo"));
+          return;
+        }
+        int answer =
+            showMergeMessage(
+                shell,
+                SWT.YES | SWT.NO | SWT.ICON_QUESTION,
+                BaseMessages.getString(
+                    PKG,
+                    "NeoExecutionInfoLocation.MergeLoggingNodes.Confirm",
+                    Long.toString(pairs)));
+        if ((answer & SWT.YES) == 0) {
+          return;
+        }
+
+        long[] merged = new long[1];
+        if (EnvironmentUtils.getInstance().isWeb()) {
+          merged[0] = LoggingNodeMerger.mergeAll(graph, null, LoggingNodeMerger.DEFAULT_BATCH_SIZE);
+        } else {
+          IRunnableWithProgress operation =
+              monitor -> {
+                try {
+                  merged[0] =
+                      LoggingNodeMerger.mergeAll(
+                          graph, monitor, LoggingNodeMerger.DEFAULT_BATCH_SIZE);
+                } catch (HopException e) {
+                  throw new InvocationTargetException(e, e.getMessage());
+                }
+              };
+          new ProgressMonitorDialog(shell).run(true, operation);
+        }
+        showMergeMessage(
+            shell,
+            SWT.OK | SWT.ICON_INFORMATION,
+            BaseMessages.getString(
+                PKG,
+                "NeoExecutionInfoLocation.MergeLoggingNodes.Done",
+                Long.toString(merged[0]),
+                Long.toString(LoggingNodeMerger.countPairs(graph))));
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } catch (Exception e) {
+      new ErrorDialog(
+          shell,
+          BaseMessages.getString(PKG, "NeoExecutionInfoLocation.MergeLoggingNodes.Title"),
+          BaseMessages.getString(PKG, "NeoExecutionInfoLocation.MergeLoggingNodes.Error"),
+          e);
+    }
+  }
+
+  private static int showMergeMessage(Shell shell, int style, String message) {
+    MessageBox box = new MessageBox(shell, style);
+    box.setText(BaseMessages.getString(PKG, "NeoExecutionInfoLocation.MergeLoggingNodes.Title"));
+    box.setMessage(message);
+    return box.open();
   }
 
   /** Copy a Neo4j Indexes action to the clipboard */
@@ -924,6 +1072,9 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
         ;
     if (!includeChildren) {
       builder.withWhereIsNull("n", EP_PARENT_ID);
+      builder.withExtraClause("AND " + locationNodeCondition("n"));
+    } else {
+      builder.withExtraClause("WHERE " + locationNodeCondition("n"));
     }
     builder
         .withReturnValues("n", EP_ID) // Just return the execution ID
@@ -961,6 +1112,7 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
       // parent/child, type and status) so the execution is found regardless of age.
       //
       builder.withWhereEquals(true, "n", EP_ID, "pId", selector.filterText());
+      builder.withExtraClause("AND " + locationNodeCondition("n"));
     } else {
       boolean firstCondition = true;
       if (selector.isSelectingParents()) {
@@ -992,6 +1144,9 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
         }
         builder.withExtraClause("n." + EP_EXECUTION_TYPE + " IN [ 'Workflow', 'Pipeline' ]");
       }
+      // Not the second node per execution graph logging wrote before Hop 2.21 (issue #9981)
+      //
+      builder.withExtraClause("AND " + locationNodeCondition("n"));
       LastPeriod dateFilter = selector.startDateFilter();
       if (dateFilter != null && dateFilter != LastPeriod.NONE) {
         builder.withExtraClause(" AND n." + EP_EXECUTION_START_DATE + " >= $fromStartDate ");

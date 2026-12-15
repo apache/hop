@@ -31,6 +31,7 @@ With this location type (previously Neo4j location) you can store execution info
 
 * *Graph database connection*: the name of the xref:metadata-types/graphs/graph-database-connection.adoc[graph database connection] or xref:metadata-types/graphs/neo4j-connection.adoc[Neo4j connection] to store the information in.
 * *Button 'Show indexes DDL'*: This displays the CREATE INDEX statements, in the syntax of the database (SQL on Apache AGE), that you want to execute on the connection to make sure performance is and remains good when writing and reading information.
+* *Button 'Merge graph logging nodes'*: Before Hop 2.21, graph logging (`HOP_GRAPH_LOGGING_CONNECTION`) wrote a second `Execution` node for every execution when it used the database of this location. This merges those nodes into the nodes of this location, see <<graph-logging>>.
 * *Button 'Copy a Graph index action to clipboard'*: This copies the Graph index action to the clipboard so that you can just copy this in a workflow.  It will make sure that the right indexes are created (if needed) to have great performance when using the execution information location.
 
 == Graph model
@@ -39,3 +40,18 @@ This is the graph model that gets populated by this execution information locati
 
 image:metadata-types/graphs/apache-hop-execution-information-model.svg[The Apache Hop execution information graph model, width="100%"]
 
+[[graph-logging]]
+== Graph logging in the same database
+
+Graph logging (`HOP_GRAPH_LOGGING_CONNECTION`, see the xref:hop-gui/perspective-graph-logging.adoc[Graph logging perspective]) also writes an `Execution` node for every workflow, pipeline, action and transform, with the same `id`.
+
+Since Hop 2.21, when both write to the same database, each execution is one `Execution` node with the properties of both:
+
+* The properties of this location, such as `executionType`, `parentId`, `statusDescription` and `failed`, and those of graph logging, such as `type`, `status`, `errors`, `linesRead` and `executionStart`.
+* `registrationDate` holds the date of this location. The Graph logging perspective shows it in its usual format.
+* `loggingText` is written by both, from the same log channel, and holds the text of whichever wrote last.
+* The relationships of both: `EXECUTES` between executions, and those of graph logging to its `Workflow`, `Pipeline`, `Action` and `Transform` nodes.
+
+Before Hop 2.21, graph logging wrote a second `Execution` node with the same `id` next to the node of this location. Hop 2.21 reads those databases as they are. To end up with one node per execution there as well, click *Merge graph logging nodes*: the properties and relationships of each graph logging node move to the node of this location, the location keeps its own value where both have a property, and the graph logging node is removed. This runs in batches, and can be run again if it was interrupted.
+
+IMPORTANT: Hop 2.20 skips `Execution` nodes with a `type` in the *Lineage* and *Error path* tabs of the Execution Information perspective. On a database shared by both, Hop 2.20 shows no paths for executions written by Hop 2.21, nor for executions after a merge. Merge once every Hop GUI that reads the database runs Hop 2.21 or later.

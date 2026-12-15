@@ -236,9 +236,8 @@ public class PipelineLoggingExtensionPoint
 
             String pipelineCypher =
                 "MATCH (pipeline:Pipeline { name : $pipelineName } ) "
-                    + "MERGE (exec:Execution { name : $pipelineName, type : $type, id : $id } ) "
-                    + "SET "
-                    + "  exec.executionStart = $executionStart "
+                    + LoggingCore.mergeExecutionCypher("exec", "$pipelineName")
+                    + ", exec.executionStart = $executionStart "
                     + ", exec.status = $status "
                     + ", exec.containerId = $containerId "
                     + "MERGE (exec)-[r:EXECUTION_OF_PIPELINE]->(pipeline) ";
@@ -302,9 +301,8 @@ public class PipelineLoggingExtensionPoint
 
             String pipelineCypher =
                 "MATCH (pipeline:Pipeline { name : $pipelineName } ) "
-                    + "MERGE (exec:Execution { name : $pipelineName, type : $type, id : $id } ) "
-                    + "SET "
-                    + "  exec.executionEnd = $executionEnd "
+                    + LoggingCore.mergeExecutionCypher("exec", "$pipelineName")
+                    + ", exec.executionEnd = $executionEnd "
                     + ", exec.durationMs = $durationMs "
                     + ", exec.status = $status "
                     + ", exec.errors = $errors "
@@ -347,9 +345,8 @@ public class PipelineLoggingExtensionPoint
 
               String transformCypher =
                   "MATCH (transform:Transform { pipelineName : $pipelineName, name : $name } ) "
-                      + "MERGE (exec:Execution { name : $name, type : $type, id : $id } ) "
-                      + "SET "
-                      + "  exec.transId = $transId "
+                      + LoggingCore.mergeExecutionCypher("exec", "$name")
+                      + ", exec.transId = $transId "
                       + ", exec.copy = $copy "
                       + ", exec.status = $status "
                       + ", exec.loggingText = $loggingText "

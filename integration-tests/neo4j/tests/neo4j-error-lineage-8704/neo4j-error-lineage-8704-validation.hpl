@@ -96,8 +96,8 @@ workflow and the error lineage of the workflow was empty.</extended_description>
 MATCH p = shortestPath((top)-[:EXECUTES*1..20]-&gt;(child:Execution))
 WHERE child.failed = true
   AND child.id &lt;&gt; top.id
-  AND NOT (child)-[:EXECUTES]-&gt;()
-  AND all(n IN nodes(p) WHERE n.type IS NULL)
+  AND size([(child)-[:EXECUTES]-&gt;(grandChild:Execution) WHERE (grandChild.type IS NULL OR grandChild.parentId IS NOT NULL OR grandChild.executorXml IS NOT NULL) | grandChild]) = 0
+  AND all(n IN nodes(p) WHERE (n.type IS NULL OR n.parentId IS NOT NULL OR n.executorXml IS NOT NULL))
 RETURN reduce(lineage = '', n IN nodes(p) | lineage + CASE WHEN lineage = '' THEN '' ELSE ' &gt; ' END + n.name) AS errorLineage
 ORDER BY size(RELATIONSHIPS(p))
 LIMIT 10</cypher>
