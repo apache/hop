@@ -204,6 +204,56 @@ class RestOAuth2TokenProviderTest {
   }
 
   @Test
+  void aDifferentRefreshTokenGetsItsOwnToken() throws Exception {
+    // Issue #10006: the refresh token decides which user the access token belongs to.
+    assertEquals("token-1", RestOAuth2TokenProvider.getAccessToken(refreshToken("alice")));
+    assertEquals("token-2", RestOAuth2TokenProvider.getAccessToken(refreshToken("bob")));
+
+    assertTrue(requestBodies.get(1).contains("refresh_token=bob"), requestBodies.get(1));
+    assertEquals("token-1", RestOAuth2TokenProvider.getAccessToken(refreshToken("alice")));
+    assertEquals(2, issued.get(), "identical settings still share one token");
+  }
+
+  @Test
+  void aWrongClientSecretIsNotHiddenByACachedToken() throws Exception {
+    RestOAuth2TokenProvider.getAccessToken(clientCredentials());
+
+    statusCode = 401;
+    errorBody = "{\"error\":\"invalid_client\"}";
+    RestClientSettings wrong = clientCredentials();
+    wrong.setOauth2ClientSecret("wrong");
+    RestClientSettings empty = clientCredentials();
+    empty.setOauth2ClientSecret(null);
+
+    assertThrows(HopException.class, () -> RestOAuth2TokenProvider.getAccessToken(wrong));
+    assertThrows(HopException.class, () -> RestOAuth2TokenProvider.getAccessToken(empty));
+    // The connection with the right secret is not affected.
+    assertEquals("token-1", RestOAuth2TokenProvider.getAccessToken(clientCredentials()));
+  }
+
+  @Test
+  void sendingTheCredentialsAnotherWayGetsItsOwnToken() throws Exception {
+    RestOAuth2TokenProvider.getAccessToken(clientCredentials());
+
+    RestClientSettings inBody = clientCredentials();
+    inBody.setOauth2CredentialsInBody(true);
+    RestOAuth2TokenProvider.getAccessToken(inBody);
+
+    assertEquals(2, issued.get(), "a server may accept only one of the two ways");
+  }
+
+  @Test
+  void aRefreshTokenTheGrantDoesNotUseDoesNotSplitTheCache() throws Exception {
+    RestOAuth2TokenProvider.getAccessToken(clientCredentials());
+
+    RestClientSettings leftover = clientCredentials();
+    leftover.setOauth2RefreshToken("left over");
+    RestOAuth2TokenProvider.getAccessToken(leftover);
+
+    assertEquals(1, issued.get());
+  }
+
+  @Test
   void anExpiredTokenIsRefetched() throws Exception {
     RestClientSettings settings = clientCredentials();
     expiresIn = 60;
@@ -375,6 +425,13 @@ class RestOAuth2TokenProviderTest {
     settings.setOauth2ClientId("id");
     settings.setOauth2ClientSecret("secret");
     settings.setOauth2Scope("read things");
+    return settings;
+  }
+
+  private RestClientSettings refreshToken(String token) {
+    RestClientSettings settings = clientCredentials();
+    settings.setOauth2Grant(RestOAuth2Grant.REFRESH_TOKEN);
+    settings.setOauth2RefreshToken(token);
     return settings;
   }
 

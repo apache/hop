@@ -125,7 +125,7 @@ NOTE: If the provider returns no refresh token, Hop reports it rather than appea
 
 A code is pasted rather than captured by a local listener: Hop cannot assume it may bind a port, and most providers only accept redirect URIs registered with them in advance.
 
-**Tokens are cached and shared.** A transform running several copies would otherwise request a token per copy, and token endpoints are commonly rate-limited — some providers also invalidate the previous token whenever they issue one, so the copies would knock each other offline. The cache is keyed on the token URL, client ID, grant and scope, so connections that share those share a token.
+**Tokens are cached and shared.** A transform running several copies would otherwise request a token per copy, and token endpoints are commonly rate-limited — some providers also invalidate the previous token whenever they issue one, so the copies would knock each other offline. Connections share a token only when their token URL, client ID, client secret, grant, scope and **Send credentials in body** setting are the same, and for the `REFRESH_TOKEN` grant also their refresh token. After you change one of these, the next request or connection test fetches a new token.
 
 Hop refreshes 30 seconds before the `expires_in` the server reported, to absorb clock skew; if the server reports no expiry, the token is treated as lasting five minutes.
 
