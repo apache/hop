@@ -60,6 +60,7 @@ import org.apache.hop.core.json.HopJson;
   "version",
   "ga",
   "folder",
+  "sharedFolder",
   "manifestPath",
   "pluginIds",
   "requiresArtifacts",
@@ -88,6 +89,13 @@ public class PluginManifest {
 
   /** Plugin folder relative to the Hop home, e.g. {@code plugins/transforms/json}; engine: null. */
   private String folder;
+
+  /**
+   * True when other plugins install into the same folder, as the Beam runner plugins do: the
+   * manifest is then named after the artifact so the manifests of those plugins do not overwrite
+   * each other. Absent (null) for a plugin with a folder of its own.
+   */
+  private Boolean sharedFolder;
 
   /**
    * Plugin ids registered by this module, keyed by the simple name of the registering annotation
@@ -122,7 +130,18 @@ public class PluginManifest {
     if (kind == Kind.ENGINE || folder == null) {
       return "lib/core/" + artifactId + ENGINE_FILE_SUFFIX;
     }
+    if (Boolean.TRUE.equals(sharedFolder)) {
+      return folder + "/" + artifactId + "." + PLUGIN_FILE_NAME;
+    }
     return folder + "/" + PLUGIN_FILE_NAME;
+  }
+
+  /**
+   * @return true when the file name is that of a plugin manifest: {@code plugin-manifest.json}, or
+   *     {@code <artifactId>.plugin-manifest.json} in a folder shared by several plugins
+   */
+  public static boolean isPluginManifestFileName(String fileName) {
+    return fileName.equals(PLUGIN_FILE_NAME) || fileName.endsWith("." + PLUGIN_FILE_NAME);
   }
 
   public void setManifestPath(String ignored) {

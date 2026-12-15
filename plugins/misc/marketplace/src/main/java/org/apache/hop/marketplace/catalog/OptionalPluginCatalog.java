@@ -83,6 +83,9 @@ public final class OptionalPluginCatalog {
   }
 
   public static boolean isInstalledOnDisk(Path hopHome, OptionalPluginInfo info) {
+    if (StringUtils.isNotBlank(info.getInstallMarker())) {
+      return Files.exists(hopHome.resolve(info.getInstallMarker()));
+    }
     if (info.getInstallPath() == null) {
       return false;
     }
@@ -145,6 +148,7 @@ public final class OptionalPluginCatalog {
         info.setVersion(stringVal(m.get("version")));
         info.setSource(stringVal(m.get("source")));
         info.setExclusiveGroup(stringVal(m.get("exclusiveGroup")));
+        info.setInstallMarker(stringVal(m.get("installMarker")));
         Object fullClient = m.get("fullClient");
         info.setFullClient(fullClient == null ? null : Boolean.valueOf(String.valueOf(fullClient)));
         result.add(info);

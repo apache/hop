@@ -25,8 +25,12 @@
 #
 # HOP_SPARK_CLIENT_VERSION: when set, the fat jar embeds that Spark client pack
 # (lib/spark-clients/<version>/), matching hop-run's driver classpath selection.
+#
+# HOP_BASE_IMAGE: the image to add the fat jar to. hop-base-image holds the full client; a project
+# with a marketplace-plugins.txt passes its lean image, so the fat jar only holds its own plugins.
 
-FROM hop-base-image
+ARG HOP_BASE_IMAGE=hop-base-image
+FROM ${HOP_BASE_IMAGE}
 
 ARG HOP_SPARK_CLIENT_VERSION=
 ENV HOP_SPARK_CLIENT_VERSION=${HOP_SPARK_CLIENT_VERSION}

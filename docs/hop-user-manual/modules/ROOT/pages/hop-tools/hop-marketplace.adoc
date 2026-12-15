@@ -132,6 +132,11 @@ A rollback installs the previous version, so it keeps the version it replaces in
 The marketplace keeps one previous version per plugin, and removes it when the plugin is uninstalled.
 Shared jars in `lib/core` that only the newer version has are removed as on an update.
 
+Some plugins install into the same plugin folder, such as the xref:pipeline/beam/getting-started-with-beam.adoc[Apache Beam] plugins, and need the same version of the files they share.
+When you update, roll back, or reinstall one of them, the marketplace changes the others that are installed along with it, and says which ones.
+If one of them is not available at that version, or cannot be installed, all of them stay at the version you had.
+An install spec that lists different versions for such plugins is refused.
+
 [[verify-reinstall]]
 === Verify and reinstall
 

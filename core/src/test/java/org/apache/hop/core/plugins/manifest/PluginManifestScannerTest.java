@@ -64,6 +64,33 @@ class PluginManifestScannerTest {
         "hop-databases-cratedb", owners.get("lib/jdbc/crate-jdbc-1.jar").get(0).getArtifactId());
   }
 
+  @Test
+  void findsTheManifestsOfPluginsSharingAFolder() throws Exception {
+    Builder dataflow =
+        manifest("hop-engines-beam-dataflow", "plugins/engines/beam")
+            .files("plugins/engines/beam/hop-engines-beam-core-1.jar", "lib/core/beam-sdk-1.jar");
+    dataflow.manifest.setSharedFolder(true);
+    Builder flink =
+        manifest("hop-engines-beam-flink", "plugins/engines/beam")
+            .files("plugins/engines/beam/hop-engines-beam-core-1.jar", "lib/core/beam-sdk-1.jar");
+    flink.manifest.setSharedFolder(true);
+    write(dataflow);
+    write(flink);
+
+    assertEquals(
+        "plugins/engines/beam/hop-engines-beam-dataflow.plugin-manifest.json",
+        dataflow.manifest.getManifestPath());
+    List<PluginManifest> manifests = PluginManifestScanner.scan(hopHome);
+    assertEquals(
+        List.of("hop-engines-beam-dataflow", "hop-engines-beam-flink"),
+        manifests.stream().map(PluginManifest::getArtifactId).toList());
+    assertEquals(
+        2,
+        PluginManifestScanner.owners(manifests)
+            .get("plugins/engines/beam/hop-engines-beam-core-1.jar")
+            .size());
+  }
+
   private static Builder manifest(String artifactId, String folder) {
     PluginManifest manifest = new PluginManifest();
     manifest.setGroupId("org.apache.hop");
