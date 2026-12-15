@@ -202,7 +202,8 @@ class GoogleStorageFileObjectStoreSemanticsTest {
         + quote(name)
         + ",\"size\":\""
         + content.length
-        + "\",\"generation\":\"1\",\"metageneration\":\"1\"}";
+        + "\",\"generation\":\"1\",\"metageneration\":\"1\""
+        + ",\"updated\":\"2026-12-01T10:00:00.000Z\"}";
   }
 
   /**
@@ -405,6 +406,30 @@ class GoogleStorageFileObjectStoreSemanticsTest {
     }
     assertTrue(
         ranges.stream().noneMatch(r -> r.startsWith("bytes=0-")), "nothing read from 0: " + ranges);
+  }
+
+  /**
+   * VFS hands out one file object per name, and closing it detaches it for every user: also between
+   * VFS attaching it and asking its size or date, which is where these calls stand. Copies of Text
+   * file input reading chunks of one file got size 0 there, and read their chunk as empty (#9978).
+   * A detached object is attached again.
+   */
+  @Test
+  void aClosedFileObjectIsAttachedAgainForItsSizeAndDate() throws Exception {
+    putBytes("data/shared.bin", 10_000);
+    GoogleStorageFileObject file = (GoogleStorageFileObject) resolve("data/shared.bin");
+    assertEquals(10_000, file.getContent().getSize());
+    long lastModified = file.getContent().getLastModifiedTime();
+
+    file.close();
+    assertEquals(10_000, file.doGetContentSize(), unhandled.toString());
+    file.close();
+    assertEquals(lastModified, file.doGetLastModifiedTime(), unhandled.toString());
+    file.close();
+    try (InputStream in = file.getInputStream(9_000, 5_000)) {
+      assertArrayEquals(
+          Arrays.copyOfRange(objects.get("data/shared.bin"), 9_000, 10_000), in.readAllBytes());
+    }
   }
 
   /** An empty folder of a hierarchical namespace bucket holds no object: issue #9859. */

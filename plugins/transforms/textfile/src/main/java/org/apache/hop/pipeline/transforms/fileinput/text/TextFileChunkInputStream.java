@@ -159,18 +159,18 @@ final class TextFileChunkInputStream extends InputStream {
   private int passUpToEnd(byte[] buffer, int offset, int length) throws IOException {
     int count = (int) Math.min(length, end - position);
     count -= count % unit;
-    int read = source.readNBytes(buffer, offset, count);
-    if (read <= 0) {
+    if (count == 0) {
+      // Less than a line feed before the end: the chunk was not cut on a character boundary
       ended = true;
-      return -1;
+      throw new IOException(
+          "The chunk ends at byte " + end + ", inside a character of " + unit + " bytes");
+    }
+    int read = source.readNBytes(buffer, offset, count);
+    if (read < count) {
+      throw endedEarly(position + Math.max(read, 0));
     }
     position += read;
-    if (read < count || read % unit != 0) {
-      // The file ended
-      ended = true;
-    } else {
-      atLineStart = isLineFeed(buffer, offset + read - unit);
-    }
+    atLineStart = isLineFeed(buffer, offset + read - unit);
     return read;
   }
 
@@ -200,8 +200,7 @@ final class TextFileChunkInputStream extends InputStream {
     while (true) {
       int read = source.readNBytes(unitBytes, 0, unit);
       if (read < unit) {
-        ended = true;
-        return;
+        throw endedEarly(position + Math.max(read, 0));
       }
       position += unit;
       if (isLineFeed(unitBytes, 0)) {
@@ -217,6 +216,21 @@ final class TextFileChunkInputStream extends InputStream {
         return;
       }
     }
+  }
+
+  /**
+   * The bytes up to the end of a chunk were in the file when it was split, so the file can't end
+   * before it. When it seems to, the file changed or its storage returned less than it holds:
+   * stopping there would lose the rest of the chunk without an error.
+   */
+  private IOException endedEarly(long at) {
+    ended = true;
+    return new IOException(
+        "The file ended at byte "
+            + at
+            + ", before the end of the chunk at byte "
+            + end
+            + ": it changed while it was read, or its storage returned less than it holds");
   }
 
   private boolean isLineFeed(byte[] bytes, int at) {

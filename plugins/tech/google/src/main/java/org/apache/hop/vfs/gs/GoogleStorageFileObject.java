@@ -47,6 +47,7 @@ import java.util.UUID;
 import org.apache.commons.vfs2.FileNotFolderException;
 import org.apache.commons.vfs2.FileNotFoundException;
 import org.apache.commons.vfs2.FileObject;
+import org.apache.commons.vfs2.FileSystemException;
 import org.apache.commons.vfs2.FileType;
 import org.apache.commons.vfs2.RandomAccessContent;
 import org.apache.commons.vfs2.provider.AbstractFileName;
@@ -99,6 +100,26 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
     return blob != null;
   }
 
+  /** What attaching found: the bucket, the object and the cached listing information. */
+  private record Attached(Bucket bucket, Blob blob, Long size, Instant lastModified) {
+    BlobId blobId(String bucketName, String bucketPath) {
+      return blob != null ? blob.getBlobId() : BlobId.of(bucketName, bucketPath);
+    }
+  }
+
+  /**
+   * What attaching found, attached again if needed. VFS hands out one file object per name, and
+   * closing it detaches it for every user, at any time: also between VFS attaching it and calling a
+   * {@code doGet...} method, or between two reads of a field. Read under the lock that attaching
+   * and detaching take, a detached object is attached again instead of looking empty or missing.
+   */
+  private Attached attached() throws FileSystemException {
+    synchronized (getAbstractFileSystem()) {
+      getType();
+      return new Attached(bucket, blob, cachedSize, cachedLastModified);
+    }
+  }
+
   @Override
   protected void doAttach() throws Exception {
     try (GoogleStorageObjectContext.Scope ignored = GoogleStorageObjectContext.enter(uri())) {
@@ -144,10 +165,11 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
 
   @Override
   protected long doGetContentSize() throws Exception {
-    if (cachedSize != null) {
-      return cachedSize;
+    Attached attached = attached();
+    if (attached.size() != null) {
+      return attached.size();
     }
-    return hasObject() ? blob.getSize() : 0L;
+    return attached.blob() != null ? attached.blob().getSize() : 0L;
   }
 
   @Override
@@ -157,8 +179,7 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
       throw new FileNotFoundException(getName());
     }
     Storage storage = getAbstractFileSystem().setupStorage();
-    ReadChannel channel =
-        storage.reader(blob != null ? blob.getBlobId() : BlobId.of(bucketName, bucketPath));
+    ReadChannel channel = storage.reader(attached().blobId(bucketName, bucketPath));
     channel.setChunkSize(getReadBlockSize());
     return new ReadChannelInputStream(channel, reading());
   }
@@ -191,8 +212,7 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
       return InputStream.nullInputStream();
     }
     Storage storage = getAbstractFileSystem().setupStorage();
-    ReadChannel channel =
-        storage.reader(blob != null ? blob.getBlobId() : BlobId.of(bucketName, bucketPath));
+    ReadChannel channel = storage.reader(attached().blobId(bucketName, bucketPath));
     channel.seek(offset);
     channel.limit(offset + count);
     channel.setChunkSize((int) Math.min(count, Integer.MAX_VALUE));
@@ -210,7 +230,7 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
       throw new FileNotFoundException(getName());
     }
     final Storage storage = getAbstractFileSystem().setupStorage();
-    final BlobId blobId = blob != null ? blob.getBlobId() : BlobId.of(bucketName, bucketPath);
+    final BlobId blobId = attached().blobId(bucketName, bucketPath);
     return new RangeReadRandomAccessContent(doGetContentSize()) {
       @Override
       protected InputStream openStream(long offset) throws IOException {
@@ -400,10 +420,11 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
 
   @Override
   protected long doGetLastModifiedTime() throws Exception {
-    if (cachedLastModified != null && !Instant.EPOCH.equals(cachedLastModified)) {
-      return cachedLastModified.toEpochMilli();
+    Attached attached = attached();
+    if (attached.lastModified() != null && !Instant.EPOCH.equals(attached.lastModified())) {
+      return attached.lastModified().toEpochMilli();
     }
-    if (hasObject()) {
+    if (attached.blob() != null) {
       GoogleCloudConfig config = GoogleCloudConfigSingleton.getConfig();
       if (isFolder()) {
         // Only return the last modified time for a folder if the user wants to scan for it.
@@ -415,10 +436,10 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
           return 0;
         }
       }
-      return blob.getUpdateTime();
+      return attached.blob().getUpdateTime();
     }
-    if (hasBucket()) {
-      return bucket.getCreateTime();
+    if (attached.bucket() != null) {
+      return attached.bucket().getCreateTime();
     } else {
       return 0L;
     }

@@ -267,6 +267,9 @@ public class TextFileInput extends BaseFileInputTransform<TextFileInputMeta, Tex
 
     private int filesFound;
 
+    /** The copies that are still to be disposed of. */
+    private int copiesToDispose;
+
     /** A copy reported a file that several copies would read; the others stop quietly. */
     private boolean problemReported;
 
@@ -283,6 +286,7 @@ public class TextFileInput extends BaseFileInputTransform<TextFileInputMeta, Tex
     private Shared(int copies, int copiesHere) {
       copiesToHandIn = copiesHere;
       copiesToCount = copiesHere;
+      copiesToDispose = copiesHere;
       for (int copy = 0; copy < copies; copy++) {
         sourcesByCopy.add(List.of());
       }
@@ -592,11 +596,59 @@ public class TextFileInput extends BaseFileInputTransform<TextFileInputMeta, Tex
     return false;
   }
 
+  /**
+   * Closes the reader of the last chunk. Running in parallel, the copies share the file object of a
+   * chunk: it is closed by the copy that finishes its last chunk, not after every chunk.
+   */
+  @Override
+  protected void closeLastFile(boolean errorIgnored, boolean skipBadFiles) {
+    if (!data.parallel) {
+      super.closeLastFile(errorIgnored, skipBadFiles);
+      return;
+    }
+    TextFileChunk chunk = data.chunk;
+    data.chunk = null;
+    if (data.reader != null) {
+      try {
+        data.reader.close();
+      } catch (Exception e) {
+        failAfterBadFile("Error close reader", errorIgnored, skipBadFiles);
+      }
+      data.reader = null;
+    }
+    data.file = null;
+    if (chunk != null && shared().plan.finish(chunk)) {
+      closeFile(chunk.file(), errorIgnored, skipBadFiles);
+    }
+  }
+
+  private void closeFile(FileObject file, boolean errorIgnored, boolean skipBadFiles) {
+    try {
+      file.close();
+    } catch (Exception e) {
+      failAfterBadFile("Error close file", errorIgnored, skipBadFiles);
+    }
+  }
+
   /** Dispose transform. */
   @Override
   public void dispose() {
-    closeLastFile(
-        meta.getErrorHandling().isErrorIgnored(), meta.getErrorHandling().isSkipBadFiles());
+    boolean errorIgnored = meta.getErrorHandling().isErrorIgnored();
+    boolean skipBadFiles = meta.getErrorHandling().isSkipBadFiles();
+    closeLastFile(errorIgnored, skipBadFiles);
+    if (data.parallel) {
+      // Reading stopped early: the last copy to finish closes the files with chunks left
+      Shared shared = shared();
+      List<FileObject> unfinished = List.of();
+      synchronized (shared) {
+        if (--shared.copiesToDispose == 0 && shared.plan != null) {
+          unfinished = shared.plan.takeUnfinishedFiles();
+        }
+      }
+      for (FileObject file : unfinished) {
+        closeFile(file, errorIgnored, skipBadFiles);
+      }
+    }
 
     super.dispose();
   }

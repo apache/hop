@@ -208,6 +208,32 @@ class TextFileInputParallelTest {
     }
   }
 
+  /**
+   * The chunks of a file share its file object, and closing it detaches it for every copy. On cloud
+   * storage a detached object read as empty: a copy closing the file after its chunk made another
+   * copy's chunk come back without rows and without an error (#9978). The file is closed once,
+   * after its last chunk.
+   */
+  @ParameterizedTest
+  @ValueSource(ints = {1, 3})
+  void closesAFileReadInChunksOnceAfterItsLastChunk(int copies) throws Exception {
+    Path file = write(dir, "shared-" + copies + ".csv", lines(1, 3000, "\n"));
+    TextFileInputMeta meta = parallelMeta("1KB");
+    addFile(meta, CloseCountingFileProvider.uri(file));
+
+    Result result;
+    CloseCountingFileProvider.register();
+    try {
+      result = run(meta, copies);
+    } finally {
+      CloseCountingFileProvider.unregister();
+    }
+
+    assertEquals(0, result.errors(), result.log());
+    assertEquals(3000, result.lines().size(), "every row");
+    assertEquals(1, CloseCountingFileProvider.closes(file), "closed once");
+  }
+
   // ------------------------------------------------------------ files that differ per copy
 
   /**

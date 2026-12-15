@@ -181,6 +181,56 @@ class TextFileChunkPlanTest {
     assertTiles(chunks, text.length());
   }
 
+  /**
+   * The chunks of a file share its file object: only the copy that finishes its last chunk may
+   * close it (#9978). The same file listed twice is finished after the chunks of both.
+   */
+  @Test
+  void aFileIsFinishedWithItsLastChunk() throws Exception {
+    FileObject large = write("large.csv", lines(2000, false));
+    FileObject small = write("small.csv", lines(10, false));
+
+    TextFileChunkPlan plan =
+        TextFileChunkPlan.build(
+            List.of(large, small, large),
+            1024,
+            3,
+            false,
+            0,
+            "UTF-8",
+            null,
+            mock(ILogChannel.class));
+    List<TextFileChunk> chunks = drain(plan);
+
+    long largeChunks = chunks.stream().filter(chunk -> chunk.file() == large).count();
+    assertTrue(largeChunks > 2, largeChunks + " chunks");
+    int lastOfLarge = 0;
+    for (int i = 0; i < chunks.size(); i++) {
+      if (chunks.get(i).file() == large) {
+        lastOfLarge = i;
+      }
+    }
+    for (int i = 0; i < chunks.size(); i++) {
+      TextFileChunk chunk = chunks.get(i);
+      boolean last = chunk.file() == small || i == lastOfLarge;
+      assertEquals(last, plan.finish(chunk), "chunk " + i + ": " + chunk);
+    }
+    assertTrue(plan.takeUnfinishedFiles().isEmpty());
+  }
+
+  @Test
+  void handsOutTheFilesOfUnfinishedChunksOnce() throws Exception {
+    FileObject large = write("unfinished.csv", lines(2000, false));
+    TextFileChunkPlan plan =
+        TextFileChunkPlan.build(
+            List.of(large), 1024, 3, false, 0, "UTF-8", null, mock(ILogChannel.class));
+
+    plan.finish(plan.next());
+
+    assertEquals(List.of(large), plan.takeUnfinishedFiles());
+    assertTrue(plan.takeUnfinishedFiles().isEmpty());
+  }
+
   @Test
   void aLargeFileWithBreaksInEnclosedFieldsGivesMoreChunksThanCopies() throws Exception {
     String text = lines(5000, true);

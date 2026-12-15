@@ -25,8 +25,10 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -71,9 +73,18 @@ public final class TextFileChunkPlan {
   private final Queue<TextFileChunk> chunks;
   private final int size;
 
+  /**
+   * The chunks of each file object still to be finished. The chunks of a file share its file
+   * object, and so do the copies reading them: see {@link #finish(TextFileChunk)}.
+   */
+  private final Map<FileObject, Integer> unfinished = new IdentityHashMap<>();
+
   private TextFileChunkPlan(List<TextFileChunk> chunks) {
     this.chunks = new ConcurrentLinkedQueue<>(chunks);
     this.size = chunks.size();
+    for (TextFileChunk chunk : chunks) {
+      unfinished.merge(chunk.file(), 1, Integer::sum);
+    }
   }
 
   /** The next chunk to read, or null when every chunk is taken. Safe to call from every copy. */
@@ -84,6 +95,37 @@ public final class TextFileChunkPlan {
   /** How many chunks the plan started with. */
   public int size() {
     return size;
+  }
+
+  /**
+   * Marks a chunk as done with: read, or given up. Closing a file object detaches it, and a copy
+   * still reading another chunk of the same file then finds it without a size: on some storage that
+   * reads as an empty chunk, rows lost without an error. So a copy closes the file object of a
+   * chunk only when this returns true.
+   *
+   * @return true when this was the last unfinished chunk of its file object
+   */
+  public synchronized boolean finish(TextFileChunk chunk) {
+    Integer left = unfinished.get(chunk.file());
+    if (left == null) {
+      return false;
+    }
+    if (left <= 1) {
+      unfinished.remove(chunk.file());
+      return true;
+    }
+    unfinished.put(chunk.file(), left - 1);
+    return false;
+  }
+
+  /**
+   * Takes the file objects whose chunks were not all finished, when reading stopped early: to close
+   * once no copy reads any more.
+   */
+  public synchronized List<FileObject> takeUnfinishedFiles() {
+    List<FileObject> files = new ArrayList<>(unfinished.keySet());
+    unfinished.clear();
+    return files;
   }
 
   /** The split size for the given total size: the chunk size, or less when there is little data. */
@@ -492,9 +534,10 @@ public final class TextFileChunkPlan {
         return -1;
       }
       int b = super.read();
-      if (b >= 0) {
-        remaining--;
+      if (b < 0) {
+        throw endedEarly();
       }
+      remaining--;
       return b;
     }
 
@@ -504,10 +547,20 @@ public final class TextFileChunkPlan {
         return -1;
       }
       int read = super.read(buffer, offset, (int) Math.min(length, remaining));
-      if (read > 0) {
-        remaining -= read;
+      if (read < 0) {
+        throw endedEarly();
       }
+      remaining -= read;
       return read;
+    }
+
+    /** The chunk was in the file when it was split: see TextFileChunkInputStream. */
+    private IOException endedEarly() {
+      return new IOException(
+          "The file ended "
+              + remaining
+              + " bytes before the end of the chunk: it changed while it was read, or its storage"
+              + " returned less than it holds");
     }
 
     @Override
