@@ -74,7 +74,6 @@ public class Props implements Cloneable {
   public static final String STRING_SAVE_CONF = "SaveConfirmation";
   public static final String STRING_AUTO_SPLIT = "AutoSplit";
 
-  public static final String STRING_USE_DB_CACHE = "UseDBCache";
   public static final String STRING_OPEN_LAST_FILE = "OpenLastFile";
 
   public static final String STRING_SHOW_CANVAS_GRID = "ShowCanvasGrid";
@@ -150,15 +149,6 @@ public class Props implements Cloneable {
   /** Whether a GUI property with this key is stored, the way {@link #setProperty} stores it. */
   public boolean containsKey(String key) {
     return HopConfig.getGuiProperty(key) != null;
-  }
-
-  public void setUseDBCache(boolean use) {
-    setProperty(STRING_USE_DB_CACHE, use ? "Y" : "N");
-  }
-
-  public boolean useDBCache() {
-    String use = getProperty(STRING_USE_DB_CACHE);
-    return !"N".equalsIgnoreCase(use);
   }
 
   public boolean sortTableOutputMappings() {

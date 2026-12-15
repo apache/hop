@@ -68,7 +68,6 @@ public class ConfigGeneralOptionsTab {
 
   private TextVar wSharedMetadataFolder;
   private Text wDefaultPreview;
-  private Button wUseCache;
   private Button wOpenLast;
   private Button wEmbeddedTerminal;
   private Button wReloadFileOnChange;
@@ -109,7 +108,6 @@ public class ConfigGeneralOptionsTab {
 
       // Reload all checkbox and text values from PropsUi
       wDefaultPreview.setText(Integer.toString(props.getDefaultPreviewSize()));
-      wUseCache.setSelection(props.useDBCache());
       wOpenLast.setSelection(props.openLastFile());
       if (wEmbeddedTerminal != null
           && !wEmbeddedTerminal.isDisposed()
@@ -225,17 +223,6 @@ public class ConfigGeneralOptionsTab {
           }
         });
     lastControl = wDefaultPreview;
-
-    // Use DB Cache?
-    wUseCache =
-        createCheckbox(
-            wGeneralComp,
-            "EnterOptionsDialog.UseDatabaseCache.Label",
-            null,
-            props.useDBCache(),
-            lastControl,
-            margin);
-    lastControl = wUseCache;
 
     // Auto load last file at startup?
     wOpenLast =
@@ -863,7 +850,6 @@ public class ConfigGeneralOptionsTab {
 
     props.setDefaultPreviewSize(
         Const.toInt(wDefaultPreview.getText(), props.getDefaultPreviewSize()));
-    props.setUseDBCache(wUseCache.getSelection());
     props.setOpenLastFile(wOpenLast.getSelection());
     if (wEmbeddedTerminal != null
         && !wEmbeddedTerminal.isDisposed()

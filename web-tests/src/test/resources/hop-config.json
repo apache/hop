@@ -327,7 +327,6 @@
     "MiddlePct" : "35",
     "CanvasGridSize" : "16",
     "DefaultPreviewSize" : "1000",
-    "UseDBCache" : "Y",
     "OpenLastFile" : "Y",
     "ShowCanvasGrid" : "N",
     "ShowExitWarning" : "Y",

@@ -730,7 +730,9 @@ public class MonetDbBulkLoaderDialog extends BaseTransformDialog {
   }
 
   private void clearDbCache() {
-    DbCache.getInstance().clear(input.getDbConnectionName());
+    // The connection selected in the dialog, which is not in the metadata until OK is pressed.
+    // Without a connection this clears the cache of all of them.
+    DbCache.getInstance().clear(StringUtils.trimToNull(variables.resolve(wConnection.getText())));
     MessageBox mb = new MessageBox(shell, SWT.OK | SWT.ICON_INFORMATION);
     mb.setMessage(BaseMessages.getString(PKG, "MonetDBBulkLoaderDialog.Tab.ClearedDbCacheMsg"));
     mb.setText(BaseMessages.getString(PKG, "MonetDBBulkLoaderDialog.Tab.ClearedDbCacheTitle"));
