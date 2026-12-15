@@ -1,0 +1,68 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "g",
+          "data_set_field": "g"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        },
+        {
+          "transform_field": "texts",
+          "data_set_field": "texts"
+        },
+        {
+          "transform_field": "different",
+          "data_set_field": "different"
+        },
+        {
+          "transform_field": "lowest",
+          "data_set_field": "lowest"
+        },
+        {
+          "transform_field": "highest",
+          "data_set_field": "highest"
+        },
+        {
+          "transform_field": "average",
+          "data_set_field": "average"
+        },
+        {
+          "transform_field": "total",
+          "data_set_field": "total"
+        },
+        {
+          "transform_field": "names",
+          "data_set_field": "names"
+        },
+        {
+          "transform_field": "numbers",
+          "data_set_field": "numbers"
+        },
+        {
+          "transform_field": "first_id",
+          "data_set_field": "first_id"
+        }
+      ],
+      "field_order": [
+        "first_id"
+      ],
+      "data_set_name": "0042-memory-group-by-as-hop-golden",
+      "transform_name": "verify output"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0042-memory-group-by-as-hop-validation UNIT",
+  "description": "Checks the output of 0042-memory-group-by-as-hop against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0042-memory-group-by-as-hop-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

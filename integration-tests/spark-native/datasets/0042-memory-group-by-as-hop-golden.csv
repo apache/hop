@@ -1,0 +1,4 @@
+g,cnt,texts,different,lowest,highest,average,total,names,numbers,first_id
+,20,14,4,10,c,5,205.0,; 10; a; b; c,0; 3; 4; 7; 8; 11,1
+east,10,7,4,10,c,6,100.0,; 10; a; b; c,2; 6; 10,2
+west,10,7,4,10,c,5,105.0,; 10; a; b; c,1; 5; 9,3
