@@ -50,6 +50,9 @@ public class RapSessionScope<T> implements IHopScope<T> {
   /** The session slot for the VFS namespace files are resolved in. */
   public static class VfsNamespaceHolder extends Holder {}
 
+  /** The session slot for the database cache. */
+  public static class DbCacheHolder extends Holder {}
+
   private final Class<? extends Holder> holderType;
 
   /** For the threads of an execution, which have no session to ask. */
