@@ -21,6 +21,8 @@ under the License.
 
 = kingbase es
 
+This database type uses the older `com.kingbase.Driver` JDBC driver. For KingbaseES V8R6 and V9, use xref:database/databases/kingbasees9.adoc[KingbaseES V9].
+
 [cols="2*",options="header"]
 |===
 | Option | Info
@@ -28,5 +30,5 @@ under the License.
 |Driver |
 |Hop Dependencies | None
 |Documentation | https://www.kingbase.com.cn/zhuanti/kes/html/jdbc.html[Documentation Link]
-|JDBC Url | jdbc:kingbase8://host:port/database
+|JDBC Url | jdbc:kingbase://host:port/database
 |===

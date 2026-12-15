@@ -524,6 +524,7 @@ under the License.
 ** xref:database/databases/cache.adoc[InterSystems Cache]
 ** xref:database/databases/iris.adoc[InterSystems Iris]
 ** xref:database/databases/kingbasees.adoc[Kingbase ES]
+** xref:database/databases/kingbasees9.adoc[KingbaseES V9]
 ** xref:database/databases/mariadb.adoc[Mariadb]
 ** xref:database/databases/sapdb.adoc[MaxDB (SAP DB)]
 ** xref:database/databases/singlestore.adoc[SingleStore (MemSQL)]
