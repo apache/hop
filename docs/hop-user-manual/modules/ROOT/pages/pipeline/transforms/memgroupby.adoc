@@ -32,11 +32,21 @@ TIP: When the number of rows is too large to fit into memory, use a combination 
 
 [NOTE]
 ====
-That fallback to xref:pipeline/transforms/sort.adoc[Sort Rows] and xref:pipeline/transforms/groupby.adoc[Group By] only applies to the Hop engines.
-Neither of those transforms runs on the Beam engines or on the native Spark engine.
+That fallback to xref:pipeline/transforms/sort.adoc[Sort Rows] and xref:pipeline/transforms/groupby.adoc[Group By] does not apply to the Beam engines, which run neither of those transforms.
 
-On those engines Memory Group By is the aggregation to reach for: it is translated into the engine's own grouping operation (`org.apache.beam.sdk.transforms.GroupByKey` on Beam, a Spark shuffle on native Spark) rather than run as a Hop transform per worker, so neither the sorting nor the memory limit described above applies.
+On Beam and on the native Spark engine, Memory Group By is translated into the engine's own grouping operation (`org.apache.beam.sdk.transforms.GroupByKey` on Beam, a Spark shuffle on native Spark) rather than run as a Hop transform per worker, so neither the sorting nor the memory limit described above applies.
 ====
+
+== Native Spark
+
+The native Spark engine runs Memory Group By as a Spark aggregation, with the results of the local engine except for these differences:
+
+* *Median* and *Percentile* use Spark's `percentile_approx`, which is faster on large data sets.
+It returns a value from the data, and an approximation of it for large groups, where the local engine calculates a value between two others.
+The median of 1.5, 2, 4 and 10.25 is 2.0 on Spark and 3.0 on the local engine.
+With only null values the result is null on Spark and NaN on the local engine.
+* *First*, *Last* and the concatenations separated by a comma or by a value depend on the order of the rows, and Spark does not keep that order when it brings the rows of a group together.
+Use xref:pipeline/transforms/groupby.adoc[Group By] when the order matters: on native Spark it keeps the rows of a group in order.
 
 == Options
 
