@@ -65,6 +65,12 @@ final class SparkOneOrderedStream {
           SparkConst.UNIQUE_ROWS_BY_HASH_SET_PLUGIN_ID,
           SparkConst.SAMPLE_ROWS_PLUGIN_ID,
           SparkConst.DETECT_LAST_ROW_PLUGIN_ID,
+          // They combine whole inputs: every partition would only combine its own rows, or give all
+          // the rows of an input once more
+          SparkConst.APPEND_PLUGIN_ID,
+          SparkConst.STREAM_SCHEMA_MERGE_PLUGIN_ID,
+          SparkConst.SORTED_MERGE_PLUGIN_ID,
+          SparkConst.JOIN_ROWS_PLUGIN_ID,
           // One file, one database file or one import of all rows: every partition would write
           // the same one
           "AccessOutput",

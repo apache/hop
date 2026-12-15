@@ -356,7 +356,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     // Several main inputs the transform reads one by one (no union, see readsInputsSeparately):
     // each one is a stream of its own, like an info stream, named after its transform
     boolean separateInputs =
-        inputTransform && previousTransforms != null && previousTransforms.size() > 1;
+        inputTransform && previousTransforms != null && !previousTransforms.isEmpty();
     if (separateInputs) {
       infoTransformMetas.addAll(0, previousTransforms);
     }
@@ -832,6 +832,30 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
    */
   /** Transforms that read several main inputs one by one, by name or row set by row set. */
   static final Set<String> SEPARATE_INPUT_PLUGIN_IDS = Set.of("SortedMerge");
+
+  /**
+   * Transforms that read their inputs to the end, also with one main input: Join rows, whose main
+   * transform is an info stream, and Sorted merge. Row by row they would take the first row for the
+   * whole input.
+   */
+  private static final Set<String> WHOLE_INPUT_PLUGIN_IDS = Set.of("JoinRows", "SortedMerge");
+
+  /**
+   * Whether the handler takes the inputs of a transform itself, one by one, instead of getting the
+   * rows of its main inputs as one Dataset.
+   *
+   * @param previousTransforms the main inputs, without the info streams
+   */
+  public static boolean takesInputsItself(
+      ISparkPipelineTransformHandler handler,
+      TransformMeta transformMeta,
+      List<TransformMeta> previousTransforms) {
+    if (previousTransforms.isEmpty() || !handler.keepsInputsApart(transformMeta)) {
+      return false;
+    }
+    return previousTransforms.size() > 1
+        || WHOLE_INPUT_PLUGIN_IDS.contains(transformMeta.getTransformPluginId());
+  }
 
   /**
    * Whether a transform with several main inputs reads them one by one instead of as one merged

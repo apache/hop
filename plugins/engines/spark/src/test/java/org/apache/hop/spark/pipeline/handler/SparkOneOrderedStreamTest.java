@@ -71,6 +71,14 @@ class SparkOneOrderedStreamTest {
   }
 
   @Test
+  void transformsThatCombineWholeInputs() throws Exception {
+    for (String combinesInputs :
+        new String[] {"Append", "StreamSchema", "SortedMerge", "JoinRows"}) {
+      assertTrue(needed(combinesInputs, ""), combinesInputs);
+    }
+  }
+
+  @Test
   void abortCountsTheRowsOfTheWholeStream() throws Exception {
     assertTrue(needed("Abort", "<row_threshold>500</row_threshold>"));
     assertFalse(

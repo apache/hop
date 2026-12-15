@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Stream schema merge transform merges multiple inputs with different structures and creates a combination of fields.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=no, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
 
 = image:transforms/icons/streamschemamerge.svg[Stream schema merge transform Icon, role="image-doc-icon"] Stream schema merge
 
@@ -27,6 +27,8 @@ The Stream schema merge transform merges multiple inputs with different structur
 
 TIP: If the streams to merge contain fields with the same name but different types, these fields with be combined into a single field of type `String`. +
 If you want to make sure fields keep their original data type, make sure to convert them to identical types. e.g. through the `Metadata` tab in the xref:/pipeline/transforms/selectvalues.adoc[Select Values] transform.
+
+On the xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc#combining-streams-on-native-spark[Native Spark] engine the transform is a Spark union. With a field that has different types in the inputs, Hop's own transform runs instead, which collects the inputs on the Spark driver.
 
 == Options
 

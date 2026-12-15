@@ -22,6 +22,7 @@ import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.injec
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.rows;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.transform;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -29,8 +30,10 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
@@ -69,6 +72,11 @@ class SparkSwitchCaseHandlerTest {
   }
 
   private static PipelineMeta switchCase(String field, String type, SwitchCaseTarget... targets) {
+    return switchCase(fields -> {}, field, type, targets);
+  }
+
+  private static PipelineMeta switchCase(
+      Consumer<IRowMeta> metadata, String field, String type, SwitchCaseTarget... targets) {
     SwitchCaseMeta meta = new SwitchCaseMeta();
     meta.setFieldName(field);
     meta.setCaseValueType(type);
@@ -77,7 +85,7 @@ class SparkSwitchCaseHandlerTest {
       meta.getCaseTargets().add(target);
     }
     PipelineMeta pipelineMeta = new PipelineMeta();
-    TransformMeta src = injector("src", "code", "String", "n", "Integer");
+    TransformMeta src = injector("src", metadata, "code", "String", "n", "Integer");
     TransformMeta switcher = transform("switch", "SwitchCase", meta);
     pipelineMeta.addTransform(src);
     pipelineMeta.addTransform(switcher);
@@ -127,14 +135,21 @@ class SparkSwitchCaseHandlerTest {
   /** Every target gets the rows the local engine sends it, from the given handler. */
   private static void assertSameRows(
       PipelineMeta pipelineMeta, ISparkPipelineTransformHandler handler) throws Exception {
+    assertSameRows(pipelineMeta, handler, SparkSwitchCaseHandlerTest::row);
+  }
+
+  private static void assertSameRows(
+      PipelineMeta pipelineMeta,
+      ISparkPipelineTransformHandler handler,
+      NativeTransformHarness.RowMaker maker)
+      throws Exception {
     List<Object[]> injected = new ArrayList<>();
     for (long i = 0; i < 60; i++) {
-      injected.add(row(i));
+      injected.add(maker.row(i));
     }
     Map<String, List<String>> local =
         NativeTransformHarness.localRows(pipelineMeta, injected, TARGETS);
-    Map<String, Dataset<Row>> spark =
-        run(pipelineMeta, handler, rows(INPUT, 60, 4, SparkSwitchCaseHandlerTest::row));
+    Map<String, Dataset<Row>> spark = run(pipelineMeta, handler, rows(INPUT, 60, 4, maker));
     for (String target : TARGETS) {
       Dataset<Row> rows = spark.get(HopSparkUtil.createTargetTupleId("switch", target));
       List<String> expected = new ArrayList<>(local.get(target));
@@ -209,6 +224,58 @@ class SparkSwitchCaseHandlerTest {
     NativeTransformHarness.spark();
     assertSameRows(
         switchCase("n", "Integer", target("1", "a"), target("2", "b"), target("3", "b")));
+  }
+
+  /** "A" and "B" with blanks around them, and values that are empty once they are trimmed. */
+  private static Object[] blanks(long i) {
+    String[] codes = {"A", " A", "A ", "\tB", "B\u00a0", "  ", "", null, " A B ", "AB"};
+    return new Object[] {codes[(int) (i % codes.length)], i};
+  }
+
+  /** Hop looks up the trimmed value of a field with a trim type: blanks are null then. */
+  @Test
+  void aFieldWithATrimTypeIsLookedUpTrimmedAsHop() throws Exception {
+    NativeTransformHarness.spark();
+    for (int trimType :
+        new int[] {
+          IValueMeta.TRIM_TYPE_LEFT, IValueMeta.TRIM_TYPE_RIGHT, IValueMeta.TRIM_TYPE_BOTH
+        }) {
+      PipelineMeta pipelineMeta =
+          switchCase(
+              fields -> fields.getValueMeta(0).setTrimType(trimType),
+              "code",
+              "String",
+              target("A", "a"),
+              target("B", "b"),
+              target("", "nulls"));
+      assertTrue(
+          new SparkSwitchCaseHandler()
+              .accepts(pipelineMeta, pipelineMeta.findTransform("switch"), new Variables()));
+      assertSameRows(
+          pipelineMeta, new SparkSwitchCaseHandler(), SparkSwitchCaseHandlerTest::blanks);
+    }
+  }
+
+  /** After a Text file output that pads its fields Hop's transform looks up the padded value. */
+  @Test
+  void aPaddedFieldRunsAsHop() throws Exception {
+    NativeTransformHarness.spark();
+    PipelineMeta pipelineMeta =
+        switchCase(
+            fields -> {
+              fields.getValueMeta(0).setLength(2);
+              fields.getValueMeta(0).setOutputPaddingEnabled(true);
+            },
+            "code",
+            "String",
+            target("A ", "a"),
+            target("AB", "b"),
+            target("", "nulls"));
+    assertFalse(
+        new SparkSwitchCaseHandler()
+            .accepts(pipelineMeta, pipelineMeta.findTransform("switch"), new Variables()));
+    assertSameRows(
+        pipelineMeta, new SparkGenericTransformHandler(), SparkSwitchCaseHandlerTest::blanks);
   }
 
   @Test

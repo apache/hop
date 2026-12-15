@@ -421,6 +421,7 @@ The transforms that number, sample or compare the rows of the whole stream are h
 * *Add Sequence* (with a counter), *Sample Rows* and *Identify last row in a stream* number the rows over all partitions, in partition order, and keep running in parallel.
 * *Analytic Query*, *Add value fields changing sequence*, *Repeat fields*, *Row denormaliser*, *Reservoir Sampling*, *Detect empty stream*, *Row flattener* and *Metadata structure of stream* run on one partition with all rows in their order. The rows are spread over the partitions again after them.
 * *Combination lookup/update*, and *Dimension lookup/update* when it updates the dimension, run on one partition as well: partitions would otherwise look up the same new row at the same time and each add it, and the table maximum key method would hand out the same key twice.
+* *Append streams*, *Stream schema merge*, *Sorted merge* and *Join rows* run on one partition when Hop's transform takes over from the Spark version, see <<combining-streams-on-native-spark>>.
 * *Sort rows*, *Unique rows*, *Unique rows (HashSet)*, *Memory group by*, *Group by*, *Sample rows*, *Identify last row in a stream* and *Add sequence* with a counter run on one partition when Hop's transform takes over from the Spark version, because of a setting or with *Native Spark transforms* cleared.
 * *Abort* with a row threshold counts the rows of all partitions: on every partition that many rows would pass.
 * *Pipeline executor* and *Workflow executor* hand groups of rows to their child: a number of rows, the rows with the same value of a field, or the rows of a time span. They run on one partition unless every row runs on its own (group size 1).
@@ -466,6 +467,32 @@ The log tells which: `Handled transform '...' natively` or `runs as a Hop transf
 |===
 
 A column operation between two transforms that run as Hop transforms runs as a Hop transform too, so that the three run as one chain on the partition (*Fuse generic transforms*): converting the rows from Spark to Hop and back costs more than the Spark expression saves.
+
+[[combining-streams-on-native-spark]]
+==== Combining streams
+
+The transforms that combine the rows of several inputs run as a Spark union, sort or join:
+
+[options="header",cols="1,3"]
+|===
+|Transform|Runs on Spark as
+|xref:pipeline/transforms/append.adoc[Append streams]|a union of the head and the tail: the rows of the head come first, then those of the tail
+|xref:pipeline/transforms/streamschemamerge.adoc[Stream schema merge]|a union of the inputs, with null in the fields an input doesn't have; as on the local engine, the rows have no fixed order
+|xref:pipeline/transforms/sortedmerge.adoc[Sorted merge]|one sort of all inputs on the merge fields, with the values compared as Hop compares them; rows with equal values keep the order of the inputs
+|xref:pipeline/transforms/joinrows.adoc[Join rows]|a cross join of the main input with the other inputs, which Spark sends to all executors, and the condition as a filter; a part of the condition without a Spark expression runs Hop's own evaluation as a Spark function
+|===
+
+These things differ from the local engine:
+
+* *Sorted merge* stops on the local engine when the rows of an input aren't in the merge order. On Spark the transform sorts all rows, so it sorts the rows of that input too.
+* *Sorted merge* puts rows of different inputs with equal merge values in the order of the inputs. On the local engine they come in no particular order. Add a field to the merge fields that makes every row unique when the order matters.
+* *Join rows* reads every input except the main one into the memory of each executor. Choose the largest input as the main transform.
+* *Join rows* writes the combinations main row by main row on both engines. With a condition that compares two inputs for equality, the combinations of one main row can come in another order on Spark.
+
+Hop's transform takes over for a setting that has no Spark version, and for all four when *Native Spark transforms* is cleared.
+Examples are a field with different types in the inputs of Stream schema merge, and a collator on a merge field of Sorted merge.
+Hop's transform then reads its inputs from the driver, which collects them, up to 5 million rows per input, and runs in one task.
+Sorted merge expects its inputs in the merge order then, as on the local engine.
 
 ==== Error hops
 
@@ -537,16 +564,13 @@ Each of them gives wrong rows or no rows when it runs in Spark partitions.
 
 Transforms that need all the rows in one place, or the rows in their original order:
 
-* xref:pipeline/transforms/joinrows.adoc[Join Rows (cartesian product)]: add the same constant field to both inputs and use xref:pipeline/transforms/mergejoin.adoc[Merge Join] on that field instead
 * xref:pipeline/transforms/maskfields.adoc[Mask fields]: every partition would keep its own mapping, so the same value would not get the same token
 * xref:pipeline/transforms/closure.adoc[Closure generator]
-* xref:pipeline/transforms/sortedmerge.adoc[Sorted Merge] and xref:pipeline/transforms/sortedschemamerge.adoc[Sorted schema merge]: use xref:pipeline/transforms/sort.adoc[Sort rows] (native Spark sort) on the combined rows instead
+* xref:pipeline/transforms/sortedschemamerge.adoc[Sorted schema merge]: use xref:pipeline/transforms/streamschemamerge.adoc[Stream schema merge] and then xref:pipeline/transforms/sort.adoc[Sort rows] instead
 * xref:pipeline/transforms/rulesaccumulator.adoc[Rules accumulator]
-* xref:pipeline/transforms/append.adoc[Append Streams]: the rows of the head stream come before those of the tail stream
 * xref:pipeline/transforms/blockingtransform.adoc[Blocking transform]
 * xref:pipeline/transforms/mergerows.adoc[Merge rows (diff)]
 * xref:pipeline/transforms/multimerge.adoc[Multiway Merge Join]: use xref:pipeline/transforms/mergejoin.adoc[Merge Join] (native Spark join) instead
-* xref:pipeline/transforms/streamschemamerge.adoc[Stream schema merge]: when Spark combines inputs with different layouts, rows go missing
 
 Transforms that work with other transforms of the same Hop pipeline, which a Spark partition doesn't have:
 

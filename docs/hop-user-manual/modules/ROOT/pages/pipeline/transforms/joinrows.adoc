@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Join Rows transform allows you to produce combinations (Cartesian product) of all rows in the input streams.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=no, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
 
 = image:transforms/icons/joinrows.svg[Join Rows transform Icon, role="image-doc-icon"] Join Rows
 
@@ -39,16 +39,20 @@ When one of the streams has no rows, the transform writes no rows at all.
 
 [WARNING]
 ====
-This transform is not supported on the distributed pipeline engines: neither the Beam engines nor the native Spark engine.
-A cartesian product needs every row of every input in one place, and these engines spread the rows over many workers, bundles or partitions, so combinations would go missing.
-The Hop GUI hides the transform when the canvas palette filter is set to one of these engines, and running a pipeline that still contains it is refused, both in the GUI and with `hop-run`.
+This transform is not supported on the Beam engines.
+A cartesian product needs every row of every input in one place, and the Beam engines spread the rows over many workers or bundles, so combinations would go missing.
+The Hop GUI hides the transform when the canvas palette filter is set to a Beam engine, and running a pipeline that still contains it is refused, both in the GUI and with `hop-run`.
 
 To build a cartesian product on these engines, add the same constant field to both inputs with an xref:pipeline/transforms/addconstant.adoc[Add Constants] transform and join them with a xref:pipeline/transforms/mergejoin.adoc[Merge Join] on that field.
-See xref:pipeline/beam/getting-started-with-beam.adoc#_unsupported_transforms[Getting started with Beam] and xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc#transforms-not-supported-on-native-spark[Transforms not supported on Native Spark].
+See xref:pipeline/beam/getting-started-with-beam.adoc#_unsupported_transforms[Getting started with Beam].
 ====
 
 NOTE: With several copies of this transform, set the transforms of the other streams to Copy rows.
 Otherwise each copy only receives a part of those streams and combinations go missing.
+
+On the xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc[Native Spark] engine the transform is a Spark cross join: the main input is joined with every other input, which Spark broadcasts to all executors, and the condition is a Spark filter.
+Every other input has to fit in an executor's memory.
+Choose the largest input as the main transform, and see xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc#combining-streams-on-native-spark[Combining streams] for the settings Hop's own transform runs with there.
 
 NOTE: The transform gives the same result on the xref:pipeline/pipeline-run-configurations/single-threaded-pipeline-engine.adoc[single threaded engine] as on the Hop engine.
 That engine runs the previous transforms first, so all the rows of the other streams are there when Join Rows starts.

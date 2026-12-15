@@ -19,6 +19,7 @@ package org.apache.hop.spark.pipeline.handler;
 
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.assertReadsOnce;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.assertSameRows;
+import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.assertSameRowsFromInputs;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.injector;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.localRows;
 import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.pipeline;
@@ -33,6 +34,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -51,7 +55,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Unique rows on sorted input gives Hop's rows: the first row of each set, in order, with the
- * count, an empty String equal to null, and case compared as Hop's transform compares it.
+ * count, an empty String equal to null, and case, blanks and padding compared as Hop's transform
+ * compares them.
  */
 class SparkUniqueRowsHandlerTest {
 
@@ -99,6 +104,112 @@ class SparkUniqueRowsHandlerTest {
             input(caseInsensitive));
       }
     }
+  }
+
+  /** The rows of codes that are sorted as Hop compares them, which the metadata decides. */
+  private static void assertUniqueAsHop(
+      Consumer<IRowMeta> metadata, List<UniqueField> compare, String... codes) throws Exception {
+    UniqueRowsMeta meta = new UniqueRowsMeta();
+    meta.getCompareFields().addAll(compare);
+    // Comparing all fields Hop's transform also looks for the count, which these rows don't have
+    meta.setCountRows(!compare.isEmpty());
+    meta.setCountField("n");
+    assertSameRowsFromInputs(
+        pipeline(injector("src", metadata, "code", "String"), transform("unique", "Unique", meta)),
+        "unique",
+        new SparkUniqueRowsHandler(new SparkGenericTransformHandler()),
+        Map.of(
+            "src",
+            rows(
+                new StructType().add("code", DataTypes.StringType, true),
+                codes.length,
+                1,
+                i -> new Object[] {codes[(int) i]})),
+        true);
+  }
+
+  /** The compare field, and no compare field: all fields are compared. */
+  private static final List<List<UniqueField>> COMPARED =
+      List.of(List.of(new UniqueField("code", false)), List.of());
+
+  /** Hop compares the trimmed values of a field with a trim type. */
+  @Test
+  void aFieldWithATrimTypeComparesTrimmedAsHop() throws Exception {
+    for (List<UniqueField> compare : COMPARED) {
+      assertUniqueAsHop(
+          fields -> fields.getValueMeta(0).setTrimType(IValueMeta.TRIM_TYPE_LEFT),
+          compare,
+          null,
+          "",
+          "  ",
+          " ",
+          " a",
+          "a",
+          "a ",
+          " a ",
+          "b");
+      assertUniqueAsHop(
+          fields -> fields.getValueMeta(0).setTrimType(IValueMeta.TRIM_TYPE_RIGHT),
+          compare,
+          null,
+          "",
+          "  ",
+          " ",
+          " a",
+          " a ",
+          "a ",
+          "a",
+          "b");
+      assertUniqueAsHop(
+          fields -> fields.getValueMeta(0).setTrimType(IValueMeta.TRIM_TYPE_BOTH),
+          compare,
+          null,
+          "",
+          "  ",
+          " ",
+          " a",
+          "a\t",
+          "a",
+          "\u00a0a",
+          "b");
+    }
+    assertUniqueAsHop(
+        fields -> fields.getValueMeta(0).setTrimType(IValueMeta.TRIM_TYPE_BOTH),
+        List.of(new UniqueField("code", true)),
+        " a",
+        "A ",
+        "a",
+        "B",
+        " b");
+  }
+
+  /** After a Text file output that pads its fields Hop compares the value padded, or cut. */
+  @Test
+  void aPaddedFieldComparesPaddedAsHop() throws Exception {
+    for (List<UniqueField> compare : COMPARED) {
+      assertUniqueAsHop(
+          fields -> {
+            fields.getValueMeta(0).setLength(2);
+            fields.getValueMeta(0).setOutputPaddingEnabled(true);
+          },
+          compare,
+          null,
+          "",
+          " ",
+          "a",
+          "a ",
+          "abc",
+          "ab",
+          "abd",
+          "b");
+    }
+  }
+
+  /** Without a compare field the case is that of the fields, as a Sort rows left it. */
+  @Test
+  void allFieldsWithTheirOwnCaseAsHop() throws Exception {
+    assertUniqueAsHop(
+        fields -> fields.getValueMeta(0).setCaseInsensitive(true), List.of(), "a", "A", "B", "b");
   }
 
   private static PipelineMeta rejecting(boolean count, boolean caseInsensitive) {

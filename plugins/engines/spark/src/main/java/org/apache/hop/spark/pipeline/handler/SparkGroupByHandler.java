@@ -23,12 +23,14 @@ import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupByMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupingField;
+import org.apache.hop.spark.core.SparkHopColumns;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
 import org.apache.hop.spark.pipeline.SparkTransformPlan;
 import org.apache.spark.sql.Column;
@@ -44,8 +46,10 @@ import org.apache.spark.sql.functions;
  * two partitions, so every aggregation type, the cumulative and moving ones, the line number per
  * group and "include all rows" give the local engine's results.
  *
- * <p>On sorted input that is exactly what the local engine does. On unsorted input the local engine
- * starts a new group every time the key changes; here every key gives one group.
+ * <p>Keys are equal when Hop's Group By finds them equal: an empty String is null, and a String
+ * compares trimmed when its field has a trim type, and without case after a Sort rows that sorted
+ * it so. On sorted input that is exactly what the local engine does. On unsorted input the local
+ * engine starts a new group every time the key changes; here every key gives one group.
  *
  * <p>Without grouping fields, or when an empty input must still give one row, the rows go to one
  * partition: the one result row is computed once.
@@ -54,6 +58,8 @@ public class SparkGroupByHandler extends SparkBaseTransformHandler {
 
   /** Column that keeps the order the rows came in while they are shuffled. */
   static final String ROW_NR_COLUMN = "__hop_group_by_row_nr";
+
+  private static final String KEY_COLUMN = "__hop_group_by_key_";
 
   private final SparkGenericTransformHandler genericHandler;
 
@@ -93,13 +99,17 @@ public class SparkGroupByHandler extends SparkBaseTransformHandler {
       }
     }
 
+    IRowMeta fields = SparkHopColumns.normal(rowMeta);
+    SparkSortKeys sortKeys = new SparkSortKeys(KEY_COLUMN);
     List<Column> order = new ArrayList<>();
     for (String key : keys) {
-      order.add(functions.col(key));
+      IValueMeta field = fields.searchValueMeta(key);
+      Column value = sortKeys.key(SparkHopColumns.col(key), field);
+      order.add(field.isSortedDescending() ? value.desc() : value.asc());
     }
     order.add(functions.col(ROW_NR_COLUMN));
     Dataset<Row> numbered =
-        input.withColumn(ROW_NR_COLUMN, functions.monotonically_increasing_id());
+        sortKeys.addTo(input.withColumn(ROW_NR_COLUMN, functions.monotonically_increasing_id()));
     Dataset<Row> grouped;
     if (onOnePartition(meta)) {
       // Exactly one partition, also for an empty input: a shuffle of nothing can end up with no
@@ -110,7 +120,9 @@ public class SparkGroupByHandler extends SparkBaseTransformHandler {
       // Kept, because Spark samples the rows first, in a job of its own
       grouped = getPersistedDatasets().persist(numbered).repartitionByRange(keyColumns);
     }
-    grouped = grouped.sortWithinPartitions(order.toArray(new Column[0])).drop(ROW_NR_COLUMN);
+    grouped =
+        sortKeys.dropFrom(
+            grouped.sortWithinPartitions(order.toArray(new Column[0])).drop(ROW_NR_COLUMN));
     log.logBasic(
         "Group By '"
             + transformMeta.getName()

@@ -1,0 +1,81 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        },
+        {
+          "transform_field": "discount",
+          "data_set_field": "discount"
+        },
+        {
+          "transform_field": "reason",
+          "data_set_field": "reason"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0035-stream-schema-merge-golden",
+      "transform_name": "verify output"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        },
+        {
+          "transform_field": "discount",
+          "data_set_field": "discount"
+        },
+        {
+          "transform_field": "reason",
+          "data_set_field": "reason"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0035-stream-schema-merge-two-types-golden",
+      "transform_name": "verify output two types"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0035-stream-schema-merge-validation UNIT",
+  "description": "Checks the output of 0035-stream-schema-merge against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0035-stream-schema-merge-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

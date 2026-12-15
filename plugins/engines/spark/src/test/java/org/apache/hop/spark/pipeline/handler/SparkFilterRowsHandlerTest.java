@@ -27,12 +27,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.apache.hop.core.Condition;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.ValueMetaAndData;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaNumber;
@@ -155,6 +158,106 @@ class SparkFilterRowsHandlerTest {
         NativeTransformHarness.text(
             run(pipelineMeta, new SparkFilterRowsHandler(), input).get("filter").collectAsList());
     assertEquals(hop, spark, "rows kept by " + condition);
+  }
+
+  /** src -> filter, where the fields s and t of the source get other metadata. */
+  private static void assertSameRowsOfText(Condition condition, Consumer<IValueMeta> metadata)
+      throws Exception {
+    StructType texts =
+        new StructType().add("s", DataTypes.StringType, true).add("t", DataTypes.StringType, true);
+    String[] values = {"a", " a", "a ", " a ", "ab", "abc", "b", " b", "  ", "", null};
+    FilterRowsMeta meta = new FilterRowsMeta();
+    meta.setCondition(condition);
+    NativeTransformHarness.assertSameRowsFromInputs(
+        NativeTransformHarness.pipeline(
+            List.of(
+                injector(
+                    "src",
+                    fields -> fields.getValueMetaList().forEach(metadata),
+                    "s",
+                    "String",
+                    "t",
+                    "String")),
+            transform("filter", "FilterRows", meta)),
+        "filter",
+        new SparkFilterRowsHandler(),
+        Map.of(
+            "src",
+            rows(
+                texts,
+                (long) values.length * values.length,
+                4,
+                i ->
+                    new Object[] {
+                      values[(int) i % values.length], values[(int) i / values.length]
+                    })),
+        true);
+  }
+
+  private static List<Condition> textConditions() throws Exception {
+    List<Condition> conditions = new ArrayList<>();
+    for (Condition.Function function :
+        List.of(
+            Condition.Function.EQUAL,
+            Condition.Function.NOT_EQUAL,
+            Condition.Function.SMALLER,
+            Condition.Function.SMALLER_EQUAL,
+            Condition.Function.LARGER,
+            Condition.Function.LARGER_EQUAL)) {
+      conditions.add(atomic("s", function, null, string("a")));
+      conditions.add(atomic("s", function, "t", null));
+    }
+    conditions.add(atomic("s", Condition.Function.STARTS_WITH, null, string("a")));
+    conditions.add(atomic("s", Condition.Function.ENDS_WITH, null, string("a")));
+    conditions.add(atomic("s", Condition.Function.CONTAINS, null, string(" ")));
+    conditions.add(atomic("s", Condition.Function.LIKE, null, string("a%")));
+    conditions.add(atomic("s", Condition.Function.REGEXP, null, string("a.*")));
+    conditions.add(atomic("s", Condition.Function.IN_LIST, null, string("a;b")));
+    conditions.add(atomic("s", Condition.Function.NULL, null, null));
+    return conditions;
+  }
+
+  /** Hop evaluates a condition on the trimmed String of a field with a trim type. */
+  @Test
+  void aFieldWithATrimTypeComparesTrimmedAsHop() throws Exception {
+    for (int trimType :
+        new int[] {
+          IValueMeta.TRIM_TYPE_LEFT, IValueMeta.TRIM_TYPE_RIGHT, IValueMeta.TRIM_TYPE_BOTH
+        }) {
+      for (Condition condition : textConditions()) {
+        assertSameRowsOfText(condition, field -> field.setTrimType(trimType));
+      }
+    }
+  }
+
+  /** Only the left field's trim type counts, for both sides. */
+  @Test
+  void theTrimTypeOfOneFieldAsHop() throws Exception {
+    for (String trimmed : List.of("s", "t")) {
+      for (Condition.Function function :
+          List.of(Condition.Function.EQUAL, Condition.Function.SMALLER)) {
+        assertSameRowsOfText(
+            atomic("s", function, "t", null),
+            field -> {
+              if (field.getName().equals(trimmed)) {
+                field.setTrimType(IValueMeta.TRIM_TYPE_BOTH);
+              }
+            });
+      }
+    }
+  }
+
+  /** After a Text file output that pads its fields Hop reads a String padded, or cut, to size. */
+  @Test
+  void aPaddedFieldComparesPaddedAsHop() throws Exception {
+    for (Condition condition : textConditions()) {
+      assertSameRowsOfText(
+          condition,
+          field -> {
+            field.setLength(2);
+            field.setOutputPaddingEnabled(true);
+          });
+    }
   }
 
   /** Both targets read the input: the transforms before the filter still run once. */

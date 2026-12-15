@@ -53,7 +53,7 @@ import org.apache.hop.pipeline.transform.stream.StreamIcon;
     categoryDescription = "i18n:org.apache.hop.pipeline.transform:BaseTransform.Category.Joins",
     keywords = "i18n::JoinRowsMeta.keyword",
     documentationUrl = "/pipeline/transforms/joinrows.html",
-    excludedEngines = {"Beam*", "SparkPipelineEngine"})
+    excludedEngines = {"Beam*"})
 @Getter
 @Setter
 public class JoinRowsMeta extends BaseTransformMeta<JoinRows, JoinRowsData> {

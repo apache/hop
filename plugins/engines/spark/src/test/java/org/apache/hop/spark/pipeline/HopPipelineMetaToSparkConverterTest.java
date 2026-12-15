@@ -36,7 +36,6 @@ import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
-import org.apache.hop.pipeline.transforms.append.AppendMeta;
 import org.apache.hop.pipeline.transforms.blockingtransform.BlockingTransformMeta;
 import org.apache.hop.pipeline.transforms.blockuntiltransformsfinish.BlockUntilTransformsFinishMeta;
 import org.apache.hop.pipeline.transforms.closure.ClosureGeneratorMeta;
@@ -46,7 +45,6 @@ import org.apache.hop.pipeline.transforms.filesfromresult.FilesFromResultMeta;
 import org.apache.hop.pipeline.transforms.filestoresult.FilesToResultMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupByMeta;
 import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
-import org.apache.hop.pipeline.transforms.joinrows.JoinRowsMeta;
 import org.apache.hop.pipeline.transforms.kafka.consumer.KafkaConsumerInputMeta;
 import org.apache.hop.pipeline.transforms.maskfields.MaskFieldsMeta;
 import org.apache.hop.pipeline.transforms.mergerows.MergeRowsMeta;
@@ -57,9 +55,7 @@ import org.apache.hop.pipeline.transforms.recordsfromstream.RecordsFromStreamMet
 import org.apache.hop.pipeline.transforms.rowsfromresult.RowsFromResultMeta;
 import org.apache.hop.pipeline.transforms.rowstoresult.RowsToResultMeta;
 import org.apache.hop.pipeline.transforms.setvariable.SetVariableMeta;
-import org.apache.hop.pipeline.transforms.sortedmerge.SortedMergeMeta;
 import org.apache.hop.pipeline.transforms.sortedschemamerge.SortedSchemaMergeMeta;
-import org.apache.hop.pipeline.transforms.streamschemamerge.StreamSchemaMeta;
 import org.apache.hop.pipeline.transforms.xml.xmljoin.XmlJoinMeta;
 import org.apache.hop.reflection.probe.transform.PipelineDataProbeMeta;
 import org.apache.hop.spark.engines.SparkPipelineEngine;
@@ -81,14 +77,14 @@ class HopPipelineMetaToSparkConverterTest {
   }
 
   @Test
-  void joinRowsIsBanned() {
-    HopException join =
+  void maskFieldsIsBanned() {
+    HopException mask =
         assertThrows(
             HopException.class,
             () ->
                 HopPipelineMetaToSparkConverter.validateTransformSparkUsage(
-                    SparkConst.JOIN_ROWS_PLUGIN_ID, "j1"));
-    assertTrue(join.getMessage().contains("Merge Join"));
+                    SparkConst.MASK_FIELDS_PLUGIN_ID, "m1"));
+    assertTrue(mask.getMessage().contains("token"));
   }
 
   @Test
@@ -106,6 +102,16 @@ class HopPipelineMetaToSparkConverterTest {
     HopPipelineMetaToSparkConverter.validateTransformSparkUsage(
         SparkConst.SPARK_FILE_OUTPUT_PLUGIN_ID, "out");
     HopPipelineMetaToSparkConverter.validateTransformSparkUsage("Calculator", "calc");
+    for (String combinesInputs :
+        List.of(
+            SparkConst.APPEND_PLUGIN_ID,
+            SparkConst.STREAM_SCHEMA_MERGE_PLUGIN_ID,
+            SparkConst.SORTED_MERGE_PLUGIN_ID,
+            SparkConst.JOIN_ROWS_PLUGIN_ID)) {
+      HopPipelineMetaToSparkConverter.validateTransformSparkUsage(combinesInputs, "c");
+      assertTrue(
+          HopPipelineMetaToSparkConverter.EXPLICIT_HANDLER_PLUGIN_IDS.contains(combinesInputs));
+    }
   }
 
   @Test
@@ -113,7 +119,7 @@ class HopPipelineMetaToSparkConverterTest {
     SparkPipelineEngine engine = new SparkPipelineEngine();
 
     IPlugin banned = mock(IPlugin.class);
-    when(banned.getIds()).thenReturn(new String[] {SparkConst.JOIN_ROWS_PLUGIN_ID});
+    when(banned.getIds()).thenReturn(new String[] {SparkConst.MASK_FIELDS_PLUGIN_ID});
     assertTrue(engine.supports(banned).isUnsupported());
 
     IPlugin memoryGroupBy = mock(IPlugin.class);
@@ -149,7 +155,7 @@ class HopPipelineMetaToSparkConverterTest {
             "RowsFromResult", "previous result",
             "RowsToResult", "does not carry rows",
             "SetVariable", "parent workflow",
-            "SortedMerge", "Sort rows");
+            "SortedSchemaMerge", "Sort rows");
     for (Map.Entry<String, String> entry : expected.entrySet()) {
       IPlugin plugin = mock(IPlugin.class);
       when(plugin.getIds()).thenReturn(new String[] {entry.getKey()});
@@ -241,7 +247,6 @@ class HopPipelineMetaToSparkConverterTest {
   void hardBannedTransformsExcludeNativeSparkOnAnnotation() {
     Map<String, Class<?>> bannedMetas =
         Map.ofEntries(
-            Map.entry(SparkConst.JOIN_ROWS_PLUGIN_ID, JoinRowsMeta.class),
             Map.entry(SparkConst.MASK_FIELDS_PLUGIN_ID, MaskFieldsMeta.class),
             Map.entry("BlockUntilTransformsFinish", BlockUntilTransformsFinishMeta.class),
             Map.entry("ClosureGenerator", ClosureGeneratorMeta.class),
@@ -255,16 +260,13 @@ class HopPipelineMetaToSparkConverterTest {
             Map.entry("RowsToResult", RowsToResultMeta.class),
             Map.entry("RuleAccumulator", RulesAccumulatorMeta.class),
             Map.entry("SetVariable", SetVariableMeta.class),
-            Map.entry("SortedMerge", SortedMergeMeta.class),
             Map.entry("SortedSchemaMerge", SortedSchemaMergeMeta.class),
             Map.entry("XMLJoin", XmlJoinMeta.class),
-            Map.entry("Append", AppendMeta.class),
             Map.entry("BlockingTransform", BlockingTransformMeta.class),
             Map.entry("Injector", InjectorMeta.class),
             Map.entry("KafkaConsumer", KafkaConsumerInputMeta.class),
             Map.entry("MergeRows", MergeRowsMeta.class),
-            Map.entry("MultiwayMergeJoin", MultiMergeJoinMeta.class),
-            Map.entry("StreamSchema", StreamSchemaMeta.class));
+            Map.entry("MultiwayMergeJoin", MultiMergeJoinMeta.class));
 
     assertEquals(
         HopPipelineMetaToSparkConverter.HARD_BANNED_PLUGIN_IDS.keySet(),
