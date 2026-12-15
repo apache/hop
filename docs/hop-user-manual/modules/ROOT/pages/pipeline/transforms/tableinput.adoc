@@ -339,7 +339,7 @@ The `||` operator yields `NULL` when either side is `NULL`, and that row is left
 
 TIP: 	The Table input transform does not pass input data to the output, only fields inside the query are returned to the pipeline so all other variables and data will be lost. You can solve this by adding the variable as a field in the query or put a Get variables transform behind the table input.
 
-TIP: If you are getting unexpected query results, try clearing the database cache. Click the *broom icon* or go to *Tools > Clear DB Cache*. After clearing, click OK, save your pipeline, and reopen it if needed.
+TIP: If you are getting unexpected query results, try clearing the database cache. Click the *broom icon* or go to *Tools > Clear databases cache*. After clearing, click OK, save your pipeline, and reopen it if needed.
 
 TIP: A cartesian join transform will combine a different number of fields from multiple table inputs without requiring key join fields.
 

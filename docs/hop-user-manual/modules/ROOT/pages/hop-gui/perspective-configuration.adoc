@@ -72,8 +72,6 @@ a|How many rows are fetched when previewing from the pipeline run toolbar or a t
 INFO: this complements the preview setting of the xref:pipeline/pipeline-run-configurations/native-local-pipeline-engine.adoc[native local pipeline run configuration], reachable through the image:transforms/icons/datagrid.svg[data grid, width="16px"] `preview data` icon in the bottom right corner of a transform after a run.
 |1000
 
-|Use database cache|Cache relational database metadata so repeated lookups of tables, fields and types do not go back to the server.|yes
-
 |Reopen tabs on startup|Reopen the files that were open when Hop GUI last closed, and select the one that was active.|yes
 
 |Enable embedded terminal
