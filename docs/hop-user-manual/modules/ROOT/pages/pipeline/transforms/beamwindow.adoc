@@ -71,3 +71,10 @@ If events keep occurring the window will keep extending until maximum duration i
 === Global
 
 Global windowing is the default in Beam and ignores event time (spanning all of event time) and uses triggers to provide snapshots of that window.
+
+== Samples
+
+The samples project has these pipelines with a Beam window transform:
+
+* `beam/pipelines/unbounded-synthetic-data.hpl` generates a row every 10 milliseconds without end, puts the rows in fixed windows of 60 seconds with the fields `startWindow`, `endWindow` and `maxWindow`, and writes a set of files per window. It runs until you stop it.
+* `beam/pipelines/kafka-aggregation-pipeline.hpl` puts the messages it reads from Kafka in fixed windows of 15 seconds, and counts each name per window, see xref:pipeline/transforms/beamkafkaconsume.adoc[Beam Kafka consume].

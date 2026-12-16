@@ -58,3 +58,11 @@ See xref:pipeline/formatting-values.adoc[Formatting numbers and dates].
 |Length|The field length.
 |Precision|The field precision.
 |===
+
+== Samples
+
+The samples project has these pipelines with a Beam file input transform. The `Direct` pipeline run configuration sets `DATA_INPUT` and `STATE_INPUT` to the files in `beam/input`, and `DATA_OUTPUT` to the folder `beam/output`, see xref:pipeline/beam/running-the-beam-samples.adoc[Running the Apache Beam samples].
+
+* `beam/pipelines/input-process-output.hpl` reads `beam/input/customers-noheader-1k.txt` with the file definition `Customers`, keeps the 19 customers from California, and writes their `id`, `First name`, `Last name`, `city` and `state`. The workflow `beam/workflows/input-process-output.hwf` runs it with the `Direct` run configuration.
+* `beam/pipelines/switch-case.hpl` reads the same file and, with a Switch / case transform, adds a comment to the customers from California, Florida and New York, and `no comment.` to the others.
+* `beam/pipelines/complex.hpl` also reads `beam/input/state-data.txt` with the file definition `State population data`, and adds the population of each state and the number of customers per state to every customer.

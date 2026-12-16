@@ -67,3 +67,11 @@ See xref:pipeline/formatting-values.adoc[Formatting numbers and dates].
 |Length|The field length.
 |Precision|The field precision.
 |===
+
+== Samples
+
+The samples project has these pipelines with a Beam file output transform. The `Direct` pipeline run configuration sets `DATA_INPUT` and `STATE_INPUT` to the files in `beam/input`, and `DATA_OUTPUT` to the folder `beam/output`, see xref:pipeline/beam/running-the-beam-samples.adoc[Running the Apache Beam samples].
+
+* `beam/pipelines/input-process-output.hpl`, `beam/pipelines/switch-case.hpl` and `beam/pipelines/complex.hpl` write their rows to CSV files in `beam/output`. Each writes several files, with the file prefix and a number, such as `input-process-output-00000-of-00005.csv`.
+* `beam/pipelines/generate-synthetic-data.hpl` writes 100 million rows of random values to files without an extension.
+* `beam/pipelines/unbounded-synthetic-data.hpl` writes with *Windowed writes?*, so it writes files for each window of 60 seconds, with the start and end of the window in the file names.
