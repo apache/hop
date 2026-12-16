@@ -90,3 +90,8 @@ The *Use legacy metadata keys* option decides which names you get:
 To move such a pipeline to the new names, disable the option and update the places where the metadata is read.
 
 A few keys that Tika 4 no longer produces, such as `X-TIKA:detectedEncoding` for some text files, are missing with either setting.
+
+== Samples
+
+The samples project has `transforms/apache-tika-basic.hpl`, which reads the text of the PDF https://www.apache.org/licenses/icla.pdf with Apache Tika.
+The pipeline splits the text into words, keeps every word once, and writes the number of different words to the log.

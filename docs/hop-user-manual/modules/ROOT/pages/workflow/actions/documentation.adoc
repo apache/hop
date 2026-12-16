@@ -52,3 +52,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: Files that are already in the target folder stay.
+
+== Samples
+
+The samples project has `actions/build-documentation.hwf`, which removes the folder `${java.io.tmpdir}/hop-samples/documentation` and then writes the documentation of the samples project to it, with parameters, notes, metadata and HTML.
+Open `index.html` in that folder in a browser.

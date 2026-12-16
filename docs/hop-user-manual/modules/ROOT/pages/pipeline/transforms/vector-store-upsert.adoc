@@ -113,3 +113,8 @@ Qdrant and Weaviate have no transactions: when a batch fails after its documents
 *Dimensions* and *Batch size* accept variables.
 
 The collection is created once per run, before any row is written: on the native Spark and Beam engines on the driver, before the job starts.
+
+== Samples
+
+The samples project has `transforms/vector-store-upsert.hpl`, which writes three chunks of two documents, with a vector of 3 dimensions and the metadata fields `category` and `year`, to the collection `hop_samples`.
+The transform creates the collection when it doesn't exist, and deletes the chunks of a document before it writes them again. The samples use the connection `demo-qdrant` of the samples project, a Qdrant server on `localhost`, port 6333.

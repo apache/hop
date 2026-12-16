@@ -94,3 +94,10 @@ Logical types (decimal, date, timestamp) are returned as their underlying Avro t
 
 An Avro Record source field ignores the schema file.
 Its schema is the one on the record, and that schema can differ from one row to the next.
+
+== Samples
+
+The samples project has these pipelines with an Avro decode transform:
+
+* `transforms/avro-encode-decode-basic.hpl` reads the fields `id_avro`, `foo_avro` and `bar_avro` from the Avro Record field `avro` that an Avro encode transform builds for two Data grid rows, see xref:pipeline/transforms/avro-encode.adoc[Avro encode].
+* `transforms/avro-file-input.hpl` turns the Avro records of an Avro file into fields such as `first_name`, `country` and `salary`, see xref:pipeline/transforms/avro-file-input.adoc[Avro file input].

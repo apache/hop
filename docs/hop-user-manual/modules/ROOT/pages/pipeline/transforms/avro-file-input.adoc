@@ -62,3 +62,8 @@ Note: This name has to be unique in a single pipeline.
 
 On a Beam runner each file is read by one worker, and the records are appended to the row that named the file. A positive row limit is the most records that worker emits across the files it reads. A null or empty filename is skipped. The native Spark engine stays excluded.
 
+== Samples
+
+The samples project has `transforms/avro-file-input.hpl`, which reads the Avro file `userdata1.avro` of the Hop integration tests from GitHub, so it needs internet access.
+A Row generator gives the file URL 10 times, and the file is read once per row: 10,000 records of 1,000 people.
+An Avro decode transform turns the records into fields.

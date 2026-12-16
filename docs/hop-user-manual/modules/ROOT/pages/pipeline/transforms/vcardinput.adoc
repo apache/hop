@@ -89,3 +89,8 @@ You can use this transform with xref:pipeline/transforms/metainject.adoc[ETL Met
 * xref:pipeline/transforms/vcardoutput.adoc[vCard Output]
 * xref:pipeline/transforms/getfilenames.adoc[Get File Names]
 * xref:pipeline/pipeline-unit-testing.adoc[Pipeline unit testing]
+
+== Samples
+
+The samples project has `transforms/vcard-input.hpl`, which reads the two contacts of `files/vcard-input.txt`, Alice Doe and Bob Smith, into the fields `fn`, `uid` and `email`.
+For the email it reads the address of type `INTERNET`.

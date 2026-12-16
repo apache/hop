@@ -117,3 +117,8 @@ Rules.Row objects can be checked as in the above's left hand side.
 Rules.Row objects can be created for the data stream as in the above's right hand side.
 
 The transform can be told what fields to pickup from the generated row objects by defining the field Map's name in the transform's Results tab. Type conversions can be applied by setting the Result column type as well.
+
+== Samples
+
+The samples project has `transforms/rules-accumulator-solve-golfer-rule.hpl`, which solves the golfers puzzle of its note with a Rules Accumulator transform.
+The pipeline joins 4 golfers, 4 positions and 4 colors of pants into 64 rows, and the rule keeps the 4 rows of the solution: Fred at 1 in orange, Joe at 2 in blue, Tom at 3 in red and Bob at 4 in plaid.
