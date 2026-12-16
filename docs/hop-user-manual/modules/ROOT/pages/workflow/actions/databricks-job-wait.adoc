@@ -80,3 +80,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: After every status check the action sets the result variables for the Job ID, the Run ID, the status (the result state, like `SUCCESS` or `FAILED`, once the run is `TERMINATED`, the life cycle state before that) and the run page URL (the Job ID and the URL only when Databricks returns them), in its workflow and in every parent workflow. The error variable is emptied when the action starts and holds the error message when the action is false.
+
+== Samples
+
+The samples project has `actions/requires-setup/databricks-job-run-and-wait.hwf`, which starts a job with a xref:workflow/actions/databricks-job-run.adoc[Databricks job run] action without waiting, and then waits for the run with the variable `+${DatabricksRunId}+`, checking its status every 15 seconds.
+When the run succeeds, the workflow writes its status to the log; when it fails, it writes the error message. The sample uses a Databricks connection called `databricks`, with the host and an access token, which the samples project doesn't have: create it first, see xref:metadata-types/databricks-connection.adoc[Databricks Connection], and change the job ID to one of your jobs.
