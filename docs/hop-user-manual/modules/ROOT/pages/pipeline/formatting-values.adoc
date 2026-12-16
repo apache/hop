@@ -251,6 +251,27 @@ Neither word can contain a slash, and a mask with more than one slash (such as t
 Reading ignores case, so a format like `Yes/yes` could never tell true from false and is not treated as a Boolean format.
 * Text File Output ignores all formats when *Fast data dump (no formatting)* is enabled, and then writes `true` or `false`.
 
+[[trimming]]
+== Trimming
+
+Many field tables have a *Trim type* column: `none`, `left`, `right` or `both`.
+It removes spaces from the start, the end, or both ends of a String value.
+Every transform with that column removes the same characters:
+
+* space, tab, line feed, carriage return, form feed and line tabulation (U+000B)
+* the information separators U+001C to U+001F
+* the Unicode spaces, the no-break spaces included: U+00A0, U+1680, U+2000 to U+200A, U+202F, U+205F and U+3000
+* the line separator U+2028 and the paragraph separator U+2029
+
+Other control characters stay, for example NUL (U+0000), ESC (U+001B) or the zero width space (U+200B).
+Trimming only removes characters at the start or the end of the value, never between other characters.
+
+Some functions follow other rules:
+
+* In the xref:pipeline/transforms/javascript.adoc[JavaScript] transform, `trim()` removes the characters above, but `ltrim()` and `rtrim()` only remove space, tab, line feed, carriage return, form feed and line tabulation.
+They keep the no-break spaces and the information separators.
+* The `TRIM` function of the xref:pipeline/transforms/formula.adoc[Formula] and xref:pipeline/transforms/openformula.adoc[OpenFormula] transforms follows spreadsheet rules: it also turns a run of spaces between words into one space (in OpenFormula, a run of any white space).
+
 == Rounding
 
 include::../snippets/rounding-types.adoc[]

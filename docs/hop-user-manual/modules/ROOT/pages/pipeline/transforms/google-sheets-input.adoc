@@ -78,6 +78,7 @@ include::../../snippets/field-metadata/field-columns.adoc[]
 |Type|Hop data type used to parse the cell text.
 See xref:concepts.adoc#data-types[Data types].
 |Trim type|How to trim whitespace from the cell text before conversion: none, left, right, or both.
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |===
 
 == Samples

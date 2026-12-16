@@ -106,6 +106,7 @@ See xref:pipeline/formatting-values.adoc[Formatting numbers and dates].
 |Decimal|The decimal point symbol to use for numbers. Typically "." (10.5) or "," (10,5).
 |Group|The thousands separator symbol to use for numbers. Typically "," (5,200,820) or "." (5.200.820).
 |Trim type|The trimming method used to remove blank spaces from string values. This can be left (removes leading spaces), right (removes trailing spaces), both, or none.
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |Repeat|Repeat the column value of the previous row if the column value is empty (null)
 |===
 

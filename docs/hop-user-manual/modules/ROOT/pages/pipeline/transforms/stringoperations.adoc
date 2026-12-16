@@ -42,6 +42,7 @@ The String Operations transform can perform the following string operations on a
 |In stream field|Designate the field to transform.
 |Out stream field|Designate the name of the field to be created.
 |Trim type|Designate the trim type: none, left, right, or both.
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |Lower/Upper|Designate upper or lowercase.
 |Padding|Designate left or right padding.
 |Pad char|Designate the padding character.

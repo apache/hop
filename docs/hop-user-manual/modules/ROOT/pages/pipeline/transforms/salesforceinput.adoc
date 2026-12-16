@@ -166,6 +166,7 @@ See xref:pipeline/formatting-values.adoc[Formatting numbers and dates].
 |Group |A grouping can be a "," or "." (5,000.00 or 5.000,00 for example).
 |Trim type|The trimming method to apply to a string.
 Trimming only works when no field length is specified.
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |Repeat|If the corresponding value in this row is empty, repeat the one from the last time it was not empty.
 Select ‘Y’(es) or ‘N’(o).
 |===

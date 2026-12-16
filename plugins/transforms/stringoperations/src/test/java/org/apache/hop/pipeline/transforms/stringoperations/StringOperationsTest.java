@@ -36,8 +36,10 @@ import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.ValueDataUtil;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.junit.TrimWitness;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
@@ -132,6 +134,28 @@ class StringOperationsTest {
     Object[] output = processRows(meta, inputRowMeta, new Object[] {"  hello  "});
 
     assertEquals("hello", output[0]);
+  }
+
+  /** Trims the characters Hop trims everywhere, and only those. Issue #2836. */
+  @ParameterizedTest
+  @EnumSource(StringOperationsMeta.TrimType.class)
+  void trimsTheHopSpacesOnly(StringOperationsMeta.TrimType trimType) throws HopException {
+    StringOperationsMeta meta = new StringOperationsMeta();
+    meta.getOperations().add(operation("text", "", trimType));
+    meta.getOperations().add(operation("spaces", "", trimType));
+
+    RowMeta inputRowMeta = new RowMeta();
+    inputRowMeta.addValueMeta(new ValueMetaString("text"));
+    inputRowMeta.addValueMeta(new ValueMetaString("spaces"));
+
+    Object[] output =
+        processRows(
+            meta, inputRowMeta, new Object[] {TrimWitness.ALL.value(), TrimWitness.HOP_SPACES});
+
+    int type = ValueMetaBase.getTrimTypeByCode(trimType.getCode());
+    assertEquals(TrimWitness.ALL.trimmed(type), output[0]);
+    assertEquals(
+        trimType == StringOperationsMeta.TrimType.NONE ? TrimWitness.HOP_SPACES : "", output[1]);
   }
 
   @Test

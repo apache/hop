@@ -232,6 +232,7 @@ This is *not* a row group.
 |Null if|Specify a value that will be replaced with a null value in the output.
 |Default|Default value in case the field in the text file was not specified (empty)
 |Trim type|Specify how whitespace is trimmed from the value in the column. This can be left (removes leading spaces), right (removes trailing spaces), both, or none.
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |Repeat|If the corresponding value in this row is empty, repeat the one from the last row when it was not empty.
 |===
 
