@@ -71,6 +71,7 @@ xref:metadata-types/data-stream/data-stream.adoc[Data Stream]: A Data Stream can
 * xref:metadata-types/pipeline-probe.adoc[Pipeline Probe]: Allows to stream output rows of a pipeline to another pipeline
 * xref:metadata-types/pipeline-run-config.adoc[Pipeline Run Configuration]: Describes how and with which engine a pipeline is to be executed
 * xref:metadata-types/pipeline-unit-test.adoc[Pipeline Unit Test]: Describes a test for a pipeline with alternative data sets as input from a certain transform and testing output against golden data
+* xref:metadata-types/qlikview-connection.adoc[QlikView Connection]: The URL of a QlikView Management Service and the id of its distribution service, used by the QlikView action
 * xref:metadata-types/rdbms-connection.adoc[Relational Database Connection]: Describes all the metadata needed to connect to a relational database
 * xref:metadata-types/redis/redis-connection.adoc[Redis Connection]: Describes a reusable Redis connection (Standalone, Sentinel or Cluster)
 * xref:metadata-types/rest-connection.adoc[REST Connection]: Describes all the metadata needed to connect to a REST api.

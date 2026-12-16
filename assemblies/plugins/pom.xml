@@ -1745,6 +1745,12 @@
                 </dependency>
                 <dependency>
                     <groupId>org.apache.hop</groupId>
+                    <artifactId>hop-action-qlikview</artifactId>
+                    <version>${project.version}</version>
+                    <type>zip</type>
+                </dependency>
+                <dependency>
+                    <groupId>org.apache.hop</groupId>
                     <artifactId>hop-databases-duckdb</artifactId>
                     <version>${project.version}</version>
                     <type>zip</type>
