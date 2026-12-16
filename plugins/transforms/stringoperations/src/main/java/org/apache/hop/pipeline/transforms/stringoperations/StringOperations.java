@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.stringoperations;
 
 import java.util.Map;
+import java.util.function.IntPredicate;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -49,7 +50,11 @@ public class StringOperations extends BaseTransform<StringOperationsMeta, String
 
   private String processString(
       String string, StringOperationsMeta.StringOperation operation, int operationNr) {
-    String processed = processStringTrim(operation.getTrimType(), string);
+    IntPredicate trimRemoves = data.trimRemoves == null ? null : data.trimRemoves[operationNr];
+    String processed =
+        trimRemoves == null
+            ? processStringTrim(operation.getTrimType(), string)
+            : processStringTrim(operation.getTrimType(), trimRemoves, string);
     processed = processStringLowerUpper(operation.getLowerUpper(), processed);
     processed =
         processStringPadding(
@@ -152,6 +157,36 @@ public class StringOperations extends BaseTransform<StringOperationsMeta, String
     return string;
   }
 
+  /** Trims the code points {@code removes} takes from the start, the end or both. */
+  static String processStringTrim(
+      StringOperationsMeta.TrimType trimType, IntPredicate removes, String string) {
+    if (Utils.isEmpty(string) || trimType == null) {
+      return string;
+    }
+    int type = trimType.getType();
+    int start = 0;
+    int end = string.length();
+    if (type == IValueMeta.TRIM_TYPE_LEFT || type == IValueMeta.TRIM_TYPE_BOTH) {
+      while (start < end) {
+        int c = string.codePointAt(start);
+        if (!removes.test(c)) {
+          break;
+        }
+        start += Character.charCount(c);
+      }
+    }
+    if (type == IValueMeta.TRIM_TYPE_RIGHT || type == IValueMeta.TRIM_TYPE_BOTH) {
+      while (end > start) {
+        int c = string.codePointBefore(end);
+        if (!removes.test(c)) {
+          break;
+        }
+        end -= Character.charCount(c);
+      }
+    }
+    return string.substring(start, end);
+  }
+
   private Object[] performStringOperations(Object[] row) throws HopException {
     Object[] rowData = RowDataUtil.createResizedCopy(row, data.outputRowMeta.size());
 
@@ -238,11 +273,17 @@ public class StringOperations extends BaseTransform<StringOperationsMeta, String
     data.inStreamNrs = new int[meta.getOperations().size()];
     data.padChars = new String[meta.getOperations().size()];
     data.padLens = new int[meta.getOperations().size()];
+    data.trimRemoves = new IntPredicate[meta.getOperations().size()];
     for (int i = 0; i < meta.getOperations().size(); i++) {
       StringOperationsMeta.StringOperation operation = meta.getOperations().get(i);
       // Resolve and parse the padding once, not for every row
       data.padChars[i] = resolve(operation.getPadChar());
       data.padLens[i] = Const.toInt(resolve(operation.getPadLen()), -1);
+      StringOperationsMeta.TrimCharacters trimCharacters = operation.getTrimCharacters();
+      if (trimCharacters != null
+          && trimCharacters != StringOperationsMeta.TrimCharacters.WHITESPACE) {
+        data.trimRemoves[i] = trimCharacters.removes(resolve(operation.getTrimCustomCharacters()));
+      }
       data.inStreamNrs[i] = getInputRowMeta().indexOfValue(operation.getFieldInStream());
       if (data.inStreamNrs[i] < 0) { // couldn't find field!
         throw new HopTransformException(

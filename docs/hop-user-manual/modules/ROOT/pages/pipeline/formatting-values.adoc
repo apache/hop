@@ -266,6 +266,8 @@ Every transform with that column removes the same characters:
 Other control characters stay, for example NUL (U+0000), ESC (U+001B) or the zero width space (U+200B).
 Trimming only removes characters at the start or the end of the value, never between other characters.
 
+The xref:pipeline/transforms/stringoperations.adoc[String operations] transform can trim other characters instead: only spaces, whitespace without the control characters, or characters you list.
+
 Some functions follow other rules:
 
 * In the xref:pipeline/transforms/javascript.adoc[JavaScript] transform, `trim()` removes the characters above, but `ltrim()` and `rtrim()` only remove space, tab, line feed, carriage return, form feed and line tabulation.

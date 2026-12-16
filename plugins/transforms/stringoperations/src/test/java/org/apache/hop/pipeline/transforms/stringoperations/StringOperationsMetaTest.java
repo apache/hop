@@ -20,25 +20,34 @@ package org.apache.hop.pipeline.transforms.stringoperations;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.RowMetaAndData;
 import org.apache.hop.core.injection.bean.BeanInjectionInfo;
 import org.apache.hop.core.injection.bean.BeanInjector;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMetaBuilder;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
+import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.TrimCharacters;
+import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.TrimType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 class StringOperationsMetaTest {
   @Test
@@ -184,6 +193,8 @@ class StringOperationsMetaTest {
             "SOURCEFIELDS",
             "TARGETFIELDS",
             "TRIMTYPE",
+            "TRIMCHARACTERS",
+            "TRIMCUSTOMCHARACTERS",
             "LOWERUPPER",
             "INITCAP",
             "MASKXML",
@@ -227,5 +238,127 @@ class StringOperationsMetaTest {
     assertEquals("city", o1.getFieldInStream());
     assertEquals(StringOperationsMeta.TrimType.LEFT, o1.getTrimType());
     assertEquals(StringOperationsMeta.LowerUpper.LOWER, o1.getLowerUpper());
+  }
+
+  private static StringOperationsMeta roundTrip(StringOperationsMeta meta) throws Exception {
+    String xml =
+        XmlHandler.openTag(TransformMeta.XML_TAG)
+            + XmlMetadataUtil.serializeObjectToXml(meta)
+            + XmlHandler.closeTag(TransformMeta.XML_TAG);
+    StringOperationsMeta copy = new StringOperationsMeta();
+    XmlMetadataUtil.deSerializeFromXml(
+        XmlHandler.loadXmlString(xml, TransformMeta.XML_TAG),
+        StringOperationsMeta.class,
+        copy,
+        new MemoryMetadataProvider());
+    return copy;
+  }
+
+  /** Every choice and awkward characters to trim survive a save and load. Issue #10025. */
+  @ParameterizedTest
+  @EnumSource(TrimCharacters.class)
+  void trimCharactersSurviveARoundTrip(TrimCharacters characters) throws Exception {
+    StringOperationsMeta meta = new StringOperationsMeta();
+    for (String custom : List.of(" ", " 0\t", "<&\"'>", "]^-\\", "\uD83D\uDE00", "${CHARS}")) {
+      StringOperationsMeta.StringOperation operation = new StringOperationsMeta.StringOperation();
+      operation.setFieldInStream("f");
+      operation.setTrimType(TrimType.BOTH);
+      operation.setTrimCharacters(characters);
+      operation.setTrimCustomCharacters(custom);
+      meta.getOperations().add(operation);
+    }
+
+    StringOperationsMeta copy = roundTrip(meta);
+
+    assertEquals(meta.getOperations().size(), copy.getOperations().size());
+    for (int i = 0; i < meta.getOperations().size(); i++) {
+      assertEquals(characters, copy.getOperations().get(i).getTrimCharacters());
+      assertEquals(
+          meta.getOperations().get(i).getTrimCustomCharacters(),
+          copy.getOperations().get(i).getTrimCustomCharacters());
+    }
+  }
+
+  /** A transform saved before the choice existed loads with whitespace. Issue #10025. */
+  @Test
+  void anOlderTransformLoadsWithWhitespace() throws Exception {
+    Path path = Paths.get(Objects.requireNonNull(getClass().getResource("/transform.xml")).toURI());
+    StringOperationsMeta meta = new StringOperationsMeta();
+    XmlMetadataUtil.deSerializeFromXml(
+        XmlHandler.loadXmlString(Files.readString(path), TransformMeta.XML_TAG),
+        StringOperationsMeta.class,
+        meta,
+        new MemoryMetadataProvider());
+
+    for (StringOperationsMeta.StringOperation operation : meta.getOperations()) {
+      assertEquals(TrimCharacters.WHITESPACE, operation.getTrimCharacters());
+      assertNull(operation.getTrimCustomCharacters());
+    }
+  }
+
+  /** The choice is injected by its code, as the other choices. Issue #10025. */
+  @Test
+  void injectsTrimCharacters() throws Exception {
+    BeanInjectionInfo<StringOperationsMeta> injectionInfo =
+        new BeanInjectionInfo<>(StringOperationsMeta.class);
+    BeanInjector<StringOperationsMeta> injector =
+        new BeanInjector<>(injectionInfo, new MemoryMetadataProvider());
+
+    IRowMeta rowMeta =
+        new RowMetaBuilder().addString("in").addString("characters").addString("custom").build();
+    List<RowMetaAndData> rows =
+        List.of(
+            new RowMetaAndData(rowMeta, "name", "SPACES", null),
+            new RowMetaAndData(rowMeta, "code", "CUSTOM", "0#"));
+
+    StringOperationsMeta meta = new StringOperationsMeta();
+    injector.setProperty(meta, "SOURCEFIELDS", rows, "in");
+    injector.setProperty(meta, "TRIMCHARACTERS", rows, "characters");
+    injector.setProperty(meta, "TRIMCUSTOMCHARACTERS", rows, "custom");
+
+    assertEquals(2, meta.getOperations().size());
+    assertEquals(TrimCharacters.SPACES, meta.getOperations().get(0).getTrimCharacters());
+    assertEquals(TrimCharacters.CUSTOM, meta.getOperations().get(1).getTrimCharacters());
+    assertEquals("0#", meta.getOperations().get(1).getTrimCustomCharacters());
+  }
+
+  /** Custom characters without any characters trim nothing: check() says so. Issue #10025. */
+  @Test
+  void checkWarnsAboutCustomTrimWithoutCharacters() {
+    StringOperationsMeta meta = new StringOperationsMeta();
+    StringOperationsMeta.StringOperation empty = new StringOperationsMeta.StringOperation();
+    empty.setFieldInStream("empty");
+    empty.setTrimType(TrimType.BOTH);
+    empty.setTrimCharacters(TrimCharacters.CUSTOM);
+    StringOperationsMeta.StringOperation listed = new StringOperationsMeta.StringOperation(empty);
+    listed.setFieldInStream("listed");
+    listed.setTrimCustomCharacters("0");
+    StringOperationsMeta.StringOperation untrimmed =
+        new StringOperationsMeta.StringOperation(empty);
+    untrimmed.setFieldInStream("untrimmed");
+    untrimmed.setTrimType(TrimType.NONE);
+    meta.getOperations().addAll(List.of(empty, listed, untrimmed));
+
+    List<ICheckResult> remarks = new ArrayList<>();
+    IRowMeta prev =
+        new RowMetaBuilder().addString("empty").addString("listed").addString("untrimmed").build();
+    meta.check(
+        remarks,
+        new PipelineMeta(),
+        new TransformMeta("ops", meta),
+        prev,
+        new String[0],
+        new String[0],
+        null,
+        new Variables(),
+        new MemoryMetadataProvider());
+
+    List<String> warnings =
+        remarks.stream()
+            .filter(remark -> remark.getType() == ICheckResult.TYPE_RESULT_WARNING)
+            .map(ICheckResult::getText)
+            .toList();
+    assertEquals(1, warnings.size(), warnings::toString);
+    assertTrue(warnings.get(0).contains("\"empty\""), warnings.get(0));
   }
 }
