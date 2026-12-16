@@ -42,6 +42,7 @@ import java.util.concurrent.Future;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.config.HopConfig;
+import org.apache.hop.core.config.HopResolvedSettings;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
@@ -280,6 +281,121 @@ class VariablesTest {
       assertEquals("overridden-by-minus-D", variables.getVariable(entry.getKey()));
     } finally {
       System.clearProperty(entry.getKey());
+    }
+  }
+
+  /** Launcher-provided system properties must override defaults stored in hop-config.json. */
+  @Test
+  void systemPropertiesWinOverHopConfigDefaults() {
+    String name = Const.HOP_PASSWORD_ENCODER_PLUGIN;
+    List<DescribedVariable> configuredVariables = HopConfig.getInstance().getDescribedVariables();
+    DescribedVariable existing = HopConfig.getInstance().findDescribedVariable(name);
+    DescribedVariable storedDefault = new DescribedVariable(name, "Hop", "");
+    String systemValue = System.getProperty(name);
+
+    if (existing != null) {
+      configuredVariables.remove(existing);
+    }
+    configuredVariables.add(storedDefault);
+    System.setProperty(name, "AES2");
+    try {
+      Variables variables = new Variables();
+      variables.initializeFrom(null);
+
+      assertEquals("AES2", variables.getVariable(name));
+    } finally {
+      configuredVariables.remove(storedDefault);
+      if (existing != null) {
+        configuredVariables.add(existing);
+      }
+      if (systemValue == null) {
+        System.clearProperty(name);
+      } else {
+        System.setProperty(name, systemValue);
+      }
+    }
+  }
+
+  /** Hop copies hop-config to the system properties at start-up: later edits must win over that. */
+  @Test
+  void editedHopConfigValueWinsOverItsStartupCopy() {
+    String name = "VARIABLES_TEST_STARTUP_COPY";
+    List<DescribedVariable> configuredVariables = HopConfig.getInstance().getDescribedVariables();
+    DescribedVariable configured = new DescribedVariable(name, "/data/old", "");
+    configuredVariables.add(configured);
+    try {
+      HopResolvedSettings.copyConfigToSystemProperty(name, configured.getValue());
+      assertEquals("/data/old", System.getProperty(name));
+
+      configured.setValue("/data/new");
+      Variables variables = new Variables();
+      variables.initializeFrom(null);
+
+      assertEquals("/data/new", variables.getVariable(name));
+    } finally {
+      configuredVariables.remove(configured);
+      System.clearProperty(name);
+    }
+  }
+
+  /** The start-up copy leaves a launcher option alone, and that option keeps winning. */
+  @Test
+  void startupCopyKeepsAnExplicitSystemProperty() {
+    String name = "VARIABLES_TEST_EXPLICIT";
+    List<DescribedVariable> configuredVariables = HopConfig.getInstance().getDescribedVariables();
+    DescribedVariable configured = new DescribedVariable(name, "configured", "");
+    configuredVariables.add(configured);
+    System.setProperty(name, "launcher");
+    try {
+      HopResolvedSettings.copyConfigToSystemProperty(name, configured.getValue());
+      Variables variables = new Variables();
+      variables.initializeFrom(null);
+
+      assertEquals("launcher", variables.getVariable(name));
+    } finally {
+      configuredVariables.remove(configured);
+      System.clearProperty(name);
+    }
+  }
+
+  /** The container images pass -Dname="" for what is not configured: that is not an override. */
+  @Test
+  void emptySystemPropertyDoesNotHideHopConfig() {
+    String name = "VARIABLES_TEST_EMPTY";
+    List<DescribedVariable> configuredVariables = HopConfig.getInstance().getDescribedVariables();
+    DescribedVariable configured = new DescribedVariable(name, "configured", "");
+    configuredVariables.add(configured);
+    System.setProperty(name, "");
+    try {
+      Variables variables = new Variables();
+      variables.initializeFrom(null);
+
+      assertEquals("configured", variables.getVariable(name));
+    } finally {
+      configuredVariables.remove(configured);
+      System.clearProperty(name);
+    }
+  }
+
+  /** Explicit parent values keep their precedence over launcher-provided system properties. */
+  @Test
+  void parentVariablesWinOverSystemProperties() {
+    String name = Const.HOP_PASSWORD_ENCODER_PLUGIN;
+    String systemValue = System.getProperty(name);
+    Variables parent = new Variables();
+    parent.setVariable(name, "Hop");
+    System.setProperty(name, "AES2");
+    try {
+      Variables variables = new Variables();
+      variables.initializeFrom(parent);
+
+      assertEquals("Hop", variables.getVariable(name));
+    } finally {
+      if (systemValue == null) {
+        System.clearProperty(name);
+      } else {
+        System.setProperty(name, systemValue);
+      }
     }
   }
 

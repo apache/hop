@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.hop.core.config.HopConfig;
 import org.apache.hop.core.variables.DescribedVariable;
+import org.apache.hop.core.variables.Variables;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -95,6 +96,21 @@ class HopEnvironmentSystemPropertyTest {
         CONFIG_FILE_VALUE,
         actualValue,
         "Config file property should be applied when not set via command-line");
+  }
+
+  @Test
+  void testEditedConfigValueWinsOverStartupCopy() throws Exception {
+    HopConfig hopConfig = HopConfig.getInstance();
+    hopConfig.setDescribedVariable(
+        new DescribedVariable(TEST_PROPERTY_NAME, CONFIG_FILE_VALUE, "Test variable"));
+    HopEnvironment.init();
+    assertEquals(CONFIG_FILE_VALUE, System.getProperty(TEST_PROPERTY_NAME));
+
+    // Edit the variable like the configuration perspective does, after Hop has started
+    hopConfig.setDescribedVariable(
+        new DescribedVariable(TEST_PROPERTY_NAME, "edited", "Test variable"));
+
+    assertEquals("edited", Variables.getADefaultVariableSpace().getVariable(TEST_PROPERTY_NAME));
   }
 
   @Test

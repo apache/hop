@@ -130,9 +130,14 @@ public class Variables implements IVariables {
       getProperties().put(key, System.getProperties().getProperty(key));
     }
 
+    // The hop-config variables win over the system properties, except over the ones that were given
+    // explicitly, for example by a launcher script with -D.
+    //
     List<DescribedVariable> describedVariables = HopConfig.getInstance().getDescribedVariables();
     for (DescribedVariable describedVariable : describedVariables) {
-      getProperties().put(describedVariable.getName(), describedVariable.getValue());
+      if (!HopResolvedSettings.isExplicitSystemProperty(describedVariable.getName())) {
+        getProperties().put(describedVariable.getName(), describedVariable.getValue());
+      }
     }
 
     if (parent != null) {

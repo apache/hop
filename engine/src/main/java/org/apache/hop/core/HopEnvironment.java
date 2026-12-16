@@ -29,6 +29,7 @@ import org.apache.hop.core.auth.AuthenticationConsumerPluginType;
 import org.apache.hop.core.auth.AuthenticationProviderPluginType;
 import org.apache.hop.core.compress.CompressionPluginType;
 import org.apache.hop.core.config.HopConfig;
+import org.apache.hop.core.config.HopResolvedSettings;
 import org.apache.hop.core.config.plugin.ConfigPluginType;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.extension.ExtensionPointHandler;
@@ -233,9 +234,9 @@ public class HopEnvironment {
             // Don't override command-line system properties (e.g., -Dname=value)
             // Instance variables use layered lookup. Promoting file values to JVM properties
             // would make them indistinguishable from explicit -D overrides.
-            if (!variableRegistry.isInjectedVariable(propName)
-                && !System.getProperties().containsKey(propName)) {
-              System.setProperty(propName, Const.NVL(describedVariable.getValue(), ""));
+            if (!variableRegistry.isInjectedVariable(propName)) {
+              HopResolvedSettings.copyConfigToSystemProperty(
+                  propName, describedVariable.getValue());
             }
           }
         }

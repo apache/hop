@@ -35,7 +35,8 @@ ENV HOP_LOG_LEVEL="Basic"
 # The “-XX:+AggressiveHeap” tells the container to use all memory assigned to the container. 
 # this removed the need to calculate the necessary heap Xmx
 ENV HOP_OPTIONS="-XX:+AggressiveHeap"
-ENV HOP_PASSWORD_ENCODER_PLUGIN="Hop"
+# Leave empty to use the value in hop-config.json (Hop by default)
+ENV HOP_PASSWORD_ENCODER_PLUGIN=""
 ENV HOP_PLUGIN_BASE_FOLDERS="plugins"
 # path to jdbc drivers
 ENV HOP_SHARED_JDBC_FOLDERS="${CATALINA_HOME}/jdbc-drivers"
