@@ -111,6 +111,30 @@ public class FilterRowsMeta extends BaseTransformMeta<FilterRows, FilterRowsData
     }
   }
 
+  /**
+   * The hop to a target is removed, or the target itself: rows can't go there anymore. Without this
+   * the name of a deleted transform stays in the metadata.
+   */
+  @Override
+  public boolean cleanAfterHopFromRemove(TransformMeta toTransform) {
+    if (toTransform == null) {
+      return false;
+    }
+    boolean changed = false;
+    for (IStream stream : getTransformIOMeta().getTargetStreams()) {
+      String name = Const.NVL(stream.getTransformName(), stream.getSubject());
+      if (toTransform.getName().equalsIgnoreCase(name)) {
+        stream.setTransformMeta(null);
+        stream.setSubject(null);
+        changed = true;
+      } else {
+        // The other target can be renamed: the targets are looked up by this name next
+        stream.setSubject(name);
+      }
+    }
+    return changed;
+  }
+
   @Override
   public void resetTransformIoMeta() {
     // Do nothing, keep dialog information around

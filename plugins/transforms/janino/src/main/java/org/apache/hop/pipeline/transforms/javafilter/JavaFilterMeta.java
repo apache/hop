@@ -106,9 +106,46 @@ public class JavaFilterMeta extends BaseTransformMeta<JavaFilter, JavaFilterData
 
   @Override
   public void convertIOMetaToTransformNames() {
+    trueTransform = getTargetName(0);
+    falseTransform = getTargetName(1);
+  }
+
+  /**
+   * The name of a target: 0 for the rows that match, 1 for the others. A target that isn't in the
+   * pipeline keeps the name it has in the metadata, so that it can be reported.
+   *
+   * @return the name, empty when there is no target
+   */
+  String getTargetName(int index) {
+    IStream stream = getTransformIOMeta().getTargetStreams().get(index);
+    return Const.NVL(
+        stream.getTransformName(), Const.NVL(index == 0 ? trueTransform : falseTransform, ""));
+  }
+
+  /**
+   * The hop to a target is removed, or the target itself: rows can't go there anymore. Without this
+   * the name of a deleted transform stays in the metadata.
+   */
+  @Override
+  public boolean cleanAfterHopFromRemove(TransformMeta toTransform) {
+    if (toTransform == null) {
+      return false;
+    }
+    // A target can be renamed: the targets are looked up by these names next
+    convertIOMetaToTransformNames();
     List<IStream> streams = getTransformIOMeta().getTargetStreams();
-    trueTransform = Const.NVL(streams.get(0).getTransformName(), "");
-    falseTransform = Const.NVL(streams.get(1).getTransformName(), "");
+    boolean changed = false;
+    if (toTransform.getName().equalsIgnoreCase(trueTransform)) {
+      trueTransform = "";
+      streams.get(0).setTransformMeta(null);
+      changed = true;
+    }
+    if (toTransform.getName().equalsIgnoreCase(falseTransform)) {
+      falseTransform = "";
+      streams.get(1).setTransformMeta(null);
+      changed = true;
+    }
+    return changed;
   }
 
   @Override
@@ -132,10 +169,10 @@ public class JavaFilterMeta extends BaseTransformMeta<JavaFilter, JavaFilterData
     CheckResult cr;
     String errorMessage = "";
 
-    List<IStream> targetStreams = getTransformIOMeta().getTargetStreams();
+    String trueTarget = getTargetName(0);
+    String falseTarget = getTargetName(1);
 
-    if (targetStreams.get(0).getTransformName() != null
-        && targetStreams.get(1).getTransformName() != null) {
+    if (!Utils.isEmpty(trueTarget) && !Utils.isEmpty(falseTarget)) {
       cr =
           new CheckResult(
               ICheckResult.TYPE_RESULT_OK,
@@ -143,8 +180,7 @@ public class JavaFilterMeta extends BaseTransformMeta<JavaFilter, JavaFilterData
                   PKG, "JavaFilterMeta.CheckResult.BothTrueAndFalseTransformSpecified"),
               transformMeta);
       remarks.add(cr);
-    } else if (targetStreams.get(0).getTransformName() == null
-        && targetStreams.get(1).getTransformName() == null) {
+    } else if (Utils.isEmpty(trueTarget) && Utils.isEmpty(falseTarget)) {
       cr =
           new CheckResult(
               ICheckResult.TYPE_RESULT_OK,
@@ -162,33 +198,27 @@ public class JavaFilterMeta extends BaseTransformMeta<JavaFilter, JavaFilterData
       remarks.add(cr);
     }
 
-    if (targetStreams.get(0).getTransformName() != null) {
-      int trueTargetIdx = Const.indexOfString(targetStreams.get(0).getTransformName(), output);
+    if (!Utils.isEmpty(trueTarget)) {
+      int trueTargetIdx = Const.indexOfString(trueTarget, output);
       if (trueTargetIdx < 0) {
         cr =
             new CheckResult(
                 ICheckResult.TYPE_RESULT_ERROR,
                 BaseMessages.getString(
-                    PKG,
-                    "JavaFilterMeta.CheckResult.TargetTransformInvalid",
-                    "true",
-                    targetStreams.get(0).getTransformName()),
+                    PKG, "JavaFilterMeta.CheckResult.TargetTransformInvalid", "true", trueTarget),
                 transformMeta);
         remarks.add(cr);
       }
     }
 
-    if (targetStreams.get(1).getTransformName() != null) {
-      int falseTargetIdx = Const.indexOfString(targetStreams.get(1).getTransformName(), output);
+    if (!Utils.isEmpty(falseTarget)) {
+      int falseTargetIdx = Const.indexOfString(falseTarget, output);
       if (falseTargetIdx < 0) {
         cr =
             new CheckResult(
                 ICheckResult.TYPE_RESULT_ERROR,
                 BaseMessages.getString(
-                    PKG,
-                    "JavaFilterMeta.CheckResult.TargetTransformInvalid",
-                    "false",
-                    targetStreams.get(1).getTransformName()),
+                    PKG, "JavaFilterMeta.CheckResult.TargetTransformInvalid", "false", falseTarget),
                 transformMeta);
         remarks.add(cr);
       }

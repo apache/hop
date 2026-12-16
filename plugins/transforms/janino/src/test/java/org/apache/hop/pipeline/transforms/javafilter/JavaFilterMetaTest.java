@@ -17,6 +17,7 @@
 package org.apache.hop.pipeline.transforms.javafilter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -34,13 +35,17 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.util.Utils;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
+import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
+import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.Test;
 
 class JavaFilterMetaTest {
@@ -497,5 +502,104 @@ class JavaFilterMetaTest {
     meta.setCondition("a > 2");
 
     assertTrue(set.contains(meta));
+  }
+
+  // ------------------------------------------------------------------ deleted targets
+
+  @Test
+  void deletedTarget_isRemovedFromTheMetadata() throws Exception {
+    JavaFilterMeta meta = new JavaFilterMeta();
+    PipelineMeta pipelineMeta = pipeline(meta);
+
+    assertTrue(delete(pipelineMeta, "accepted"));
+
+    assertTrue(Utils.isEmpty(meta.getTrueTransform()));
+    assertEquals("rejected", meta.getFalseTransform());
+    assertFalse(meta.getXml().contains("accepted"));
+    assertTrue(meta.getXml().contains("<send_false_to>rejected</send_false_to>"));
+  }
+
+  @Test
+  void deletedTarget_keepsARenamedOtherTarget() throws Exception {
+    JavaFilterMeta meta = new JavaFilterMeta();
+    PipelineMeta pipelineMeta = pipeline(meta);
+    pipelineMeta.findTransform("rejected").setName("renamed");
+
+    assertTrue(delete(pipelineMeta, "accepted"));
+
+    assertTrue(Utils.isEmpty(meta.getTrueTransform()));
+    assertEquals("renamed", meta.getFalseTransform());
+    assertEquals(
+        pipelineMeta.findTransform("renamed"),
+        meta.getTransformIOMeta().getTargetStreams().get(1).getTransformMeta());
+  }
+
+  @Test
+  void deletedTransformThatIsNoTarget_changesNothing() throws Exception {
+    JavaFilterMeta meta = new JavaFilterMeta();
+    PipelineMeta pipelineMeta = pipeline(meta);
+
+    assertFalse(meta.cleanAfterHopFromRemove(new TransformMeta("other", new DummyMeta())));
+    assertFalse(meta.cleanAfterHopFromRemove(null));
+    meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
+
+    assertEquals("accepted", meta.getTrueTransform());
+    assertEquals("rejected", meta.getFalseTransform());
+  }
+
+  @Test
+  void missingTarget_keepsItsNameAndIsReportedByCheck() throws Exception {
+    JavaFilterMeta meta = new JavaFilterMeta();
+    PipelineMeta pipelineMeta = pipeline(meta);
+    meta.setTrueTransform("deleted transform");
+    meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
+
+    assertTrue(meta.getXml().contains("<send_true_to>deleted transform</send_true_to>"));
+    List<ICheckResult> remarks = new ArrayList<>();
+    meta.check(
+        remarks,
+        pipelineMeta,
+        pipelineMeta.findTransform("filter"),
+        new RowMeta(),
+        new String[] {"input"},
+        new String[] {"accepted", "rejected"},
+        null,
+        new Variables(),
+        new MemoryMetadataProvider());
+    assertTrue(
+        remarks.stream()
+            .anyMatch(
+                r ->
+                    r.getType() == ICheckResult.TYPE_RESULT_ERROR
+                        && r.getText().contains("deleted transform")));
+  }
+
+  /** filter -> accepted, rejected */
+  private static PipelineMeta pipeline(JavaFilterMeta meta) {
+    TransformMeta filter = new TransformMeta("filter", meta);
+    TransformMeta accepted = new TransformMeta("accepted", new DummyMeta());
+    TransformMeta rejected = new TransformMeta("rejected", new DummyMeta());
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    for (TransformMeta transformMeta : List.of(filter, accepted, rejected)) {
+      pipelineMeta.addTransform(transformMeta);
+    }
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(filter, accepted));
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(filter, rejected));
+    meta.setTrueTransform("accepted");
+    meta.setFalseTransform("rejected");
+    meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
+    return pipelineMeta;
+  }
+
+  /** Deletes a target in the order Hop GUI does: the targets are looked up before it is gone. */
+  private static boolean delete(PipelineMeta pipelineMeta, String name) {
+    TransformMeta filter = pipelineMeta.findTransform("filter");
+    TransformMeta target = pipelineMeta.findTransform(name);
+    boolean changed = filter.getTransform().cleanAfterHopFromRemove(target);
+    filter.getTransform().searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
+    pipelineMeta.removePipelineHop(
+        pipelineMeta.indexOfPipelineHop(pipelineMeta.findPipelineHop(filter, target)));
+    pipelineMeta.removeTransform(pipelineMeta.indexOfTransform(target));
+    return changed;
   }
 }

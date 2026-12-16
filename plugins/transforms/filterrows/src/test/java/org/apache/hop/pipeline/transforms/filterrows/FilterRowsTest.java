@@ -34,6 +34,7 @@ import static org.mockito.Mockito.verify;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.stream.Stream;
 import org.apache.hop.core.Condition;
@@ -49,9 +50,11 @@ import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.row.value.ValueMetaTimestamp;
+import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -312,5 +315,42 @@ class FilterRowsTest {
     pipelineMeta.addTransform(transformMeta);
     return new FilterRows(
         transformMeta, meta, new FilterRowsData(), 0, pipelineMeta, new LocalPipelineEngine());
+  }
+
+  /** Rows to a transform that was deleted would silently be lost (#10004). */
+  @Test
+  void targetThatIsNotInThePipelineFailsInit() throws Exception {
+    assertFalse(filterTo("deleted transform", "rejected", true).init());
+    assertFalse(filterTo("accepted", "deleted transform", true).init());
+  }
+
+  @Test
+  void existingUnsetAndDisabledTargetsInit() throws Exception {
+    assertTrue(filterTo("accepted", "rejected", true).init());
+    assertTrue(filterTo("accepted", null, true).init());
+    assertTrue(filterTo("", "rejected", true).init());
+    assertTrue(filterTo(null, null, true).init());
+    assertTrue(filterTo("accepted", "rejected", false).init());
+  }
+
+  private static FilterRows filterTo(String trueTarget, String falseTarget, boolean hopsEnabled)
+      throws Exception {
+    FilterRowsMeta meta = new FilterRowsMeta();
+    meta.setCondition(
+        new Condition("name", EQUAL, null, new ValueMetaAndData("constant", "Alice")));
+    meta.setTrueTransformName(trueTarget);
+    meta.setFalseTransformName(falseTarget);
+    TransformMeta filter = new TransformMeta("filter", meta);
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.addTransform(filter);
+    for (String name : new String[] {"accepted", "rejected"}) {
+      TransformMeta target = new TransformMeta(name, new DummyMeta());
+      pipelineMeta.addTransform(target);
+      pipelineMeta.addPipelineHop(new PipelineHopMeta(filter, target, hopsEnabled));
+    }
+    meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
+    LocalPipelineEngine pipeline = new LocalPipelineEngine();
+    pipeline.rowsets = new ArrayList<>();
+    return new FilterRows(filter, meta, new FilterRowsData(), 0, pipelineMeta, pipeline);
   }
 }
