@@ -44,3 +44,8 @@ The BigQuery output transform writes data to a link:https://cloud.google.com/big
 ====
 BigQuery streaming inserts have their own quotas (10 000 rows / 10 MB per `insertAll` request, 100 000 rows/sec/project default) — separate from DML quotas. Rows are visible to `SELECT` almost immediately but live in the streaming buffer for up to ~90 minutes before they migrate to managed storage; DML against those rows is rejected until then, but DDL (including `TRUNCATE TABLE` from the Truncate option) is fine.
 ====
+
+== Samples
+
+The samples project has `beam/beam-bigquery-output.hpl`, which is set up to write a row with `id` 1 and `name` `alice` to the table `customers` of the data set `it` in the project `apache-hop`, with *Create table if needed* and *Truncate table*.
+Change the project, data set and table to your own, and set up Google Cloud application default credentials, before you run it with a Beam run configuration.

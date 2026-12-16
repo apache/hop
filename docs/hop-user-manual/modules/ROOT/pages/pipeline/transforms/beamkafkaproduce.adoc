@@ -92,3 +92,8 @@ Here are some options you need to set to make this work on a Confluent Cloud Kaf
 |SCHEMA_REGISTRY_API_KEY:SCHEMA_REGISTRY_API_SECRET
 
 |===
+
+== Samples
+
+The samples project has `beam/pipelines/kafka-aggregation-pipeline.hpl`, which writes to the topic `hop-out` of the Kafka server at `localhost:9092` one message per name for every window of 15 seconds, with the name as the key and the count as JSON, such as `{"data":[{"name":"toni","nameCount":3}]}`.
+It counts the names of the messages it reads from the topic `hop-in`, see xref:pipeline/transforms/beamkafkaconsume.adoc[Beam Kafka consume].

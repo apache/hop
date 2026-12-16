@@ -102,4 +102,7 @@ The main limitation of the Kinesis consumer is that it currently only supports r
 
 |===
 
+== Samples
 
+The samples project has `beam/beam-kinesis-consume.hpl`, which is set up to read the AWS Kinesis stream `sample-stream` into the fields `id`, `data`, `partition_key`, `sequence_number`, `sub_sequence_number` and `shard_id`.
+Fill in *AWS access key* and *AWS secret key*, and change the stream to your own, before you run it with a Beam run configuration. The transform connects to the region `us-east-1`.

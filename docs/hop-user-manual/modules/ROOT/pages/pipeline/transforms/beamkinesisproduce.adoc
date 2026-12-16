@@ -63,4 +63,7 @@ The main limitation of the Kinesis produce transform is that it currently only s
 
 |===
 
+== Samples
 
+The samples project has `beam/beam-kinesis-produce.hpl`, which is set up to send a row with the data `hello` and the partition key `key-1` to the AWS Kinesis stream `sample-stream`.
+Fill in *AWS access key* and *AWS secret key*, and change the stream to your own, before you run it with a Beam run configuration. The transform connects to the region `us-east-1`.
