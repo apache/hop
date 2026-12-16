@@ -396,7 +396,7 @@ public class LoadFileInput extends BaseTransform<LoadFileInputMeta, LoadFileInpu
               // convert string (processing type) to the target type
               outputRowData[indexField] =
                   targetValueMeta.convertData(
-                      sourceValueMeta, trimField(loadFileInputField.getTrimType(), o));
+                      sourceValueMeta, Const.trimToType(o, loadFileInputField.getTrimType()));
             } else {
               // save as byte[] without any conversion
               outputRowData[indexField] = data.filecontent;
@@ -474,25 +474,6 @@ public class LoadFileInput extends BaseTransform<LoadFileInputMeta, LoadFileInpu
     }
 
     return outputRowData;
-  }
-
-  private String trimField(int trimType, String o) {
-    // DO Trimming!
-    switch (trimType) {
-      case LoadFileInputField.TYPE_TRIM_LEFT:
-        o = Const.ltrim(o);
-        break;
-      case LoadFileInputField.TYPE_TRIM_RIGHT:
-        o = Const.rtrim(o);
-        break;
-      case LoadFileInputField.TYPE_TRIM_BOTH:
-        o = Const.trim(o);
-        break;
-      default:
-        break;
-    }
-
-    return o;
   }
 
   @Override

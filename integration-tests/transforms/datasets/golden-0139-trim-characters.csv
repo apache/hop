@@ -1,0 +1,7 @@
+source,none,left,right,both
+excel-input,89:9:3000,68:200b:3000,68:9:200b,47:200b:200b
+get-data-from-xml,89:9:3000,68:200b:3000,68:9:200b,47:200b:200b
+load-file-input,117:9:3000,89:0:3000,89:9:1b,61:0:1b
+property-input,117:9:3000,89:0:3000,89:9:1b,61:0:1b
+string-operations,117:9:3000,89:0:3000,89:9:1b,61:0:1b
+yaml-input,117:9:3000,89:0:3000,89:9:1b,61:0:1b

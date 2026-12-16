@@ -94,6 +94,7 @@ See xref:pipeline/formatting-values.adoc[Formatting numbers and dates].
 |Group|A method of separating units of thousands in numbers of four digits or larger.
 This is either a dot or a comma.
 |Trim type|Where to trim the field, left, right, both, none
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |Repeat|If LDAP returns no value for an attribute, use the value from the previous row
 |Get fields|Gets the result fields
 |===

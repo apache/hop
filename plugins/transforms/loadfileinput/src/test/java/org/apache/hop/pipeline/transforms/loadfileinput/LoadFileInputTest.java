@@ -34,6 +34,9 @@ import static org.mockito.Mockito.when;
 import java.io.UnsupportedEncodingException;
 import java.lang.reflect.Field;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
@@ -51,6 +54,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaBinary;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.junit.TrimWitness;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -61,6 +65,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LoadFileInputTest {
   @RegisterExtension
@@ -340,6 +347,27 @@ class LoadFileInputTest {
     loadFileInputField.setTrimType(IValueMeta.TRIM_TYPE_BOTH);
     fileInputList.addFile(getFile("UTF-8.txt"));
     assertEquals("UTF-8 string ÕÕÕ€", loadFileInput.getOneRow()[0]);
+  }
+
+  /** Trims the characters Hop trims everywhere, and only those. Issue #2836. */
+  @ParameterizedTest
+  @ValueSource(
+      ints = {
+        IValueMeta.TRIM_TYPE_NONE,
+        IValueMeta.TRIM_TYPE_LEFT,
+        IValueMeta.TRIM_TYPE_RIGHT,
+        IValueMeta.TRIM_TYPE_BOTH,
+        -1,
+        4
+      })
+  void trimsTheHopSpacesOnly(int trimType, @TempDir Path folder) throws Exception {
+    Path file = folder.resolve("witness.txt");
+    Files.writeString(file, TrimWitness.ALL.value(), StandardCharsets.UTF_8);
+    loadFileInputMeta.setEncoding(Const.UTF_8);
+    loadFileInputField.setTrimType(trimType);
+    fileInputList.addFile(fs.resolveFile(file.toUri()));
+
+    assertEquals(TrimWitness.ALL.trimmed(trimType), loadFileInput.getOneRow()[0]);
   }
 
   @Test

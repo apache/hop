@@ -298,19 +298,7 @@ public class LdapInput extends BaseTransform<LdapInputMeta, LdapInputData> {
     retval = extractString(attr);
 
     // DO Trimming!
-    switch (field.getTrimType()) {
-      case LdapInputField.TYPE_TRIM_LEFT:
-        retval = Const.ltrim(retval);
-        break;
-      case LdapInputField.TYPE_TRIM_RIGHT:
-        retval = Const.rtrim(retval);
-        break;
-      case LdapInputField.TYPE_TRIM_BOTH:
-        retval = Const.trim(retval);
-        break;
-      default:
-        break;
-    }
+    retval = Const.trimToType(retval, field.getTrimType());
 
     // DO CONVERSIONS...
     //

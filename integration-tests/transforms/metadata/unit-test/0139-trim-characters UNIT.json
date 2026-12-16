@@ -1,0 +1,48 @@
+{
+  "database_replacements": [],
+  "autoOpening": false,
+  "description": "Every trim type removes the same characters in every transform (issue #2836)",
+  "persist_filename": "",
+  "test_type": "UNIT_TEST",
+  "variableValues": [],
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "source",
+          "data_set_field": "source"
+        },
+        {
+          "transform_field": "none",
+          "data_set_field": "none"
+        },
+        {
+          "transform_field": "left",
+          "data_set_field": "left"
+        },
+        {
+          "transform_field": "right",
+          "data_set_field": "right"
+        },
+        {
+          "transform_field": "both",
+          "data_set_field": "both"
+        }
+      ],
+      "field_order": [
+        "source",
+        "none",
+        "left",
+        "right",
+        "both"
+      ],
+      "data_set_name": "golden-0139-trim-characters",
+      "transform_name": "Result"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0139-trim-characters UNIT",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0139-trim-characters.hpl"
+}

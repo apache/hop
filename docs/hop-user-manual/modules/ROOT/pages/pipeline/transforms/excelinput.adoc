@@ -119,8 +119,9 @@ Note: In the case of Number to Date conversion (for example, 20051028--> October
 |Length|The length option depends on the field type.
 Number: total number of significant figures in a number; String: total length of a string; Date: determines how much of the date string is printed or recorded.
 |Precision|The precision option depends on the field type, but only Number is supported; it returns the number of floating point digits.
-|Trim type|Truncates the field (left, right, both) before processing.
+|Trim type|Removes spaces from the start (left), the end (right) or both ends (both) of the cell text before processing.
 Useful for fields that have no static length.
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |Repeat|If set to Y, will repeat this value if the field in the next row is empty.
 |Format|The format mask (number type or date format).
 See xref:pipeline/formatting-values.adoc[Formatting numbers and dates].

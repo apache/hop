@@ -198,19 +198,7 @@ public class SalesforceInput extends SalesforceTransform<SalesforceInputMeta, Sa
                 srvalue.getRecordValue(), meta.getFields().get(i).getField());
 
         // DO Trimming!
-        switch (meta.getFields().get(i).getTrimType()) {
-          case SalesforceInputField.TYPE_TRIM_LEFT:
-            value = Const.ltrim(value);
-            break;
-          case SalesforceInputField.TYPE_TRIM_RIGHT:
-            value = Const.rtrim(value);
-            break;
-          case SalesforceInputField.TYPE_TRIM_BOTH:
-            value = Const.trim(value);
-            break;
-          default:
-            break;
-        }
+        value = Const.trimToType(value, meta.getFields().get(i).getTrimType());
 
         doConversions(outputRowData, i, value);
 

@@ -135,6 +135,7 @@ See xref:pipeline/formatting-values.adoc[Formatting numbers and dates].
 |Decimal|A decimal point can be a . (5,000.00 for example) or , (5.000,00 for example).
 |Group|A grouping can be a , (10,000.00 for example) or . (5.000,00 for example).
 |Trim type|The trim method to apply to a string.
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |Repeat|The corresponding value from the last row repeated if a row is empty.
 |===
 

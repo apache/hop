@@ -370,17 +370,21 @@ public class StringOperationsMeta
 
   @Getter
   public enum TrimType implements IEnumHasCodeAndDescription {
-    NONE(ValueMetaBase.trimTypeCode[0], ValueMetaBase.trimTypeDesc[0]),
-    LEFT(ValueMetaBase.trimTypeCode[1], ValueMetaBase.trimTypeDesc[1]),
-    RIGHT(ValueMetaBase.trimTypeCode[2], ValueMetaBase.trimTypeDesc[2]),
-    BOTH(ValueMetaBase.trimTypeCode[3], ValueMetaBase.trimTypeDesc[3]),
+    NONE(ValueMetaBase.trimTypeCode[0], ValueMetaBase.trimTypeDesc[0], IValueMeta.TRIM_TYPE_NONE),
+    LEFT(ValueMetaBase.trimTypeCode[1], ValueMetaBase.trimTypeDesc[1], IValueMeta.TRIM_TYPE_LEFT),
+    RIGHT(ValueMetaBase.trimTypeCode[2], ValueMetaBase.trimTypeDesc[2], IValueMeta.TRIM_TYPE_RIGHT),
+    BOTH(ValueMetaBase.trimTypeCode[3], ValueMetaBase.trimTypeDesc[3], IValueMeta.TRIM_TYPE_BOTH),
     ;
     private final String code;
     private final String description;
 
-    TrimType(String code, String description) {
+    /** The trim type of {@link IValueMeta} that trims the same way. */
+    private final int type;
+
+    TrimType(String code, String description, int type) {
       this.code = code;
       this.description = description;
+      this.type = type;
     }
 
     public static String[] getDescriptions() {

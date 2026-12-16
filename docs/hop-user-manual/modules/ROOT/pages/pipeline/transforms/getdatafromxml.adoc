@@ -150,6 +150,7 @@ See xref:pipeline/formatting-values.adoc[Formatting numbers and dates].
 |Decimal|The numeric decimal symbol to use for floating-point numbers.
 |Group|The numeric grouping symbol to use for separating thousands in the data
 |Trim type|How whitespace characters are removed from values, either from the left (trims leading spaces), right (trims trailing spaces), both (trims all whitespace), or none (no trimming is done)
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |Repeat|Repeat the column value of the previous row if the column value is empty (null)
 |Get fields|Click to populate the table with fields from the input stream.
 |Select fields from snippet|Click to populate the table with fields corresponding to a Loop Xpath and an XML document that must be provided in the popup dialog.

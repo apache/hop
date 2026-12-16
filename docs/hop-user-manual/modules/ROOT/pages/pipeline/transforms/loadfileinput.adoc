@@ -78,6 +78,7 @@ See xref:pipeline/formatting-values.adoc[Formatting numbers and dates].
 |Group|A method of separating units of thousands in numbers of four digits or larger.
 This is either a dot or a comma.
 |Trim type|Type of trim: none, left, right, both
+See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
 |Repeat|Enter ‘Y’ if you want to reuse the value from the last non-empty row when the corresponding value in this row is empty.
 Enter ‘N’ to leave the row empty.
 |Get fields|Retrieve available fields based on the file contents

@@ -1791,11 +1791,18 @@ public class Const {
   }
 
   /**
-   * Determines whether or not a character is considered a variables. A character is considered a
-   * variables in Hop if it is a variables, a tab, a newline or a cariage return.
+   * Determines whether a character is a space that Hop trims. These are the white space characters
+   * of {@link Character#isWhitespace(char)} (space, tab, line feed, line tabulation, form feed,
+   * carriage return, the information separators U+001C to U+001F, and the Unicode space, line and
+   * paragraph separators except the no-break spaces) and the separators of {@link
+   * Character#isSpaceChar(char)}, which add the no-break spaces U+00A0, U+2007 and U+202F.
    *
-   * @param c The character to verify if it is a variables.
-   * @return true if the character is a variables. false otherwise.
+   * <p>Other control characters, such as NUL or ESC, are not spaces: {@link String#trim()} would
+   * remove them, Hop keeps them. Every "Trim type" option of Hop trims these characters, so a
+   * change here changes the results of existing pipelines.
+   *
+   * @param c The character to verify.
+   * @return true if Hop trims the character, false otherwise.
    */
   public static boolean isSpace(char c) {
     return c == ' '
@@ -1807,7 +1814,7 @@ public class Const {
   }
 
   /**
-   * Left trim: remove spaces to the left of a String.
+   * Left trim: remove the spaces of {@link #isSpace(char)} to the left of a String.
    *
    * @param source The String to left trim
    * @return The left trimmed String
@@ -1825,7 +1832,7 @@ public class Const {
   }
 
   /**
-   * Right trim: remove spaces to the right of a string
+   * Right trim: remove the spaces of {@link #isSpace(char)} to the right of a string
    *
    * @param source The string to right trim
    * @return The trimmed string.
@@ -1844,7 +1851,7 @@ public class Const {
   }
 
   /**
-   * Trims a string: removes the leading and trailing spaces of a String.
+   * Trims a string: removes the leading and trailing spaces of {@link #isSpace(char)} of a String.
    *
    * @param str The string to trim
    * @return The trimmed string.
@@ -3217,10 +3224,13 @@ public class Const {
   }
 
   /**
-   * Return the input string trimmed as specified.
+   * Return the input string trimmed as specified, with {@link #ltrim(String)}, {@link
+   * #rtrim(String)} or {@link #trim(String)}.
    *
    * @param string String to be trimmed
-   * @param trimType Type of trimming
+   * @param trimType Type of trimming: {@link IValueMeta#TRIM_TYPE_LEFT}, {@link
+   *     IValueMeta#TRIM_TYPE_RIGHT} or {@link IValueMeta#TRIM_TYPE_BOTH}. Any other value, {@link
+   *     IValueMeta#TRIM_TYPE_NONE} included, leaves the string as it is.
    * @return Trimmed string.
    */
   public static String trimToType(String string, int trimType) {
