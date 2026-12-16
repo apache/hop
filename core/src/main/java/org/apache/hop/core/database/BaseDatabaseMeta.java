@@ -67,6 +67,8 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
   /** The prefix for all the extra options attributes */
   public static final String ATTRIBUTE_PREFIX_EXTRA_OPTION = "EXTRA_OPTION_";
 
+  public static final String ATTRIBUTE_PREFIX_EXTRA_CLIENTINFO = "EXTRA_CLIENTINFO_";
+
   /** A flag to determine if we should use result streaming on MySQL */
   public static final String ATTRIBUTE_USE_RESULT_STREAMING = "STREAM_RESULTS";
 

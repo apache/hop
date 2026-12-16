@@ -737,6 +737,50 @@ public class DatabaseMeta extends HopMetadataBase implements Cloneable, IHopMeta
     return properties;
   }
 
+  /**
+   * Returns the client info configured for the current database plugin, before variable resolution.
+   */
+  public Map<String, String> getClientInfoMap() {
+    String prefix = clientInfoPrefix(getPluginId());
+    Map<String, String> clientInfo = new HashMap<>();
+    getAttributes()
+        .forEach(
+            (attribute, value) -> {
+              if (attribute.startsWith(prefix) && attribute.length() > prefix.length()) {
+                clientInfo.put(attribute.substring(prefix.length()), value);
+              }
+            });
+    return clientInfo;
+  }
+
+  /** Returns resolved session properties, separate from the JDBC login properties. */
+  public Properties getClientInfoProperties(IVariables variables) {
+    Properties properties = new Properties();
+    getClientInfoMap()
+        .forEach(
+            (key, value) -> {
+              String resolvedKey = variables.resolve(key);
+              if (!Utils.isEmpty(resolvedKey)) {
+                properties.setProperty(resolvedKey, variables.resolve(Const.NVL(value, "")));
+              }
+            });
+    return properties;
+  }
+
+  public void addClientInfo(String databaseTypeCode, String key, String value) {
+    getAttributes().put(clientInfoPrefix(databaseTypeCode) + key, value);
+  }
+
+  /** Removes the current database plugin's client info, retaining other attributes. */
+  public void removeClientInfo() {
+    String prefix = clientInfoPrefix(getPluginId());
+    getAttributes().keySet().removeIf(attribute -> attribute.startsWith(prefix));
+  }
+
+  private static String clientInfoPrefix(String databaseTypeCode) {
+    return BaseDatabaseMeta.ATTRIBUTE_PREFIX_EXTRA_CLIENTINFO + databaseTypeCode + ".";
+  }
+
   public String getExtraOptionIndicator() {
     return getIDatabase().getExtraOptionIndicator();
   }

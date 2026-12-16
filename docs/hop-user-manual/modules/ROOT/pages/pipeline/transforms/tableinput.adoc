@@ -213,6 +213,7 @@ The lower and upper bounds determine the partition stride; they do not filter th
 The query must be valid as a subquery and expose the partition column.
 On the classic engine, set the number of transform copies to at least the configured number of partitions; each copy uses a separate connection unless the run configuration shares connections.
 On native Spark, a compatible source uses Spark JDBC partitions; configurations with incoming rows, named parameters, per-row execution or a row limit fall back to the generic handler.
+The connection's xref:metadata-types/rdbms-connection.adoc#client-info[Client Info] also applies to JDBC connections opened for native Spark partitioned reads.
 Concurrent connections may observe different database snapshots, so use an appropriate consistency strategy.
 
 === Manual partitioning

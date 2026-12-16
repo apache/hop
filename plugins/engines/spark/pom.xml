@@ -494,6 +494,12 @@
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
+        <!-- Hop core supplies the API at runtime; Spark's transitive copy is excluded above. -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <scope>provided</scope>
+        </dependency>
 
         <!--
           Open table format connectors (Delta Lake / Apache Iceberg) — default assembly.

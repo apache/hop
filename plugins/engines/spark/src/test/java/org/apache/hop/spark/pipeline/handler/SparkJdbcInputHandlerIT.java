@@ -18,15 +18,21 @@
 package org.apache.hop.spark.pipeline.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.DriverManager;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.DatabasePluginType;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.databases.h2.H2DatabaseMeta;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
@@ -39,6 +45,7 @@ import org.apache.spark.sql.Row;
 import org.apache.spark.sql.SparkSession;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class SparkJdbcInputHandlerIT {
@@ -49,7 +56,8 @@ class SparkJdbcInputHandlerIT {
     HopEnvironment.init();
     DatabasePluginType.getInstance().registerClassPathPlugin(H2DatabaseMeta.class);
     try (var connection =
-            DriverManager.getConnection("jdbc:h2:mem:spark_partition_it;DB_CLOSE_DELAY=-1");
+            DriverManager.getConnection(
+                "jdbc:h2:mem:spark_partition_it;DB_CLOSE_DELAY=-1", "sa", "");
         var statement = connection.createStatement()) {
       statement.execute("CREATE TABLE T (ID INT, VAL VARCHAR(10))");
       statement.execute(
@@ -71,6 +79,11 @@ class SparkJdbcInputHandlerIT {
     }
   }
 
+  @BeforeEach
+  void clearRecordedConnections() {
+    ClientInfoTestDriver.CONNECTIONS.clear();
+  }
+
   @Test
   void readsAllRowsExactlyOnceAcrossPartitions() throws Exception {
     Dataset<Row> result = read(4, "0", "100");
@@ -78,6 +91,12 @@ class SparkJdbcInputHandlerIT {
     assertEquals(
         List.of("high", "low", "mid", "null"),
         result.select("VAL").collectAsList().stream().map(r -> r.getString(0)).sorted().toList());
+    assertFalse(ClientInfoTestDriver.CONNECTIONS.isEmpty());
+    ClientInfoTestDriver.CONNECTIONS.forEach(
+        connection -> {
+          assertEquals(Map.of("user", "sa"), connection.loginProperties());
+          assertTrue(connection.clientInfo().isEmpty());
+        });
   }
 
   @Test
@@ -87,13 +106,58 @@ class SparkJdbcInputHandlerIT {
     assertEquals(4, result.count());
   }
 
+  @Test
+  void appliesResolvedClientInfoToSchemaAndEveryPartitionConnection() throws Exception {
+    DatabaseMeta connection = databaseMeta();
+    connection.addClientInfo("H2", "${CLIENT_INFO_KEY}", "${CLIENT_INFO_VALUE}");
+    connection.addClientInfo("H2", "applicationname", "");
+    connection.addClientInfo("H2", ClientInfoTestDriver.UNSUPPORTED_KEY, "ignored");
+    var variables = new Variables();
+    variables.setVariable("CLIENT_INFO_KEY", "ApplicationName");
+    variables.setVariable("CLIENT_INFO_VALUE", "Hop: Spark=partitioned\nread");
+
+    Dataset<Row> result = read(4, "0", "100", connection, variables);
+    assertFalse(ClientInfoTestDriver.CONNECTIONS.isEmpty(), "schema discovery must connect");
+    assertEquals(4, result.collectAsList().size());
+    assertEquals(
+        Set.of(-1, 0, 1, 2, 3),
+        ClientInfoTestDriver.CONNECTIONS.stream()
+            .map(ClientInfoTestDriver.ConnectionCall::partition)
+            .collect(Collectors.toSet()));
+    ClientInfoTestDriver.CONNECTIONS.forEach(
+        call -> {
+          assertEquals(Map.of("user", "sa"), call.loginProperties());
+          assertEquals(
+              Map.of(
+                  "ApplicationName",
+                  "Hop: Spark=partitioned\nread",
+                  "applicationname",
+                  "",
+                  ClientInfoTestDriver.UNSUPPORTED_KEY,
+                  "ignored"),
+              call.clientInfo());
+        });
+  }
+
+  private DatabaseMeta databaseMeta() {
+    return new DatabaseMeta(
+        "h2", "H2", "Native", "", "mem:spark_partition_it;DB_CLOSE_DELAY=-1", "", "sa", "") {
+      @Override
+      public String getDriverClass(IVariables variables) {
+        return ClientInfoTestDriver.class.getName();
+      }
+    };
+  }
+
   private Dataset<Row> read(int count, String lower, String upper) throws Exception {
+    return read(count, lower, upper, databaseMeta(), new Variables());
+  }
+
+  private Dataset<Row> read(
+      int count, String lower, String upper, DatabaseMeta databaseMeta, Variables variables)
+      throws Exception {
     var provider = new MemoryMetadataProvider();
-    provider
-        .getSerializer(DatabaseMeta.class)
-        .save(
-            new DatabaseMeta(
-                "h2", "H2", "Native", "", "mem:spark_partition_it;DB_CLOSE_DELAY=-1", "", "", ""));
+    provider.getSerializer(DatabaseMeta.class).save(databaseMeta);
     var meta = new TableInputMeta();
     meta.setConnection("h2");
     meta.setSql("SELECT ID, VAL FROM T");
@@ -111,7 +175,7 @@ class SparkJdbcInputHandlerIT {
     new SparkJdbcInputHandler()
         .handleTransform(
             LogChannel.GENERAL,
-            new Variables(),
+            variables,
             "spark",
             new SparkPipelineRunConfiguration(),
             provider,
