@@ -55,6 +55,8 @@
     <folder>../../transforms/numberrange</folder>
     <folder>../../transforms/valuemapper</folder>
     <folder>../../transforms/replacestring</folder>
+    <folder>../../transforms/clonerow</folder>
+    <folder>../../transforms/splitfieldtorows</folder>
     <folder>../../transforms/concatfields</folder>
     <folder>../../transforms/fieldsplitter</folder>
     <folder>../../transforms/checksum</folder>
@@ -63,4 +65,5 @@
     <folder>../../transforms/samplerows</folder>
     <folder>../../transforms/detectlastrow</folder>
     <folder>../../transforms/schemamapping</folder>
+    <folder>../../transforms/normaliser</folder>
 </dependencies>

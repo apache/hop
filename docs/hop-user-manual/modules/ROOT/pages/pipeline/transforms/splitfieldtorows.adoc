@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Split Fields To Rows transform splits a row containing a delimited field into multiple new rows, one per split value.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=maybe, Beam Flink=maybe, Beam Dataflow=maybe
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=maybe, Beam Flink=maybe, Beam Dataflow=maybe
 
 = image:transforms/icons/splitfieldtorows.svg[Split fields to rows transform Icon, role="image-doc-icon"] Split fields to rows
 
@@ -58,6 +58,17 @@ This option is ignored when *Delimiter is a Regular Expression* is enabled.
 |Delimiter is a Regular Expression|The regular expression to match the delimiter.
 |New field name|The name of the new field.   
 |===
+
+== Native Spark
+
+The native Spark engine splits the field itself, with the rows of the local engine.
+Split fields to rows runs as a Hop transform on every partition in these cases:
+
+* An enclosure is set and the delimiter isn't a regular expression.
+* The row number isn't reset at each input row.
+* The delimiter is an empty regular expression.
+* The field to split has a trim type, or pads its values to its length as after a Text file output.
+* The transform has an error hop, or *Native Spark transforms* is cleared in the run configuration.
 
 == Samples
 

@@ -1,0 +1,139 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "list",
+          "data_set_field": "list"
+        },
+        {
+          "transform_field": "copies",
+          "data_set_field": "copies"
+        },
+        {
+          "transform_field": "amount",
+          "data_set_field": "amount"
+        },
+        {
+          "transform_field": "part",
+          "data_set_field": "part"
+        },
+        {
+          "transform_field": "part_nr",
+          "data_set_field": "part_nr"
+        },
+        {
+          "transform_field": "key",
+          "data_set_field": "key"
+        }
+      ],
+      "field_order": [
+        "key"
+      ],
+      "data_set_name": "0045-make-rows-parts-golden",
+      "transform_name": "verify parts"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "list",
+          "data_set_field": "list"
+        },
+        {
+          "transform_field": "copies",
+          "data_set_field": "copies"
+        },
+        {
+          "transform_field": "amount",
+          "data_set_field": "amount"
+        },
+        {
+          "transform_field": "is_copy",
+          "data_set_field": "is_copy"
+        },
+        {
+          "transform_field": "copy_nr",
+          "data_set_field": "copy_nr"
+        },
+        {
+          "transform_field": "key",
+          "data_set_field": "key"
+        }
+      ],
+      "field_order": [
+        "key"
+      ],
+      "data_set_name": "0045-make-rows-cloned-golden",
+      "transform_name": "verify cloned"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "list",
+          "data_set_field": "list"
+        },
+        {
+          "transform_field": "kind",
+          "data_set_field": "kind"
+        },
+        {
+          "transform_field": "value",
+          "data_set_field": "value"
+        },
+        {
+          "transform_field": "key",
+          "data_set_field": "key"
+        }
+      ],
+      "field_order": [
+        "key"
+      ],
+      "data_set_name": "0045-make-rows-values-golden",
+      "transform_name": "verify values"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "greeting",
+          "data_set_field": "greeting"
+        },
+        {
+          "transform_field": "price",
+          "data_set_field": "price"
+        },
+        {
+          "transform_field": "key",
+          "data_set_field": "key"
+        }
+      ],
+      "field_order": [
+        "key"
+      ],
+      "data_set_name": "0045-make-rows-generated-golden",
+      "transform_name": "verify generated"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0045-make-rows-validation UNIT",
+  "description": "Checks the output of 0045-make-rows against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0045-make-rows-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

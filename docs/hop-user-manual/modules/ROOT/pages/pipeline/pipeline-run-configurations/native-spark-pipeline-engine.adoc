@@ -226,7 +226,7 @@ For named Iceberg/Delta catalogs used by Lake Table transforms in **TABLE** mode
 |`DISTRIBUTED`
 
 |Source partitions
-|A source transform that is not a native Spark input (Data grid, Generate rows, CSV file input, ...) runs once and produces one Spark partition, so every transform after it runs in one task. Set a number to spread its rows over that many partitions, for example the number of executor cores. The rows keep their order: the first rows go to the first partition, the next ones to the second, and so on. Spreading costs a shuffle. Writers after it then write one file per partition, with `_<transform id>_<partition>` added to the file name.
+|A source transform that is not a native Spark input (Data grid, Generate rows, CSV file input, ...) runs once and produces one Spark partition, so every transform after it runs in one task. Set a number to spread its rows over that many partitions, for example the number of executor cores. The rows keep their order: the first rows go to the first partition, the next ones to the second, and so on. Spreading costs a shuffle, except for Generate rows, which Spark runs itself: it makes its rows in that many partitions. Writers after it then write one file per partition, with `_<transform id>_<partition>` added to the file name.
 |empty (one partition)
 
 |Fuse generic transforms
@@ -469,6 +469,23 @@ The log tells which: `Handled transform '...' natively` or `runs as a Hop transf
 |===
 
 A column operation between two transforms that run as Hop transforms runs as a Hop transform too, so that the three run as one chain on the partition (*Fuse generic transforms*): converting the rows from Spark to Hop and back costs more than the Spark expression saves.
+
+[[making-rows-and-looking-up-on-native-spark]]
+==== Making rows and looking up
+
+These transforms run as Spark operations too, with the rows of the local engine:
+
+[options="header",cols="1,3"]
+|===
+|Transform|Runs on Spark as
+|xref:pipeline/transforms/rowgenerator.adoc#_native_spark[Generate rows]|a Spark range, with the number of partitions of *Source partitions*
+|xref:pipeline/transforms/clonerow.adoc#_native_spark[Clone row]|every row repeated, in the order of the rows
+|xref:pipeline/transforms/splitfieldtorows.adoc#_native_spark[Split fields to rows]|Spark's `split`, with a row per part
+|xref:pipeline/transforms/rownormaliser.adoc#_native_spark[Row normaliser]|a row per type
+|xref:pipeline/transforms/streamlookup.adoc#_native_spark[Stream lookup]|a left join with the lookup rows, which Spark sends to all executors
+|===
+
+The page of each transform says with which settings it runs as a Hop transform instead.
 
 [[combining-streams-on-native-spark]]
 ==== Combining streams

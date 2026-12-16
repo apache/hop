@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Row Normaliser transform converts the columns of an input stream into rows.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
 
 = image:transforms/icons/normaliser.svg[Row Normaliser transform Icon, role="image-doc-icon"] Row Normaliser
 
@@ -172,6 +172,13 @@ set **Typefield** = "Month", **Value field** = "Sales", **Key fields** = "Region
 |===
 
 A column added to the input, `Apr` for example, is normalised as well without changing the transform.
+
+== Native Spark
+
+The native Spark engine normalises the rows itself, with the rows of the local engine.
+Values that are converted to text get the text Hop writes for them.
+
+Row Normaliser runs as a Hop transform on every partition when a new field is filled from input fields of different data types and one of those has a trim type or pads its values, with an error hop, or when *Native Spark transforms* is cleared in the run configuration.
 
 == Samples
 

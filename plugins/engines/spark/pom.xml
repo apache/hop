@@ -271,6 +271,12 @@
         </dependency>
         <dependency>
             <groupId>org.apache.hop</groupId>
+            <artifactId>hop-transform-clonerow</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.hop</groupId>
             <artifactId>hop-transform-coalesce</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
@@ -345,6 +351,12 @@
         </dependency>
         <dependency>
             <groupId>org.apache.hop</groupId>
+            <artifactId>hop-transform-normaliser</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.hop</groupId>
             <artifactId>hop-transform-nullif</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
@@ -364,6 +376,12 @@
         <dependency>
             <groupId>org.apache.hop</groupId>
             <artifactId>hop-transform-replacestring</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.hop</groupId>
+            <artifactId>hop-transform-rowgenerator</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
@@ -406,6 +424,19 @@
         <dependency>
             <groupId>org.apache.hop</groupId>
             <artifactId>hop-transform-sortedmerge</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.hop</groupId>
+            <artifactId>hop-transform-splitfieldtorows</artifactId>
+            <version>${project.version}</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Stream Lookup for info-stream unit tests (mapPartitions + broadcast) -->
+        <dependency>
+            <groupId>org.apache.hop</groupId>
+            <artifactId>hop-transform-streamlookup</artifactId>
             <version>${project.version}</version>
             <scope>provided</scope>
         </dependency>
@@ -658,12 +689,6 @@
         </dependency>
         <dependency>
             <groupId>org.apache.hop</groupId>
-            <artifactId>hop-transform-rowgenerator</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.hop</groupId>
             <artifactId>hop-transform-rowsfromresult</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
@@ -683,13 +708,6 @@
         <dependency>
             <groupId>org.apache.hop</groupId>
             <artifactId>hop-transform-sortedschemamerge</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <!-- Stream Lookup for info-stream unit tests (mapPartitions + broadcast) -->
-        <dependency>
-            <groupId>org.apache.hop</groupId>
-            <artifactId>hop-transform-streamlookup</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

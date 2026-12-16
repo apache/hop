@@ -1,0 +1,65 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "code",
+          "data_set_field": "code"
+        },
+        {
+          "transform_field": "label",
+          "data_set_field": "label"
+        },
+        {
+          "transform_field": "rate",
+          "data_set_field": "rate"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0046-stream-lookup-golden",
+      "transform_name": "verify output"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "code",
+          "data_set_field": "code"
+        },
+        {
+          "transform_field": "label",
+          "data_set_field": "label"
+        },
+        {
+          "transform_field": "rate",
+          "data_set_field": "rate"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0046-stream-lookup-again-golden",
+      "transform_name": "verify output again"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0046-stream-lookup-validation UNIT",
+  "description": "Checks the output of 0046-stream-lookup against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0046-stream-lookup-validation.hpl",
+  "test_type": "UNIT_TEST"
+}
