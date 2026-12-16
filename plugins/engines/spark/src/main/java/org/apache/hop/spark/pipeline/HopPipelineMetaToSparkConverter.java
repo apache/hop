@@ -51,6 +51,7 @@ import org.apache.hop.spark.pipeline.handler.SparkAddSequenceHandler;
 import org.apache.hop.spark.pipeline.handler.SparkAppendHandler;
 import org.apache.hop.spark.pipeline.handler.SparkBaseTransformHandler;
 import org.apache.hop.spark.pipeline.handler.SparkCheckSumHandler;
+import org.apache.hop.spark.pipeline.handler.SparkCloneRowHandler;
 import org.apache.hop.spark.pipeline.handler.SparkCoalesceHandler;
 import org.apache.hop.spark.pipeline.handler.SparkColumnTransformHandler;
 import org.apache.hop.spark.pipeline.handler.SparkConcatFieldsHandler;
@@ -73,10 +74,12 @@ import org.apache.hop.spark.pipeline.handler.SparkLakeTableMergeHandler;
 import org.apache.hop.spark.pipeline.handler.SparkLakeTableOutputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkMemoryGroupByHandler;
 import org.apache.hop.spark.pipeline.handler.SparkMergeJoinHandler;
+import org.apache.hop.spark.pipeline.handler.SparkNormaliserHandler;
 import org.apache.hop.spark.pipeline.handler.SparkNullIfHandler;
 import org.apache.hop.spark.pipeline.handler.SparkNumberRangeHandler;
 import org.apache.hop.spark.pipeline.handler.SparkRegexEvalHandler;
 import org.apache.hop.spark.pipeline.handler.SparkReplaceStringHandler;
+import org.apache.hop.spark.pipeline.handler.SparkRowGeneratorHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSampleRowsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSchemaMappingHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSelectValuesHandler;
@@ -84,7 +87,9 @@ import org.apache.hop.spark.pipeline.handler.SparkSetValueConstantHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSetValueFieldHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSortRowsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSortedMergeHandler;
+import org.apache.hop.spark.pipeline.handler.SparkSplitFieldToRowsHandler;
 import org.apache.hop.spark.pipeline.handler.SparkSqlHandler;
+import org.apache.hop.spark.pipeline.handler.SparkStreamLookupHandler;
 import org.apache.hop.spark.pipeline.handler.SparkStreamSchemaMergeHandler;
 import org.apache.hop.spark.pipeline.handler.SparkStringCutHandler;
 import org.apache.hop.spark.pipeline.handler.SparkStringOperationsHandler;
@@ -161,6 +166,10 @@ public class HopPipelineMetaToSparkConverter {
           SparkConst.STREAM_SCHEMA_MERGE_PLUGIN_ID,
           SparkConst.JOIN_ROWS_PLUGIN_ID,
           SparkConst.SORTED_MERGE_PLUGIN_ID,
+          SparkConst.STREAM_LOOKUP_PLUGIN_ID,
+          SparkConst.ROW_GENERATOR_PLUGIN_ID,
+          SparkConst.CLONE_ROW_PLUGIN_ID,
+          SparkConst.SPLIT_FIELD_TO_ROWS_PLUGIN_ID,
           SparkConst.CONCAT_FIELDS_PLUGIN_ID,
           SparkConst.FIELD_SPLITTER_PLUGIN_ID,
           SparkConst.CHECKSUM_PLUGIN_ID,
@@ -371,12 +380,17 @@ public class HopPipelineMetaToSparkConverter {
     register(SparkConst.VALUE_MAPPER_PLUGIN_ID, () -> new SparkValueMapperHandler());
     register(SparkConst.SELECT_VALUES_PLUGIN_ID, () -> new SparkSelectValuesHandler());
     register(SparkConst.SCHEMA_MAPPING_PLUGIN_ID, () -> new SparkSchemaMappingHandler());
+    register(SparkConst.NORMALISER_PLUGIN_ID, () -> new SparkNormaliserHandler());
     register(SparkConst.REPLACE_STRING_PLUGIN_ID, () -> new SparkReplaceStringHandler());
     register(SparkConst.STRING_OPERATIONS_PLUGIN_ID, () -> new SparkStringOperationsHandler());
     register(SparkConst.APPEND_PLUGIN_ID, () -> new SparkAppendHandler());
     register(SparkConst.STREAM_SCHEMA_MERGE_PLUGIN_ID, () -> new SparkStreamSchemaMergeHandler());
     register(SparkConst.JOIN_ROWS_PLUGIN_ID, () -> new SparkJoinRowsHandler());
     register(SparkConst.SORTED_MERGE_PLUGIN_ID, () -> new SparkSortedMergeHandler());
+    register(SparkConst.STREAM_LOOKUP_PLUGIN_ID, () -> new SparkStreamLookupHandler());
+    register(SparkConst.ROW_GENERATOR_PLUGIN_ID, () -> new SparkRowGeneratorHandler());
+    register(SparkConst.CLONE_ROW_PLUGIN_ID, () -> new SparkCloneRowHandler());
+    register(SparkConst.SPLIT_FIELD_TO_ROWS_PLUGIN_ID, () -> new SparkSplitFieldToRowsHandler());
     register(SparkConst.CONCAT_FIELDS_PLUGIN_ID, () -> new SparkConcatFieldsHandler());
     register(SparkConst.FIELD_SPLITTER_PLUGIN_ID, () -> new SparkFieldSplitterHandler());
     register(SparkConst.CHECKSUM_PLUGIN_ID, () -> new SparkCheckSumHandler());

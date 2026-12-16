@@ -683,11 +683,11 @@ Databricks metrics show only **~5–7%** cluster CPU while a multi-million-row p
 
 **Cause**
 
-Source transforms such as **Generate rows** are wired as **one empty driver row → `repartition(1)` → one `mapPartitions` task**. Downstream generic transforms (e.g. Random value, Dummy) stay on that **single partition** unless something shuffles. Each partition runs a **single-threaded Hop mini-pipeline** (not Catalyst `range`), and the engine materializes with `Dataset.count()` at the end. Cluster-wide CPU stays low because **most cores never get a task**.
+Without *Source partitions* in the run configuration, source transforms such as **Generate rows** make their rows in **one Spark partition**, so in one task. Downstream generic transforms (e.g. Random value, Dummy) stay on that **single partition** unless something shuffles. Each partition of a generic transform runs a **single-threaded Hop mini-pipeline**, and the engine materializes with `Dataset.count()` at the end. Cluster-wide CPU stays low because **most cores never get a task**.
 
 **What to expect**
 
-* Spark UI: source transforms such as Generate rows still often start as **1 task** (see engine design).
+* Spark UI: source transforms such as Generate rows start as **1 task** unless *Source partitions* is set.
 * Still set <<spark-conf-cores, executor/driver cores and shuffle partitions>> so DBR uses the CPUs you pay for — under-configured clusters show low CPU and multi-minute runs for millions of rows even after the cluster is “Running”.
 * Wall clock for generic Hop transforms remains higher than pure Spark SQL; local clusters show the same architectural limits.
 

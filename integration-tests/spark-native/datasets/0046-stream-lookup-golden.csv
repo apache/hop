@@ -1,0 +1,41 @@
+id,code,label,rate
+1,west,west,2
+2,,no code,4
+3,north,,5
+4,nowhere,unknown,-1
+5,east,last east,3
+6,west,west,2
+7,,no code,4
+8,north,,5
+9,nowhere,unknown,-1
+10,east,last east,3
+11,west,west,2
+12,,no code,4
+13,north,,5
+14,nowhere,unknown,-1
+15,east,last east,3
+16,west,west,2
+17,,no code,4
+18,north,,5
+19,nowhere,unknown,-1
+20,east,last east,3
+21,west,west,2
+22,,no code,4
+23,north,,5
+24,nowhere,unknown,-1
+25,east,last east,3
+26,west,west,2
+27,,no code,4
+28,north,,5
+29,nowhere,unknown,-1
+30,east,last east,3
+31,west,west,2
+32,,no code,4
+33,north,,5
+34,nowhere,unknown,-1
+35,east,last east,3
+36,west,west,2
+37,,no code,4
+38,north,,5
+39,nowhere,unknown,-1
+40,east,last east,3

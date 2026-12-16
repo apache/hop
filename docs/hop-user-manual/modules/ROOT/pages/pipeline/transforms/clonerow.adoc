@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Clone Row transform creates copies (clones) of a row and outputs them directly after the original row to the next transforms.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
 
 = image:transforms/icons/clonerow.svg[Clone row transform Icon, role="image-doc-icon"] Clone row
 
@@ -39,6 +39,13 @@ Note: This name has to be unique in a single pipeline.
 * Y / true : this is a cloned row, a copy of the original row
 |Clone flag field|The name of the clone flag field
 |===
+
+== Native Spark
+
+The native Spark engine makes the clones itself, with the rows of the local engine.
+Clone row runs as a Hop transform on every partition when the number of clones comes from a field that isn't an Integer, with a fixed number of more than 1 million clones, with an error hop, or when *Native Spark transforms* is cleared in the run configuration.
+
+Spark holds the clones of one row in memory while it writes them.
 
 == Samples
 

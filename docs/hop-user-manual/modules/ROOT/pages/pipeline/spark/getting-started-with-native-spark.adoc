@@ -554,7 +554,7 @@ TIP: When a chain of Join / Filter / Calculator transforms exists only to expres
 
 === Generic mapPartitions transforms
 
-Most other transforms — Filter Rows, Switch/Case, Stream Lookup, Calculator, Select Values, Dummy, classic file transforms, Excel, and many plugins — run inside `mapPartitions`:
+Most other transforms — Filter Rows, Switch/Case, Calculator, Select Values, Dummy, classic file transforms, Excel, and many plugins — run inside `mapPartitions`:
 
 . Each Spark partition starts a *single-threaded* Hop mini-pipeline for that transform.
 . Partition rows are injected; outputs are collected back into a Dataset.
@@ -605,7 +605,7 @@ Examples: Beam-only I/O, barriers (*Blocking until transforms finish*), result-r
 |*Not supported.* There are no native handlers or transforms for training, pipelines, or model inference via Spark MLlib / `spark.ml`. Keep ML workloads in Spark jobs outside Hop, or call external services from ordinary Hop transforms where that fits.
 
 |Large Stream Lookup tables
-|Fully *broadcast* — size carefully.
+|Fully *broadcast* — size carefully. Up to 5 million rows when it runs as a Hop transform, see xref:pipeline/transforms/streamlookup.adoc#_native_spark[Stream Lookup].
 
 |Unique Rows (error stream)
 |Reject-to-error style options may not apply; prefer Dataset-oriented dedup semantics.

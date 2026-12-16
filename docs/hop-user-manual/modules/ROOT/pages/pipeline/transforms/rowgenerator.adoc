@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Row Generator transform outputs a specified number of rows that are empty or have a set of hard-coded fields.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
 
 = image:transforms/icons/rowgenerator.svg[Row Generator transform Icon, role="image-doc-icon"] Row Generator
 
@@ -74,6 +74,13 @@ IMPORTANT: *Value* is a *single* constant, not a comma-separated list.
 *Group* is the thousands separator (`,` in `1,000.00`), not a row group.
 
 To emit several different rows of sample data, use xref:pipeline/transforms/datagrid.adoc[Data Grid] instead.
+
+== Native Spark
+
+The native Spark engine makes the rows itself, with the values of the local engine.
+*Source partitions* in the run configuration sets how many tasks make them at the same time; without it one task makes them all.
+
+With *Never stop generating rows*, or when *Native Spark transforms* is cleared in the run configuration, Generate rows runs as a Hop transform in one task.
 
 == Samples
 

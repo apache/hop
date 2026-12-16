@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Stream Lookup transform type allows you to look up data using information coming from other transforms in the pipeline.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
 
 = image:transforms/icons/streamlookup.svg[Stream Lookup transform Icon, role="image-doc-icon"] Stream Lookup
 
@@ -58,6 +58,23 @@ You can then delete the fields you don't want to retrieve
 
 For guidance on preventing deadlocks when using the Stream Lookup transform, refer to this how-to guide: 
 **xref:how-to-guides/avoiding-deadlocks.adoc[Avoiding deadlocks]**
+
+== Native Spark
+
+The native Spark engine runs Stream Lookup as a join, with the lookup rows sent to every executor.
+The results are those of the local engine: the last lookup row of a key wins, a null key finds a null key, and a row without a match gets the default values.
+The lookup rows have to fit in the memory of the driver and of every executor.
+
+Stream Lookup runs as a Hop transform on every partition in these cases:
+
+* A key is a Number, a BigNumber or another type than String, Integer, Boolean or Date, or has another type in the lookup rows than in the main rows.
+* A key compares in its own way: without case, with a collator, or with a trim type.
+* *Key and value are exactly one integer field* is checked.
+* A default value has another type than its field, or is a date.
+* More than one transform sends main rows to it.
+* The transform has an error hop, or *Native Spark transforms* is cleared in the run configuration.
+
+The Hop transform takes up to 5 million lookup rows.
 
 == Samples
 
