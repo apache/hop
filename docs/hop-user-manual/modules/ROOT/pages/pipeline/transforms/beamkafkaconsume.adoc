@@ -135,6 +135,7 @@ Here are some options you need to set to make this work on a Confluent Cloud Kaf
 
 == Samples
 
-The samples project has `beam/pipelines/kafka-aggregation-pipeline.hpl`, which reads the messages that arrive on the topic `hop-in` of the Kafka server at `localhost:9092` while it runs.
+The samples project has `beam/pipelines/kafka-aggregation-pipeline.hpl`, which reads the messages of the topic `hop-in` of the Kafka server at `localhost:9092` with the consumer group `console-consumer-31887`.
+The first time, it reads the topic from the start, because it sets `auto.offset.reset` to `earliest`. After that it goes on from the last message the group committed.
 It reads `name` from each JSON message, such as `{"name":"toni"}`, counts the messages per name in fixed windows of 15 seconds, and writes one message per name, such as `{"data":[{"name":"toni","nameCount":3}]}`, to the topic `hop-out` with a Beam Kafka produce transform.
 Create the topics `hop-in` and `hop-out` before you run it with a Beam run configuration such as `Direct`. It runs until you stop it.

@@ -38,7 +38,5 @@
     }
   ],
   "name": "Spark",
-  "description": "",
-  "executionInfoLocationName": "local-audit",
-  "dataProfile": "first-last"
+  "description": ""
 }

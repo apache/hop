@@ -104,9 +104,7 @@ produce messages into in-topic in json format (e.g. {"name":"toni"}), the pipeli
     <bootstrap_servers>localhost:9092</bootstrap_servers>
     <config_options>
       <config_option>
-        <parameter>auto.offset.reset
-
-</parameter>
+        <parameter>auto.offset.reset</parameter>
         <type>String</type>
         <value>earliest</value>
       </config_option>
