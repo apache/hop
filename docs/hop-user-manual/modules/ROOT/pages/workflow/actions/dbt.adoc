@@ -123,3 +123,8 @@ NOTE: Lineage has to be enabled in Hop for any of this to be delivered: `HOP_LIN
 == Scope
 
 The action invokes dbt at project and selector level. Turning a dbt project's `manifest.json` into one Hop action per dbt model is not supported.
+
+== Samples
+
+The samples project has `actions/requires-setup/dbt.hwf`, which runs `dbt run` and then `dbt test` with the target `dev` for the dbt project definition `dbt-project`, and writes a line to the log when both succeed.
+The samples project doesn't have that definition: install dbt with an adapter for your database, and create a dbt project definition called `dbt-project` that points to your dbt project first, see xref:metadata-types/dbt-project.adoc[dbt Project].

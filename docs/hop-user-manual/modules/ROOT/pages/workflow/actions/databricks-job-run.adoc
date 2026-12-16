@@ -182,3 +182,8 @@ Default variable names (configurable on the **Run** tab):
 * **UC Volumes** (`/Volumes/…`): uploads use the Files API (`PUT /api/2.0/fs/files/…`, up to ~5 GiB).
 * **Classic DBFS** (`dbfs:/FileStore/…`): uploads use DBFS create / add-block / close. Public DBFS root is often disabled on newer workspaces — use a volume instead.
 * Large jar uploads can take several minutes.
+
+== Samples
+
+The samples project has `actions/requires-setup/databricks-job-run-and-wait.hwf`, which starts the existing job `123456789` with the mode *Run existing job* and the wait mode *Fire and forget*, and writes the run ID to the log.
+A xref:workflow/actions/databricks-job-wait.adoc[Databricks job wait] action then waits for that run. The sample uses a Databricks connection called `databricks`, with the host and an access token, which the samples project doesn't have: create it first, see xref:metadata-types/databricks-connection.adoc[Databricks Connection], and change the job ID to one of your jobs.
