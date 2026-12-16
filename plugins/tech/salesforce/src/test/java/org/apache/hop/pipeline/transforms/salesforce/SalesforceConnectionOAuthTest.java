@@ -211,6 +211,7 @@ class SalesforceConnectionOAuthTest {
     Exception exception = assertThrows(Exception.class, () -> method.invoke(conn));
 
     assertTrue(exception.getCause().getMessage().contains("400"));
+    assertTrue(exception.getCause().getMessage().contains("refresh token rotation"));
   }
 
   @Test

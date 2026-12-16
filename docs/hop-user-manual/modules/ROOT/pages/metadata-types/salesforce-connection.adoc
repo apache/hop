@@ -39,7 +39,7 @@ The Salesforce Connection metadata type allows you to define connection settings
 
 == Authentication Types
 
-Salesforce Connection supports three authentication methods:
+Salesforce Connection supports four authentication methods:
 
 === Username/Password Authentication
 
@@ -53,6 +53,10 @@ Modern OAuth 2.0 authentication with automatic token refresh capabilities. Requi
 
 Server-to-server authentication using JWT (JSON Web Token) signed with RSA private key. Ideal for automated processes, CI/CD pipelines, and headless integrations where interactive authorization is not possible.
 
+=== OAuth Client Credentials Authentication
+
+Server-to-server authentication using only a client ID and client secret. There is no user interaction, certificate or refresh token, which makes this the simplest option for unattended pipelines.
+
 == Options
 
 [options="header"]
@@ -65,7 +69,7 @@ Server-to-server authentication using JWT (JSON Web Token) signed with RSA priva
 
 |Authentication Type
 |Username/Password
-|Choose between Username/Password, OAuth, or OAuth JWT Bearer authentication
+|Choose between Username/Password, OAuth, OAuth JWT Bearer, or OAuth Client Credentials authentication
 
 |=== 
 
@@ -146,6 +150,30 @@ Server-to-server authentication using JWT (JSON Web Token) signed with RSA priva
 |Token Endpoint
 |https://login.salesforce.com
 |Salesforce token endpoint (use https://test.salesforce.com for sandbox environments)
+
+|===
+
+=== OAuth Client Credentials Authentication Options
+
+[options="header"]
+|===
+|Option|Default|Description
+
+|Client ID
+|
+|Consumer Key of your Salesforce External Client App or Connected App
+
+|Client Secret
+|
+|Consumer Secret of your Salesforce External Client App or Connected App (can use variables like `+${SF_CLIENT_SECRET}+`). The secret is encrypted when saved.
+
+|My Domain URL
+|
+|The My Domain URL of your Salesforce org (e.g., https://yourcompany.my.salesforce.com). `login.salesforce.com` and `test.salesforce.com` do not work with this authentication type.
+
+|API Version
+|64.0
+|Salesforce API version for the SOAP endpoint
 
 |===
 
@@ -236,7 +264,9 @@ NOTE: The access token is used for API calls and expires after a period (typical
 * **Access Token**: Automatically refreshed by Hop when it expires
 * **Refresh Token**: Stored securely and used for obtaining new access tokens
 * **Token Encryption**: Both tokens are encrypted using Hop's password encryption when saved
-* **Token Lifetime**: Access tokens typically expire in 1-2 hours, but refresh tokens remain valid until revoked
+* **Token Lifetime**: Access tokens typically expire in 1-2 hours, but refresh tokens remain valid until revoked, unless refresh token rotation is enabled
+
+IMPORTANT: Hop does not support refresh token rotation. Salesforce enables rotation for newly created External Client Apps and it can not be turned off there. With rotation, a refresh token works only once, so the saved refresh token is rejected with an `invalid_grant` error after the first refresh. Use OAuth Client Credentials or OAuth JWT Bearer authentication for these apps.
 
 === Creating an OAuth JWT Bearer Connection
 
@@ -362,6 +392,26 @@ When you use a JWT Bearer connection:
 
 NOTE: Unlike OAuth 2.0 authorization code flow, JWT Bearer authentication generates new access tokens on-demand without requiring refresh tokens or user interaction.
 
+=== Creating an OAuth Client Credentials Connection
+
+==== Configure the app in Salesforce
+
+1. Create an External Client App (or use an existing Connected App) and enable OAuth for it
+2. Select the OAuth scope "Manage user data via APIs (api)"
+3. Enable the client credentials flow in the OAuth settings of the app
+4. In the policies of the app, enable the client credentials flow and select the "Run As" user. Hop has the permissions of this user, so use an integration user with access to only the objects you need
+5. Copy the Consumer Key and Consumer Secret
+
+==== Creating the Connection in Hop
+
+1. Create a new Salesforce Connection in the Metadata Perspective
+2. Select "OAuth Client Credentials" as the Authentication Type
+3. Enter the Client ID, Client Secret and My Domain URL. You can find the My Domain URL in Salesforce under Setup > My Domain
+4. Click "Test Connection". Hop requests an access token and uses it for a call to the Salesforce API
+5. Save the connection
+
+Hop requests a new access token for every connection, and again when the session expires during a run. Pipelines and transform copies that run in parallel do not affect each other.
+
 == Usage
 
 === Using in Salesforce Transforms
@@ -442,6 +492,17 @@ Token Endpoint: https://login.salesforce.com
 
 NOTE: The private key should reference an environment variable or external secret manager for production use. Never hardcode private keys in metadata files.
 
+=== OAuth Client Credentials Connection
+
+[source,properties]
+----
+Name: Salesforce-Integration
+Authentication Type: OAuth Client Credentials
+Client ID: ${SF_CLIENT_ID}
+Client Secret: ${SF_CLIENT_SECRET}
+My Domain URL: https://yourcompany.my.salesforce.com
+----
+
 == Migration from Inline Connections
 
 Existing Salesforce transforms using inline connection settings will continue to work without changes. To migrate to metadata connections:
@@ -468,6 +529,13 @@ The inline connection fields will be automatically disabled when a metadata conn
 * Verify the Redirect URI matches your Connected App settings
 * Check that your Connected App has the necessary OAuth scopes
 * Ensure access and refresh tokens are valid and not expired
+
+* **"invalid_grant" when refreshing the token**: The refresh token was revoked, expired or already used. See the note on refresh token rotation under Token Management
+
+=== OAuth Client Credentials Issues
+
+* Verify that the client credentials flow is enabled for the app and that a "Run As" user is selected
+* Verify that the URL is the My Domain URL, not `login.salesforce.com`, `test.salesforce.com` or the `lightning.force.com` address
 
 === OAuth JWT Bearer Issues
 
