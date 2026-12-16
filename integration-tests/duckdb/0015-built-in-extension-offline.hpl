@@ -19,7 +19,7 @@ limitations under the License.
 -->
 <pipeline>
   <info>
-    <name>0014-built-in-extension-offline</name>
+    <name>0015-built-in-extension-offline</name>
     <name_sync_with_filename>Y</name_sync_with_filename>
     <description>A connection that lists json, which is built into the driver, connects while DuckDB cannot download anything: its extension repository is an address nobody answers on.</description>
     <extended_description/>

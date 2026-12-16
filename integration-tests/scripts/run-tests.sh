@@ -168,6 +168,18 @@ if [ "${SKIP_GOOGLE_SHEETS}" != "true" ]; then
   fi
 fi
 
+# DuckDB builds the extensions it offers for download for x86-64 CPUs with AVX2 and BMI2. Loading one
+# on another x86-64 CPU (some Jenkins agents) kills the JVM with SIGILL, so the workflows that load
+# httpfs are skipped there. See https://github.com/duckdb/duckdb/issues/27691
+SKIP_DUCKDB_HTTPFS="false"
+if [ "$(uname -m)" = "x86_64" ] && [ -r /proc/cpuinfo ]; then
+  for cpu_flag in avx2 bmi2; do
+    if ! grep -qw "${cpu_flag}" /proc/cpuinfo; then
+      SKIP_DUCKDB_HTTPFS="true"
+    fi
+  done
+fi
+
 #set global variables
 SPACER="==========================================="
 
@@ -219,6 +231,16 @@ should_run_workflow() {
     fi
   done
   IFS=$old_ifs
+  return 1
+}
+
+# Return 0 if the workflow of the current project loads the DuckDB httpfs extension on a CPU that
+# can't run it.
+needs_missing_cpu_features() {
+  [ "${SKIP_DUCKDB_HTTPFS}" = "true" ] || return 1
+  case "${PROJECT_NAME}/$(basename "$1")" in
+  duckdb*/main-0013-cloud-storage.hwf | duckdb*/main-0014-session-setup.hwf) return 0 ;;
+  esac
   return 1
 }
 
@@ -473,8 +495,8 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
       fi
 
       # Prefer single-JVM suite runner when available (unless isolation mode is requested).
-      # TEST_FILTER and SKIP_GOOGLE_SHEETS are only applied on the classic per-workflow path
-      # (should_run_workflow), so force that mode when either is set for this project.
+      # TEST_FILTER, SKIP_GOOGLE_SHEETS and SKIP_DUCKDB_HTTPFS are only applied on the classic
+      # per-workflow path, so force that mode when one of them is set for this project.
       USE_SUITE_RUNNER=true
       if [ "${HOP_IT_PER_TEST_JVM}" = "true" ] || [ -n "${TEST_FILTER}" ]; then
         USE_SUITE_RUNNER=false
@@ -482,6 +504,10 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
       if [ "${SKIP_GOOGLE_SHEETS}" = "true" ] && [ "${PROJECT_NAME}" = "spreadsheet" ]; then
         USE_SUITE_RUNNER=false
         echo "SKIP_GOOGLE_SHEETS=true: using classic per-workflow runner so Google Sheets tests are skipped"
+      fi
+      if [ "${SKIP_DUCKDB_HTTPFS}" = "true" ] && [[ "${PROJECT_NAME}" == duckdb* ]]; then
+        USE_SUITE_RUNNER=false
+        echo "This CPU has no AVX2 or BMI2: using classic per-workflow runner so DuckDB httpfs tests are skipped"
       fi
       if [ "${USE_SUITE_RUNNER}" = "true" ] && [ -f "${RUNNER_PIPELINE}" ]; then
 
@@ -627,6 +653,12 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
           test_name=${test_name//'main-'/}
           test_name=${test_name//'.hwf'/}
 
+          if needs_missing_cpu_features "$f"; then
+            echo -e "\033[1;93mSKIPPED\033[0m ${test_name}: the DuckDB httpfs extension needs a CPU with AVX2 and BMI2"
+            echo "<testcase name=\"$test_name\" time=\"0\"><skipped message=\"The DuckDB httpfs extension needs a CPU with AVX2 and BMI2\"/></testcase>" >>${TMP_TESTCASES}
+            continue
+          fi
+
           #Starting Test
           echo ${SPACER}
           echo "Starting Test: $test_name"
@@ -697,6 +729,7 @@ for d in "${CURRENT_DIR}"/../${PROJECT_NAME}/; do
             test_counter=$(grep -c '<testcase ' "${TMP_TESTCASES}" || true)
             failures_counter=$(grep -c '<failure ' "${TMP_TESTCASES}" || true)
             errors_counter=${failures_counter}
+            skipped_counter=$(grep -c '<skipped ' "${TMP_TESTCASES}" || true)
           fi
 
           echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" >"${CURRENT_DIR}"/../surefire-reports/surefile_${PROJECT_NAME}.xml

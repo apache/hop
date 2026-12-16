@@ -83,6 +83,13 @@ An extension that is already in the extension folder is not downloaded again, an
 *Extension folder* is where DuckDB keeps them, by default a folder in your home folder.
 To use extensions on a server without internet access, install them once on a machine that has it, copy the folder to the server and point *Extension folder* at it.
 
+IMPORTANT: On Intel and AMD machines, the extensions that DuckDB 2.0 downloads need a CPU with AVX2 and BMI2, roughly Intel Haswell (2013) or AMD Excavator (2015) and later.
+On an older CPU, or in a virtual machine that hides these features, loading one stops the whole Hop process with an `Illegal instruction` (`SIGILL`) crash.
+This also applies to the `httpfs` and `azure` extensions that Hop loads for *Storage connections*, see <<_reading_and_writing_cloud_storage>>.
+The driver itself and the built-in `json`, `parquet` and `icu` do not have this limit.
+On Linux, `grep -cw bmi2 /proc/cpuinfo` prints `0` when the CPU has no BMI2.
+DuckDB tracks this in https://github.com/duckdb/duckdb/issues/27691[issue 27691].
+
 Hop loads the extensions when it connects, before it runs the SQL statements you entered to run after connecting, so those statements can use them.
 
 == Reading and writing cloud storage
