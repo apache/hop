@@ -442,6 +442,7 @@ Some numbers still count per partition:
 * The row counters in scripts: `rowNumber` in *Script* and `getProcessCount()` in *JavaScript* count the rows of the partition.
 * *Write to log* with a row limit logs that many rows of every partition.
 
+[[column-operations-on-native-spark]]
 ==== Column operations as Spark expressions
 
 The transforms that add or change fields row by row don't run as a Hop transform on the partitions but as Spark column expressions, which Spark optimizes, generates code for and runs on its columns.
@@ -464,6 +465,7 @@ The log tells which: `Handled transform '...' natively` or `runs as a Hop transf
 |Split fields|Spark's `split`, for a plain delimiter into String fields without a null-if, if-null or trim, and without enclosure, escape or ids
 |Add a checksum|Spark's `crc32`, `md5`, `sha1` and `sha2` over String, Integer and Boolean fields
 |Regex evaluation|Spark's `regexp_like`, for the result field without capture groups
+|Calculator|a Spark expression per calculation, or Hop's own code for it in a Spark function; a calculation that reads a file, a custom rounding, a variable substitution and some calculations on the BigNumber result of another keep the whole transform Hop, see xref:pipeline/transforms/calculator.adoc#_native_spark[Calculator]
 |===
 
 A column operation between two transforms that run as Hop transforms runs as a Hop transform too, so that the three run as one chain on the partition (*Fuse generic transforms*): converting the rows from Spark to Hop and back costs more than the Spark expression saves.

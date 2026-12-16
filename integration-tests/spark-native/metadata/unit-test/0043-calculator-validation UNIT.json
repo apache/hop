@@ -1,0 +1,165 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        },
+        {
+          "transform_field": "x",
+          "data_set_field": "x"
+        },
+        {
+          "transform_field": "total",
+          "data_set_field": "total"
+        },
+        {
+          "transform_field": "share",
+          "data_set_field": "share"
+        },
+        {
+          "transform_field": "rounded",
+          "data_set_field": "rounded"
+        },
+        {
+          "transform_field": "up",
+          "data_set_field": "up"
+        },
+        {
+          "transform_field": "down",
+          "data_set_field": "down"
+        },
+        {
+          "transform_field": "whole",
+          "data_set_field": "whole"
+        },
+        {
+          "transform_field": "rest",
+          "data_set_field": "rest"
+        },
+        {
+          "transform_field": "n_or_id",
+          "data_set_field": "n_or_id"
+        },
+        {
+          "transform_field": "divided",
+          "data_set_field": "divided"
+        },
+        {
+          "transform_field": "bigsum",
+          "data_set_field": "bigsum"
+        },
+        {
+          "transform_field": "moved",
+          "data_set_field": "moved"
+        },
+        {
+          "transform_field": "year",
+          "data_set_field": "year"
+        },
+        {
+          "transform_field": "quarter",
+          "data_set_field": "quarter"
+        },
+        {
+          "transform_field": "weekday",
+          "data_set_field": "weekday"
+        },
+        {
+          "transform_field": "week",
+          "data_set_field": "week"
+        },
+        {
+          "transform_field": "last",
+          "data_set_field": "last"
+        },
+        {
+          "transform_field": "days",
+          "data_set_field": "days"
+        },
+        {
+          "transform_field": "label",
+          "data_set_field": "label"
+        },
+        {
+          "transform_field": "upper",
+          "data_set_field": "upper"
+        },
+        {
+          "transform_field": "caps",
+          "data_set_field": "caps"
+        },
+        {
+          "transform_field": "digits",
+          "data_set_field": "digits"
+        },
+        {
+          "transform_field": "length",
+          "data_set_field": "length"
+        },
+        {
+          "transform_field": "initials",
+          "data_set_field": "initials"
+        },
+        {
+          "transform_field": "encoded",
+          "data_set_field": "encoded"
+        },
+        {
+          "transform_field": "distance",
+          "data_set_field": "distance"
+        },
+        {
+          "transform_field": "double",
+          "data_set_field": "double"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0043-calculator-golden",
+      "transform_name": "verify output"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "s",
+          "data_set_field": "s"
+        },
+        {
+          "transform_field": "half",
+          "data_set_field": "half"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0043-calculator-as-hop-golden",
+      "transform_name": "verify as hop output"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0043-calculator-validation UNIT",
+  "description": "Checks the output of 0043-calculator against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0043-calculator-validation.hpl",
+  "test_type": "UNIT_TEST"
+}
