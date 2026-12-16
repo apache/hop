@@ -80,3 +80,9 @@ Install it from the Marketplace perspective in Hop Gui (Detect language, categor
 
 The https://github.com/pemistahl/lingua[Lingua] language models and https://fastutil.di.unimi.it/[fastutil] are bundled with the plugin, so no jars have to be downloaded by hand.
 Because the language models are large, the plugin is around 100MB in size.
+
+== Samples
+
+The samples project has `transforms/detectlanguage.hpl`, which detects the language of 75 sentences, one per language, and compares it with the language the sentence was written in.
+The rows where both are the same go to `detectlanguage_pass.csv`, the others to `detectlanguage_fail.csv`.
+These are relative file names, so the files end up in the folder Hop was started from.

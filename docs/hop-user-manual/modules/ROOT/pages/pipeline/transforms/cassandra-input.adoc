@@ -49,3 +49,7 @@ For more information on CQL, see https://docs.datastax.com/en/cql-oss/3.x/cql/cq
 
 |===
 
+== Samples
+
+The samples project has `transforms/cassandra-input.hpl`, which reads all the rows of the table `customers` with `SELECT * FROM customers`.
+Run `transforms/cassandra-output.hpl` first to create and fill the table, see xref:pipeline/transforms/cassandra-output.adoc[Cassandra Output]. Both samples use a Cassandra connection called `cassandra`, which the samples project doesn't have: create it first, with the keyspace to use, see xref:metadata-types/cassandra/cassandra-connection.adoc[Cassandra Connection].

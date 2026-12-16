@@ -80,3 +80,9 @@ What this action passes on to the next action. See xref:workflow/action-results.
 NOTE: When an instruction has write errors, MongoDB still writes the documents before the failing one (and, for an unordered write, the documents after it). With *Fail on write errors* checked, the action is false and the instructions after it are not run.
 
 NOTE: Up to Hop 2.20, text after the first JSON document or array was ignored: in `{"drop": "a"}, {"drop": "b"}` only the first instruction ran. Since Hop 2.21 that text makes the action false, and none of the instructions run. Put several instructions in a JSON array.
+
+== Samples
+
+The samples project has `actions/requires-setup/mongodb-execute-mql.hwf`, which runs an array of two instructions: it creates the collection `hop_samples` and inserts two documents in it.
+Each run inserts the two documents again.
+The sample uses a MongoDB connection called `mongodb`, which the samples project doesn't have: create it first, see xref:metadata-types/mongodb-connection.adoc[MongoDB Connection].

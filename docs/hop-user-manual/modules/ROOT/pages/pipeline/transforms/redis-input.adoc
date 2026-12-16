@@ -106,3 +106,8 @@ Supported operations:
 |===
 
 Codecs: `STRING`, `JSON`, `JAVA_OBJECT`, `BYTE`.
+
+== Samples
+
+The samples project has `transforms/input/redis-input-multi-structure.hpl`, which reads the set `name_key`, the list `age_key`, the field `no_name` of the hash `type_key` and the string `json_key`, and writes them to the log.
+Run `transforms/output/redis-output-stream.hpl` first to write these keys, see xref:pipeline/transforms/redis-output.adoc[Redis Output]. The samples use a Redis connection called `localhost_standalone`, which the samples project doesn't have: create it first, see xref:metadata-types/redis/redis-connection.adoc[Redis Connection].

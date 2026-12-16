@@ -66,3 +66,7 @@ Optionally you can store the values under a different name (key) in the Avro rec
 
 |===
 
+== Samples
+
+The samples project has `transforms/avro-encode-decode-basic.hpl`, which encodes the fields `id`, `foo` and `bar` of two Data grid rows into the Avro Record field `avro`.
+An Avro decode transform then reads them back from that field, see xref:pipeline/transforms/avro-decode.adoc[Avro decode].

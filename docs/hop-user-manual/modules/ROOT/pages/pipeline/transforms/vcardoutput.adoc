@@ -101,3 +101,7 @@ You can use this transform with xref:pipeline/transforms/metainject.adoc[ETL Met
 * xref:pipeline/transforms/vcardinput.adoc[vCard Input]
 * xref:pipeline/transforms/enhancedjsonoutput.adoc[Enhanced JSON output]
 * xref:pipeline/transforms/textfileoutput.adoc[Text File Output]
+
+== Samples
+
+The samples project has `transforms/vcard-output.hpl`, which writes the name, the identifier and the email address of two Data grid rows as two vCard 3.0 contacts to `+${PROJECT_HOME}+/output/vcard-output.vcf`.

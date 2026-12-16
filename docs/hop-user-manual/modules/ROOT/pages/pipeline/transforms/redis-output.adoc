@@ -189,3 +189,13 @@ TTL: values greater than `0` call `EXPIRE` after the write; `0` or empty means n
 |Per-row expiry; `> 0` sets `EXPIRE`, `0` or empty means no expiry
 
 |===
+
+== Samples
+
+The samples project has these pipelines with a Redis Output transform, which all write the Data grid row of `bob`. The samples use a Redis connection called `localhost_standalone`, which the samples project doesn't have: create it first, see xref:metadata-types/redis/redis-connection.adoc[Redis Connection].
+
+* `transforms/output/redis-output-string.hpl` writes a JSON document to the string `bob`, for 30 seconds.
+* `transforms/output/redis-output-hash.hpl` writes the age `12` to the field `age` of the hash `bob`, for 30 seconds.
+* `transforms/output/redis-output-list.hpl` adds the age `12` at the end of the list `bob`, for 30 seconds.
+* `transforms/output/redis-output-set.hpl` adds the age `12` to the set `bob`, for 10 seconds.
+* `transforms/output/redis-output-stream.hpl` uses the write mode `STREAM_FIELDS` to write four fields to four keys, without expiry: the name to the set `name_key`, the age to the list `age_key`, the type to the field `no_name` of the hash `type_key`, and the JSON document to the string `json_key`.

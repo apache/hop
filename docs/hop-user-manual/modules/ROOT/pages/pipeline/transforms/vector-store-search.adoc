@@ -88,3 +88,9 @@ With an error hop attached, a row whose search fails goes there with code `VECTO
 == Notes
 
 *Top K* and *Minimum score* accept variables.
+
+== Samples
+
+The samples project has `transforms/vector-store-search.hpl`, which searches the collection `hop_samples` for the 2 nearest chunks of three vectors.
+The second and third queries filter on the field `category`: `a` gives the two chunks of category `a`, and `z` matches no chunk, so that query gives one row with empty result fields.
+Run `transforms/vector-store-upsert.hpl` first to fill the collection, see xref:pipeline/transforms/vector-store-upsert.adoc[Vector store upsert]. The samples use the connection `demo-qdrant` of the samples project, a Qdrant server on `localhost`, port 6333.

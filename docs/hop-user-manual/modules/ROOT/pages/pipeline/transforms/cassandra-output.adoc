@@ -84,3 +84,8 @@ This option has no effect if Update table meta data is selected.
 
 |===
 
+== Samples
+
+The samples project has `transforms/cassandra-output.hpl`, which writes two Data grid rows, `1 alice` and `2 bob`, to the table `customers`, with `id` as the key.
+The transform creates the table when it doesn't exist.
+xref:pipeline/transforms/cassandra-input.adoc[Cassandra Input] reads them back. Both samples use a Cassandra connection called `cassandra`, which the samples project doesn't have: create it first, with the keyspace to use, see xref:metadata-types/cassandra/cassandra-connection.adoc[Cassandra Connection].

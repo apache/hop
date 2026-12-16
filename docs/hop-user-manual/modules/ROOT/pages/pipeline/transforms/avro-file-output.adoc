@@ -130,3 +130,8 @@ AVRO_TYPE_ENUM = 7
 == Beam
 
 Binary file output writes one Avro file with `AvroIO`. The filename, including the date and time, is resolved when the pipeline is submitted. A transform copy number or a partition number in the filename is refused. Nested Avro paths and enum fields are refused. Binary-field and JSON-field output still run as an ordinary Beam transform and add a column to the row.
+
+== Samples
+
+The samples project has `transforms/avro-file-output.hpl`, which writes the 100 customers of `files/customers-100.txt` to the Avro file `${java.io.tmpdir}/file.avro`.
+It also writes the schema it builds to `schema.avsc`. That is a relative file name, so the file ends up in the folder Hop was started from.
