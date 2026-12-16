@@ -48,6 +48,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.hop.Hop;
+import org.apache.hop.hop.KeyValueOptions;
 import org.apache.hop.hop.plugin.HopCommand;
 import org.apache.hop.hop.plugin.IHopCommand;
 import org.apache.hop.i18n.BaseMessages;
@@ -107,9 +108,16 @@ public class HopServer implements Runnable, IHasHopMetadataProvider, IHopCommand
 
   @CommandLine.Option(
       names = {"-s", "--system-properties"},
-      description = "A comma separated list of KEY=VALUE pairs",
-      split = ",")
+      description =
+          "A list of KEY=VALUE pairs (default separator: comma). "
+              + "For values containing the separator, wrap in double quotes, e.g. -s 'key1=\"value1,value2\"'")
   private String[] systemProperties = null;
+
+  @CommandLine.Option(
+      names = {"-ss", "--system-properties-separator"},
+      description =
+          "The separator between the KEY=VALUE pairs of --system-properties (default is ,)")
+  private String systemPropertiesSeparator = null;
 
   @CommandLine.Option(
       names = {"-gs", "--general-status"},
@@ -676,18 +684,7 @@ public class HopServer implements Runnable, IHasHopMetadataProvider, IHopCommand
   }
 
   public void applySystemProperties() {
-    // Set some System properties if there were any
-    //
-    if (systemProperties != null) {
-      for (String parameter : systemProperties) {
-        String[] split = parameter.split("=", 2);
-        String key = split.length > 0 ? split[0] : null;
-        String value = split.length > 1 ? split[1] : null;
-        if (StringUtils.isNotEmpty(key) && StringUtils.isNotEmpty(value)) {
-          System.setProperty(key, value);
-        }
-      }
-    }
+    KeyValueOptions.applySystemProperties(systemProperties, systemPropertiesSeparator);
   }
 
   private void buildVariableSpace() {
@@ -711,6 +708,12 @@ public class HopServer implements Runnable, IHasHopMetadataProvider, IHopCommand
       // Create the command line options...
       //
       picocli.CommandLine cmd = new picocli.CommandLine(hopServer);
+      hopServer.setCmd(cmd);
+
+      // The system properties are needed before the plugins and their options are loaded
+      //
+      KeyValueOptions.parseBeforeStartup(new picocli.CommandLine(hopServer), arguments);
+
       // Apply the system properties to the JVM
       //
       hopServer.applySystemProperties();
@@ -739,7 +742,6 @@ public class HopServer implements Runnable, IHasHopMetadataProvider, IHopCommand
       // Now add server configuration plugins...
       //
       Hop.addMixinPlugins(cmd, ConfigPlugin.CATEGORY_SERVER);
-      hopServer.setCmd(cmd);
 
       // Add optional metadata folder (legacy)
       //

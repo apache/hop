@@ -22,7 +22,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import lombok.Getter;
@@ -54,6 +53,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.RejectedRows;
 import org.apache.hop.execution.failure.ExecutionFailures;
+import org.apache.hop.hop.KeyValueOptions;
 import org.apache.hop.lineage.hub.LineageHub;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
@@ -131,9 +131,16 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
 
   @CommandLine.Option(
       names = {"-s", "--system-properties"},
-      description = "A comma separated list of KEY=VALUE pairs",
-      split = ",")
+      description =
+          "A list of KEY=VALUE pairs (default separator: comma). "
+              + "For values containing the separator, wrap in double quotes, e.g. -s 'key1=\"value1,value2\"'")
   protected String[] systemProperties = null;
+
+  @CommandLine.Option(
+      names = {"-ss", "--system-properties-separator"},
+      description =
+          "The separator between the KEY=VALUE pairs of --system-properties (default is ,)")
+  protected String systemPropertiesSeparator = null;
 
   @CommandLine.Option(
       names = {"-r", "--runconfig"},
@@ -723,41 +730,6 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
     return filename.toLowerCase().endsWith(".hwf");
   }
 
-  /**
-   * Split a string by the given separator, but do not split on separators that appear inside
-   * double-quoted sections. This allows values like key1="value1,value2" to be kept as one pair.
-   *
-   * @param s the string to split (e.g. key1="value1,value2",key2=value2)
-   * @param separator the separator character(s) between pairs (e.g. ",")
-   * @return array of pair strings (e.g. ["key1=\"value1,value2\"", "key2=value2"])
-   */
-  protected static String[] splitParameterPairsRespectingQuotes(String s, String separator) {
-    if (s == null || separator == null || separator.isEmpty()) {
-      return s == null ? new String[0] : new String[] {s};
-    }
-    List<String> pairs = new ArrayList<>();
-    StringBuilder current = new StringBuilder();
-    boolean inQuotes = false;
-    int i = 0;
-    while (i < s.length()) {
-      char c = s.charAt(i);
-      if (c == '"') {
-        inQuotes = !inQuotes;
-        current.append(c);
-        i++;
-      } else if (!inQuotes && s.substring(i).startsWith(separator)) {
-        pairs.add(current.toString().trim());
-        current.setLength(0);
-        i += separator.length();
-      } else {
-        current.append(c);
-        i++;
-      }
-    }
-    pairs.add(current.toString().trim());
-    return pairs.toArray(new String[0]);
-  }
-
   /** Set the variables and parameters */
   protected void parseParametersAndVariables(
       CommandLine cmd,
@@ -767,20 +739,18 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
       String[] availableParameters = namedParams.listParameters();
 
       if (parameters != null) {
-        parametersSeparator = parametersSeparator == null ? "," : parametersSeparator;
+        parametersSeparator =
+            parametersSeparator == null ? KeyValueOptions.DEFAULT_SEPARATOR : parametersSeparator;
 
         for (String parameter : parameters) {
-          for (String singleParameter :
-              splitParameterPairsRespectingQuotes(parameter, parametersSeparator)) {
+          for (String part : KeyValueOptions.split(parameter, parametersSeparator)) {
+            String singleParameter = part.trim();
             if (singleParameter.isEmpty()) {
               continue;
             }
             String[] split = singleParameter.split("=", 2);
             String key = split.length > 0 ? split[0] : null;
-            String value = split.length > 1 ? split[1] : null;
-            if (value != null && value.startsWith("\"") && value.endsWith("\"")) {
-              value = value.substring(1, value.length() - 1);
-            }
+            String value = split.length > 1 ? KeyValueOptions.unquote(split[1]) : null;
 
             if (key != null) {
               // We can work with this.
