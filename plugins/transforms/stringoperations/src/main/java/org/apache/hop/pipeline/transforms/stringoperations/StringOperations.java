@@ -147,12 +147,7 @@ public class StringOperations extends BaseTransform<StringOperationsMeta, String
   private static @Nullable String processStringTrim(
       StringOperationsMeta.TrimType trimType, String string) {
     if (!Utils.isEmpty(string)) {
-      return switch (trimType) {
-        case RIGHT -> Const.rtrim(string);
-        case LEFT -> Const.ltrim(string);
-        case BOTH -> Const.trim(string);
-        case NONE -> string;
-      };
+      return Const.trimToType(string, trimType.getType());
     }
     return string;
   }

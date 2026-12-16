@@ -2508,22 +2508,7 @@ public class ValueMetaBase implements IValueMeta {
   }
 
   protected String trim(String string) {
-    switch (getTrimType()) {
-      case TRIM_TYPE_NONE:
-        break;
-      case TRIM_TYPE_RIGHT:
-        string = Const.rtrim(string);
-        break;
-      case TRIM_TYPE_LEFT:
-        string = Const.ltrim(string);
-        break;
-      case TRIM_TYPE_BOTH:
-        string = Const.trim(string);
-        break;
-      default:
-        break;
-    }
-    return string;
+    return Const.trimToType(string, getTrimType());
   }
 
   @Override

@@ -151,19 +151,7 @@ public class ExcelInput extends BaseTransform<ExcelInputMeta, ExcelInputData> {
           if (KCellType.LABEL == cellType || KCellType.STRING_FORMULA == cellType) {
             String string = (String) cell.getValue();
             if (field.getTrimType() != null) {
-              switch (field.getTrimType()) {
-                case LEFT:
-                  string = Const.ltrim(string);
-                  break;
-                case RIGHT:
-                  string = Const.rtrim(string);
-                  break;
-                case BOTH:
-                  string = Const.trim(string);
-                  break;
-                default:
-                  break;
-              }
+              string = Const.trimToType(string, field.getTrimType().getType());
             }
             row[rowColumn] = string;
             sourceMeta = data.valueMetaString;

@@ -545,17 +545,7 @@ public class YamlReader {
   }
 
   private String convertToString(Object value, IValueMeta valueMeta) {
-    String s = setMap(value);
-    return applyTrim(s, valueMeta);
-  }
-
-  private String applyTrim(String s, IValueMeta valueMeta) {
-    return switch (valueMeta.getTrimType()) {
-      case YamlInputField.TYPE_TRIM_LEFT -> Const.ltrim(s);
-      case YamlInputField.TYPE_TRIM_RIGHT -> Const.rtrim(s);
-      case YamlInputField.TYPE_TRIM_BOTH -> Const.trim(s);
-      default -> s;
-    };
+    return Const.trimToType(setMap(value), valueMeta.getTrimType());
   }
 
   /** get fields. */

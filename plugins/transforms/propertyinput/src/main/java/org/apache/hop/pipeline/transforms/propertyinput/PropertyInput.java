@@ -238,19 +238,7 @@ public class PropertyInput extends BaseTransform<PropertyInputMeta, PropertyInpu
 
         // DO Trimming!
         if (field.getTrimType() != null) {
-          switch (field.getTrimType()) {
-            case LEFT:
-              value = Const.ltrim(value);
-              break;
-            case RIGHT:
-              value = Const.rtrim(value);
-              break;
-            case BOTH:
-              value = Const.trim(value);
-              break;
-            default:
-              break;
-          }
+          value = Const.trimToType(value, field.getTrimType().getType());
         }
 
         if (meta.isFileField()) {
