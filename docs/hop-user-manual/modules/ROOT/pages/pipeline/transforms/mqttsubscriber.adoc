@@ -1,0 +1,153 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:documentationPath: /pipeline/transforms/
+:language: en_US
+:description: The MQTT Subscriber transform reads the messages of one or more topics of an MQTT broker, with MQTT 3.1.1 or MQTT 5.
+:page-engines: Hop Engine=yes, Single Threaded=no, Native Spark=no, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
+
+= image:transforms/icons/mqtt-subscriber.svg[MQTT Subscriber transform Icon, role="image-doc-icon"] MQTT Subscriber
+
+== Description
+
+The MQTT Subscriber transform subscribes to one or more topics of an MQTT broker and outputs a row for every message it receives.
+It is an input transform: it has no incoming hop.
+
+The transform speaks MQTT 3.1.1 or MQTT 5, connects over TCP, TLS or WebSockets, and can log in with a user name and password or a client certificate.
+
+It subscribes when the pipeline starts, before the other transforms run, and listens until the pipeline is stopped or until *Listen for (seconds)* has passed.
+When the connection to the broker is lost, the transform connects again once; if that fails, the transform fails.
+
+To publish messages, use the xref:pipeline/transforms/mqttpublisher.adoc[MQTT Publisher] transform.
+
+== Output fields
+
+[options="header"]
+|===
+|Field|Type|Description
+
+|Topic
+|String
+|The topic the message was published to.
+
+|Message
+|The message type
+|The message, read as the chosen *Message type*.
+|===
+
+== Options
+
+=== General
+
+[options="header"]
+|===
+|Option|Description
+
+|Transform name
+|The name of this transform in the pipeline.
+
+|Broker URL
+|The URL of the MQTT broker, for example `tcp://broker:1883`, `ssl://broker:8883`, `ws://broker:80` or `wss://broker:443`.
+
+|Client ID
+|Identifies this client to the broker.
+Two clients connected with the same ID push each other off the broker, so give every transform its own ID.
+
+|MQTT version
+|The protocol version to speak to the broker: `3.1.1` (the default) or `5`.
+With 3.1.1 the client falls back to 3.1 for a broker that refuses 3.1.1.
+
+|QoS
+|Quality of service: `0` delivers at most once, `1` at least once, `2` exactly once.
+
+|Connection timeout (seconds)
+|How long to wait for the connection to the broker, 30 seconds when empty.
+`0` waits until the connection is made or fails.
+
+|Keep alive interval (seconds)
+|The longest time without messages before the client pings the broker, so a lost broker is noticed, 60 seconds when empty.
+`0` switches keep alive off.
+
+|Listen for (seconds)
+|Stop after this many seconds.
+`0` listens until the pipeline is stopped.
+|===
+
+=== Topics
+
+[options="header"]
+|===
+|Option|Description
+
+|Topics
+|The topics to subscribe to, separated by commas.
+The wildcards `+` (one level) and `#` (all levels below) are allowed, for example `sensors/+/temperature, alerts/#`.
+
+|Message type
+|The type of the *Message* field.
+The bytes of every message are read as this type, in the format the xref:pipeline/transforms/mqttpublisher.adoc#message-format[MQTT Publisher] sends.
+A String is read as UTF-8 text, an Integer or Number from 4 or 8 bytes, a Binary as it is.
+Types without a byte format of their own, such as BigNumber, are read from their text.
+
+|Allow Java objects (Serializable)
+|Read messages of type Serializable with Java deserialization.
+Off by default.
+
+WARNING: Java deserialization of a crafted message can run code in Hop.
+Only switch this on for a broker and publishers you trust.
+|===
+
+=== Authentication
+
+[options="header"]
+|===
+|Option|Description
+
+|Broker requires a user name and password
+|Send the user name and password below when connecting.
+
+|User name
+|The user name for the broker.
+
+|Password
+|The password for the broker.
+It is stored encrypted in the pipeline; a variable such as `'${MQTT_PASSWORD}'` keeps it out of the file.
+|===
+
+=== TLS
+
+The TLS options apply to `ssl://` and `wss://` brokers.
+All files are PEM files, read with Hop VFS.
+
+[options="header"]
+|===
+|Option|Description
+
+|CA file
+|The certificate of the authority that signed the certificate of the broker.
+Leave it empty to check the broker with the trust store of the Java runtime.
+
+|Client certificate file
+|The client certificate, for a broker that asks for one.
+Needs the key file.
+
+|Client key file
+|The private key of the client certificate: PKCS#1 (`BEGIN RSA PRIVATE KEY`), PKCS#8 (`BEGIN PRIVATE KEY`) or an EC key, encrypted or not.
+
+|Key file password
+|The password of an encrypted private key.
+Leave it empty when the key is not encrypted.
+|===

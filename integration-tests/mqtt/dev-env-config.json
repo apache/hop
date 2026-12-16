@@ -1,0 +1,19 @@
+{
+  "variables": [
+    {
+      "name": "MQTT_HOST",
+      "value": "mosquitto",
+      "description": "Mosquitto broker on the docker integration-test network"
+    },
+    {
+      "name": "MQTT_USER",
+      "value": "hop",
+      "description": "User of the listener on port 1884 that asks for a user name and password"
+    },
+    {
+      "name": "MQTT_CERTS",
+      "value": "${PROJECT_HOME}/certs",
+      "description": "CA, client certificates and keys for the TLS listener on port 8883"
+    }
+  ]
+}

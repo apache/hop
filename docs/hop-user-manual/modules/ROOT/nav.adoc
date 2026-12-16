@@ -266,6 +266,8 @@ under the License.
 *** xref:pipeline/transforms/mongodbinput.adoc[MongoDB Input]
 *** xref:pipeline/transforms/mongodboutput.adoc[MongoDB Output]
 *** xref:pipeline/transforms/mssqlbulkloader.adoc[MS SQL Server Bulk Loader]
+*** xref:pipeline/transforms/mqttpublisher.adoc[MQTT Publisher]
+*** xref:pipeline/transforms/mqttsubscriber.adoc[MQTT Subscriber]
 *** xref:pipeline/transforms/multi-mapping.adoc[Multi Mapping]
 *** xref:pipeline/transforms/multimerge.adoc[Multiway Merge Join]
 *** xref:pipeline/transforms/mysqlbulkloader.adoc[MySQL bulk loader]

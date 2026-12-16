@@ -1,0 +1,157 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:documentationPath: /pipeline/transforms/
+:language: en_US
+:description: The MQTT Publisher transform publishes a field of every row as a message to an MQTT broker, with MQTT 3.1.1 or MQTT 5.
+:page-engines: Hop Engine=yes, Single Threaded=maybe, Native Spark=no, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
+
+= image:transforms/icons/mqtt-publisher.svg[MQTT Publisher transform Icon, role="image-doc-icon"] MQTT Publisher
+
+== Description
+
+The MQTT Publisher transform publishes one field of every incoming row as a message to an MQTT broker.
+The topic is either fixed or read from a field of the row, so one transform can publish to many topics.
+
+The transform speaks MQTT 3.1.1 or MQTT 5, connects over TCP, TLS or WebSockets, and can log in with a user name and password or a client certificate.
+
+The incoming rows are passed on unchanged once their message is published.
+
+To read messages, use the xref:pipeline/transforms/mqttsubscriber.adoc[MQTT Subscriber] transform.
+
+== Options
+
+=== General
+
+[options="header"]
+|===
+|Option|Description
+
+|Transform name
+|The name of this transform in the pipeline.
+
+|Broker URL
+|The URL of the MQTT broker, for example `tcp://broker:1883`, `ssl://broker:8883`, `ws://broker:80` or `wss://broker:443`.
+
+|Client ID
+|Identifies this client to the broker.
+Two clients connected with the same ID push each other off the broker, so give every transform its own ID.
+
+|MQTT version
+|The protocol version to speak to the broker: `3.1.1` (the default) or `5`.
+With 3.1.1 the client falls back to 3.1 for a broker that refuses 3.1.1.
+
+|Topic
+|The topic to publish to.
+When *Topic comes from a field* is checked, the field that holds the topic of each row.
+
+|Topic comes from a field
+|Publish every message to the topic in the field named in *Topic*.
+Rows without a topic are skipped.
+
+|Message field
+|The field with the message to publish.
+Rows where this field is empty are skipped.
+See <<message-format>>.
+
+|QoS
+|Quality of service: `0` delivers at most once, `1` at least once, `2` exactly once.
+
+|Connection timeout (seconds)
+|How long to wait for the connection to the broker, 30 seconds when empty.
+`0` waits until the connection is made or fails.
+|===
+
+=== Authentication
+
+[options="header"]
+|===
+|Option|Description
+
+|Broker requires a user name and password
+|Send the user name and password below when connecting.
+
+|User name
+|The user name for the broker.
+
+|Password
+|The password for the broker.
+It is stored encrypted in the pipeline; a variable such as `'${MQTT_PASSWORD}'` keeps it out of the file.
+|===
+
+=== TLS
+
+The TLS options apply to `ssl://` and `wss://` brokers.
+All files are PEM files, read with Hop VFS.
+
+[options="header"]
+|===
+|Option|Description
+
+|CA file
+|The certificate of the authority that signed the certificate of the broker.
+Leave it empty to check the broker with the trust store of the Java runtime.
+
+|Client certificate file
+|The client certificate, for a broker that asks for one.
+Needs the key file.
+
+|Client key file
+|The private key of the client certificate: PKCS#1 (`BEGIN RSA PRIVATE KEY`), PKCS#8 (`BEGIN PRIVATE KEY`) or an EC key, encrypted or not.
+
+|Key file password
+|The password of an encrypted private key.
+Leave it empty when the key is not encrypted.
+|===
+
+[[message-format]]
+== Message format
+
+The message field is sent as bytes, depending on its type:
+
+[options="header"]
+|===
+|Type|Bytes sent
+
+|String
+|The text, UTF-8 encoded.
+
+|Integer
+|8 bytes, big-endian.
+
+|Number
+|8 bytes, an IEEE 754 double.
+
+|Date
+|8 bytes: milliseconds since 1970-01-01 UTC.
+
+|Timestamp
+|12 bytes: 8 bytes of milliseconds since 1970-01-01 UTC, then 4 bytes of nanoseconds.
+
+|Boolean
+|1 byte: `1` for true, `0` for false.
+
+|Binary
+|The bytes as they are.
+
+|Serializable
+|The object in Java serialization.
+
+|Other types (BigNumber, Internet Address, ...)
+|The text of the value, UTF-8 encoded.
+|===
+
+The xref:pipeline/transforms/mqttsubscriber.adoc[MQTT Subscriber] reads these formats back when its message type matches.

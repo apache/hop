@@ -520,7 +520,13 @@ This product bundles batik-xml 1.19, which is available under a
 This product bundles bcjmail-jdk18on 1.86, which is available under a
 "Bouncy Castle Licence" license. For details, see licenses/LICENSE-BOUNCY.
 
+This product bundles bcpkix-jdk18on 1.86, which is available under a
+"Bouncy Castle Licence" license. For details, see licenses/LICENSE-BOUNCY.
+
 This product bundles bcprov-jdk18on 1.86, which is available under a
+"Bouncy Castle Licence" license. For details, see licenses/LICENSE-BOUNCY.
+
+This product bundles bcutil-jdk18on 1.86, which is available under a
 "Bouncy Castle Licence" license. For details, see licenses/LICENSE-BOUNCY.
 
 This product bundles beam-model-fn-execution 2.74.0, which is available under a
@@ -2702,6 +2708,12 @@ This product bundles org.eclipse.jgit.ssh.apache 7.8.0.202609011348-r, which is 
 "3-clause BSD" license. For details, see licenses/LICENSE-BSD3.
 
 This product bundles org.eclipse.osgi 3.24.300, which is available under a
+"Eclipse Public 2.0" license. For details, see licenses/LICENSE-EPL20.
+
+This product bundles org.eclipse.paho.client.mqttv3 1.2.5, which is available under a
+"Eclipse Public 2.0" license. For details, see licenses/LICENSE-EPL20.
+
+This product bundles org.eclipse.paho.mqttv5.client 1.2.5, which is available under a
 "Eclipse Public 2.0" license. For details, see licenses/LICENSE-EPL20.
 
 This product bundles org.eclipse.sisu.inject 1.0.0, which is available under a

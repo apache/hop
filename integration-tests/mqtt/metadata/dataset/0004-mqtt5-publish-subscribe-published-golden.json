@@ -1,0 +1,24 @@
+{
+  "base_filename": "0004-mqtt5-publish-subscribe-published-golden.csv",
+  "name": "0004-mqtt5-publish-subscribe-published-golden",
+  "description": "",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_format": "",
+      "field_name": "topic"
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_format": "",
+      "field_name": "message"
+    }
+  ],
+  "folder_name": ""
+}
