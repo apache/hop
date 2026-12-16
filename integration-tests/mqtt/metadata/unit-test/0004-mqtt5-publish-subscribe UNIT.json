@@ -1,0 +1,51 @@
+{
+  "database_replacements": [],
+  "autoOpening": true,
+  "description": "",
+  "persist_filename": "",
+  "test_type": "UNIT_TEST",
+  "variableValues": [],
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "Topic",
+          "data_set_field": "Topic"
+        },
+        {
+          "transform_field": "Message",
+          "data_set_field": "Message"
+        }
+      ],
+      "field_order": [
+        "Topic",
+        "Message"
+      ],
+      "data_set_name": "0004-mqtt5-publish-subscribe-golden",
+      "transform_name": "Result"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "topic",
+          "data_set_field": "topic"
+        },
+        {
+          "transform_field": "message",
+          "data_set_field": "message"
+        }
+      ],
+      "field_order": [
+        "topic",
+        "message"
+      ],
+      "data_set_name": "0004-mqtt5-publish-subscribe-published-golden",
+      "transform_name": "Published"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0004-mqtt5-publish-subscribe UNIT",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0004-mqtt5-publish-subscribe.hpl"
+}
