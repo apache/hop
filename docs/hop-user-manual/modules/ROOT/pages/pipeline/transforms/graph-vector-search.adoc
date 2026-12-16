@@ -163,3 +163,8 @@ Give a property the type `Vector` to return a stored embedding as a Vector field
 == Error handling
 
 The transform supports error handling: a row whose search fails, for example because its vector has the wrong number of dimensions, goes to the error hop with error code `GRAPHVECTORSEARCH001`.
+
+== Samples
+
+The samples project has `graph-databases/vector-search-query.hpl`, which searches the 2 nearest `Doc` nodes and the 2 nearest `ABOUT` relationships for the vector of each of two questions, and writes them with their score to the log.
+For `How is beer brewed?` the nearest document is `Brewing Belgian beer`. `graph-databases/vector-search.hwf` creates the vector indexes and loads the documents first, see xref:workflow/actions/graph-index.adoc[Graph index]. The connection `demo-neo4j` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.

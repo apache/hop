@@ -144,3 +144,8 @@ All options support xref:pipeline/metadata-injection.adoc[metadata injection].
 * xref:metadata-types/graphs/graph-database-connection.adoc[Graph database connection]
 * xref:metadata-types/graphs/neo4j-connection.adoc[Neo4j connection]
 * xref:technology/neo4j/index.adoc[Neo4j technology overview]
+
+== Samples
+
+The samples project has `graph-databases/social-network-memgraph.hpl`, which writes four people and the companies they work at to Memgraph with a Graph output transform.
+A Cypher builder transform then matches the `Person` nodes and their `WORKS_AT` relationships, and returns the name of every company with its number of employees, such as `Acme Corporation` with 2. The connection `demo-memgraph` takes its server from the variables `MEMGRAPH_HOSTNAME` and `MEMGRAPH_PORT`.

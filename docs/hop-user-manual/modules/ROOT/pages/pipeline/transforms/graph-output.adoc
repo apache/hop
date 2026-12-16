@@ -134,3 +134,11 @@ dynamically based on input row data and field mappings, the preview shows:
 
 The preview is read-only and helps you understand how the transform will generate Cypher 
 statements based on your configuration.
+
+== Samples
+
+The samples project has these pipelines with a Graph output transform:
+
+* `graph-databases/vector-search-load.hpl` writes five `Doc` nodes and their topics with the graph model `vector-docs`, with a vector in `Doc.embedding` and in `ABOUT.embedding`, to the connection `demo-neo4j`. `graph-databases/vector-search.hwf` runs it, see xref:pipeline/transforms/graph-vector-search.adoc[Graph vector search].
+* `graph-databases/social-network-memgraph.hpl` writes four people and the companies they work at with the graph model `social-network` to Memgraph, see xref:pipeline/transforms/cypher-builder.adoc[Cypher builder].
+* `graph-databases/graph-csv-export.hpl` uses *Return graph data?* to build a graph per row without a database, and turns the graphs into CSV files and rows, see xref:pipeline/transforms/generate-graph-csvs.adoc[Generate graph CSVs] and xref:pipeline/transforms/split-graph.adoc[Split graph].

@@ -63,3 +63,8 @@ The rows are the same with both.
 |Filename field|filename|field that contains the filename for the CSV files to be generated
 |File type field|fileType|field that contains the file type for the CSV files to be generated
 |===
+
+== Samples
+
+The samples project has `graph-databases/graph-csv-export.hpl`, which needs no database.
+A Graph output transform with *Return graph data?* builds a graph per row of people and the companies they work at, and Generate graph CSVs writes them to `${java.io.tmpdir}/hop-samples-graph-csv/import`: a file for the `Person` nodes, one for the `Company` nodes and one for the `WORKS_AT` relationships, with every node once.

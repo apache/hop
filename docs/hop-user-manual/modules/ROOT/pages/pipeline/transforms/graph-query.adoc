@@ -101,3 +101,11 @@ CALL (row) {
 
 When such a statement fails, the batches Neo4j committed before the error stay committed.
 With retries configured, a retry runs the whole statement again and applies those batches a second time: use MERGE rather than CREATE to make the statement safe to repeat, or don't configure retries.
+
+== Samples
+
+The samples project has these pipelines with a Graph query transform. The connection `demo` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.
+
+* `neo4j/neo4j-cypher-unwind-simple.hpl` sends its two rows in one `UNWIND` statement, which merges an `Event` node per row and connects it to the `Year` node of its year.
+* `neo4j/neo4j-cypher-complex-returns.hpl` returns, for every `Customer` node, the node, a map and a list. Run `neo4j/neo4j-output-parallel-load.hpl` first to have customers, see xref:pipeline/transforms/cypher-output.adoc[Cypher output].
+* `neo4j/cleanup-remove-all-nodes.hpl` and `neo4j/cleanup-remove-all-relationships.hpl` count the nodes or relationships, and delete them in batches of the parameter `BATCH_SIZE`, 1000 by default.
