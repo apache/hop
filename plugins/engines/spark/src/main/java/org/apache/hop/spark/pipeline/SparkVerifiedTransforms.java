@@ -47,7 +47,6 @@ public final class SparkVerifiedTransforms {
           "AvroOutput",
           "BinaryFileOutput",
           "CSVInput",
-          "Calculator",
           "ChangeFileEncoding",
           "ColumnExists",
           "CombinationLookup",

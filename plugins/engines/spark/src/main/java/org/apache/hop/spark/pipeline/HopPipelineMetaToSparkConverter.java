@@ -50,6 +50,7 @@ import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
 import org.apache.hop.spark.pipeline.handler.SparkAddSequenceHandler;
 import org.apache.hop.spark.pipeline.handler.SparkAppendHandler;
 import org.apache.hop.spark.pipeline.handler.SparkBaseTransformHandler;
+import org.apache.hop.spark.pipeline.handler.SparkCalculatorHandler;
 import org.apache.hop.spark.pipeline.handler.SparkCheckSumHandler;
 import org.apache.hop.spark.pipeline.handler.SparkCloneRowHandler;
 import org.apache.hop.spark.pipeline.handler.SparkCoalesceHandler;
@@ -174,6 +175,7 @@ public class HopPipelineMetaToSparkConverter {
           SparkConst.FIELD_SPLITTER_PLUGIN_ID,
           SparkConst.CHECKSUM_PLUGIN_ID,
           SparkConst.REGEX_EVAL_PLUGIN_ID,
+          SparkConst.CALCULATOR_PLUGIN_ID,
           SparkConst.ADD_SEQUENCE_PLUGIN_ID,
           SparkConst.SAMPLE_ROWS_PLUGIN_ID,
           SparkConst.DETECT_LAST_ROW_PLUGIN_ID);
@@ -395,6 +397,7 @@ public class HopPipelineMetaToSparkConverter {
     register(SparkConst.FIELD_SPLITTER_PLUGIN_ID, () -> new SparkFieldSplitterHandler());
     register(SparkConst.CHECKSUM_PLUGIN_ID, () -> new SparkCheckSumHandler());
     register(SparkConst.REGEX_EVAL_PLUGIN_ID, () -> new SparkRegexEvalHandler());
+    register(SparkConst.CALCULATOR_PLUGIN_ID, () -> new SparkCalculatorHandler());
     register(SparkConst.GROUP_BY_PLUGIN_ID, () -> new SparkGroupByHandler(genericTransformHandler));
     register(
         SparkConst.ADD_SEQUENCE_PLUGIN_ID,

@@ -1,0 +1,32 @@
+{
+  "base_filename": "0043-calculator-as-hop-golden.csv",
+  "name": "0043-calculator-as-hop-golden",
+  "description": "Local engine: the rows of 0043-calculator-as-hop",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "id",
+      "field_format": "#"
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "s",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "half",
+      "field_format": ""
+    }
+  ],
+  "folder_name": ""
+}

@@ -137,9 +137,9 @@ class HopPipelineMetaToSparkConverterTest {
   void supportsVerifiedTransformsAndKnowsNothingOfOthers() {
     SparkPipelineEngine engine = new SparkPipelineEngine();
 
-    IPlugin calculator = mock(IPlugin.class);
-    when(calculator.getIds()).thenReturn(new String[] {"Calculator"});
-    assertTrue(engine.supports(calculator).isSupported());
+    IPlugin cloneRow = mock(IPlugin.class);
+    when(cloneRow.getIds()).thenReturn(new String[] {"CloneRow"});
+    assertTrue(engine.supports(cloneRow).isSupported());
 
     // Needs an outside service: no test shows it works or not
     IPlugin salesforce = mock(IPlugin.class);

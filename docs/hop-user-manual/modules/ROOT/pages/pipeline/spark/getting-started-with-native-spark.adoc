@@ -550,11 +550,14 @@ These use Spark Dataset APIs on the driver graph (no per-row Hop mini-pipeline f
 |`spark.sql` over the incoming Datasets, each registered as a temporary view
 |===
 
+Filter Rows, Switch/Case, Dummy, and the transforms that add or change fields row by row, such as Select Values and Calculator, run on Spark too when their settings allow it.
+See xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc#column-operations-on-native-spark[Column operations as Spark expressions].
+
 TIP: When a chain of Join / Filter / Calculator transforms exists only to express analytic logic, a single xref:pipeline/transforms/spark-sql.adoc[Spark SQL] transform lets Catalyst plan the whole thing as one query instead.
 
 === Generic mapPartitions transforms
 
-Most other transforms — Filter Rows, Switch/Case, Calculator, Select Values, Dummy, classic file transforms, Excel, and many plugins — run inside `mapPartitions`:
+Most other transforms — classic file transforms, Excel, and many plugins — run inside `mapPartitions`:
 
 . Each Spark partition starts a *single-threaded* Hop mini-pipeline for that transform.
 . Partition rows are injected; outputs are collected back into a Dataset.

@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Calculator transform provides you with predefined functions that can be executed on input field values.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
 
 = image:transforms/icons/calculator.svg[Calculator transform Icon, role="image-doc-icon"] Calculator
 
@@ -203,6 +203,41 @@ All fields of this transform support metadata injection.
 You can use this transform with ETL Metadata Injection to pass metadata to your pipeline at runtime.
 
 Use the values in the column "Function (Metadata Injection view)" from the table above to specify the operation (Calculation type) applied to the fields.
+
+== Native Spark
+
+On the native Spark engine, the calculations of one Calculator run in two ways side by side, both with the results of the local engine apart from the differences below.
+
+These run as Spark expressions:
+
+* *Numbers*: A + B, A + B + C, A - B, ABS, CEIL, FLOOR and the remainder. For an Integer or Number as field A also A * B, A / B, A * A, SQRT, the percentages, A + B * C, ROUND( A ) and STDROUND( A ), and for a Number SQRT( A*A + B*B ).
+* *Dates*: the parts of a date except the week of the year, whose first day depends on the locale (the ISO8601 week does run as a Spark expression), adding seconds, minutes, hours, days and months, the differences between two dates, removing the time, and the first and last day of the month.
+* *Text*: uppercase, lowercase, capital first letters, removing CR, LF, CRLF and TAB, only digits, without digits, the length, and A + B with a String as field A.
+* A constant, a copy of a field and NVL.
+
+These run Hop's own code in a Spark function, one function for all of them where possible:
+
+* The other calculations, such as ROUND( A, B ), Soundex, Base64, URL encoding, the Levenshtein distance and the working days between two dates.
+* The multiplications, divisions, percentages, roots and roundings of a BigNumber.
+* A calculation from the first list with a field of a type Spark would convert in another way, such as a String in a multiplication.
+
+The whole Calculator runs as a Hop transform on every partition when it has:
+
+* A calculation that reads a file: the checksums, the content in binary, the check of an XML file and the encoding.
+* ROUND_CUSTOM or the variable substitution.
+* A calculation that uses the BigNumber result of an earlier calculation, not counting constants. Hop can work with other decimals there than the 18 of a Spark decimal. It does run on Spark when both calculations only copy, add or subtract BigNumbers and Integers, or take their NVL, CEIL, FLOOR or ABS.
+* A date field or result, while the time zone of the Spark session has other rules than that of Hop.
+
+To keep the rest on Spark, put a calculation that reads a file, ROUND_CUSTOM or the variable substitution in a Calculator of its own.
+
+The xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc#column-operations-on-native-spark[rules for every column operation] apply too, such as those for error hops.
+
+Four differences with the local engine:
+
+* An Integer calculation with a result outside the range of an Integer stops the pipeline; the local engine goes on with a wrong number.
+* A day or month added to a date that ends in the hour a change to or from summer time skips or repeats can be an hour or two off: a day after March 30 at 2:30 in Brussels is 3:30 on Spark and 1:30 on the local engine.
+* With dates before October 15, 1582, the day of the week, the day of the year and the difference between two dates can be different: Spark uses the Gregorian calendar for them, the local engine the Julian calendar.
+* A calculation with a Date as result stops the pipeline when that date is more than about 290,000 years away, such as the square of a large BigNumber as a Date.
 
 == FAQ on length and precision and data types affecting the results
 

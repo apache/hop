@@ -30,7 +30,5 @@
     }
   ],
   "name": "Direct",
-  "description": "",
-  "executionInfoLocationName": "local-audit",
-  "dataProfile": "first-last"
+  "description": ""
 }
