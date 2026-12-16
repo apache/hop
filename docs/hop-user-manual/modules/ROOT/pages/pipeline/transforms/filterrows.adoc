@@ -52,8 +52,8 @@ Essentially, to use an MDI field that is not selectable yet (say in a Filter row
 |===
 |Option|Description
 |Transform name|Optionally, you can change the name of this transform to fit your needs.
-|Send 'true' data to transform|The rows for which the condition specified is true are sent to this transform
-|Send 'false' data to transform|The rows for which the condition specified are false are sent to this transform
+|Send 'true' data to transform|The rows for which the condition specified is true are sent to this transform. The transform has to exist in the pipeline, otherwise the pipeline doesn't start. Leave it empty to drop these rows.
+|Send 'false' data to transform|The rows for which the condition specified is false are sent to this transform. The transform has to exist in the pipeline, otherwise the pipeline doesn't start. Leave it empty to drop these rows.
 |The Condition|
 |Add Condition| Click to add conditions. Add condition converts the original condition into a sub-level condition.
 

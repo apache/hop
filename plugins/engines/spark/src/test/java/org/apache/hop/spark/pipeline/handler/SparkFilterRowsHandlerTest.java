@@ -25,6 +25,7 @@ import static org.apache.hop.spark.pipeline.handler.NativeTransformHarness.trans
 import static org.apache.spark.sql.functions.col;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.apache.hop.core.Condition;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
@@ -472,6 +474,24 @@ class SparkFilterRowsHandlerTest {
             .searchValueMeta("n")
             .isSortedDescending());
     assertFalse(new SparkFilterRowsHandler().accepts(pipelineMeta, filter, new Variables()));
+  }
+
+  /** Hop's transform doesn't start either: the rows would silently be lost (#10004). */
+  @Test
+  void aTargetThatIsNotInThePipelineFails() throws Exception {
+    PipelineMeta pipelineMeta =
+        filter(atomic("n", Condition.Function.LARGER, null, integer(4)), true);
+    ((FilterRowsMeta) pipelineMeta.findTransform("filter").getTransform())
+        .setTrueTransformName("deleted transform");
+    pipelineMeta
+        .findTransform("filter")
+        .getTransform()
+        .searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
+    Dataset<Row> input = rows(INPUT, 10, 1, SparkFilterRowsHandlerTest::row);
+    HopException e =
+        assertThrows(
+            HopException.class, () -> run(pipelineMeta, new SparkFilterRowsHandler(), input));
+    assertTrue(e.getMessage().contains("deleted transform"));
   }
 
   @Test

@@ -134,12 +134,21 @@ public class SparkFilterRowsHandler extends SparkBaseTransformHandler
       PipelineMeta pipelineMeta,
       TransformMeta transformMeta,
       String target,
-      Dataset<Row> rows) {
+      Dataset<Row> rows)
+      throws HopException {
     if (Utils.isEmpty(target)) {
       return;
     }
     TransformMeta to = pipelineMeta.findTransform(target);
-    PipelineHopMeta hop = to == null ? null : pipelineMeta.findPipelineHop(transformMeta, to);
+    if (to == null) {
+      // As Hop's transform: its rows would silently be lost
+      throw new HopException(
+          "Filter rows '"
+              + transformMeta.getName()
+              + "' sends rows to a transform that doesn't exist in this pipeline: "
+              + target);
+    }
+    PipelineHopMeta hop = pipelineMeta.findPipelineHop(transformMeta, to);
     if (hop == null || !hop.isEnabled()) {
       return;
     }

@@ -43,8 +43,8 @@ else
 |===
 |Option|Description
 |Transform name|Name of the transform this name has to be unique in a single pipeline.
-|Destination transform for matching rows (optional)|The rows for which the written condition is evaluated to true are sent to this transform.
-|Destination transform for non-matching rows (optional)|The rows for which the written condition is evaluated to false are sent to this transform.
+|Destination transform for matching rows (optional)|The rows for which the written condition is evaluated to true are sent to this transform. The transform has to exist in the pipeline, otherwise the pipeline doesn't start. Leave it empty to drop these rows.
+|Destination transform for non-matching rows (optional)|The rows for which the written condition is evaluated to false are sent to this transform. The transform has to exist in the pipeline, otherwise the pipeline doesn't start. Leave it empty to drop these rows.
 |Condition (Java expression)|The Java expression the rows are filtered with, with Java syntax highlighting.
 It has to return a boolean.
 See <<_writing_a_condition>> and <<_examples>>.

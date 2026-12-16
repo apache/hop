@@ -174,8 +174,22 @@ public class JavaFilter extends BaseTransform<JavaFilterMeta, JavaFilterData> {
           targetStreams.get(0).getTransformMeta() != null
               || targetStreams.get(1).getTransformMeta() != null;
 
+      return targetExists("true", meta.getTargetName(0))
+          && targetExists("false", meta.getTargetName(1));
+    }
+    return false;
+  }
+
+  /**
+   * A target that isn't in the pipeline, such as a deleted transform, would silently lose the rows
+   * that go to it. A target that isn't set, or that has a disabled hop, drops them on purpose.
+   */
+  private boolean targetExists(String outcome, String targetName) {
+    if (Utils.isEmpty(targetName) || getPipelineMeta().findTransform(targetName) != null) {
       return true;
     }
+    logError(
+        BaseMessages.getString(PKG, "JavaFilter.Log.TargetTransformMissing", outcome, targetName));
     return false;
   }
 }
