@@ -20,7 +20,7 @@ limitations under the License.
 <workflow>
   <name>main-0014-session-setup</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
-  <description>Extensions and the secrets of storage connections on new DuckDB connections</description>
+  <description>The httpfs extension and the secrets of storage connections on new DuckDB connections</description>
   <extended_description/>
   <workflow_version/>
   <created_user>-</created_user>
@@ -49,34 +49,6 @@ limitations under the License.
       <attributes_hac/>
     </action>
     <action>
-      <name>0014-built-in-extension-offline.hpl</name>
-      <description/>
-      <type>PIPELINE</type>
-      <attributes/>
-      <filename>${PROJECT_HOME}/0014-built-in-extension-offline.hpl</filename>
-      <params_from_previous>N</params_from_previous>
-      <exec_per_row>N</exec_per_row>
-      <clear_rows>N</clear_rows>
-      <clear_files>N</clear_files>
-      <set_logfile>N</set_logfile>
-      <logfile/>
-      <logext/>
-      <add_date>N</add_date>
-      <add_time>N</add_time>
-      <loglevel>Basic</loglevel>
-      <set_append_logfile>N</set_append_logfile>
-      <wait_until_finished>Y</wait_until_finished>
-      <create_parent_folder>N</create_parent_folder>
-      <run_configuration>local</run_configuration>
-      <parameters>
-        <pass_all_parameters>Y</pass_all_parameters>
-      </parameters>
-      <parallel>N</parallel>
-      <xloc>224</xloc>
-      <yloc>64</yloc>
-      <attributes_hac/>
-    </action>
-    <action>
       <name>0014-query-log.hpl</name>
       <description/>
       <type>PIPELINE</type>
@@ -100,7 +72,7 @@ limitations under the License.
         <pass_all_parameters>Y</pass_all_parameters>
       </parameters>
       <parallel>N</parallel>
-      <xloc>416</xloc>
+      <xloc>224</xloc>
       <yloc>64</yloc>
       <attributes_hac/>
     </action>
@@ -128,7 +100,7 @@ limitations under the License.
         <pass_all_parameters>Y</pass_all_parameters>
       </parameters>
       <parallel>N</parallel>
-      <xloc>608</xloc>
+      <xloc>416</xloc>
       <yloc>64</yloc>
       <attributes_hac/>
     </action>
@@ -156,7 +128,7 @@ limitations under the License.
         <pass_all_parameters>Y</pass_all_parameters>
       </parameters>
       <parallel>N</parallel>
-      <xloc>800</xloc>
+      <xloc>608</xloc>
       <yloc>64</yloc>
       <attributes_hac/>
     </action>
@@ -164,17 +136,10 @@ limitations under the License.
   <hops>
     <hop>
       <from>Start</from>
-      <to>0014-built-in-extension-offline.hpl</to>
-      <enabled>Y</enabled>
-      <evaluation>Y</evaluation>
-      <unconditional>Y</unconditional>
-    </hop>
-    <hop>
-      <from>0014-built-in-extension-offline.hpl</from>
       <to>0014-query-log.hpl</to>
       <enabled>Y</enabled>
       <evaluation>Y</evaluation>
-      <unconditional>N</unconditional>
+      <unconditional>Y</unconditional>
     </hop>
     <hop>
       <from>0014-query-log.hpl</from>
