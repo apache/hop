@@ -243,6 +243,9 @@ public class IfNull extends BaseTransform<IfNullMeta, IfNullData> {
       throws Exception {
     if (setEmptystring) {
       row[i] = StringUtil.EMPTY_STRING;
+    } else if (Utils.isEmpty(realReplaceByValue)) {
+      // If the value is empty: consider it to be NULL.
+      row[i] = null;
     } else {
       // DO CONVERSION OF THE DEFAULT VALUE ...
       // Entered by user

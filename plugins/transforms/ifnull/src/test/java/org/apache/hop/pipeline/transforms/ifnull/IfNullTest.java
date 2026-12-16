@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.ifnull;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -36,6 +37,7 @@ import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
@@ -47,6 +49,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** Tests for IfNull transform */
 class IfNullTest {
@@ -187,6 +191,82 @@ class IfNullTest {
     IRowSet outputRowSet = transform.getOutputRowSets().get(0);
 
     assertRowSetMatches("", expectedRow, outputRowSet);
+  }
+
+  /** The three ways to pick what is replaced. */
+  private enum Mode {
+    FIELDS,
+    TYPES,
+    ALL
+  }
+
+  @ParameterizedTest
+  @EnumSource(Mode.class)
+  void emptyReplacementIsNull(Mode mode) throws HopException {
+    for (String value : new String[] {"${EMPTY}", "", null}) {
+      assertArrayEquals(new Object[] {null, null}, replaceNulls(mode, value, false));
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(Mode.class)
+  void setEmptyStringGivesAnEmptyString(Mode mode) throws HopException {
+    assertEquals("", replaceNulls(mode, "${EMPTY}", true)[0]);
+  }
+
+  @ParameterizedTest
+  @EnumSource(Mode.class)
+  void filledReplacementIsSet(Mode mode) throws HopException {
+    assertArrayEquals(new Object[] {"7", 7L}, replaceNulls(mode, "${FILLED}", false));
+  }
+
+  /** Runs a row with a null String and a null Integer through the transform. */
+  private Object[] replaceNulls(Mode mode, String value, boolean setEmptyString)
+      throws HopException {
+    IfNullMeta meta = new IfNullMeta();
+    switch (mode) {
+      case FIELDS -> {
+        meta.setSelectFields(true);
+        meta.setFields(createFields("s", "i"));
+        for (Field field : meta.getFields()) {
+          field.setValue(value);
+          field.setSetEmptyString(setEmptyString);
+        }
+      }
+      case TYPES -> {
+        meta.setSelectValuesType(true);
+        List<ValueType> valueTypes = new ArrayList<>();
+        for (String name : new String[] {"String", "Integer"}) {
+          ValueType valueType = new ValueType();
+          valueType.setName(name);
+          valueType.setValue(value);
+          valueType.setSetEmptyString(setEmptyString);
+          valueTypes.add(valueType);
+        }
+        meta.setValueTypes(valueTypes);
+      }
+      case ALL -> {
+        meta.setReplaceAllByValue(value);
+        meta.setSetEmptyStringAll(setEmptyString);
+      }
+    }
+
+    IfNull transform =
+        new IfNull(smh.transformMeta, meta, new IfNullData(), 0, smh.pipelineMeta, smh.pipeline);
+    transform.setVariable("EMPTY", "");
+    transform.setVariable("FILLED", "7");
+    transform.init();
+    transform.setInputRowMeta(
+        buildInputRowMeta(new ValueMetaString("s"), new ValueMetaInteger("i")));
+    transform.addRowSetToInputRowSets(buildInputRowSet(null, null));
+    IRowSet output = new QueueRowSet();
+    transform.addRowSetToOutputRowSets(output);
+
+    while (transform.processRow()) {
+      // Process all rows
+    }
+    assertEquals(0, transform.getErrors());
+    return output.getRow();
   }
 
   private void assertRowSetMatches(String msg, Object[] expectedRow, IRowSet outputRowSet) {

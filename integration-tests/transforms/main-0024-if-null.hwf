@@ -63,6 +63,9 @@ limitations under the License.
         <test_name>
           <name>0024-if-null-all-fields UNIT</name>
         </test_name>
+        <test_name>
+          <name>0024-if-null-empty-value UNIT</name>
+        </test_name>
       </test_names>
       <parallel>N</parallel>
       <xloc>336</xloc>

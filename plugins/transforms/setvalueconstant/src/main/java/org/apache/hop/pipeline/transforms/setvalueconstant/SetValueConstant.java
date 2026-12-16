@@ -114,11 +114,12 @@ public class SetValueConstant extends BaseTransform<SetValueConstantMeta, SetVal
             data.getRealReplaceByValues()[i] = StringUtil.EMPTY_STRING;
           } else {
             // set specified value
+            String value = check.getReplaceValue();
             if (meta.isUsingVariables()) {
-              data.getRealReplaceByValues()[i] = resolve(check.getReplaceValue());
-            } else {
-              data.getRealReplaceByValues()[i] = check.getReplaceValue();
+              value = resolve(value);
             }
+            // If the value is empty: consider it to be NULL.
+            data.getRealReplaceByValues()[i] = Utils.isEmpty(value) ? null : value;
           }
         }
       } else {

@@ -1,0 +1,48 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "variable_empty_state",
+          "data_set_field": "variable_empty_state"
+        },
+        {
+          "transform_field": "blank_state",
+          "data_set_field": "blank_state"
+        },
+        {
+          "transform_field": "blank_flag_state",
+          "data_set_field": "blank_flag_state"
+        },
+        {
+          "transform_field": "variable_filled_state",
+          "data_set_field": "variable_filled_state"
+        },
+        {
+          "transform_field": "integer_empty_state",
+          "data_set_field": "integer_empty_state"
+        }
+      ],
+      "field_order": [
+        "variable_empty_state",
+        "blank_state",
+        "blank_flag_state",
+        "variable_filled_state",
+        "integer_empty_state"
+      ],
+      "transform_name": "Verify",
+      "data_set_name": "golden-set-value-constant-empty-value"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0139-set-value-constant-empty-value UNIT",
+  "description": "",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0139-set-value-constant-empty-value.hpl",
+  "test_type": "UNIT_TEST"
+}
