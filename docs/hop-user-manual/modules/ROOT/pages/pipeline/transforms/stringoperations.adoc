@@ -43,7 +43,7 @@ The String Operations transform can perform the following string operations on a
 |Out stream field|Designate the name of the field to be created.
 |Trim type|Designate the trim type: none, left, right, or both.
 See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
-|Trim characters|Which characters the trim removes:
+|Trim characters a|Which characters the trim removes:
 
 * `whitespace` (the default): the characters every Hop trim removes, listed in xref:pipeline/formatting-values.adoc#trimming[Trimming].
 * `spaces only`: only the space character (U+0020).
@@ -55,7 +55,7 @@ Space, the no-break spaces, the other Unicode spaces and the line and paragraph 
 Transforms saved before this option existed trim `whitespace`.
 |Characters to trim|With `custom characters`: every character to remove from the start and the end of the value, typed one after the other.
 For example `0` removes leading zeros with trim type `left`, and `"'` removes double and single quotes.
-Order does not matter: with trim type `both`, `#-` turns `#-#abc-#` into `abc`.
+Order does not matter: with trim type `both`, `+#-+` turns `+#-#abc-#+` into `abc`.
 Variables are resolved.
 When the list is empty, nothing is trimmed.
 |Lower/Upper|Designate upper or lowercase.
