@@ -46,3 +46,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `graph-databases/vector-search.hwf`, which checks that the graph database connection `demo-neo4j` answers before it creates vector indexes and loads and searches vectors, see xref:pipeline/transforms/graph-vector-search.adoc[Graph vector search].
+The connection `demo-neo4j` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.

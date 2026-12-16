@@ -124,3 +124,8 @@ Leave the name of an output field empty to leave the field out.
 
 A node with several labels counts for each of them.
 A property is mandatory for a label when every node with that label has it, whatever its other labels.
+
+== Samples
+
+The samples project has `graph-databases/get-graph-schema.hpl`, which reads the schema of the Memgraph database of the connection `demo-memgraph` and writes a row per property to the log.
+After `graph-databases/social-network-memgraph.hpl`, that is `id` and `name` of `Person`, `code` and `name` of `Company`, and a row for the relationship `WORKS_AT` from `Person` to `Company`. The connection `demo-memgraph` takes its server from the variables `MEMGRAPH_HOSTNAME` and `MEMGRAPH_PORT`.

@@ -94,7 +94,7 @@ Each property of the relationship is a column of its table.
 * *Get from model*: adds a row with the defaults for every node and relationship of the graph model without a row, so you can change them.
 * *Show SQL*: shows the statements the action executes. It connects to the database to see which tables exist.
 
-== Example
+== Samples
 
 The samples project has a complete example.
 It needs Oracle Database 23ai, or another database with SQL/PGQ property graphs, and a relational database connection called `oracle-23ai`.

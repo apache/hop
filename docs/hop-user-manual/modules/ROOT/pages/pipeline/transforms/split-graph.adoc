@@ -40,3 +40,8 @@ The graph comes for example from the xref:pipeline/transforms/graph-query.adoc[G
 |ID outputfield|id|the output field to write the ID to
 |Property set output field|propertySet|the field name to write the property set for a node or relationship to
 |===
+
+== Samples
+
+The samples project has `graph-databases/graph-csv-export.hpl`, which needs no database.
+A Graph output transform with *Return graph data?* builds a graph per row of a person and the company they work at, and Split graph turns each graph into a row per node and relationship: 12 rows for 4 people, which the pipeline writes to the log.

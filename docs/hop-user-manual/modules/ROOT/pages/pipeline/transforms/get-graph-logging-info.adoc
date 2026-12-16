@@ -48,3 +48,8 @@ Specify a field for every date you need.
 |Specified workflow: Previous execution date|the workflow name|the start date of the last finished execution of the workflow
 |Specified workflow: Previous success date|the workflow name|the start date of the last execution of the workflow which finished without errors
 |===
+
+== Samples
+
+The samples project has `graph-databases/graph-logging.hwf`, which sets `HOP_GRAPH_LOGGING_CONNECTION` to `demo-neo4j` and runs `graph-databases/graph-logging-info.hpl` twice.
+In that pipeline Get graph logging info reads the dates of the previous successful execution and of the previous execution of the pipeline `graph-logging-info`. They are empty at the first run, and the start of the first run at the second. The connection `demo-neo4j` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.

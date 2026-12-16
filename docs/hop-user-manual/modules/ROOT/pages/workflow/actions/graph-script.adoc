@@ -81,3 +81,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `neo4j/neo4j-script-simple-sample.hwf`, which runs a script of three `MERGE` statements on the connection `demo`, to create the `Color` nodes `red`, `green` and `blue` with their `rgb` value.
+The connection `demo` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.
