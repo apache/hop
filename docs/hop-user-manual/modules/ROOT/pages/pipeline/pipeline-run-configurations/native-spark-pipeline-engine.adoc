@@ -397,12 +397,14 @@ Set *Design for* on the pipeline toolbar to the Native Spark engine and every tr
 |image:pipeline/spark/spark-plan-hop-fused.svg[Blue disc with two linked rings,width=24px] |Hop transform in a chain: runs together with its Hop neighbours, so the rows are converted once for the chain.
 |image:pipeline/spark/spark-plan-one-stream.svg[Amber triangle with a 1,width=24px] |One stream: the transform needs all rows in their order, so it runs in one Spark task, without parallelism.
 |image:pipeline/spark/spark-plan-driver.svg[Blue disc with a single node,width=24px] |On the driver: the transform's rows are collected on the Spark driver and it runs there once (*Spark Run Mode*).
+|image:pipeline/spark/spark-plan-once.svg[Blue disc with a 1,width=24px] |Once: the transform has no main input (Data grid, Text file input ...) or reads its inputs itself, so it runs once, in one Spark task. The rows of its other inputs are collected on the driver first.
+|image:pipeline/spark/spark-plan-refused.svg[Red disc with a cross,width=24px] |Refused: the engine doesn't run the pipeline, see <<refused-pipelines>>. The tooltip gives the reason, the same one a run stops with.
 |===
 
 When a transform with a Spark version runs as Hop's transform, the tooltip says why. Some examples:
 
 * Group by and Unique rows (HashSet): Spark only puts the rows of a group, or of a key, on one partition, and Hop's transform works on each partition.
-* Add sequence: it takes its values from a database sequence, or reads its counter settings from a transform.
+* Add sequence: it takes its values from a database sequence, or reads its counter settings from a transform (then Hop's transform counts all rows on one stream).
 * Table input: it isn't a plain partitioned read.
 * Unique rows: its error hop has a limit on the number or percentage of errors, and Spark can't stop a run at the Nth error.
 * One of its settings has no Spark version, such as a collator in Sort rows.
@@ -410,7 +412,10 @@ When a transform with a Spark version runs as Hop's transform, the tooltip says 
 
 The tooltip also names the transforms of a Hop chain, and the *Spark Run Mode* that puts a transform on the driver.
 
-The badges follow the engine's default run configuration and the row layouts known at design time. The log of a run says how every transform really ran.
+A transform with a Spark version can still turn to Hop's transform when the run finds something the plan can't see: the tooltip says so. Parquet file input decides per file, Calculator with dates on the time zone of the Spark session.
+
+The badges follow the pipeline run configuration marked as default when it runs on the native Spark engine, else the first native Spark run configuration by name; the tooltip names it. Without one they follow the engine's defaults.
+They use the row layouts known at design time. The log of a run says how every transform really ran.
 
 ==== Row numbers and the whole stream
 
@@ -585,7 +590,18 @@ Use a xref:pipeline/pipeline-run-configurations/beam-spark-pipeline-engine.adoc[
 * xref:pipeline/transforms/beamtimestamp.adoc[Beam timestamp]
 * xref:pipeline/transforms/beamwindow.adoc[Beam window]
 
+[[refused-pipelines]]
 ==== Refused by the engine
+
+The engine checks a pipeline before Spark starts, in Hop GUI and in hop-run, Hop Server or any other place a pipeline runs, and refuses it, naming every transform and the reason, when:
+
+* a transform plugin isn't installed in this Hop: Hop loads the pipeline with a placeholder, which can't run;
+* a transform distributes its rows over several next transforms (data movement *distribute*, round robin). On the local engine each next transform gets a share of the rows; Spark would give every next transform all rows. Choose *copy* instead, or send the rows with target streams (Filter rows, Switch / case);
+* a transform is partitioned with *Mirror to all partitions*;
+* the child pipeline of a Simple mapping or a Mapping (multiple inputs/outputs) holds a transform that isn't installed or that the engine refuses: the child pipeline runs inside the partitions;
+* the pipeline holds one of the transforms below.
+
+The badges show the same refusals.
 
 The engine refuses to run a pipeline with one of these transforms, and names the transform and the reason.
 Each of them gives wrong rows or no rows when it runs in Spark partitions.
@@ -622,7 +638,7 @@ Other:
 Some transforms work, but not with every kind of value or hop:
 
 * Values of type JSON, UUID, Graph and Vector can't be converted to Spark rows.
-* A transform can only have several outgoing hops when they are target streams (for example the true and false outputs of Filter Rows) or an error hop.
+* A transform with several outgoing hops copies its rows to every next transform, sends them with target streams (for example the true and false outputs of Filter Rows), or sends its errors over an error hop. Distributing the rows over the next transforms is refused, see <<refused-pipelines>>.
 * Transforms of separately installed plugins (Kafka, Mail) can fail to load inside Spark's generated code.
 
 A transform marked *maybe* on its page has no test that shows it works on the native Spark engine, mostly because it needs an outside service.

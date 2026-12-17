@@ -69,8 +69,9 @@ public class SparkAddSequenceHandler extends SparkBaseTransformHandler {
           SparkTransformPlan.Kind.HOP, "SparkTransformPlan.AddSequence.Database");
     }
     if (!Utils.isEmpty(meta.getConfigurationTransform())) {
+      // Hop's counter, on one stream of all rows: the values stay unique (SparkOneOrderedStream)
       return SparkTransformPlan.of(
-          SparkTransformPlan.Kind.HOP, "SparkTransformPlan.AddSequence.CounterTransform");
+          SparkTransformPlan.Kind.ONE_STREAM, "SparkTransformPlan.AddSequence.CounterTransform");
     }
     if (pipelineMeta.findPreviousTransforms(transformMeta, false).isEmpty()) {
       return new SparkTransformPlan(SparkTransformPlan.Kind.HOP, null);
@@ -110,7 +111,7 @@ public class SparkAddSequenceHandler extends SparkBaseTransformHandler {
                 + transformMeta.getName()
                 + "' reads its counter settings from transform '"
                 + configurationTransform
-                + "': every partition keeps a counter of its own, the values are not unique");
+                + "': Hop's transform counts all rows on one stream");
       }
       genericHandler.handleTransform(
           log,

@@ -897,7 +897,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
    * Switch/Case cases, Pipeline/Workflow Executor result hops, …). Empty when the transform only
    * has a default main hop.
    */
-  static List<String> resolveTargetTransformNames(TransformMeta transformMeta) {
+  public static List<String> resolveTargetTransformNames(TransformMeta transformMeta) {
     if (transformMeta == null || transformMeta.getTransform() == null) {
       return List.of();
     }
