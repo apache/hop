@@ -235,6 +235,21 @@ public enum HopExtensionPoint {
   ProjectHome("Calculates the home folder of a project: {project name, home folder}"),
 
   /**
+   * Provide the project and environment operations to plugins that do not depend on the projects
+   * plugin. Payload is {@link org.apache.hop.core.projects.ProjectsServiceLocator.Request}; the
+   * projects plugin sets its {@link org.apache.hop.core.projects.IProjectsService}.
+   */
+  HopProjectsService("Provide the projects service (ProjectsServiceLocator.Request)"),
+
+  /**
+   * Provide plugin checks and installs to plugins that do not depend on the marketplace. Payload is
+   * {@link org.apache.hop.core.plugins.installspec.PluginInstallServiceLocator.Request}; the
+   * marketplace sets its {@link org.apache.hop.core.plugins.installspec.IPluginInstallService}.
+   */
+  HopPluginInstallService(
+      "Provide the plugin install service (PluginInstallServiceLocator.Request)"),
+
+  /**
    * The native Spark engine asks for the submitter and staging store of a cluster type that another
    * plugin provides. Payload is {@code SparkClusterTarget}; the Databricks plugin answers for the
    * Databricks cluster type, so the Spark engine plugin does not depend on it.
