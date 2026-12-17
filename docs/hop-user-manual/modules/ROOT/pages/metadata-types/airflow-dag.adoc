@@ -13,6 +13,7 @@ software distributed under the License is distributed on an
 KIND, either express or implied.  See the License for the
 specific language governing permissions and limitations
 under the License.
+////
 :imagesdir: ../../assets/images/
 :page-pagination:
 :description: Airflow DAG metadata: one Apache Airflow DAG of a workflow, with its schedule, limits and parameter values
