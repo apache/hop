@@ -46,6 +46,7 @@
         <module>rest</module>
         <module>setup</module>
         <module>static-schema</module>
+        <module>templates</module>
         <module>testing</module>
     </modules>
 
