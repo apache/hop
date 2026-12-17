@@ -19,7 +19,6 @@ package org.apache.hop.run;
 
 import lombok.Getter;
 import lombok.Setter;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.HopVersionProvider;
@@ -32,6 +31,7 @@ import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.logging.Slf4jLoggingEventListener;
 import org.apache.hop.core.plugins.JarCache;
 import org.apache.hop.hop.Hop;
+import org.apache.hop.hop.KeyValueOptions;
 import org.apache.hop.lineage.hub.LineageHub;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.util.HopMetadataInstance;
@@ -69,9 +69,7 @@ public class HopRun extends HopRunBase implements Runnable, IHasHopMetadataProvi
       //
       hopRun.cmd = new CommandLine(hopRun);
 
-      if (args.length > 0) {
-        hopRun.prepareInternalOptions(new CommandLine(hopRun), args);
-      }
+      KeyValueOptions.parseBeforeStartup(new CommandLine(hopRun), args);
 
       // Apply the system properties to the JVM
       //
@@ -158,31 +156,6 @@ public class HopRun extends HopRunBase implements Runnable, IHasHopMetadataProvi
   }
 
   public void applySystemProperties() {
-    // Set some System properties if there were any
-    //
-    if (systemProperties != null) {
-      for (String parameter : systemProperties) {
-        String[] split = parameter.split("=", 2);
-        String key = split.length > 0 ? split[0] : null;
-        String value = split.length > 1 ? split[1] : null;
-        if (StringUtils.isNotEmpty(key) && StringUtils.isNotEmpty(value)) {
-          System.setProperty(key, value);
-        }
-      }
-    }
-  }
-
-  private void prepareInternalOptions(CommandLine cmd, String[] args) {
-    for (String arg : args) {
-      if (arg.startsWith("-h") || arg.startsWith("--help")) {
-        return;
-      }
-    }
-
-    String[] helpArgs = new String[args.length + 1];
-    System.arraycopy(args, 0, helpArgs, 0, args.length);
-    helpArgs[args.length] = "-h";
-
-    cmd.parseArgs(helpArgs);
+    KeyValueOptions.applySystemProperties(systemProperties, systemPropertiesSeparator);
   }
 }

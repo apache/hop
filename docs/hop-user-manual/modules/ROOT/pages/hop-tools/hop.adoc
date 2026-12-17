@@ -35,11 +35,11 @@ The command list depends on the plugins in your installation; the sample below i
 $ ./hop help
 Usage: hop [-hV] [--dev-debug] [--dev-debug-wait] [-ime]
            [-e=<environmentOption>] [-j=<projectOption>]
+           [-ss=<systemPropertiesSeparator>]
            [--environment-conf-files=<environmentConfigFiles>[,
            <environmentConfigFiles>...]]... [--environments=<environments>[,
            <environments>...]]... [-pl=<projectLocations>[,
-           <projectLocations>...]]... [-s=<systemProperties>[,
-           <systemProperties>...]]... [COMMAND]
+           <projectLocations>...]]... [-s=<systemProperties>]... [COMMAND]
       --dev-debug         Allow a Hop developer to debug remotely
       --dev-debug-wait    Allow a Hop developer to debug remotely. The script
                             will wait until a debugging session is set up.
@@ -61,8 +61,13 @@ Usage: hop [-hV] [--dev-debug] [--dev-debug-wait] [-ime]
       -pl, --project-locations=<projectLocations>[,<projectLocations>...]
                           Comma-separated list of project locations
                             (name=location or archive files)
-  -s, --system-properties=<systemProperties>[,<systemProperties>...]
-                          A comma separated list of KEY=VALUE pairs
+  -s, --system-properties=<systemProperties>
+                          A list of KEY=VALUE pairs (default separator: comma).
+                            For values containing the separator, wrap in double
+                            quotes, e.g. -s 'key1="value1,value2"'
+      -ss, --system-properties-separator=<systemPropertiesSeparator>
+                          The separator between the KEY=VALUE pairs of
+                            --system-properties (default is ,)
   -V, --version           Print version information and exit.
 Commands:
   help          Display help information about the specified command.
@@ -128,7 +133,8 @@ The commands marked optional only exist once their plugin is installed from the 
 |`-pl`|`--project-locations`|Comma-separated project locations to register for this process only (`name=/path`, a zip/jar, or a bare folder). See xref:projects/advanced.adoc#_use_a_project_without_hop_config_json[Use a project without hop-config.json].
 ||`--environments`|Comma-separated environment definitions (`name=[project:]file1;file2`) registered in memory for this process.
 ||`--environment-conf-files` / `--environment-config-files`|Extra environment configuration files to apply to the enabled project or environment.
-|`-s`|`--system-properties`|A comma separated list of KEY=VALUE pairs, set before Hop starts.
+|`-s`|`--system-properties`|A comma separated list of KEY=VALUE pairs, set before Hop starts. A value with a comma goes between double quotes. See the xref:hop-run/index.adoc#_system_property_examples[examples].
+|`-ss`|`--system-properties-separator`|The separator between the KEY=VALUE pairs of `--system-properties` (default is ",").
 |`-V`|`--version`|Show the current Hop version.
 |===
 

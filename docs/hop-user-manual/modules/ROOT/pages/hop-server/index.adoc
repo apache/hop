@@ -41,11 +41,17 @@ On Windows, this is `hop-server.bat`, on Mac and Linux, run `./hop-server.sh`.
 
 [source,bash]
 ----
-Usage: <main class> [-ahV] [-gs] [-e=<environmentOption>] [-id=<id>]
+Usage: <main class> [-ahV] [-gs] [-ime] [-e=<environmentOption>] [-id=<id>]
                     [-j=<projectOption>] [-l=<level>] [-n=<serverName>]
-                    [-p=<password>] [-ps=<pipelineName>] [-u=<username>]
-                    [-ws=<workflowName>] [-s=<systemProperties>[,
-                    <systemProperties>...]]... [<parameters>...]
+                    [-p=<password>] [-ps=<pipelineName>]
+                    [-ss=<systemPropertiesSeparator>] [-swt=<shutdownTimeout>]
+                    [-u=<username>] [-ws=<workflowName>]
+                    [-xs=<crossSitePolicy>]
+                    [--environment-conf-files=<environmentConfigFiles>[,
+                    <environmentConfigFiles>...]]...
+                    [--environments=<environments>[,<environments>...]]...
+                    [-pl=<projectLocations>[,<projectLocations>...]]...
+                    [-s=<systemProperties>]... [<parameters>...]
 Run a Hop server
       [<parameters>...]   One XML configuration file or a hostname and port
   -a, --auth              Does the Hop web server have authentication enabled
@@ -68,8 +74,13 @@ Run a Hop server
   -ps, --pipeline-status=<pipelineName>
                           List the status of the pipeline with this name (also
                             specify the -id option)
-  -s, --system-properties=<systemProperties>[,<systemProperties>...]
-                          A comma separated list of KEY=VALUE pairs
+  -s, --system-properties=<systemProperties>
+                          A list of KEY=VALUE pairs (default separator: comma).
+                            For values containing the separator, wrap in double
+                            quotes, e.g. -s 'key1="value1,value2"'
+      -ss, --system-properties-separator=<systemPropertiesSeparator>
+                          The separator between the KEY=VALUE pairs of
+                            --system-properties (default is ,)
   -u, --userName=<username>
                           The server user name.  Required for administrative
                             operations only, not for starting the server.
@@ -114,8 +125,13 @@ Required for administrative operations only, not for starting the server.
 
 |-s
 |--system-properties
-|Manually set system environment variables.
+|Set Java system properties before the server starts.
 Specify a comma separated list of KEY=VALUE pairs.
+A value with a comma goes between double quotes, see the xref:hop-run/index.adoc#_system_property_examples[examples].
+
+|-ss
+|--system-properties-separator
+|The separator between the KEY=VALUE pairs of `--system-properties` (default is ",").
 
 |-e
 |--environment

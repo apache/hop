@@ -25,6 +25,8 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.PipelineExecutionConfiguration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import picocli.CommandLine;
 
 /** A declared parameter gets the -p value or its default, never a same-named variable (#9003). */
@@ -52,6 +54,35 @@ class HopRunParametersTest {
 
     assertEquals("from-command-line", variables.getVariable("OTHER"));
     assertEquals("from-default", variables.getVariable(PARAMETER));
+  }
+
+  /** The forms in the hop-run documentation, as the shell passes them on. */
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      quoteCharacter = '`',
+      value = {
+        "P_2517=value1,OTHER=value2             | value1            | value2",
+        "P_2517=This has spaces,OTHER=value2    | This has spaces   | value2",
+        "P_2517=\"value1,value2\",OTHER=x       | value1,value2     | x",
+        "P_2517=\"\"with quotes\"\",OTHER=x     | \"with quotes\"     | x",
+        "P_2517=\",OTHER=x\",OTHER=y            | ,OTHER=x          | y",
+        "OTHER=x,P_2517=\"                      | \"                 | x"
+      })
+  void documentedQuoting(String option, String parameter, String other) throws Exception {
+    IVariables variables = run("OTHER", "from-project", "-p", option);
+
+    assertEquals(parameter, variables.getVariable(PARAMETER));
+    assertEquals(other, variables.getVariable("OTHER"));
+  }
+
+  @Test
+  void parametersSeparatorLeavesCommasAlone() throws Exception {
+    IVariables variables =
+        run("OTHER", "from-project", "-ps", ";", "-p", PARAMETER + "=1,2;OTHER=\"a;b\"");
+
+    assertEquals("1,2", variables.getVariable(PARAMETER));
+    assertEquals("a;b", variables.getVariable("OTHER"));
   }
 
   /**

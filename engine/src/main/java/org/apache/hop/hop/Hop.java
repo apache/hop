@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.HopVersionProvider;
@@ -58,9 +57,16 @@ import picocli.CommandLine.Model.OptionSpec;
 public class Hop {
   @CommandLine.Option(
       names = {"-s", "--system-properties"},
-      description = "A comma separated list of KEY=VALUE pairs",
-      split = ",")
+      description =
+          "A list of KEY=VALUE pairs (default separator: comma). "
+              + "For values containing the separator, wrap in double quotes, e.g. -s 'key1=\"value1,value2\"'")
   private String[] systemProperties = null;
+
+  @CommandLine.Option(
+      names = {"-ss", "--system-properties-separator"},
+      description =
+          "The separator between the KEY=VALUE pairs of --system-properties (default is ,)")
+  private String systemPropertiesSeparator = null;
 
   @CommandLine.Option(
       names = {"--dev-debug"},
@@ -100,9 +106,7 @@ public class Hop {
 
     hop.cmd = new CommandLine(hop);
 
-    if (args.length > 0) {
-      hop.prepareInternalOptions(new CommandLine(hop), args);
-    }
+    KeyValueOptions.parseBeforeStartup(new CommandLine(hop), args);
 
     // We want to apply system properties before we boot up Hop, the plugins, and everything
     // associated.
@@ -206,20 +210,6 @@ public class Hop {
     }
   }
 
-  private void prepareInternalOptions(CommandLine cmd, String[] args) {
-    for (String arg : args) {
-      if (arg.startsWith("-h") || arg.startsWith("--help")) {
-        return;
-      }
-    }
-
-    String[] helpArgs = new String[args.length + 1];
-    System.arraycopy(args, 0, helpArgs, 0, args.length);
-    helpArgs[args.length] = "-h";
-
-    cmd.parseArgs(helpArgs);
-  }
-
   /**
    * Mixins are not loaded yet, so scan the raw arguments for in-memory flags before {@link
    * HopEnvironment#init()} can write hop-config.json.
@@ -247,18 +237,7 @@ public class Hop {
   }
 
   public void applySystemProperties() {
-    // Set some System properties if there were any
-    //
-    if (systemProperties != null) {
-      for (String parameter : systemProperties) {
-        String[] split = parameter.split("=", 2);
-        String key = split.length > 0 ? split[0] : null;
-        String value = split.length > 1 ? split[1] : null;
-        if (StringUtils.isNotEmpty(key) && StringUtils.isNotEmpty(value)) {
-          System.setProperty(key, value);
-        }
-      }
-    }
+    KeyValueOptions.applySystemProperties(systemProperties, systemPropertiesSeparator);
   }
 
   public static void addMixinPlugins(CommandLine cmd, String category) throws HopPluginException {

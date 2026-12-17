@@ -43,11 +43,17 @@ You'll see the option listed in a similar output to the one below:
 .Output of help
 [source,bash]
 ----
-Usage: <main class> [-ho] [-e=<environmentOption>] [-f=<filename>]
-                    [-j=<projectOption>] [-l=<level>]
-                    [-r=<runConfigurationName>] [-ps=<parametersSeparator] [-p=<parameters>[,
-                    <parameters>...]]... [-s=<systemProperties>[,
-                    <systemProperties>...]]...
+Usage: <main class> [-hov] [-au] [-ime] [-lfa] [-a=<startActionName>]
+                    [-e=<environmentOption>] [-f=<filename>]
+                    [-j=<projectOption>] [-l=<level>] [-lf=<logFile>]
+                    [-m=<metadataExportFile>] [-ps=<parametersSeparator>]
+                    [-r=<runConfigurationName>] [-rj=<resultJsonFile>]
+                    [-ss=<systemPropertiesSeparator>] [-swt=<shutdownTimeout>]
+                    [--environment-conf-files=<environmentConfigFiles>[,
+                    <environmentConfigFiles>...]]...
+                    [--environments=<environments>[,<environments>...]]...
+                    [-p=<parameters>]... [-pl=<projectLocations>[,
+                    <projectLocations>...]]... [-s=<systemProperties>]...
   -a, --startaction=<startActionName>
                           The name of the action where to start a workflow
   -au, --allow-unsupported
@@ -81,8 +87,13 @@ Usage: <main class> [-ho] [-e=<environmentOption>] [-f=<filename>]
                           The file where hop-run writes the outcome of the run as JSON when it
                           ends: whether it succeeded, its counters and, when it failed, why.
                           Experimental.
-  -s, --system-properties=<systemProperties>[,<systemProperties>...]
-                          A comma separated list of KEY=VALUE pairs
+  -s, --system-properties=<systemProperties>
+                          A list of KEY=VALUE pairs (default separator: comma).
+                            For values containing the separator, wrap in double
+                            quotes, e.g. -s 'key1="value1,value2"'
+  -ss, --system-properties-separator=<systemPropertiesSeparator>
+                          The separator between the KEY=VALUE pairs of
+                            --system-properties (default is ,)
   -swt, --shutdown-timeout=<shutdownTimeout>
                           The maximum number of seconds to wait for the pipeline or workflow to stop
                           when hop-run receives a termination signal (default 5)
@@ -164,7 +175,12 @@ Check the xref:pipeline/pipeline-run-configurations/pipeline-run-configurations.
 
 |```-s```
 |```--system-properties```
-|A comma separated list of KEY=VALUE pairs
+|A comma separated list of KEY=VALUE pairs.
+A value with a comma goes between double quotes, see <<_system_property_examples>>.
+
+|```-ss```
+|```--system-properties-separator```
+|The separator between the KEY=VALUE pairs of `--system-properties` (default is ",").
 
 |```-swt```
 |```--shutdown-timeout```
@@ -464,6 +480,44 @@ Result:
 |Key|value
 |key1|"String with spaces"
 |===
+
+==== Another separator
+With another separator, a value can contain commas without quotes around it.
+Put the separator between single quotes when it has a meaning in the shell, such as `;`.
+----
+--parameters-separator=';' --parameters='key1=value1,value2;key2=value3'
+----
+Result:
+[options="header"]
+|===
+|Key|value
+|key1|value1,value2
+|key2|value3
+|===
+
+=== System Property Examples
+The values of `-s` (`--system-properties`) follow the same rules for quotes as the parameters above: a separator between double quotes doesn't split the value, and one pair of double quotes around the value is removed.
+The `hop` and `hop-server` commands read this option in the same way.
+
+The single quotes in these examples keep the shell from removing the double quotes.
+
+[options="header"]
+|===
+|Option|Key|Value
+|`-s 'key1=value1,key2=value2'`|key1 +
+key2|value1 +
+value2
+|`-s 'key1="value1,value2",key2=value3'`|key1 +
+key2|value1,value2 +
+value3
+|`-s 'key1=""String with spaces""'`|key1|"String with spaces"
+|`-s 'key1=""'`|key1|an empty value
+|`-ss ';' -s 'key1=value1,value2;key2=value3'`|key1 +
+key2|value1,value2 +
+value3
+|===
+
+You can also repeat the option: `-s key1=value1 -s key2=value2`.
 
 == Scheduling
 

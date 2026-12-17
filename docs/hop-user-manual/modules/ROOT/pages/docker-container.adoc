@@ -185,7 +185,8 @@ You can use this for example to fetch Hop project files from S3 or gitlab.
 |```HOP_SYSTEM_PROPERTIES```
 |
 | The system properties that should be set during execution.
-You can specify the properties as a comma separated list, e.g. `PROP1=xxx,PROP2=yyy`
+You can specify the properties as a comma separated list, e.g. `PROP1=xxx,PROP2=yyy`.
+A value with a comma goes between double quotes, e.g. `PROP1="xxx,zzz",PROP2=yyy`.
 
 |```HOP_START_ACTION```
 |
