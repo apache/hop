@@ -52,6 +52,8 @@ public class ParquetOutputMeta extends BaseTransformMeta<ParquetOutput, ParquetO
   public static final String GROUP_FIELDS = "i18n::ParquetOutputMeta.Group.Fields";
 
   public static final String WIDGET_FILENAME_BASE = "filenameBase";
+  public static final String WIDGET_FILENAME_IN_FIELD = "filenameInField";
+  public static final String WIDGET_FILENAME_FIELD = "filenameField";
   public static final String WIDGET_FILENAME_EXTENSION = "filenameExtension";
   public static final String WIDGET_FILENAME_INCLUDE_DATE = "filenameIncludingDate";
   public static final String WIDGET_FILENAME_INCLUDE_TIME = "filenameIncludingTime";
@@ -85,6 +87,33 @@ public class ParquetOutputMeta extends BaseTransformMeta<ParquetOutput, ParquetO
       groupOrder = "0100")
   @HopMetadataProperty(key = "filename_base")
   private String filenameBase;
+
+  @GuiWidgetElement(
+      id = WIDGET_FILENAME_IN_FIELD,
+      order = "0150",
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::ParquetOutputDialog.FilenameInField.Label",
+      toolTip = "i18n::ParquetOutputMeta.FilenameInField.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GROUP_FILE,
+      groupOrder = "0100")
+  @HopMetadataProperty(key = "filename_in_field")
+  private boolean filenameInField;
+
+  @GuiWidgetElement(
+      id = WIDGET_FILENAME_FIELD,
+      order = "0160",
+      type = GuiElementType.COMBO,
+      variables = true,
+      label = "i18n::ParquetOutputDialog.FilenameField.Label",
+      toolTip = "i18n::ParquetOutputMeta.FilenameField.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GROUP_FILE,
+      groupOrder = "0100")
+  @HopMetadataProperty(key = "filename_field")
+  private String filenameField;
 
   @GuiWidgetElement(
       id = WIDGET_FILENAME_EXTENSION,
@@ -344,6 +373,8 @@ public class ParquetOutputMeta extends BaseTransformMeta<ParquetOutput, ParquetO
 
   public ParquetOutputMeta(ParquetOutputMeta m) {
     this.filenameBase = m.filenameBase;
+    this.filenameInField = m.filenameInField;
+    this.filenameField = m.filenameField;
     this.filenameExtension = m.filenameExtension;
     this.filenameIncludingDate = m.filenameIncludingDate;
     this.filenameIncludingTime = m.filenameIncludingTime;
