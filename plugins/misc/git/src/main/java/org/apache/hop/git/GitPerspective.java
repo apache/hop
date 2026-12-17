@@ -94,6 +94,8 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.SWTException;
 import org.eclipse.swt.custom.SashForm;
 import org.eclipse.swt.custom.TreeEditor;
+import org.eclipse.swt.graphics.GC;
+import org.eclipse.swt.graphics.Image;
 import org.eclipse.swt.layout.FormAttachment;
 import org.eclipse.swt.layout.FormData;
 import org.eclipse.swt.layout.FormLayout;
@@ -249,7 +251,22 @@ public class GitPerspective implements IHopPerspective {
   private Menu remoteMenu;
   private GuiMenuWidgets historyMenuWidgets;
 
+  /** {@code RWT.CUSTOM_ITEM_HEIGHT}; RWT is not on the desktop classpath. */
+  private static final String RWT_CUSTOM_ITEM_HEIGHT = "org.eclipse.rap.rwt.customItemHeight";
+
   private SwtCommitRenderer plotRenderer;
+
+  /**
+   * Hop Web: RAP tables send no {@code SWT.PaintItem}, so each row gets its graph as an SVG image.
+   */
+  private SvgCommitRenderer svgRenderer;
+
+  /** Hop Web: the graph images of the rows on screen, disposed when the history is rebuilt. */
+  private final List<Image> historyImages = new ArrayList<>();
+
+  /** Hop Web: the row height every graph image is drawn for. */
+  private int historyRowHeight;
+
   private boolean enableAntialias = true;
   private boolean showAllRef = true;
   private Timer fetchAutomaticTimer;
@@ -2176,6 +2193,17 @@ public class GitPerspective implements IHopPerspective {
     commitColumn.setWidth(120);
 
     plotRenderer = new SwtCommitRenderer();
+    if (EnvironmentUtils.getInstance().isWeb()) {
+      GC measureGc = new GC(wHistoryTable);
+      svgRenderer =
+          new SvgCommitRenderer(measureGc, wHistoryTable.getFont(), wHistoryTable.getBackground());
+      wHistoryTable.addListener(
+          SWT.Dispose,
+          event -> {
+            disposeHistoryImages();
+            measureGc.dispose();
+          });
+    }
 
     wHistoryTable.addListener(SWT.Selection, this::selectCommit);
 
@@ -2254,6 +2282,9 @@ public class GitPerspective implements IHopPerspective {
     String search = wSearchText.getText().trim();
     if (plotRenderer != null) {
       plotRenderer.setFiltered(!Utils.isEmpty(search));
+    }
+    if (svgRenderer != null) {
+      svgRenderer.setFiltered(!Utils.isEmpty(search));
     }
 
     if (GitGuiPlugin.getInstance().getGit() == null) {
@@ -2343,6 +2374,22 @@ public class GitPerspective implements IHopPerspective {
     }
   }
 
+  private void setGraphImage(TableItem item, Image image) {
+    if (image != null) {
+      historyImages.add(image);
+      item.setImage(0, image);
+    }
+  }
+
+  private void disposeHistoryImages() {
+    for (Image image : historyImages) {
+      if (!image.isDisposed()) {
+        image.dispose();
+      }
+    }
+    historyImages.clear();
+  }
+
   /**
    * Clears ref/history/file widgets and the diff view. Must run before rebuilding after a
    * repository switch so no RevCommit/Ref from the previous repo remains selected.
@@ -2354,6 +2401,7 @@ public class GitPerspective implements IHopPerspective {
     if (wHistoryTable != null && !wHistoryTable.isDisposed()) {
       wHistoryTable.removeAll();
     }
+    disposeHistoryImages();
     if (wFileTree != null && !wFileTree.isDisposed()) {
       wFileTree.removeAll();
     }
@@ -2510,6 +2558,18 @@ public class GitPerspective implements IHopPerspective {
         if (wHistoryTable != null && !wHistoryTable.isDisposed()) {
           wHistoryTable.setRedraw(false);
           wHistoryTable.removeAll();
+          disposeHistoryImages();
+          int graphWidth = wHistoryTable.getColumn(0).getWidth();
+          if (svgRenderer != null) {
+            svgRenderer.setCurrentBranch(uiGit.getBranch());
+            // Every graph image is exactly one row high, so the lanes join up from row to row:
+            // RAP would otherwise add the cell padding to the image height and leave gaps. With
+            // the table empty, the natural height is the font's, measured now and not on creation
+            // when RAP only has an estimate.
+            wHistoryTable.setData(RWT_CUSTOM_ITEM_HEIGHT, null);
+            historyRowHeight = wHistoryTable.getItemHeight();
+            wHistoryTable.setData(RWT_CUSTOM_ITEM_HEIGHT, historyRowHeight);
+          }
 
           // Check if there are changes in the working directory
           if (uncommittedChanges > 0) {
@@ -2519,6 +2579,10 @@ public class GitPerspective implements IHopPerspective {
                 BaseMessages.getString(
                     PKG, "GitPerspective.History.UncommittedChanges.Label", uncommittedChanges));
             item.setForeground(GuiResource.getInstance().getColorGray());
+            if (svgRenderer != null) {
+              setGraphImage(
+                  item, svgRenderer.createWorkingDirectoryImage(graphWidth, historyRowHeight));
+            }
           }
 
           String search =
@@ -2550,6 +2614,10 @@ public class GitPerspective implements IHopPerspective {
                     .format(commit.getCommitterIdent().getWhenAsInstant()));
             item.setText(4, id);
             item.setData(commit);
+            if (svgRenderer != null) {
+              setGraphImage(
+                  item, svgRenderer.createCommitImage(commit, graphWidth, historyRowHeight));
+            }
 
             if (startCommitId != null && commit.getId().equals(startCommitId)) {
               selectedItem = item;
