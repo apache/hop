@@ -20,8 +20,6 @@ package org.apache.hop.marketplace.config;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -29,12 +27,14 @@ import java.util.function.UnaryOperator;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.http.HttpCredentials;
+import org.apache.hop.core.http.IHttpAuthentication;
 import org.apache.hop.marketplace.catalog.NexusRepositoryBrowser;
 import org.apache.hop.marketplace.catalog.OptionalPluginInfo;
 
 @Getter
 @Setter
-public class MarketplaceRepository {
+public class MarketplaceRepository implements IHttpAuthentication {
 
   /** Detect the browse API from the repository URL. */
   public static final String BROWSER_AUTO = "auto";
@@ -57,16 +57,16 @@ public class MarketplaceRepository {
   /**
    * Pick the scheme from what is configured: Basic when both parts resolve, anonymous otherwise.
    */
-  public static final String AUTH_AUTO = "auto";
+  public static final String AUTH_AUTO = HttpCredentials.AUTH_AUTO;
 
   /** Never send credentials, even when the global {@code HOP_MARKETPLACE_*} variables are set. */
-  public static final String AUTH_NONE = "none";
+  public static final String AUTH_NONE = HttpCredentials.AUTH_NONE;
 
   /** HTTP Basic with username and password. */
-  public static final String AUTH_BASIC = "basic";
+  public static final String AUTH_BASIC = HttpCredentials.AUTH_BASIC;
 
   /** Bearer token; {@link #password} holds the token and the username is unused. */
-  public static final String AUTH_TOKEN = "token";
+  public static final String AUTH_TOKEN = HttpCredentials.AUTH_TOKEN;
 
   private String id = MarketplaceConfig.DEFAULT_ASF_ID;
   private String name;
@@ -197,9 +197,6 @@ public class MarketplaceRepository {
    */
   @JsonIgnore private List<String> environmentCredentialIds;
 
-  private static final List<String> SCOPED_SUFFIXES =
-      List.of("USERNAME", "USER", "PASSWORD", "TOKEN");
-
   public MarketplaceRepository() {
     // Jackson
   }
@@ -255,30 +252,7 @@ public class MarketplaceRepository {
 
   /** See {@link #origin()}. Returns {@code null} for a blank, relative or unparseable URL. */
   public static String originOf(String repositoryUrl) {
-    if (StringUtils.isBlank(repositoryUrl)) {
-      return null;
-    }
-    try {
-      URI uri = new URI(repositoryUrl.trim());
-      String scheme = uri.getScheme();
-      String host = uri.getHost();
-      if (StringUtils.isAnyBlank(scheme, host)) {
-        return null;
-      }
-      scheme = scheme.toLowerCase(Locale.ROOT);
-      int port = uri.getPort() < 0 ? defaultPort(scheme) : uri.getPort();
-      return scheme + "://" + host.toLowerCase(Locale.ROOT) + (port < 0 ? "" : ":" + port);
-    } catch (URISyntaxException e) {
-      return null;
-    }
-  }
-
-  private static int defaultPort(String scheme) {
-    return switch (scheme) {
-      case "https" -> 443;
-      case "http" -> 80;
-      default -> -1;
-    };
+    return HttpCredentials.originOf(repositoryUrl);
   }
 
   /**
@@ -291,18 +265,15 @@ public class MarketplaceRepository {
     return mine != null && mine.equals(originOf(otherUrl));
   }
 
+  /** The prefix of this repository's credential variables: {@code HOP_MARKETPLACE_<ID>_*}. */
+  public static final String VARIABLE_PREFIX = "HOP_MARKETPLACE";
+
   /**
    * Environment lookup, replaceable in tests. Credential resolution is otherwise untestable, and it
    * is the part most likely to go subtly wrong.
    */
-  private static UnaryOperator<String> environment = System::getenv;
-
   public static void setEnvironmentForTesting(UnaryOperator<String> lookup) {
-    environment = lookup == null ? System::getenv : lookup;
-  }
-
-  private static String env(String name) {
-    return name == null ? null : StringUtils.trimToNull(environment.apply(name));
+    HttpCredentials.setEnvironmentForTesting(lookup);
   }
 
   /**
@@ -311,7 +282,7 @@ public class MarketplaceRepository {
    * unset or blank.
    */
   public static String environmentVariable(String name) {
-    return env(name);
+    return HttpCredentials.environmentVariable(name);
   }
 
   /**
@@ -324,55 +295,29 @@ public class MarketplaceRepository {
 
   /** See {@link #environmentIdPrefix()}; empty for a blank id. */
   public static String environmentIdPrefix(String repositoryId) {
-    if (StringUtils.isBlank(repositoryId)) {
-      return "";
-    }
-    return repositoryId.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "_");
-  }
-
-  /** The global {@code HOP_MARKETPLACE_*} pair, unless this repository opted out of it. */
-  private String globalEnv(String name) {
-    return globalEnvironmentCredentials ? env(name) : null;
-  }
-
-  private String scopedEnv(String suffix) {
-    String prefix = scopedEnvironmentPrefix();
-    return prefix == null ? null : env("HOP_MARKETPLACE_" + prefix + "_" + suffix);
-  }
-
-  /**
-   * The id prefix whose {@code HOP_MARKETPLACE_<ID>_*} variables apply: the first of {@link
-   * #environmentCredentialIds} with any of them set, so the scoped variables of two different ids
-   * are never combined. A half that this id does not set still falls back to the global pair, as
-   * for every repository (see {@link #effectiveUsername()}). {@code null} when none applies.
-   */
-  private String scopedEnvironmentPrefix() {
-    for (String candidate : environmentCredentialIdsOrOwn()) {
-      if (hasScopedEnvironmentVariables(candidate)) {
-        return environmentIdPrefix(candidate);
-      }
-    }
-    return null;
-  }
-
-  private List<String> environmentCredentialIdsOrOwn() {
-    return environmentCredentialIds == null
-        ? List.of(StringUtils.defaultString(id))
-        : environmentCredentialIds;
+    return HttpCredentials.environmentIdPrefix(repositoryId);
   }
 
   /** True when any {@code HOP_MARKETPLACE_<ID>_*} credential variable is set for {@code id}. */
   public static boolean hasScopedEnvironmentVariables(String repositoryId) {
-    String prefix = environmentIdPrefix(repositoryId);
-    if (StringUtils.isBlank(prefix)) {
-      return false;
-    }
-    for (String suffix : SCOPED_SUFFIXES) {
-      if (env("HOP_MARKETPLACE_" + prefix + "_" + suffix) != null) {
-        return true;
-      }
-    }
-    return false;
+    return HttpCredentials.hasScopedEnvironmentVariables(VARIABLE_PREFIX, repositoryId);
+  }
+
+  /**
+   * The credentials of this repository as configured right now, with the lookup rules described on
+   * {@link HttpCredentials}: the entry's own fields, then the repository-scoped {@code
+   * HOP_MARKETPLACE_<ID>_*} variables, then the global {@code HOP_MARKETPLACE_USERNAME} / {@code
+   * HOP_MARKETPLACE_PASSWORD} unless {@link #globalEnvironmentCredentials} is false.
+   */
+  private HttpCredentials credentials() {
+    return new HttpCredentials(
+        VARIABLE_PREFIX,
+        id,
+        username,
+        password,
+        authType,
+        globalEnvironmentCredentials,
+        environmentCredentialIds);
   }
 
   /**
@@ -381,13 +326,7 @@ public class MarketplaceRepository {
    * when it reads none, because its id belongs to a configured repository on another host.
    */
   public String credentialVariablePrefix() {
-    for (String candidate : environmentCredentialIdsOrOwn()) {
-      String prefix = environmentIdPrefix(candidate);
-      if (StringUtils.isNotBlank(prefix)) {
-        return prefix;
-      }
-    }
-    return null;
+    return credentials().credentialVariablePrefix();
   }
 
   /**
@@ -397,15 +336,7 @@ public class MarketplaceRepository {
    * that resolves to nothing still counts.
    */
   public boolean hasCredentialsConfigured() {
-    if (AUTH_NONE.equalsIgnoreCase(StringUtils.trimToEmpty(authType))) {
-      return false;
-    }
-    return StringUtils.isNotBlank(username)
-        || StringUtils.isNotBlank(password)
-        || scopedEnvironmentPrefix() != null
-        || globalEnv("HOP_MARKETPLACE_USERNAME") != null
-        || globalEnv("HOP_MARKETPLACE_USER") != null
-        || globalEnv("HOP_MARKETPLACE_PASSWORD") != null;
+    return credentials().hasCredentialsConfigured();
   }
 
   /**
@@ -419,28 +350,19 @@ public class MarketplaceRepository {
    *
    * <p>Username and password are resolved separately, so the two halves can come from different
    * levels: a scoped username with the global password, for example. The scoped variables of two
-   * different ids are never mixed (see {@link #scopedEnvironmentPrefix()}).
+   * different ids are never mixed.
    *
    * <p>Credentials configured on the entry may be variables or variable resolver expressions; they
    * are resolved here, at use, so the config file only ever holds the reference.
    */
+  @Override
   public String effectiveUsername() {
-    if (StringUtils.isNotBlank(username)) {
-      return MarketplaceSecrets.resolve(username);
-    }
-    return firstNonBlank(
-        scopedEnv("USERNAME"),
-        scopedEnv("USER"),
-        globalEnv("HOP_MARKETPLACE_USERNAME"),
-        globalEnv("HOP_MARKETPLACE_USER"));
+    return credentials().effectiveUsername();
   }
 
+  @Override
   public String effectivePassword() {
-    if (StringUtils.isNotBlank(password)) {
-      return MarketplaceSecrets.resolve(password);
-    }
-    return firstNonBlank(
-        scopedEnv("PASSWORD"), scopedEnv("TOKEN"), globalEnv("HOP_MARKETPLACE_PASSWORD"));
+    return credentials().effectivePassword();
   }
 
   /**
@@ -449,8 +371,9 @@ public class MarketplaceRepository {
    * for a token and resolves to the same value; there is no global {@code HOP_MARKETPLACE_TOKEN},
    * because a token belongs to one repository rather than to all of them.
    */
+  @Override
   public String effectiveToken() {
-    return effectivePassword();
+    return credentials().effectiveToken();
   }
 
   /**
@@ -460,8 +383,9 @@ public class MarketplaceRepository {
    * to all of them — so a server that rejects them is retried anonymously. Credentials configured
    * on the entry itself are deliberate and are never dropped.
    */
+  @Override
   public boolean credentialsFromEnvironmentOnly() {
-    return StringUtils.isAllBlank(username, password) && hasCredentials();
+    return credentials().credentialsFromEnvironmentOnly();
   }
 
   /**
@@ -521,14 +445,9 @@ public class MarketplaceRepository {
    * {@link #AUTH_NONE} otherwise, which is exactly how this class behaved before {@code authType}
    * existed.
    */
+  @Override
   public String effectiveAuthType() {
-    if (StringUtils.isNotBlank(authType) && !AUTH_AUTO.equalsIgnoreCase(authType.trim())) {
-      return authType.trim().toLowerCase(Locale.ROOT);
-    }
-    return StringUtils.isNotBlank(effectiveUsername())
-            && StringUtils.isNotBlank(effectivePassword())
-        ? AUTH_BASIC
-        : AUTH_NONE;
+    return credentials().effectiveAuthType();
   }
 
   /**
@@ -536,25 +455,8 @@ public class MarketplaceRepository {
    * that authenticates, and everything it needs resolves. An unrecognised {@link #authType} sends
    * nothing rather than guessing.
    */
+  @Override
   public boolean hasCredentials() {
-    return switch (effectiveAuthType()) {
-      case AUTH_BASIC ->
-          StringUtils.isNotBlank(effectiveUsername())
-              && StringUtils.isNotBlank(effectivePassword());
-      case AUTH_TOKEN -> StringUtils.isNotBlank(effectiveToken());
-      default -> false;
-    };
-  }
-
-  private static String firstNonBlank(String... values) {
-    if (values == null) {
-      return null;
-    }
-    for (String v : values) {
-      if (StringUtils.isNotBlank(v)) {
-        return v;
-      }
-    }
-    return null;
+    return credentials().hasCredentials();
   }
 }

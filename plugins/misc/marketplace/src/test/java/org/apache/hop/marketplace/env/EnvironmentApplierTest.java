@@ -36,6 +36,7 @@ import java.util.zip.ZipOutputStream;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.plugins.installspec.HopInstallSpec;
 import org.apache.hop.marketplace.config.MarketplaceConfig;
 import org.apache.hop.marketplace.config.MarketplaceHttp;
 import org.apache.hop.marketplace.config.MarketplaceRepository;

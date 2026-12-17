@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.json.HopJson;
-import org.apache.hop.marketplace.env.HopInstallSpec;
+import org.apache.hop.core.plugins.installspec.HopInstallSpec;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
