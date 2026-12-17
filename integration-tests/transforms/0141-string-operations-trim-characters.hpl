@@ -1,0 +1,415 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+-->
+<pipeline>
+  <info>
+    <name>0141-string-operations-trim-characters</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>String operations trims the characters chosen in Trim characters. Issue #10025.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters>
+      <parameter>
+        <name>TRIM_CHARS</name>
+        <default_value>#0</default_value>
+        <description>The characters the custom_variable operation trims</description>
+      </parameter>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/16 16:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/16 16:00:00.000</modified_date>
+  </info>
+  <notepads>
+    <notepad>
+      <note>The older operation has no trim_characters element, as a transform saved before
+the option existed: it trims whitespace.</note>
+      <xloc>96</xloc>
+      <yloc>192</yloc>
+      <width>480</width>
+      <heigth>48</heigth>
+      <fontname/>
+      <fontsize>-1</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
+  </notepads>
+  <order>
+    <hop>
+      <from>values</from>
+      <to>build value</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>build value</from>
+      <to>String operations</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>String operations</from>
+      <to>show</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>show</from>
+      <to>Result</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>values</name>
+    <type>DataGrid</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <data>
+      <line>
+        <item>1</item>
+      </line>
+      <line>
+        <item>2</item>
+      </line>
+      <line>
+        <item>3</item>
+      </line>
+      <line>
+        <item>4</item>
+      </line>
+      <line>
+        <item>5</item>
+      </line>
+      <line>
+        <item>6</item>
+      </line>
+    </data>
+    <fields>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>id</name>
+        <type>Integer</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>96</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>build value</name>
+    <type>ScriptValueMod</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <optimizationLevel>9</optimizationLevel>
+    <jsScripts>
+      <jsScript>
+        <jsScript_type>0</jsScript_type>
+        <jsScript_name>Script 1</jsScript_name>
+        <jsScript_script>// The values to trim, written with JavaScript escapes: tabs, line breaks, no-break and other
+// Unicode spaces, an information separator, and characters to trim by name.
+var value = null;
+switch (Number(id)) {
+  case 1: value = "  \tx\t  "; break;
+  case 2: value = "\u00a0 \tx\t \u3000"; break;
+  case 3: value = " \u00a0x\u2028\u202f"; break;
+  case 4: value = "\u001c x \r\n"; break;
+  case 5: value = "000120#"; break;
+  case 6: value = "#0#a b0#0"; break;
+}
+</jsScript_script>
+      </jsScript>
+    </jsScripts>
+    <fields>
+      <field>
+        <length>-1</length>
+        <name>value</name>
+        <precision>-1</precision>
+        <rename>value</rename>
+        <replace>N</replace>
+        <type>String</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>288</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>String operations</name>
+    <type>StringOperations</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <in_stream_name>value</in_stream_name>
+        <out_stream_name>whitespace</out_stream_name>
+        <trim_type>both</trim_type>
+        <trim_characters>WHITESPACE</trim_characters>
+        <trim_custom_characters/>
+        <lower_upper>none</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+      <field>
+        <in_stream_name>value</in_stream_name>
+        <out_stream_name>spaces</out_stream_name>
+        <trim_type>both</trim_type>
+        <trim_characters>SPACES</trim_characters>
+        <trim_custom_characters/>
+        <lower_upper>none</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+      <field>
+        <in_stream_name>value</in_stream_name>
+        <out_stream_name>no_control</out_stream_name>
+        <trim_type>both</trim_type>
+        <trim_characters>WHITESPACE_NO_CONTROL</trim_characters>
+        <trim_custom_characters/>
+        <lower_upper>none</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+      <field>
+        <in_stream_name>value</in_stream_name>
+        <out_stream_name>custom_left</out_stream_name>
+        <trim_type>left</trim_type>
+        <trim_characters>CUSTOM</trim_characters>
+        <trim_custom_characters>0</trim_custom_characters>
+        <lower_upper>none</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+      <field>
+        <in_stream_name>value</in_stream_name>
+        <out_stream_name>custom_variable</out_stream_name>
+        <trim_type>both</trim_type>
+        <trim_characters>CUSTOM</trim_characters>
+        <trim_custom_characters>${TRIM_CHARS}</trim_custom_characters>
+        <lower_upper>none</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+      <field>
+        <in_stream_name>value</in_stream_name>
+        <out_stream_name>older</out_stream_name>
+        <trim_type>both</trim_type>
+        <lower_upper>none</lower_upper>
+        <padding_type>none</padding_type>
+        <pad_char/>
+        <pad_len/>
+        <init_cap>no</init_cap>
+        <mask_xml>none</mask_xml>
+        <digits>none</digits>
+        <remove_special_characters>none</remove_special_characters>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>480</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>show</name>
+    <type>ScriptValueMod</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <optimizationLevel>9</optimizationLevel>
+    <jsScripts>
+      <jsScript>
+        <jsScript_type>0</jsScript_type>
+        <jsScript_name>Script 1</jsScript_name>
+        <jsScript_script>// Show each value in printable ASCII, so the golden data set needs no invisible characters:
+// a character outside ! to ~, and the angle brackets, become their code point, as &lt;a0&gt;.
+function show(value) {
+  if (value == null) {
+    return "null";
+  }
+  var s = String(value);
+  var shown = "";
+  for (var i = 0; i &lt; s.length; i++) {
+    var c = s.charCodeAt(i);
+    if (c &lt; 0x21 || c &gt; 0x7e || c == 0x3c || c == 0x3e) {
+      shown += "&lt;" + c.toString(16) + "&gt;";
+    } else {
+      shown += s.charAt(i);
+    }
+  }
+  return shown;
+}
+var value_shown = show(value);
+var whitespace_shown = show(whitespace);
+var spaces_shown = show(spaces);
+var no_control_shown = show(no_control);
+var custom_left_shown = show(custom_left);
+var custom_variable_shown = show(custom_variable);
+var older_shown = show(older);
+</jsScript_script>
+      </jsScript>
+    </jsScripts>
+    <fields>
+      <field>
+        <length>-1</length>
+        <name>value_shown</name>
+        <precision>-1</precision>
+        <rename>value</rename>
+        <replace>Y</replace>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <name>whitespace_shown</name>
+        <precision>-1</precision>
+        <rename>whitespace</rename>
+        <replace>Y</replace>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <name>spaces_shown</name>
+        <precision>-1</precision>
+        <rename>spaces</rename>
+        <replace>Y</replace>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <name>no_control_shown</name>
+        <precision>-1</precision>
+        <rename>no_control</rename>
+        <replace>Y</replace>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <name>custom_left_shown</name>
+        <precision>-1</precision>
+        <rename>custom_left</rename>
+        <replace>Y</replace>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <name>custom_variable_shown</name>
+        <precision>-1</precision>
+        <rename>custom_variable</rename>
+        <replace>Y</replace>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <name>older_shown</name>
+        <precision>-1</precision>
+        <rename>older</rename>
+        <replace>Y</replace>
+        <type>String</type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>672</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Result</name>
+    <type>Dummy</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <attributes/>
+    <GUI>
+      <xloc>864</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>

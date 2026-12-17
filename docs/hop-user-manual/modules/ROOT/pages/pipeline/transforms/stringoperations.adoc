@@ -25,7 +25,7 @@ under the License.
 
 The String Operations transform can perform the following string operations on an incoming Hop field:
 
-* Trim (remove leading and/or trailing spaces).
+* Trim (remove leading and/or trailing spaces, or other characters you choose).
 * Convert to upper or lowercase.
 * Pad (add leading or trailing extra characters).
 * Convert to initial capitalization.
@@ -43,6 +43,21 @@ The String Operations transform can perform the following string operations on a
 |Out stream field|Designate the name of the field to be created.
 |Trim type|Designate the trim type: none, left, right, or both.
 See xref:pipeline/formatting-values.adoc#trimming[Trimming] for the characters that are removed.
+|Trim characters a|Which characters the trim removes:
+
+* `whitespace` (the default): the characters every Hop trim removes, listed in xref:pipeline/formatting-values.adoc#trimming[Trimming].
+* `spaces only`: only the space character (U+0020).
+Tabs, line breaks and no-break spaces stay.
+* `whitespace without control characters`: the whitespace characters except the control characters.
+Space, the no-break spaces, the other Unicode spaces and the line and paragraph separators (U+2028, U+2029) are removed; tab, line feed, carriage return, form feed, line tabulation and the information separators U+001C to U+001F stay.
+* `custom characters`: the characters in *Characters to trim*.
+
+Transforms saved before this option existed trim `whitespace`.
+|Characters to trim|With `custom characters`: every character to remove from the start and the end of the value, typed one after the other.
+For example `0` removes leading zeros with trim type `left`, and `"'` removes double and single quotes.
+Order does not matter: with trim type `both`, `+#-+` turns `+#-#abc-#+` into `abc`.
+Variables are resolved.
+When the list is empty, nothing is trimmed.
 |Lower/Upper|Designate upper or lowercase.
 |Padding|Designate left or right padding.
 |Pad char|Designate the padding character.
@@ -69,6 +84,11 @@ Values for Metadata Injection
 1 = left +
 2 = right +
 3 = both
+|Trim characters|WHITESPACE +
+SPACES +
+WHITESPACE_NO_CONTROL +
+CUSTOM
+|Characters to trim| The characters to trim with `CUSTOM`
 |Lower/Upper|0 = none +
 1 = lower +
 2 = upper

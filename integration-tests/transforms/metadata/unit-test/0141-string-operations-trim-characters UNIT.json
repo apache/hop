@@ -1,0 +1,56 @@
+{
+  "database_replacements": [],
+  "autoOpening": false,
+  "description": "String operations trims the characters chosen in Trim characters (issue #10025)",
+  "persist_filename": "",
+  "test_type": "UNIT_TEST",
+  "variableValues": [],
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "value",
+          "data_set_field": "value"
+        },
+        {
+          "transform_field": "whitespace",
+          "data_set_field": "whitespace"
+        },
+        {
+          "transform_field": "spaces",
+          "data_set_field": "spaces"
+        },
+        {
+          "transform_field": "no_control",
+          "data_set_field": "no_control"
+        },
+        {
+          "transform_field": "custom_left",
+          "data_set_field": "custom_left"
+        },
+        {
+          "transform_field": "custom_variable",
+          "data_set_field": "custom_variable"
+        },
+        {
+          "transform_field": "older",
+          "data_set_field": "older"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "golden-0141-string-operations-trim-characters",
+      "transform_name": "Result"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0141-string-operations-trim-characters UNIT",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0141-string-operations-trim-characters.hpl"
+}

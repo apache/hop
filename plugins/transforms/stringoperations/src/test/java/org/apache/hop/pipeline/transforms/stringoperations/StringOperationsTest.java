@@ -28,7 +28,11 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.IntPredicate;
+import java.util.stream.Stream;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.exception.HopException;
@@ -39,15 +43,22 @@ import org.apache.hop.core.row.ValueDataUtil;
 import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.junit.TrimWitness;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
+import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.TrimCharacters;
+import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.TrimType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** Unit tests for {@link StringOperations}. */
 @ExtendWith(RestoreHopEngineEnvironmentExtension.class)
@@ -542,5 +553,152 @@ class StringOperationsTest {
           invokeStaticLowerUpper(StringOperationsMeta.LowerUpper.LOWER, ""),
           invokeStaticLowerUpper(StringOperationsMeta.LowerUpper.LOWER, "   ")
         });
+  }
+
+  /** The characters whitespace without control characters removes, listed by hand. Issue #10025. */
+  private static final String SPACES_NO_CONTROL =
+      " \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+          + "\u2028\u2029\u202f\u205f\u3000";
+
+  private static final String CUSTOM = "0\"#\uD83D\uDE00";
+
+  private static Set<Integer> codePoints(String characters) {
+    Set<Integer> set = new HashSet<>();
+    characters.codePoints().forEach(set::add);
+    return set;
+  }
+
+  private static Set<Integer> expectedRemoved(TrimCharacters characters) {
+    return switch (characters) {
+      case WHITESPACE -> codePoints(TrimWitness.HOP_SPACES);
+      case SPACES -> Set.of((int) ' ');
+      case WHITESPACE_NO_CONTROL -> codePoints(SPACES_NO_CONTROL);
+      case CUSTOM -> codePoints(CUSTOM);
+    };
+  }
+
+  /**
+   * Every code point of the basic plane, and one beyond it, at both ends of a value: each choice
+   * removes its own characters and keeps every other one. Issue #10025.
+   */
+  @ParameterizedTest
+  @EnumSource(TrimCharacters.class)
+  void eachTrimCharactersChoiceRemovesItsCharactersOnly(TrimCharacters characters) {
+    IntPredicate removes = characters.removes(CUSTOM);
+    Set<Integer> expected = expectedRemoved(characters);
+    int removed = 0;
+    for (int i = 0; i <= 0x1F600; i = i == 0xFFFF ? 0x1F600 : i + 1) {
+      if (i >= Character.MIN_SURROGATE && i <= Character.MAX_SURROGATE) {
+        continue;
+      }
+      int c = i;
+      String around = Character.toString(c);
+      String value = around + around + "x" + around;
+      String trimmed = StringOperations.processStringTrim(TrimType.BOTH, removes, value);
+      if (expected.contains(c)) {
+        assertEquals("x", trimmed, () -> String.format("U+%04X is removed", c));
+        removed++;
+      } else {
+        assertEquals(value, trimmed, () -> String.format("U+%04X stays", c));
+      }
+    }
+    assertEquals(expected.size(), removed);
+  }
+
+  static Stream<Arguments> trimCharactersCases() {
+    return Stream.of(
+        Arguments.of(TrimCharacters.SPACES, null, TrimType.BOTH, "  \tx\t  ", "\tx\t"),
+        Arguments.of(TrimCharacters.SPACES, null, TrimType.LEFT, "  x  ", "x  "),
+        Arguments.of(TrimCharacters.SPACES, null, TrimType.RIGHT, "  x  ", "  x"),
+        Arguments.of(TrimCharacters.SPACES, null, TrimType.NONE, "  x  ", "  x  "),
+        Arguments.of(TrimCharacters.SPACES, null, TrimType.BOTH, "\u00a0x\u00a0", "\u00a0x\u00a0"),
+        Arguments.of(
+            TrimCharacters.WHITESPACE_NO_CONTROL,
+            null,
+            TrimType.BOTH,
+            "\u00a0 \tx\t \u3000",
+            "\tx\t"),
+        Arguments.of(
+            TrimCharacters.WHITESPACE_NO_CONTROL, null, TrimType.BOTH, " \u00a0x\u2028\u202f", "x"),
+        Arguments.of(
+            TrimCharacters.WHITESPACE_NO_CONTROL,
+            null,
+            TrimType.BOTH,
+            "\u001c x \r\n",
+            "\u001c x \r\n"),
+        Arguments.of(TrimCharacters.CUSTOM, "0", TrimType.LEFT, "000120", "120"),
+        Arguments.of(TrimCharacters.CUSTOM, "0", TrimType.RIGHT, "000120", "00012"),
+        Arguments.of(TrimCharacters.CUSTOM, "#-", TrimType.BOTH, "#-#abc-#", "abc"),
+        Arguments.of(TrimCharacters.CUSTOM, "\"'", TrimType.BOTH, "\"'quoted'\"", "quoted"),
+        Arguments.of(
+            TrimCharacters.CUSTOM,
+            "\uD83D\uDE00",
+            TrimType.BOTH,
+            "\uD83D\uDE00\uD83D\uDE00a\uD83D\uDE00",
+            "a"),
+        // Half of a pair is not the pair: the value keeps its emoji whole
+        Arguments.of(
+            TrimCharacters.CUSTOM, "\uD83D", TrimType.BOTH, "\uD83D\uDE00a", "\uD83D\uDE00a"),
+        Arguments.of(TrimCharacters.CUSTOM, "x", TrimType.BOTH, "xxx", ""),
+        Arguments.of(TrimCharacters.CUSTOM, "", TrimType.BOTH, " x ", " x "),
+        Arguments.of(TrimCharacters.CUSTOM, null, TrimType.BOTH, " x ", " x "),
+        Arguments.of(TrimCharacters.CUSTOM, "0", TrimType.NONE, "0x0", "0x0"),
+        Arguments.of(TrimCharacters.CUSTOM, "${CHARS}", TrimType.LEFT, "#0#12", "12"),
+        Arguments.of(TrimCharacters.WHITESPACE, "0", TrimType.BOTH, "\u00a0\t0x0\t\u00a0", "0x0"),
+        Arguments.of(null, "0", TrimType.BOTH, "\u00a0\t0x0\t\u00a0", "0x0"));
+  }
+
+  /** The chosen characters, through the transform, in place and in a new field. Issue #10025. */
+  @ParameterizedTest
+  @MethodSource("trimCharactersCases")
+  void trimsTheChosenCharacters(
+      TrimCharacters characters, String custom, TrimType trimType, String value, String expected)
+      throws HopException {
+    StringOperationsMeta meta = new StringOperationsMeta();
+    StringOperationsMeta.StringOperation inPlace = operation("text", "", trimType);
+    inPlace.setTrimCharacters(characters);
+    inPlace.setTrimCustomCharacters(custom);
+    StringOperationsMeta.StringOperation copy = new StringOperationsMeta.StringOperation(inPlace);
+    copy.setFieldInStream("other");
+    copy.setFieldOutStream("trimmed");
+    meta.getOperations().add(inPlace);
+    meta.getOperations().add(copy);
+
+    RowMeta inputRowMeta = new RowMeta();
+    inputRowMeta.addValueMeta(new ValueMetaString("text"));
+    inputRowMeta.addValueMeta(new ValueMetaString("other"));
+
+    Object[] output =
+        processRows(meta, inputRowMeta, new Object[] {value, value}, Map.of("CHARS", "#0"));
+
+    assertEquals(expected, output[0]);
+    assertEquals(value, output[1]);
+    assertEquals(expected, output[2]);
+  }
+
+  /**
+   * A transform saved before the choice existed trims what it trimmed before, with every trim type.
+   * Issue #10025.
+   */
+  @ParameterizedTest
+  @EnumSource(TrimType.class)
+  void anOlderTransformTrimsAsBefore(TrimType trimType) throws Exception {
+    String xml =
+        "<transform><fields><field><in_stream_name>text</in_stream_name>"
+            + "<out_stream_name/><trim_type>"
+            + trimType.getCode()
+            + "</trim_type></field></fields></transform>";
+    StringOperationsMeta meta = new StringOperationsMeta();
+    XmlMetadataUtil.deSerializeFromXml(
+        XmlHandler.loadXmlString(xml, "transform"),
+        StringOperationsMeta.class,
+        meta,
+        new MemoryMetadataProvider());
+
+    RowMeta inputRowMeta = new RowMeta();
+    inputRowMeta.addValueMeta(new ValueMetaString("text"));
+    Object[] output = processRows(meta, inputRowMeta, new Object[] {TrimWitness.ALL.value()});
+
+    assertEquals(TrimWitness.ALL.trimmed(trimType.getType()), output[0]);
   }
 }

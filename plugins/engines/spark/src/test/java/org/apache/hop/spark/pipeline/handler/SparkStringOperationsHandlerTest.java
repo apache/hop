@@ -34,6 +34,8 @@ import static org.apache.spark.sql.functions.trim;
 import static org.apache.spark.sql.functions.upper;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.function.IntPredicate;
+import java.util.regex.Pattern;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta;
@@ -44,6 +46,7 @@ import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.
 import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.Padding;
 import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.RemoveSpecialChars;
 import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.StringOperation;
+import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.TrimCharacters;
 import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.TrimType;
 import org.apache.spark.sql.types.DataTypes;
 import org.apache.spark.sql.types.StructType;
@@ -406,5 +409,84 @@ class SparkStringOperationsHandlerTest {
                   .add("text", DataTypes.StringType, true),
               values));
     }
+  }
+
+  /** Regular expression metacharacters, a pair outside the basic plane and plain characters. */
+  private static final String AWKWARD = "]^-\\[0#.\uD83D\uDE00";
+
+  /**
+   * Each character class Spark trims with takes the code points the transform removes, and no
+   * other, over every code point. Issue #10025.
+   */
+  @Test
+  void trimmedCharactersMatchWhatTheTransformRemoves() {
+    for (TrimCharacters characters : TrimCharacters.values()) {
+      Pattern pattern =
+          Pattern.compile(SparkStringOperationsHandler.trimmedCharacters(characters, AWKWARD));
+      IntPredicate removes = characters.removes(AWKWARD);
+      for (int c = 0; c <= Character.MAX_CODE_POINT; c++) {
+        if (c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE) {
+          continue;
+        }
+        assertEquals(
+            removes.test(c),
+            pattern.matcher(Character.toString(c)).matches(),
+            characters + String.format(" U+%04X", c));
+      }
+    }
+    assertEquals(null, SparkStringOperationsHandler.trimmedCharacters(TrimCharacters.CUSTOM, ""));
+    assertEquals(
+        SparkStringOperationsHandler.SPACE,
+        SparkStringOperationsHandler.trimmedCharacters(null, AWKWARD));
+  }
+
+  private static Object[] padded(long i) {
+    String[] texts = {
+      "  \tx\t  ",
+      "\u00a0 \tx\t \u3000",
+      " \u00a0x\u2028\u202f",
+      "\u001c x \r\n",
+      "000120#",
+      "#-#abc-#.",
+      "]^x[-",
+      "\uD83D\uDE00\uD83D\uDE00a\uD83D\uDE00",
+      "",
+      null,
+      "   ",
+      "0#0"
+    };
+    return new Object[] {i, texts[(int) (i % texts.length)]};
+  }
+
+  private static StringOperation trimming(
+      String out, TrimType type, TrimCharacters characters, String custom) {
+    StringOperation operation =
+        operation(out, type, LowerUpper.NONE, Padding.NONE, null, null, RemoveSpecialChars.NONE);
+    operation.setTrimCharacters(characters);
+    operation.setTrimCustomCharacters(custom);
+    return operation;
+  }
+
+  /** Every choice of trim characters gives Hop's rows, natively. Issue #10025. */
+  @Test
+  void trimCharactersAsHop() throws Exception {
+    Variables variables = new Variables();
+    variables.setVariable("CHARS", "0#");
+    assertSameRows(
+        operations(
+            trimming("spaces", TrimType.BOTH, TrimCharacters.SPACES, null),
+            trimming("spacesleft", TrimType.LEFT, TrimCharacters.SPACES, null),
+            trimming("nocontrol", TrimType.BOTH, TrimCharacters.WHITESPACE_NO_CONTROL, null),
+            trimming("nocontrolright", TrimType.RIGHT, TrimCharacters.WHITESPACE_NO_CONTROL, null),
+            trimming("custom", TrimType.BOTH, TrimCharacters.CUSTOM, AWKWARD),
+            trimming("customleft", TrimType.LEFT, TrimCharacters.CUSTOM, "${CHARS}"),
+            trimming("customnone", TrimType.BOTH, TrimCharacters.CUSTOM, ""),
+            trimming("whitespace", TrimType.BOTH, TrimCharacters.WHITESPACE, "0"),
+            trimming("older", TrimType.BOTH, null, null),
+            trimming(null, TrimType.BOTH, TrimCharacters.CUSTOM, "0#-.")),
+        "ops",
+        new SparkStringOperationsHandler(),
+        rows(INPUT, 48, 4, SparkStringOperationsHandlerTest::padded),
+        variables);
   }
 }

@@ -37,6 +37,7 @@ import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.
 import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.Padding;
 import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.RemoveSpecialChars;
 import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.StringOperation;
+import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.TrimCharacters;
 import org.apache.hop.pipeline.transforms.stringoperations.StringOperationsMeta.TrimType;
 import org.apache.hop.spark.core.SparkHopColumns;
 import org.apache.spark.sql.Column;
@@ -46,16 +47,19 @@ import org.apache.spark.sql.functions;
 import org.apache.spark.sql.types.DataTypes;
 
 /**
- * String operations as Spark expressions, in the transform's order: trim (every character
- * Const.isSpace takes: Java whitespace and Unicode spaces), lower or upper case, padding with one
- * character, init cap, CDATA, digits only or without digits, and removing CR, LF, tabs or spaces.
- * Each step leaves an empty value as it is, as the transform does. Init cap, the escapes and a
- * filler of more than one character (Hop keeps the end of the repeated filler) run Hop's own code
- * as Spark functions. Fields that aren't plain untrimmed Strings run as Hop's transform.
+ * String operations as Spark expressions, in the transform's order: trim (by default every
+ * character Const.isSpace takes: Java whitespace and Unicode spaces), lower or upper case, padding
+ * with one character, init cap, CDATA, digits only or without digits, and removing CR, LF, tabs or
+ * spaces. Each step leaves an empty value as it is, as the transform does. Init cap, the escapes
+ * and a filler of more than one character (Hop keeps the end of the repeated filler) run Hop's own
+ * code as Spark functions. Fields that aren't plain untrimmed Strings run as Hop's transform.
  */
 public class SparkStringOperationsHandler extends SparkColumnTransformHandler {
 
   static final String SPACE = "[\\p{javaWhitespace}\\p{Z}]";
+
+  /** {@link #SPACE} without the control characters, as {@link Character#isISOControl(int)}. */
+  static final String SPACE_NO_CONTROL = "[\\p{javaWhitespace}\\p{Z}&&[^\\p{Cc}]]";
 
   /**
    * With an error hop no row goes to it: Hop's transform only reads its fields as text, which can't
@@ -95,7 +99,11 @@ public class SparkStringOperationsHandler extends SparkColumnTransformHandler {
       String in = field.getFieldInStream();
       String out = context.variables().resolve(field.getFieldOutStream());
       Column value = SparkHopColumns.col(in);
-      value = step(value, trim(value, field.getTrimType()));
+      String trimmed =
+          trimmedCharacters(
+              field.getTrimCharacters(),
+              context.variables().resolve(field.getTrimCustomCharacters()));
+      value = step(value, trim(value, field.getTrimType(), trimmed));
       LowerUpper lowerUpper =
           field.getLowerUpper() == null ? LowerUpper.NONE : field.getLowerUpper();
       value =
@@ -171,16 +179,43 @@ public class SparkStringOperationsHandler extends SparkColumnTransformHandler {
     return functions.when(value.isNull().or(value.equalTo("")), value).otherwise(processed);
   }
 
-  private static Column trim(Column value, TrimType type) {
-    if (type == null) {
+  /**
+   * The characters a trim removes as a regular expression class: one code point of them. Null when
+   * it removes none, with custom characters but none listed.
+   */
+  static String trimmedCharacters(TrimCharacters characters, String custom) {
+    if (characters == null) {
+      return SPACE;
+    }
+    return switch (characters) {
+      case WHITESPACE -> SPACE;
+      case SPACES -> " ";
+      case WHITESPACE_NO_CONTROL -> SPACE_NO_CONTROL;
+      case CUSTOM -> {
+        if (Utils.isEmpty(custom)) {
+          yield null;
+        }
+        StringBuilder regex = new StringBuilder("[");
+        custom
+            .codePoints()
+            .forEach(c -> regex.append("\\x{").append(Integer.toHexString(c)).append('}'));
+        yield regex.append(']').toString();
+      }
+    };
+  }
+
+  private static Column trim(Column value, TrimType type, String characters) {
+    if (type == null || characters == null) {
       return value;
     }
     return switch (type) {
-      case LEFT -> functions.regexp_replace(value, "\\A" + SPACE + "+", "");
-      case RIGHT -> functions.regexp_replace(value, SPACE + "+\\z", "");
+      case LEFT -> functions.regexp_replace(value, "\\A" + characters + "+", "");
+      case RIGHT -> functions.regexp_replace(value, characters + "+\\z", "");
       case BOTH ->
           functions.regexp_replace(
-              functions.regexp_replace(value, "\\A" + SPACE + "+", ""), SPACE + "+\\z", "");
+              functions.regexp_replace(value, "\\A" + characters + "+", ""),
+              characters + "+\\z",
+              "");
       default -> value;
     };
   }
@@ -253,6 +288,8 @@ public class SparkStringOperationsHandler extends SparkColumnTransformHandler {
             "operations.padLen",
             "operations.paddingType",
             "operations.removeSpecialChars",
+            "operations.trimCharacters",
+            "operations.trimCustomCharacters",
             "operations.trimType");
   }
 }

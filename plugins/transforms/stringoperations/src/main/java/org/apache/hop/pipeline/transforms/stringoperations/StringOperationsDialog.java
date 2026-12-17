@@ -156,7 +156,7 @@ public class StringOperationsDialog extends BaseTransformDialog {
   }
 
   private void buildColumnsForFields() {
-    int nrFieldCols = 11;
+    int nrFieldCols = 13;
 
     ciKey = new ColumnInfo[nrFieldCols];
     ciKey[0] =
@@ -178,42 +178,53 @@ public class StringOperationsDialog extends BaseTransformDialog {
             true);
     ciKey[3] =
         new ColumnInfo(
+            BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.TrimCharacters"),
+            ColumnInfo.COLUMN_TYPE_CCOMBO,
+            StringOperationsMeta.TrimCharacters.getDescriptions(),
+            true);
+    ciKey[4] =
+        new ColumnInfo(
+            BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.TrimCustomCharacters"),
+            ColumnInfo.COLUMN_TYPE_TEXT,
+            false);
+    ciKey[5] =
+        new ColumnInfo(
             BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.LowerUpper"),
             ColumnInfo.COLUMN_TYPE_CCOMBO,
             StringOperationsMeta.LowerUpper.getDescriptions(),
             true);
-    ciKey[4] =
+    ciKey[6] =
         new ColumnInfo(
             BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.Padding"),
             ColumnInfo.COLUMN_TYPE_CCOMBO,
             StringOperationsMeta.Padding.getDescriptions(),
             true);
-    ciKey[5] =
+    ciKey[7] =
         new ColumnInfo(
             BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.CharPad"),
             ColumnInfo.COLUMN_TYPE_TEXT,
             false);
-    ciKey[6] =
+    ciKey[8] =
         new ColumnInfo(
             BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.LenPad"),
             ColumnInfo.COLUMN_TYPE_TEXT,
             false);
-    ciKey[7] =
+    ciKey[9] =
         new ColumnInfo(
             BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.InitCap"),
             ColumnInfo.COLUMN_TYPE_CCOMBO,
             StringOperationsMeta.InitCap.getDescriptions());
-    ciKey[8] =
+    ciKey[10] =
         new ColumnInfo(
             BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.MaskXML"),
             ColumnInfo.COLUMN_TYPE_CCOMBO,
             StringOperationsMeta.MaskXml.getDescriptions());
-    ciKey[9] =
+    ciKey[11] =
         new ColumnInfo(
             BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.Digits"),
             ColumnInfo.COLUMN_TYPE_CCOMBO,
             StringOperationsMeta.Digits.getDescriptions());
-    ciKey[10] =
+    ciKey[12] =
         new ColumnInfo(
             BaseMessages.getString(
                 PKG, "StringOperationsDialog.ColumnInfo.RemoveSpecialCharacters"),
@@ -223,10 +234,16 @@ public class StringOperationsDialog extends BaseTransformDialog {
     ciKey[1].setToolTip(
         BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.OutStreamField.Tooltip"));
     ciKey[1].setUsingVariables(true);
+    ciKey[3].setToolTip(
+        BaseMessages.getString(PKG, "StringOperationsDialog.ColumnInfo.TrimCharacters.Tooltip"));
+    ciKey[4].setToolTip(
+        BaseMessages.getString(
+            PKG, "StringOperationsDialog.ColumnInfo.TrimCustomCharacters.Tooltip"));
     ciKey[4].setUsingVariables(true);
-    ciKey[5].setUsingVariables(true);
     ciKey[6].setUsingVariables(true);
     ciKey[7].setUsingVariables(true);
+    ciKey[8].setUsingVariables(true);
+    ciKey[9].setUsingVariables(true);
   }
 
   protected void setComboBoxes() {
@@ -241,19 +258,29 @@ public class StringOperationsDialog extends BaseTransformDialog {
       item.setText(1, Const.NVL(operation.getFieldInStream(), ""));
       item.setText(2, Const.NVL(operation.getFieldOutStream(), ""));
       item.setText(3, operation.getTrimType().getDescription());
-      item.setText(4, operation.getLowerUpper().getDescription());
-      item.setText(5, operation.getPaddingType().getDescription());
-      item.setText(6, Const.NVL(operation.getPadChar(), ""));
-      item.setText(7, Const.NVL(operation.getPadLen(), ""));
-      item.setText(8, operation.getInitCap().getDescription());
-      item.setText(9, operation.getMaskXml().getDescription());
-      item.setText(10, operation.getDigits().getDescription());
-      item.setText(11, operation.getRemoveSpecialChars().getDescription());
+      item.setText(4, trimCharacters(operation).getDescription());
+      item.setText(5, Const.NVL(operation.getTrimCustomCharacters(), ""));
+      item.setText(6, operation.getLowerUpper().getDescription());
+      item.setText(7, operation.getPaddingType().getDescription());
+      item.setText(8, Const.NVL(operation.getPadChar(), ""));
+      item.setText(9, Const.NVL(operation.getPadLen(), ""));
+      item.setText(10, operation.getInitCap().getDescription());
+      item.setText(11, operation.getMaskXml().getDescription());
+      item.setText(12, operation.getDigits().getDescription());
+      item.setText(13, operation.getRemoveSpecialChars().getDescription());
     }
 
     wFields.removeEmptyRows();
     wFields.setRowNums();
     wFields.optWidth(true);
+  }
+
+  /** A transform saved before the choice existed has none: it trims whitespace. */
+  private static StringOperationsMeta.TrimCharacters trimCharacters(
+      StringOperationsMeta.StringOperation operation) {
+    return operation.getTrimCharacters() == null
+        ? StringOperationsMeta.TrimCharacters.WHITESPACE
+        : operation.getTrimCharacters();
   }
 
   private void cancel() {
@@ -269,15 +296,17 @@ public class StringOperationsDialog extends BaseTransformDialog {
       o.setFieldInStream(item.getText(1));
       o.setFieldOutStream(item.getText(2));
       o.setTrimType(StringOperationsMeta.TrimType.lookupDescription(item.getText(3)));
-      o.setLowerUpper(StringOperationsMeta.LowerUpper.lookupDescription(item.getText(4)));
-      o.setPaddingType(StringOperationsMeta.Padding.lookupDescription(item.getText(5)));
-      o.setPadChar(item.getText(6));
-      o.setPadLen(item.getText(7));
-      o.setInitCap(StringOperationsMeta.InitCap.lookupDescription(item.getText(8)));
-      o.setMaskXml(StringOperationsMeta.MaskXml.lookupDescription(item.getText(9)));
-      o.setDigits(StringOperationsMeta.Digits.lookupDescription(item.getText(10)));
+      o.setTrimCharacters(StringOperationsMeta.TrimCharacters.lookupDescription(item.getText(4)));
+      o.setTrimCustomCharacters(item.getText(5));
+      o.setLowerUpper(StringOperationsMeta.LowerUpper.lookupDescription(item.getText(6)));
+      o.setPaddingType(StringOperationsMeta.Padding.lookupDescription(item.getText(7)));
+      o.setPadChar(item.getText(8));
+      o.setPadLen(item.getText(9));
+      o.setInitCap(StringOperationsMeta.InitCap.lookupDescription(item.getText(10)));
+      o.setMaskXml(StringOperationsMeta.MaskXml.lookupDescription(item.getText(11)));
+      o.setDigits(StringOperationsMeta.Digits.lookupDescription(item.getText(12)));
       o.setRemoveSpecialChars(
-          StringOperationsMeta.RemoveSpecialChars.lookupDescription(item.getText(11)));
+          StringOperationsMeta.RemoveSpecialChars.lookupDescription(item.getText(13)));
       m.getOperations().add(o);
     }
 
@@ -306,16 +335,18 @@ public class StringOperationsDialog extends BaseTransformDialog {
                 tableItem.setText(
                     3, BaseMessages.getString(PKG, "StringOperationsMeta.TrimType.None"));
                 tableItem.setText(
-                    4, BaseMessages.getString(PKG, "StringOperationsMeta.LowerUpper.None"));
+                    4, StringOperationsMeta.TrimCharacters.WHITESPACE.getDescription());
                 tableItem.setText(
-                    5, BaseMessages.getString(PKG, "StringOperationsMeta.Padding.None"));
-                tableItem.setText(8, BaseMessages.getString(PKG, "System.Combo.No"));
+                    6, BaseMessages.getString(PKG, "StringOperationsMeta.LowerUpper.None"));
                 tableItem.setText(
-                    9, BaseMessages.getString(PKG, "StringOperationsMeta.MaskXML.None"));
+                    7, BaseMessages.getString(PKG, "StringOperationsMeta.Padding.None"));
+                tableItem.setText(10, BaseMessages.getString(PKG, "System.Combo.No"));
                 tableItem.setText(
-                    10, BaseMessages.getString(PKG, "StringOperationsMeta.Digits.None"));
+                    11, BaseMessages.getString(PKG, "StringOperationsMeta.MaskXML.None"));
                 tableItem.setText(
-                    11,
+                    12, BaseMessages.getString(PKG, "StringOperationsMeta.Digits.None"));
+                tableItem.setText(
+                    13,
                     BaseMessages.getString(
                         PKG, "StringOperationsMeta.RemoveSpecialCharacters.None"));
                 return true;

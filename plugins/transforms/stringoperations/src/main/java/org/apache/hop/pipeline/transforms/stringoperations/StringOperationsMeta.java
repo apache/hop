@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.CheckResult;
@@ -126,6 +127,26 @@ public class StringOperationsMeta
     checkAllFieldsAreStrings(remarks, transformMeta, prev, errorMessage);
     checkMissingInputFields(remarks, transformMeta);
     checkDistinctInputFields(remarks, transformMeta);
+    checkCustomTrimCharacters(remarks, transformMeta);
+  }
+
+  /** Custom trim characters without any characters trim nothing. */
+  private void checkCustomTrimCharacters(List<ICheckResult> remarks, TransformMeta transformMeta) {
+    for (StringOperation operation : operations) {
+      if (operation.trimType != null
+          && operation.trimType != TrimType.NONE
+          && operation.trimCharacters == TrimCharacters.CUSTOM
+          && Utils.isEmpty(operation.trimCustomCharacters)) {
+        remarks.add(
+            new CheckResult(
+                ICheckResult.TYPE_RESULT_WARNING,
+                BaseMessages.getString(
+                    PKG,
+                    "StringOperationsMeta.CheckResult.NoCustomTrimCharacters",
+                    operation.fieldInStream),
+                transformMeta));
+      }
+    }
   }
 
   private static boolean checkNoInputReceived(
@@ -284,6 +305,21 @@ public class StringOperationsMeta
         injectionKeyDescription = "StringOperationsDialog.Injection.TRIMTYPE")
     private TrimType trimType;
 
+    /** Which characters the trim removes; null is {@link TrimCharacters#WHITESPACE}. */
+    @HopMetadataProperty(
+        key = "trim_characters",
+        storeWithCode = true,
+        injectionKey = "TRIMCHARACTERS",
+        injectionKeyDescription = "StringOperationsDialog.Injection.TRIMCHARACTERS")
+    private TrimCharacters trimCharacters;
+
+    /** The characters to trim with {@link TrimCharacters#CUSTOM}, variables allowed. */
+    @HopMetadataProperty(
+        key = "trim_custom_characters",
+        injectionKey = "TRIMCUSTOMCHARACTERS",
+        injectionKeyDescription = "StringOperationsDialog.Injection.TRIMCUSTOMCHARACTERS")
+    private String trimCustomCharacters;
+
     /** Lower/Upper type */
     @HopMetadataProperty(
         key = "lower_upper",
@@ -344,6 +380,7 @@ public class StringOperationsMeta
 
     public StringOperation() {
       this.trimType = TrimType.NONE;
+      this.trimCharacters = TrimCharacters.WHITESPACE;
       this.lowerUpper = LowerUpper.NONE;
       this.initCap = InitCap.NO;
       this.maskXml = MaskXml.NONE;
@@ -365,6 +402,8 @@ public class StringOperationsMeta
       this.padLen = op.padLen;
       this.removeSpecialChars = op.removeSpecialChars;
       this.trimType = op.trimType;
+      this.trimCharacters = op.trimCharacters;
+      this.trimCustomCharacters = op.trimCustomCharacters;
     }
   }
 
@@ -393,6 +432,62 @@ public class StringOperationsMeta
 
     public static TrimType lookupDescription(String description) {
       return IEnumHasCodeAndDescription.lookupDescription(TrimType.class, description, NONE);
+    }
+  }
+
+  /** Which characters a trim removes from the start and the end of a value. */
+  @Getter
+  public enum TrimCharacters implements IEnumHasCodeAndDescription {
+    /** The characters every Hop trim removes: see {@link Const#isSpace(char)}. */
+    WHITESPACE(
+        "WHITESPACE",
+        BaseMessages.getString(PKG, "StringOperationsMeta.TrimCharacters.Whitespace")),
+    /** Only the space, U+0020. */
+    SPACES("SPACES", BaseMessages.getString(PKG, "StringOperationsMeta.TrimCharacters.Spaces")),
+    /** {@link #WHITESPACE} without the control characters: tab, line breaks, separators. */
+    WHITESPACE_NO_CONTROL(
+        "WHITESPACE_NO_CONTROL",
+        BaseMessages.getString(PKG, "StringOperationsMeta.TrimCharacters.WhitespaceNoControl")),
+    /** The characters listed in the operation's characters to trim. */
+    CUSTOM("CUSTOM", BaseMessages.getString(PKG, "StringOperationsMeta.TrimCharacters.Custom")),
+    ;
+    private final String code;
+    private final String description;
+
+    TrimCharacters(String code, String description) {
+      this.code = code;
+      this.description = description;
+    }
+
+    /**
+     * The code points this choice removes.
+     *
+     * @param customCharacters the characters {@link #CUSTOM} removes, variables resolved: none when
+     *     empty
+     */
+    public IntPredicate removes(String customCharacters) {
+      return switch (this) {
+        case WHITESPACE -> c -> c <= Character.MAX_VALUE && Const.isSpace((char) c);
+        case SPACES -> c -> c == ' ';
+        case WHITESPACE_NO_CONTROL ->
+            c -> c <= Character.MAX_VALUE && Const.isSpace((char) c) && !Character.isISOControl(c);
+        case CUSTOM -> {
+          Set<Integer> characters = new HashSet<>();
+          if (customCharacters != null) {
+            customCharacters.codePoints().forEach(characters::add);
+          }
+          yield characters::contains;
+        }
+      };
+    }
+
+    public static String[] getDescriptions() {
+      return IEnumHasCodeAndDescription.getDescriptions(TrimCharacters.class);
+    }
+
+    public static TrimCharacters lookupDescription(String description) {
+      return IEnumHasCodeAndDescription.lookupDescription(
+          TrimCharacters.class, description, WHITESPACE);
     }
   }
 

@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.stringoperations;
 
+import java.util.function.IntPredicate;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransformData;
@@ -32,6 +33,12 @@ public class StringOperationsData extends BaseTransformData implements ITransfor
 
   /** Pad length per operation, variables resolved; -1 when not set */
   public int[] padLens;
+
+  /**
+   * The characters the trim removes per operation, variables resolved; null for the whitespace
+   * every Hop trim removes.
+   */
+  public IntPredicate[] trimRemoves;
 
   public IRowMeta outputRowMeta;
 
