@@ -420,6 +420,8 @@ The transforms that number, sample or compare the rows of the whole stream are h
 
 * *Add Sequence* (with a counter), *Sample Rows* and *Identify last row in a stream* number the rows over all partitions, in partition order, and keep running in parallel.
 * *Analytic Query*, *Add value fields changing sequence*, *Repeat fields*, *Row denormaliser*, *Reservoir Sampling*, *Detect empty stream*, *Row flattener* and *Metadata structure of stream* run on one partition with all rows in their order. The rows are spread over the partitions again after them.
+* *Closure generator*, and *Blocking transform* when it passes only the last row, run on one partition with all rows in their order as well.
+* *XML join*, *Merge rows (diff)* and *Multiway merge join* run once, in one Spark task. The driver collects their inputs, up to 5 million rows per input, so every input has to fit in its memory.
 * *Combination lookup/update*, and *Dimension lookup/update* when it updates the dimension, run on one partition as well: partitions would otherwise look up the same new row at the same time and each add it, and the table maximum key method would hand out the same key twice.
 * *Append streams*, *Stream schema merge*, *Sorted merge* and *Join rows* run on one partition when Hop's transform takes over from the Spark version, see <<combining-streams-on-native-spark>>.
 * *Sort rows*, *Unique rows*, *Unique rows (HashSet)*, *Memory group by*, *Group by*, *Sample rows*, *Identify last row in a stream* and *Add sequence* with a counter run on one partition when Hop's transform takes over from the Spark version, because of a setting or with *Native Spark transforms* cleared.
@@ -584,19 +586,14 @@ Each of them gives wrong rows or no rows when it runs in Spark partitions.
 Transforms that need all the rows in one place, or the rows in their original order:
 
 * xref:pipeline/transforms/maskfields.adoc[Mask fields]: every partition would keep its own mapping, so the same value would not get the same token
-* xref:pipeline/transforms/closure.adoc[Closure generator]
 * xref:pipeline/transforms/sortedschemamerge.adoc[Sorted schema merge]: use xref:pipeline/transforms/streamschemamerge.adoc[Stream schema merge] and then xref:pipeline/transforms/sort.adoc[Sort rows] instead
 * xref:pipeline/transforms/rulesaccumulator.adoc[Rules accumulator]
-* xref:pipeline/transforms/blockingtransform.adoc[Blocking transform]
-* xref:pipeline/transforms/mergerows.adoc[Merge rows (diff)]
-* xref:pipeline/transforms/multimerge.adoc[Multiway Merge Join]: use xref:pipeline/transforms/mergejoin.adoc[Merge Join] (native Spark join) instead
 
 Transforms that work with other transforms of the same Hop pipeline, which a Spark partition doesn't have:
 
 * xref:pipeline/transforms/blockuntiltransformsfinish.adoc[Blocking until transforms finish]
 * xref:pipeline/transforms/metainject.adoc[Metadata Injection]
 * xref:pipeline/transforms/multi-mapping.adoc[Mapping (multiple inputs/outputs)]
-* xref:pipeline/transforms/xmljoin.adoc[XML join]
 * xref:pipeline/transforms/pipeline-data-probe.adoc[Pipeline Data Probe]: probes attach to Hop's own pipeline engine only
 
 Transforms that exchange rows, files or variables with the workflow or pipeline executor. A Spark run doesn't pass its previous result to the partitions, its result carries no rows or files, and variables set in a partition don't reach the parent:

@@ -36,9 +36,7 @@ import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
-import org.apache.hop.pipeline.transforms.blockingtransform.BlockingTransformMeta;
 import org.apache.hop.pipeline.transforms.blockuntiltransformsfinish.BlockUntilTransformsFinishMeta;
-import org.apache.hop.pipeline.transforms.closure.ClosureGeneratorMeta;
 import org.apache.hop.pipeline.transforms.drools.RulesAccumulatorMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.pipeline.transforms.filesfromresult.FilesFromResultMeta;
@@ -47,16 +45,13 @@ import org.apache.hop.pipeline.transforms.groupby.GroupByMeta;
 import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
 import org.apache.hop.pipeline.transforms.kafka.consumer.KafkaConsumerInputMeta;
 import org.apache.hop.pipeline.transforms.maskfields.MaskFieldsMeta;
-import org.apache.hop.pipeline.transforms.mergerows.MergeRowsMeta;
 import org.apache.hop.pipeline.transforms.metainject.MetaInjectMeta;
 import org.apache.hop.pipeline.transforms.multimapping.MultiMappingMeta;
-import org.apache.hop.pipeline.transforms.multimerge.MultiMergeJoinMeta;
 import org.apache.hop.pipeline.transforms.recordsfromstream.RecordsFromStreamMeta;
 import org.apache.hop.pipeline.transforms.rowsfromresult.RowsFromResultMeta;
 import org.apache.hop.pipeline.transforms.rowstoresult.RowsToResultMeta;
 import org.apache.hop.pipeline.transforms.setvariable.SetVariableMeta;
 import org.apache.hop.pipeline.transforms.sortedschemamerge.SortedSchemaMergeMeta;
-import org.apache.hop.pipeline.transforms.xml.xmljoin.XmlJoinMeta;
 import org.apache.hop.reflection.probe.transform.PipelineDataProbeMeta;
 import org.apache.hop.spark.engines.SparkPipelineEngine;
 import org.apache.hop.spark.util.SparkConst;
@@ -249,7 +244,6 @@ class HopPipelineMetaToSparkConverterTest {
         Map.ofEntries(
             Map.entry(SparkConst.MASK_FIELDS_PLUGIN_ID, MaskFieldsMeta.class),
             Map.entry("BlockUntilTransformsFinish", BlockUntilTransformsFinishMeta.class),
-            Map.entry("ClosureGenerator", ClosureGeneratorMeta.class),
             Map.entry("FilesFromResult", FilesFromResultMeta.class),
             Map.entry("FilesToResult", FilesToResultMeta.class),
             Map.entry("MetaInject", MetaInjectMeta.class),
@@ -261,12 +255,8 @@ class HopPipelineMetaToSparkConverterTest {
             Map.entry("RuleAccumulator", RulesAccumulatorMeta.class),
             Map.entry("SetVariable", SetVariableMeta.class),
             Map.entry("SortedSchemaMerge", SortedSchemaMergeMeta.class),
-            Map.entry("XMLJoin", XmlJoinMeta.class),
-            Map.entry("BlockingTransform", BlockingTransformMeta.class),
             Map.entry("Injector", InjectorMeta.class),
-            Map.entry("KafkaConsumer", KafkaConsumerInputMeta.class),
-            Map.entry("MergeRows", MergeRowsMeta.class),
-            Map.entry("MultiwayMergeJoin", MultiMergeJoinMeta.class));
+            Map.entry("KafkaConsumer", KafkaConsumerInputMeta.class));
 
     assertEquals(
         HopPipelineMetaToSparkConverter.HARD_BANNED_PLUGIN_IDS.keySet(),
