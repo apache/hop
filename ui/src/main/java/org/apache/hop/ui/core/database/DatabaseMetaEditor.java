@@ -130,6 +130,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
   private TextVar wSqlStatements;
 
   private TableView wOptions;
+  private TableView wClientInfo;
 
   // SSH Tunnel tab widgets
   private Button wSshTunnelEnabled;
@@ -277,7 +278,16 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
 
     addGeneralTab();
     addAdvancedTab();
-    addOptionsTab();
+    wOptions =
+        addConnectionPropertiesTab(
+            "DatabaseDialog.OptionsTab.title",
+            "DatabaseDialog.label.Options",
+            "DatabaseDialog.column.Parameter");
+    wClientInfo =
+        addConnectionPropertiesTab(
+            "DatabaseDialog.ClientInfoTab.title",
+            "DatabaseDialog.label.ClientInfo",
+            "DatabaseDialog.column.ClientInfoName");
     addSshTunnelTab();
 
     // Add spaces on the tab items, also when the editor is not shown in a dialog
@@ -328,6 +338,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
     wMultiRowDmlDisabled.addListener(SWT.Selection, modifyListener);
     wSqlStatements.addListener(SWT.Modify, modifyListener);
     wOptions.addListener(SWT.Modify, modifyListener);
+    wClientInfo.addListener(SWT.Modify, modifyListener);
     wSshTunnelEnabled.addListener(SWT.Selection, modifyListener);
     wSshTunnelEnabled.addListener(SWT.Selection, event -> enableSshTunnelFields());
     wSshTunnelHost.addListener(SWT.Modify, modifyListener);
@@ -722,7 +733,8 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
 
     // Save the state of this type, so we can switch back and forth
     //
-    metaMap.put(oldClass, databaseMeta.getIDatabase());
+    IDatabase oldDatabase = databaseMeta.getIDatabase();
+    metaMap.put(oldClass, oldDatabase);
 
     // Now change the data type
     //
@@ -737,6 +749,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
       databaseMeta.setIDatabase(savedDatabase);
       copyEnteredFields(enteredDatabase, savedDatabase);
     }
+    copyClientInfoAttributes(oldDatabase, databaseMeta.getIDatabase());
 
     // Remove existing children
     //
@@ -1046,71 +1059,56 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
     wAdvancedTab.setControl(wAdvancedComp);
   }
 
-  private void addOptionsTab() {
+  private TableView addConnectionPropertiesTab(String titleKey, String labelKey, String nameKey) {
+    CTabItem tab = new CTabItem(wTabFolder, SWT.NONE);
+    tab.setFont(GuiResource.getInstance().getFontDefault());
+    tab.setText(BaseMessages.getString(PKG, titleKey));
 
-    DatabaseMeta databaseMeta = this.getMetadata();
+    Composite composite = new Composite(wTabFolder, SWT.NONE);
+    PropsUi.setLook(composite);
+    FormLayout layout = new FormLayout();
+    layout.marginWidth = PropsUi.getFormMargin() * 2;
+    layout.marginHeight = PropsUi.getFormMargin() * 2;
+    composite.setLayout(layout);
 
-    CTabItem wOptionsTab = new CTabItem(wTabFolder, SWT.NONE);
-    wOptionsTab.setFont(GuiResource.getInstance().getFontDefault());
-    wOptionsTab.setText(BaseMessages.getString(PKG, "DatabaseDialog.OptionsTab.title"));
-
-    Composite wOptionsComp = new Composite(wTabFolder, SWT.NONE);
-    PropsUi.setLook(wOptionsComp);
-
-    FormLayout optionsLayout = new FormLayout();
-    optionsLayout.marginWidth = PropsUi.getFormMargin() * 2;
-    optionsLayout.marginHeight = PropsUi.getFormMargin() * 2;
-    wOptionsComp.setLayout(optionsLayout);
-
-    ColumnInfo[] optionsColumns = {
-      new ColumnInfo(
-          BaseMessages.getString(PKG, "DatabaseDialog.column.Parameter"),
-          ColumnInfo.COLUMN_TYPE_TEXT,
-          false),
+    ColumnInfo[] columns = {
+      new ColumnInfo(BaseMessages.getString(PKG, nameKey), ColumnInfo.COLUMN_TYPE_TEXT, false),
       new ColumnInfo(
           BaseMessages.getString(PKG, "DatabaseDialog.column.Value"),
           ColumnInfo.COLUMN_TYPE_TEXT,
           false),
     };
-    optionsColumns[0].setUsingVariables(true);
-    optionsColumns[1].setUsingVariables(true);
+    columns[0].setUsingVariables(true);
+    columns[1].setUsingVariables(true);
 
-    // Options?
-    //
-    Label wlOptions = new Label(wOptionsComp, SWT.LEFT);
-    PropsUi.setLook(wlOptions);
-    wlOptions.setText(BaseMessages.getString(PKG, "DatabaseDialog.label.Options"));
-    FormData fdlOptions = new FormData();
-    fdlOptions.top = new FormAttachment(0, 0);
-    fdlOptions.left = new FormAttachment(0, 0); // First one in the left top corner
-    fdlOptions.right = new FormAttachment(100, 0);
-    wlOptions.setLayoutData(fdlOptions);
-    wOptions =
+    Label label = new Label(composite, SWT.LEFT | SWT.WRAP);
+    PropsUi.setLook(label);
+    label.setText(BaseMessages.getString(PKG, labelKey));
+    FormData labelData = new FormData();
+    labelData.top = new FormAttachment(0, 0);
+    labelData.left = new FormAttachment(0, 0);
+    labelData.right = new FormAttachment(100, 0);
+    label.setLayoutData(labelData);
+
+    TableView table =
         new TableView(
             manager.getVariables(),
-            wOptionsComp,
+            composite,
             SWT.BORDER,
-            optionsColumns,
-            databaseMeta.getExtraOptions().size(),
+            columns,
+            0,
             event -> setChanged(),
             props);
-    PropsUi.setLook(wOptions);
-    FormData fdOptions = new FormData();
-    fdOptions.top = new FormAttachment(wlOptions, margin * 2);
-    fdOptions.bottom = new FormAttachment(100, 0);
-    fdOptions.left = new FormAttachment(0, 0); // To the right of the label
-    fdOptions.right = new FormAttachment(100, 0);
-    wOptions.setLayoutData(fdOptions);
+    PropsUi.setLook(table);
+    FormData tableData = new FormData();
+    tableData.top = new FormAttachment(label, margin * 2);
+    tableData.bottom = new FormAttachment(100, 0);
+    tableData.left = new FormAttachment(0, 0);
+    tableData.right = new FormAttachment(100, 0);
+    table.setLayoutData(tableData);
 
-    FormData fdOptionsComp = new FormData();
-    fdOptionsComp.left = new FormAttachment(0, 0);
-    fdOptionsComp.top = new FormAttachment(0, 0);
-    fdOptionsComp.right = new FormAttachment(100, 0);
-    fdOptionsComp.bottom = new FormAttachment(100, 0);
-    wOptionsComp.setLayoutData(fdOptionsComp);
-
-    wOptionsComp.layout();
-    wOptionsTab.setControl(wOptionsComp);
+    tab.setControl(composite);
+    return table;
   }
 
   private void addSshTunnelTab() {
@@ -1802,19 +1800,8 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
     wMultiRowDmlDisabled.setSelection(databaseMeta.isMultiRowDmlDisabled());
     wSqlStatements.setText(Const.NVL(databaseMeta.getConnectSql(), ""));
 
-    wOptions.clearAll(false);
-    Map<String, String> optionsMap = databaseMeta.getExtraOptionsMap();
-    List<String> options = new ArrayList<>(optionsMap.keySet());
-    Collections.sort(options);
-    for (String option : options) {
-      String value = optionsMap.get(option);
-      TableItem item = new TableItem(wOptions.table, SWT.NONE);
-      item.setText(1, Const.NVL(option, ""));
-      item.setText(2, Const.NVL(value, ""));
-    }
-    wOptions.removeEmptyRows();
-    wOptions.setRowNums();
-    wOptions.optWidth(true);
+    populateConnectionProperties(wOptions, databaseMeta.getExtraOptionsMap());
+    populateConnectionProperties(wClientInfo, databaseMeta.getClientInfoMap());
 
     // SSH Tunnel fields
     wSshTunnelEnabled.setSelection(databaseMeta.isSshTunnelEnabled());
@@ -1836,11 +1823,46 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
     enableSshTunnelFields();
   }
 
+  private static void populateConnectionProperties(
+      TableView table, Map<String, String> properties) {
+    table.removeAll();
+    List<String> names = new ArrayList<>(properties.keySet());
+    Collections.sort(names);
+    for (String name : names) {
+      TableItem item = new TableItem(table.table, SWT.NONE);
+      item.setText(1, name);
+      item.setText(2, Const.NVL(properties.get(name), ""));
+    }
+    table.removeEmptyRows();
+    table.setRowNums();
+    table.optWidth(true);
+  }
+
+  private static void copyClientInfoAttributes(IDatabase source, IDatabase target) {
+    // The editor rebuilds the plugin metadata on save and on type changes. Carry over the
+    // settings for every type, even though only the current type is shown in the table.
+    Map<String, String> sourceAttributes = source.getAttributes();
+    Map<String, String> targetAttributes = target.getAttributes();
+    if (sourceAttributes == targetAttributes) {
+      return;
+    }
+    String prefix = BaseDatabaseMeta.ATTRIBUTE_PREFIX_EXTRA_CLIENTINFO;
+    targetAttributes.keySet().removeIf(attribute -> attribute.startsWith(prefix));
+    sourceAttributes.forEach(
+        (attribute, value) -> {
+          if (attribute.startsWith(prefix)) {
+            targetAttributes.put(attribute, value);
+          }
+        });
+  }
+
   @Override
   public void getWidgetsContent(DatabaseMeta meta) {
 
+    IDatabase sourceDatabase = getMetadata().getIDatabase();
     meta.setName(wName.getText());
     meta.setDatabaseType(wConnectionType.getText());
+    copyClientInfoAttributes(sourceDatabase, meta.getIDatabase());
 
     // Get the database specific information
     //
@@ -1898,6 +1920,15 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
       String option = item.getText(1);
       String value = item.getText(2);
       meta.addExtraOption(meta.getPluginId(), option, value);
+    }
+
+    wClientInfo.applyOSXChanges();
+    meta.removeClientInfo();
+    for (TableItem item : wClientInfo.getNonEmptyItems()) {
+      String name = item.getText(1);
+      if (!StringUtils.isBlank(name)) {
+        meta.addClientInfo(meta.getPluginId(), name, item.getText(2));
+      }
     }
 
     // SSH Tunnel fields

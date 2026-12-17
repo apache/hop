@@ -19,6 +19,7 @@ package org.apache.hop.spark.pipeline.handler;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
@@ -275,8 +276,9 @@ public class SparkJdbcInputHandler extends SparkBaseTransformHandler {
       throw new HopException(
           "Table Input '"
               + transformMeta.getName()
-              + "': JDBC partitioning is incomplete. Set all four properties "
-              + "(jdbc_partition_column, jdbc_lower_bound, jdbc_upper_bound, jdbc_num_partitions).");
+              + "': JDBC partitioning is incomplete. Set all four properties"
+              + " (jdbc_partition_column, jdbc_lower_bound, jdbc_upper_bound,"
+              + " jdbc_num_partitions).");
     }
 
     int numPartitions = slice.getNumPartitions();
@@ -311,6 +313,10 @@ public class SparkJdbcInputHandler extends SparkBaseTransformHandler {
       reader =
           reader.option(
               "password", Encr.decryptPasswordOptionallyEncrypted(variables.resolve(password)));
+    }
+    Properties clientInfo = databaseMeta.getClientInfoProperties(variables);
+    if (!clientInfo.isEmpty()) {
+      reader = HopJdbcConnectionProvider.withClientInfo(reader, clientInfo);
     }
     Dataset<Row> dataset = reader.load();
 

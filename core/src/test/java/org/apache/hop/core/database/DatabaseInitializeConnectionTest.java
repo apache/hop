@@ -21,9 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,8 +34,11 @@ import java.sql.Connection;
 import java.sql.Driver;
 import java.sql.DriverManager;
 import java.sql.DriverPropertyInfo;
+import java.sql.SQLClientInfoException;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -103,6 +109,62 @@ class DatabaseInitializeConnectionTest {
 
     assertEquals(List.of("connect", "initialize", "sql SET search_path = setup"), EVENTS);
     assertSame(nextConnection, database.getConnection());
+    verify(nextConnection, never()).setClientInfo(anyString(), anyString());
+  }
+
+  @Test
+  void clientInfoIsAppliedBeforePluginInitializationAndConnectSql() throws Exception {
+    Database database = database();
+    database.getDatabaseMeta().addClientInfo("INITIALIZING", "ApplicationName", "${APP_NAME}");
+    database.setVariable("APP_NAME", "Hop test");
+    doAnswer(
+            invocation -> {
+              EVENTS.add("client info");
+              return null;
+            })
+        .when(nextConnection)
+        .setClientInfo("ApplicationName", "Hop test");
+
+    database.connect();
+
+    assertEquals(
+        List.of("connect", "client info", "initialize", "sql SET search_path = setup"), EVENTS);
+    assertSame(nextConnection, database.getConnection());
+  }
+
+  @Test
+  void unsupportedClientInfoWarnsWithoutValuesAndDoesNotStopOtherProperties() throws Exception {
+    Properties properties = new Properties();
+    properties.setProperty("Rejected", "hidden-value");
+    properties.setProperty("Unsupported", "hidden-value");
+    properties.setProperty("Accepted", "Hop test");
+    doAnswer(
+            invocation -> {
+              throw new SQLClientInfoException("hidden-value", null);
+            })
+        .when(nextConnection)
+        .setClientInfo("Rejected", "hidden-value");
+    doAnswer(
+            invocation -> {
+              throw new SQLFeatureNotSupportedException("hidden-value");
+            })
+        .when(nextConnection)
+        .setClientInfo("Unsupported", "hidden-value");
+    List<String> warnings = new ArrayList<>();
+
+    JdbcClientInfo.apply(nextConnection, properties, warnings::add);
+
+    verify(nextConnection).setClientInfo("Accepted", "Hop test");
+    assertEquals(2, warnings.size());
+    assertTrue(
+        warnings.stream().allMatch(w -> w.startsWith("Warning:") && !w.contains("hidden-value")));
+    assertTrue(
+        warnings.stream()
+            .anyMatch(w -> w.contains("'Rejected'") && w.contains("SQLClientInfoException")));
+    assertTrue(
+        warnings.stream()
+            .anyMatch(
+                w -> w.contains("'Unsupported'") && w.contains("SQLFeatureNotSupportedException")));
   }
 
   @Test

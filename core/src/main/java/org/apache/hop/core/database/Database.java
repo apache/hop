@@ -434,7 +434,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
       //
       connectUsingClass(databaseMeta.getDriverClass(this), partitionId);
 
-      // The database plugin's own session setup comes first, so the user's SQL can build on it.
+      // Apply client info and the database plugin's session setup before the user's SQL.
       //
       initializeConnection();
 
@@ -457,6 +457,11 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
 
   private void initializeConnection() throws HopDatabaseException {
     try {
+      try {
+        JdbcClientInfo.apply(connection, databaseMeta.getClientInfoProperties(this), log::logBasic);
+      } catch (SQLException e) {
+        throw new HopDatabaseException("Unable to set JDBC client info", e);
+      }
       databaseMeta.getIDatabase().initializeConnection(connection, this, log);
     } catch (HopDatabaseException | RuntimeException e) {
       try {

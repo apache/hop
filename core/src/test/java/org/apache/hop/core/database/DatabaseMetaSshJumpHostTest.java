@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.exception.HopException;
@@ -59,6 +60,35 @@ class DatabaseMetaSshJumpHostTest {
             "/tmp/test-metadata",
             Variables.getADefaultVariableSpace());
     parser = new JsonMetadataParser<>(DatabaseMeta.class, provider);
+  }
+
+  @Test
+  void clientInfoSurvivesJsonRoundTripAndStaysSeparateFromLoginOptions() throws Exception {
+    DatabaseMeta connection = connectionWithTwoJumpHosts();
+    connection.addClientInfo("NONE", "${CLIENT_INFO_NAME}", "${CLIENT_INFO_VALUE}");
+    connection.addClientInfo("NONE", "applicationname", "");
+    connection.addClientInfo("OTHER", "ApplicationName", "ignored");
+    connection.addExtraOption("NONE", "loginOption", "loginValue");
+
+    JSONObject json = parser.getJsonObject(connection);
+    JSONObject rdbms = (JSONObject) ((JSONObject) json.get("rdbms")).get("NONE");
+    JSONObject attributes = (JSONObject) rdbms.get("attributes");
+    assertEquals(
+        "${CLIENT_INFO_VALUE}", attributes.get("EXTRA_CLIENTINFO_NONE.${CLIENT_INFO_NAME}"));
+
+    DatabaseMeta loaded = load(json.toJSONString());
+    Variables variables = new Variables();
+    variables.setVariable("CLIENT_INFO_NAME", "ApplicationName");
+    variables.setVariable("CLIENT_INFO_VALUE", "Hop pipeline");
+    assertEquals(
+        Map.of("ApplicationName", "Hop pipeline", "applicationname", ""),
+        loaded.getClientInfoProperties(variables));
+    assertEquals(Map.of("loginOption", "loginValue"), loaded.getConnectionProperties(variables));
+
+    loaded.removeClientInfo();
+    assertTrue(loaded.getClientInfoMap().isEmpty());
+    assertEquals("ignored", loaded.getAttributes().get("EXTRA_CLIENTINFO_OTHER.ApplicationName"));
+    assertEquals(Map.of("loginOption", "loginValue"), loaded.getConnectionProperties(variables));
   }
 
   @Test

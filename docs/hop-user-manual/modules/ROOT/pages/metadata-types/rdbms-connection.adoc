@@ -111,6 +111,23 @@ There shouldn't be a need to specify if your select a specific database engine.
 
 Specify a list of extra JDBC connection options as a parameter/value list.
 
+[#client-info]
+=== Client Info
+
+Use the *Client Info* tab to set JDBC session properties, such as `ApplicationName` or `ClientUser`, if your driver supports them.
+Enter one property per row with its *Name* and *Value*.
+Both columns accept Hop variables; for example, set `ApplicationName` to `+${APP_NAME}+` to supply the application name at run time.
+The table shows only the properties for the selected connection type.
+
+In `metadata/rdbms/<connection>.json`, these entries are stored in the `attributes` map under `rdbms.<pluginId>` with keys of the form `EXTRA_CLIENTINFO_<pluginId>.<name>`.
+For example, `EXTRA_CLIENTINFO_POSTGRESQL.ApplicationName` with the value `+${APP_NAME}+` sets the application name for the PostgreSQL connection type.
+Use the spelling and capitalization required by your JDBC driver.
+
+Unlike *Options*, client info is not added to the JDBC URL or passed as a login property.
+Hop applies it to the open JDBC connection before the database plugin's connection setup and the SQL configured on the *Advanced* tab.
+If the driver rejects a property, Hop logs a warning naming the property but not its value, then continues with the remaining properties and connection setup.
+A successful connection test does not mean that the driver accepted every property; check the log for warnings.
+
 == Samples
 
 None
