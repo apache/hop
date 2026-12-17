@@ -154,8 +154,14 @@ public final class DatabaseTypeRuleRegistry {
 
   /** The rules that can supply a value binding for this dialect. Usually empty. */
   public static List<IDatabaseTypeRule> getBindingRules(IDatabase database) {
+    Class<?> dialectClass = database.getClass();
+    // Avoid creating a lambda that captures the database on every value when the cache is warm.
+    List<IDatabaseTypeRule> cached = bindingRuleCache.get(dialectClass);
+    if (cached != null) {
+      return cached;
+    }
     return bindingRuleCache.computeIfAbsent(
-        database.getClass(),
+        dialectClass,
         clazz -> {
           List<IDatabaseTypeRule> candidates = new ArrayList<>();
           for (IDatabaseTypeRule rule : getTypeRules(database)) {
