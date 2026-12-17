@@ -358,8 +358,18 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
     }
   }
 
-  /** Options to pick a template: from a catalog by id, or from a local folder. */
+  /**
+   * Options to pick a template: from a catalog by id, or from a local folder. {@code --version} is
+   * the template version here, so the commands that use this add {@code -h/--help} themselves
+   * instead of picocli's standard help options, which also claim {@code --version}.
+   */
   abstract static class TemplateChoice extends SubCommand {
+    @Option(
+        names = {"-h", "--help"},
+        usageHelp = true,
+        description = "Show this help message and exit.")
+    protected boolean helpRequested;
+
     @Parameters(
         index = "0",
         arity = "0..1",
@@ -418,7 +428,6 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
 
   @Command(
       name = "show",
-      mixinStandardHelpOptions = true,
       description = "Show a template: what it is, what it needs, its variables and what to review")
   public static class ShowCommand extends TemplateChoice {
     @Option(names = "--json", description = "Print JSON")
@@ -530,7 +539,6 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
 
   @Command(
       name = "apply",
-      mixinStandardHelpOptions = true,
       description =
           "Add a template to a project (--project) or create a new project from it (--new-project)."
               + " Nothing runs when a template is added.")
@@ -621,7 +629,7 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
         options.setEulaVersion(acceptEula);
         if (chosen != null) {
           options.setCatalogId(chosen.getCatalogId());
-          options.setCatalogUrl(chosen.getListing().getLocation());
+          options.setCatalogUrl(chosen.getListing().getConfiguredUrl());
         }
         IPluginInstallService installService = PluginInstallServiceLocator.find(log, variables);
         if (installPlugins && installService == null) {

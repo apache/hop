@@ -155,6 +155,16 @@ class TemplateCatalogsTest {
   }
 
   @Test
+  void keepsTheConfiguredLocationUnresolved() throws Exception {
+    Path out = buildCatalog();
+    variables.setVariable("CATALOG_FOLDER", out.toString());
+    CatalogListing listing = catalogs.load(new TemplateCatalogSource("local", "${CATALOG_FOLDER}"));
+    assertNull(listing.getError());
+    assertTrue(listing.getLocation().contains(out.toString()), listing.getLocation());
+    assertEquals("${CATALOG_FOLDER}", listing.getConfiguredUrl());
+  }
+
+  @Test
   void anUnreadableCatalogIsListedWithItsReason() {
     CatalogListing listing =
         catalogs.load(new TemplateCatalogSource("gone", temp.resolve("missing").toString()));

@@ -45,9 +45,12 @@ public interface IProjectsService {
    * folder</i> does: the standard parent project becomes its parent, and the project configuration
    * file is created when the folder has none. An existing configuration file is kept.
    *
+   * @return the configuration file this call created, so that a caller can remove it again, or
+   *     {@code null} when the folder had one already
    * @throws HopException when a project with this name is registered already
    */
-  void addProject(String projectName, String projectHome, IVariables variables) throws HopException;
+  String addProject(String projectName, String projectHome, IVariables variables)
+      throws HopException;
 
   /** Unregister a project. Its files are left alone. Nothing happens when it is not registered. */
   void removeProject(String projectName) throws HopException;

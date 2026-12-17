@@ -51,7 +51,7 @@ public class ProjectsService implements IProjectsService {
   }
 
   @Override
-  public void addProject(String projectName, String projectHome, IVariables variables)
+  public String addProject(String projectName, String projectHome, IVariables variables)
       throws HopException {
     if (StringUtils.isBlank(projectName) || StringUtils.isBlank(projectHome)) {
       throw new HopException("A project needs a name and a home folder");
@@ -67,6 +67,7 @@ public class ProjectsService implements IProjectsService {
     ProjectConfig projectConfig = new ProjectConfig(projectName, projectHome, configFilename);
 
     Project project = new Project();
+    String createdConfigFile = null;
     try (FileObject home = HopVfs.getFileObject(variables.resolve(projectHome))) {
       FileObject configFile = home.resolveFile(configFilename);
       project.setConfigFilename(configFile.getName().getURI());
@@ -75,6 +76,7 @@ public class ProjectsService implements IProjectsService {
       } else {
         project.setParentProjectName(config.findRegisteredStandardParentProject());
         project.saveToFile();
+        createdConfigFile = configFile.getName().getURI();
       }
     } catch (HopException e) {
       throw e;
@@ -85,6 +87,7 @@ public class ProjectsService implements IProjectsService {
 
     config.addProjectConfig(projectConfig);
     ProjectsConfigSingleton.saveConfig();
+    return createdConfigFile;
   }
 
   @Override

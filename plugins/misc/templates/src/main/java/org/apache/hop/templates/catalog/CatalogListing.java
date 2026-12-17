@@ -36,4 +36,12 @@ public class CatalogListing {
 
   /** Why the catalog could not be read, or {@code null}. */
   private final String error;
+
+  /**
+   * The location as configured, with its variables unresolved. This is what a project may store: a
+   * variable can carry a secret, such as a token in the query string.
+   */
+  public String getConfiguredUrl() {
+    return source.getUrl();
+  }
 }

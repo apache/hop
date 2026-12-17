@@ -17,6 +17,9 @@
 
 package org.apache.hop.templates;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,8 +29,10 @@ import org.apache.hop.core.projects.IProjectsService;
 import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.core.variables.IVariables;
 
-/** Projects and environments in memory. */
+/** Projects and environments in memory. Only the project configuration file is written. */
 public class FakeProjectsService implements IProjectsService {
+
+  public static final String CONFIG_FILENAME = "project-config.json";
 
   public final Map<String, String> homes = new LinkedHashMap<>();
   public final Map<String, List<DescribedVariable>> projectVariables = new LinkedHashMap<>();
@@ -48,13 +53,25 @@ public class FakeProjectsService implements IProjectsService {
   }
 
   @Override
-  public void addProject(String projectName, String projectHome, IVariables variables)
+  public String addProject(String projectName, String projectHome, IVariables variables)
       throws HopException {
     if (homes.containsKey(projectName)) {
       throw new HopException("exists");
     }
+    // like the real service: write a configuration file when the folder has none
+    Path configFile = Path.of(projectHome).resolve(CONFIG_FILENAME);
+    String created = null;
+    if (Files.isDirectory(configFile.getParent()) && !Files.exists(configFile)) {
+      try {
+        Files.writeString(configFile, "{}");
+      } catch (IOException e) {
+        throw new HopException("Unable to write " + configFile, e);
+      }
+      created = configFile.toUri().toString();
+    }
     homes.put(projectName, projectHome);
     projectVariables.put(projectName, new ArrayList<>());
+    return created;
   }
 
   @Override

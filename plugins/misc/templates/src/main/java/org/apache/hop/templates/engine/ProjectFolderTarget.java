@@ -287,7 +287,19 @@ public class ProjectFolderTarget implements ITemplateTarget {
     if (!newProject) {
       return;
     }
-    projects.addProject(projectName, projectHome, variables);
+    try {
+      // a template without files leaves the folder to be created here, where the undo sees it
+      createFolders(HopVfs.getFileObject(projectHome));
+    } catch (HopException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new HopException("Unable to create " + projectHome, e);
+    }
+    String createdConfigFile = projects.addProject(projectName, projectHome, variables);
+    if (createdConfigFile != null) {
+      FileObject configFile = HopVfs.getFileObject(createdConfigFile);
+      journal.push(configFile::delete);
+    }
     journal.push(() -> projects.removeProject(projectName));
     if (StringUtils.isNotBlank(newEnvironment)) {
       newEnvironmentFile =

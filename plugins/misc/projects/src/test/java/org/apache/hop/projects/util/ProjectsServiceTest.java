@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -83,10 +84,12 @@ class ProjectsServiceTest {
   void addProjectCreatesTheConfigurationFile() throws Exception {
     Path home = Files.createDirectories(tempRoot.resolve("project"));
 
-    service.addProject(PROJECT, home.toString(), variables);
+    String created = service.addProject(PROJECT, home.toString(), variables);
 
     assertTrue(service.listProjectNames().contains(PROJECT));
-    assertTrue(Files.exists(home.resolve(ProjectsConfig.DEFAULT_PROJECT_CONFIG_FILENAME)));
+    Path configFile = home.resolve(ProjectsConfig.DEFAULT_PROJECT_CONFIG_FILENAME);
+    assertTrue(Files.exists(configFile));
+    assertEquals(configFile.toUri(), URI.create(created));
     assertEquals(home.toString(), service.getProjectHome(PROJECT, variables));
   }
 
@@ -99,7 +102,7 @@ class ProjectsServiceTest {
             + "[{\"name\":\"COUNTRY_CODE\",\"value\":\"BE\",\"description\":\"\"}]}}";
     Files.writeString(configFile, existing, StandardCharsets.UTF_8);
 
-    service.addProject(PROJECT, home.toString(), variables);
+    assertNull(service.addProject(PROJECT, home.toString(), variables));
 
     assertEquals(existing, Files.readString(configFile, StandardCharsets.UTF_8));
     List<DescribedVariable> projectVariables = service.getProjectVariables(PROJECT, variables);

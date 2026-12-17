@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.ILogChannel;
@@ -159,6 +160,30 @@ class ProjectFolderTargetTest {
     assertFalse(projects.environmentProject.containsKey("fresh-dev"));
     assertFalse(Files.exists(temp.resolve("new/fresh-dev-config.json")));
     assertFalse(Files.exists(newHome.resolve("load-files")));
+    assertFalse(Files.exists(newHome.resolve(FakeProjectsService.CONFIG_FILENAME)));
+    assertFalse(Files.exists(newHome));
+
+    // the same command runs again
+    ProjectFolderTarget again =
+        ProjectFolderTarget.forNewProject(
+            log, projects, "fresh", newHome.toString(), "fresh-dev", variables);
+    new TemplateApplier().apply(plan(again, overwriting()), again);
+    assertEquals(newHome.toString(), projects.homes.get("fresh"));
+  }
+
+  @Test
+  void aFailedNewProjectKeepsTheFolderItFound() throws Exception {
+    Path newHome = Files.createDirectories(temp.resolve("existing-empty"));
+    ProjectFolderTarget real =
+        ProjectFolderTarget.forNewProject(
+            log, projects, "fresh", newHome.toString(), null, variables);
+    ITemplateTarget failing = new FailingRequirements(real);
+    TemplatePlan plan = plan(failing, overwriting());
+    assertThrows(HopException.class, () -> new TemplateApplier().apply(plan, failing));
+    assertTrue(Files.isDirectory(newHome));
+    try (Stream<Path> children = Files.list(newHome)) {
+      assertEquals(0, children.count());
+    }
   }
 
   @Test

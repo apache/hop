@@ -52,7 +52,7 @@ The values of variables are not recorded, only their names and scopes.
 |The id of the catalog the template came from. Empty when it was added from a folder.
 
 |Catalog location
-|Where the catalog was read from.
+|Where the catalog was read from, as configured. Variables in it are not resolved, so a secret passed in a variable is not written to the project.
 
 |Folder
 |The folder in the project the template's files went into.
