@@ -479,7 +479,7 @@ public class SortRowsDialog extends BaseTransformDialog {
           BaseMessages.getString(PKG, CONST_SYSTEM_COMBO_YES).equalsIgnoreCase(ti.getText(3)));
       field.setCollatorEnabled(
           BaseMessages.getString(PKG, CONST_SYSTEM_COMBO_YES).equalsIgnoreCase(ti.getText(4)));
-      if (ti.getText(5) == "") {
+      if (Utils.isEmpty(ti.getText(5))) {
         field.setCollatorStrength(
             Integer.parseInt(BaseMessages.getString(PKG, CONST_SYSTEM_COMBO_PRIMARY)));
       } else {
@@ -514,3 +514,4 @@ public class SortRowsDialog extends BaseTransformDialog {
     }
   }
 }
+
