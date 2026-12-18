@@ -124,3 +124,8 @@ NOTE: A *GPG location* that is empty or not found counts as 1 error, before any 
 NOTE: *Delete source file* deletes the source and leaves the existing destination unchanged. *Move source file to folder* leaves the existing destination unchanged and moves the source into *Destination folder*.
 
 NOTE: When the destination file exists, *Create file with unique name* writes the decrypted file under a new name, with the date and time added after the file name (for example `a.txt.gpg30102026_140548429`), and *Do nothing* keeps the existing file and doesn't decrypt the source.
+
+== Samples
+
+The samples project has `actions/requires-setup/pgp-encrypt-decrypt-verify.hwf`, which writes a file to `${java.io.tmpdir}/hop-samples/pgp`, encrypts it for the key of `PGP_USER_ID`, decrypts it again, signs it and verifies the signature.
+It needs GnuPG and a key pair in the keyring of the user that runs Hop: set the variables `PGP_GPG_LOCATION`, `PGP_USER_ID` and `PGP_PASSPHRASE` before you run it.

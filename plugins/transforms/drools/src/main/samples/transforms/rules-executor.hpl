@@ -37,11 +37,14 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Execute a set of Drools rules for every row. Requires a Drools rules file.</note>
+      <note>Execute a set of Drools rules for every row.
+
+Every field of a row becomes a Rules.Column (name, type, payload). The rules below set the result column
+status to declined when fica is lower than 550, and to approved otherwise.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -63,6 +66,11 @@ limitations under the License.
       <to>Rules executor</to>
       <enabled>Y</enabled>
     </hop>
+    <hop>
+      <from>Rules executor</from>
+      <to>Write to log</to>
+      <enabled>Y</enabled>
+    </hop>
   </order>
 <transform>
     <name>rows</name>
@@ -77,7 +85,15 @@ limitations under the License.
     </partitioning>
     <fields>
       <field>
-        <name>id</name>
+        <name>name</name>
+        <type>String</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>fica</name>
         <type>Integer</type>
         <format></format>
         <length>-1</length>
@@ -87,7 +103,16 @@ limitations under the License.
     </fields>
     <data>
       <line>
-        <item>1</item>
+        <item>alice</item>
+        <item>720</item>
+      </line>
+      <line>
+        <item>bob</item>
+        <item>510</item>
+      </line>
+      <line>
+        <item>carol</item>
+        <item>610</item>
       </line>
     </data>
     <attributes/>
@@ -107,11 +132,56 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
+    <rule-definition>import org.apache.hop.pipeline.transforms.drools.Rules.Column;
+
+rule "Decline"
+    dialect "mvel"
+    when
+        Column(name == "fica", payload &lt; 550)
+    then
+        insert(new Column("status", "String", "declined"));
+end
+
+rule "Approve"
+    dialect "mvel"
+    when
+        Column(name == "fica", payload &gt;= 550)
+    then
+        insert(new Column("status", "String", "approved"));
+end</rule-definition>
+    <rule-file/>
     <fields>
-</fields>
+      <field>
+        <column-name>status</column-name>
+        <column-type>String</column-type>
+      </field>
+    </fields>
     <attributes/>
     <GUI>
       <xloc>400</xloc>
+      <yloc>160</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Write to log</name>
+    <type>WriteToLog</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <logmessage/>
+    <loglevel>Basic</loglevel>
+    <fields/>
+    <attributes/>
+    <GUI>
+      <xloc>656</xloc>
       <yloc>160</yloc>
     </GUI>
   </transform>

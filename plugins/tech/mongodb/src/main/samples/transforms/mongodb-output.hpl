@@ -37,11 +37,13 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Write documents to MongoDB. Requires a reachable MongoDB cluster.</note>
+      <note>Write the rows as documents to the collection customers in MongoDB. The collection is emptied first.
+Requires a MongoDB server and a MongoDB connection called "mongodb" in the project metadata,
+the same connection as actions/requires-setup/mongodb-execute-mql.hwf.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -120,14 +122,37 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <connection/>
-    <truncate>N</truncate>
+    <connection>mongodb</connection>
+    <mongo_collection>customers</mongo_collection>
+    <truncate>Y</truncate>
     <update>N</update>
     <upsert>N</upsert>
     <multi>N</multi>
     <modifier_update>N</modifier_update>
     <write_retries>5</write_retries>
     <write_retry_delay>10</write_retry_delay>
+    <mongo_fields>
+      <mongo_field>
+        <incoming_field_name>id</incoming_field_name>
+        <mongo_doc_path/>
+        <use_incoming_field_name_as_mongo_field_name>Y</use_incoming_field_name_as_mongo_field_name>
+        <update_match_field>N</update_match_field>
+        <modifier_update_operation>N/A</modifier_update_operation>
+        <modifier_policy>Insert&amp;Update</modifier_policy>
+        <json_field>N</json_field>
+        <allow_null>N</allow_null>
+      </mongo_field>
+      <mongo_field>
+        <incoming_field_name>name</incoming_field_name>
+        <mongo_doc_path/>
+        <use_incoming_field_name_as_mongo_field_name>Y</use_incoming_field_name_as_mongo_field_name>
+        <update_match_field>N</update_match_field>
+        <modifier_update_operation>N/A</modifier_update_operation>
+        <modifier_policy>Insert&amp;Update</modifier_policy>
+        <json_field>N</json_field>
+        <allow_null>N</allow_null>
+      </mongo_field>
+    </mongo_fields>
     <attributes/>
     <GUI>
       <xloc>448</xloc>

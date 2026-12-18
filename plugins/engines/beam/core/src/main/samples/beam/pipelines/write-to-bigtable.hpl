@@ -38,10 +38,34 @@ limitations under the License.
     <is_key_private>N</is_key_private>
   </info>
   <notepads>
+    <notepad>
+      <note>Write two customers to the Bigtable table customers: the row key is id, First name goes to column family f1 and Last name to f2.
+Run this pipeline with a Beam run configuration.
+
+Requires a Bigtable instance hop-bigtable in the Google Cloud project apachehop (change both to your own),
+a table customers with the column families f1 and f2, and Google Cloud credentials.</note>
+      <xloc>48</xloc>
+      <yloc>16</yloc>
+      <width>760</width>
+      <heigth>90</heigth>
+      <fontname>Noto Sans</fontname>
+      <fontsize>11</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+    </notepad>
   </notepads>
   <order>
     <hop>
-      <from>Neo4j Cypher</from>
+      <from>customers</from>
       <to>Beam Bigtable Output</to>
       <enabled>Y</enabled>
     </hop>
@@ -75,13 +99,13 @@ limitations under the License.
     <table_id>customers</table_id>
     <attributes/>
     <GUI>
-      <xloc>576</xloc>
-      <yloc>96</yloc>
+      <xloc>400</xloc>
+      <yloc>144</yloc>
     </GUI>
   </transform>
   <transform>
-    <name>Neo4j Cypher</name>
-    <type>Neo4jCypherOutput</type>
+    <name>customers</name>
+    <type>DataGrid</type>
     <description/>
     <distribute>Y</distribute>
     <custom_distribution/>
@@ -90,24 +114,48 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <connection/>
-    <cypher/>
-    <batch_size/>
-    <read_only>N</read_only>
-    <nr_retries_on_error/>
-    <retry>Y</retry>
-    <cypher_from_field>N</cypher_from_field>
-    <cypher_field/>
-    <unwind>N</unwind>
-    <unwind_map/>
-    <returning_graph>N</returning_graph>
-    <return_graph_field/>
-    <mappings/>
-    <returns/>
+    <fields>
+      <field>
+        <name>id</name>
+        <type>String</type>
+        <format/>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>First name</name>
+        <type>String</type>
+        <format/>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>Last name</name>
+        <type>String</type>
+        <format/>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+    </fields>
+    <data>
+      <line>
+        <item>1</item>
+        <item>Ann</item>
+        <item>Smith</item>
+      </line>
+      <line>
+        <item>2</item>
+        <item>Bob</item>
+        <item>Jones</item>
+      </line>
+    </data>
     <attributes/>
     <GUI>
       <xloc>144</xloc>
-      <yloc>96</yloc>
+      <yloc>144</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

@@ -101,3 +101,8 @@ There is a certain amount of minimum threads needed, so for that reason there is
 For optimal performance, this value shouldn’t be greater than the number of available processors.
 
 |===
+
+== Samples
+
+The samples project has `neo4j/neo4j-import.hpl`. A Graph output transform with *Return graph data?* builds a graph per row of people and the companies they work at, Generate graph CSVs writes them to `${NEO4J_HOME}/import` with the headers of `neo4j-admin import`, and Neo4j import loads the files with `neo4j-admin database import full` into the database `neo4j`, which it replaces.
+It needs a local Neo4j 5 installation: set the variable `NEO4J_HOME` to its folder and stop Neo4j before you run it.

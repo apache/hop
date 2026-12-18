@@ -513,7 +513,7 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       </line>
       <line>
         <item>write-to-bigtable.hpl</item>
-        <item>requires Neo4j and BigTable connections</item>
+        <item>requires a Bigtable instance and GCP credentials</item>
       </line>
       <line>
         <item>read-file-template.hpl</item>
@@ -812,10 +812,6 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
         <item>requires a Teradata connection named teradata and FastLoad</item>
       </line>
       <line>
-        <item>rules-executor.hpl</item>
-        <item>requires a rules definition</item>
-      </line>
-      <line>
         <item>beam-bigquery-input.hpl</item>
         <item>requires Beam run configuration and GCP credentials</item>
       </line>
@@ -842,10 +838,6 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
       <line>
         <item>beam-kinesis-produce.hpl</item>
         <item>requires Beam run configuration and AWS credentials</item>
-      </line>
-      <line>
-        <item>beam-timestamp.hpl</item>
-        <item>requires Beam run configuration</item>
       </line>
       <line>
         <item>beam-hive-catalog-input.hpl</item>

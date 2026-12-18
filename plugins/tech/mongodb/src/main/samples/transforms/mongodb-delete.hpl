@@ -37,11 +37,14 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Delete documents in MongoDB that match the input rows. Requires a reachable MongoDB cluster.</note>
+      <note>Delete the documents of the collection customers in MongoDB whose id matches an input row: here the document with id 1.
+Run mongodb-output.hpl first to fill the collection.
+Requires a MongoDB server and a MongoDB connection called "mongodb" in the project metadata,
+the same connection as actions/requires-setup/mongodb-execute-mql.hwf.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -107,7 +110,19 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <connection/>
+    <collection>customers</collection>
+    <connection>mongodb</connection>
+    <execute_for_each_row>N</execute_for_each_row>
+    <fields>
+      <field>
+        <comparator>=</comparator>
+        <doc_path>id</doc_path>
+        <incoming_field_1>id</incoming_field_1>
+        <incoming_field_2/>
+      </field>
+    </fields>
+    <json_query/>
+    <use_json_query>N</use_json_query>
     <write_retries>5</write_retries>
     <attributes/>
     <GUI>

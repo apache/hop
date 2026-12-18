@@ -82,3 +82,8 @@ Each combination of skipped filters gets its own prepared statement, created the
 *Top K* and *Minimum score* accept variables, so they can be set per environment rather than per pipeline.
 
 The minimum score is applied *after* the top-k limit, so a run can legitimately return fewer than K rows. Filtering on the score inside the query would defeat the approximate-nearest-neighbour index.
+
+== Samples
+
+The samples project has `transforms/pgvector-search.hpl`, which searches the table `public.hop_samples_chunks` for the 2 nearest chunks of two vectors and writes them with their score to the log.
+It needs a relational database connection named `pgvector`: run `transforms/pgvector-upsert.hpl` first to fill the table.

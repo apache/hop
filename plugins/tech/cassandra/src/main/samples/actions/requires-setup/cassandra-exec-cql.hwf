@@ -53,12 +53,14 @@ limitations under the License.
     <action>
       <connection>cassandra</connection>
       <script>CREATE KEYSPACE IF NOT EXISTS hop_samples
-  WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1};
+  WITH replication = {'class': 'SimpleStrategy', 'replication_factor': 1}
+;
 
 CREATE TABLE IF NOT EXISTS hop_samples.customers (
-  id int PRIMARY KEY,
+  id bigint PRIMARY KEY,
   name text
-);</script>
+)
+;</script>
       <replace_variables>N</replace_variables>
       <name>Create keyspace and table</name>
       <description/>

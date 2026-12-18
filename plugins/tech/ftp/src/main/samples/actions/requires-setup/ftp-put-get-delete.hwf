@@ -66,6 +66,18 @@ limitations under the License.
       <attributes_hac/>
     </action>
     <action>
+      <name>Create download folder</name>
+      <description/>
+      <type>CREATE_FOLDER</type>
+      <attributes/>
+      <foldername>${java.io.tmpdir}/hop-samples/ftp/download</foldername>
+      <fail_of_folder_exists>N</fail_of_folder_exists>
+      <parallel>N</parallel>
+      <xloc>464</xloc>
+      <yloc>400</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
       <connection/>
       <servername>${FTP_SERVER}</servername>
       <serverport>${FTP_PORT}</serverport>
@@ -92,7 +104,7 @@ limitations under the License.
       <description/>
       <type>FTP_PUT</type>
       <attributes/>
-      <xloc>464</xloc>
+      <xloc>656</xloc>
       <yloc>400</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -136,7 +148,7 @@ limitations under the License.
       <description/>
       <type>FTP</type>
       <attributes/>
-      <xloc>656</xloc>
+      <xloc>848</xloc>
       <yloc>400</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -166,13 +178,13 @@ limitations under the License.
       <socksproxy_password>Encrypted </socksproxy_password>
       <protocol>FTP</protocol>
       <nr_limit_success>10</nr_limit_success>
-      <success_condition>success_if_no_errors</success_condition>
+      <success_condition>success_is_all_files_downloaded</success_condition>
       <copyprevious>N</copyprevious>
       <name>FTP delete</name>
       <description/>
       <type>FTP_DELETE</type>
       <attributes/>
-      <xloc>848</xloc>
+      <xloc>1040</xloc>
       <yloc>400</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -185,7 +197,7 @@ limitations under the License.
       <description/>
       <type>WRITE_TO_LOG</type>
       <attributes/>
-      <xloc>1040</xloc>
+      <xloc>1232</xloc>
       <yloc>400</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -201,6 +213,13 @@ limitations under the License.
     </hop>
     <hop>
       <from>Write file</from>
+      <to>Create download folder</to>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Create download folder</from>
       <to>Put a file with FTP</to>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
@@ -251,7 +270,7 @@ This sample writes a file to ${java.io.tmpdir}/hop-samples/ftp, uploads it, down
       <bordercolorblue>90</bordercolorblue>
       <xloc>80</xloc>
       <yloc>32</yloc>
-      <width>1120</width>
+      <width>1216</width>
       <height>156</height>
     </notepad>
     <notepad>
@@ -275,7 +294,7 @@ This sample is excluded from the samples integration tests.</note>
       <bordercolorblue>34</bordercolorblue>
       <xloc>80</xloc>
       <yloc>204</yloc>
-      <width>1120</width>
+      <width>1216</width>
       <height>110</height>
     </notepad>
   </notepads>
