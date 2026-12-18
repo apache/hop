@@ -55,7 +55,7 @@ limitations under the License.
     <type>SparkFileInput</type>
     <name>Spark File Input</name>
     <description/>
-    <distribute>Y</distribute>
+    <distribute>N</distribute>
     <copies>1</copies>
     <partitioning>
       <method>none</method>

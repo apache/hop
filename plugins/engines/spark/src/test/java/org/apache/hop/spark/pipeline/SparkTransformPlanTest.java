@@ -28,11 +28,15 @@ import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.addsequence.AddSequenceMeta;
+import org.apache.hop.pipeline.transforms.calculator.CalculationType;
+import org.apache.hop.pipeline.transforms.calculator.CalculatorMeta;
+import org.apache.hop.pipeline.transforms.calculator.CalculatorMetaFunction;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupByMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupingField;
@@ -138,8 +142,97 @@ class SparkTransformPlanTest {
         plan(pipeline(of("read", SparkConst.TABLE_INPUT_PLUGIN_ID, new TableInputMeta())))
             .get("read");
 
-    assertEquals(Kind.HOP, plan.kind());
+    // Nothing comes in: Hop's transform reads the table once
+    assertEquals(Kind.ONCE, plan.kind());
     assertReason(plan, "partitioned read");
+  }
+
+  @Test
+  void aHopTransformWithoutMainInputRunsOnce() throws Exception {
+    TransformMeta generator = hop("generator");
+    PipelineMeta pipelineMeta = pipeline(generator, dummy("out"));
+
+    assertEquals(new SparkTransformPlan(Kind.ONCE, null), plan(pipelineMeta).get("generator"));
+  }
+
+  @Test
+  void addSequenceWithItsCounterFromATransformRunsOnOneStream() throws Exception {
+    AddSequenceMeta meta = new AddSequenceMeta();
+    meta.setDefault();
+    meta.setConfigurationTransform("settings");
+
+    SparkTransformPlan plan =
+        plan(pipeline(source(), of("sequence", SparkConst.ADD_SEQUENCE_PLUGIN_ID, meta)))
+            .get("sequence");
+
+    assertEquals(Kind.ONE_STREAM, plan.kind());
+    assertReason(plan, "counts all rows, on one stream");
+  }
+
+  @Test
+  void aCalculatorWithDatesSaysTheTimeZoneDecides() throws Exception {
+    CalculatorMeta dates = new CalculatorMeta();
+    dates
+        .getFunctions()
+        .add(
+            new CalculatorMetaFunction(
+                "day",
+                CalculationType.CONSTANT,
+                "2020-01-01",
+                null,
+                null,
+                "Date",
+                -1,
+                -1,
+                "yyyy-MM-dd",
+                null,
+                null,
+                null,
+                false));
+    CalculatorMeta numbers = new CalculatorMeta();
+    numbers
+        .getFunctions()
+        .add(
+            new CalculatorMetaFunction(
+                "one",
+                CalculationType.CONSTANT,
+                "1",
+                null,
+                null,
+                "Integer",
+                -1,
+                -1,
+                null,
+                null,
+                null,
+                null,
+                false));
+
+    SparkTransformPlan withDates =
+        plan(pipeline(source(), of("dates", SparkConst.CALCULATOR_PLUGIN_ID, dates))).get("dates");
+    SparkTransformPlan withoutDates =
+        plan(pipeline(source(), of("numbers", SparkConst.CALCULATOR_PLUGIN_ID, numbers)))
+            .get("numbers");
+
+    assertEquals(Kind.NATIVE, withDates.kind());
+    assertReason(withDates, "time zone of the Spark session");
+    assertEquals(SparkTransformPlan.SPARK_CODE, withoutDates);
+  }
+
+  @Test
+  void everyNativeHandlerIsListedAsSupported() throws Exception {
+    HopPipelineMetaToSparkConverter converter =
+        new HopPipelineMetaToSparkConverter(
+            new Variables(),
+            new PipelineMeta(),
+            new MemoryMetadataProvider(),
+            "spark",
+            new SparkPipelineRunConfiguration());
+
+    for (String pluginId : converter.getTransformHandlers().keySet()) {
+      assertTrue(
+          HopPipelineMetaToSparkConverter.EXPLICIT_HANDLER_PLUGIN_IDS.contains(pluginId), pluginId);
+    }
   }
 
   @Test

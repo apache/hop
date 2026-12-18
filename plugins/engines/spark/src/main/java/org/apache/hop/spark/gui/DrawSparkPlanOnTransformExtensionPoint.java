@@ -28,8 +28,8 @@ import org.apache.hop.spark.pipeline.SparkTransformPlan;
 
 /**
  * Designing for the native Spark engine: a badge at the top right of every transform icon saying
- * whether it runs as Spark code, as Hop's transform, in a chain of Hop transforms, or on one
- * stream.
+ * whether it runs as Spark code, as Hop's transform, in a chain of Hop transforms, on one stream,
+ * once, on the driver, or not at all because the engine refuses the pipeline.
  */
 @ExtensionPoint(
     id = "DrawSparkPlanOnTransformExtensionPoint",
@@ -70,7 +70,10 @@ public class DrawSparkPlanOnTransformExtensionPoint
               SIZE,
               ext.offset,
               ext.transformMeta,
-              new SparkPlanBadges.Badge(ext.transformMeta.getName(), plan)));
+              new SparkPlanBadges.Badge(
+                  ext.transformMeta.getName(),
+                  plan,
+                  SparkPlanBadges.runConfigurationName(ext.pipelineMeta))));
     } catch (Exception e) {
       // Not critical for canvas painting
       log.logDebug("Error drawing the native Spark badge: " + e.getMessage());
@@ -84,6 +87,8 @@ public class DrawSparkPlanOnTransformExtensionPoint
       case HOP_FUSED -> "spark-plan-hop-fused.svg";
       case ONE_STREAM -> "spark-plan-one-stream.svg";
       case DRIVER -> "spark-plan-driver.svg";
+      case ONCE -> "spark-plan-once.svg";
+      case REFUSED -> "spark-plan-refused.svg";
     };
   }
 }

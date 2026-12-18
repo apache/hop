@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Hop's transform once, in one task: a 1 on blue -->
+  <circle cx="8" cy="8" r="7.5" fill="#1f6aa5"/>
+  <path d="M6.3 5.6 L8.6 4 V12.2 M6.4 12.2 H10.6" stroke="#ffffff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

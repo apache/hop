@@ -72,6 +72,7 @@ import org.apache.hop.pipeline.transforms.calculator.CalculationType;
 import org.apache.hop.pipeline.transforms.calculator.CalculatorMeta;
 import org.apache.hop.pipeline.transforms.calculator.CalculatorMetaFunction;
 import org.apache.hop.spark.core.SparkHopColumns;
+import org.apache.hop.spark.pipeline.SparkTransformPlan;
 import org.apache.spark.sql.Column;
 import org.apache.spark.sql.api.java.UDF1;
 import org.apache.spark.sql.expressions.UserDefinedFunction;
@@ -165,6 +166,26 @@ public class SparkCalculatorHandler extends SparkColumnTransformHandler {
     } catch (NotNativeException e) {
       return false;
     }
+  }
+
+  /**
+   * Spark code. With a date the run still checks the time zone of the Spark session, which the
+   * cluster decides: with other rules than Hop's, Hop's transform runs.
+   */
+  @Override
+  public SparkTransformPlan plan(
+      PipelineMeta pipelineMeta, TransformMeta transformMeta, IVariables variables)
+      throws HopException {
+    boolean dates =
+        calculations(
+                transformMeta(CalculatorMeta.class, transformMeta, pipelineMeta),
+                SparkHopColumns.normal(
+                    pipelineMeta.getPrevTransformFields(variables, transformMeta)))
+            .dates();
+    return dates
+        ? SparkTransformPlan.of(
+            SparkTransformPlan.Kind.NATIVE, "SparkTransformPlan.Calculator.TimeZone")
+        : SparkTransformPlan.SPARK_CODE;
   }
 
   @Override

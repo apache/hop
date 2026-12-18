@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRowException;
 import org.apache.hop.core.logging.ILogChannel;
@@ -75,7 +76,6 @@ import org.apache.hop.spark.pipeline.handler.SparkLakeTableMergeHandler;
 import org.apache.hop.spark.pipeline.handler.SparkLakeTableOutputHandler;
 import org.apache.hop.spark.pipeline.handler.SparkMemoryGroupByHandler;
 import org.apache.hop.spark.pipeline.handler.SparkMergeJoinHandler;
-import org.apache.hop.spark.pipeline.handler.SparkMultiMapping;
 import org.apache.hop.spark.pipeline.handler.SparkNormaliserHandler;
 import org.apache.hop.spark.pipeline.handler.SparkNullIfHandler;
 import org.apache.hop.spark.pipeline.handler.SparkNumberRangeHandler;
@@ -163,6 +163,8 @@ public class HopPipelineMetaToSparkConverter {
           SparkConst.NUMBER_RANGE_PLUGIN_ID,
           SparkConst.VALUE_MAPPER_PLUGIN_ID,
           SparkConst.SELECT_VALUES_PLUGIN_ID,
+          SparkConst.SCHEMA_MAPPING_PLUGIN_ID,
+          SparkConst.NORMALISER_PLUGIN_ID,
           SparkConst.REPLACE_STRING_PLUGIN_ID,
           SparkConst.STRING_OPERATIONS_PLUGIN_ID,
           SparkConst.APPEND_PLUGIN_ID,
@@ -180,7 +182,8 @@ public class HopPipelineMetaToSparkConverter {
           SparkConst.CALCULATOR_PLUGIN_ID,
           SparkConst.ADD_SEQUENCE_PLUGIN_ID,
           SparkConst.SAMPLE_ROWS_PLUGIN_ID,
-          SparkConst.DETECT_LAST_ROW_PLUGIN_ID);
+          SparkConst.DETECT_LAST_ROW_PLUGIN_ID,
+          SparkConst.PARQUET_INPUT_PLUGIN_ID);
 
   /**
    * Plugin ids that must not run as partition-local Hop mini-pipelines, with the reason shown to
@@ -422,15 +425,22 @@ public class HopPipelineMetaToSparkConverter {
     return Collections.unmodifiableMap(transformHandlers);
   }
 
+  /**
+   * Refuses a pipeline the engine can't run as the local engine does, before Spark starts: a
+   * transform plugin that isn't installed, a transform Spark partitions can't run (also in the
+   * child pipeline of a mapping), rows distributed over several next transforms, a partitioning
+   * without a Spark shuffle. The canvas badges show the same refusals ({@link SparkRefusals}).
+   */
   public void validatePipeline() throws HopException {
+    List<String> refusals = new ArrayList<>();
     for (TransformMeta transformMeta : pipelineMeta.getTransforms()) {
-      validateTransformSparkUsage(transformMeta.getTransformPluginId(), transformMeta.getName());
-      if (SparkMultiMapping.PLUGIN_ID.equals(transformMeta.getTransformPluginId())) {
-        String reason = SparkMultiMapping.refusal(pipelineMeta, transformMeta);
-        if (reason != null) {
-          throw new HopException("Transform '" + transformMeta.getName() + "': " + reason);
-        }
+      String refusal = SparkRefusals.refusal(pipelineMeta, transformMeta, variables);
+      if (refusal != null) {
+        refusals.add(refusal);
       }
+    }
+    if (!refusals.isEmpty()) {
+      throw new HopException(String.join(Const.CR, refusals));
     }
   }
 
@@ -631,7 +641,11 @@ public class HopPipelineMetaToSparkConverter {
       names.forEach(name -> chainOf.put(name, text));
     }
     for (TransformMeta transformMeta : transforms) {
-      SparkTransformPlan transformPlan = planTransform(transformMeta, chainOf);
+      String refusal = SparkRefusals.refusal(pipelineMeta, transformMeta, variables);
+      SparkTransformPlan transformPlan =
+          refusal == null
+              ? planTransform(transformMeta, chainOf)
+              : new SparkTransformPlan(SparkTransformPlan.Kind.REFUSED, refusal);
       if (transformPlan != null) {
         plan.put(transformMeta.getName(), transformPlan);
       }
@@ -680,6 +694,13 @@ public class HopPipelineMetaToSparkConverter {
               why,
               SparkTransformPlan.message(
                   "SparkTransformPlan.RunMode.Transform", SparkRunMode.DISPLAY_FORCE_DISTRIBUTED));
+    }
+    List<TransformMeta> previous = pipelineMeta.findPreviousTransforms(transformMeta, false);
+    if (previous.isEmpty()
+        || SparkGenericTransformHandler.takesInputsItself(
+            handler == null ? genericTransformHandler : handler, transformMeta, previous)) {
+      // No rows coming in to spread, or the transform reads each input itself: it runs once
+      return new SparkTransformPlan(SparkTransformPlan.Kind.ONCE, why);
     }
     boolean oneStream = handlerPlan.kind() == SparkTransformPlan.Kind.ONE_STREAM;
     try {

@@ -22,7 +22,8 @@ import org.apache.hop.i18n.BaseMessages;
 /**
  * How a transform will run on the native Spark engine, as the converter decides it before a run.
  *
- * @param kind native, a Hop transform, part of a fused Hop chain, on one stream or on the driver
+ * @param kind native, a Hop transform, part of a fused Hop chain, on one stream, on the driver,
+ *     once, or refused
  * @param reason why, for a person: the chain it runs in, or why a transform with a Spark version
  *     runs as Hop's own; null when there is nothing to add
  */
@@ -60,6 +61,13 @@ public record SparkTransformPlan(Kind kind, String reason) {
     /** Hop's transform on all rows in one ordered stream: one task, no parallelism. */
     ONE_STREAM,
     /** Hop's transform once on the Spark driver, all rows collected there (Spark Run Mode). */
-    DRIVER
+    DRIVER,
+    /**
+     * Hop's transform once, in one task: no main input, or it reads its inputs itself, their rows
+     * collected on the driver first.
+     */
+    ONCE,
+    /** Not run: the engine refuses the pipeline, the reason says why. */
+    REFUSED
   }
 }

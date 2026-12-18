@@ -57,5 +57,12 @@ public class SparkPlanToolTipExtensionPoint implements IExtensionPoint<HopGuiToo
     if (plan.reason() != null) {
       ext.tip.append(Const.CR).append(plan.reason());
     }
+    if (badge.runConfigurationName() != null) {
+      ext.tip
+          .append(Const.CR)
+          .append(
+              BaseMessages.getString(
+                  PKG, "SparkPlanBadge.RunConfiguration", badge.runConfigurationName()));
+    }
   }
 }
