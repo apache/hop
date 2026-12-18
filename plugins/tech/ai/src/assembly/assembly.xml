@@ -49,10 +49,10 @@
         </fileSet>
     </fileSets>
 
-    <!-- Project jar only. Do not copy provided langchain4j / Language Model Chat jars to lib/core:
-         they already ship in the languagemodelchat plugin (classLoaderGroup hop-ai). A second copy
-         on the application classloader makes ServiceLoader load HttpClientBuilderFactory from two
-         loaders ("not a subtype"). -->
+    <!-- Project jar plus the MCP client. Do not copy provided langchain4j / Language Model Chat
+         jars to lib/core: they already ship in the languagemodelchat plugin (classLoaderGroup
+         hop-ai). A second copy on the application classloader makes ServiceLoader load
+         HttpClientBuilderFactory from two loaders ("not a subtype"). -->
     <dependencySets>
         <dependencySet>
             <useProjectArtifact>true</useProjectArtifact>
@@ -60,6 +60,16 @@
                 <include>${project.groupId}:${project.artifactId}:jar</include>
             </includes>
             <outputDirectory>${hop.plugin.libdir}</outputDirectory>
+        </dependencySet>
+        <!-- The MCP client and the langchain4j module it needs, in this plugin's lib/. -->
+        <dependencySet>
+            <useProjectArtifact>false</useProjectArtifact>
+            <useTransitiveDependencies>false</useTransitiveDependencies>
+            <includes>
+                <include>dev.langchain4j:langchain4j-mcp:jar</include>
+                <include>dev.langchain4j:langchain4j:jar</include>
+            </includes>
+            <outputDirectory>${hop.plugin.lib.dir}</outputDirectory>
         </dependencySet>
     </dependencySets>
 </assembly>

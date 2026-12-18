@@ -26,6 +26,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.apache.hop.ai.metadata.McpServerConnectionEditor;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -73,6 +74,7 @@ class AiAdvisorWebCompatibilityTest {
           AiAdvisorProposalReviewDialog.class,
           AiAdvisorMetadataSelectionDialog.class,
           AiAdvisorDialog.class,
+          McpServerConnectionEditor.class,
           PipelineAiGuiPlugin.class,
           WorkflowAiGuiPlugin.class);
 

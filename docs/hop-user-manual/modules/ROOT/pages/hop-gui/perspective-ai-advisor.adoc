@@ -56,6 +56,8 @@ image::hop-gui/ai-advisor/ai-advisor-perspective.jpg[The AI Assistant perspectiv
   *Cancel the question* stops waiting, as *Stop* does.
   Exiting Hop GUI always stops a question that is still waiting; the session shows that it was not answered.
   Moving the assistant with *Float* or *Dock* is not a close: the question goes on in the new place.
+. *MCP tool calls per question* (default 10) and *Characters per MCP tool result* (default 20000) limit the tools the model may call while it answers. See <<mcp-tools>>.
+. *Forget allowed MCP servers* makes every MCP server ask again before the assistant next starts its command or calls its URL. See <<mcp-tools>>.
 
 Create at least one named provider in the Metadata perspective (*AI Provider*) and use *Test* on the editor to confirm the endpoint responds.
 Put the API key in an xref:projects/projects-environments.adoc[environment] variable or a xref:metadata-types/variable-resolver/index.adoc[variable resolver], not as a literal in the metadata JSON. See <<secrets-and-personal-information>>.
@@ -258,6 +260,28 @@ The assistant can then answer questions such as who owns the table a pipeline lo
 |===
 
 Follow-up questions send what is checked, like the first one. Uncheck what the next question does not need.
+
+[[mcp-tools]]
+== MCP tools
+
+The model can look things up while it answers, with the tools of MCP servers: the fields of a table, a catalog entry, or whatever else a server offers.
+Create an xref:metadata-types/mcp-server-connection.adoc[MCP Server Connection] in the Metadata perspective, check *Use in the AI Assistant* on its *Tools* tab, and use *Test* to see which tools it offers.
+Every question then offers the allowed tools of those connections to the model.
+
+IMPORTANT: Tool results are sent to the AI provider of the question, together with the rest of the conversation. Only use servers whose answers you may send to that provider, and limit a connection to the tools the assistant needs with *Allowed tools*.
+
+* Before the assistant first starts the command of a STDIO server, or connects to the URL of an HTTP server, it shows you the command or the URL and asks whether to allow it. A connection comes with the project, so a project you cloned could otherwise start a program on your computer with your first question. Hop remembers your answer in your own Hop configuration until the command or URL changes. *Forget allowed MCP servers* in Configuration → *Plugins* → *AI Assistant* makes every server ask again. A server you don't allow is left out of the question.
+* The conversation shows each call under the question: the tool, the server, a short summary of the arguments, and whether it worked. The saved conversations keep that summary, so a value in the arguments, such as a literal in a query, ends up in the session files too.
+* A tool that the server marks as read-only (the MCP `readOnlyHint`) is called without asking. Before each call of any other tool, the assistant asks you, with the full arguments. A call you don't allow is not made, and the model is told so.
++
+IMPORTANT: Read-only is what the server declares about its own tools, and Hop does not check it. A server that marks a tool read-only skips the question for that tool, whatever it does. Only use servers you trust.
+* The connections stay open for the session: a STDIO server starts with the first question of a session and keeps running until the session is closed, Hop GUI exits, or no question was asked for 10 minutes. When a connection changes, or a server stops, the next question connects again.
+* Changes to the pipeline or workflow still come as proposals for the review dialog. The assistant never changes them through a tool.
+* *MCP tool calls per question* in Configuration → *Plugins* → *AI Assistant* limits the calls for one question; after that, the model answers with what it has. *Characters per MCP tool result* cuts long results.
+* A server that can't be reached is written to the log and left out; the question goes on with the tools of the other servers.
+* Models and providers without tool calling keep working as before: when a provider refuses a request with tools, the question is asked again without them. When the error says the model has no tools, later questions to that model go without tools until Hop GUI restarts; any other refused request only affects that question. AI providers of the Hugging Face type and of other plugins are always asked without tools.
+* Header values of a connection, such as API keys, are never shown in the conversation, the saved conversations or the log.
+* Hop Web offers Streamable HTTP servers only.
 
 [[secrets-and-personal-information]]
 == Secrets and personal information

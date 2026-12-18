@@ -26,6 +26,7 @@ import java.util.Map;
 import org.apache.hop.ai.advisor.AiAdvisorMetadataSelection;
 import org.apache.hop.ai.advisor.AiProposal;
 import org.apache.hop.ai.engine.AiMetadataBackup;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.history.AuditManager;
@@ -185,6 +186,18 @@ public final class AiAdvisorSessionArchive {
       backups.add(entry);
     }
     map.put("metadataBackups", backups);
+    // Names, an argument summary and the outcome: nothing of the connection, so no headers.
+    List<Map<String, Object>> toolCalls = new ArrayList<>();
+    for (AiAdvisorToolCall call : turn.getToolCalls()) {
+      Map<String, Object> entry = new LinkedHashMap<>();
+      entry.put("connectionName", call.getConnectionName());
+      entry.put("toolName", call.getToolName());
+      entry.put("argumentSummary", call.getArgumentSummary());
+      entry.put("outcome", call.getOutcome() != null ? call.getOutcome().getCode() : null);
+      entry.put("message", call.getMessage());
+      toolCalls.add(entry);
+    }
+    map.put("toolCalls", toolCalls);
     List<Map<String, Object>> proposals = new ArrayList<>();
     for (AiProposal proposal : turn.getProposals()) {
       Map<String, Object> entry = new LinkedHashMap<>();
@@ -299,6 +312,19 @@ public final class AiAdvisorSessionArchive {
         }
       }
     }
+    if (map.get("toolCalls") instanceof List<?> toolCalls) {
+      for (Object item : toolCalls) {
+        if (item instanceof Map<?, ?> entry) {
+          AiAdvisorToolCall call = new AiAdvisorToolCall();
+          call.setConnectionName(Const.NVL((String) entry.get("connectionName"), ""));
+          call.setToolName(Const.NVL((String) entry.get("toolName"), ""));
+          call.setArgumentSummary(Const.NVL((String) entry.get("argumentSummary"), ""));
+          call.setOutcome(outcome(entry.get("outcome")));
+          call.setMessage(Const.NVL((String) entry.get("message"), ""));
+          turn.getToolCalls().add(call);
+        }
+      }
+    }
     if (map.get("proposals") instanceof List<?> proposals) {
       for (Object item : proposals) {
         if (item instanceof Map<?, ?> entry) {
@@ -321,6 +347,15 @@ public final class AiAdvisorSessionArchive {
       }
     }
     return turn;
+  }
+
+  private static AiAdvisorToolCall.Outcome outcome(Object code) {
+    for (AiAdvisorToolCall.Outcome outcome : AiAdvisorToolCall.Outcome.values()) {
+      if (outcome.getCode().equals(code)) {
+        return outcome;
+      }
+    }
+    return AiAdvisorToolCall.Outcome.FAILED;
   }
 
   private static String text(Map<String, Object> map, String key) {

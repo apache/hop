@@ -2110,6 +2110,9 @@ This product bundles kryo-shaded 4.0.3, which is available under a
 This product bundles lang-tag 1.7, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles langchain4j 1.22.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles langchain4j-anthropic 1.22.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
@@ -2120,6 +2123,9 @@ This product bundles langchain4j-http-client 1.22.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
 This product bundles langchain4j-http-client-jdk 1.22.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
+This product bundles langchain4j-mcp 1.22.0-beta32, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
 This product bundles langchain4j-mistral-ai 1.22.0, which is available under a
