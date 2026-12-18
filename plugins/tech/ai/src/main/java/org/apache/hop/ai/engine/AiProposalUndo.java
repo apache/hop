@@ -68,8 +68,8 @@ public final class AiProposalUndo {
 
   /**
    * After the pipeline or workflow was put back as it was before a failed batch, the graph's undo
-   * history must start from that state again, not from the half-applied one. Nothing was pushed
-   * yet: proposals before the last are chained to it.
+   * history must start from that state again, not from the half-applied one. The editors record
+   * nothing for a failed batch, so only the state the next change starts from is taken again.
    */
   public static void forgetPartialChange(HopGui hopGui, IUndo meta) {
     if (hopGui == null || meta == null) {

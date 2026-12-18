@@ -23,8 +23,9 @@ import org.apache.hop.core.gui.Point;
  * Hears every change a batch of edits makes, so an editor can record it for undo.
  *
  * <p>The calls match the undo records Hop GUI keeps for a pipeline or workflow. {@code nextAlso}
- * chains a record to the one after it: all records of a batch but the last are chained, so undo
- * takes the whole batch back in one step.
+ * says that a record belongs with the one before it. The editors hand over the records of a batch
+ * only once the whole batch has applied (see {@link EditUndoRecorder}): the first record starts a
+ * new undo step and the others are chained to it, so one undo takes the whole batch back.
  */
 public interface IEditUndoListener {
 
@@ -71,8 +72,8 @@ public interface IEditUndoListener {
       Object[] objects, int[] positions, Point[] previous, Point[] current, boolean nextAlso);
 
   /**
-   * A batch failed and the pipeline or workflow was put back as it was before it. Records made for
-   * the batch so far describe changes that are gone.
+   * A batch failed and the pipeline or workflow was put back as it was before it. No records were
+   * handed over for the batch, but the objects of the pipeline or workflow were replaced.
    */
   default void restored() {
     // Nothing recorded by default

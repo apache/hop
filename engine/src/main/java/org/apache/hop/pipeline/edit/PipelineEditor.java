@@ -19,17 +19,16 @@ package org.apache.hop.pipeline.edit;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.TreeMap;
 import org.apache.hop.core.NotePadMeta;
 import org.apache.hop.core.edit.EditCheck;
+import org.apache.hop.core.edit.EditUndoRecorder;
 import org.apache.hop.core.edit.IEditUndoListener;
 import org.apache.hop.core.edit.MetadataPropertySetter;
 import org.apache.hop.core.exception.HopException;
@@ -53,8 +52,10 @@ import org.apache.hop.pipeline.edit.PipelineEdit.DeleteTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.RenameTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.ReplaceTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.SetTransformLocation;
+import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transform.stream.IStream;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
@@ -77,9 +78,11 @@ public final class PipelineEditor {
   // ---------------------------------------------------------------------------------------------
 
   /**
-   * Check every edit of a batch against the pipeline as it will be when the edits before it are
-   * applied: a transform added or renamed earlier in the batch exists, a hop deleted in the batch
-   * does not, and a new hop must not close a loop through the hops that remain.
+   * Check every edit of a batch against the pipeline as it will be when the edits applied before it
+   * are: a transform added or renamed earlier exists under its new name, one deleted or renamed
+   * earlier no longer exists under its old name, a hop deleted earlier is gone, and an enabled hop
+   * must not close a loop through the enabled hops. The edits are checked in the order {@link
+   * #apply} applies them (hop deletes first).
    *
    * @return one check per edit, in the order given
    */
@@ -95,38 +98,27 @@ public final class PipelineEditor {
       }
       return results;
     }
-    Set<String> reservedNames = new HashSet<>();
-    for (PipelineEdit edit : edits) {
-      if (edit instanceof DeleteHop delete) {
-        reservedNames.add(deletedHop(delete.from(), delete.to()));
-      }
+    BatchState state = BatchState.of(pipelineMeta);
+    EditCheck[] checks = new EditCheck[edits.size()];
+    for (int index : applyOrder(edits)) {
+      checks[index] = checkOne(state, edits.get(index));
     }
-    HopGraph hops = HopGraph.of(pipelineMeta, reservedNames);
-    for (PipelineEdit edit : edits) {
-      results.add(checkOne(pipelineMeta, edit, reservedNames, hops, metadataProvider));
-    }
+    results.addAll(Arrays.asList(checks));
     return results;
   }
 
-  private static EditCheck checkOne(
-      PipelineMeta pipelineMeta,
-      PipelineEdit edit,
-      Set<String> reservedNames,
-      HopGraph hops,
-      IHopMetadataProvider metadataProvider) {
+  /** Check one edit and, when it is not blocked, apply it to the state. */
+  private static EditCheck checkOne(BatchState state, PipelineEdit edit) {
     return switch (edit) {
-      case AddTransform add -> checkAddTransform(pipelineMeta, add, reservedNames);
-      case DeleteTransform delete -> hops.track(edit, checkExisting(pipelineMeta, delete.name()));
-      case RenameTransform rename ->
-          hops.track(edit, checkRenameTransform(pipelineMeta, rename, reservedNames));
-      case ConfigureTransform configure ->
-          checkConfigureTransform(pipelineMeta, configure, reservedNames);
-      case ReplaceTransform replace -> checkReplaceTransform(pipelineMeta, replace);
-      case SetTransformLocation move -> checkExisting(pipelineMeta, move.name());
-      case AddHop add -> checkAddHop(pipelineMeta, add, reservedNames, hops);
-      case DeleteHop delete -> checkExistingHop(pipelineMeta, delete.from(), delete.to(), null);
-      case ChangeHop change ->
-          checkExistingHop(pipelineMeta, change.from(), change.to(), reservedNames);
+      case AddTransform add -> checkAddTransform(state, add);
+      case DeleteTransform delete -> checkDeleteTransform(state, delete);
+      case RenameTransform rename -> checkRenameTransform(state, rename);
+      case ConfigureTransform configure -> checkConfigureTransform(state, configure);
+      case ReplaceTransform replace -> checkReplaceTransform(state, replace);
+      case SetTransformLocation move -> checkExisting(state, move.name());
+      case AddHop add -> checkAddHop(state, add);
+      case DeleteHop delete -> checkDeleteHop(state, delete);
+      case ChangeHop change -> checkChangeHop(state, change);
       case AddNote note ->
           Utils.isEmpty(note.text())
               ? EditCheck.blocked(message("PipelineEditor.NoteTextRequired"))
@@ -135,8 +127,7 @@ public final class PipelineEditor {
     };
   }
 
-  private static EditCheck checkAddTransform(
-      PipelineMeta pipelineMeta, AddTransform add, Set<String> reservedNames) {
+  private static EditCheck checkAddTransform(BatchState state, AddTransform add) {
     if (Utils.isEmpty(add.pluginId())) {
       return EditCheck.blocked(message("PipelineEditor.PluginIdRequired"));
     }
@@ -146,126 +137,180 @@ public final class PipelineEditor {
     if (!isKnownPlugin(add.pluginId())) {
       return EditCheck.blocked(message("PipelineEditor.UnknownPlugin", add.pluginId()));
     }
-    if (pipelineMeta.findTransform(add.name()) != null
-        || reservedNames.contains(add.name().trim())) {
+    if (state.exists(add.name())) {
       return EditCheck.blocked(message("PipelineEditor.NameExists", add.name()));
     }
-    reservedNames.add(add.name().trim());
     if (!Utils.isEmpty(add.transformXml())) {
       EditCheck xml = checkTransformXml(add.transformXml());
       if (xml.blocked()) {
         return xml;
       }
     }
-    return EditCheck.ok();
+    EditCheck properties = checkProperties(add.pluginId(), add.name(), add.properties());
+    if (properties.blocked()) {
+      return properties;
+    }
+    state.addTransform(add.name(), add.pluginId());
+    return properties;
   }
 
-  private static EditCheck checkConfigureTransform(
-      PipelineMeta pipelineMeta, ConfigureTransform configure, Set<String> reservedNames) {
-    if (Utils.isEmpty(configure.name())) {
-      return EditCheck.blocked(message("PipelineEditor.NameRequired"));
+  private static EditCheck checkDeleteTransform(BatchState state, DeleteTransform delete) {
+    EditCheck existing = checkExisting(state, delete.name());
+    if (!existing.blocked()) {
+      state.removeTransform(delete.name());
     }
-    // A transform added earlier in the same batch exists by the time this one is applied.
-    if (pipelineMeta.findTransform(configure.name()) == null
-        && !reservedNames.contains(configure.name().trim())) {
-      return EditCheck.blocked(message("PipelineEditor.TransformNotFound", configure.name()));
+    return existing;
+  }
+
+  private static EditCheck checkConfigureTransform(BatchState state, ConfigureTransform configure) {
+    EditCheck existing = checkExisting(state, configure.name());
+    if (existing.blocked()) {
+      return existing;
     }
-    if (configure.properties() == null || configure.properties().isEmpty()) {
+    if (MetadataPropertySetter.keysWithValue(configure.properties()).isEmpty()) {
       return EditCheck.blocked(message("PipelineEditor.NoProperties"));
     }
-    return EditCheck.ok();
+    return checkProperties(
+        state.pluginId(configure.name()), configure.name(), configure.properties());
   }
 
-  private static EditCheck checkExisting(PipelineMeta pipelineMeta, String name) {
+  /**
+   * Try the properties on a new transform of the plugin: keys that can't be set give a warning, and
+   * when none of them can, the edit is blocked, as {@link #apply} would fail it.
+   */
+  private static EditCheck checkProperties(
+      String pluginId, String name, Map<String, String> properties) {
+    List<String> keys = MetadataPropertySetter.keysWithValue(properties);
+    if (keys.isEmpty() || Utils.isEmpty(pluginId)) {
+      return EditCheck.ok();
+    }
+    ITransformMeta meta;
+    try {
+      meta = loadTransformMeta(pluginId);
+    } catch (HopException e) {
+      // A plugin that can't be loaded here is reported when the edit is applied.
+      return EditCheck.ok();
+    }
+    List<String> notSet;
+    try {
+      notSet = MetadataPropertySetter.set(meta, properties);
+    } catch (HopException e) {
+      return EditCheck.blocked(message("PipelineEditor.CannotSetProperties", e.getMessage()));
+    }
+    if (notSet.isEmpty()) {
+      return EditCheck.ok();
+    }
+    if (notSet.size() == keys.size()) {
+      return EditCheck.blocked(
+          message("PipelineEditor.NoPropertySet", name, String.join(", ", notSet)));
+    }
+    return EditCheck.warning(message("PipelineEditor.PropertiesNotSet", String.join(", ", notSet)));
+  }
+
+  private static EditCheck checkExisting(BatchState state, String name) {
     if (Utils.isEmpty(name)) {
       return EditCheck.blocked(message("PipelineEditor.NameRequired"));
     }
-    if (pipelineMeta.findTransform(name) == null) {
+    if (!state.exists(name)) {
       return EditCheck.blocked(message("PipelineEditor.TransformNotFound", name));
     }
     return EditCheck.ok();
   }
 
-  private static EditCheck checkRenameTransform(
-      PipelineMeta pipelineMeta, RenameTransform rename, Set<String> reservedNames) {
+  private static EditCheck checkRenameTransform(BatchState state, RenameTransform rename) {
     if (Utils.isEmpty(rename.name())) {
       return EditCheck.blocked(message("PipelineEditor.NameRequired"));
     }
     if (Utils.isEmpty(rename.newName())) {
       return EditCheck.blocked(message("PipelineEditor.NewNameRequired"));
     }
-    EditCheck existing = checkExisting(pipelineMeta, rename.name());
+    EditCheck existing = checkExisting(state, rename.name());
     if (existing.blocked()) {
       return existing;
     }
-    if (!rename.name().trim().equals(rename.newName().trim())
-        && (pipelineMeta.findTransform(rename.newName()) != null
-            || reservedNames.contains(rename.newName().trim()))) {
+    // Hop matches names ignoring case: a rename that only changes the case keeps the name free.
+    if (!trim(rename.name()).equalsIgnoreCase(trim(rename.newName()))
+        && state.exists(rename.newName())) {
       return EditCheck.blocked(message("PipelineEditor.NameExists", rename.newName()));
     }
-    reservedNames.add(rename.newName().trim());
+    state.renameTransform(rename.name(), rename.newName());
     return EditCheck.ok();
   }
 
-  private static EditCheck checkAddHop(
-      PipelineMeta pipelineMeta, AddHop add, Set<String> reservedNames, HopGraph hops) {
+  private static EditCheck checkAddHop(BatchState state, AddHop add) {
     String fromName = add.from();
     String toName = add.to();
     if (Utils.isEmpty(fromName) || Utils.isEmpty(toName)) {
       return EditCheck.blocked(message("PipelineEditor.HopEndsRequired"));
     }
-    if (!transformExists(pipelineMeta, fromName, reservedNames)) {
+    if (!state.exists(fromName)) {
       return EditCheck.blocked(message("PipelineEditor.FromTransformNotFound", fromName));
     }
-    if (!transformExists(pipelineMeta, toName, reservedNames)) {
+    if (!state.exists(toName)) {
       return EditCheck.blocked(message("PipelineEditor.ToTransformNotFound", toName));
     }
-    if (fromName.trim().equals(toName.trim())) {
+    if (trim(fromName).equalsIgnoreCase(trim(toName))) {
       return EditCheck.blocked(message("PipelineEditor.HopToItself"));
     }
-    // A pipeline cannot loop, through any number of hops: those of the pipeline that the batch
-    // keeps and those added earlier in it.
-    List<String> loop = hops.pathBack(fromName.trim(), toName.trim());
-    if (loop != null) {
-      return EditCheck.blocked(message("PipelineEditor.HopLoop", String.join(" -> ", loop)));
+    // A pipeline cannot loop, through any number of enabled hops. A disabled hop carries no rows,
+    // so Hop does not count it.
+    if (add.enabled()) {
+      List<String> loop = state.loop(fromName, toName);
+      if (loop != null) {
+        return EditCheck.blocked(message("PipelineEditor.HopLoop", String.join(" -> ", loop)));
+      }
     }
-    hops.add(fromName.trim(), toName.trim());
-    TransformMeta from = pipelineMeta.findTransform(fromName);
-    TransformMeta to = pipelineMeta.findTransform(toName);
-    if (from != null && to != null && pipelineMeta.findPipelineHop(from, to, true) != null) {
-      return EditCheck.warning(message("PipelineEditor.HopExists"));
+    boolean exists = state.findHop(fromName, toName) != null;
+    state.addHop(fromName, toName, add.enabled());
+    return exists ? EditCheck.warning(message("PipelineEditor.HopExists")) : EditCheck.ok();
+  }
+
+  private static EditCheck checkDeleteHop(BatchState state, DeleteHop delete) {
+    EditCheck existing = checkExistingHop(state, delete.from(), delete.to());
+    if (!existing.blocked()) {
+      state.removeHop(state.findHop(delete.from(), delete.to()));
+    }
+    return existing;
+  }
+
+  private static EditCheck checkChangeHop(BatchState state, ChangeHop change) {
+    EditCheck existing = checkExistingHop(state, change.from(), change.to());
+    if (existing.blocked()) {
+      return existing;
+    }
+    BatchState.Hop hop = state.findHop(change.from(), change.to());
+    // Enabling a hop can close a loop, as adding one can.
+    if (Boolean.TRUE.equals(change.enabled()) && !hop.enabled) {
+      List<String> loop = state.loop(change.from(), change.to());
+      if (loop != null) {
+        return EditCheck.blocked(message("PipelineEditor.HopLoop", String.join(" -> ", loop)));
+      }
+    }
+    if (change.enabled() != null) {
+      hop.enabled = change.enabled();
     }
     return EditCheck.ok();
   }
 
-  /**
-   * A hop between two transforms of the pipeline. With {@code reservedNames}, a hop the batch
-   * deletes does not count: the deletes go first.
-   */
-  private static EditCheck checkExistingHop(
-      PipelineMeta pipelineMeta, String fromName, String toName, Set<String> reservedNames) {
+  /** A hop between two transforms, as the pipeline is by then. */
+  private static EditCheck checkExistingHop(BatchState state, String fromName, String toName) {
     if (Utils.isEmpty(fromName) || Utils.isEmpty(toName)) {
       return EditCheck.blocked(message("PipelineEditor.HopEndsRequired"));
     }
-    TransformMeta from = pipelineMeta.findTransform(fromName);
-    TransformMeta to = pipelineMeta.findTransform(toName);
-    if (from == null || to == null) {
+    if (!state.exists(fromName) || !state.exists(toName)) {
       return EditCheck.blocked(message("PipelineEditor.HopEndpointsNotFound"));
     }
-    if (pipelineMeta.findPipelineHop(from, to, true) == null
-        || (reservedNames != null && reservedNames.contains(deletedHop(fromName, toName)))) {
+    if (state.findHop(fromName, toName) == null) {
       return EditCheck.blocked(message("PipelineEditor.NoSuchHop"));
     }
     return EditCheck.ok();
   }
 
-  private static EditCheck checkReplaceTransform(
-      PipelineMeta pipelineMeta, ReplaceTransform replace) {
-    EditCheck existingCheck = checkExisting(pipelineMeta, replace.name());
+  private static EditCheck checkReplaceTransform(BatchState state, ReplaceTransform replace) {
+    EditCheck existingCheck = checkExisting(state, replace.name());
     if (existingCheck.blocked()) {
       return existingCheck;
     }
-    TransformMeta existing = pipelineMeta.findTransform(replace.name());
     if (Utils.isEmpty(replace.transformXml())) {
       return EditCheck.blocked(message("PipelineEditor.XmlRequired"));
     }
@@ -274,11 +319,9 @@ public final class PipelineEditor {
       return xml;
     }
     String pluginId = pluginIdOf(replace.transformXml());
-    if (!Utils.isEmpty(pluginId)
-        && !Utils.isEmpty(existing.getTransformPluginId())
-        && !existing.getTransformPluginId().equals(pluginId)) {
-      return EditCheck.blocked(
-          message("PipelineEditor.PluginIdMismatch", pluginId, existing.getTransformPluginId()));
+    String existingId = state.pluginId(replace.name());
+    if (!Utils.isEmpty(pluginId) && !Utils.isEmpty(existingId) && !existingId.equals(pluginId)) {
+      return EditCheck.blocked(message("PipelineEditor.PluginIdMismatch", pluginId, existingId));
     }
     return EditCheck.warning(message("PipelineEditor.ReplaceConfiguration", replace.name()));
   }
@@ -298,21 +341,9 @@ public final class PipelineEditor {
     return EditCheck.ok();
   }
 
-  private static boolean transformExists(
-      PipelineMeta pipelineMeta, String name, Set<String> reservedNames) {
-    return pipelineMeta.findTransform(name) != null || reservedNames.contains(name.trim());
-  }
-
   private static boolean isKnownPlugin(String pluginId) {
     return PluginRegistry.getInstance().findPluginWithId(TransformPluginType.class, pluginId)
         != null;
-  }
-
-  private static String deletedHop(String fromName, String toName) {
-    return "deleted-hop:"
-        + (fromName == null ? "" : fromName.trim())
-        + "->"
-        + (toName == null ? "" : toName.trim());
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -331,7 +362,8 @@ public final class PipelineEditor {
    * exception says which edit failed.
    *
    * @param metadataProvider resolves metadata a transform refers to; null for the pipeline's own
-   * @param undo hears every change, chained so the batch is undone in one step
+   * @param undo hears the changes once the whole batch has applied, chained so that one undo takes
+   *     the batch back
    */
   public static void apply(
       PipelineMeta pipelineMeta,
@@ -362,8 +394,9 @@ public final class PipelineEditor {
     // covers that case.
     PipelineMeta copy = copy(before, provider);
     if (copy != null) {
+      EditUndoRecorder discarded = new EditUndoRecorder();
       for (PipelineEdit edit : ordered) {
-        applyOne(copy, edit, IEditUndoListener.NONE, false, provider);
+        applyOne(copy, edit, discarded, provider);
       }
     }
     applyOrRestore(pipelineMeta, before, ordered, listener, provider);
@@ -386,8 +419,9 @@ public final class PipelineEditor {
       throw new HopException(message("PipelineEditor.CannotCopy"));
     }
     if (edits != null) {
+      EditUndoRecorder discarded = new EditUndoRecorder();
       for (PipelineEdit edit : inApplyOrder(edits)) {
-        applyOne(copy, edit, IEditUndoListener.NONE, false, provider);
+        applyOne(copy, edit, discarded, provider);
       }
     }
     return copy.getXml(Variables.getADefaultVariableSpace());
@@ -414,16 +448,26 @@ public final class PipelineEditor {
   /** The edits in the order they are applied: hop deletes first, the rest in the order given. */
   public static List<PipelineEdit> inApplyOrder(List<PipelineEdit> edits) {
     List<PipelineEdit> ordered = new ArrayList<>();
-    List<PipelineEdit> rest = new ArrayList<>();
-    for (PipelineEdit edit : edits) {
-      if (edit instanceof DeleteHop) {
-        ordered.add(edit);
-      } else {
-        rest.add(edit);
+    for (int index : applyOrder(edits)) {
+      ordered.add(edits.get(index));
+    }
+    return ordered;
+  }
+
+  /** The positions of the edits in the order they are applied. */
+  private static List<Integer> applyOrder(List<PipelineEdit> edits) {
+    List<Integer> order = new ArrayList<>();
+    for (int i = 0; i < edits.size(); i++) {
+      if (edits.get(i) instanceof DeleteHop) {
+        order.add(i);
       }
     }
-    ordered.addAll(rest);
-    return ordered;
+    for (int i = 0; i < edits.size(); i++) {
+      if (!(edits.get(i) instanceof DeleteHop)) {
+        order.add(i);
+      }
+    }
+    return order;
   }
 
   static void applyOrRestore(
@@ -434,10 +478,13 @@ public final class PipelineEditor {
       IHopMetadataProvider provider)
       throws HopException {
     boolean changedBefore = pipelineMeta.hasChanged();
+    // The undo records are handed over once the whole batch has applied: the first starts an undo
+    // step that holds the pipeline as it was before the batch, and the others join it.
+    EditUndoRecorder records = new EditUndoRecorder();
     int applied = 0;
     try {
-      for (int i = 0; i < edits.size(); i++) {
-        applyOne(pipelineMeta, edits.get(i), undo, i < edits.size() - 1, provider);
+      for (PipelineEdit edit : edits) {
+        applyOne(pipelineMeta, edit, records, provider);
         applied++;
       }
     } catch (Exception e) {
@@ -452,6 +499,7 @@ public final class PipelineEditor {
       }
       throw failure;
     }
+    records.replay(undo);
   }
 
   private static void restore(
@@ -474,29 +522,26 @@ public final class PipelineEditor {
   private static void applyOne(
       PipelineMeta pipelineMeta,
       PipelineEdit edit,
-      IEditUndoListener undo,
-      boolean chain,
+      EditUndoRecorder undo,
       IHopMetadataProvider provider)
       throws HopException {
     switch (edit) {
-      case AddTransform add -> addTransform(pipelineMeta, add, undo, chain);
-      case DeleteTransform delete -> deleteTransform(pipelineMeta, delete, undo, chain);
-      case RenameTransform rename -> renameTransform(pipelineMeta, rename, undo, chain);
-      case ConfigureTransform configure -> configureTransform(pipelineMeta, configure, undo, chain);
-      case ReplaceTransform replace ->
-          replaceTransform(pipelineMeta, replace, undo, chain, provider);
-      case SetTransformLocation move -> setTransformLocation(pipelineMeta, move, undo, chain);
-      case AddHop add -> addHop(pipelineMeta, add, undo, chain);
-      case DeleteHop delete -> deleteHop(pipelineMeta, delete, undo, chain);
-      case ChangeHop change -> changeHop(pipelineMeta, change, undo, chain);
-      case AddNote note -> addNote(pipelineMeta, note, undo, chain);
+      case AddTransform add -> addTransform(pipelineMeta, add, undo);
+      case DeleteTransform delete -> deleteTransform(pipelineMeta, delete, undo);
+      case RenameTransform rename -> renameTransform(pipelineMeta, rename, undo);
+      case ConfigureTransform configure -> configureTransform(pipelineMeta, configure, undo);
+      case ReplaceTransform replace -> replaceTransform(pipelineMeta, replace, undo, provider);
+      case SetTransformLocation move -> setTransformLocation(pipelineMeta, move, undo);
+      case AddHop add -> addHop(pipelineMeta, add, undo);
+      case DeleteHop delete -> deleteHop(pipelineMeta, delete, undo);
+      case ChangeHop change -> changeHop(pipelineMeta, change, undo);
+      case AddNote note -> addNote(pipelineMeta, note, undo);
       case null -> throw new HopException(message("PipelineEditor.NoEdit"));
     }
   }
 
   private static void addTransform(
-      PipelineMeta pipelineMeta, AddTransform add, IEditUndoListener undo, boolean chain)
-      throws HopException {
+      PipelineMeta pipelineMeta, AddTransform add, EditUndoRecorder undo) throws HopException {
     String pluginId = add.pluginId();
     ITransformMeta meta;
     if (!Utils.isEmpty(add.transformXml())) {
@@ -508,18 +553,17 @@ public final class PipelineEditor {
     } else {
       meta = loadTransformMeta(pluginId);
     }
-    MetadataPropertySetter.set(meta, add.properties());
-    TransformMeta transformMeta = new TransformMeta(pluginId, add.name(), meta);
+    setProperties(meta, add.name(), add.properties());
+    TransformMeta transformMeta = new TransformMeta(pluginId, trim(add.name()), meta);
     transformMeta.setLocation(new Point(add.x(), add.y()));
     pipelineMeta.addTransform(transformMeta);
     undo.added(
         new TransformMeta[] {transformMeta},
-        new int[] {pipelineMeta.indexOfTransform(transformMeta)},
-        chain);
+        new int[] {pipelineMeta.indexOfTransform(transformMeta)});
   }
 
   private static void deleteTransform(
-      PipelineMeta pipelineMeta, DeleteTransform delete, IEditUndoListener undo, boolean chain)
+      PipelineMeta pipelineMeta, DeleteTransform delete, EditUndoRecorder undo)
       throws HopException {
     TransformMeta transform = requireTransform(pipelineMeta, delete.name());
     List<PipelineHopMeta> hopsToRemove = new ArrayList<>();
@@ -531,46 +575,104 @@ public final class PipelineEditor {
     }
     for (PipelineHopMeta hop : hopsToRemove) {
       int hopIndex = pipelineMeta.indexOfPipelineHop(hop);
-      undo.deleted(new PipelineHopMeta[] {hop}, new int[] {hopIndex}, chain);
+      undo.deleted(new PipelineHopMeta[] {hop}, new int[] {hopIndex});
       pipelineMeta.removePipelineHop(hop);
     }
     int transformIndex = pipelineMeta.indexOfTransform(transform);
-    undo.deleted(new TransformMeta[] {transform}, new int[] {transformIndex}, chain);
+    undo.deleted(new TransformMeta[] {transform}, new int[] {transformIndex});
     pipelineMeta.removeTransform(transformIndex);
   }
 
   private static void renameTransform(
-      PipelineMeta pipelineMeta, RenameTransform rename, IEditUndoListener undo, boolean chain)
+      PipelineMeta pipelineMeta, RenameTransform rename, EditUndoRecorder undo)
       throws HopException {
     TransformMeta transform = requireTransform(pipelineMeta, rename.name());
-    TransformMeta before = (TransformMeta) transform.clone();
-    transform.setName(rename.newName());
-    undo.changed(
-        new TransformMeta[] {before},
-        new TransformMeta[] {transform},
-        new int[] {pipelineMeta.indexOfTransform(transform)},
-        chain);
+    String oldName = transform.getName();
+    // Hops follow the transform itself. Other transforms can point at it by name, through their
+    // info and target streams (Filter rows, Switch / case, Stream lookup, ...): those follow too.
+    Map<TransformMeta, List<IStream>> referring = new LinkedHashMap<>();
+    for (TransformMeta other : pipelineMeta.getTransforms()) {
+      List<IStream> streams = streamsReferringTo(other, transform, oldName);
+      if (!streams.isEmpty()) {
+        referring.put(other, streams);
+      }
+    }
+    List<TransformMeta> changed = new ArrayList<>();
+    changed.add(transform);
+    changed.addAll(referring.keySet());
+    TransformMeta[] before = new TransformMeta[changed.size()];
+    for (int i = 0; i < changed.size(); i++) {
+      before[i] = (TransformMeta) changed.get(i).clone();
+    }
+
+    // As Hop GUI does: Metadata injection mappings and unit test locations follow the new name.
+    TransformMeta renamed = (TransformMeta) transform.clone();
+    renamed.setName(trim(rename.newName()));
+    pipelineMeta.notifyAllListeners(transform, renamed);
+    transform.setName(trim(rename.newName()));
+    for (Map.Entry<TransformMeta, List<IStream>> entry : referring.entrySet()) {
+      ITransformMeta meta = entry.getKey().getTransform();
+      for (IStream stream : entry.getValue()) {
+        stream.setTransformMeta(transform);
+        stream.setSubject(transform.getName());
+        // Transforms that keep the name in a property of their own update it here.
+        meta.handleStreamSelection(stream);
+      }
+      meta.convertIOMetaToTransformNames();
+    }
+
+    int[] positions = new int[changed.size()];
+    for (int i = 0; i < changed.size(); i++) {
+      positions[i] = pipelineMeta.indexOfTransform(changed.get(i));
+    }
+    undo.changed(before, changed.toArray(new TransformMeta[0]), positions);
     pipelineMeta.clearCaches();
     pipelineMeta.setChanged();
   }
 
+  /** The info and target streams of a transform that point at the transform with this name. */
+  private static List<IStream> streamsReferringTo(
+      TransformMeta other, TransformMeta transform, String name) {
+    List<IStream> streams = new ArrayList<>();
+    if (other == transform || other.getTransform() == null) {
+      return streams;
+    }
+    ITransformIOMeta ioMeta = other.getTransform().getTransformIOMeta();
+    if (ioMeta == null) {
+      return streams;
+    }
+    List<IStream> candidates = new ArrayList<>(ioMeta.getInfoStreams());
+    candidates.addAll(ioMeta.getTargetStreams());
+    for (IStream stream : candidates) {
+      String subject = stream.getSubject();
+      boolean linked = stream.getTransformMeta() == transform;
+      boolean named =
+          stream.getTransformMeta() == null
+              && subject != null
+              && subject.trim().equalsIgnoreCase(name);
+      if (linked || named) {
+        streams.add(stream);
+      }
+    }
+    return streams;
+  }
+
   private static void configureTransform(
-      PipelineMeta pipelineMeta,
-      ConfigureTransform configure,
-      IEditUndoListener undo,
-      boolean chain)
+      PipelineMeta pipelineMeta, ConfigureTransform configure, EditUndoRecorder undo)
       throws HopException {
     TransformMeta existing = requireTransform(pipelineMeta, configure.name());
     if (existing.getTransform() == null) {
       throw new HopException(message("PipelineEditor.NoMetadata", existing.getName()));
     }
+    if (MetadataPropertySetter.keysWithValue(configure.properties()).isEmpty()) {
+      throw new HopException(message("PipelineEditor.NoProperties"));
+    }
     TransformMeta before = (TransformMeta) existing.clone();
-    MetadataPropertySetter.set(existing.getTransform(), configure.properties());
+    setProperties(existing.getTransform(), existing.getName(), configure.properties());
     undo.changed(
         new TransformMeta[] {before},
         new TransformMeta[] {existing},
-        new int[] {pipelineMeta.indexOfTransform(existing)},
-        chain);
+        new int[] {pipelineMeta.indexOfTransform(existing)});
     pipelineMeta.clearCaches();
     pipelineMeta.setChanged();
   }
@@ -578,8 +680,7 @@ public final class PipelineEditor {
   private static void replaceTransform(
       PipelineMeta pipelineMeta,
       ReplaceTransform replace,
-      IEditUndoListener undo,
-      boolean chain,
+      EditUndoRecorder undo,
       IHopMetadataProvider provider)
       throws HopException {
     TransformMeta existing = requireTransform(pipelineMeta, replace.name());
@@ -598,14 +699,13 @@ public final class PipelineEditor {
     undo.changed(
         new TransformMeta[] {before},
         new TransformMeta[] {existing},
-        new int[] {pipelineMeta.indexOfTransform(existing)},
-        chain);
+        new int[] {pipelineMeta.indexOfTransform(existing)});
     pipelineMeta.clearCaches();
     pipelineMeta.setChanged();
   }
 
   private static void setTransformLocation(
-      PipelineMeta pipelineMeta, SetTransformLocation move, IEditUndoListener undo, boolean chain)
+      PipelineMeta pipelineMeta, SetTransformLocation move, EditUndoRecorder undo)
       throws HopException {
     TransformMeta transform = requireTransform(pipelineMeta, move.name());
     Point previous = new Point(transform.getLocation().x, transform.getLocation().y);
@@ -614,51 +714,46 @@ public final class PipelineEditor {
         new TransformMeta[] {transform},
         new int[] {pipelineMeta.indexOfTransform(transform)},
         new Point[] {previous},
-        new Point[] {transform.getLocation()},
-        chain);
+        new Point[] {transform.getLocation()});
     pipelineMeta.setChanged();
   }
 
-  private static void addHop(
-      PipelineMeta pipelineMeta, AddHop add, IEditUndoListener undo, boolean chain)
+  private static void addHop(PipelineMeta pipelineMeta, AddHop add, EditUndoRecorder undo)
       throws HopException {
     TransformMeta from = requireTransform(pipelineMeta, add.from());
     TransformMeta to = requireTransform(pipelineMeta, add.to());
     PipelineHopMeta hop = new PipelineHopMeta(from, to);
     hop.setEnabled(add.enabled());
     pipelineMeta.addPipelineHop(hop);
-    undo.added(
-        new PipelineHopMeta[] {hop}, new int[] {pipelineMeta.indexOfPipelineHop(hop)}, chain);
+    refuseLoop(pipelineMeta, hop);
+    undo.added(new PipelineHopMeta[] {hop}, new int[] {pipelineMeta.indexOfPipelineHop(hop)});
   }
 
-  private static void deleteHop(
-      PipelineMeta pipelineMeta, DeleteHop delete, IEditUndoListener undo, boolean chain)
+  private static void deleteHop(PipelineMeta pipelineMeta, DeleteHop delete, EditUndoRecorder undo)
       throws HopException {
     PipelineHopMeta hop = requireHop(pipelineMeta, delete.from(), delete.to());
     int hopIndex = pipelineMeta.indexOfPipelineHop(hop);
-    undo.deleted(new PipelineHopMeta[] {hop}, new int[] {hopIndex}, chain);
+    undo.deleted(new PipelineHopMeta[] {hop}, new int[] {hopIndex});
     pipelineMeta.removePipelineHop(hop);
   }
 
-  private static void changeHop(
-      PipelineMeta pipelineMeta, ChangeHop change, IEditUndoListener undo, boolean chain)
+  private static void changeHop(PipelineMeta pipelineMeta, ChangeHop change, EditUndoRecorder undo)
       throws HopException {
     PipelineHopMeta hop = requireHop(pipelineMeta, change.from(), change.to());
     PipelineHopMeta before = (PipelineHopMeta) hop.clone();
     if (change.enabled() != null) {
       hop.setEnabled(change.enabled());
     }
+    refuseLoop(pipelineMeta, hop);
     undo.changed(
         new PipelineHopMeta[] {before},
         new PipelineHopMeta[] {hop},
-        new int[] {pipelineMeta.indexOfPipelineHop(hop)},
-        chain);
+        new int[] {pipelineMeta.indexOfPipelineHop(hop)});
     pipelineMeta.clearCaches();
     pipelineMeta.setChanged();
   }
 
-  private static void addNote(
-      PipelineMeta pipelineMeta, AddNote add, IEditUndoListener undo, boolean chain) {
+  private static void addNote(PipelineMeta pipelineMeta, AddNote add, EditUndoRecorder undo) {
     NotePadMeta note = new NotePadMeta();
     note.setNote(add.text().trim());
     note.setLocation(new Point(add.x(), add.y()));
@@ -669,12 +764,40 @@ public final class PipelineEditor {
       note.setHeight(add.height());
     }
     pipelineMeta.addNote(note);
-    undo.added(new NotePadMeta[] {note}, new int[] {pipelineMeta.indexOfNote(note)}, chain);
+    undo.added(new NotePadMeta[] {note}, new int[] {pipelineMeta.indexOfNote(note)});
+  }
+
+  /** An enabled hop must not close a loop, as in Hop GUI. The batch is rolled back. */
+  private static void refuseLoop(PipelineMeta pipelineMeta, PipelineHopMeta hop)
+      throws HopException {
+    if (hop.isEnabled() && pipelineMeta.hasLoop(hop.getToTransform())) {
+      throw new HopException(
+          message(
+              "PipelineEditor.HopLoop",
+              hop.getFromTransform().getName() + " -> " + hop.getToTransform().getName()));
+    }
+  }
+
+  /**
+   * Set the properties of a transform. Keys that can't be set are left out; when there are
+   * properties and none of them can be set, the edit fails.
+   */
+  private static void setProperties(Object meta, String name, Map<String, String> properties)
+      throws HopException {
+    List<String> keys = MetadataPropertySetter.keysWithValue(properties);
+    if (keys.isEmpty()) {
+      return;
+    }
+    List<String> notSet = MetadataPropertySetter.set(meta, properties);
+    if (notSet.size() == keys.size()) {
+      throw new HopException(
+          message("PipelineEditor.NoPropertySet", name, String.join(", ", notSet)));
+    }
   }
 
   private static TransformMeta requireTransform(PipelineMeta pipelineMeta, String name)
       throws HopException {
-    TransformMeta transform = pipelineMeta.findTransform(name);
+    TransformMeta transform = pipelineMeta.findTransform(trim(name));
     if (transform == null) {
       throw new HopException(message("PipelineEditor.TransformNotFound", name));
     }
@@ -751,74 +874,127 @@ public final class PipelineEditor {
     }
   }
 
+  /**
+   * A name as the editor uses it: without leading or trailing spaces, so a name the caller pads
+   * still finds the transform.
+   */
+  private static String trim(String name) {
+    return name == null ? null : name.trim();
+  }
+
   private static String message(String key, Object... parameters) {
     return BaseMessages.getString(PKG, key, parameters);
   }
 
   /**
-   * The hops between transform names as they will be once the batch is applied up to the edit being
-   * checked: the pipeline's hops without those the batch deletes, with the transforms the batch
-   * renames or deletes so far, and the hops it adds so far.
+   * The transforms and hops of the pipeline as they are while a batch is checked: each edit that
+   * passes its check is applied to it, in the order {@link #apply} applies them. Names are matched
+   * ignoring case, as Hop does.
    */
-  private static final class HopGraph {
-    private final Map<String, Set<String>> next = new HashMap<>();
+  private static final class BatchState {
+    /** The transform names, with their plugin id. */
+    private final Map<String, String> transforms = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
-    static HopGraph of(PipelineMeta pipelineMeta, Set<String> reservedNames) {
-      HopGraph graph = new HopGraph();
+    private final List<Hop> hops = new ArrayList<>();
+
+    static final class Hop {
+      private String from;
+      private String to;
+      private boolean enabled;
+
+      Hop(String from, String to, boolean enabled) {
+        this.from = from;
+        this.to = to;
+        this.enabled = enabled;
+      }
+    }
+
+    static BatchState of(PipelineMeta pipelineMeta) {
+      BatchState state = new BatchState();
+      for (TransformMeta transform : pipelineMeta.getTransforms()) {
+        if (transform.getName() != null) {
+          state.transforms.putIfAbsent(transform.getName(), transform.getTransformPluginId());
+        }
+      }
       for (PipelineHopMeta hop : pipelineMeta.getPipelineHops()) {
-        if (hop.getFromTransform() == null || hop.getToTransform() == null) {
-          continue;
-        }
-        String from = hop.getFromTransform().getName().trim();
-        String to = hop.getToTransform().getName().trim();
-        if (!reservedNames.contains(deletedHop(from, to))) {
-          graph.add(from, to);
-        }
-      }
-      return graph;
-    }
-
-    void add(String from, String to) {
-      next.computeIfAbsent(from, k -> new LinkedHashSet<>()).add(to);
-    }
-
-    /** Follow a rename or delete that passed its check. */
-    EditCheck track(PipelineEdit edit, EditCheck check) {
-      if (check.blocked()) {
-        return check;
-      }
-      if (edit instanceof DeleteTransform delete) {
-        rename(delete.name().trim(), null);
-      } else if (edit instanceof RenameTransform rename) {
-        rename(rename.name().trim(), rename.newName().trim());
-      }
-      return check;
-    }
-
-    private void rename(String oldName, String newName) {
-      Set<String> out = next.remove(oldName);
-      if (newName != null && out != null) {
-        next.computeIfAbsent(newName, k -> new LinkedHashSet<>()).addAll(out);
-      }
-      for (Set<String> targets : next.values()) {
-        if (targets.remove(oldName) && newName != null) {
-          targets.add(newName);
+        if (hop.getFromTransform() != null && hop.getToTransform() != null) {
+          state.hops.add(
+              new Hop(
+                  hop.getFromTransform().getName(),
+                  hop.getToTransform().getName(),
+                  hop.isEnabled()));
         }
       }
+      return state;
+    }
+
+    boolean exists(String name) {
+      return name != null && transforms.containsKey(trim(name));
+    }
+
+    String pluginId(String name) {
+      return name == null ? null : transforms.get(trim(name));
+    }
+
+    void addTransform(String name, String pluginId) {
+      transforms.put(trim(name), pluginId);
+    }
+
+    /** A transform is deleted with its hops. */
+    void removeTransform(String transformName) {
+      String name = trim(transformName);
+      transforms.remove(name);
+      hops.removeIf(hop -> hop.from.equalsIgnoreCase(name) || hop.to.equalsIgnoreCase(name));
+    }
+
+    /** A renamed transform keeps its hops. */
+    void renameTransform(String oldTransformName, String newTransformName) {
+      String oldName = trim(oldTransformName);
+      String newName = trim(newTransformName);
+      String pluginId = transforms.remove(oldName);
+      transforms.put(newName, pluginId);
+      for (Hop hop : hops) {
+        if (hop.from.equalsIgnoreCase(oldName)) {
+          hop.from = newName;
+        }
+        if (hop.to.equalsIgnoreCase(oldName)) {
+          hop.to = newName;
+        }
+      }
+    }
+
+    /** The first hop from -> to, enabled or not, as Hop finds it; or null. */
+    Hop findHop(String from, String to) {
+      for (Hop hop : hops) {
+        if (hop.from.equalsIgnoreCase(trim(from)) && hop.to.equalsIgnoreCase(trim(to))) {
+          return hop;
+        }
+      }
+      return null;
+    }
+
+    void addHop(String from, String to, boolean enabled) {
+      hops.add(new Hop(trim(from), trim(to), enabled));
+    }
+
+    void removeHop(Hop hop) {
+      hops.remove(hop);
     }
 
     /**
-     * The loop a new hop from -> to would close, as from, to, ..., from; or null when there is
-     * none.
+     * The loop an enabled hop from -> to would close through the enabled hops, as from, to, ...,
+     * from; or null when there is none.
      */
-    List<String> pathBack(String from, String to) {
-      Map<String, String> cameFrom = new LinkedHashMap<>();
+    List<String> loop(String fromName, String toName) {
+      String from = trim(fromName);
+      String to = trim(toName);
+      Map<String, String> cameFrom = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
       Deque<String> queue = new ArrayDeque<>();
       queue.add(to);
       cameFrom.put(to, null);
       while (!queue.isEmpty()) {
         String current = queue.poll();
-        if (current.equals(from)) {
+        if (current.equalsIgnoreCase(from)) {
           List<String> path = new ArrayList<>();
           for (String at = current; at != null; at = cameFrom.get(at)) {
             path.add(at);
@@ -827,10 +1003,10 @@ public final class PipelineEditor {
           path.add(0, from);
           return path;
         }
-        for (String target : next.getOrDefault(current, Set.of())) {
-          if (!cameFrom.containsKey(target)) {
-            cameFrom.put(target, current);
-            queue.add(target);
+        for (Hop hop : hops) {
+          if (hop.enabled && hop.from.equalsIgnoreCase(current) && !cameFrom.containsKey(hop.to)) {
+            cameFrom.put(hop.to, current);
+            queue.add(hop.to);
           }
         }
       }

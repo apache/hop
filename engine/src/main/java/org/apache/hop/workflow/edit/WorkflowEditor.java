@@ -18,11 +18,13 @@
 package org.apache.hop.workflow.edit;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.TreeMap;
 import org.apache.hop.core.NotePadMeta;
 import org.apache.hop.core.edit.EditCheck;
+import org.apache.hop.core.edit.EditUndoRecorder;
 import org.apache.hop.core.edit.IEditUndoListener;
 import org.apache.hop.core.edit.MetadataPropertySetter;
 import org.apache.hop.core.exception.HopException;
@@ -70,8 +72,10 @@ public final class WorkflowEditor {
   // ---------------------------------------------------------------------------------------------
 
   /**
-   * Check every edit of a batch against the workflow as it will be when the edits before it are
-   * applied: an action added or renamed earlier in the batch exists.
+   * Check every edit of a batch against the workflow as it will be when the edits applied before it
+   * are: an action added or renamed earlier exists under its new name, one deleted or renamed
+   * earlier no longer exists under its old name, and a hop deleted earlier is gone. The edits are
+   * checked in the order {@link #apply} applies them (hop deletes first).
    *
    * @return one check per edit, in the order given
    */
@@ -87,36 +91,27 @@ public final class WorkflowEditor {
       }
       return results;
     }
-    Set<String> reservedNames = new HashSet<>();
-    Set<String> deletedHops = new HashSet<>();
-    for (WorkflowEdit edit : edits) {
-      if (edit instanceof DeleteHop delete) {
-        deletedHops.add(hopKey(delete.from(), delete.to()));
-      }
+    BatchState state = BatchState.of(workflowMeta);
+    EditCheck[] checks = new EditCheck[edits.size()];
+    for (int index : applyOrder(edits)) {
+      checks[index] = checkOne(state, edits.get(index));
     }
-    for (WorkflowEdit edit : edits) {
-      results.add(checkOne(workflowMeta, edit, reservedNames, deletedHops));
-    }
+    results.addAll(Arrays.asList(checks));
     return results;
   }
 
-  private static EditCheck checkOne(
-      WorkflowMeta workflowMeta,
-      WorkflowEdit edit,
-      Set<String> reservedNames,
-      Set<String> deletedHops) {
+  /** Check one edit and, when it is not blocked, apply it to the state. */
+  private static EditCheck checkOne(BatchState state, WorkflowEdit edit) {
     return switch (edit) {
-      case AddAction add -> checkAddAction(workflowMeta, add, reservedNames);
-      case DeleteAction delete -> checkExisting(workflowMeta, delete.name());
-      case RenameAction rename -> checkRenameAction(workflowMeta, rename, reservedNames);
-      case ConfigureAction configure ->
-          checkConfigureAction(workflowMeta, configure, reservedNames);
-      case ReplaceAction replace -> checkReplaceAction(workflowMeta, replace);
-      case SetActionLocation move -> checkExisting(workflowMeta, move.name());
-      case AddHop add -> checkAddHop(workflowMeta, add, reservedNames);
-      case DeleteHop delete -> checkExistingHop(workflowMeta, delete.from(), delete.to(), Set.of());
-      case ChangeHop change ->
-          checkExistingHop(workflowMeta, change.from(), change.to(), deletedHops);
+      case AddAction add -> checkAddAction(state, add);
+      case DeleteAction delete -> checkDeleteAction(state, delete);
+      case RenameAction rename -> checkRenameAction(state, rename);
+      case ConfigureAction configure -> checkConfigureAction(state, configure);
+      case ReplaceAction replace -> checkReplaceAction(state, replace);
+      case SetActionLocation move -> checkExisting(state, move.name());
+      case AddHop add -> checkAddHop(state, add);
+      case DeleteHop delete -> checkDeleteHop(state, delete);
+      case ChangeHop change -> checkExistingHop(state, change.from(), change.to());
       case AddNote note ->
           Utils.isEmpty(note.text())
               ? EditCheck.blocked(message("WorkflowEditor.NoteTextRequired"))
@@ -125,8 +120,7 @@ public final class WorkflowEditor {
     };
   }
 
-  private static EditCheck checkAddAction(
-      WorkflowMeta workflowMeta, AddAction add, Set<String> reservedNames) {
+  private static EditCheck checkAddAction(BatchState state, AddAction add) {
     if (Utils.isEmpty(add.pluginId())) {
       return EditCheck.blocked(message("WorkflowEditor.PluginIdRequired"));
     }
@@ -136,108 +130,150 @@ public final class WorkflowEditor {
     if (!isKnownPlugin(add.pluginId())) {
       return EditCheck.blocked(message("WorkflowEditor.UnknownPlugin", add.pluginId()));
     }
-    if (workflowMeta.findAction(add.name()) != null || reservedNames.contains(add.name().trim())) {
+    if (state.exists(add.name())) {
       return EditCheck.blocked(message("WorkflowEditor.NameExists", add.name()));
     }
-    reservedNames.add(add.name().trim());
-    return EditCheck.ok();
+    EditCheck properties = checkProperties(add.pluginId(), add.name(), add.properties());
+    if (properties.blocked()) {
+      return properties;
+    }
+    state.addAction(add.name(), add.pluginId());
+    return properties;
   }
 
-  private static EditCheck checkConfigureAction(
-      WorkflowMeta workflowMeta, ConfigureAction configure, Set<String> reservedNames) {
-    if (Utils.isEmpty(configure.name())) {
-      return EditCheck.blocked(message("WorkflowEditor.NameRequired"));
+  private static EditCheck checkDeleteAction(BatchState state, DeleteAction delete) {
+    EditCheck existing = checkExisting(state, delete.name());
+    if (!existing.blocked()) {
+      state.removeAction(delete.name());
     }
-    // An action added earlier in the same batch exists by the time this one is applied.
-    if (workflowMeta.findAction(configure.name()) == null
-        && !reservedNames.contains(configure.name().trim())) {
-      return EditCheck.blocked(message("WorkflowEditor.ActionNotFound", configure.name()));
+    return existing;
+  }
+
+  private static EditCheck checkConfigureAction(BatchState state, ConfigureAction configure) {
+    EditCheck existing = checkExisting(state, configure.name());
+    if (existing.blocked()) {
+      return existing;
     }
-    if (configure.properties() == null || configure.properties().isEmpty()) {
+    if (MetadataPropertySetter.keysWithValue(configure.properties()).isEmpty()) {
       return EditCheck.blocked(message("WorkflowEditor.NoProperties"));
     }
-    return EditCheck.ok();
+    return checkProperties(
+        state.pluginId(configure.name()), configure.name(), configure.properties());
   }
 
-  private static EditCheck checkExisting(WorkflowMeta workflowMeta, String name) {
+  /**
+   * Try the properties on a new action of the plugin: keys that can't be set give a warning, and
+   * when none of them can, the edit is blocked, as {@link #apply} would fail it.
+   */
+  private static EditCheck checkProperties(
+      String pluginId, String name, Map<String, String> properties) {
+    List<String> keys = MetadataPropertySetter.keysWithValue(properties);
+    if (keys.isEmpty() || Utils.isEmpty(pluginId)) {
+      return EditCheck.ok();
+    }
+    ActionMeta actionMeta;
+    try {
+      actionMeta = newActionMeta(pluginId, name);
+    } catch (HopException e) {
+      // A plugin that can't be loaded here is reported when the edit is applied.
+      return EditCheck.ok();
+    }
+    if (actionMeta.getAction() == null) {
+      return EditCheck.ok();
+    }
+    List<String> notSet;
+    try {
+      notSet = MetadataPropertySetter.set(actionMeta.getAction(), properties);
+    } catch (HopException e) {
+      return EditCheck.blocked(message("WorkflowEditor.CannotSetProperties", e.getMessage()));
+    }
+    if (notSet.isEmpty()) {
+      return EditCheck.ok();
+    }
+    if (notSet.size() == keys.size()) {
+      return EditCheck.blocked(
+          message("WorkflowEditor.NoPropertySet", name, String.join(", ", notSet)));
+    }
+    return EditCheck.warning(message("WorkflowEditor.PropertiesNotSet", String.join(", ", notSet)));
+  }
+
+  private static EditCheck checkExisting(BatchState state, String name) {
     if (Utils.isEmpty(name)) {
       return EditCheck.blocked(message("WorkflowEditor.NameRequired"));
     }
-    if (workflowMeta.findAction(name) == null) {
+    if (!state.exists(name)) {
       return EditCheck.blocked(message("WorkflowEditor.ActionNotFound", name));
     }
     return EditCheck.ok();
   }
 
-  private static EditCheck checkRenameAction(
-      WorkflowMeta workflowMeta, RenameAction rename, Set<String> reservedNames) {
+  private static EditCheck checkRenameAction(BatchState state, RenameAction rename) {
     if (Utils.isEmpty(rename.name())) {
       return EditCheck.blocked(message("WorkflowEditor.NameRequired"));
     }
     if (Utils.isEmpty(rename.newName())) {
       return EditCheck.blocked(message("WorkflowEditor.NewNameRequired"));
     }
-    EditCheck existing = checkExisting(workflowMeta, rename.name());
+    EditCheck existing = checkExisting(state, rename.name());
     if (existing.blocked()) {
       return existing;
     }
-    if (!rename.name().trim().equals(rename.newName().trim())
-        && (workflowMeta.findAction(rename.newName()) != null
-            || reservedNames.contains(rename.newName().trim()))) {
+    // Hop matches names ignoring case: a rename that only changes the case keeps the name free.
+    if (!trim(rename.name()).equalsIgnoreCase(trim(rename.newName()))
+        && state.exists(rename.newName())) {
       return EditCheck.blocked(message("WorkflowEditor.NameExists", rename.newName()));
     }
-    reservedNames.add(rename.newName().trim());
+    state.renameAction(rename.name(), rename.newName());
     return EditCheck.ok();
   }
 
-  private static EditCheck checkAddHop(
-      WorkflowMeta workflowMeta, AddHop add, Set<String> reservedNames) {
+  private static EditCheck checkAddHop(BatchState state, AddHop add) {
     String fromName = add.from();
     String toName = add.to();
     if (Utils.isEmpty(fromName) || Utils.isEmpty(toName)) {
       return EditCheck.blocked(message("WorkflowEditor.HopEndsRequired"));
     }
-    if (!actionExists(workflowMeta, fromName, reservedNames)) {
+    if (!state.exists(fromName)) {
       return EditCheck.blocked(message("WorkflowEditor.FromActionNotFound", fromName));
     }
-    if (!actionExists(workflowMeta, toName, reservedNames)) {
+    if (!state.exists(toName)) {
       return EditCheck.blocked(message("WorkflowEditor.ToActionNotFound", toName));
     }
-    if (fromName.trim().equals(toName.trim())) {
+    if (trim(fromName).equalsIgnoreCase(trim(toName))) {
       return EditCheck.blocked(message("WorkflowEditor.HopToItself"));
     }
-    ActionMeta from = workflowMeta.findAction(fromName);
-    ActionMeta to = workflowMeta.findAction(toName);
-    if (from != null && to != null && workflowMeta.findWorkflowHop(from, to, true) != null) {
-      return EditCheck.warning(message("WorkflowEditor.HopExists"));
-    }
-    return EditCheck.ok();
+    boolean exists = state.findHop(fromName, toName) != null;
+    state.addHop(fromName, toName);
+    return exists ? EditCheck.warning(message("WorkflowEditor.HopExists")) : EditCheck.ok();
   }
 
-  /** A hop between two actions of the workflow that the batch does not delete. */
-  private static EditCheck checkExistingHop(
-      WorkflowMeta workflowMeta, String fromName, String toName, Set<String> deletedHops) {
+  private static EditCheck checkDeleteHop(BatchState state, DeleteHop delete) {
+    EditCheck existing = checkExistingHop(state, delete.from(), delete.to());
+    if (!existing.blocked()) {
+      state.removeHop(state.findHop(delete.from(), delete.to()));
+    }
+    return existing;
+  }
+
+  /** A hop between two actions, as the workflow is by then. */
+  private static EditCheck checkExistingHop(BatchState state, String fromName, String toName) {
     if (Utils.isEmpty(fromName) || Utils.isEmpty(toName)) {
       return EditCheck.blocked(message("WorkflowEditor.HopEndsRequired"));
     }
-    ActionMeta from = workflowMeta.findAction(fromName);
-    ActionMeta to = workflowMeta.findAction(toName);
-    if (from == null || to == null) {
+    if (!state.exists(fromName) || !state.exists(toName)) {
       return EditCheck.blocked(message("WorkflowEditor.HopEndpointsNotFound"));
     }
-    if (workflowMeta.findWorkflowHop(from, to, true) == null
-        || deletedHops.contains(hopKey(fromName, toName))) {
+    if (state.findHop(fromName, toName) == null) {
       return EditCheck.blocked(message("WorkflowEditor.NoSuchHop"));
     }
     return EditCheck.ok();
   }
 
-  private static EditCheck checkReplaceAction(WorkflowMeta workflowMeta, ReplaceAction replace) {
-    EditCheck existingCheck = checkExisting(workflowMeta, replace.name());
+  private static EditCheck checkReplaceAction(BatchState state, ReplaceAction replace) {
+    EditCheck existingCheck = checkExisting(state, replace.name());
     if (existingCheck.blocked()) {
       return existingCheck;
     }
-    ActionMeta existing = workflowMeta.findAction(replace.name());
     if (Utils.isEmpty(replace.actionXml())) {
       return EditCheck.blocked(message("WorkflowEditor.XmlRequired"));
     }
@@ -251,24 +287,15 @@ public final class WorkflowEditor {
     if (!Utils.isEmpty(pluginId) && !isKnownPlugin(pluginId)) {
       return EditCheck.blocked(message("WorkflowEditor.UnknownPlugin", pluginId));
     }
-    String existingId = existing.getAction() != null ? existing.getAction().getPluginId() : "";
+    String existingId = state.pluginId(replace.name());
     if (!Utils.isEmpty(pluginId) && !Utils.isEmpty(existingId) && !existingId.equals(pluginId)) {
       return EditCheck.blocked(message("WorkflowEditor.PluginIdMismatch", pluginId, existingId));
     }
     return EditCheck.warning(message("WorkflowEditor.ReplaceConfiguration", replace.name()));
   }
 
-  private static boolean actionExists(
-      WorkflowMeta workflowMeta, String name, Set<String> reservedNames) {
-    return workflowMeta.findAction(name) != null || reservedNames.contains(name.trim());
-  }
-
   private static boolean isKnownPlugin(String pluginId) {
     return PluginRegistry.getInstance().findPluginWithId(ActionPluginType.class, pluginId) != null;
-  }
-
-  private static String hopKey(String fromName, String toName) {
-    return (fromName == null ? "" : fromName.trim()) + "->" + (toName == null ? "" : toName.trim());
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -291,7 +318,8 @@ public final class WorkflowEditor {
    *
    * @param metadataProvider resolves metadata an action refers to; null for the workflow's own
    * @param variables to read and copy the workflow with; null for a default set
-   * @param undo hears every change, chained so the batch is undone in one step
+   * @param undo hears the changes once the whole batch has applied, chained so that one undo takes
+   *     the batch back
    */
   public static void apply(
       WorkflowMeta workflowMeta,
@@ -324,8 +352,9 @@ public final class WorkflowEditor {
     // covers that case.
     WorkflowMeta copy = copy(before, provider, vars);
     if (copy != null) {
+      EditUndoRecorder discarded = new EditUndoRecorder();
       for (WorkflowEdit edit : ordered) {
-        applyOne(copy, edit, IEditUndoListener.NONE, false, provider, vars);
+        applyOne(copy, edit, discarded, provider, vars);
       }
     }
     applyOrRestore(workflowMeta, before, ordered, listener, provider, vars);
@@ -352,8 +381,9 @@ public final class WorkflowEditor {
       throw new HopException(message("WorkflowEditor.CannotCopy"));
     }
     if (edits != null) {
+      EditUndoRecorder discarded = new EditUndoRecorder();
       for (WorkflowEdit edit : inApplyOrder(edits)) {
-        applyOne(copy, edit, IEditUndoListener.NONE, false, provider, vars);
+        applyOne(copy, edit, discarded, provider, vars);
       }
     }
     return copy.getXml(vars);
@@ -383,16 +413,26 @@ public final class WorkflowEditor {
   /** The edits in the order they are applied: hop deletes first, the rest in the order given. */
   public static List<WorkflowEdit> inApplyOrder(List<WorkflowEdit> edits) {
     List<WorkflowEdit> ordered = new ArrayList<>();
-    List<WorkflowEdit> rest = new ArrayList<>();
-    for (WorkflowEdit edit : edits) {
-      if (edit instanceof DeleteHop) {
-        ordered.add(edit);
-      } else {
-        rest.add(edit);
+    for (int index : applyOrder(edits)) {
+      ordered.add(edits.get(index));
+    }
+    return ordered;
+  }
+
+  /** The positions of the edits in the order they are applied. */
+  private static List<Integer> applyOrder(List<WorkflowEdit> edits) {
+    List<Integer> order = new ArrayList<>();
+    for (int i = 0; i < edits.size(); i++) {
+      if (edits.get(i) instanceof DeleteHop) {
+        order.add(i);
       }
     }
-    ordered.addAll(rest);
-    return ordered;
+    for (int i = 0; i < edits.size(); i++) {
+      if (!(edits.get(i) instanceof DeleteHop)) {
+        order.add(i);
+      }
+    }
+    return order;
   }
 
   static void applyOrRestore(
@@ -404,10 +444,13 @@ public final class WorkflowEditor {
       IVariables variables)
       throws HopException {
     boolean changedBefore = workflowMeta.hasChanged();
+    // The undo records are handed over once the whole batch has applied: the first starts an undo
+    // step that holds the workflow as it was before the batch, and the others join it.
+    EditUndoRecorder records = new EditUndoRecorder();
     int applied = 0;
     try {
-      for (int i = 0; i < edits.size(); i++) {
-        applyOne(workflowMeta, edits.get(i), undo, i < edits.size() - 1, provider, variables);
+      for (WorkflowEdit edit : edits) {
+        applyOne(workflowMeta, edit, records, provider, variables);
         applied++;
       }
     } catch (Exception e) {
@@ -422,6 +465,7 @@ public final class WorkflowEditor {
       }
       throw failure;
     }
+    records.replay(undo);
   }
 
   private static void restore(
@@ -444,60 +488,57 @@ public final class WorkflowEditor {
   private static void applyOne(
       WorkflowMeta workflowMeta,
       WorkflowEdit edit,
-      IEditUndoListener undo,
-      boolean chain,
+      EditUndoRecorder undo,
       IHopMetadataProvider provider,
       IVariables variables)
       throws HopException {
     switch (edit) {
-      case AddAction add -> addAction(workflowMeta, add, undo, chain);
-      case DeleteAction delete -> deleteAction(workflowMeta, delete, undo, chain);
-      case RenameAction rename -> renameAction(workflowMeta, rename, undo, chain);
-      case ConfigureAction configure -> configureAction(workflowMeta, configure, undo, chain);
-      case ReplaceAction replace ->
-          replaceAction(workflowMeta, replace, undo, chain, provider, variables);
-      case SetActionLocation move -> setActionLocation(workflowMeta, move, undo, chain);
-      case AddHop add -> addHop(workflowMeta, add, undo, chain);
-      case DeleteHop delete -> deleteHop(workflowMeta, delete, undo, chain);
-      case ChangeHop change -> changeHop(workflowMeta, change, undo, chain);
-      case AddNote note -> addNote(workflowMeta, note, undo, chain);
+      case AddAction add -> addAction(workflowMeta, add, undo);
+      case DeleteAction delete -> deleteAction(workflowMeta, delete, undo);
+      case RenameAction rename -> renameAction(workflowMeta, rename, undo);
+      case ConfigureAction configure -> configureAction(workflowMeta, configure, undo);
+      case ReplaceAction replace -> replaceAction(workflowMeta, replace, undo, provider, variables);
+      case SetActionLocation move -> setActionLocation(workflowMeta, move, undo);
+      case AddHop add -> addHop(workflowMeta, add, undo);
+      case DeleteHop delete -> deleteHop(workflowMeta, delete, undo);
+      case ChangeHop change -> changeHop(workflowMeta, change, undo);
+      case AddNote note -> addNote(workflowMeta, note, undo);
       case null -> throw new HopException(message("WorkflowEditor.NoEdit"));
     }
   }
 
-  private static void addAction(
-      WorkflowMeta workflowMeta, AddAction add, IEditUndoListener undo, boolean chain)
+  private static void addAction(WorkflowMeta workflowMeta, AddAction add, EditUndoRecorder undo)
       throws HopException {
-    ActionMeta actionMeta = newActionMeta(add.pluginId(), add.name());
+    ActionMeta actionMeta = newActionMeta(add.pluginId(), trim(add.name()));
     if (actionMeta.getAction() != null) {
-      MetadataPropertySetter.set(actionMeta.getAction(), add.properties());
+      setProperties(actionMeta.getAction(), add.name(), add.properties());
     }
     actionMeta.setLocation(new Point(add.x(), add.y()));
     workflowMeta.addAction(actionMeta);
-    undo.added(
-        new ActionMeta[] {actionMeta}, new int[] {workflowMeta.indexOfAction(actionMeta)}, chain);
+    undo.added(new ActionMeta[] {actionMeta}, new int[] {workflowMeta.indexOfAction(actionMeta)});
   }
 
   private static void configureAction(
-      WorkflowMeta workflowMeta, ConfigureAction configure, IEditUndoListener undo, boolean chain)
+      WorkflowMeta workflowMeta, ConfigureAction configure, EditUndoRecorder undo)
       throws HopException {
     ActionMeta existing = requireAction(workflowMeta, configure.name());
     if (existing.getAction() == null) {
       throw new HopException(message("WorkflowEditor.NoMetadata", existing.getName()));
     }
+    if (MetadataPropertySetter.keysWithValue(configure.properties()).isEmpty()) {
+      throw new HopException(message("WorkflowEditor.NoProperties"));
+    }
     ActionMeta before = (ActionMeta) existing.clone();
-    MetadataPropertySetter.set(existing.getAction(), configure.properties());
+    setProperties(existing.getAction(), existing.getName(), configure.properties());
     undo.changed(
         new ActionMeta[] {before},
         new ActionMeta[] {existing},
-        new int[] {workflowMeta.indexOfAction(existing)},
-        chain);
+        new int[] {workflowMeta.indexOfAction(existing)});
     workflowMeta.setChanged();
   }
 
   private static void deleteAction(
-      WorkflowMeta workflowMeta, DeleteAction delete, IEditUndoListener undo, boolean chain)
-      throws HopException {
+      WorkflowMeta workflowMeta, DeleteAction delete, EditUndoRecorder undo) throws HopException {
     ActionMeta action = requireAction(workflowMeta, delete.name());
     List<WorkflowHopMeta> hopsToRemove = new ArrayList<>();
     for (int i = 0; i < workflowMeta.nrWorkflowHops(); i++) {
@@ -509,30 +550,29 @@ public final class WorkflowEditor {
     }
     for (WorkflowHopMeta hop : hopsToRemove) {
       int hopIndex = workflowMeta.indexOfWorkflowHop(hop);
-      undo.deleted(new WorkflowHopMeta[] {hop}, new int[] {hopIndex}, chain);
+      undo.deleted(new WorkflowHopMeta[] {hop}, new int[] {hopIndex});
       workflowMeta.removeWorkflowHop(hop);
     }
     int actionIndex = workflowMeta.indexOfAction(action);
-    undo.deleted(new ActionMeta[] {action}, new int[] {actionIndex}, chain);
+    undo.deleted(new ActionMeta[] {action}, new int[] {actionIndex});
     workflowMeta.removeAction(actionIndex);
   }
 
   private static void renameAction(
-      WorkflowMeta workflowMeta, RenameAction rename, IEditUndoListener undo, boolean chain)
-      throws HopException {
+      WorkflowMeta workflowMeta, RenameAction rename, EditUndoRecorder undo) throws HopException {
     ActionMeta action = requireAction(workflowMeta, rename.name());
     ActionMeta before = (ActionMeta) action.clone();
-    action.setName(rename.newName());
+    // Hops follow the action itself, and no other action points at it by name: as in Hop GUI,
+    // setting the name is all a rename takes.
+    action.setName(trim(rename.newName()));
     undo.changed(
         new ActionMeta[] {before},
         new ActionMeta[] {action},
-        new int[] {workflowMeta.indexOfAction(action)},
-        chain);
+        new int[] {workflowMeta.indexOfAction(action)});
     workflowMeta.setChanged();
   }
 
-  private static void addHop(
-      WorkflowMeta workflowMeta, AddHop add, IEditUndoListener undo, boolean chain)
+  private static void addHop(WorkflowMeta workflowMeta, AddHop add, EditUndoRecorder undo)
       throws HopException {
     ActionMeta from = requireAction(workflowMeta, add.from());
     ActionMeta to = requireAction(workflowMeta, add.to());
@@ -541,21 +581,18 @@ public final class WorkflowEditor {
     hop.setUnconditional(add.unconditional());
     hop.setEvaluation(add.evaluation());
     workflowMeta.addWorkflowHop(hop);
-    undo.added(
-        new WorkflowHopMeta[] {hop}, new int[] {workflowMeta.indexOfWorkflowHop(hop)}, chain);
+    undo.added(new WorkflowHopMeta[] {hop}, new int[] {workflowMeta.indexOfWorkflowHop(hop)});
   }
 
-  private static void deleteHop(
-      WorkflowMeta workflowMeta, DeleteHop delete, IEditUndoListener undo, boolean chain)
+  private static void deleteHop(WorkflowMeta workflowMeta, DeleteHop delete, EditUndoRecorder undo)
       throws HopException {
     WorkflowHopMeta hop = requireHop(workflowMeta, delete.from(), delete.to());
     int hopIndex = workflowMeta.indexOfWorkflowHop(hop);
-    undo.deleted(new WorkflowHopMeta[] {hop}, new int[] {hopIndex}, chain);
+    undo.deleted(new WorkflowHopMeta[] {hop}, new int[] {hopIndex});
     workflowMeta.removeWorkflowHop(hop);
   }
 
-  private static void changeHop(
-      WorkflowMeta workflowMeta, ChangeHop change, IEditUndoListener undo, boolean chain)
+  private static void changeHop(WorkflowMeta workflowMeta, ChangeHop change, EditUndoRecorder undo)
       throws HopException {
     WorkflowHopMeta hop = requireHop(workflowMeta, change.from(), change.to());
     WorkflowHopMeta before = (WorkflowHopMeta) hop.clone();
@@ -571,13 +608,12 @@ public final class WorkflowEditor {
     undo.changed(
         new WorkflowHopMeta[] {before},
         new WorkflowHopMeta[] {hop},
-        new int[] {workflowMeta.indexOfWorkflowHop(hop)},
-        chain);
+        new int[] {workflowMeta.indexOfWorkflowHop(hop)});
     workflowMeta.setChanged();
   }
 
   private static void setActionLocation(
-      WorkflowMeta workflowMeta, SetActionLocation move, IEditUndoListener undo, boolean chain)
+      WorkflowMeta workflowMeta, SetActionLocation move, EditUndoRecorder undo)
       throws HopException {
     ActionMeta action = requireAction(workflowMeta, move.name());
     Point previous = new Point(action.getLocation().x, action.getLocation().y);
@@ -586,16 +622,14 @@ public final class WorkflowEditor {
         new ActionMeta[] {action},
         new int[] {workflowMeta.indexOfAction(action)},
         new Point[] {previous},
-        new Point[] {action.getLocation()},
-        chain);
+        new Point[] {action.getLocation()});
     workflowMeta.setChanged();
   }
 
   private static void replaceAction(
       WorkflowMeta workflowMeta,
       ReplaceAction replace,
-      IEditUndoListener undo,
-      boolean chain,
+      EditUndoRecorder undo,
       IHopMetadataProvider provider,
       IVariables variables)
       throws HopException {
@@ -615,13 +649,11 @@ public final class WorkflowEditor {
     undo.changed(
         new ActionMeta[] {before},
         new ActionMeta[] {existing},
-        new int[] {workflowMeta.indexOfAction(existing)},
-        chain);
+        new int[] {workflowMeta.indexOfAction(existing)});
     workflowMeta.setChanged();
   }
 
-  private static void addNote(
-      WorkflowMeta workflowMeta, AddNote add, IEditUndoListener undo, boolean chain) {
+  private static void addNote(WorkflowMeta workflowMeta, AddNote add, EditUndoRecorder undo) {
     NotePadMeta note = new NotePadMeta();
     note.setNote(add.text().trim());
     note.setLocation(new Point(add.x(), add.y()));
@@ -632,12 +664,29 @@ public final class WorkflowEditor {
       note.setHeight(add.height());
     }
     workflowMeta.addNote(note);
-    undo.added(new NotePadMeta[] {note}, new int[] {workflowMeta.indexOfNote(note)}, chain);
+    undo.added(new NotePadMeta[] {note}, new int[] {workflowMeta.indexOfNote(note)});
+  }
+
+  /**
+   * Set the properties of an action. Keys that can't be set are left out; when there are properties
+   * and none of them can be set, the edit fails.
+   */
+  private static void setProperties(Object action, String name, Map<String, String> properties)
+      throws HopException {
+    List<String> keys = MetadataPropertySetter.keysWithValue(properties);
+    if (keys.isEmpty()) {
+      return;
+    }
+    List<String> notSet = MetadataPropertySetter.set(action, properties);
+    if (notSet.size() == keys.size()) {
+      throw new HopException(
+          message("WorkflowEditor.NoPropertySet", name, String.join(", ", notSet)));
+    }
   }
 
   private static ActionMeta requireAction(WorkflowMeta workflowMeta, String name)
       throws HopException {
-    ActionMeta action = workflowMeta.findAction(name);
+    ActionMeta action = workflowMeta.findAction(trim(name));
     if (action == null) {
       throw new HopException(message("WorkflowEditor.ActionNotFound", name));
     }
@@ -698,7 +747,98 @@ public final class WorkflowEditor {
     return node;
   }
 
+  /**
+   * A name as the editor uses it: without leading or trailing spaces, so a name the caller pads
+   * still finds the action.
+   */
+  private static String trim(String name) {
+    return name == null ? null : name.trim();
+  }
+
   private static String message(String key, Object... parameters) {
     return BaseMessages.getString(PKG, key, parameters);
+  }
+
+  /**
+   * The actions and hops of the workflow as they are while a batch is checked: each edit that
+   * passes its check is applied to it, in the order {@link #apply} applies them. Names are matched
+   * ignoring case, as Hop does.
+   */
+  private static final class BatchState {
+    /** The action names, with their plugin id. */
+    private final Map<String, String> actions = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+
+    /** The hops, as from and to names. */
+    private final List<String[]> hops = new ArrayList<>();
+
+    static BatchState of(WorkflowMeta workflowMeta) {
+      BatchState state = new BatchState();
+      for (ActionMeta action : workflowMeta.getActions()) {
+        if (action.getName() != null) {
+          state.actions.putIfAbsent(
+              action.getName(),
+              action.getAction() != null ? action.getAction().getPluginId() : null);
+        }
+      }
+      for (int i = 0; i < workflowMeta.nrWorkflowHops(); i++) {
+        WorkflowHopMeta hop = workflowMeta.getWorkflowHop(i);
+        if (hop.getFromAction() != null && hop.getToAction() != null) {
+          state.hops.add(new String[] {hop.getFromAction().getName(), hop.getToAction().getName()});
+        }
+      }
+      return state;
+    }
+
+    boolean exists(String name) {
+      return name != null && actions.containsKey(trim(name));
+    }
+
+    String pluginId(String name) {
+      return name == null ? null : actions.get(trim(name));
+    }
+
+    void addAction(String name, String pluginId) {
+      actions.put(trim(name), pluginId);
+    }
+
+    /** An action is deleted with its hops. */
+    void removeAction(String actionName) {
+      String name = trim(actionName);
+      actions.remove(name);
+      hops.removeIf(hop -> hop[0].equalsIgnoreCase(name) || hop[1].equalsIgnoreCase(name));
+    }
+
+    /** A renamed action keeps its hops. */
+    void renameAction(String oldActionName, String newActionName) {
+      String oldName = trim(oldActionName);
+      String newName = trim(newActionName);
+      String pluginId = actions.remove(oldName);
+      actions.put(newName, pluginId);
+      for (String[] hop : hops) {
+        for (int end = 0; end < 2; end++) {
+          if (hop[end].equalsIgnoreCase(oldName)) {
+            hop[end] = newName;
+          }
+        }
+      }
+    }
+
+    /** The first hop from -> to, as Hop finds it; or null. */
+    String[] findHop(String from, String to) {
+      for (String[] hop : hops) {
+        if (hop[0].equalsIgnoreCase(trim(from)) && hop[1].equalsIgnoreCase(trim(to))) {
+          return hop;
+        }
+      }
+      return null;
+    }
+
+    void addHop(String from, String to) {
+      hops.add(new String[] {trim(from), trim(to)});
+    }
+
+    void removeHop(String[] hop) {
+      hops.remove(hop);
+    }
   }
 }

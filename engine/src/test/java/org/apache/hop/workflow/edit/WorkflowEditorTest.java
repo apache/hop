@@ -169,7 +169,8 @@ class WorkflowEditorTest {
     assertFalse(hop.isEvaluation());
     assertFalse(hop.isUnconditional());
     assertTrue(hop.getXml().contains("<evaluation>N</evaluation>"), hop.getXml());
-    assertEquals(List.of("added Check +", "added Begin->Check +", "changed Check"), undo.records);
+    assertEquals(
+        List.of("added Validate", "added Begin->Validate +", "changed Check +"), undo.records);
   }
 
   @Test
@@ -272,7 +273,7 @@ class WorkflowEditorTest {
 
     assertNull(workflowMeta.findAction("B"));
     assertEquals(0, workflowMeta.nrWorkflowHops());
-    assertEquals(List.of("deleted A->B +", "deleted B"), undo.records);
+    assertEquals(List.of("deleted A->B", "deleted B +"), undo.records);
   }
 
   @Test
@@ -396,7 +397,7 @@ class WorkflowEditorTest {
     assertEquals(new Point(400, 300), workflowMeta.findAction("A").getLocation());
     assertEquals("Nightly", workflowMeta.getNote(0).getNote());
     assertEquals(80, workflowMeta.getNote(0).getHeight());
-    assertEquals(List.of("moved A +", "added note"), undo.records);
+    assertEquals(List.of("moved A", "added note +"), undo.records);
   }
 
   @Test
@@ -409,5 +410,115 @@ class WorkflowEditorTest {
 
     assertTrue(xml.contains("<name>Check</name>"), xml);
     assertNull(workflowMeta.findAction("Check"));
+  }
+
+  @Test
+  void checkFollowsRenamesAndDeletesEarlierInTheBatch() throws Exception {
+    WorkflowMeta workflowMeta = workflow("A", "B", "C", "X", "Y");
+    hop(workflowMeta, "A", "B");
+
+    List<EditCheck> renamed =
+        WorkflowEditor.check(
+            workflowMeta,
+            List.of(new RenameAction("A", "Z"), new AddHop("A", "C", true, true, false)),
+            null);
+    assertEquals(EditCheck.blocked("From action not found: A"), renamed.get(1));
+
+    List<EditCheck> deleted =
+        WorkflowEditor.check(
+            workflowMeta,
+            List.of(new DeleteAction("X"), new AddHop("X", "Y", true, true, false)),
+            null);
+    assertEquals(EditCheck.blocked("From action not found: X"), deleted.get(1));
+
+    List<EditCheck> replaced =
+        WorkflowEditor.check(
+            workflowMeta,
+            List.of(new DeleteAction("X"), new AddAction("X", "DUMMY", 0, 0, Map.of())),
+            null);
+    assertEquals(List.of(EditCheck.ok(), EditCheck.ok()), replaced);
+
+    List<EditCheck> hopOfRenamed =
+        WorkflowEditor.check(
+            workflowMeta, List.of(new RenameAction("A", "Z"), new DeleteHop("Z", "B")), null);
+    // The hop delete goes first, before the rename.
+    assertEquals(EditCheck.blocked("Hop endpoints not found"), hopOfRenamed.get(1));
+    List<EditCheck> changedAfterRename =
+        WorkflowEditor.check(
+            workflowMeta,
+            List.of(new RenameAction("A", "Z"), new ChangeHop("Z", "B", false, null, null)),
+            null);
+    assertEquals(List.of(EditCheck.ok(), EditCheck.ok()), changedAfterRename);
+    List<EditCheck> hopOfDeleted =
+        WorkflowEditor.check(
+            workflowMeta,
+            List.of(new DeleteAction("B"), new ChangeHop("A", "B", false, null, null)),
+            null);
+    assertEquals(EditCheck.blocked("Hop endpoints not found"), hopOfDeleted.get(1));
+    // An action added again under the same name has none of the old hops.
+    List<EditCheck> hopOfReadded =
+        WorkflowEditor.check(
+            workflowMeta,
+            List.of(
+                new DeleteAction("B"),
+                new AddAction("B", "DUMMY", 0, 0, Map.of()),
+                new ChangeHop("A", "B", false, null, null)),
+            null);
+    assertEquals(EditCheck.blocked("Hop not found"), hopOfReadded.get(2));
+
+    List<EditCheck> twice =
+        WorkflowEditor.check(
+            workflowMeta, List.of(new DeleteHop("A", "B"), new DeleteHop("A", "B")), null);
+    assertEquals(EditCheck.ok(), twice.get(0));
+    assertEquals(EditCheck.blocked("Hop not found"), twice.get(1));
+  }
+
+  @Test
+  void whatCheckBlocksApplyRefusesAndWhatItPassesApplies() throws Exception {
+    List<List<WorkflowEdit>> batches =
+        List.of(
+            List.of(new RenameAction("A", "Z"), new AddHop("A", "C", true, true, false)),
+            List.of(new DeleteAction("X"), new AddHop("X", "Y", true, true, false)),
+            List.of(new DeleteHop("A", "B"), new DeleteHop("A", "B")),
+            List.of(
+                new DeleteAction("X"),
+                new AddAction("X", "DUMMY", 0, 0, Map.of()),
+                new AddHop("X", "Y", true, true, false)),
+            List.of(new RenameAction("A", "Z"), new AddHop("Z", "C", true, true, false)));
+    for (List<WorkflowEdit> batch : batches) {
+      WorkflowMeta workflowMeta = workflow("A", "B", "C", "X", "Y");
+      hop(workflowMeta, "A", "B");
+      boolean blocked =
+          WorkflowEditor.check(workflowMeta, batch, null).stream().anyMatch(EditCheck::blocked);
+      boolean applied;
+      try {
+        WorkflowEditor.apply(workflowMeta, batch, null, null);
+        applied = true;
+      } catch (HopException e) {
+        applied = false;
+      }
+      assertEquals(!blocked, applied, batch.toString());
+    }
+  }
+
+  @Test
+  void propertiesThatCannotBeSetAreReported() throws Exception {
+    WorkflowMeta workflowMeta = workflow("A");
+    ConfigureAction none = new ConfigureAction("A", Map.of("noSuchKey", "x"));
+
+    assertEquals(
+        EditCheck.blocked("None of the properties can be set on action A: noSuchKey"),
+        WorkflowEditor.check(workflowMeta, List.of(none), null).get(0));
+    assertThrows(
+        HopException.class, () -> WorkflowEditor.apply(workflowMeta, List.of(none), null, null));
+    assertFalse(workflowMeta.hasChanged());
+
+    AddAction addWithBadProperties = new AddAction("B", "DUMMY", 0, 0, Map.of("noSuchKey", "x"));
+    assertTrue(
+        WorkflowEditor.check(workflowMeta, List.of(addWithBadProperties), null).get(0).blocked());
+    assertThrows(
+        HopException.class,
+        () -> WorkflowEditor.apply(workflowMeta, List.of(addWithBadProperties), null, null));
+    assertNull(workflowMeta.findAction("B"));
   }
 }
