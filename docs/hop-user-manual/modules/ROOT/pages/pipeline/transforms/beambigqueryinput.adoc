@@ -33,6 +33,8 @@ The BigQuery input transform reads data from a link:https://cloud.google.com/big
 |Option|Description
 |Transform name|Name of the transform, this name has to be unique in a single pipeline.
 |Project ID|The Google Cloud project.
+On a Beam engine a query runs in the Google Cloud project of the run configuration (for example the Dataflow project), or of the environment.
+When neither has one, the query runs in this project.
 |Data set ID|The BigQuery dataset ID.
 |Table ID|The BigQuery table ID.
 |Query|The input query, blank means everything from the table.

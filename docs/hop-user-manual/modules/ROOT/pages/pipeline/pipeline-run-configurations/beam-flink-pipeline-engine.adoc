@@ -90,7 +90,7 @@ Set this to BATCH_FORCED if pipelines get blocked, see https://issues.apache.org
 
 == Flink job ID
 
-Beam doesn't return the Flink job ID on the pipeline result, so Hop chooses the ID itself before it submits the job, when the Flink master is `[local]` or `host:port`.
+Beam doesn't return the Flink job ID on the pipeline result, so Hop chooses the ID itself before it submits the job, when the Flink master is `[local]` or `host:port`, or `[auto]` outside `flink run` and the Kubernetes operator.
 After `prepareExecution()` it is available from the engine:
 
 [source,java]
@@ -102,7 +102,7 @@ if (pipeline instanceof BeamFlinkPipelineEngine flinkEngine) {
 
 The same value is written to the pipeline log. When the run configuration has an execution information location, it is stored as `flink.job.id` and shown on the execution viewer info tab.
 
-With a master of `[auto]`, which is also used when the master is empty, Flink takes its environment from `flink run` or the Kubernetes operator and ignores the ID Hop would set, and a master of `[collection]` doesn't submit a cluster job: in those cases Hop has no Flink job ID.
+With a master of `[auto]`, which is also used when the master is empty, Flink takes its environment from `flink run` or the Kubernetes operator when there is one and ignores the ID Hop would set, and a master of `[collection]` doesn't submit a cluster job: in those cases Hop has no Flink job ID.
 Use the Beam job name instead: Hop derives it from the pipeline name, and you can find the job by that name in the Flink UI or with the Flink REST API.
 The Dataflow runner is different: Hop reports that job ID through the execution detail `dataflow.job.id`.
 
@@ -175,9 +175,10 @@ bin/flink run \
 
 A master of `[local]` runs your pipeline on an embedded Flink engine, a Flink mini cluster in the Hop JVM.
 It's the way to try a pipeline on Flink before you run it on a cluster: you need no Flink installation and no fat jar.
+A master of `[auto]` runs on the same embedded engine when there is no `flink run` or Kubernetes operator to take the environment from, for example in Hop GUI or with `hop-run`.
 
 Flink loads the classes of a job in a class loader of its own, which doesn't see the plugins of Hop.
-For a `[local]` master Hop adds the jar files of the Beam plugin to the job's class path (`pipeline.classpaths`), on top of any class path your Flink configuration sets, wherever the plugin is installed.
+For an embedded master Hop adds the jar files of the Beam plugin to the job's class path (`pipeline.classpaths`), on top of any class path your Flink configuration sets, wherever the plugin is installed.
 It also makes Flink look up classes in the Hop class path first (`classloader.resolve-order: parent-first`), so a library that is in the lib folder of a plugin as well is loaded once.
 If the Flink configuration in `FLINK_CONF_DIR` sets `classloader.resolve-order` to `child-first`, Hop keeps it and logs a warning: a pipeline can then fail with a `ClassCastException` or a `LinkageError`.
 

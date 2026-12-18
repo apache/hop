@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import org.apache.beam.runners.flink.FlinkPipelineOptions;
+import org.apache.beam.sdk.options.PipelineOptionsFactory;
 import org.apache.flink.api.common.JobID;
 import org.apache.flink.configuration.GlobalConfiguration;
 import org.apache.flink.configuration.PipelineOptionsInternal;
@@ -138,8 +139,32 @@ class BeamFlinkPipelineEngineTest extends BeamBasePipelineEngineTest {
     assertFalse(BeamFlinkPipelineEngine.acceptsFixedJobId(master));
   }
 
+  /**
+   * #10071: with no Flink client environment (Hop GUI, hop-run) the auto master runs embedded, so
+   * it gets the plugin's class path and a fixed job id like [local].
+   */
   @Test
-  void noFlinkJobIdForAutoMaster() throws Exception {
+  void autoMasterWithoutClusterIsEmbedded() {
+    assertTrue(BeamFlinkPipelineEngine.runsEmbedded("[auto]", () -> true));
+    assertTrue(BeamFlinkPipelineEngine.runsEmbedded(" [auto] ", () -> true));
+    assertTrue(BeamFlinkPipelineEngine.runsEmbedded("", () -> true));
+    assertTrue(BeamFlinkPipelineEngine.runsEmbedded("[local]", () -> false));
+    assertFalse(BeamFlinkPipelineEngine.runsEmbedded("[auto]", () -> false));
+    assertFalse(BeamFlinkPipelineEngine.runsEmbedded("[collection]", () -> true));
+    assertFalse(BeamFlinkPipelineEngine.runsEmbedded("flink-jobmanager:8081", () -> true));
+  }
+
+  /** A test JVM has no flink run environment: Flink hands out a local one. */
+  @Test
+  void autoMasterRunsLocallyOutsideFlinkRun() {
+    FlinkPipelineOptions options = PipelineOptionsFactory.as(FlinkPipelineOptions.class);
+    assertTrue(BeamFlinkPipelineEngine.autoMasterRunsLocally(options));
+    options.setStreaming(true);
+    assertTrue(BeamFlinkPipelineEngine.autoMasterRunsLocally(options));
+  }
+
+  @Test
+  void autoMasterWithoutClusterGetsFlinkJobId() throws Exception {
     BeamFlinkPipelineRunConfiguration configuration =
         new BeamFlinkPipelineRunConfiguration("[auto]", "1");
     configuration.setEnginePluginId("BeamFlinkPipelineEngine");
@@ -157,12 +182,21 @@ class BeamFlinkPipelineEngineTest extends BeamBasePipelineEngineTest {
             variables, pipelineRunConfiguration.getName(), metadataProvider, pipelineMeta);
     engine.prepareExecution();
 
-    BeamFlinkPipelineEngine flinkEngine = (BeamFlinkPipelineEngine) engine;
-    assertNull(flinkEngine.getFlinkJobId());
-    ExecutionState state = flinkEngine.capturePipelineExecutionState();
-    assertTrue(
-        state.getDetails() == null
-            || !state.getDetails().containsKey(BeamFlinkPipelineEngine.DETAIL_FLINK_JOB_ID));
+    Path confDir = null;
+    try {
+      BeamFlinkPipelineEngine flinkEngine = (BeamFlinkPipelineEngine) engine;
+      String jobId = flinkEngine.getFlinkJobId();
+      assertNotNull(jobId);
+      FlinkPipelineOptions options =
+          flinkEngine.getBeamPipeline().getOptions().as(FlinkPipelineOptions.class);
+      confDir = Path.of(options.getFlinkConfDir());
+      assertEquals(
+          jobId,
+          GlobalConfiguration.loadConfiguration(confDir.toString())
+              .get(PipelineOptionsInternal.PIPELINE_FIXED_JOB_ID));
+    } finally {
+      FlinkJobConfiguration.delete(confDir);
+    }
   }
 
   /** Only embedded Flink runs in this JVM: a cluster cannot reach the plugin's jars. */

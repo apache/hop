@@ -20,8 +20,10 @@ package org.apache.hop.beam.core.transform;
 import com.google.api.services.bigquery.model.TableReference;
 import javax.annotation.Nullable;
 import org.apache.beam.sdk.io.gcp.bigquery.BigQueryIO;
+import org.apache.beam.sdk.io.gcp.bigquery.BigQueryOptions;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
+import org.apache.beam.sdk.options.PipelineOptions;
 import org.apache.beam.sdk.transforms.PTransform;
 import org.apache.beam.sdk.values.PBegin;
 import org.apache.beam.sdk.values.PCollection;
@@ -100,6 +102,7 @@ public class BeamBQInputTransform extends PTransform<PBegin, PCollection<HopRow>
         bqTypedRead = BigQueryIO.read(toHopFn).from(tableReference).usingStandardSql();
       } else {
         bqTypedRead = BigQueryIO.read(toHopFn).fromQuery(query).usingStandardSql();
+        applyQueryProject(input.getPipeline().getOptions(), projectId, transformName);
 
         // #2416: let the caller point at a specific BigQuery dataset location and skip validation
         // for a query that is not registered when the job is submitted.
@@ -120,5 +123,42 @@ public class BeamBQInputTransform extends PTransform<PBegin, PCollection<HopRow>
       LOG.error("Error in beam input transform", e);
       throw new HopRuntimeException("Error in beam input transform", e);
     }
+  }
+
+  /**
+   * Beam runs a query (its dry run, the query job and the temporary dataset) in the pipeline's
+   * BigQuery project, {@link BigQueryOptions#getBigQueryProject()}, or else its Google Cloud
+   * project. A read has no project of its own. When neither is known, the query runs in the Project
+   * ID of this transform: without it the query fails with "Required parameter projectId must be
+   * specified". A project the run configuration or the environment provides is kept.
+   *
+   * @return the project the query runs in, null if none is known
+   */
+  static String applyQueryProject(PipelineOptions options, String projectId, String transformName) {
+    BigQueryOptions bqOptions = options.as(BigQueryOptions.class);
+    String queryProject = bqOptions.getBigQueryProject();
+    if (queryProject == null) {
+      queryProject = bqOptions.getProject();
+    }
+    if (StringUtils.isEmpty(projectId)) {
+      return queryProject;
+    }
+    if (StringUtils.isEmpty(queryProject)) {
+      bqOptions.setBigQueryProject(projectId);
+      LOG.info(
+          "BigQuery input '{}' runs its query in project '{}', its Project ID",
+          transformName,
+          projectId);
+      return projectId;
+    }
+    if (!queryProject.equals(projectId)) {
+      LOG.warn(
+          "BigQuery input '{}' runs its query in project '{}' of the pipeline, not in its Project"
+              + " ID '{}'",
+          transformName,
+          queryProject,
+          projectId);
+    }
+    return queryProject;
   }
 }
