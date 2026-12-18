@@ -42,6 +42,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
@@ -91,6 +92,10 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
   }
 
+  private boolean usesWriterMap() {
+    return meta.isPartitioning() || meta.isFilenameInField();
+  }
+
   @Override
   public boolean init() {
     final var attributes = new LinkedHashMap<String, Object>();
@@ -127,7 +132,10 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
     }
     data.maxSplitSizeRows = Const.toLongExpanded(resolve(meta.getFileSplitSize()), -1);
     data.maxOpenPartitions =
-        Const.toIntExpanded(resolve(meta.getMaxOpenPartitions()), DEFAULT_MAX_OPEN_PARTITIONS);
+        meta.isFilenameInField()
+            ? 1
+            : Const.toIntExpanded(
+                resolve(meta.getMaxOpenPartitions()), DEFAULT_MAX_OPEN_PARTITIONS);
     if (data.maxOpenPartitions < 1) {
       data.maxOpenPartitions = 1;
     }
@@ -145,7 +153,7 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
     }
 
     if (row == null) {
-      if (meta.isPartitioning()) {
+      if (usesWriterMap()) {
         closeAllPartitionWriters();
       } else {
         closeFile();
@@ -159,6 +167,9 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
       resolveOutputFields();
       initWriterProperties();
       data.messageType = buildSchema();
+      if (meta.isPartitioning() && meta.isFilenameInField()) {
+        throw new HopException("Partitioning and 'filename from field' can't be used together");
+      }
       if (meta.isPartitioning()) {
         data.runToken = UUID.randomUUID().toString().substring(0, 8);
         data.partitionWriters = data.newPartitionWriterMap();
@@ -166,6 +177,10 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
         if (meta.getWriteMode() == ParquetWriteMode.OverwriteAll) {
           clearBaseFolder();
         }
+      } else if (meta.isFilenameInField()) {
+        resolveFilenameField();
+        data.partitionWriters = data.newPartitionWriterMap();
+        data.closedFilenames = new HashSet<>();
       } else {
         openNewFile();
       }
@@ -173,7 +188,7 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
 
     // See if we don't need to create a new file split into parts...
     //
-    if (!meta.isPartitioning()
+    if (!usesWriterMap()
         && meta.isFilenameIncludingSplitNr()
         && data.maxSplitSizeRows > 0
         && data.splitRowCount >= data.maxSplitSizeRows) {
@@ -187,9 +202,10 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
     //
     try {
       RowMetaAndData parquetRow = new RowMetaAndData(getInputRowMeta(), row);
-      if (meta.isPartitioning()) {
-        ParquetOutputData.PartitionWriter partitionWriter =
-            getPartitionWriter(partitionPath(getInputRowMeta(), row));
+      if (usesWriterMap()) {
+        String key =
+            meta.isPartitioning() ? partitionPath(getInputRowMeta(), row) : fieldFilename(row);
+        ParquetOutputData.PartitionWriter partitionWriter = getPartitionWriter(key);
         partitionWriter.writer.write(parquetRow);
         partitionWriter.rowCount++;
       } else {
@@ -472,6 +488,39 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
     }
   }
 
+  // Finds the input field that holds the file name, throws HopException if the input has no field
+  // with that name
+  private void resolveFilenameField() throws HopException {
+    String name = resolve(meta.getFilenameField());
+    data.filenameFieldIndex = getInputRowMeta().indexOfValue(name);
+    if (data.filenameFieldIndex < 0) {
+      throw new HopException("Unable to find filename field '" + name + "' in the input");
+    }
+  }
+
+  // Reads the file name of a row. It is the key of the writer the row is written to
+  private String fieldFilename(Object[] row) throws HopException {
+    String value = getInputRowMeta().getString(row, data.filenameFieldIndex);
+    if (Utils.isEmpty(value)) {
+      throw new HopException("The filename field is empty or null in a row");
+    }
+    return resolve(value);
+  }
+
+  // Completes a file name taken from a field with the Beam suffix, the compression codec extension
+  // and the file extension.
+  String buildFilenameFromField(String name) {
+    String filename = name;
+    if (data.isBeamContext()) {
+      filename += "_" + getLogChannelId() + "_" + data.getBeamBundleNr();
+    }
+    String extension = Const.NVL(resolve(meta.getFilenameExtension()), "parquet");
+    String compressionExtension = meta.getCompressionCodec().getExtension();
+    return meta.isFilenameCompressionBeforeExtension()
+        ? filename + compressionExtension + "." + extension
+        : filename + "." + extension + compressionExtension;
+  }
+
   private void verifyFieldsRemain() throws HopException {
     if (data.outputFields.isEmpty()) {
       throw new HopException(
@@ -569,6 +618,7 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
     ParquetOutputData.PartitionWriter partitionWriter = data.partitionWriters.get(partitionPath);
 
     if (partitionWriter != null
+        && !meta.isFilenameInField()
         && meta.isFilenameIncludingSplitNr()
         && data.maxSplitSizeRows > 0
         && partitionWriter.rowCount >= data.maxSplitSizeRows) {
@@ -580,6 +630,11 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
 
     if (partitionWriter != null) {
       return partitionWriter;
+    }
+
+    if (meta.isFilenameInField() && data.closedFilenames.contains(partitionPath)) {
+      throw new HopException(
+          "File '" + partitionPath + "' was already closed. Sort the input on the filename field.");
     }
 
     while (data.partitionWriters.size() >= data.maxOpenPartitions) {
@@ -595,16 +650,20 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
     return partitionWriter;
   }
 
-  private ParquetOutputData.PartitionWriter openPartitionWriter(String partitionPath)
-      throws HopException {
-    String folder = partitionFolder(partitionPath);
-    applyWriteMode(partitionPath, folder);
-
-    String filename = buildPartitionFilename(folder, executionStartDate());
+  private ParquetOutputData.PartitionWriter openPartitionWriter(String key) throws HopException {
+    String filename;
+    if (meta.isFilenameInField()) {
+      filename = buildFilenameFromField(key);
+    } else {
+      String folder = partitionFolder(key);
+      applyWriteMode(key, folder);
+      filename = buildPartitionFilename(folder, executionStartDate());
+    }
     try {
       FileObject fileObject = HopVfs.getFileObject(filename, variables);
       FileObject parentFolder = fileObject.getParent();
-      if (parentFolder != null && !parentFolder.exists()) {
+      boolean createParent = !meta.isFilenameInField() || meta.isFilenameCreatingParentFolders();
+      if (createParent && parentFolder != null && !parentFolder.exists()) {
         // Partition folders are created regardless of the "create parent folders" option: the
         // layout is what the transform was asked to produce, not something the user typed.
         parentFolder.createFolder();
@@ -770,6 +829,9 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
 
   private void closePartitionWriter(
       String partitionPath, ParquetOutputData.PartitionWriter partitionWriter) throws HopException {
+    if (meta.isFilenameInField()) {
+      data.closedFilenames.add(partitionPath);
+    }
     try {
       closeWriter(partitionWriter.writer, partitionWriter.countingStream, partitionWriter.filename);
     } catch (Exception e) {
@@ -834,7 +896,7 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
   @Override
   public void batchComplete() throws HopException {
     if (!data.isBeamContext()) {
-      if (meta.isPartitioning()) {
+      if (usesWriterMap()) {
         closeAllPartitionWriters();
       } else {
         closeFile();
@@ -844,15 +906,18 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
 
   @Override
   public void startBundle() throws HopException {
-    if (!first && !meta.isPartitioning()) {
+    if (!first && !usesWriterMap()) {
       openNewFile();
     }
   }
 
   @Override
   public void finishBundle() throws HopException {
-    if (meta.isPartitioning()) {
+    if (usesWriterMap()) {
       closeAllPartitionWriters();
+      if (data.isBeamContext() && data.closedFilenames != null) {
+        data.closedFilenames.clear();
+      }
     } else {
       closeFile();
     }

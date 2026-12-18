@@ -276,3 +276,8 @@ The following options defines the creation of a compound index of the "first" an
 |N
 
 |===
+
+== Samples
+
+The samples project has `transforms/mongodb-output.hpl`, which empties the collection `customers` and writes two rows to it as documents with the fields `id` and `name`.
+Create a MongoDB connection named `mongodb` before you run it. `transforms/mongodb-input.hpl` reads the documents back, and `transforms/mongodb-delete.hpl` deletes one of them.

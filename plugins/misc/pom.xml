@@ -38,6 +38,7 @@
         <module>lint</module>
         <module>mail</module>
         <module>marketplace</module>
+        <module>mcp</module>
         <module>naming</module>
         <module>passwords</module>
         <module>projects</module>
@@ -46,6 +47,7 @@
         <module>rest</module>
         <module>setup</module>
         <module>static-schema</module>
+        <module>templates</module>
         <module>testing</module>
     </modules>
 

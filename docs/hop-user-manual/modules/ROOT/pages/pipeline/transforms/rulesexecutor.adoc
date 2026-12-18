@@ -106,3 +106,7 @@ Rules.Column properties can be checked as in the above's left hand side.
 Rules.Column objects can be created for pickup as in the above's right hand side.
 
 The transform can be told to pickup a generated Rules.Column object by defining the Rules.Column name in the transform's Results tab. Type conversions can be applied by setting the Result column type as well.
+
+== Samples
+
+The samples project has `transforms/rules-executor.hpl`, which turns the fields `name` and `fica` of three rows into `Rules.Column` objects, and sets the result column `status` to `declined` when `fica` is lower than 550 and to `approved` otherwise. The log shows alice and carol approved and bob declined.

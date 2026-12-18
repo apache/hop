@@ -1,0 +1,139 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "name",
+          "data_set_field": "name"
+        },
+        {
+          "transform_field": "amount",
+          "data_set_field": "amount"
+        },
+        {
+          "transform_field": "price",
+          "data_set_field": "price"
+        },
+        {
+          "transform_field": "code",
+          "data_set_field": "code"
+        },
+        {
+          "transform_field": "day",
+          "data_set_field": "day"
+        },
+        {
+          "transform_field": "at",
+          "data_set_field": "at"
+        },
+        {
+          "transform_field": "flag",
+          "data_set_field": "flag"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0048-parquet-input-golden",
+      "transform_name": "verify as written"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "amount_rounded",
+          "data_set_field": "amount_rounded"
+        },
+        {
+          "transform_field": "price_number",
+          "data_set_field": "price_number"
+        },
+        {
+          "transform_field": "code_text",
+          "data_set_field": "code_text"
+        },
+        {
+          "transform_field": "day_timestamp",
+          "data_set_field": "day_timestamp"
+        },
+        {
+          "transform_field": "at_date",
+          "data_set_field": "at_date"
+        },
+        {
+          "transform_field": "flag_text",
+          "data_set_field": "flag_text"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0048-parquet-input-converted-golden",
+      "transform_name": "verify converted"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "amount_text",
+          "data_set_field": "amount_text"
+        },
+        {
+          "transform_field": "price_text",
+          "data_set_field": "price_text"
+        },
+        {
+          "transform_field": "flag_number",
+          "data_set_field": "flag_number"
+        },
+        {
+          "transform_field": "name",
+          "data_set_field": "name"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0048-parquet-input-as-text-golden",
+      "transform_name": "verify as text"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "small",
+          "data_set_field": "small"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0048-parquet-input-small-decimal-golden",
+      "transform_name": "verify small decimal"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0048-parquet-input-validation UNIT",
+  "description": "Checks the output of 0048-parquet-input against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0048-parquet-input-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

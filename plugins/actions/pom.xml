@@ -62,6 +62,7 @@
         <module>pgpfiles</module>
         <module>ping</module>
         <module>pipeline</module>
+        <module>qlikview</module>
         <module>repeat</module>
         <module>sendnagiospassivecheck</module>
         <module>setpasswordencoder</module>

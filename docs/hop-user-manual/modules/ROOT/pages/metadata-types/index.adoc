@@ -38,6 +38,7 @@ By default, Hop contains the following metadata types:
 * xref:metadata-types/ai-provider.adoc[AI Provider]: Named language-model endpoint (credentials and model) used by the AI Assistant and optionally by Language Model Chat
 * xref:metadata-types/airflow-connection.adoc[Airflow Connection]: The URL and credentials of an Apache Airflow 3 REST API, used by the Trigger Airflow DAG run action
 * xref:metadata-types/airflow-dag.adoc[Airflow DAG]: One Apache Airflow DAG of a workflow, with its schedule, limits and parameter values
+* xref:metadata-types/applied-template.adoc[Applied Template]: A template that was added to the project, with the files it added
 * xref:hop-server/async-web-service.adoc[Asynchronous Web Service]: Execute and query a workflow asynchronously through a web service.
 * xref:metadata-types/azure-authentication.adoc[Azure Connection]: An Azure Blob Storage connection type.
 * xref:metadata-types/beam-file-definition.adoc[Beam File Definition]: Describes a file layout in a Beam Pipeline
@@ -60,6 +61,8 @@ xref:metadata-types/data-stream/data-stream.adoc[Data Stream]: A Data Stream can
 * xref:metadata-types/lineage-sink.adoc[Lineage Sink]: A place, such as an OpenLineage collector or DataHub, that runs report their lineage to
 * xref:metadata-types/mail-server-connection.adoc[Mail Server Connection]: Describes a mail server connection
 * xref:metadata-types/masking-pattern.adoc[Masking Pattern]: A reusable rule for replacing personal data in a field
+* xref:metadata-types/mcp-configuration.adoc[MCP Configuration]: What hop mcp harvest collects for a project, and where it writes it
+* xref:metadata-types/mcp-knowledge-store.adoc[MCP Knowledge Store]: Where hop mcp harvest writes what it finds, for MCP clients to read
 * xref:metadata-types/sharepoint-connection.adoc[SharePoint Connection]: Named VFS access to the document libraries of the SharePoint sites of a Microsoft 365
 * xref:metadata-types/minio-connection.adoc[Minio (S3) Connection]: Connect to one or more S3 endpoints using a Minio client
 * xref:metadata-types/naming-scheme.adoc[Naming Scheme]: Reusable rules to normalize Hop field names, database identifiers, and file or folder names
@@ -71,6 +74,7 @@ xref:metadata-types/data-stream/data-stream.adoc[Data Stream]: A Data Stream can
 * xref:metadata-types/pipeline-probe.adoc[Pipeline Probe]: Allows to stream output rows of a pipeline to another pipeline
 * xref:metadata-types/pipeline-run-config.adoc[Pipeline Run Configuration]: Describes how and with which engine a pipeline is to be executed
 * xref:metadata-types/pipeline-unit-test.adoc[Pipeline Unit Test]: Describes a test for a pipeline with alternative data sets as input from a certain transform and testing output against golden data
+* xref:metadata-types/qlikview-connection.adoc[QlikView Connection]: The URL of a QlikView Management Service and the id of its distribution service, used by the QlikView action
 * xref:metadata-types/rdbms-connection.adoc[Relational Database Connection]: Describes all the metadata needed to connect to a relational database
 * xref:metadata-types/redis/redis-connection.adoc[Redis Connection]: Describes a reusable Redis connection (Standalone, Sentinel or Cluster)
 * xref:metadata-types/rest-connection.adoc[REST Connection]: Describes all the metadata needed to connect to a REST api.

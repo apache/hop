@@ -53,7 +53,7 @@ limitations under the License.
     <action>
       <tablename>customers</tablename>
       <schemaname/>
-      <filename>/tmp/customers.csv</filename>
+      <filename>/var/lib/mysql-files/customers-${Internal.Workflow.ID}.csv</filename>
       <separator>,</separator>
       <enclosed>"</enclosed>
       <lineterminated>\n</lineterminated>
@@ -77,16 +77,16 @@ limitations under the License.
     <action>
       <schemaname/>
       <tablename>customers_copy</tablename>
-      <filename>${PROJECT_HOME}/files/customers.csv</filename>
+      <filename>/var/lib/mysql-files/customers-${Internal.Workflow.ID}.csv</filename>
       <separator>,</separator>
       <enclosed>"</enclosed>
       <escaped>\\</escaped>
       <linestarted/>
       <lineterminated>\n</lineterminated>
-      <ignorelines>1</ignorelines>
+      <ignorelines>0</ignorelines>
       <replacedata>Y</replacedata>
       <listattribut/>
-      <localinfile>Y</localinfile>
+      <localinfile>N</localinfile>
       <prorityvalue>0</prorityvalue>
       <addfiletoresult>N</addfiletoresult>
       <connection>mysql</connection>
@@ -141,7 +141,8 @@ limitations under the License.
       <note>The MySQL bulk file action exports a table to a file with SELECT ... INTO OUTFILE. The file is written by the database server, on the database server.
 The MySQL bulk load action loads a file into a table with LOAD DATA [LOCAL] INFILE. With the "Local" option the file is read from the machine running Hop.
 
-This sample exports the table customers to /tmp/customers.csv on the database server, and loads ${PROJECT_HOME}/files/customers.csv into the table customers_copy.</note>
+This sample exports the table customers to /var/lib/mysql-files on the database server, and loads that file into the table customers_copy without the "Local" option,
+so the database server reads it too. The file name ends with the ID of the workflow run, so each run writes a new file.</note>
       <markdown>N</markdown>
       <notetype>GENERAL</notetype>
       <fontname>Segoe UI</fontname>
@@ -165,6 +166,7 @@ This sample exports the table customers to /tmp/customers.csv on the database se
     <notepad>
       <note>Requires setup: this sample needs a MySQL database and a relational database connection called "mysql" in the project metadata,
 the customers and customers_copy tables, and the database user needs the FILE privilege. Create those before running this sample.
+MySQL only reads and writes files in the folder of its secure_file_priv setting, /var/lib/mysql-files in the Linux packages and the Docker image. If yours is different, change the file name of both actions.
 This sample is excluded from the samples integration tests.</note>
       <markdown>N</markdown>
       <notetype>GENERAL</notetype>
@@ -184,7 +186,7 @@ This sample is excluded from the samples integration tests.</note>
       <xloc>80</xloc>
       <yloc>204</yloc>
       <width>736</width>
-      <height>110</height>
+      <height>130</height>
     </notepad>
   </notepads>
   <attributes/>

@@ -431,7 +431,7 @@ The transforms that number, sample or compare the rows of the whole stream are h
 * The transforms that write one file, database file or import of all rows: *Microsoft Access output*, *vCard output*, *Data set output*, *Neo4j import*, *Surefire report output*, *Serialize to file* and *XML output (Advanced)*. The last two write a file per partition instead when their file name holds the transform number, which on Spark is the number of the partition.
 * *Generate Snowflake ID*: every partition would hand out ids with the same data center and machine id.
 * *Text chunker* without a source document id field: it numbers the documents in their order.
-* *Simple mapping* when its child pipeline holds one of these transforms, or a transform that needs all rows when Hop's transform runs it (Group by, Memory group by, Sort rows, Unique rows, Sample rows, Merge join ...). The child pipeline runs on every partition, with the rows of the partition. A child pipeline that can't be loaded when the plan is made runs on one partition too.
+* *Simple mapping* and *Mapping (multiple inputs/outputs)* when the child pipeline holds one of these transforms, or a transform that needs all rows when Hop's transform runs it (Group by, Memory group by, Sort rows, Unique rows, Sample rows, Merge join ...). The child pipeline runs on every partition, with the rows of the partition. A child pipeline that can't be loaded when the plan is made runs on one partition too.
 
 The order of the rows is the order of the partitions: with a source spread over several partitions (*Source partitions*) that is the order of the source's rows.
 Spark brings the rows to that one partition with a shuffle, so the transforms before it still run on all partitions.
@@ -488,6 +488,13 @@ These transforms run as Spark operations too, with the rows of the local engine:
 |===
 
 The page of each transform says with which settings it runs as a Hop transform instead.
+
+[[reading-parquet-files-on-native-spark]]
+==== Reading Parquet files
+
+xref:pipeline/transforms/parquet-file-input.adoc#_native_spark[Parquet file input] reads its files with Spark's Parquet reader, with the values of Hop's own reader.
+The files are opened with Spark's Hadoop file systems, so a file name has to be a path or URI that Spark can read, such as `s3a://` rather than Hop's `s3://`.
+The transform page says which columns and file names run Hop's own transform instead.
 
 [[combining-streams-on-native-spark]]
 ==== Combining streams
@@ -593,7 +600,6 @@ Transforms that work with other transforms of the same Hop pipeline, which a Spa
 
 * xref:pipeline/transforms/blockuntiltransformsfinish.adoc[Blocking until transforms finish]
 * xref:pipeline/transforms/metainject.adoc[Metadata Injection]
-* xref:pipeline/transforms/multi-mapping.adoc[Mapping (multiple inputs/outputs)]
 * xref:pipeline/transforms/pipeline-data-probe.adoc[Pipeline Data Probe]: probes attach to Hop's own pipeline engine only
 
 Transforms that exchange rows, files or variables with the workflow or pipeline executor. A Spark run doesn't pass its previous result to the partitions, its result carries no rows or files, and variables set in a partition don't reach the parent:

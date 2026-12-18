@@ -75,6 +75,10 @@ public class ParquetOutputData extends BaseTransformData implements ITransformDa
   /** Short token unique to this run, so a later run does not overwrite this one's files. */
   public String runToken;
 
+  public Set<String> closedFilenames;
+
+  public int filenameFieldIndex;
+
   public ParquetOutputData() {
     super();
   }

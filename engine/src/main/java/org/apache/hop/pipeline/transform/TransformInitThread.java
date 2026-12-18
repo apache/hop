@@ -92,6 +92,7 @@ public class TransformInitThread implements Runnable {
 
       if (combi.transform.init()) {
         combi.data.setStatus(ComponentExecutionStatus.STATUS_IDLE);
+        combi.initialized = true;
         ok = true;
       } else {
         combi.transform.setErrors(1);

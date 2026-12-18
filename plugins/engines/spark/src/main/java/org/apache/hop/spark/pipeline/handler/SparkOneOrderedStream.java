@@ -128,7 +128,7 @@ final class SparkOneOrderedStream {
       // Without a document id field the documents are numbered in their order
       case "TextChunker" -> Utils.isEmpty(tag(transformMeta, "sourceDocumentIdField"));
       case SparkConst.ADD_SEQUENCE_PLUGIN_ID -> isCounterSequence(transformMeta);
-      case "SimpleMapping" -> childPipelineNeedsIt(transformMeta, variables, depth);
+      case "SimpleMapping", "MultiMapping" -> childPipelineNeedsIt(transformMeta, variables, depth);
       default -> false;
     };
   }

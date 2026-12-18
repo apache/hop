@@ -37,11 +37,13 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Search for the nearest vectors in a pgvector table. Requires PostgreSQL with the pgvector extension.</note>
+      <note>Search the table public.hop_samples_chunks for the 2 nearest chunks of two vectors, and write them with their score to the log.
+Run pgvector-upsert.hpl first to fill the table.
+Requires PostgreSQL with the pgvector extension and a relational database connection called "pgvector" in the project metadata.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -63,6 +65,11 @@ limitations under the License.
       <to>Search</to>
       <enabled>Y</enabled>
     </hop>
+    <hop>
+      <from>Search</from>
+      <to>Write to log</to>
+      <enabled>Y</enabled>
+    </hop>
   </order>
 <transform>
     <name>rows</name>
@@ -77,15 +84,15 @@ limitations under the License.
     </partitioning>
     <fields>
       <field>
-        <name>id</name>
-        <type>Integer</type>
+        <name>query_id</name>
+        <type>String</type>
         <format></format>
         <length>-1</length>
         <precision>-1</precision>
         <set_empty_string>N</set_empty_string>
       </field>
       <field>
-        <name>name</name>
+        <name>embedding</name>
         <type>String</type>
         <format></format>
         <length>-1</length>
@@ -95,12 +102,12 @@ limitations under the License.
     </fields>
     <data>
       <line>
-        <item>1</item>
-        <item>alice</item>
+        <item>q1</item>
+        <item>[1,0.1,0]</item>
       </line>
       <line>
-        <item>2</item>
-        <item>bob</item>
+        <item>q2</item>
+        <item>[0,0,1]</item>
       </line>
     </data>
     <attributes/>
@@ -122,9 +129,9 @@ limitations under the License.
     </partitioning>
     <connection>pgvector</connection>
     <schemaName>public</schemaName>
-    <tableName>hop_it_chunks</tableName>
+    <tableName>hop_samples_chunks</tableName>
     <embeddingField>embedding</embeddingField>
-    <topK>1</topK>
+    <topK>2</topK>
     <distanceMetric>COSINE</distanceMetric>
     <minScore>0.0</minScore>
     <resultIdField>match_id</resultIdField>
@@ -136,6 +143,29 @@ limitations under the License.
     <GUI>
       <xloc>320</xloc>
       <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Write to log</name>
+    <type>WriteToLog</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <logmessage/>
+    <loglevel>Basic</loglevel>
+    <fields/>
+    <attributes/>
+    <GUI>
+      <xloc>528</xloc>
+      <yloc>160</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

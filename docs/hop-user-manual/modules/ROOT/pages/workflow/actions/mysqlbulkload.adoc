@@ -67,3 +67,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: When the table doesn't exist, the reason is only logged at the Detailed log level: at the Basic level, the log shows a false action without an error message.
+
+== Samples
+
+The samples project has `actions/requires-setup/mysql-bulk-file-and-load.hwf`, which exports the table `customers` to a file in `/var/lib/mysql-files` on the database server, and loads that file into the table `customers_copy` with *Local* unchecked, so the database server reads it too.
+Create a connection named `mysql`, both tables and the FILE privilege for the database user before you run it. MySQL only reads and writes files in the folder of its `secure_file_priv` setting, `/var/lib/mysql-files` in the Linux packages and the Docker image: if yours is different, change the file name in both actions.

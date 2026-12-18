@@ -176,6 +176,28 @@ public final class ReferencedDatabaseConnectionChecker {
   }
 
   /**
+   * The database connections a transform or action names and, with its current settings, uses. The
+   * names are as stored, with any variables left in them.
+   *
+   * @param metadataObject the transform or action metadata, may be null
+   * @return the connection names, possibly empty
+   */
+  public static List<String> usedConnectionNames(Object metadataObject) {
+    List<String> names = new ArrayList<>();
+    if (metadataObject == null) {
+      return names;
+    }
+    for (StringProperty property :
+        HopMetadataPropertyWalker.collectStrings(
+            metadataObject, HopMetadataPropertyType.RDBMS_CONNECTION)) {
+      if (!Utils.isEmpty(property.value()) && isConnectionUsed(metadataObject, property.key())) {
+        names.add(property.value());
+      }
+    }
+    return names;
+  }
+
+  /**
    * A connection field is required unless the metadata object says the current settings do not use
    * it. A failure in that callback is treated as required, so a broken plugin still reports a
    * missing connection.
@@ -208,7 +230,7 @@ public final class ReferencedDatabaseConnectionChecker {
    * @param e the failure
    * @return a short single line reason, never null
    */
-  private static String reason(Throwable e) {
+  static String reason(Throwable e) {
     Throwable root = e;
     while (root.getCause() != null && root.getCause() != root) {
       root = root.getCause();

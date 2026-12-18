@@ -1,0 +1,8 @@
+{
+  "description": "Harvests this integration test project",
+  "knowledgeStore": "knowledge",
+  "harvestingRuntime": true,
+  "harvestingProject": true,
+  "excludedFiles": "archive/.*",
+  "name": "default"
+}

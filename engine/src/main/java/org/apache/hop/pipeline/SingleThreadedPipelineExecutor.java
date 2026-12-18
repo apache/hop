@@ -294,11 +294,19 @@ public class SingleThreadedPipelineExecutor {
     }
   }
 
+  /**
+   * Initializes the transforms that are not initialized yet. Preparing the pipeline already
+   * initialized them: a second init() would open everything a second time, such as the child
+   * pipeline of a mapping or a database connection, and the first ones would never be closed.
+   */
   public boolean init() {
 
     // Initialize all the transforms...
     //
     for (TransformMetaDataCombi combi : transforms) {
+      if (combi.initialized) {
+        continue;
+      }
       try (ExecutionScope executionScope =
           ExecutionContexts.activate(combi.transform.getLogChannelId())) {
         try {
@@ -308,6 +316,7 @@ public class SingleThreadedPipelineExecutor {
             pipeline.reportTransformFailure(combi.transform, FailurePhase.INIT, null);
             return false;
           }
+          combi.initialized = true;
         } catch (Throwable t) {
           pipeline.reportTransformFailure(combi.transform, FailurePhase.INIT, t);
           throw t;

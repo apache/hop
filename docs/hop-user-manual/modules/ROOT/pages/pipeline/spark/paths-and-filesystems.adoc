@@ -69,6 +69,10 @@ For the full list of Hop VFS schemes, see xref:vfs.adoc[Virtual File Systems].
 |**Spark URI**
 |Templates use `s3a://` and `file:///`
 
+|Parquet file input, when it runs natively
+|**Spark URI**
+|A file name Spark can't open as Hop does runs Hop's transform instead, see xref:pipeline/transforms/parquet-file-input.adoc#_native_spark[Parquet file input]
+
 |Classic transforms via `mapPartitions` (Text File Input, Excel, …)
 |**Hop VFS URI**
 |Each partition runs a small Hop pipeline; VFS plugins and named connections work if the *executor* classpath and credentials allow it
@@ -269,7 +273,7 @@ Limitations: Workflow Executor and dynamic Pipeline Executor filenames remain ex
 
 === Path scheme map (run configuration)
 
-The Native Spark pipeline run configuration has an optional **Path scheme map** table on its *Spark settings* tab: a *From scheme* and a *To scheme* per row, applied **only** to *Spark file input/output* and *Lake Table PATH* URIs (Delta, Iceberg) after variable resolution, not to classic Hop VFS / mapPartitions paths.
+The Native Spark pipeline run configuration has an optional **Path scheme map** table on its *Spark settings* tab: a *From scheme* and a *To scheme* per row, applied **only** to *Spark file input/output*, *Lake Table PATH* URIs (Delta, Iceberg) and the file names of a natively running *Parquet file input* after variable resolution, not to classic Hop VFS / mapPartitions paths.
 
 Example, Hop VFS and named schemes to Spark/Hadoop schemes:
 

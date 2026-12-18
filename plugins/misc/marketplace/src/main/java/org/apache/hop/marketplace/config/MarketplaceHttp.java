@@ -17,33 +17,29 @@
 
 package org.apache.hop.marketplace.config;
 
-import java.io.Closeable;
 import java.io.IOException;
-import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Base64;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.http.HopHttp;
 
 /**
  * Single HTTP path for every marketplace request: catalog fetches, repository browsing, definition
  * imports and artifact downloads. Keeping them together means credentials are applied — and
- * recovered from — identically everywhere.
+ * recovered from — identically everywhere. Sending is done by {@link HopHttp}, which template
+ * catalogs share; the explanations of authentication failures are the marketplace's own.
  */
 public final class MarketplaceHttp {
 
   private MarketplaceHttp() {}
 
   public static HttpClient newClient() {
-    return HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(30))
-        .followRedirects(HttpClient.Redirect.NORMAL)
-        .build();
+    return HopHttp.newClient();
   }
 
   /**
@@ -63,53 +59,7 @@ public final class MarketplaceHttp {
       MarketplaceRepository repository,
       HttpResponse.BodyHandler<T> handler)
       throws IOException, InterruptedException {
-    return send(client, url, null, null, timeout, repository, handler);
-  }
-
-  private static <T> HttpResponse<T> send(
-      HttpClient client,
-      String url,
-      String body,
-      String contentType,
-      Duration timeout,
-      MarketplaceRepository repository,
-      HttpResponse.BodyHandler<T> handler)
-      throws IOException, InterruptedException {
-
-    HttpResponse<T> response =
-        send(client, url, body, contentType, timeout, repository, handler, true);
-    if (isAuthFailure(response.statusCode())
-        && repository != null
-        && repository.credentialsFromEnvironmentOnly()) {
-      close(response.body());
-      response = send(client, url, body, contentType, timeout, repository, handler, false);
-    }
-    return response;
-  }
-
-  private static <T> HttpResponse<T> send(
-      HttpClient client,
-      String url,
-      String body,
-      String contentType,
-      Duration timeout,
-      MarketplaceRepository repository,
-      HttpResponse.BodyHandler<T> handler,
-      boolean withCredentials)
-      throws IOException, InterruptedException {
-    HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url)).timeout(timeout);
-    if (body == null) {
-      builder.GET();
-    } else {
-      builder.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
-      if (contentType != null) {
-        builder.header("Content-Type", contentType);
-      }
-    }
-    if (withCredentials) {
-      applyAuth(builder, repository);
-    }
-    return client.send(builder.build(), handler);
+    return HopHttp.send(client, url, null, null, timeout, repository, handler);
   }
 
   /** Authenticated GET returning the body as text. */
@@ -145,7 +95,7 @@ public final class MarketplaceHttp {
       throws HopException {
     try {
       HttpResponse<String> response =
-          send(
+          HopHttp.send(
               client,
               url,
               body,
@@ -183,22 +133,11 @@ public final class MarketplaceHttp {
    * suits JFrog Artifactory access tokens, which carry no username.
    */
   public static void applyAuth(HttpRequest.Builder builder, MarketplaceRepository repository) {
-    if (repository == null || !repository.hasCredentials()) {
-      return;
-    }
-    if (MarketplaceRepository.AUTH_TOKEN.equals(repository.effectiveAuthType())) {
-      builder.header("Authorization", "Bearer " + repository.effectiveToken());
-      return;
-    }
-    String credentials = repository.effectiveUsername() + ":" + repository.effectivePassword();
-    builder.header(
-        "Authorization",
-        "Basic "
-            + Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8)));
+    HopHttp.applyAuth(builder, repository);
   }
 
   public static boolean isAuthFailure(int status) {
-    return status == 401 || status == 403;
+    return HopHttp.isAuthFailure(status);
   }
 
   /** Explains an auth failure in terms of what was actually sent. */
@@ -300,16 +239,6 @@ public final class MarketplaceHttp {
   /** A credential that still carries variable syntax never made it through resolution. */
   private static boolean unresolved(String credential) {
     return credential != null && (credential.contains("${") || credential.contains("#{"));
-  }
-
-  private static void close(Object body) {
-    if (body instanceof Closeable closeable) {
-      try {
-        closeable.close();
-      } catch (IOException ignored) {
-        // best effort: the response is being discarded anyway
-      }
-    }
   }
 
   public static String enc(String value) {

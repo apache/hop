@@ -125,3 +125,8 @@ The *Embedding dimensions* option only applies when the table is created by this
 Running more than one copy of this transform is rejected when any of *Create table if missing*, *Create HNSW index* or a column mapping is set, because the copies would issue the same DDL concurrently. *Delete document before upsert* is rejected with multiple copies as well: each copy tracks the documents it has deleted on its own, so one copy can delete rows another has just inserted.
 
 For what an error hop changes about batches and commits, see <<Batches and error handling>>.
+
+== Samples
+
+The samples project has `transforms/pgvector-upsert.hpl`, which stores three chunks of two documents, each with a vector of 3 dimensions, in the table `public.hop_samples_chunks`. The table is created when it doesn't exist, and the chunks of a document are deleted before it is written again, so a second run leaves the same three rows.
+Create a relational database connection named `pgvector`, to PostgreSQL with the pgvector extension, before you run it.
