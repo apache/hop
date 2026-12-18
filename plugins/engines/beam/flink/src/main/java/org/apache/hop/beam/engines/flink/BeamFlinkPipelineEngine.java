@@ -25,12 +25,17 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import lombok.Getter;
 import org.apache.beam.runners.flink.FlinkPipelineOptions;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.flink.api.common.JobID;
+import org.apache.flink.api.java.ExecutionEnvironment;
+import org.apache.flink.api.java.LocalEnvironment;
 import org.apache.flink.configuration.CoreOptions;
 import org.apache.flink.configuration.GlobalConfiguration;
+import org.apache.flink.streaming.api.environment.LocalStreamEnvironment;
+import org.apache.flink.streaming.api.environment.StreamExecutionEnvironment;
 import org.apache.hop.beam.engines.BeamPipelineEngine;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.HopURLClassLoader;
@@ -62,7 +67,8 @@ public class BeamFlinkPipelineEngine extends BeamPipelineEngine
 
   /**
    * Job id Flink will submit. Null for the collection master, which does not start a job, and for
-   * the auto master, where Flink ignores the configuration directory that carries the id.
+   * the auto master under {@code flink run} or the Kubernetes operator, where Flink ignores the
+   * configuration directory that carries the id.
    */
   @Getter private String flinkJobId;
 
@@ -123,14 +129,13 @@ public class BeamFlinkPipelineEngine extends BeamPipelineEngine
       return;
     }
     FlinkPipelineOptions options = getBeamPipeline().getOptions().as(FlinkPipelineOptions.class);
-    if (!acceptsFixedJobId(options.getFlinkMaster())) {
+    String master = options.getFlinkMaster();
+    boolean embedded = runsEmbedded(master, () -> autoMasterRunsLocally(options));
+    if (!embedded && !acceptsFixedJobId(master)) {
       return;
     }
     String jobId = new JobID().toHexString();
-    List<String> classpath =
-        runsEmbedded(options.getFlinkMaster())
-            ? embeddedClasspath(getClass().getClassLoader())
-            : List.of();
+    List<String> classpath = embedded ? embeddedClasspath(getClass().getClassLoader()) : List.of();
     flinkJobConfDir = FlinkJobConfiguration.create(options.getFlinkConfDir(), jobId, classpath);
     options.setFlinkConfDir(flinkJobConfDir.toAbsolutePath().toString());
     if (!classpath.isEmpty()) {
@@ -154,10 +159,11 @@ public class BeamFlinkPipelineEngine extends BeamPipelineEngine
   }
 
   /**
-   * Only a local or host:port master builds its Flink environment from the configuration directory
-   * Hop hands over. The auto master (also Beam's default for an empty master) takes the environment
-   * of {@code flink run} or the Kubernetes operator instead, so a fixed job id would never reach
-   * Flink and the reported id would be wrong.
+   * A local or host:port master builds its Flink environment from the configuration directory Hop
+   * hands over. The auto master (also Beam's default for an empty master) takes the environment of
+   * {@code flink run} or the Kubernetes operator instead, so a fixed job id would never reach Flink
+   * and the reported id would be wrong. Without such an environment the auto master runs embedded:
+   * see {@link #runsEmbedded(String, BooleanSupplier)}.
    */
   static boolean acceptsFixedJobId(String flinkMaster) {
     return StringUtils.isNotBlank(flinkMaster)
@@ -174,6 +180,36 @@ public class BeamFlinkPipelineEngine extends BeamPipelineEngine
    */
   static boolean runsEmbedded(String flinkMaster) {
     return LOCAL_MASTER.equals(StringUtils.trim(flinkMaster));
+  }
+
+  /**
+   * Embedded Flink, with the auto master too: without the environment of {@code flink run} or the
+   * Kubernetes operator, Beam runs an auto master in the same mini-cluster as {@code [local]},
+   * built from the same configuration directory.
+   *
+   * @param autoRunsLocally whether Flink has no client environment to give the auto master
+   */
+  static boolean runsEmbedded(String flinkMaster, BooleanSupplier autoRunsLocally) {
+    if (runsEmbedded(flinkMaster)) {
+      return true;
+    }
+    return isAutoMaster(flinkMaster) && autoRunsLocally.getAsBoolean();
+  }
+
+  static boolean isAutoMaster(String flinkMaster) {
+    return StringUtils.isBlank(flinkMaster) || AUTO_MASTER.equals(flinkMaster.trim());
+  }
+
+  /**
+   * The check Beam's {@code FlinkExecutionEnvironments} makes for the auto master: Flink hands out
+   * a local environment when no client ({@code flink run}, the Kubernetes operator) has set one.
+   * Asking for it starts nothing.
+   */
+  static boolean autoMasterRunsLocally(FlinkPipelineOptions options) {
+    if (options.isStreaming() || options.getUseDataStreamForBatch()) {
+      return StreamExecutionEnvironment.getExecutionEnvironment() instanceof LocalStreamEnvironment;
+    }
+    return ExecutionEnvironment.getExecutionEnvironment() instanceof LocalEnvironment;
   }
 
   /**
