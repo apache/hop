@@ -1938,14 +1938,12 @@ public class TableOutput extends BaseTransform<TableOutputMeta, TableOutputData>
             batch.close();
           }
         }
-        try {
-          // close prepared statements
-          for (Map.Entry<String, PreparedStatement> preparedStatement :
-              data.preparedStatements.entrySet()) {
-            preparedStatement.getValue().close();
+        for (PreparedStatement statement : data.preparedStatements.values()) {
+          try {
+            data.db.closePreparedStatement(statement);
+          } catch (Exception e) {
+            logError("An error occurred closing a prepared statement", e);
           }
-        } catch (Exception e) {
-          logError("An error occurred closing the prepared statements: " + e.getMessage());
         }
 
         data.db.disconnect();

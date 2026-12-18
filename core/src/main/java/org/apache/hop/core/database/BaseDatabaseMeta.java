@@ -195,6 +195,10 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
   @HopMetadataProperty protected String pluginId;
   @HopMetadataProperty protected String pluginName;
 
+  @HopMetadataProperty
+  private PreparedStatementParameterTypes preparedStatementParameterTypes =
+      new PreparedStatementParameterTypes();
+
   // SSH Tunnel fields
   @HopMetadataProperty protected boolean sshTunnelEnabled;
   @HopMetadataProperty protected String sshTunnelHost;
@@ -513,6 +517,9 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
     BaseDatabaseMeta retval = null;
     try {
       retval = (BaseDatabaseMeta) super.clone();
+      retval.preparedStatementParameterTypes = new PreparedStatementParameterTypes();
+      retval.preparedStatementParameterTypes.setCacheEnabled(
+          preparedStatementParameterTypes.isCacheEnabled());
 
       // CLone the attributes as well...
       retval.attributes = Collections.synchronizedMap(new HashMap<>());

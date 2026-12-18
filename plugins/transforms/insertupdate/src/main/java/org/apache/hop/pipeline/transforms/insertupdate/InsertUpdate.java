@@ -1457,22 +1457,6 @@ public class InsertUpdate extends BaseTransform<InsertUpdateMeta, InsertUpdateDa
             data.db.rollback();
           }
         }
-        if (dispose) {
-          if (data.insertBatch instanceof RecoverableBatch recoverable
-              && recoverable.getStatement() != data.db.getPrepStatementInsert()) {
-            // The batch prepared the INSERT again after the driver closed the first one
-            data.db.closePreparedStatement(recoverable.getStatement());
-          }
-          // A multi-row batch closes the statements it prepared
-          if (data.insertBatch instanceof MultiRowBatch) {
-            data.insertBatch.close();
-          }
-          if (data.updateBatch instanceof MultiRowBatch) {
-            data.updateBatch.close();
-          }
-          data.db.closeUpdate();
-          data.db.closeInsert();
-        }
       } catch (HopDatabaseException e) {
         logError(
             BaseMessages.getString(PKG, "InsertUpdate.Log.UnableToCommitConnection")
@@ -1480,6 +1464,34 @@ public class InsertUpdate extends BaseTransform<InsertUpdateMeta, InsertUpdateDa
         setErrors(1);
       } finally {
         if (dispose) {
+          PreparedStatement replacementInsert = null;
+          if (data.insertBatch instanceof RecoverableBatch recoverable) {
+            final var statement = recoverable.getStatement();
+            // Database.disconnect() closes the original INSERT, not the batch's replacement.
+            if (statement != data.db.getPrepStatementInsert()) {
+              replacementInsert = statement;
+            }
+          }
+          // Multi-row batches close the statements they prepared.
+          if (data.insertBatch instanceof MultiRowBatch) {
+            data.insertBatch.close();
+          }
+          if (data.updateBatch instanceof MultiRowBatch) {
+            data.updateBatch.close();
+          }
+          for (PreparedStatement statement :
+              new PreparedStatement[] {
+                replacementInsert, data.prepStatementLookup, data.prepStatementUpdate
+              }) {
+            if (statement != null) {
+              try {
+                data.db.closePreparedStatement(statement);
+              } catch (Exception e) {
+                logError("Unable to close a prepared statement", e);
+                setErrors(1);
+              }
+            }
+          }
           data.db.disconnect();
           data.db = null;
         }

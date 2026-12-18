@@ -1535,22 +1535,14 @@ public class Update extends BaseTransform<UpdateMeta, UpdateData> {
                 // Stopped before the end of the input: run what is left, as before.
                 flushBatchOrStop();
               }
-              // The batch is empty by now: only commit and close the statement.
-              data.db.emptyAndCommit(data.prepStatementUpdate, false);
-              data.prepStatementUpdate = null;
+              // The batch is empty by now. Leave both statement closes to disposal cleanup.
+              data.db.emptyAndCommit(data.prepStatementUpdate, false, 0, false);
             } else {
               data.db.commit();
             }
           } else {
             data.db.rollback();
           }
-        }
-        if (dispose) {
-          // Check if prepStatementLookup is closed correctly
-          if (data.prepStatementLookup != null) {
-            data.db.closePreparedStatement(data.prepStatementLookup);
-          }
-          data.prepStatementLookup = null;
         }
       } catch (HopDatabaseException e) {
         logError(
@@ -1561,6 +1553,19 @@ public class Update extends BaseTransform<UpdateMeta, UpdateData> {
         setErrors(1);
       } finally {
         if (dispose) {
+          for (PreparedStatement statement :
+              new PreparedStatement[] {data.prepStatementUpdate, data.prepStatementLookup}) {
+            if (statement != null) {
+              try {
+                data.db.closePreparedStatement(statement);
+              } catch (Exception e) {
+                logError("Unable to close a prepared statement", e);
+                setErrors(1);
+              }
+            }
+          }
+          data.prepStatementUpdate = null;
+          data.prepStatementLookup = null;
           data.db.disconnect();
           data.db = null;
         }

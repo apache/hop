@@ -20,6 +20,7 @@ package org.apache.hop.ui.core.database;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
@@ -28,12 +29,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.apache.hop.core.database.BaseDatabaseMeta;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.database.NoneDatabaseMeta;
+import org.apache.hop.core.database.PreparedStatementParameterTypes;
 import org.apache.hop.core.database.SshAuthenticationMethod;
 import org.apache.hop.core.database.SshJumpHost;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.metadata.MetadataManager;
 import org.apache.hop.ui.core.widget.TextVar;
 import org.apache.hop.ui.hopgui.HopGui;
@@ -46,7 +50,6 @@ import org.eclipse.swt.layout.FormLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Shell;
 import org.junit.jupiter.api.BeforeAll;
@@ -76,6 +79,61 @@ class DatabaseMetaEditorSshJumpHostUiTest extends SwtBotTestBase {
     if (MetadataPerspective.getInstance() == null) {
       new MetadataPerspective();
     }
+  }
+
+  @Test
+  void jdbcBindingCheckboxDefaultsToEnabledAndCanBeSavedUnchecked() {
+    withScene(
+        shell -> openEditor(shell, new DatabaseMeta()),
+        bot -> {
+          final var saved =
+              onUi(
+                  () -> {
+                    final var checkbox = jdbcBindingCheckbox();
+                    assertTrue(checkbox.getSelection());
+                    checkbox.setSelection(false);
+                    checkbox.notifyListeners(SWT.Selection, new Event());
+                    assertTrue(editor().hasChanged());
+                    final var meta = new DatabaseMeta();
+                    editor().getWidgetsContent(meta);
+                    return meta;
+                  });
+          assertFalse(saved.getPreparedStatementParameterTypes().isCacheEnabled());
+        });
+  }
+
+  @Test
+  void jdbcBindingOptionIsHiddenWhenTheDialectDoesNotExposeIt() {
+    final var connection = new DatabaseMeta();
+    final var supported = connection.getIDatabase();
+    final var unsupported =
+        new NoneDatabaseMeta() {
+          @Override
+          public PreparedStatementParameterTypes getPreparedStatementParameterTypes() {
+            return null;
+          }
+        };
+    unsupported.setPluginId(supported.getPluginId());
+    unsupported.setPluginName(supported.getPluginName());
+
+    withScene(
+        shell -> openEditor(shell, connection),
+        bot ->
+            onUi(
+                () -> {
+                  connection.setIDatabase(unsupported);
+                  editor().setWidgetsContent();
+                  assertNull(widget("jdbcBindingTab"));
+                  connection.setIDatabase(supported);
+                  editor().setWidgetsContent();
+                  assertTrue(jdbcBindingCheckbox().getSelection());
+                  return null;
+                }));
+  }
+
+  private Button jdbcBindingCheckbox() {
+    final GuiCompositeWidgets widgets = widget("jdbcBindingWidgets");
+    return (Button) widgets.getWidgetsMap().get("cacheEnabled");
   }
 
   @Test
@@ -315,7 +373,7 @@ class DatabaseMetaEditorSshJumpHostUiTest extends SwtBotTestBase {
   }
 
   @SuppressWarnings("unchecked")
-  private <T extends Control> T widget(String name) {
+  private <T> T widget(String name) {
     try {
       Field field = DatabaseMetaEditor.class.getDeclaredField(name);
       field.setAccessible(true);

@@ -23,7 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -36,6 +39,7 @@ import java.util.List;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
@@ -121,9 +125,9 @@ class UpdateTest {
     assertEquals(
         "UPDATE "
             + SCHEMA_TABLE
-            + " SET \"name\" = ? WHERE  ( ( \"id\" = ?  ) ) AND    ( ( \"day\" BETWEEN ? AND ?  ) ) "
-            + "AND    ( ( \"deleted\" IS NULL  ) ) AND    ( ( \"created\" IS NOT NULL  ) ) "
-            + "AND    ( ( \"note\" IS NULL AND ? IS NULL ) OR ( \"note\" = ? ) ) ",
+            + " SET \"name\" = ? WHERE  ( ( \"id\" = ?  ) ) AND    ( ( \"day\" BETWEEN ? AND ?  ) )"
+            + " AND    ( ( \"deleted\" IS NULL  ) ) AND    ( ( \"created\" IS NOT NULL  ) ) AND   "
+            + " ( ( \"note\" IS NULL AND ? IS NULL ) OR ( \"note\" = ? ) ) ",
         capturePreparedSql());
   }
 
@@ -295,9 +299,36 @@ class UpdateTest {
 
     updateTransform(metaWith(true, List.of(idKey())), data).dispose();
 
-    verify(db).emptyAndCommit(updateStatement, false);
+    final var order = inOrder(db);
+    order.verify(db).emptyAndCommit(updateStatement, false, 0, false);
+    order.verify(db).closePreparedStatement(updateStatement);
+    order.verify(db).closePreparedStatement(lookupStatement);
+    order.verify(db).disconnect();
+  }
+
+  @Test
+  void disposeStillClosesBothStatementsAfterCommitAndCloseFailures() throws Exception {
+    UpdateData data = newData();
+    data.db = db;
+    data.prepStatementLookup = lookupStatement;
+    data.prepStatementUpdate = updateStatement;
+    when(db.isAutoCommit()).thenReturn(false);
+    doThrow(new HopDatabaseException("commit failed"))
+        .when(db)
+        .emptyAndCommit(updateStatement, false, 0, false);
+    doThrow(new IllegalStateException("driver close failed"))
+        .when(db)
+        .closePreparedStatement(updateStatement);
+
+    updateTransform(metaWith(true, List.of(idKey())), data).dispose();
+
+    final var order = inOrder(db);
+    order.verify(db).emptyAndCommit(updateStatement, false, 0, false);
+    order.verify(db).closePreparedStatement(updateStatement);
+    order.verify(db).closePreparedStatement(lookupStatement);
+    order.verify(db).disconnect();
+    verify(db).closePreparedStatement(updateStatement);
     verify(db).closePreparedStatement(lookupStatement);
-    verify(db).disconnect();
   }
 
   @Test
@@ -324,7 +355,7 @@ class UpdateTest {
     update.dispose();
 
     verify(db).rollback();
-    verify(db, never()).emptyAndCommit(any(PreparedStatement.class), anyBoolean());
+    verify(db, never()).emptyAndCommit(any(), anyBoolean(), anyInt(), anyBoolean());
   }
 
   // ---------------------------------------------------------------- fixture
