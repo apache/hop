@@ -18,6 +18,8 @@
 package org.apache.hop.pipeline.transforms.salesforcebulk;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
@@ -56,7 +58,8 @@ class SalesforceBulkLoadTest {
     PipelineMeta pipelineMeta = new PipelineMeta();
     pipelineMeta.setName("bulk");
     pipelineMeta.addTransform(transformMeta);
-    Harness transform = new Harness(transformMeta, meta, data, pipelineMeta);
+    Harness transform =
+        new Harness(transformMeta, meta, data, pipelineMeta, "Alice", "Bob", "FAIL");
     while (transform.processRow()) {
       // Drain the three input rows and the final flush.
     }
@@ -87,7 +90,8 @@ class SalesforceBulkLoadTest {
     pipelineMeta.addTransform(transformMeta);
     // Without a parent pipeline the error hop is not looked up, and no row sets are needed
     transformMeta.setParentPipelineMeta(null);
-    Harness transform = new Harness(transformMeta, meta, data, pipelineMeta);
+    Harness transform =
+        new Harness(transformMeta, meta, data, pipelineMeta, "Alice", "Bob", "FAIL");
     while (transform.processRow()) {
       // Drain the three input rows and the final flush.
     }
@@ -97,6 +101,57 @@ class SalesforceBulkLoadTest {
     assertEquals(1, transform.errorRows.size());
     assertEquals("FAIL", transform.errorRows.get(0)[0]);
     assertEquals(List.of("simulated failure"), transform.errorDescriptions);
+    transform.dispose();
+  }
+
+  @Test
+  void failsARowWithoutValuesWithoutSendingIt() throws Exception {
+    SalesforceBulkLoadMeta meta = new SalesforceBulkLoadMeta();
+    meta.setSalesforceObject("Account");
+    meta.setOperation(SalesforceBulkOperation.INSERT);
+    meta.setFields(List.of(new SalesforceBulkField("Name", "Name")));
+    SalesforceBulkLoadData data = new SalesforceBulkLoadData();
+    EchoClient client = new EchoClient();
+    data.client = client;
+    TransformMeta transformMeta = new TransformMeta("load", meta);
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("bulk");
+    pipelineMeta.addTransform(transformMeta);
+    Harness transform = new Harness(transformMeta, meta, data, pipelineMeta, "Alice", null, "Bob");
+    while (transform.processRow()) {
+      // Drain the three input rows and the final flush.
+    }
+    assertEquals("Name\nAlice\nBob\n", new String(client.uploaded, StandardCharsets.UTF_8));
+    assertEquals(3, transform.output.size());
+    assertEquals(true, transform.output.get(0)[3]);
+    assertNull(transform.output.get(1)[2]);
+    assertEquals(false, transform.output.get(1)[3]);
+    assertTrue(((String) transform.output.get(1)[4]).startsWith("All mapped fields"));
+    assertEquals(true, transform.output.get(2)[3]);
+    transform.dispose();
+  }
+
+  @Test
+  void createsNoJobWhenNoRowHasValues() throws Exception {
+    SalesforceBulkLoadMeta meta = new SalesforceBulkLoadMeta();
+    meta.setSalesforceObject("Account");
+    meta.setOperation(SalesforceBulkOperation.INSERT);
+    meta.setFields(List.of(new SalesforceBulkField("Name", "Name")));
+    SalesforceBulkLoadData data = new SalesforceBulkLoadData();
+    EchoClient client = new EchoClient();
+    data.client = client;
+    TransformMeta transformMeta = new TransformMeta("load", meta);
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("bulk");
+    pipelineMeta.addTransform(transformMeta);
+    Harness transform = new Harness(transformMeta, meta, data, pipelineMeta, "", null);
+    while (transform.processRow()) {
+      // Drain the two input rows and the final flush.
+    }
+    assertNull(client.uploaded);
+    assertEquals(2, transform.output.size());
+    assertEquals(false, transform.output.get(0)[3]);
+    assertEquals(false, transform.output.get(1)[3]);
     transform.dispose();
   }
 
@@ -111,13 +166,14 @@ class SalesforceBulkLoadTest {
         TransformMeta transformMeta,
         SalesforceBulkLoadMeta meta,
         SalesforceBulkLoadData data,
-        PipelineMeta pipelineMeta) {
+        PipelineMeta pipelineMeta,
+        String... names) {
       super(transformMeta, meta, data, 0, pipelineMeta, null);
       input = new RowMeta();
       input.addValueMeta(new ValueMetaString("Name"));
-      rows.add(new Object[] {"Alice"});
-      rows.add(new Object[] {"Bob"});
-      rows.add(new Object[] {"FAIL"});
+      for (String name : names) {
+        rows.add(new Object[] {name});
+      }
     }
 
     @Override

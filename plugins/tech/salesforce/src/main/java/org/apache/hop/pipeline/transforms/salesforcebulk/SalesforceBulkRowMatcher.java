@@ -89,7 +89,8 @@ public final class SalesforceBulkRowMatcher {
     }
     Map<String, ArrayDeque<Pending>> waiting = new HashMap<>();
     for (Pending row : pending) {
-      if (row.isMatched()) {
+      // A row with an error before matching was not sent
+      if (row.isMatched() || row.getError() != null) {
         continue;
       }
       waiting

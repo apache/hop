@@ -83,11 +83,18 @@ public class SalesforceBulkLoad
               row[data.streamIndexes[i]],
               data.nullAsNa));
     }
+    SalesforceBulkRowMatcher.Pending pending = new SalesforceBulkRowMatcher.Pending(row, values);
+    if (allEmpty(values)) {
+      // Salesforce skips a CSV line without values and returns no result for it, so it is not sent
+      pending.setError(BaseMessages.getString(PKG, "SalesforceBulkLoad.Error.EmptyRow"));
+      data.buffer.add(pending);
+      return true;
+    }
     int additional = rowBytes(values);
     if (!data.buffer.isEmpty() && data.bufferedBytes + additional > data.maxBytes) {
       flush();
     }
-    data.buffer.add(new SalesforceBulkRowMatcher.Pending(row, values));
+    data.buffer.add(pending);
     data.bufferedBytes += additional;
     return true;
   }
@@ -204,7 +211,17 @@ public class SalesforceBulkLoad
         new SalesforceBulkCsv.Builder(
             data.headers, data.request.getDelimiter(), data.request.getLineEnding());
     for (SalesforceBulkRowMatcher.Pending row : data.buffer) {
-      csv.add(row.getValues());
+      if (Utils.isEmpty(row.getError())) {
+        csv.add(row.getValues());
+      }
+    }
+    if (csv.getRows() == 0) {
+      // Only rows that are not sent: no job is needed
+      for (SalesforceBulkRowMatcher.Pending row : data.buffer) {
+        emit(row, null);
+      }
+      data.buffer.clear();
+      return;
     }
     SalesforceBulkJob created = data.client.createIngestJob(data.request);
     data.openJobId = created.getId();
@@ -246,13 +263,13 @@ public class SalesforceBulkLoad
         data.request.getDelimiter(),
         true);
     for (SalesforceBulkRowMatcher.Pending row : data.buffer) {
-      if (!row.isMatched()) {
+      if (!row.isMatched() && Utils.isEmpty(row.getError())) {
         row.setError(
             Utils.isEmpty(finished.getErrorMessage())
                 ? BaseMessages.getString(PKG, "SalesforceBulkLoad.Error.NoResult")
                 : finished.getErrorMessage());
       }
-      emit(row, created.getId());
+      emit(row, allEmpty(row.getValues()) ? null : created.getId());
     }
     data.buffer.clear();
     SalesforceBulkCsv.Builder headerOnly =
@@ -287,6 +304,15 @@ public class SalesforceBulkLoad
       output[data.errorIndex] = success ? null : row.getError();
     }
     putRow(data.outputRowMeta, output);
+  }
+
+  private static boolean allEmpty(List<String> values) {
+    for (String value : values) {
+      if (!Utils.isEmpty(value)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static long longValue(String text) {
