@@ -208,7 +208,7 @@ public final class ReferencedDatabaseConnectionChecker {
    * @param e the failure
    * @return a short single line reason, never null
    */
-  private static String reason(Throwable e) {
+  static String reason(Throwable e) {
     Throwable root = e;
     while (root.getCause() != null && root.getCause() != root) {
       root = root.getCause();

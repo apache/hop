@@ -367,6 +367,41 @@ suppress:
     reason: "Fields in these templates arrive through metadata injection"
 ----
 
+[[verify-codes]]
+=== Remarks about the file as a whole
+
+Besides the checks of each transform and action, *Verify* checks the pipeline or workflow as a whole and what it refers to.
+These remarks carry an error code, and like every native remark the core pack reports them as warnings:
+
+[cols="2,5", options="header"]
+|===
+|Code |Reports
+
+|`HOP_TO_UNKNOWN_TRANSFORM`
+|A hop to or from a transform that is not in the pipeline. Hop leaves such a hop out when it loads the file, so it is not on the canvas either, and saving the file removes it for good.
+
+|`ERROR_HANDLING_TO_UNKNOWN_TRANSFORM`
+|Error handling that sends its rows to a transform that is not in the pipeline. It is left out when the file is loaded, so the transform runs without error handling.
+
+|`DUPLICATE_TRANSFORM_NAME`
+|A transform with the same name as another one, ignoring case. Hops and other references by name only reach the first one.
+
+|`HOP_TO_UNKNOWN_ACTION`
+|A hop to or from an action that is not in the workflow, left out when the file is loaded.
+
+|`DUPLICATE_ACTION_NAME`
+|An action with the same name as another one, ignoring case.
+
+|`CONNECTION_DOES_NOT_EXIST`
+|A database connection a transform or action names that is not in the project metadata.
+
+|`METADATA_DOES_NOT_EXIST`
+|Any other metadata a transform or action names, such as a run configuration or a partition schema, that is not in the project metadata. A name that still holds a variable after the project's variables are applied is not checked.
+|===
+
+These checks read the file only: they start no transform and connect to no database.
+A missing plugin is still reported without a code, under `HOP-CHECK`.
+
 [[tags]]
 == Tags and help links
 
