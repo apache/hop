@@ -76,6 +76,7 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
       - name: Restore Maven packages
+        id: m2-cache
         uses: actions/cache/restore@v6
         with:
           path: ~/.m2/repository
@@ -120,7 +121,7 @@ jobs:
       # Pull requests only restore: a cache saved under refs/pull/N/merge is invisible to
       # other PRs and would evict the main caches.
       - name: Save Maven packages
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.m2-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: ~/.m2/repository
