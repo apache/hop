@@ -106,6 +106,12 @@ public class SalesforceBulkInput
 
   @Override
   public boolean processRow() throws HopException {
+    // putRow() counts lines written, not lines output, so the rows are counted here. The check
+    // comes first so that no further result page is fetched once the limit is reached.
+    if (data.maxRows > 0 && data.rowsOutput >= data.maxRows) {
+      setOutputDone();
+      return false;
+    }
     if (!data.started) {
       startQuery();
     }
@@ -113,11 +119,8 @@ public class SalesforceBulkInput
       setOutputDone();
       return false;
     }
-    if (data.maxRows > 0 && getLinesOutput() >= data.maxRows) {
-      setOutputDone();
-      return false;
-    }
     putRow(data.outputRowMeta, data.page.get(data.pageIndex++));
+    data.rowsOutput++;
     return true;
   }
 

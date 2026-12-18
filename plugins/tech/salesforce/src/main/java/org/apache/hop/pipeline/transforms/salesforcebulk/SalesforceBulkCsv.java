@@ -70,6 +70,7 @@ public final class SalesforceBulkCsv {
     List<String> row = new ArrayList<>();
     StringBuilder field = new StringBuilder();
     boolean quoted = false;
+    boolean quoteInLine = false;
     for (int i = 0; i < csv.length(); i++) {
       char current = csv.charAt(i);
       if (quoted) {
@@ -87,6 +88,7 @@ public final class SalesforceBulkCsv {
       }
       if (current == '"' && field.length() == 0) {
         quoted = true;
+        quoteInLine = true;
         continue;
       }
       if (delimiter != null && current == delimiter.charAt(0) && delimiter.length() == 1) {
@@ -97,10 +99,11 @@ public final class SalesforceBulkCsv {
       if (current == '\n' || current == '\r') {
         row.add(field.toString());
         field.setLength(0);
-        if (!isBlankRow(row)) {
+        if (!isEmptyLine(rows, row, quoteInLine)) {
           rows.add(row);
         }
         row = new ArrayList<>();
+        quoteInLine = false;
         if (current == '\r' && i + 1 < csv.length() && csv.charAt(i + 1) == '\n') {
           i++;
         }
@@ -111,22 +114,26 @@ public final class SalesforceBulkCsv {
     if (quoted) {
       throw new HopException("A Bulk API result CSV has an unterminated quote");
     }
-    if (field.length() > 0 || !row.isEmpty()) {
+    if (field.length() > 0 || !row.isEmpty() || quoteInLine) {
       row.add(field.toString());
-      if (!isBlankRow(row)) {
+      if (!isEmptyLine(rows, row, quoteInLine)) {
         rows.add(row);
       }
     }
     return rows;
   }
 
-  private static boolean isBlankRow(List<String> row) {
-    for (String value : row) {
-      if (value != null && !value.isEmpty()) {
-        return false;
-      }
+  /**
+   * A line without characters is not a row of a table with several columns. With one column it is a
+   * row holding a null value, for example an account without a phone number in {@code SELECT Phone
+   * FROM Account}. A line with only delimiters or quotes is always a row of null values.
+   */
+  private static boolean isEmptyLine(
+      List<List<String>> rows, List<String> row, boolean quoteInLine) {
+    if (quoteInLine || row.size() != 1 || !row.get(0).isEmpty()) {
+      return false;
     }
-    return true;
+    return rows.isEmpty() || rows.get(0).size() != 1;
   }
 
   /** One CSV document built with a fixed header, delimiter, and line ending. */

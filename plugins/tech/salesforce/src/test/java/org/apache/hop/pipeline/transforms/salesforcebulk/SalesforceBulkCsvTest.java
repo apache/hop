@@ -52,6 +52,29 @@ class SalesforceBulkCsvTest {
   }
 
   @Test
+  void keepsRowsWhereEveryFieldIsNull() throws Exception {
+    List<List<String>> rows = SalesforceBulkCsv.parse("Id,Phone\n1,555\n,\n\"\",\"\"\n2,\n");
+    assertEquals(5, rows.size());
+    assertEquals(List.of("", ""), rows.get(2));
+    assertEquals(List.of("", ""), rows.get(3));
+    assertEquals(List.of("2", ""), rows.get(4));
+  }
+
+  @Test
+  void keepsAnEmptyLineOfASingleColumnAsANullValue() throws Exception {
+    List<List<String>> rows = SalesforceBulkCsv.parse("Phone\r\n555\r\n\r\n\"\"\r\n666\r\n");
+    assertEquals(
+        List.of(List.of("Phone"), List.of("555"), List.of(""), List.of(""), List.of("666")), rows);
+    assertEquals(List.of(List.of("Phone"), List.of("")), SalesforceBulkCsv.parse("Phone\n\"\""));
+  }
+
+  @Test
+  void skipsAnEmptyLineInATableWithSeveralColumns() throws Exception {
+    List<List<String>> rows = SalesforceBulkCsv.parse("Id,Phone\n1,555\n\n2,666\n");
+    assertEquals(List.of(List.of("Id", "Phone"), List.of("1", "555"), List.of("2", "666")), rows);
+  }
+
+  @Test
   void parsesASemicolonFile() throws Exception {
     SalesforceBulkCsv.Builder builder =
         new SalesforceBulkCsv.Builder(

@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.salesforcebulk;
 
 import java.io.IOException;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.classic.methods.HttpPatch;
@@ -120,10 +121,13 @@ public class SalesforceBulkHttpClient implements SalesforceBulkClient {
 
   @Override
   public SalesforceBulkQueryPage queryResults(String jobId, String locator) throws HopException {
-    HttpGet get = new HttpGet(jobsRoot + "/query/" + jobId + "/results");
+    String url = jobsRoot + "/query/" + jobId + "/results";
+    // The next page is asked for with the locator URL parameter. Sforce-Locator is only a
+    // response header: without the parameter Salesforce returns the first page again.
     if (locator != null && !locator.isBlank() && !"null".equalsIgnoreCase(locator)) {
-      get.setHeader("Sforce-Locator", locator);
+      url += "?locator=" + URLEncoder.encode(locator, StandardCharsets.UTF_8);
     }
+    HttpGet get = new HttpGet(url);
     HttpResult result = exchange(get, true);
     return new SalesforceBulkQueryPage(result.body, result.locator);
   }

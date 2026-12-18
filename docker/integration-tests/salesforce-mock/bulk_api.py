@@ -25,6 +25,7 @@ import io
 import json
 import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
 
 TOKEN = "Bearer test-token"
 JOBS = {}
@@ -188,7 +189,9 @@ class Handler(BaseHTTPRequestHandler):
         if suffix is None:
             self.respond(200, json.dumps(self.job_json(job_id, job)), "application/json")
             return
-        locator = self.headers.get("Sforce-Locator")
+        # Like Salesforce, read the locator from the URL parameter. Sforce-Locator is only a
+        # response header, so a client that sends it as a request header gets page 1 again.
+        locator = parse_qs(urlsplit(self.path).query).get("locator", [None])[0]
         if locator == "page2":
             body = "Id,Name\n001000000000003AAA,Beta\n"
             next_locator = "null"

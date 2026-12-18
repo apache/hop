@@ -40,6 +40,7 @@ public class SalesforceBulkInputData extends BaseTransformData implements ITrans
   public long timeoutMillis = 3_600_000L;
   public long pollMillis = 10_000L;
   public long maxRows;
+  public long rowsOutput;
   public String operationCode;
   public String soql;
 }

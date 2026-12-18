@@ -69,17 +69,18 @@ class SalesforceBulkHttpClientTest {
     stubFor(
         get(urlEqualTo("/services/data/v64.0/jobs/query/750q"))
             .willReturn(json("{\"id\":\"750q\",\"state\":\"JobComplete\"}")));
+    // Salesforce returns the locator of the next page in the Sforce-Locator response header, and
+    // takes it back as the locator URL parameter. A locator sent as a header is ignored.
     stubFor(
         get(urlEqualTo("/services/data/v64.0/jobs/query/750q/results"))
-            .withHeader("Sforce-Locator", absent())
             .willReturn(
                 aResponse()
                     .withStatus(200)
                     .withHeader("Sforce-Locator", "page2")
                     .withBody("Id,Name\n1,Acme\n")));
     stubFor(
-        get(urlEqualTo("/services/data/v64.0/jobs/query/750q/results"))
-            .withHeader("Sforce-Locator", equalTo("page2"))
+        get(urlEqualTo("/services/data/v64.0/jobs/query/750q/results?locator=page2"))
+            .withHeader("Sforce-Locator", absent())
             .willReturn(
                 aResponse()
                     .withStatus(200)
