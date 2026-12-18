@@ -706,6 +706,7 @@ public class PgVectorUpsert extends BaseTransform<PgVectorUpsertMeta, PgVectorUp
    *
    * @return false when the transform was stopped
    */
+  @SuppressWarnings("javabugs:S2259") // processRow() returns before this on a null row
   private boolean processRecoveredRow(Object[] row) throws HopException {
     String documentId;
     Object[] values;

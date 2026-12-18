@@ -685,6 +685,9 @@ public class GitGuiPlugin
    */
   /* package */ List<String> getSelectedStagedPaths() {
     List<String> stagedPaths = new ArrayList<>();
+    if (git == null) {
+      return stagedPaths;
+    }
     List<String> paths = getSelectedPaths();
     if (paths.isEmpty()) {
       return stagedPaths;

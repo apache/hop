@@ -132,10 +132,7 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
       Class<M> metaClass, TransformMeta transformMeta, PipelineMeta pipelineMeta)
       throws HopException {
     return transformMeta(
-        metaClass,
-        transformMeta,
-        pipelineMeta,
-        pipelineMeta == null ? null : pipelineMeta.getMetadataProvider());
+        metaClass, transformMeta, pipelineMeta, pipelineMeta.getMetadataProvider());
   }
 
   /** As {@link #transformMeta(Class, TransformMeta, PipelineMeta)}, with this metadata. */
@@ -160,9 +157,7 @@ public abstract class SparkBaseTransformHandler implements ISparkPipelineTransfo
         XmlHandler.getSubNode(
             XmlHandler.loadXmlString(transformMeta.getXml()), TransformMeta.XML_TAG),
         metadataProvider);
-    if (pipelineMeta != null) {
-      meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
-    }
+    meta.searchInfoAndTargetTransforms(pipelineMeta.getTransforms());
     return meta;
   }
 

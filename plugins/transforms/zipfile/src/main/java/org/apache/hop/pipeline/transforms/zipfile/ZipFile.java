@@ -437,6 +437,7 @@ public class ZipFile extends BaseTransform<ZipFileMeta, ZipFileData> {
   }
 
   /** The name a kept source folder gave a VFS source file before #8955: the URI, minus the base. */
+  @SuppressWarnings("javabugs:S2259") // the source file is set: HopVfs.getFilename gives a name
   private String getLegacyEntryName() {
     String name = HopVfs.getFilename(data.sourceFile);
     if (data.baseFolder != null) {

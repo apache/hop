@@ -1020,9 +1020,6 @@ public class HopPipelineMetaToSparkConverter {
    * unused canvas transforms (those exist for painting only).
    */
   public static List<TransformMeta> collectActiveTransforms(PipelineMeta pipelineMeta) {
-    if (pipelineMeta == null) {
-      return List.of();
-    }
     Set<TransformMeta> active = new LinkedHashSet<>();
     List<PipelineHopMeta> hops = pipelineMeta.getPipelineHops();
     if (hops != null) {

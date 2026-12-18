@@ -166,6 +166,7 @@ public final class EnvironmentConfigFileSelector {
     return false;
   }
 
+  @SuppressWarnings("javabugs:S2259") // getFileObject never returns null, nor does getFilename
   private static boolean sameFile(IVariables variables, String left, String right) {
     if (StringUtils.equals(left, right)) {
       return true;

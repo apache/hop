@@ -744,6 +744,11 @@ public abstract class Pipeline
     }
   }
 
+  /** The name of the run configuration, empty when the pipeline runs without one. */
+  private String runConfigurationName() {
+    return pipelineRunConfiguration == null ? "" : pipelineRunConfiguration.getName();
+  }
+
   private void prepareExecutionSetup() throws HopException {
     // We changed the log channel which changes a few internal variables:
     //
@@ -767,7 +772,7 @@ public abstract class Pipeline
 
     log.logBasic(
         "Executing this pipeline using the Local Pipeline Engine with run configuration '"
-            + pipelineRunConfiguration.getName()
+            + runConfigurationName()
             + "'");
 
     if (pipelineRunConfiguration != null && pipelineRunConfiguration.isLogDescriptionAtStart()) {
@@ -1602,7 +1607,7 @@ public abstract class Pipeline
 
                 log.logBasic(
                     "Execution finished on a local pipeline engine with run configuration '"
-                        + pipelineRunConfiguration.getName()
+                        + runConfigurationName()
                         + "'");
               }
             }

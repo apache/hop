@@ -99,7 +99,7 @@ public class SparkNullIfHandler extends SparkColumnTransformHandler {
       }
       Column column = columns.getOrDefault(name, SparkHopColumns.col(name));
       Column equal;
-      if (valueMeta.isNull(nullValue)) {
+      if (nullValue == null || valueMeta.isNull(nullValue)) {
         if (!valueMeta.isString()) {
           // Nothing that isn't null equals a null value
           continue;

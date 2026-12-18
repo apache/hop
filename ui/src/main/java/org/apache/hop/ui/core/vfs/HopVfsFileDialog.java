@@ -897,6 +897,7 @@ public class HopVfsFileDialog implements IFileDialog, IDirectoryDialog {
             PKG, "HopVfsFileDialog.FileInfo.SelectedFiles", "" + fileObjects.size()));
   }
 
+  @SuppressWarnings("javabugs:S2259") // only called for a selected file, never null
   private void showFilename(FileObject fileObject) {
     try {
       wFilename.setText(HopVfs.getFilename(fileObject));
