@@ -50,6 +50,12 @@ public class TransformMetaDataCombi {
   /** Initialization threw even when it did not set a transform error counter. */
   public volatile boolean initFailed;
 
+  /**
+   * The transform's init() succeeded. A transform is initialized once: a {@link
+   * org.apache.hop.pipeline.SingleThreadedPipelineExecutor} of a prepared pipeline leaves it alone.
+   */
+  public volatile boolean initialized;
+
   public String toString() {
     return transform.toString();
   }
