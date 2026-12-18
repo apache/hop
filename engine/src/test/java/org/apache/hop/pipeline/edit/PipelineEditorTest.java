@@ -780,6 +780,24 @@ class PipelineEditorTest {
   }
 
   @Test
+  void enablingAHopThatClosesALoopIsBlockedAfterAnEarlierHopEdit() throws Exception {
+    PipelineMeta pipelineMeta = pipeline("A", "B", "C");
+    hop(pipelineMeta, "A", "B");
+    hop(pipelineMeta, "B", "A");
+    pipelineMeta.getPipelineHop(1).setEnabled(false);
+    // The loop check of the added hop fills the previous-transform cache before the enable.
+    List<PipelineEdit> batch = List.of(new AddHop("B", "C", true), new ChangeHop("B", "A", true));
+
+    List<EditCheck> checks = PipelineEditor.check(pipelineMeta, batch, null);
+    assertEquals(EditCheck.ok(), checks.get(0));
+    assertEquals(EditCheck.blocked("This hop would form a loop: B -> A -> B"), checks.get(1));
+
+    assertThrows(HopException.class, () -> PipelineEditor.apply(pipelineMeta, batch, null));
+    assertFalse(pipelineMeta.getPipelineHop(1).isEnabled(), "the hop stays disabled");
+    assertEquals(2, pipelineMeta.nrPipelineHops(), "the added hop is rolled back");
+  }
+
+  @Test
   void aLoopThroughADisabledHopIsNoLoop() throws Exception {
     PipelineMeta pipelineMeta = pipeline("A", "B", "C");
     hop(pipelineMeta, "A", "B");

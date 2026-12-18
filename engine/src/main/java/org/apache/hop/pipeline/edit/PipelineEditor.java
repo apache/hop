@@ -770,6 +770,9 @@ public final class PipelineEditor {
   /** An enabled hop must not close a loop, as in Hop GUI. The batch is rolled back. */
   private static void refuseLoop(PipelineMeta pipelineMeta, PipelineHopMeta hop)
       throws HopException {
+    // Enabling a hop leaves the previous-transform cache alone, and hasLoop() only clears the
+    // loop cache: an earlier edit in the batch may have filled it with the hops before this one.
+    pipelineMeta.clearCaches();
     if (hop.isEnabled() && pipelineMeta.hasLoop(hop.getToTransform())) {
       throw new HopException(
           message(
