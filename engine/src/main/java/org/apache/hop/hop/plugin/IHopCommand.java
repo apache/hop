@@ -26,4 +26,15 @@ import picocli.CommandLine;
 public interface IHopCommand {
   void initialize(CommandLine cmd, IVariables variables, MultiMetadataProvider metadataProvider)
       throws HopException;
+
+  /**
+   * Whether this command, as parsed from the command line, uses stdout for its own data, such as a
+   * protocol. Hop then writes what it logs while starting up to stderr, so that stdout carries
+   * nothing else. Most commands don't: what Hop writes while starting goes to stdout, as before.
+   *
+   * @return true when stdout must carry nothing but the command's own output
+   */
+  default boolean isStdoutReserved() {
+    return false;
+  }
 }

@@ -28,6 +28,10 @@
     <packaging>jar</packaging>
     <name>Hop Plugins Miscellaneous MCP</name>
 
+    <properties>
+        <mcp-sdk.version>2.2.1</mcp-sdk.version>
+    </properties>
+
     <dependencyManagement>
         <dependencies>
             <dependency>
@@ -41,6 +45,40 @@
     </dependencyManagement>
 
     <dependencies>
+        <!--
+          hop mcp serve: the MCP Java SDK (MIT) with its Jackson 2 binding. Reactor, jspecify and
+          SnakeYAML are in lib/core already; Jackson and SLF4J come from Hop as well.
+        -->
+        <dependency>
+            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <artifactId>mcp-core</artifactId>
+            <version>${mcp-sdk.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <artifactId>mcp-json-jackson2</artifactId>
+            <version>${mcp-sdk.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-core</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.jspecify</groupId>
+            <artifactId>jspecify</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.reactivestreams</groupId>
+            <artifactId>reactive-streams</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <!--
           The SQLite knowledge store connects through Hop's own SQLite database type, so the driver
           comes from lib/jdbc like for any other SQLite connection. The tests need both on the

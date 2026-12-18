@@ -1528,6 +1528,9 @@ This product bundles istack-commons-runtime 3.0.7, which is available under a
 This product bundles istack-commons-runtime 4.1.2, which is available under a
 "Eclipse Public 1.0" license. For details, see licenses/LICENSE-EPL10.
 
+This product bundles itu 1.14.0, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles ivy 2.5.1, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
@@ -1933,6 +1936,9 @@ This product bundles json 20250517, which is available under a
 This product bundles json-path 2.10.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles json-schema-validator 2.0.8, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles json-simple 1.1.1, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
@@ -2222,6 +2228,12 @@ This product bundles maven-resolver-util 1.9.27, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
 This product bundles mbassador 1.3.2, which is available under a
+"The MIT" license. For details, see licenses/LICENSE-MIT.
+
+This product bundles mcp-core 2.2.1, which is available under a
+"The MIT" license. For details, see licenses/LICENSE-MIT.
+
+This product bundles mcp-json-jackson2 2.2.1, which is available under a
 "The MIT" license. For details, see licenses/LICENSE-MIT.
 
 This product bundles metadata-extractor 2.21.0, which is available under a

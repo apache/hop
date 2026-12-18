@@ -16,14 +16,14 @@ under the License.
 ////
 :imagesdir: ../../assets/images/
 :page-pagination:
-:description: An MCP configuration says what hop mcp harvest collects for the active project, and which knowledge store it writes to.
+:description: An MCP configuration says what hop mcp harvest collects for the active project, which knowledge store it writes to, and what hop mcp serve offers from it.
 :page-marketplace: hop-misc-mcp
 
 = MCP Configuration
 
 == Description
 
-An *MCP configuration* says what xref:hop-tools/hop-mcp.adoc[hop mcp harvest] collects and which xref:metadata-types/mcp-knowledge-store.adoc[MCP knowledge store] it writes to.
+An *MCP configuration* says what xref:hop-tools/hop-mcp.adoc[hop mcp harvest] collects, which xref:metadata-types/mcp-knowledge-store.adoc[MCP knowledge store] it writes to, and what `hop mcp serve` offers MCP clients from that store.
 It lives in the metadata of a project and harvests that project: run `hop mcp harvest -n <name> -j <project>`, or use the *Harvest* button of the editor in Hop Gui for the active project.
 
 == Options
@@ -37,4 +37,6 @@ It lives in the metadata of a project and harvests that project: run `hop mcp ha
 |Harvest the Hop installation|Harvest the transform, action, metadata, database, VFS and variable resolver types of the Hop installation. On by default.
 |Harvest the project|Harvest the pipelines, workflows, metadata and variable names of the active project. On by default. Variable values and passwords are never harvested.
 |Excluded files|A regular expression for the pipelines and workflows to leave out, matched against the path relative to the project home, for example `archive/.*`
+|Read tools|Let MCP clients of `hop mcp serve` list, read and search what was harvested for the Hop installation and the active project. On by default.
+|Redact patterns|Comma-separated patterns, `*PASSWORD*,*TOKEN*,*SECRET*` by default. `hop mcp serve` replaces a property, description or variable whose name or value matches one by `[redacted]`. `*` matches any text, `?` one character, and case is ignored.
 |===

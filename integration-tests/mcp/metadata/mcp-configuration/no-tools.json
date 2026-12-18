@@ -1,0 +1,8 @@
+{
+  "description": "Serves the same knowledge store without any scope: hop mcp serve offers no tools",
+  "knowledgeStore": "knowledge",
+  "harvestingRuntime": true,
+  "harvestingProject": true,
+  "readScope": false,
+  "name": "no-tools"
+}

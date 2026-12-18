@@ -16,13 +16,13 @@ under the License.
 ////
 [[HopMcp]]
 :imagesdir: ../assets/images
-:description: hop mcp harvests what a Hop installation and a project contain into a knowledge store, for MCP clients such as AI assistants.
+:description: hop mcp harvests what a Hop installation and a project contain into a knowledge store, and serves it to MCP clients such as AI assistants.
 :page-marketplace: hop-misc-mcp
 
 = hop mcp
 
 `hop mcp` fills a knowledge store with what an AI assistant needs to know about Hop and about a project: the transform, action and metadata types of the Hop installation, and the pipelines, workflows, metadata and variable names of the project, with how they refer to each other.
-An MCP (Model Context Protocol) server reads that store to answer an assistant's questions.
+`hop mcp serve` is an MCP (Model Context Protocol) server that reads that store to answer an assistant's questions.
 
 The MCP plugin is not part of the standard Hop client, so `hop mcp` only exists once the plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].
 
@@ -33,6 +33,7 @@ The MCP plugin is not part of the standard Hop client, so `hop mcp` only exists 
 hop mcp init -n default -j my-project       # create the knowledge store
 hop mcp harvest -n default -j my-project    # write what changed into it
 hop mcp harvest -n default -e dev           # use the project of an environment
+hop mcp serve -n default -j my-project      # answer an MCP client over stdin and stdout
 ----
 
 `-n` names the xref:metadata-types/mcp-configuration.adoc[MCP configuration] in the project's metadata.
@@ -78,3 +79,52 @@ A project that is no longer registered, for example because it was removed or re
 
 Hidden folders, such as `.git`, are skipped.
 To leave more out, set *Excluded files* in the MCP configuration to a regular expression that the path relative to the project home must match, for example `archive/.*`.
+
+== Serving
+
+`hop mcp serve` answers one MCP client over stdin and stdout (the STDIO transport).
+The client starts it, so it is configured in the client rather than started by hand.
+For a client that takes a JSON configuration, such as Claude Desktop, Claude Code or Cursor:
+
+[source,json]
+----
+{
+  "mcpServers": {
+    "hop": {
+      "command": "/path/to/hop/hop",
+      "args": ["mcp", "serve", "-n", "default", "-j", "my-project"]
+    }
+  }
+}
+----
+
+On Windows, use `hop.bat`.
+Harvest first: the server reads the store and doesn't harvest itself.
+
+The server offers the Hop installation and the project chosen with `-j` or `-e`.
+Other projects that write to the same store are not served, and without a project only the Hop installation is.
+Stdout carries the protocol only: while serving, Hop logs to stderr.
+
+=== Tools
+
+What the server offers depends on the scopes the MCP configuration allows.
+So far there is one scope, *Read tools*, on by default.
+
+[options="header"]
+|===
+|Tool|What it does
+|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
+|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes.
+|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. Only offered when the store can search; the SQLite store can.
+|===
+
+All tools are read-only.
+
+=== Redaction
+
+A harvest stores no values, and the server redacts what it serves on top of that:
+
+* A node whose name matches one of the *Redact patterns* of the MCP configuration, such as a variable `DB_PASSWORD`, keeps its id, label and name, and its description and properties are replaced by `[redacted]`.
+* A property or description whose name or value matches a pattern is replaced by `[redacted]`.
+* A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
+* A search doesn't return a node that only matched in redacted text.

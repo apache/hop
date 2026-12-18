@@ -28,6 +28,7 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,7 @@ import org.apache.hop.mcp.store.HarvestEdge;
 import org.apache.hop.mcp.store.HarvestNode;
 import org.apache.hop.mcp.store.HarvestSource;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
+import org.apache.hop.mcp.store.McpStoreCapability;
 
 /** An open SQLite knowledge store. */
 public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConnection {
@@ -290,6 +292,42 @@ public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConn
         "SELECT " + NODE_COLUMNS + " FROM mcp_node WHERE project = ? AND label = ? ORDER BY id",
         project,
         label);
+  }
+
+  @Override
+  public Set<McpStoreCapability> getCapabilities() {
+    return EnumSet.of(McpStoreCapability.SEARCH);
+  }
+
+  @Override
+  public List<HarvestNode> searchNodes(String project, String text, String label, int limit)
+      throws HopException {
+    // SQLite's LIKE ignores the case of ASCII letters.
+    String pattern = "%" + escapeLike(StringUtils.defaultString(text)) + "%";
+    List<String> parameters = new ArrayList<>();
+    StringBuilder sql =
+        new StringBuilder("SELECT ")
+            .append(NODE_COLUMNS)
+            .append(" FROM mcp_node WHERE ")
+            .append(project == null ? "project IS NULL" : "project = ?");
+    if (project != null) {
+      parameters.add(project);
+    }
+    if (label != null) {
+      sql.append(" AND label = ?");
+      parameters.add(label);
+    }
+    sql.append(
+            " AND (name LIKE ? ESCAPE '\\' OR text_content LIKE ? ESCAPE '\\')"
+                + " ORDER BY id LIMIT ")
+        .append(Math.max(0, limit));
+    parameters.add(pattern);
+    parameters.add(pattern);
+    return queryNodes(sql.toString(), parameters.toArray(new String[0]));
+  }
+
+  private static String escapeLike(String text) {
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
   }
 
   private List<HarvestNode> queryNodes(String sql, String... parameters) throws HopException {

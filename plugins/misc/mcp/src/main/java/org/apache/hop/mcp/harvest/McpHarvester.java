@@ -27,7 +27,6 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -35,8 +34,6 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.store.HarvestSource;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
-import org.apache.hop.mcp.store.McpKnowledgeStoreMeta;
-import org.apache.hop.mcp.store.McpKnowledgeStorePluginType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 
 /**
@@ -195,18 +192,7 @@ public class McpHarvester {
   }
 
   private IMcpKnowledgeStoreConnection connect(McpConfiguration configuration) throws HopException {
-    McpKnowledgeStorePluginType.registerWithHop();
-    String storeName = variables.resolve(configuration.getKnowledgeStore());
-    McpKnowledgeStoreMeta storeMeta = McpKnowledgeStoreMeta.load(metadataProvider, storeName);
-    if (storeMeta == null) {
-      throw new HopException(
-          "MCP configuration '"
-              + configuration.getName()
-              + "' refers to knowledge store '"
-              + Const.NVL(storeName, "")
-              + "', which doesn't exist");
-    }
-    return storeMeta.connect(log, variables, metadataProvider);
+    return configuration.connectKnowledgeStore(log, variables, metadataProvider);
   }
 
   private Pattern excludedFiles(McpConfiguration configuration) throws HopException {

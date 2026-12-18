@@ -100,6 +100,17 @@ public class Hop {
    * @return the exit code of the command
    */
   public static int execute(String[] args) throws Exception {
+    // What Hop writes to stdout while it starts waits until the command is known: a command that
+    // uses stdout for its own data gets it on stderr.
+    StartupConsole startupConsole = StartupConsole.hold();
+    try {
+      return execute(args, startupConsole);
+    } finally {
+      startupConsole.end();
+    }
+  }
+
+  private static int execute(String[] args, StartupConsole startupConsole) throws Exception {
     HopEnvironment.startLoggingBackend(args);
 
     Hop hop = new Hop();
@@ -163,6 +174,7 @@ public class Hop {
     // Finally we're ready to parse the command line arguments.
     //
     CommandLine.ParseResult parseResult = hop.cmd.parseArgs(args);
+    startupConsole.release(isStdoutReserved(parseResult));
 
     if (CommandLine.printHelpIfRequested(parseResult)) {
       return 1;
@@ -271,6 +283,14 @@ public class Hop {
    * Picocli registers a mixin before it adds the mixin's options, so an option name that is already
    * taken would leave a half-added mixin behind. Check the names first, then add.
    */
+  /** Whether the command the command line chose uses stdout for its own data. */
+  static boolean isStdoutReserved(CommandLine.ParseResult parseResult) {
+    CommandLine.ParseResult subcommand = parseResult.subcommand();
+    return subcommand != null
+        && subcommand.commandSpec().userObject() instanceof IHopCommand command
+        && command.isStdoutReserved();
+  }
+
   private static void addMixin(CommandLine cmd, String name, IConfigOptions configOptions)
       throws HopPluginException {
     CommandSpec mixin = CommandSpec.forAnnotatedObject(configOptions, cmd.getFactory());

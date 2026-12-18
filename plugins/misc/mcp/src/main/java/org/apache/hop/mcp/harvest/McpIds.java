@@ -17,6 +17,8 @@
 
 package org.apache.hop.mcp.harvest;
 
+import java.util.List;
+
 /** Builds the ids of nodes and sources, so that every harvester names things the same way. */
 public final class McpIds {
   public static final String RUNTIME_PREFIX = "runtime:";
@@ -45,7 +47,45 @@ public final class McpIds {
   public static final String EDGE_DEFINES_VARIABLE = "DEFINES_VARIABLE";
   public static final String EDGE_HAS_PARENT = "HAS_PARENT";
 
+  /** The labels of the nodes of a project. */
+  public static final List<String> PROJECT_LABELS =
+      List.of(
+          LABEL_PROJECT,
+          LABEL_PIPELINE,
+          LABEL_WORKFLOW,
+          LABEL_TRANSFORM,
+          LABEL_ACTION,
+          LABEL_METADATA,
+          LABEL_VARIABLE);
+
+  /** The labels of the nodes the Hop installation provides. */
+  public static final List<String> RUNTIME_LABELS =
+      List.of(
+          LABEL_TRANSFORM_TYPE,
+          LABEL_ACTION_TYPE,
+          LABEL_METADATA_TYPE,
+          LABEL_DATABASE_TYPE,
+          LABEL_VFS_TYPE,
+          LABEL_VARIABLE_RESOLVER_TYPE);
+
   private McpIds() {}
+
+  /** Whether a node id is of a type that the Hop installation provides. */
+  public static boolean isRuntimeNode(String id) {
+    int colon = id == null ? -1 : id.indexOf(':');
+    return colon > 0 && RUNTIME_LABELS.contains(id.substring(0, colon));
+  }
+
+  /** Whether a node id is of a node of this project. */
+  public static boolean isProjectNode(String id, String project) {
+    int colon = id == null || project == null ? -1 : id.indexOf(':');
+    if (colon <= 0 || !PROJECT_LABELS.contains(id.substring(0, colon))) {
+      return false;
+    }
+    String rest = id.substring(colon + 1);
+    String escaped = escape(project);
+    return rest.equals(escaped) || rest.startsWith(escaped + ":");
+  }
 
   /**
    * A name as one part of an id: {@code %}, {@code :}, {@code #} and {@code /} are written as
