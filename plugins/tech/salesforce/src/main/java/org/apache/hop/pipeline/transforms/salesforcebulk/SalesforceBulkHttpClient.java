@@ -65,7 +65,6 @@ public class SalesforceBulkHttpClient implements SalesforceBulkClient {
     body.put("contentType", "CSV");
     body.put("lineEnding", request.getLineEnding().getCode());
     body.put("columnDelimiter", request.getDelimiter().getCode());
-    body.put("concurrencyMode", request.getConcurrency().getCode());
     if (request.getOperation() == SalesforceBulkOperation.UPSERT
         && !Utils.isEmpty(request.getExternalIdField())) {
       body.put("externalIdFieldName", request.getExternalIdField());

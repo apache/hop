@@ -157,10 +157,7 @@ public class SalesforceBulkLoad
             operation,
             externalId,
             meta.getLineEnding() == null ? SalesforceBulkLineEnding.LF : meta.getLineEnding(),
-            meta.getDelimiter() == null ? SalesforceBulkDelimiter.COMMA : meta.getDelimiter(),
-            meta.getConcurrency() == null
-                ? SalesforceBulkConcurrency.PARALLEL
-                : meta.getConcurrency());
+            meta.getDelimiter() == null ? SalesforceBulkDelimiter.COMMA : meta.getDelimiter());
     if (Utils.isEmpty(data.request.getSalesforceObject())) {
       throw new HopException(BaseMessages.getString(PKG, "SalesforceBulkLoad.Error.NoObject"));
     }

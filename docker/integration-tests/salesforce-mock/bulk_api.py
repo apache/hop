@@ -37,6 +37,8 @@ DELIMITERS = {
     "CARET": "^",
     "BACKQUOTE": "`",
 }
+# Properties Bulk API 2.0 accepts when an ingest job is created
+INGEST_PROPERTIES = {"object", "operation", "externalIdFieldName", "contentType", "lineEnding", "columnDelimiter", "assignmentRuleId"}
 INGEST = re.compile(r"^/services/data/v[^/]+/jobs/ingest(?:/([^/]+))?(?:/(batches|successfulResults|failedResults))?$")
 QUERY = re.compile(r"^/services/data/v[^/]+/jobs/query(?:/([^/]+))?(?:/(results))?$")
 
@@ -99,6 +101,12 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if INGEST.match(path):
             payload = json.loads(body.decode("utf-8"))
+            # Like Salesforce, refuse a property the API does not support (for example concurrencyMode)
+            unsupported = sorted(set(payload) - INGEST_PROPERTIES)
+            if unsupported:
+                error = {"errorCode": "API_ERROR", "message": f"Property currently unsupported: '{unsupported[0]}'"}
+                self.respond(400, json.dumps([error]), "application/json")
+                return
             job_id = new_id()
             JOBS[job_id] = {
                 "kind": "ingest",

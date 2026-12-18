@@ -27,20 +27,17 @@ public class SalesforceBulkIngestRequest {
   private final String externalIdField;
   private final SalesforceBulkLineEnding lineEnding;
   private final SalesforceBulkDelimiter delimiter;
-  private final SalesforceBulkConcurrency concurrency;
 
   public SalesforceBulkIngestRequest(
       String salesforceObject,
       SalesforceBulkOperation operation,
       String externalIdField,
       SalesforceBulkLineEnding lineEnding,
-      SalesforceBulkDelimiter delimiter,
-      SalesforceBulkConcurrency concurrency) {
+      SalesforceBulkDelimiter delimiter) {
     this.salesforceObject = salesforceObject;
     this.operation = operation;
     this.externalIdField = externalIdField;
     this.lineEnding = lineEnding == null ? SalesforceBulkLineEnding.LF : lineEnding;
     this.delimiter = delimiter == null ? SalesforceBulkDelimiter.COMMA : delimiter;
-    this.concurrency = concurrency == null ? SalesforceBulkConcurrency.PARALLEL : concurrency;
   }
 }

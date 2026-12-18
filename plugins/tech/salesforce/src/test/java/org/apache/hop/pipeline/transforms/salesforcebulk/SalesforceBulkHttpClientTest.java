@@ -20,12 +20,15 @@ package org.apache.hop.pipeline.transforms.salesforcebulk;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.patch;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.put;
 import static com.github.tomakehurst.wiremock.client.WireMock.stubFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -93,9 +96,15 @@ class SalesforceBulkHttpClientTest {
                   SalesforceBulkOperation.INSERT,
                   null,
                   SalesforceBulkLineEnding.LF,
-                  SalesforceBulkDelimiter.COMMA,
-                  SalesforceBulkConcurrency.PARALLEL));
+                  SalesforceBulkDelimiter.COMMA));
       assertEquals("7501", created.getId());
+      // Salesforce rejects a job that sets a property it does not support, such as concurrencyMode
+      verify(
+          postRequestedFor(urlEqualTo("/services/data/v64.0/jobs/ingest"))
+              .withRequestBody(
+                  equalToJson(
+                      "{\"object\":\"Account\",\"operation\":\"insert\",\"contentType\":\"CSV\","
+                          + "\"lineEnding\":\"LF\",\"columnDelimiter\":\"COMMA\"}")));
       client.uploadIngestData("7501", "Name\nAda\n".getBytes());
       SalesforceBulkJob done = client.completeIngestUpload("7501");
       assertEquals("JobComplete", done.getState());
@@ -134,8 +143,7 @@ class SalesforceBulkHttpClientTest {
                         SalesforceBulkOperation.INSERT,
                         null,
                         SalesforceBulkLineEnding.LF,
-                        SalesforceBulkDelimiter.COMMA,
-                        SalesforceBulkConcurrency.PARALLEL)));
+                        SalesforceBulkDelimiter.COMMA)));
     assertTrue(error.getMessage().contains("401"));
     client.close();
   }

@@ -116,19 +116,6 @@ public class SalesforceBulkLoadMeta
   private String externalIdField;
 
   @GuiWidgetElement(
-      id = "concurrency",
-      order = "400",
-      type = GuiElementType.COMBO,
-      label = "i18n::SalesforceBulkLoad.Concurrency.Label",
-      toolTip = "i18n::SalesforceBulkLoad.Concurrency.Tooltip",
-      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
-      groupType = GuiWidgetGroupType.TABS,
-      group = GROUP_OPERATION,
-      groupOrder = "200")
-  @HopMetadataProperty(key = "concurrency", storeWithCode = true)
-  private SalesforceBulkConcurrency concurrency;
-
-  @GuiWidgetElement(
       id = "lineEnding",
       order = "500",
       type = GuiElementType.COMBO,
@@ -268,7 +255,6 @@ public class SalesforceBulkLoadMeta
     salesforceObject = "Account";
     operation = SalesforceBulkOperation.INSERT;
     externalIdField = "";
-    concurrency = SalesforceBulkConcurrency.PARALLEL;
     lineEnding = SalesforceBulkLineEnding.LF;
     delimiter = SalesforceBulkDelimiter.COMMA;
     timeout = "3600";

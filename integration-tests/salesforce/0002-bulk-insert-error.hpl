@@ -95,7 +95,6 @@ limitations under the License.
     <object>Account</object>
     <operation>insert</operation>
     <externalIdField></externalIdField>
-    <concurrency>Parallel</concurrency>
     <lineEnding>LF</lineEnding>
     <delimiter>COMMA</delimiter>
     <timeout>60</timeout>

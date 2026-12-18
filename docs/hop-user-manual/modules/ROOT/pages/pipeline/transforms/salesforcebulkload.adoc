@@ -54,7 +54,6 @@ Rows that Salesforce already committed are not rolled back.
 * *Salesforce object*. The object API name, for example `Account`.
 * *Operation*. Insert, update, upsert, delete, or hard delete.
 * *External id field*. Required for upsert. The same field must be in the field map.
-* *Concurrency*. Parallel is faster. Serial avoids row-lock errors when many rows share a parent.
 * *Line ending* and *Column delimiter*. Written into the CSV and declared on the job.
 * *Timeout* and *Poll interval*. Seconds to wait for a job, and how often to ask for its state. The defaults are 3600 and 10.
 * *Maximum bytes per job*. Default 104857600, which is under the 150 MB Bulk API limit.
