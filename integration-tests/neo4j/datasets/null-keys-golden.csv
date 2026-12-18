@@ -1,0 +1,9 @@
+label,nodeKey,nodeName,relType,targetLabel,targetKey
+Customer,1,Alice,IN_STATE,State,CA
+Customer,2,Bob,,,
+Customer,3,Carol,IN_STATE,State,TX
+Customer,4,Dave,,,
+State,CA,California,,,
+State,FL,Florida,,,
+State,NY,New York,,,
+State,TX,Texas,,,

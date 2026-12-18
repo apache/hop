@@ -37,6 +37,9 @@ public class FakeGraphDatabase extends BaseGraphDatabase {
   private final IGraphDialect dialect;
   private final String errorMessage;
   public final List<String> executed = new ArrayList<>();
+  public final List<Map<String, Object>> executedParameters = new ArrayList<>();
+  public int transactionsStarted;
+  public int transactionsCommitted;
 
   public FakeGraphDatabase(IGraphDialect dialect, String errorMessage) {
     this.dialect = dialect;
@@ -74,6 +77,7 @@ public class FakeGraphDatabase extends BaseGraphDatabase {
     public List<Map<String, Object>> execute(String statement, Map<String, Object> parameters)
         throws HopException {
       executed.add(statement);
+      executedParameters.add(parameters);
       if (errorMessage != null) {
         throw new HopException(errorMessage);
       }
@@ -82,34 +86,36 @@ public class FakeGraphDatabase extends BaseGraphDatabase {
 
     @Override
     public IGraphTransaction beginTransaction() {
-      throw new UnsupportedOperationException();
+      transactionsStarted++;
+      return new FakeTransaction();
     }
 
     @Override
     public <T> T executeWrite(IGraphTransactionWork<T> work) throws HopException {
-      return work.execute(
-          new IGraphTransaction() {
-            @Override
-            public List<Map<String, Object>> execute(
-                String statement, Map<String, Object> parameters) throws HopException {
-              return FakeConnection.this.execute(statement, parameters);
-            }
+      return work.execute(new FakeTransaction());
+    }
 
-            @Override
-            public void commit() {
-              // Not used by this test
-            }
+    private class FakeTransaction implements IGraphTransaction {
+      @Override
+      public List<Map<String, Object>> execute(String statement, Map<String, Object> parameters)
+          throws HopException {
+        return FakeConnection.this.execute(statement, parameters);
+      }
 
-            @Override
-            public void rollback() {
-              // Not used by this test
-            }
+      @Override
+      public void commit() {
+        transactionsCommitted++;
+      }
 
-            @Override
-            public void close() {
-              // Not used by this test
-            }
-          });
+      @Override
+      public void rollback() {
+        // Not used by this test
+      }
+
+      @Override
+      public void close() {
+        // Not used by this test
+      }
     }
 
     @Override
