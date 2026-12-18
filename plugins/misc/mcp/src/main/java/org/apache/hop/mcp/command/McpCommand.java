@@ -19,11 +19,13 @@ package org.apache.hop.mcp.command;
 
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.io.OutputStream;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.HopVersionProvider;
 import org.apache.hop.core.config.plugin.ConfigPlugin;
 import org.apache.hop.core.config.plugin.IConfigOptions;
@@ -36,6 +38,8 @@ import org.apache.hop.hop.plugin.HopCommand;
 import org.apache.hop.hop.plugin.IHopCommand;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.harvest.McpHarvester;
+import org.apache.hop.mcp.serve.McpProposals;
+import org.apache.hop.mcp.serve.McpProposeTools;
 import org.apache.hop.mcp.serve.McpReadTools;
 import org.apache.hop.mcp.serve.McpRedactor;
 import org.apache.hop.mcp.serve.McpStdioServer;
@@ -162,13 +166,31 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
         configuration.connectKnowledgeStore(log, variables, metadataProvider)) {
       connection.initialize();
       McpStdioServer server = new McpStdioServer();
+      McpRedactor redactor = new McpRedactor(variables.resolve(configuration.getRedactPatterns()));
+      McpProposeTools proposeTools = null;
+      if (configuration.isProposeScope()) {
+        String projectHome =
+            StringUtils.trimToNull(variables.getVariable(McpHarvester.VARIABLE_PROJECT_HOME));
+        if (project == null || projectHome == null) {
+          log.logError(
+              "MCP configuration '"
+                  + configuration.getName()
+                  + "' allows the propose scope, but no project is active: enable one with -j"
+                  + " or -e");
+        } else {
+          proposeTools =
+              new McpProposeTools(
+                  projectHome,
+                  configuration.excludedFilesPattern(variables),
+                  variables,
+                  metadataProvider,
+                  redactor,
+                  new McpProposals(proposalExpiry(configuration, log)));
+        }
+      }
       List<SyncToolSpecification> tools =
           server.tools(
-              configuration,
-              new McpReadTools(
-                  connection,
-                  project,
-                  new McpRedactor(variables.resolve(configuration.getRedactPatterns()))));
+              configuration, new McpReadTools(connection, project, redactor), proposeTools);
       if (tools.isEmpty()) {
         log.logError(
             "MCP configuration '"
@@ -181,9 +203,29 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
               + "' for "
               + (project == null ? "the Hop installation" : "project '" + project + "'")
               + " over stdin and stdout");
-      server.serve(System.in, protocol, tools, McpStdioServer.instructions(project));
+      server.serve(System.in, protocol, tools, McpStdioServer.instructions(project, tools));
     }
     return 0;
+  }
+
+  /** How long proposals are kept: the configured minutes, or the default. */
+  private Duration proposalExpiry(McpConfiguration configuration, ILogChannel log) {
+    String minutes = variables.resolve(configuration.getProposalExpiryMinutes());
+    long value = Const.toLong(StringUtils.trim(minutes), -1L);
+    if (value <= 0) {
+      if (StringUtils.isNotBlank(minutes)) {
+        log.logError(
+            "The proposal expiry of MCP configuration '"
+                + configuration.getName()
+                + "' is not a number of minutes: '"
+                + minutes
+                + "'; proposals are kept for "
+                + McpProposals.DEFAULT_EXPIRY.toMinutes()
+                + " minutes");
+      }
+      return McpProposals.DEFAULT_EXPIRY;
+    }
+    return Duration.ofMinutes(value);
   }
 
   private void enableProject(ILogChannel log) throws HopException {

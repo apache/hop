@@ -17,19 +17,12 @@
 
 package org.apache.hop.mcp.serve;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
-import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
-import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
-import io.modelcontextprotocol.spec.McpSchema.Tool;
-import io.modelcontextprotocol.spec.McpSchema.ToolAnnotations;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.mcp.harvest.McpIds;
@@ -60,7 +53,6 @@ public final class McpReadTools {
   private final IMcpKnowledgeStoreConnection connection;
   private final String project;
   private final McpRedactor redactor;
-  private final ObjectMapper objectMapper = new ObjectMapper();
 
   /**
    * @param connection the store, used by one tool call at a time
@@ -78,7 +70,7 @@ public final class McpReadTools {
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
     tools.add(
-        specification(
+        McpTools.specification(
             jsonMapper,
             LIST_NODES,
             "List the nodes with one label. Of the active Hop project: its pipelines, workflows,"
@@ -96,9 +88,11 @@ public final class McpReadTools {
              "required": ["label"]}
             """
                 .formatted(labelsJson(), MAX_LIST_LIMIT, DEFAULT_LIST_LIMIT),
+            McpTools.READ_ONLY,
+            connection,
             this::listNodes));
     tools.add(
-        specification(
+        McpTools.specification(
             jsonMapper,
             GET_NODE,
             "Get one node by id: its label, name, description, properties and its edges to and"
@@ -111,10 +105,12 @@ public final class McpReadTools {
              "properties": {"id": {"type": "string", "description": "The id of the node"}},
              "required": ["id"]}
             """,
+            McpTools.READ_ONLY,
+            connection,
             this::getNode));
     if (connection.getCapabilities().contains(McpStoreCapability.SEARCH)) {
       tools.add(
-          specification(
+          McpTools.specification(
               jsonMapper,
               SEARCH_NODES,
               "Find the nodes of the active Hop project and the Hop installation whose name or"
@@ -131,54 +127,18 @@ public final class McpReadTools {
                "required": ["text"]}
               """
                   .formatted(labelsJson(), MAX_SEARCH_LIMIT, DEFAULT_SEARCH_LIMIT),
+              McpTools.READ_ONLY,
+              connection,
               this::searchNodes));
     }
     return tools;
   }
 
-  @FunctionalInterface
-  private interface ToolCall {
-    Object call(Map<String, Object> arguments) throws HopException;
-  }
-
-  private SyncToolSpecification specification(
-      McpJsonMapper jsonMapper, String name, String description, String schema, ToolCall call) {
-    Tool tool =
-        Tool.builder()
-            .name(name)
-            .description(description)
-            .inputSchema(jsonMapper, schema)
-            .annotations(new ToolAnnotations(null, true, false, true, false, null))
-            .build();
-    return SyncToolSpecification.builder()
-        .tool(tool)
-        .callHandler((exchange, request) -> call(call, request))
-        .build();
-  }
-
-  private CallToolResult call(ToolCall call, CallToolRequest request) {
-    try {
-      Object result;
-      // One store connection serves every call, one at a time.
-      synchronized (connection) {
-        result = call.call(request.arguments() == null ? Map.of() : request.arguments());
-      }
-      return CallToolResult.builder()
-          .addTextContent(objectMapper.writeValueAsString(result))
-          .build();
-    } catch (HopException | IllegalArgumentException | JsonProcessingException e) {
-      // HopException wraps its message in line breaks
-      return CallToolResult.builder()
-          .addTextContent(StringUtils.strip(e.getMessage()))
-          .isError(true)
-          .build();
-    }
-  }
-
   Map<String, Object> listNodes(Map<String, Object> arguments) throws HopException {
     String label = label(arguments, true);
-    int offset = Math.max(0, integer(arguments, "offset", 0));
-    int limit = Math.clamp(integer(arguments, "limit", DEFAULT_LIST_LIMIT), 1, MAX_LIST_LIMIT);
+    int offset = Math.max(0, McpTools.integer(arguments, "offset", 0));
+    int limit =
+        Math.clamp(McpTools.integer(arguments, "limit", DEFAULT_LIST_LIMIT), 1, MAX_LIST_LIMIT);
     List<HarvestNode> nodes;
     if (McpIds.RUNTIME_LABELS.contains(label)) {
       nodes = connection.findNodes(null, label);
@@ -200,7 +160,7 @@ public final class McpReadTools {
   }
 
   Map<String, Object> getNode(Map<String, Object> arguments) throws HopException {
-    String id = text(arguments, "id");
+    String id = McpTools.text(arguments, "id");
     HarvestNode node = connection.getNode(id);
     if (node == null || !isServed(node)) {
       throw new HopException("There is no node with id '" + id + "'");
@@ -228,9 +188,10 @@ public final class McpReadTools {
   }
 
   Map<String, Object> searchNodes(Map<String, Object> arguments) throws HopException {
-    String text = text(arguments, "text");
+    String text = McpTools.text(arguments, "text");
     String label = label(arguments, false);
-    int limit = Math.clamp(integer(arguments, "limit", DEFAULT_SEARCH_LIMIT), 1, MAX_SEARCH_LIMIT);
+    int limit =
+        Math.clamp(McpTools.integer(arguments, "limit", DEFAULT_SEARCH_LIMIT), 1, MAX_SEARCH_LIMIT);
     List<HarvestNode> nodes = new ArrayList<>();
     if (project != null && (label == null || McpIds.PROJECT_LABELS.contains(label))) {
       nodes.addAll(connection.searchNodes(project, text, label, limit));
@@ -286,22 +247,6 @@ public final class McpReadTools {
       throw new IllegalArgumentException("Unknown label '" + label + "'");
     }
     return label;
-  }
-
-  private static String text(Map<String, Object> arguments, String name) {
-    Object value = arguments.get(name);
-    if (value == null || StringUtils.isBlank(value.toString())) {
-      throw new IllegalArgumentException("'" + name + "' is required");
-    }
-    return value.toString();
-  }
-
-  private static int integer(Map<String, Object> arguments, String name, int defaultValue) {
-    Object value = arguments.get(name);
-    if (value instanceof Number number) {
-      return number.intValue();
-    }
-    return defaultValue;
   }
 
   private static String labelsJson() {

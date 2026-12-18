@@ -1,0 +1,496 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.mcp.serve;
+
+import com.github.difflib.DiffUtils;
+import com.github.difflib.UnifiedDiffUtils;
+import com.github.difflib.patch.Patch;
+import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
+import org.apache.commons.vfs2.FileObject;
+import org.apache.commons.vfs2.NameScope;
+import org.apache.hop.core.ICheckResult;
+import org.apache.hop.core.edit.EditCheck;
+import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.validation.StaticChecker;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.edit.PipelineEdit;
+import org.apache.hop.pipeline.edit.PipelineEditor;
+import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.edit.WorkflowEdit;
+import org.apache.hop.workflow.edit.WorkflowEditor;
+
+/**
+ * The tools of the {@code propose} scope: work out a change to a pipeline or workflow of the active
+ * project, or a new one, validate it and keep it as a {@link McpProposal}. Nothing is written to
+ * the project.
+ */
+public final class McpProposeTools {
+  public static final String PROPOSE_PIPELINE_CHANGE = "propose_pipeline_change";
+  public static final String PROPOSE_WORKFLOW_CHANGE = "propose_workflow_change";
+  public static final String GET_PROPOSAL = "get_proposal";
+  public static final String LIST_PROPOSALS = "list_proposals";
+
+  static final String TYPE_PIPELINE = "pipeline";
+  static final String TYPE_WORKFLOW = "workflow";
+  static final String PIPELINE_EXTENSION = ".hpl";
+  static final String WORKFLOW_EXTENSION = ".hwf";
+
+  private static final int DIFF_CONTEXT = 3;
+  private static final String PATH = "path";
+  private static final String CREATE = "create";
+  private static final String EDITS = "edits";
+
+  private final String projectHome;
+  private final Pattern excludedFiles;
+  private final IVariables variables;
+  private final IHopMetadataProvider metadataProvider;
+  private final McpRedactor redactor;
+  private final McpProposals proposals;
+
+  /**
+   * @param projectHome the home folder of the active project
+   * @param excludedFiles the files, relative to the project home, that can't be proposed; null for
+   *     none
+   * @param variables the variables of the active project
+   * @param metadataProvider the metadata of the active project
+   * @param redactor what keeps secrets out
+   * @param proposals where proposals are kept
+   */
+  public McpProposeTools(
+      String projectHome,
+      Pattern excludedFiles,
+      IVariables variables,
+      IHopMetadataProvider metadataProvider,
+      McpRedactor redactor,
+      McpProposals proposals) {
+    this.projectHome = projectHome;
+    this.excludedFiles = excludedFiles;
+    this.variables = variables;
+    this.metadataProvider = metadataProvider;
+    this.redactor = redactor;
+    this.proposals = proposals;
+  }
+
+  /** The tools. */
+  public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
+    List<SyncToolSpecification> tools = new ArrayList<>();
+    tools.add(
+        McpTools.specification(
+            jsonMapper,
+            PROPOSE_PIPELINE_CHANGE,
+            proposeDescription(TYPE_PIPELINE, PIPELINE_EXTENSION, "transform"),
+            proposeSchema(true),
+            McpTools.KEEPS_STATE,
+            null,
+            this::proposePipelineChange));
+    tools.add(
+        McpTools.specification(
+            jsonMapper,
+            PROPOSE_WORKFLOW_CHANGE,
+            proposeDescription(TYPE_WORKFLOW, WORKFLOW_EXTENSION, "action"),
+            proposeSchema(false),
+            McpTools.KEEPS_STATE,
+            null,
+            this::proposeWorkflowChange));
+    tools.add(
+        McpTools.specification(
+            jsonMapper,
+            GET_PROPOSAL,
+            "Get a proposal by id: what propose_pipeline_change or propose_workflow_change"
+                + " returned, and the whole file as it will be.",
+            """
+            {"type": "object",
+             "properties": {"id": {"type": "string", "description": "The id of the proposal"}},
+             "required": ["id"]}
+            """,
+            McpTools.READ_ONLY,
+            null,
+            this::getProposal));
+    tools.add(
+        McpTools.specification(
+            jsonMapper,
+            LIST_PROPOSALS,
+            "List the proposals this server keeps: id, type, path, whether it is a new file,"
+                + " when it expires and how many errors the static checks found.",
+            """
+            {"type": "object", "properties": {}}
+            """,
+            McpTools.READ_ONLY,
+            null,
+            arguments -> listProposals()));
+    return tools;
+  }
+
+  private static String proposeDescription(String type, String extension, String part) {
+    return ("Propose a change to a %s of the active Hop project, or a new %s, as a list of edit"
+            + " operations. The edits are checked and applied to a copy, the copy gets Hop's"
+            + " static checks, and the server keeps the result as a proposal. Nothing is written"
+            + " to the project. Returns the proposal id, a unified diff of the file as Hop saves"
+            + " it, warnings about the edits and the findings of the static checks; 'isNew' marks"
+            + " a finding the file doesn't have now. When an edit can't be applied, no proposal"
+            + " is made and the error lists each such edit. Edits name a %s by its name, a hop by"
+            + " the %ss it connects; get_node on a %s type shows the property keys. The path is"
+            + " relative to the"
+            + " project home and ends in %s, as the 'path' property of a %s node.")
+        .formatted(type, type, part, part, part, extension, type);
+  }
+
+  private static String proposeSchema(boolean pipeline) {
+    return """
+        {"type": "object",
+         "properties": {
+           "path": {"type": "string",
+             "description": "The file, relative to the project home, such as %s"},
+           "create": {"type": "boolean",
+             "description": "true to propose a new file that doesn't exist yet; false by default"},
+           "edits": %s},
+         "required": ["path", "edits"]}
+        """
+        .formatted(
+            pipeline ? "load/orders" + PIPELINE_EXTENSION : "main" + WORKFLOW_EXTENSION,
+            McpEdits.schema(pipeline));
+  }
+
+  Map<String, Object> proposePipelineChange(Map<String, Object> arguments) throws HopException {
+    boolean create = McpTools.bool(arguments, CREATE, false);
+    List<PipelineEdit> edits = McpEdits.pipelineEdits(arguments.get(EDITS));
+    ProjectFile file = projectFile(McpTools.text(arguments, PATH), PIPELINE_EXTENSION, create);
+    // Hashed before it is read: a change in between makes applying refuse, rather than overwrite it
+    String baseHash = create ? null : hash(file);
+    PipelineMeta pipelineMeta;
+    if (create) {
+      pipelineMeta = new PipelineMeta();
+      pipelineMeta.setName(file.baseName());
+    } else {
+      try {
+        pipelineMeta =
+            new PipelineMeta(HopVfs.getFilename(file.file()), metadataProvider, variables);
+      } catch (Exception e) {
+        throw new HopException("Unable to read pipeline '" + file.path() + "'", e);
+      }
+    }
+    List<String> warnings =
+        warnings(PipelineEditor.check(pipelineMeta, edits, metadataProvider), arguments);
+    String before = create ? "" : PipelineEditor.dryRun(pipelineMeta, List.of(), metadataProvider);
+    String after = PipelineEditor.dryRun(pipelineMeta, edits, metadataProvider);
+    PipelineMeta changed;
+    try {
+      changed =
+          new PipelineMeta(
+              XmlHandler.getSubNode(XmlHandler.loadXmlString(after), PipelineMeta.XML_TAG),
+              metadataProvider);
+    } catch (Exception e) {
+      throw new HopException("Unable to read the changed pipeline back", e);
+    }
+    List<ICheckResult> now =
+        create ? List.of() : StaticChecker.checkPipeline(pipelineMeta, variables, metadataProvider);
+    List<ICheckResult> then = StaticChecker.checkPipeline(changed, variables, metadataProvider);
+    return propose(
+        TYPE_PIPELINE, file, create, baseHash, before, after, warnings, findings(now, then));
+  }
+
+  Map<String, Object> proposeWorkflowChange(Map<String, Object> arguments) throws HopException {
+    boolean create = McpTools.bool(arguments, CREATE, false);
+    List<WorkflowEdit> edits = McpEdits.workflowEdits(arguments.get(EDITS));
+    ProjectFile file = projectFile(McpTools.text(arguments, PATH), WORKFLOW_EXTENSION, create);
+    String baseHash = create ? null : hash(file);
+    WorkflowMeta workflowMeta;
+    if (create) {
+      workflowMeta = new WorkflowMeta();
+      workflowMeta.setName(file.baseName());
+    } else {
+      try {
+        workflowMeta =
+            new WorkflowMeta(variables, HopVfs.getFilename(file.file()), metadataProvider);
+      } catch (Exception e) {
+        throw new HopException("Unable to read workflow '" + file.path() + "'", e);
+      }
+    }
+    List<String> warnings =
+        warnings(WorkflowEditor.check(workflowMeta, edits, metadataProvider), arguments);
+    String before =
+        create ? "" : WorkflowEditor.dryRun(workflowMeta, List.of(), metadataProvider, variables);
+    String after = WorkflowEditor.dryRun(workflowMeta, edits, metadataProvider, variables);
+    WorkflowMeta changed;
+    try {
+      changed =
+          new WorkflowMeta(
+              XmlHandler.getSubNode(XmlHandler.loadXmlString(after), WorkflowMeta.XML_TAG),
+              metadataProvider,
+              variables);
+    } catch (Exception e) {
+      throw new HopException("Unable to read the changed workflow back", e);
+    }
+    List<ICheckResult> now =
+        create ? List.of() : StaticChecker.checkWorkflow(workflowMeta, variables, metadataProvider);
+    List<ICheckResult> then = StaticChecker.checkWorkflow(changed, variables, metadataProvider);
+    return propose(
+        TYPE_WORKFLOW, file, create, baseHash, before, after, warnings, findings(now, then));
+  }
+
+  Map<String, Object> getProposal(Map<String, Object> arguments) throws HopException {
+    String id = McpTools.text(arguments, "id");
+    McpProposal proposal = proposals.get(id);
+    if (proposal == null) {
+      throw new HopException("There is no proposal with id '" + id + "'; it may have expired");
+    }
+    return served(proposal, true);
+  }
+
+  Map<String, Object> listProposals() {
+    List<Map<String, Object>> served = new ArrayList<>();
+    for (McpProposal proposal : proposals.list()) {
+      Map<String, Object> summary = new LinkedHashMap<>();
+      summary.put("id", proposal.id());
+      summary.put("type", proposal.type());
+      summary.put(PATH, proposal.path());
+      summary.put(CREATE, proposal.create());
+      summary.put("expires", proposal.expires().toString());
+      summary.put(
+          "errors", proposal.findings().stream().filter(f -> "error".equals(f.severity())).count());
+      served.add(summary);
+    }
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("proposals", served);
+    return result;
+  }
+
+  private Map<String, Object> propose(
+      String type,
+      ProjectFile file,
+      boolean create,
+      String baseHash,
+      String before,
+      String after,
+      List<String> warnings,
+      List<McpProposal.Finding> findings)
+      throws HopException {
+    if (!create && before.equals(after)) {
+      throw new HopException("The edits don't change " + type + " '" + file.path() + "'");
+    }
+    String diff = diff(file.path(), create, before, after);
+    McpProposal proposal =
+        proposals.add(
+            stamp ->
+                new McpProposal(
+                    stamp.id(),
+                    type,
+                    file.path(),
+                    create,
+                    baseHash,
+                    after,
+                    diff,
+                    warnings,
+                    findings,
+                    stamp.created(),
+                    stamp.expires()));
+    return served(proposal, false);
+  }
+
+  private Map<String, Object> served(McpProposal proposal, boolean withFile) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("id", proposal.id());
+    result.put("type", proposal.type());
+    result.put(PATH, proposal.path());
+    result.put(CREATE, proposal.create());
+    result.put("expires", proposal.expires().toString());
+    if (!proposal.warnings().isEmpty()) {
+      result.put("warnings", proposal.warnings());
+    }
+    List<Map<String, Object>> findings = new ArrayList<>();
+    for (McpProposal.Finding finding : proposal.findings()) {
+      Map<String, Object> served = new LinkedHashMap<>();
+      served.put("severity", finding.severity());
+      if (finding.code() != null) {
+        served.put("code", finding.code());
+      }
+      if (finding.source() != null) {
+        served.put("source", finding.source());
+      }
+      served.put("message", finding.message());
+      served.put("isNew", finding.isNew());
+      findings.add(served);
+    }
+    result.put("findings", findings);
+    result.put("diff", redactor.redactXml(proposal.diff()));
+    if (withFile) {
+      result.put("file", redactor.redactXml(proposal.xml()));
+    }
+    return result;
+  }
+
+  /**
+   * The warnings of a batch that can be applied. When an edit is blocked, no proposal is made: the
+   * error names every blocked edit.
+   */
+  private List<String> warnings(List<EditCheck> checks, Map<String, Object> arguments) {
+    List<?> objects = (List<?>) arguments.get(EDITS);
+    List<String> blocked = new ArrayList<>();
+    List<String> warnings = new ArrayList<>();
+    for (int i = 0; i < checks.size(); i++) {
+      EditCheck check = checks.get(i);
+      String edit = McpEdits.describe(i, ((Map<?, ?>) objects.get(i)).get(McpEdits.OP));
+      if (check.blocked()) {
+        blocked.add(edit + ": " + redactor.redactXml(check.message()));
+      } else if (check.isWarning()) {
+        warnings.add(edit + ": " + redactor.redactXml(check.message()));
+      }
+    }
+    if (!blocked.isEmpty()) {
+      throw new IllegalArgumentException(
+          "No proposal was made: these edits can't be applied\n" + String.join("\n", blocked));
+    }
+    return warnings;
+  }
+
+  /** The warnings and errors of the changed file, each marked new when the file now lacks it. */
+  private List<McpProposal.Finding> findings(List<ICheckResult> now, List<ICheckResult> then) {
+    Set<McpProposal.Finding> existing = new HashSet<>();
+    for (ICheckResult remark : now) {
+      McpProposal.Finding finding = finding(remark, false);
+      if (finding != null) {
+        existing.add(finding);
+      }
+    }
+    List<McpProposal.Finding> findings = new ArrayList<>();
+    for (ICheckResult remark : then) {
+      McpProposal.Finding finding = finding(remark, false);
+      if (finding != null) {
+        findings.add(
+            existing.contains(finding)
+                ? finding
+                : new McpProposal.Finding(
+                    finding.severity(), finding.code(), finding.source(), finding.message(), true));
+      }
+    }
+    return findings;
+  }
+
+  private McpProposal.Finding finding(ICheckResult remark, boolean isNew) {
+    String severity =
+        switch (remark.getType()) {
+          case ICheckResult.TYPE_RESULT_ERROR -> "error";
+          case ICheckResult.TYPE_RESULT_WARNING -> "warning";
+          default -> null;
+        };
+    if (severity == null) {
+      return null;
+    }
+    return new McpProposal.Finding(
+        severity,
+        StringUtils.trimToNull(remark.getErrorCode()),
+        remark.getSourceInfo() == null ? null : remark.getSourceInfo().getName(),
+        redactor.redactXml(StringUtils.strip(remark.getText())),
+        isNew);
+  }
+
+  /** A unified diff, with paths as git shows them. */
+  static String diff(String path, boolean create, String before, String after) {
+    List<String> original = before.isEmpty() ? List.of() : before.lines().toList();
+    List<String> revised = after.lines().toList();
+    Patch<String> patch = DiffUtils.diff(original, revised);
+    List<String> lines =
+        UnifiedDiffUtils.generateUnifiedDiff(
+            create ? "/dev/null" : "a/" + path, "b/" + path, original, patch, DIFF_CONTEXT);
+    return String.join("\n", lines) + "\n";
+  }
+
+  private static String hash(ProjectFile file) throws HopException {
+    try (InputStream input = HopVfs.getInputStream(file.file())) {
+      return DigestUtils.sha256Hex(input);
+    } catch (Exception e) {
+      throw new HopException("Unable to read '" + file.path() + "'", e);
+    }
+  }
+
+  /**
+   * A pipeline or workflow file of the project, by its path relative to the project home. The path
+   * may not leave the project home, name a hidden file or folder, or name an excluded file.
+   */
+  ProjectFile projectFile(String path, String extension, boolean create) throws HopException {
+    String relative = path.trim().replace('\\', '/');
+    if (relative.startsWith("/")
+        || relative.contains(":")
+        || relative.contains("${")
+        || relative.endsWith("/")) {
+      throw new IllegalArgumentException(
+          "'"
+              + path
+              + "' is not a path relative to the project home, such as sub/file"
+              + extension);
+    }
+    for (String segment : relative.split("/")) {
+      if (segment.isEmpty() || segment.startsWith(".")) {
+        throw new IllegalArgumentException(
+            "'" + path + "' may not name a hidden file or folder, or leave the project home");
+      }
+    }
+    if (!Strings.CI.endsWith(relative, extension)) {
+      throw new IllegalArgumentException(
+          "The path of a "
+              + (PIPELINE_EXTENSION.equals(extension) ? TYPE_PIPELINE : TYPE_WORKFLOW)
+              + " ends in "
+              + extension);
+    }
+    if (excludedFiles != null && excludedFiles.matcher(relative).matches()) {
+      throw new IllegalArgumentException("'" + relative + "' is excluded by the MCP configuration");
+    }
+    try {
+      FileObject home = HopVfs.getFileObject(projectHome, variables);
+      FileObject file = home.resolveFile(relative, NameScope.DESCENDENT);
+      if (create && file.exists()) {
+        throw new IllegalArgumentException(
+            "'" + relative + "' already exists: propose a change to it without 'create'");
+      }
+      if (!create && !file.isFile()) {
+        throw new IllegalArgumentException(
+            "'" + relative + "' doesn't exist: to propose a new file, pass 'create' true");
+      }
+      return new ProjectFile(relative, file);
+    } catch (IllegalArgumentException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new HopException("Unable to find '" + relative + "' in the project home", e);
+    }
+  }
+
+  /** A file of the project and its path relative to the project home. */
+  record ProjectFile(String path, FileObject file) {
+    String baseName() {
+      String name = file.getName().getBaseName();
+      int dot = name.lastIndexOf('.');
+      return dot > 0 ? name.substring(0, dot) : name;
+    }
+  }
+}

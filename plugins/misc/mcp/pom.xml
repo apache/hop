@@ -29,6 +29,7 @@
     <name>Hop Plugins Miscellaneous MCP</name>
 
     <properties>
+        <java-diff-utils.version>4.18</java-diff-utils.version>
         <mcp-sdk.version>2.2.1</mcp-sdk.version>
     </properties>
 
@@ -49,6 +50,11 @@
           hop mcp serve: the MCP Java SDK (MIT) with its Jackson 2 binding. Reactor, jspecify and
           SnakeYAML are in lib/core already; Jackson and SLF4J come from Hop as well.
         -->
+        <dependency>
+            <groupId>io.github.java-diff-utils</groupId>
+            <artifactId>java-diff-utils</artifactId>
+            <version>${java-diff-utils.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.modelcontextprotocol.sdk</groupId>
             <artifactId>mcp-core</artifactId>

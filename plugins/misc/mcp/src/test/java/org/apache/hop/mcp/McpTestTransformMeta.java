@@ -41,4 +41,7 @@ public class McpTestTransformMeta extends BaseTransformMeta<Dummy, DummyData> {
 
   @HopMetadataProperty(key = "sql")
   private String sql;
+
+  @HopMetadataProperty(key = "password", password = true)
+  private String password;
 }

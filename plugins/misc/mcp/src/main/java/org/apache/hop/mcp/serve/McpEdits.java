@@ -1,0 +1,402 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.mcp.serve;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.pipeline.edit.PipelineEdit;
+import org.apache.hop.workflow.edit.WorkflowEdit;
+
+/**
+ * The edit operations of the propose tools, as JSON objects with an {@code op}, and the {@link
+ * PipelineEdit}s and {@link WorkflowEdit}s they stand for.
+ */
+final class McpEdits {
+  static final String OP = "op";
+
+  static final String ADD_TRANSFORM = "add_transform";
+  static final String DELETE_TRANSFORM = "delete_transform";
+  static final String RENAME_TRANSFORM = "rename_transform";
+  static final String CONFIGURE_TRANSFORM = "configure_transform";
+  static final String REPLACE_TRANSFORM = "replace_transform";
+  static final String MOVE_TRANSFORM = "move_transform";
+  static final String ADD_ACTION = "add_action";
+  static final String DELETE_ACTION = "delete_action";
+  static final String RENAME_ACTION = "rename_action";
+  static final String CONFIGURE_ACTION = "configure_action";
+  static final String REPLACE_ACTION = "replace_action";
+  static final String MOVE_ACTION = "move_action";
+  static final String ADD_HOP = "add_hop";
+  static final String DELETE_HOP = "delete_hop";
+  static final String CHANGE_HOP = "change_hop";
+  static final String ADD_NOTE = "add_note";
+
+  static final List<String> PIPELINE_OPS =
+      List.of(
+          ADD_TRANSFORM,
+          DELETE_TRANSFORM,
+          RENAME_TRANSFORM,
+          CONFIGURE_TRANSFORM,
+          REPLACE_TRANSFORM,
+          MOVE_TRANSFORM,
+          ADD_HOP,
+          DELETE_HOP,
+          CHANGE_HOP,
+          ADD_NOTE);
+
+  static final List<String> WORKFLOW_OPS =
+      List.of(
+          ADD_ACTION,
+          DELETE_ACTION,
+          RENAME_ACTION,
+          CONFIGURE_ACTION,
+          REPLACE_ACTION,
+          MOVE_ACTION,
+          ADD_HOP,
+          DELETE_HOP,
+          CHANGE_HOP,
+          ADD_NOTE);
+
+  private static final String NAME = "name";
+  private static final String NEW_NAME = "newName";
+  private static final String PLUGIN_ID = "pluginId";
+  private static final String PROPERTIES = "properties";
+  private static final String FROM = "from";
+  private static final String TO = "to";
+  private static final String ENABLED = "enabled";
+  private static final String EVALUATION = "evaluation";
+  private static final String UNCONDITIONAL = "unconditional";
+  private static final String TEXT = "text";
+
+  private McpEdits() {}
+
+  /** The edits of a pipeline, from the {@code edits} argument. */
+  static List<PipelineEdit> pipelineEdits(Object value) {
+    List<PipelineEdit> edits = new ArrayList<>();
+    List<Map<String, Object>> objects = objects(value);
+    for (int i = 0; i < objects.size(); i++) {
+      Edit edit = new Edit(i, objects.get(i), PIPELINE_OPS);
+      edits.add(
+          switch (edit.op) {
+            case ADD_TRANSFORM ->
+                new PipelineEdit.AddTransform(
+                    edit.text(NAME),
+                    edit.text(PLUGIN_ID),
+                    edit.integer("x"),
+                    edit.integer("y"),
+                    edit.optionalText("transformXml"),
+                    edit.properties(false));
+            case DELETE_TRANSFORM -> new PipelineEdit.DeleteTransform(edit.text(NAME));
+            case RENAME_TRANSFORM ->
+                new PipelineEdit.RenameTransform(edit.text(NAME), edit.text(NEW_NAME));
+            case CONFIGURE_TRANSFORM ->
+                new PipelineEdit.ConfigureTransform(edit.text(NAME), edit.properties(true));
+            case REPLACE_TRANSFORM ->
+                new PipelineEdit.ReplaceTransform(edit.text(NAME), edit.text("transformXml"));
+            case MOVE_TRANSFORM ->
+                new PipelineEdit.SetTransformLocation(
+                    edit.text(NAME), edit.integer("x"), edit.integer("y"));
+            case ADD_HOP ->
+                new PipelineEdit.AddHop(edit.text(FROM), edit.text(TO), edit.bool(ENABLED, true));
+            case DELETE_HOP -> new PipelineEdit.DeleteHop(edit.text(FROM), edit.text(TO));
+            case CHANGE_HOP ->
+                new PipelineEdit.ChangeHop(
+                    edit.text(FROM), edit.text(TO), edit.requiredChange(ENABLED));
+            default -> edit.addNote(PipelineEdit.AddNote::new);
+          });
+    }
+    return edits;
+  }
+
+  /** The edits of a workflow, from the {@code edits} argument. */
+  static List<WorkflowEdit> workflowEdits(Object value) {
+    List<WorkflowEdit> edits = new ArrayList<>();
+    List<Map<String, Object>> objects = objects(value);
+    for (int i = 0; i < objects.size(); i++) {
+      Edit edit = new Edit(i, objects.get(i), WORKFLOW_OPS);
+      edits.add(
+          switch (edit.op) {
+            case ADD_ACTION ->
+                new WorkflowEdit.AddAction(
+                    edit.text(NAME),
+                    edit.text(PLUGIN_ID),
+                    edit.integer("x"),
+                    edit.integer("y"),
+                    edit.properties(false));
+            case DELETE_ACTION -> new WorkflowEdit.DeleteAction(edit.text(NAME));
+            case RENAME_ACTION ->
+                new WorkflowEdit.RenameAction(edit.text(NAME), edit.text(NEW_NAME));
+            case CONFIGURE_ACTION ->
+                new WorkflowEdit.ConfigureAction(edit.text(NAME), edit.properties(true));
+            case REPLACE_ACTION ->
+                new WorkflowEdit.ReplaceAction(edit.text(NAME), edit.text("actionXml"));
+            case MOVE_ACTION ->
+                new WorkflowEdit.SetActionLocation(
+                    edit.text(NAME), edit.integer("x"), edit.integer("y"));
+            case ADD_HOP ->
+                new WorkflowEdit.AddHop(
+                    edit.text(FROM),
+                    edit.text(TO),
+                    edit.bool(ENABLED, true),
+                    edit.bool(EVALUATION, true),
+                    edit.bool(UNCONDITIONAL, false));
+            case DELETE_HOP -> new WorkflowEdit.DeleteHop(edit.text(FROM), edit.text(TO));
+            case CHANGE_HOP -> {
+              Boolean enabled = edit.optionalBool(ENABLED);
+              Boolean evaluation = edit.optionalBool(EVALUATION);
+              Boolean unconditional = edit.optionalBool(UNCONDITIONAL);
+              if (enabled == null && evaluation == null && unconditional == null) {
+                throw edit.error(
+                    "give at least one of 'enabled', 'evaluation' and 'unconditional'");
+              }
+              yield new WorkflowEdit.ChangeHop(
+                  edit.text(FROM), edit.text(TO), enabled, evaluation, unconditional);
+            }
+            default -> edit.addNote(WorkflowEdit.AddNote::new);
+          });
+    }
+    return edits;
+  }
+
+  /** How an edit is named in a message: its position, counted from 1, and its operation. */
+  static String describe(int index, Object op) {
+    return "Edit " + (index + 1) + (op == null ? "" : " (" + op + ")");
+  }
+
+  /** The JSON schema of the {@code edits} argument. */
+  static String schema(boolean pipeline) {
+    String part = pipeline ? "transform" : "action";
+    List<String> ops = pipeline ? PIPELINE_OPS : WORKFLOW_OPS;
+    StringBuilder enumeration = new StringBuilder("[");
+    for (String op : ops) {
+      enumeration.append(enumeration.length() > 1 ? "," : "").append('"').append(op).append('"');
+    }
+    enumeration.append(']');
+    String hopFields =
+        pipeline
+            ? ""
+            : """
+              "evaluation": {"type": "boolean",
+                "description": "add_hop, change_hop: follow the hop when the action succeeds (true, the default for add_hop) or fails (false)"},
+              "unconditional": {"type": "boolean",
+                "description": "add_hop, change_hop: follow the hop whatever the result (false by default for add_hop)"},
+              """;
+    String xmlField =
+        pipeline
+            ? """
+              "transformXml": {"type": "string",
+                "description": "replace_transform, optional for add_transform: a <transform> element to take the settings from"},
+              """
+            : """
+              "actionXml": {"type": "string",
+                "description": "replace_action: an <action> element to take the settings from"},
+              """;
+    return """
+        {"type": "array", "minItems": 1,
+         "items": {"type": "object",
+          "properties": {
+           "op": {"type": "string", "enum": %s},
+           "name": {"type": "string",
+             "description": "The %s the edit is about; for add_%s the name of the new one"},
+           "newName": {"type": "string", "description": "rename_%s: the new name"},
+           "pluginId": {"type": "string",
+             "description": "add_%s: the plugin id, such as %s"},
+           "x": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
+           "y": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
+           "properties": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean"]},
+             "description": "add_%s, configure_%s: properties by their key, dotted for a nested one (file.name)"},
+           %s"from": {"type": "string", "description": "add_hop, delete_hop, change_hop: the %s the hop starts at"},
+           "to": {"type": "string", "description": "add_hop, delete_hop, change_hop: the %s the hop goes to"},
+           "enabled": {"type": "boolean", "description": "add_hop (true by default), change_hop"},
+           %s"text": {"type": "string", "description": "add_note: the text of the note"},
+           "width": {"type": "integer", "description": "add_note: optional width"},
+           "height": {"type": "integer", "description": "add_note: optional height"}},
+          "required": ["op"]}}
+        """
+        .formatted(
+            enumeration,
+            part,
+            part,
+            part,
+            part,
+            pipeline ? "Dummy or TableInput" : "SPECIAL (Start) or DUMMY",
+            part,
+            part,
+            part,
+            part,
+            part,
+            part,
+            xmlField,
+            part,
+            part,
+            hopFields);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<Map<String, Object>> objects(Object value) {
+    if (!(value instanceof List<?> list) || list.isEmpty()) {
+      throw new IllegalArgumentException("'edits' is required: a list of edit operations");
+    }
+    List<Map<String, Object>> objects = new ArrayList<>();
+    for (int i = 0; i < list.size(); i++) {
+      if (!(list.get(i) instanceof Map<?, ?> map)) {
+        throw new IllegalArgumentException(describe(i, null) + " is not an object");
+      }
+      objects.add((Map<String, Object>) map);
+    }
+    return objects;
+  }
+
+  @FunctionalInterface
+  private interface NoteFactory<T> {
+    T create(String text, int x, int y, Integer width, Integer height);
+  }
+
+  /** One edit object, with what it says read field by field. */
+  private static final class Edit {
+    private final int index;
+    private final Map<String, Object> fields;
+    private final String op;
+
+    Edit(int index, Map<String, Object> fields, List<String> ops) {
+      this.index = index;
+      this.fields = fields;
+      Object value = fields.get(OP);
+      if (value == null) {
+        throw new IllegalArgumentException(describe(index, null) + ": 'op' is required");
+      }
+      if (!ops.contains(value.toString())) {
+        throw new IllegalArgumentException(
+            describe(index, value) + ": unknown operation, use one of " + String.join(", ", ops));
+      }
+      this.op = value.toString();
+    }
+
+    IllegalArgumentException error(String message) {
+      return new IllegalArgumentException(describe(index, op) + ": " + message);
+    }
+
+    String text(String name) {
+      String text = optionalText(name);
+      if (StringUtils.isBlank(text)) {
+        throw error("'" + name + "' is required");
+      }
+      return text;
+    }
+
+    String optionalText(String name) {
+      Object value = fields.get(name);
+      if (value == null) {
+        return null;
+      }
+      if (!(value instanceof String text)) {
+        throw error("'" + name + "' must be a text");
+      }
+      return text;
+    }
+
+    int integer(String name) {
+      Integer value = optionalInteger(name);
+      if (value == null) {
+        throw error("'" + name + "' is required");
+      }
+      return value;
+    }
+
+    Integer optionalInteger(String name) {
+      Object value = fields.get(name);
+      if (value == null) {
+        return null;
+      }
+      if (!(value instanceof Number number) || number.doubleValue() != number.intValue()) {
+        throw error("'" + name + "' must be a whole number");
+      }
+      return number.intValue();
+    }
+
+    boolean bool(String name, boolean defaultValue) {
+      Boolean value = optionalBool(name);
+      return value == null ? defaultValue : value;
+    }
+
+    Boolean optionalBool(String name) {
+      Object value = fields.get(name);
+      if (value == null) {
+        return null;
+      }
+      if (!(value instanceof Boolean b)) {
+        throw error("'" + name + "' must be true or false");
+      }
+      return b;
+    }
+
+    Boolean requiredChange(String name) {
+      Boolean value = optionalBool(name);
+      if (value == null) {
+        throw error("'" + name + "' is required");
+      }
+      return value;
+    }
+
+    /**
+     * The properties as texts. Numbers and true or false are accepted as JSON gives them; an object
+     * or a list is not: a nested property is named with a dotted key.
+     */
+    Map<String, String> properties(boolean required) {
+      Object value = fields.get(PROPERTIES);
+      if (value == null) {
+        if (required) {
+          throw error("'" + PROPERTIES + "' is required");
+        }
+        return null;
+      }
+      if (!(value instanceof Map<?, ?> map)) {
+        throw error("'" + PROPERTIES + "' must be an object");
+      }
+      Map<String, String> properties = new LinkedHashMap<>();
+      for (Map.Entry<?, ?> entry : map.entrySet()) {
+        Object property = entry.getValue();
+        if (property instanceof Map<?, ?> || property instanceof List<?>) {
+          throw error(
+              "property '"
+                  + entry.getKey()
+                  + "' must be a text, a number or true or false; name a nested property with a"
+                  + " dotted key");
+        }
+        properties.put(
+            String.valueOf(entry.getKey()), property == null ? null : property.toString());
+      }
+      if (required && properties.isEmpty()) {
+        throw error("'" + PROPERTIES + "' is empty");
+      }
+      return properties;
+    }
+
+    <T> T addNote(NoteFactory<T> factory) {
+      return factory.create(
+          text(TEXT),
+          integer("x"),
+          integer("y"),
+          optionalInteger("width"),
+          optionalInteger("height"));
+    }
+  }
+}

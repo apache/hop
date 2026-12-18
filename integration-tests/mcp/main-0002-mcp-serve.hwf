@@ -20,7 +20,7 @@ limitations under the License.
 <workflow>
   <name>main-0002-mcp-serve</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
-  <description>hop mcp serve: an MCP client over STDIO gets the read tools, redacted answers and a clean stdout.</description>
+  <description>hop mcp serve: an MCP client over STDIO gets the read tools, redacted answers, proposals that leave the project alone and a clean stdout.</description>
   <extended_description/>
   <workflow_version/>
   <created_user>-</created_user>
@@ -68,8 +68,9 @@ limitations under the License.
 # hop mcp serve: an MCP client starts it and talks JSON-RPC over stdin and stdout. The client,
 # serve/mcp-stdio-client.py, checks that stdout carries nothing but JSON-RPC from the start of Hop
 # on, that the read tools answer from the harvested project, that the description of a password
-# variable is redacted, that a configuration without the read scope offers no tools, and that the
-# server ends when the client closes stdin.
+# variable is redacted, that the propose tools make proposals without writing to the project, that a
+# configuration without any scope offers no tools, and that the server ends when the client closes
+# stdin.
 #
 # Note on ${} below: Hop resolves its own variables in this script before running it, so only Hop
 # variables are written with braces. Shell variables are written without them.
@@ -97,6 +98,22 @@ grep "Harvested into" "$PROJECT_DIR/output/serve-harvest.log"
 
 echo "=== serve with the read tools ==="
 if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" read -- "$HOP_CLI" mcp serve -n default -j default; then
+  failures=$((failures + 1))
+fi
+
+echo "=== serve with the propose tools ==="
+before=$(cat "$PROJECT_DIR/subject/load-orders.hpl" "$PROJECT_DIR/subject/run-load.hwf" | sha256sum)
+if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" propose -- "$HOP_CLI" mcp serve -n propose -j default; then
+  failures=$((failures + 1))
+fi
+after=$(cat "$PROJECT_DIR/subject/load-orders.hpl" "$PROJECT_DIR/subject/run-load.hwf" | sha256sum)
+if [ "$before" != "$after" ]; then
+  echo "FAIL: a proposal changed a file of the project"
+  failures=$((failures + 1))
+fi
+if [ -e "$PROJECT_DIR/subject/new-pipeline.hpl" ]; then
+  echo "FAIL: a proposed new pipeline was written to the project"
+  rm -f "$PROJECT_DIR/subject/new-pipeline.hpl"
   failures=$((failures + 1))
 fi
 

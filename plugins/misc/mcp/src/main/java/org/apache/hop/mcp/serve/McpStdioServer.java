@@ -32,6 +32,7 @@ import io.modelcontextprotocol.spec.McpServerSession;
 import io.modelcontextprotocol.spec.McpServerTransport;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import org.apache.hop.core.Const;
@@ -52,23 +53,52 @@ public final class McpStdioServer {
   }
 
   /**
-   * The tools to offer: those of the scopes the configuration allows. Only the {@code read} scope
-   * exists so far.
+   * The tools to offer: those of the scopes the configuration allows.
+   *
+   * @param proposeTools the tools of the propose scope, or null when there is no active project to
+   *     propose changes to
    */
-  public List<SyncToolSpecification> tools(McpConfiguration configuration, McpReadTools readTools) {
-    return configuration.isReadScope() ? readTools.specifications(jsonMapper) : List.of();
+  public List<SyncToolSpecification> tools(
+      McpConfiguration configuration, McpReadTools readTools, McpProposeTools proposeTools) {
+    List<SyncToolSpecification> tools = new ArrayList<>();
+    if (configuration.isReadScope()) {
+      tools.addAll(readTools.specifications(jsonMapper));
+    }
+    if (configuration.isProposeScope() && proposeTools != null) {
+      tools.addAll(proposeTools.specifications(jsonMapper));
+    }
+    return tools;
   }
 
-  /** What the server tells a client about itself when it connects. */
-  public static String instructions(String project) {
+  /**
+   * What the server tells a client about itself when it connects.
+   *
+   * @param project the active project, or null
+   * @param tools the tools offered
+   */
+  public static String instructions(String project, List<SyncToolSpecification> tools) {
     String served =
         project == null
             ? "the Hop installation (no project is active)"
             : "the Hop installation and the project '" + project + "'";
-    return "Knowledge about Apache Hop, harvested by 'hop mcp harvest' from "
-        + served
-        + ". Start with list_nodes or search_nodes, then get_node with an id to follow the edges."
-        + " Values such as passwords, connection settings and variable values are never served.";
+    StringBuilder instructions =
+        new StringBuilder(
+            "Knowledge about Apache Hop, harvested by 'hop mcp harvest' from "
+                + served
+                + ". Start with list_nodes or search_nodes, then get_node with an id to follow"
+                + " the edges. Values such as passwords, connection settings and variable values"
+                + " are never served.");
+    if (offers(tools, McpProposeTools.PROPOSE_PIPELINE_CHANGE)) {
+      instructions.append(
+          " propose_pipeline_change and propose_workflow_change work out a change to the"
+              + " project and keep it as a proposal for a person to review; they never write to"
+              + " the project.");
+    }
+    return instructions.toString();
+  }
+
+  private static boolean offers(List<SyncToolSpecification> tools, String name) {
+    return tools.stream().anyMatch(tool -> name.equals(tool.tool().name()));
   }
 
   /**

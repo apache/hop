@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
@@ -94,7 +93,7 @@ public class McpHarvester {
    * @throws HopException when the store can't be written, or there is no project to harvest
    */
   public Result harvest(McpConfiguration configuration) throws HopException {
-    Pattern excluded = excludedFiles(configuration);
+    Pattern excluded = configuration.excludedFilesPattern(variables);
     String project = null;
     String projectHome = null;
     if (configuration.isHarvestingProject()) {
@@ -193,21 +192,5 @@ public class McpHarvester {
 
   private IMcpKnowledgeStoreConnection connect(McpConfiguration configuration) throws HopException {
     return configuration.connectKnowledgeStore(log, variables, metadataProvider);
-  }
-
-  private Pattern excludedFiles(McpConfiguration configuration) throws HopException {
-    String expression = configuration.getExcludedFiles();
-    if (StringUtils.isBlank(expression)) {
-      return null;
-    }
-    try {
-      return Pattern.compile(variables.resolve(expression));
-    } catch (PatternSyntaxException e) {
-      throw new HopException(
-          "The excluded files of MCP configuration '"
-              + configuration.getName()
-              + "' are not a valid regular expression",
-          e);
-    }
   }
 }

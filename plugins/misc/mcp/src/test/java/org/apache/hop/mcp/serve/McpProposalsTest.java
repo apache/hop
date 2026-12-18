@@ -1,0 +1,106 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.mcp.serve;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class McpProposalsTest {
+
+  /** A clock that moves only when told to. */
+  private static final class TestClock extends Clock {
+    private Instant now = Instant.parse("2026-12-18T10:00:00Z");
+
+    @Override
+    public ZoneId getZone() {
+      return ZoneOffset.UTC;
+    }
+
+    @Override
+    public Clock withZone(ZoneId zone) {
+      return this;
+    }
+
+    @Override
+    public Instant instant() {
+      return now;
+    }
+  }
+
+  private static McpProposal add(McpProposals proposals, String path) {
+    return proposals.add(
+        stamp ->
+            new McpProposal(
+                stamp.id(),
+                "pipeline",
+                path,
+                false,
+                null,
+                "<pipeline/>",
+                "",
+                List.of(),
+                List.of(),
+                stamp.created(),
+                stamp.expires()));
+  }
+
+  @Test
+  void aProposalIsForgottenWhenItExpires() {
+    TestClock clock = new TestClock();
+    McpProposals proposals = new McpProposals(Duration.ofMinutes(10), clock);
+    McpProposal proposal = add(proposals, "a.hpl");
+    assertEquals(clock.now.plus(Duration.ofMinutes(10)), proposal.expires());
+
+    clock.now = clock.now.plus(Duration.ofMinutes(9));
+    assertNotNull(proposals.get(proposal.id()));
+    clock.now = clock.now.plus(Duration.ofMinutes(1));
+    assertNull(proposals.get(proposal.id()));
+    assertEquals(List.of(), proposals.list());
+  }
+
+  @Test
+  void theOldestGoesFirst() {
+    McpProposals proposals = new McpProposals(Duration.ofMinutes(10), new TestClock());
+    McpProposal first = add(proposals, "0.hpl");
+    McpProposal second = add(proposals, "1.hpl");
+    for (int i = 2; i <= McpProposals.MAX_PROPOSALS; i++) {
+      add(proposals, i + ".hpl");
+    }
+
+    assertNull(proposals.get(first.id()));
+    assertNotNull(proposals.get(second.id()));
+    assertEquals(McpProposals.MAX_PROPOSALS, proposals.list().size());
+    assertEquals("1.hpl", proposals.list().get(0).path());
+  }
+
+  @Test
+  void noExpiryMeansTheDefault() {
+    TestClock clock = new TestClock();
+    McpProposal proposal = add(new McpProposals(Duration.ZERO, clock), "a.hpl");
+    assertEquals(clock.now.plus(McpProposals.DEFAULT_EXPIRY), proposal.expires());
+  }
+}

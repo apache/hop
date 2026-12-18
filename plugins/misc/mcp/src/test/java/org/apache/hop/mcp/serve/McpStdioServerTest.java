@@ -32,13 +32,16 @@ import java.io.OutputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.McpTestEnvironment;
 import org.apache.hop.mcp.config.McpConfiguration;
@@ -48,6 +51,10 @@ import org.apache.hop.mcp.store.HarvestNode;
 import org.apache.hop.mcp.store.HarvestSource;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
 import org.apache.hop.mcp.store.sqlite.SqliteMcpKnowledgeStore;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +81,7 @@ class McpStdioServerTest {
 
   private IMcpKnowledgeStoreConnection connection;
   private McpConfiguration configuration;
+  private McpProposeTools proposeTools;
 
   @BeforeAll
   static void beforeAll() throws HopException {
@@ -162,8 +170,105 @@ class McpStdioServerTest {
   @Test
   void noToolsOutsideTheConfiguredScopes() throws Exception {
     configuration.setReadScope(false);
+    // Offered, but the configuration doesn't allow the propose scope
+    proposeTools =
+        new McpProposeTools(
+            tempDir.toString(),
+            null,
+            new Variables(),
+            new MemoryMetadataProvider(),
+            new McpRedactor(configuration.getRedactPatterns()),
+            new McpProposals(null));
     try (Client client = new Client("sales")) {
       assertEquals(0, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
+    }
+  }
+
+  @Test
+  void theProposeScopeProposesAChange() throws Exception {
+    Path home = tempDir.resolve("project");
+    Files.createDirectories(home);
+    IVariables variables = new Variables();
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("load");
+    pipelineMeta.addTransform(new TransformMeta("Dummy", "Read", new DummyMeta()));
+    Files.writeString(home.resolve("load.hpl"), pipelineMeta.getXml(variables));
+    configuration.setProposeScope(true);
+    proposeTools =
+        new McpProposeTools(
+            home.toString(),
+            null,
+            variables,
+            new MemoryMetadataProvider(),
+            new McpRedactor(configuration.getRedactPatterns()),
+            new McpProposals(null));
+
+    try (Client client = new Client("sales")) {
+      JsonNode tools = client.request("tools/list", JSON.createObjectNode()).path("tools");
+      Map<String, Boolean> readOnly = new LinkedHashMap<>();
+      tools.forEach(
+          tool ->
+              readOnly.put(
+                  tool.path("name").asText(),
+                  tool.path("annotations").path("readOnlyHint").asBoolean()));
+      assertEquals(
+          Map.of(
+              McpReadTools.LIST_NODES, true,
+              McpReadTools.GET_NODE, true,
+              McpReadTools.SEARCH_NODES, true,
+              McpProposeTools.PROPOSE_PIPELINE_CHANGE, false,
+              McpProposeTools.PROPOSE_WORKFLOW_CHANGE, false,
+              McpProposeTools.GET_PROPOSAL, true,
+              McpProposeTools.LIST_PROPOSALS, true),
+          readOnly);
+
+      JsonNode proposal =
+          client.callTool(
+              McpProposeTools.PROPOSE_PIPELINE_CHANGE,
+              Map.of(
+                  "path",
+                  "load.hpl",
+                  "edits",
+                  List.of(
+                      Map.of(
+                          "op",
+                          "add_transform",
+                          "name",
+                          "Write",
+                          "pluginId",
+                          "Dummy",
+                          "x",
+                          300,
+                          "y",
+                          100,
+                          "properties",
+                          Map.of()),
+                      Map.of("op", "add_hop", "from", "Read", "to", "Write", "enabled", true))));
+      assertTrue(
+          proposal.path("diff").asText().contains("+      <to>Write</to>"), proposal::toString);
+
+      JsonNode got =
+          client.callTool(McpProposeTools.GET_PROPOSAL, Map.of("id", proposal.path("id").asText()));
+      assertTrue(got.path("file").asText().contains("<name>Write</name>"), got::toString);
+      assertEquals(
+          "Edit 1 (delete_transform): 'name' is required",
+          client
+              .callToolError(
+                  McpProposeTools.PROPOSE_PIPELINE_CHANGE,
+                  Map.of("path", "load.hpl", "edits", List.of(Map.of("op", "delete_transform"))))
+              .path("content")
+              .path(0)
+              .path("text")
+              .asText());
+      assertFalse(Files.readString(home.resolve("load.hpl")).contains("Write"));
+    }
+  }
+
+  @Test
+  void noProposeToolsWithoutAProject() throws Exception {
+    configuration.setProposeScope(true);
+    try (Client client = new Client(null)) {
+      assertEquals(3, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
     }
   }
 
@@ -274,13 +379,17 @@ class McpStdioServerTest {
           server.tools(
               configuration,
               new McpReadTools(
-                  connection, project, new McpRedactor(configuration.getRedactPatterns())));
+                  connection, project, new McpRedactor(configuration.getRedactPatterns())),
+              proposeTools);
       serverThread =
           new Thread(
               () -> {
                 try {
                   server.serve(
-                      serverInput, serverOutput, tools, McpStdioServer.instructions(project));
+                      serverInput,
+                      serverOutput,
+                      tools,
+                      McpStdioServer.instructions(project, tools));
                 } catch (Throwable e) {
                   failure.set(e);
                 }

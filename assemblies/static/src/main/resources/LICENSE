@@ -1672,6 +1672,9 @@ This product bundles janino 3.1.9, which is available under a
 This product bundles janusgraph-driver 1.1.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 
+This product bundles java-diff-utils 4.18, which is available under a
+"Apache 2.0" license. For details, see LICENSE.
+
 This product bundles java-driver-core 4.17.0, which is available under a
 "Apache 2.0" license. For details, see LICENSE.
 

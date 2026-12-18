@@ -1,0 +1,172 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.mcp.serve;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
+import java.util.Map;
+import org.apache.hop.pipeline.edit.PipelineEdit;
+import org.apache.hop.workflow.edit.WorkflowEdit;
+import org.junit.jupiter.api.Test;
+
+class McpEditsTest {
+
+  private static List<Object> json(String json) throws Exception {
+    return new ObjectMapper().readValue(json, List.class);
+  }
+
+  @Test
+  void everyPipelineOperation() throws Exception {
+    List<PipelineEdit> edits =
+        McpEdits.pipelineEdits(
+            json(
+                """
+                [{"op": "add_transform", "name": "a", "pluginId": "Dummy", "x": 1, "y": 2,
+                  "properties": {"limit": 10, "lazy": true, "file.name": "x"}},
+                 {"op": "delete_transform", "name": "b"},
+                 {"op": "rename_transform", "name": "a", "newName": "c"},
+                 {"op": "configure_transform", "name": "c", "properties": {"k": "v"}},
+                 {"op": "replace_transform", "name": "c", "transformXml": "<transform/>"},
+                 {"op": "move_transform", "name": "c", "x": 3, "y": 4},
+                 {"op": "add_hop", "from": "c", "to": "d"},
+                 {"op": "delete_hop", "from": "c", "to": "d"},
+                 {"op": "change_hop", "from": "c", "to": "d", "enabled": false},
+                 {"op": "add_note", "text": "n", "x": 5, "y": 6, "width": 7}]
+                """));
+
+    assertEquals(
+        List.of(
+            new PipelineEdit.AddTransform(
+                "a", "Dummy", 1, 2, null, Map.of("limit", "10", "lazy", "true", "file.name", "x")),
+            new PipelineEdit.DeleteTransform("b"),
+            new PipelineEdit.RenameTransform("a", "c"),
+            new PipelineEdit.ConfigureTransform("c", Map.of("k", "v")),
+            new PipelineEdit.ReplaceTransform("c", "<transform/>"),
+            new PipelineEdit.SetTransformLocation("c", 3, 4),
+            new PipelineEdit.AddHop("c", "d", true),
+            new PipelineEdit.DeleteHop("c", "d"),
+            new PipelineEdit.ChangeHop("c", "d", false),
+            new PipelineEdit.AddNote("n", 5, 6, 7, null)),
+        edits);
+  }
+
+  @Test
+  void everyWorkflowOperation() throws Exception {
+    List<WorkflowEdit> edits =
+        McpEdits.workflowEdits(
+            json(
+                """
+                [{"op": "add_action", "name": "a", "pluginId": "DUMMY", "x": 1, "y": 2},
+                 {"op": "delete_action", "name": "b"},
+                 {"op": "rename_action", "name": "a", "newName": "c"},
+                 {"op": "configure_action", "name": "c", "properties": {"k": "v"}},
+                 {"op": "replace_action", "name": "c", "actionXml": "<action/>"},
+                 {"op": "move_action", "name": "c", "x": 3, "y": 4},
+                 {"op": "add_hop", "from": "c", "to": "d"},
+                 {"op": "add_hop", "from": "c", "to": "e", "evaluation": false},
+                 {"op": "delete_hop", "from": "c", "to": "d"},
+                 {"op": "change_hop", "from": "c", "to": "d", "unconditional": true},
+                 {"op": "add_note", "text": "n", "x": 5, "y": 6}]
+                """));
+
+    assertEquals(
+        List.of(
+            new WorkflowEdit.AddAction("a", "DUMMY", 1, 2, null),
+            new WorkflowEdit.DeleteAction("b"),
+            new WorkflowEdit.RenameAction("a", "c"),
+            new WorkflowEdit.ConfigureAction("c", Map.of("k", "v")),
+            new WorkflowEdit.ReplaceAction("c", "<action/>"),
+            new WorkflowEdit.SetActionLocation("c", 3, 4),
+            new WorkflowEdit.AddHop("c", "d", true, true, false),
+            new WorkflowEdit.AddHop("c", "e", true, false, false),
+            new WorkflowEdit.DeleteHop("c", "d"),
+            new WorkflowEdit.ChangeHop("c", "d", null, null, true),
+            new WorkflowEdit.AddNote("n", 5, 6, null, null)),
+        edits);
+  }
+
+  private static void assertRefused(String json, String message, boolean pipeline) {
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> {
+              if (pipeline) {
+                McpEdits.pipelineEdits(json(json));
+              } else {
+                McpEdits.workflowEdits(json(json));
+              }
+            });
+    assertTrue(e.getMessage().contains(message), e.getMessage());
+  }
+
+  @Test
+  void whatIsWrongIsNamedByEdit() {
+    assertRefused("[]", "'edits' is required", true);
+    assertRefused("[1]", "Edit 1 is not an object", true);
+    assertRefused("[{\"name\": \"a\"}]", "Edit 1: 'op' is required", true);
+    assertRefused(
+        "[{\"op\": \"delete_transform\", \"name\": \"a\"}, {\"op\": \"add_action\"}]",
+        "Edit 2 (add_action): unknown operation",
+        true);
+    assertRefused("[{\"op\": \"delete_transform\"}]", "Edit 1 (delete_transform): 'name'", true);
+    assertRefused(
+        "[{\"op\": \"move_transform\", \"name\": \"a\", \"x\": 1.5, \"y\": 1}]",
+        "'x' must be a whole number",
+        true);
+    assertRefused(
+        "[{\"op\": \"configure_transform\", \"name\": \"a\", \"properties\": {\"file\": {\"name\": \"x\"}}}]",
+        "dotted key",
+        true);
+    assertRefused(
+        "[{\"op\": \"configure_transform\", \"name\": \"a\", \"properties\": {}}]",
+        "'properties' is empty",
+        true);
+    assertRefused(
+        "[{\"op\": \"change_hop\", \"from\": \"a\", \"to\": \"b\"}]",
+        "'enabled' is required",
+        true);
+    assertRefused(
+        "[{\"op\": \"add_hop\", \"from\": \"a\", \"to\": \"b\", \"enabled\": \"yes\"}]",
+        "'enabled' must be true or false",
+        true);
+    assertRefused(
+        "[{\"op\": \"change_hop\", \"from\": \"a\", \"to\": \"b\"}]",
+        "give at least one of 'enabled', 'evaluation' and 'unconditional'",
+        false);
+    assertRefused(
+        "[{\"op\": \"add_transform\", \"name\": \"a\", \"pluginId\": \"Dummy\", \"x\": 1, \"y\": 1}]",
+        "unknown operation",
+        false);
+  }
+
+  @Test
+  void theSchemaIsJson() throws Exception {
+    ObjectMapper mapper = new ObjectMapper();
+    assertEquals(
+        McpEdits.PIPELINE_OPS.size(),
+        mapper.readTree(McpEdits.schema(true)).at("/items/properties/op/enum").size());
+    assertTrue(
+        mapper.readTree(McpEdits.schema(false)).at("/items/properties/actionXml").isObject());
+    assertTrue(
+        mapper.readTree(McpEdits.schema(true)).at("/items/properties/evaluation").isMissingNode());
+  }
+}

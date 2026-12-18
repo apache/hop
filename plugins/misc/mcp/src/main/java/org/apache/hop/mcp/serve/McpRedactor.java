@@ -23,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.encryption.Encr;
@@ -40,6 +41,8 @@ import org.apache.hop.mcp.store.HarvestNode;
  *       redacted.
  *   <li>A password encoded by Hop, such as {@code Encrypted 2be98afc86aa7f2e4cb79ce10df90acde}, is
  *       redacted wherever it appears.
+ *   <li>In the XML of a pipeline or workflow, the text of an element whose name matches a pattern,
+ *       such as {@code <password>}, is redacted.
  * </ul>
  *
  * <p>A pattern matches a whole name or value, ignoring case: {@code *} matches any text and {@code
@@ -47,6 +50,10 @@ import org.apache.hop.mcp.store.HarvestNode;
  */
 public final class McpRedactor {
   public static final String REDACTED = "[redacted]";
+
+  /** An element with text and no child elements, on one line: name, attributes, text. */
+  private static final Pattern ELEMENT =
+      Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^>]*)?>([^<\\r\\n]+)</\\1>");
 
   private final List<Pattern> patterns;
   private final Pattern encodedPassword;
@@ -87,6 +94,31 @@ public final class McpRedactor {
       return REDACTED;
     }
     return encodedPassword.matcher(text).replaceAll(REDACTED);
+  }
+
+  /**
+   * The XML of a pipeline or workflow, or a diff of one, as it may be served: the text of each
+   * element whose name matches a pattern is redacted, and encoded passwords are.
+   */
+  public String redactXml(String xml) {
+    if (xml == null) {
+      return null;
+    }
+    Matcher matcher = ELEMENT.matcher(xml);
+    StringBuilder redacted = new StringBuilder();
+    while (matcher.find()) {
+      String replacement =
+          matches(matcher.group(1))
+              ? matcher.group().substring(0, matcher.start(3) - matcher.start())
+                  + REDACTED
+                  + "</"
+                  + matcher.group(1)
+                  + ">"
+              : matcher.group();
+      matcher.appendReplacement(redacted, Matcher.quoteReplacement(replacement));
+    }
+    matcher.appendTail(redacted);
+    return encodedPassword.matcher(redacted).replaceAll(REDACTED);
   }
 
   /** A node as it may be served. */
