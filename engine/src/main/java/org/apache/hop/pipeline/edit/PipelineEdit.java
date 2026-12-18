@@ -1,0 +1,88 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.pipeline.edit;
+
+import java.util.Map;
+
+/**
+ * One change to a pipeline, as {@link PipelineEditor} checks and applies it. Transforms are named
+ * by their name in the pipeline; properties by their {@code HopMetadataProperty} key, dotted for a
+ * nested one ({@code file.name}).
+ */
+public sealed interface PipelineEdit {
+
+  /**
+   * Add a transform.
+   *
+   * @param name the name of the new transform
+   * @param pluginId the transform plugin, such as {@code Dummy}
+   * @param x where to put it on the canvas
+   * @param y where to put it on the canvas
+   * @param transformXml optional: a {@code <transform>} element to take the settings from; the
+   *     plugin id falls back on its {@code <type>}
+   * @param properties optional: properties to set after that
+   */
+  record AddTransform(
+      String name,
+      String pluginId,
+      int x,
+      int y,
+      String transformXml,
+      Map<String, String> properties)
+      implements PipelineEdit {}
+
+  /** Delete a transform and every hop to or from it. */
+  record DeleteTransform(String name) implements PipelineEdit {}
+
+  /** Rename a transform. Hops follow it. */
+  record RenameTransform(String name, String newName) implements PipelineEdit {}
+
+  /** Set properties of a transform. */
+  record ConfigureTransform(String name, Map<String, String> properties) implements PipelineEdit {}
+
+  /**
+   * Replace the settings of a transform with those of a {@code <transform>} element of the same
+   * plugin. Its name and place on the canvas stay.
+   */
+  record ReplaceTransform(String name, String transformXml) implements PipelineEdit {}
+
+  /** Move a transform on the canvas. */
+  record SetTransformLocation(String name, int x, int y) implements PipelineEdit {}
+
+  /** Add a hop. */
+  record AddHop(String from, String to, boolean enabled) implements PipelineEdit {}
+
+  /** Delete the hop from one transform to another. */
+  record DeleteHop(String from, String to) implements PipelineEdit {}
+
+  /**
+   * Change the hop from one transform to another.
+   *
+   * @param enabled whether the hop is enabled; null leaves it as it is
+   */
+  record ChangeHop(String from, String to, Boolean enabled) implements PipelineEdit {}
+
+  /**
+   * Add a note to the canvas.
+   *
+   * @param width the width, or null for the default
+   * @param height the height, or null for the default
+   */
+  record AddNote(String text, int x, int y, Integer width, Integer height)
+      implements PipelineEdit {}
+}

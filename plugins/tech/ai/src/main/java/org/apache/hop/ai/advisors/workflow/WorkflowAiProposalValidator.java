@@ -18,33 +18,34 @@
 package org.apache.hop.ai.advisors.workflow;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import org.apache.hop.ai.advisor.AiProposal;
 import org.apache.hop.ai.advisor.AiProposalValidation;
 import org.apache.hop.ai.engine.AiMetadataProposalSupport;
 import org.apache.hop.ai.engine.AiProposalParamSupport;
 import org.apache.hop.ai.engine.AiProposalTypes;
 import org.apache.hop.ai.engine.AiProposalXmlSupport;
-import org.apache.hop.ai.engine.AiTransformConfigSupport;
-import org.apache.hop.core.plugins.ActionPluginType;
-import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.edit.EditCheck;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.workflow.WorkflowMeta;
-import org.apache.hop.workflow.action.ActionMeta;
+import org.apache.hop.workflow.edit.WorkflowEdit;
+import org.apache.hop.workflow.edit.WorkflowEditor;
 
-/** Validates AI workflow proposals against the open graph before the user applies them. */
+/**
+ * Validates AI workflow proposals against the open graph before the user applies them.
+ *
+ * <p>The proposal's own parameters are checked here: that the ones a type needs are there, and that
+ * locations are numbers and flags Y or N. What the change does to the workflow (names that exist or
+ * are taken, a replacement of another plugin) is checked by {@link WorkflowEditor}, the same as for
+ * any other edit.
+ */
 public final class WorkflowAiProposalValidator {
-  private static final String CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_LOCATION_NOT_INTEGERS =
+  private static final String CONST_LOCATION_NOT_INTEGERS =
       "WorkflowAiProposalValidator.LocationNotIntegers";
-  private static final String CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NAME_REQUIRED =
+  private static final String CONST_ACTION_NAME_REQUIRED =
       "WorkflowAiProposalValidator.ActionNameRequired";
-  private static final String CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NOT_FOUND =
-      "WorkflowAiProposalValidator.ActionNotFound";
-  private static final String CONST_ACTION_NAME = "actionName";
 
   private static final Class<?> PKG = WorkflowAiProposalValidator.class;
 
@@ -63,18 +64,41 @@ public final class WorkflowAiProposalValidator {
     if (proposals == null) {
       return results;
     }
-    Set<String> reservedNames = new HashSet<>();
-    for (AiProposal proposal : proposals) {
-      results.add(validateOne(workflowMeta, proposal, reservedNames, metadataProvider));
+    // The proposals that pass the checks here become edits, which the editor checks as one batch:
+    // an action added by one proposal exists for the next.
+    List<WorkflowEdit> edits = new ArrayList<>();
+    List<Integer> editProposals = new ArrayList<>();
+    for (int i = 0; i < proposals.size(); i++) {
+      AiProposal proposal = proposals.get(i);
+      AiProposalValidation result = validateParameters(workflowMeta, proposal, metadataProvider);
+      if (result == null) {
+        try {
+          edits.add(WorkflowAiProposalEdits.toEdit(proposal));
+          editProposals.add(i);
+        } catch (Exception e) {
+          result =
+              blocked(
+                  proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.InvalidXml"));
+        }
+      }
+      results.add(result);
+    }
+    if (!edits.isEmpty()) {
+      List<EditCheck> checks = WorkflowEditor.check(workflowMeta, edits, metadataProvider);
+      for (int k = 0; k < checks.size(); k++) {
+        int index = editProposals.get(k);
+        results.set(index, fromCheck(proposals.get(index), checks.get(k)));
+      }
     }
     return results;
   }
 
-  private static AiProposalValidation validateOne(
-      WorkflowMeta workflowMeta,
-      AiProposal proposal,
-      Set<String> reservedNames,
-      IHopMetadataProvider metadataProvider) {
+  /**
+   * The result for a proposal that is decided here, or null when its parameters are complete and
+   * the editor checks the change itself.
+   */
+  private static AiProposalValidation validateParameters(
+      WorkflowMeta workflowMeta, AiProposal proposal, IHopMetadataProvider metadataProvider) {
     AiProposalTypes type = AiProposalTypes.of(proposal);
     if (type == null) {
       return blocked(
@@ -92,16 +116,15 @@ public final class WorkflowAiProposalValidator {
       return blocked(proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.NoGraph"));
     }
     return switch (type) {
-      case ADD_ACTION -> validateAddAction(workflowMeta, proposal, reservedNames);
-      case DELETE_ACTION -> validateDeleteAction(workflowMeta, proposal);
-      case RENAME_ACTION -> validateRenameAction(workflowMeta, proposal, reservedNames);
-      case ADD_WORKFLOW_HOP -> validateAddWorkflowHop(workflowMeta, proposal, reservedNames);
-      case DELETE_WORKFLOW_HOP -> validateDeleteWorkflowHop(workflowMeta, proposal);
-      case SET_ACTION_LOCATION -> validateSetActionLocation(workflowMeta, proposal);
+      case ADD_ACTION -> validateAddAction(proposal);
+      case DELETE_ACTION, CONFIGURE_ACTION -> requireActionName(proposal);
+      case RENAME_ACTION -> validateRenameAction(proposal);
+      case ADD_WORKFLOW_HOP -> validateAddWorkflowHop(proposal);
+      case DELETE_WORKFLOW_HOP -> requireHopEnds(proposal);
+      case SET_ACTION_LOCATION -> validateSetActionLocation(proposal);
       case ADD_WORKFLOW_NOTE -> validateAddWorkflowNote(proposal);
-      case CONFIGURE_ACTION -> validateConfigureAction(workflowMeta, proposal, reservedNames);
       case CLIPBOARD_ACTIONS -> validateClipboardActions(proposal);
-      case REPLACE_ACTION -> validateReplaceAction(workflowMeta, proposal);
+      case REPLACE_ACTION -> validateReplaceAction(proposal);
       case CLIPBOARD_METADATA, SAVE_METADATA ->
           AiMetadataProposalSupport.validate(proposal, metadataProvider);
       default ->
@@ -110,186 +133,76 @@ public final class WorkflowAiProposalValidator {
     };
   }
 
-  private static AiProposalValidation validateAddAction(
-      WorkflowMeta workflowMeta, AiProposal proposal, Set<String> reservedNames) {
-    String pluginId = proposal.parameter("actionPluginId");
-    String name = proposal.parameter("name");
-    if (Utils.isEmpty(pluginId)) {
+  private static AiProposalValidation validateAddAction(AiProposal proposal) {
+    if (Utils.isEmpty(proposal.parameter(WorkflowAiProposalEdits.ACTION_PLUGIN_ID))) {
       return blocked(
           proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.PluginIdRequired"));
     }
-    if (Utils.isEmpty(name)) {
+    if (Utils.isEmpty(proposal.parameter(WorkflowAiProposalEdits.NAME))) {
       return blocked(
           proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.NameRequired"));
     }
-    if (PluginRegistry.getInstance().findPluginWithId(ActionPluginType.class, pluginId) == null) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, "WorkflowAiProposalValidator.UnknownPlugin", pluginId));
-    }
-    if (workflowMeta.findAction(name) != null || reservedNames.contains(name.trim())) {
-      return blocked(
-          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.NameExists", name));
-    }
     if (!AiProposalParamSupport.parseLocation(proposal).isValid()) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_LOCATION_NOT_INTEGERS));
+      return blocked(proposal, BaseMessages.getString(PKG, CONST_LOCATION_NOT_INTEGERS));
     }
-    reservedNames.add(name.trim());
-    return ok(proposal);
+    return null;
   }
 
-  private static AiProposalValidation validateConfigureAction(
-      WorkflowMeta workflowMeta, AiProposal proposal, Set<String> reservedNames) {
-    String actionName = proposal.parameter(CONST_ACTION_NAME);
-    if (Utils.isEmpty(actionName)) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NAME_REQUIRED));
+  private static AiProposalValidation requireActionName(AiProposal proposal) {
+    if (Utils.isEmpty(proposal.parameter(WorkflowAiProposalEdits.ACTION_NAME))) {
+      return blocked(proposal, BaseMessages.getString(PKG, CONST_ACTION_NAME_REQUIRED));
     }
-    // An action added earlier in the same list exists by the time this one is applied.
-    if (workflowMeta.findAction(actionName) == null && !reservedNames.contains(actionName.trim())) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(
-              PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NOT_FOUND, actionName));
-    }
-    if (!AiTransformConfigSupport.hasConfig(proposal)) {
-      return blocked(
-          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.NoConfiguration"));
-    }
-    return ok(proposal);
+    return null;
   }
 
-  private static AiProposalValidation validateDeleteAction(
-      WorkflowMeta workflowMeta, AiProposal proposal) {
-    String actionName = proposal.parameter(CONST_ACTION_NAME);
-    if (Utils.isEmpty(actionName)) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NAME_REQUIRED));
+  private static AiProposalValidation validateRenameAction(AiProposal proposal) {
+    AiProposalValidation nameRequired = requireActionName(proposal);
+    if (nameRequired != null) {
+      return nameRequired;
     }
-    if (workflowMeta.findAction(actionName) == null) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(
-              PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NOT_FOUND, actionName));
-    }
-    return ok(proposal);
-  }
-
-  private static AiProposalValidation validateRenameAction(
-      WorkflowMeta workflowMeta, AiProposal proposal, Set<String> reservedNames) {
-    String actionName = proposal.parameter(CONST_ACTION_NAME);
-    String newName = proposal.parameter("newName");
-    if (Utils.isEmpty(actionName)) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NAME_REQUIRED));
-    }
-    if (Utils.isEmpty(newName)) {
+    if (Utils.isEmpty(proposal.parameter(WorkflowAiProposalEdits.NEW_NAME))) {
       return blocked(
           proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.NewNameRequired"));
     }
-    if (workflowMeta.findAction(actionName) == null) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(
-              PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NOT_FOUND, actionName));
-    }
-    if (!actionName.trim().equals(newName.trim())
-        && (workflowMeta.findAction(newName) != null || reservedNames.contains(newName.trim()))) {
-      return blocked(
-          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.NameExists", newName));
-    }
-    reservedNames.add(newName.trim());
-    return ok(proposal);
+    return null;
   }
 
-  private static AiProposalValidation validateAddWorkflowHop(
-      WorkflowMeta workflowMeta, AiProposal proposal, Set<String> reservedNames) {
-    String fromName = proposal.parameter("fromAction");
-    String toName = proposal.parameter("toAction");
-    if (Utils.isEmpty(fromName) || Utils.isEmpty(toName)) {
+  private static AiProposalValidation requireHopEnds(AiProposal proposal) {
+    if (Utils.isEmpty(proposal.parameter(WorkflowAiProposalEdits.FROM_ACTION))
+        || Utils.isEmpty(proposal.parameter(WorkflowAiProposalEdits.TO_ACTION))) {
       return blocked(
           proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.HopEndsRequired"));
     }
-    if (!actionExists(workflowMeta, fromName, reservedNames)) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, "WorkflowAiProposalValidator.FromActionNotFound", fromName));
+    return null;
+  }
+
+  private static AiProposalValidation validateAddWorkflowHop(AiProposal proposal) {
+    AiProposalValidation endsRequired = requireHopEnds(proposal);
+    if (endsRequired != null) {
+      return endsRequired;
     }
-    if (!actionExists(workflowMeta, toName, reservedNames)) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, "WorkflowAiProposalValidator.ToActionNotFound", toName));
-    }
-    ActionMeta from = workflowMeta.findAction(fromName);
-    ActionMeta to = workflowMeta.findAction(toName);
-    if (fromName.trim().equals(toName.trim())) {
-      return blocked(
-          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.HopToItself"));
-    }
-    if (from != null && to != null && workflowMeta.findWorkflowHop(from, to) != null) {
-      return warning(
-          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.HopExists"));
-    }
-    if (!Utils.isEmpty(proposal.parameter("unconditional"))
-        && !AiProposalParamSupport.isYesNo(proposal.parameter("unconditional"))) {
+    String unconditional = proposal.parameter(WorkflowAiProposalEdits.UNCONDITIONAL);
+    if (!Utils.isEmpty(unconditional) && !AiProposalParamSupport.isYesNo(unconditional)) {
       return blocked(
           proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.UnconditionalYesNo"));
     }
-    if (!Utils.isEmpty(proposal.parameter("evaluation"))
-        && !AiProposalParamSupport.isYesNo(proposal.parameter("evaluation"))) {
+    String evaluation = proposal.parameter(WorkflowAiProposalEdits.EVALUATION);
+    if (!Utils.isEmpty(evaluation) && !AiProposalParamSupport.isYesNo(evaluation)) {
       return blocked(
           proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.EvaluationYesNo"));
     }
-    return ok(proposal);
+    return null;
   }
 
-  private static AiProposalValidation validateDeleteWorkflowHop(
-      WorkflowMeta workflowMeta, AiProposal proposal) {
-    String fromName = proposal.parameter("fromAction");
-    String toName = proposal.parameter("toAction");
-    if (Utils.isEmpty(fromName) || Utils.isEmpty(toName)) {
-      return blocked(
-          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.HopEndsRequired"));
-    }
-    ActionMeta from = workflowMeta.findAction(fromName);
-    ActionMeta to = workflowMeta.findAction(toName);
-    if (from == null || to == null) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, "WorkflowAiProposalValidator.HopEndpointsNotFound"));
-    }
-    if (workflowMeta.findWorkflowHop(from, to) == null) {
-      return blocked(
-          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.HopNotFound"));
-    }
-    return ok(proposal);
-  }
-
-  private static AiProposalValidation validateSetActionLocation(
-      WorkflowMeta workflowMeta, AiProposal proposal) {
-    String actionName = proposal.parameter(CONST_ACTION_NAME);
-    if (Utils.isEmpty(actionName)) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NAME_REQUIRED));
-    }
-    if (workflowMeta.findAction(actionName) == null) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(
-              PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NOT_FOUND, actionName));
+  private static AiProposalValidation validateSetActionLocation(AiProposal proposal) {
+    AiProposalValidation nameRequired = requireActionName(proposal);
+    if (nameRequired != null) {
+      return nameRequired;
     }
     if (!AiProposalParamSupport.parseLocation(proposal).isValid()) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_LOCATION_NOT_INTEGERS));
+      return blocked(proposal, BaseMessages.getString(PKG, CONST_LOCATION_NOT_INTEGERS));
     }
-    return ok(proposal);
+    return null;
   }
 
   private static AiProposalValidation validateClipboardActions(AiProposal proposal) {
@@ -306,60 +219,40 @@ public final class WorkflowAiProposalValidator {
         proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.ClipboardPaste"));
   }
 
-  private static AiProposalValidation validateReplaceAction(
-      WorkflowMeta workflowMeta, AiProposal proposal) {
-    String actionName = proposal.parameter(CONST_ACTION_NAME);
-    if (Utils.isEmpty(actionName)) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NAME_REQUIRED));
+  private static AiProposalValidation validateReplaceAction(AiProposal proposal) {
+    AiProposalValidation nameRequired = requireActionName(proposal);
+    if (nameRequired != null) {
+      return nameRequired;
     }
-    ActionMeta existing = workflowMeta.findAction(actionName);
-    if (existing == null) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(
-              PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_ACTION_NOT_FOUND, actionName));
-    }
-    String xml = AiProposalXmlSupport.xmlParam(proposal);
-    String error = AiProposalXmlSupport.validateWorkflowXml(xml);
+    String error =
+        AiProposalXmlSupport.validateWorkflowXml(AiProposalXmlSupport.xmlParam(proposal));
     if (error != null) {
       return blocked(proposal, error);
     }
-    try {
-      List<String> ids = AiProposalXmlSupport.actionPluginIds(xml);
-      String existingId = existing.getAction() != null ? existing.getAction().getPluginId() : "";
-      if (!ids.isEmpty() && !Utils.isEmpty(existingId) && !existingId.equals(ids.get(0))) {
-        return blocked(
-            proposal,
-            BaseMessages.getString(
-                PKG, "WorkflowAiProposalValidator.PluginIdMismatch", ids.get(0), existingId));
-      }
-    } catch (Exception e) {
-      return blocked(
-          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.InvalidXml"));
-    }
-    if (AiProposalXmlSupport.containsSecrets(xml)) {
-      return warning(
-          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.ReplaceSecrets"));
-    }
-    return warning(
-        proposal,
-        BaseMessages.getString(
-            PKG, "WorkflowAiProposalValidator.ReplaceConfiguration", actionName));
+    return null;
   }
 
   private static AiProposalValidation validateAddWorkflowNote(AiProposal proposal) {
-    if (Utils.isEmpty(proposal.parameter("text"))) {
+    if (Utils.isEmpty(proposal.parameter(WorkflowAiProposalEdits.TEXT))) {
       return blocked(
           proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.TextRequired"));
     }
     if (!AiProposalParamSupport.parseLocation(proposal).isValid()) {
-      return blocked(
-          proposal,
-          BaseMessages.getString(PKG, CONST_WORKFLOW_AI_PROPOSAL_VALIDATOR_LOCATION_NOT_INTEGERS));
+      return blocked(proposal, BaseMessages.getString(PKG, CONST_LOCATION_NOT_INTEGERS));
     }
-    return ok(proposal);
+    return null;
+  }
+
+  private static AiProposalValidation fromCheck(AiProposal proposal, EditCheck check) {
+    if (check.blocked()) {
+      return blocked(proposal, check.message());
+    }
+    if (AiProposalTypes.of(proposal) == AiProposalTypes.REPLACE_ACTION
+        && AiProposalXmlSupport.containsSecrets(AiProposalXmlSupport.xmlParam(proposal))) {
+      return warning(
+          proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.ReplaceSecrets"));
+    }
+    return check.isWarning() ? warning(proposal, check.message()) : ok(proposal);
   }
 
   private static AiProposalValidation ok(AiProposal proposal) {
@@ -382,11 +275,5 @@ public final class WorkflowAiProposalValidator {
     result.setReason(reason);
     result.setWarning(warning);
     return result;
-  }
-
-  private static boolean actionExists(
-      WorkflowMeta workflowMeta, String name, Set<String> reservedNames) {
-    return workflowMeta.findAction(name) != null
-        || (reservedNames != null && reservedNames.contains(name.trim()));
   }
 }

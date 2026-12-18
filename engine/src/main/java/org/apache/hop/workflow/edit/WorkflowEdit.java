@@ -1,0 +1,90 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.workflow.edit;
+
+import java.util.Map;
+
+/**
+ * One change to a workflow, as {@link WorkflowEditor} checks and applies it. Actions are named by
+ * their name in the workflow; properties by their {@code HopMetadataProperty} key, dotted for a
+ * nested one.
+ */
+public sealed interface WorkflowEdit {
+
+  /**
+   * Add an action.
+   *
+   * @param name the name of the new action
+   * @param pluginId the action plugin, such as {@code SPECIAL} for Start
+   * @param x where to put it on the canvas
+   * @param y where to put it on the canvas
+   * @param properties optional: properties to set on the new action
+   */
+  record AddAction(String name, String pluginId, int x, int y, Map<String, String> properties)
+      implements WorkflowEdit {}
+
+  /** Delete an action and every hop to or from it. */
+  record DeleteAction(String name) implements WorkflowEdit {}
+
+  /** Rename an action. Hops follow it. */
+  record RenameAction(String name, String newName) implements WorkflowEdit {}
+
+  /** Set properties of an action. */
+  record ConfigureAction(String name, Map<String, String> properties) implements WorkflowEdit {}
+
+  /**
+   * Replace the settings of an action with those of an {@code <action>} element of the same plugin.
+   * Its name and place on the canvas stay.
+   */
+  record ReplaceAction(String name, String actionXml) implements WorkflowEdit {}
+
+  /** Move an action on the canvas. */
+  record SetActionLocation(String name, int x, int y) implements WorkflowEdit {}
+
+  /**
+   * Add a hop.
+   *
+   * @param evaluation followed when the action succeeds (true) or fails (false); not used when the
+   *     hop is unconditional
+   * @param unconditional followed whatever the result of the action
+   */
+  record AddHop(String from, String to, boolean enabled, boolean evaluation, boolean unconditional)
+      implements WorkflowEdit {}
+
+  /** Delete the hop from one action to another. */
+  record DeleteHop(String from, String to) implements WorkflowEdit {}
+
+  /**
+   * Change the hop from one action to another. A null value leaves that setting as it is.
+   *
+   * @param evaluation followed when the action succeeds (true) or fails (false)
+   * @param unconditional followed whatever the result of the action
+   */
+  record ChangeHop(
+      String from, String to, Boolean enabled, Boolean evaluation, Boolean unconditional)
+      implements WorkflowEdit {}
+
+  /**
+   * Add a note to the canvas.
+   *
+   * @param width the width, or null for the default
+   * @param height the height, or null for the default
+   */
+  record AddNote(String text, int x, int y, Integer width, Integer height)
+      implements WorkflowEdit {}
+}

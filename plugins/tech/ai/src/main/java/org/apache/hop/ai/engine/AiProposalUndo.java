@@ -17,7 +17,9 @@
 
 package org.apache.hop.ai.engine;
 
+import org.apache.hop.core.edit.IEditUndoListener;
 import org.apache.hop.core.gui.IUndo;
+import org.apache.hop.core.gui.Point;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.apache.hop.ui.hopgui.file.IHopFileTypeHandler;
 import org.apache.hop.ui.hopgui.file.shared.ISnapshotUndoSupport;
@@ -26,6 +28,43 @@ import org.apache.hop.ui.hopgui.file.shared.ISnapshotUndoSupport;
 public final class AiProposalUndo {
 
   private AiProposalUndo() {}
+
+  /**
+   * Records the changes of a batch in the graph's undo history, and starts that history again from
+   * the restored state when the batch is rolled back.
+   */
+  public static IEditUndoListener listener(HopGui hopGui, IUndo meta) {
+    if (hopGui == null || meta == null) {
+      return IEditUndoListener.NONE;
+    }
+    return new IEditUndoListener() {
+      @Override
+      public void added(Object[] objects, int[] indexes, boolean chain) {
+        hopGui.undoDelegate.addUndoNew(meta, objects, indexes, chain);
+      }
+
+      @Override
+      public void deleted(Object[] objects, int[] indexes, boolean chain) {
+        hopGui.undoDelegate.addUndoDelete(meta, objects, indexes, chain);
+      }
+
+      @Override
+      public void changed(Object[] before, Object[] after, int[] indexes, boolean chain) {
+        hopGui.undoDelegate.addUndoChange(meta, before, after, indexes, chain);
+      }
+
+      @Override
+      public void moved(
+          Object[] objects, int[] indexes, Point[] previous, Point[] current, boolean chain) {
+        hopGui.undoDelegate.addUndoPosition(meta, objects, indexes, previous, current, chain);
+      }
+
+      @Override
+      public void restored() {
+        forgetPartialChange(hopGui, meta);
+      }
+    };
+  }
 
   /**
    * After the pipeline or workflow was put back as it was before a failed batch, the graph's undo
