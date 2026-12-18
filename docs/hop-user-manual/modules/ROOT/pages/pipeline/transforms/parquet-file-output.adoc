@@ -58,6 +58,14 @@ Write to Amazon AWS S3 : `s3://my-bucket-name/transactions`
 
 Write to a local folder : `/my/folder/customer-data`
 
+|Accept file name from field
+|Check this box if you want to use file names from a field.
+When this box is checked, the use of partitioning is disabled and only one file is open at a time.
+This means the file name field must be sorted beforehand, because Parquet files cannot be reopened once the footer has been written.
+
+|Field that contains the file name
+|Specify the field that contains the file names
+
 |Extension
 |This is the extension of the file.
 Usually this is simply `parquet`
