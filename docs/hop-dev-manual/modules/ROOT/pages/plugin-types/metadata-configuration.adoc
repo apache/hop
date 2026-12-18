@@ -108,6 +108,25 @@ A transform or action that lets the user pick a dataset stores a `CatalogDataset
 `CatalogSchemas.read(...)` reads the fields of such a dataset and throws a `HopException` that says why when the catalog can't give them; `CatalogFieldTypes.toRowMeta(...)` turns them into Hop fields.
 A transform dialog with a field table gets the *Get fields from data catalog* button with `CatalogFieldsDialog.getFields(...)` from the `ui` module, shown when `CatalogFieldsDialog.isAvailable(metadataProvider)`.
 
+== MCP knowledge store
+
+An MCP knowledge store plugin is one kind of store behind the *MCP Knowledge Store* metadata type (`mcp-knowledge-store`): where `hop mcp harvest` writes nodes and edges, and where an MCP server reads them.
+The MCP plugin comes with a SQLite store.
+
+Annotation:: `@McpKnowledgeStorePlugin`, together with `@GuiPlugin` for the options
+Implement:: `IMcpKnowledgeStore`, in practice by extending `BaseMcpKnowledgeStore`, and `IMcpKnowledgeStoreConnection`
+Plugin type:: `McpKnowledgeStorePluginType`, id `MCP_KNOWLEDGE_STORE`
+Examples:: `plugins/misc/mcp` (`SqliteMcpKnowledgeStore`)
+
+The plugin type lives in the MCP plugin, not in Hop's core, so nothing registers it at startup.
+`McpKnowledgeStorePluginType.registerWithHop()` registers it and searches its plugins the first time a store is asked for.
+Because the interfaces are in the MCP plugin's class loader, a store plugin goes in the MCP plugin folder.
+
+The plugin class holds the configuration as `@HopMetadataProperty` fields, with `@GuiWidgetElement(parentId = McpKnowledgeStoreMeta.GUI_PLUGIN_ELEMENT_PARENT_ID)` for the editor.
+`connect(log, variables, metadataProvider)` returns an open connection; close it when done.
+`replaceSource(...)` replaces everything one source (a file, a metadata object, a plugin) contributes, in one transaction.
+The harvest compares `getSourceHashes(prefix)` with the content hash of each source and only writes what changed, so a store doesn't need to detect changes itself.
+
 == Configuration options
 
 A configuration plugin adds options to an *existing* Hop command line tool, and — with one extra annotation — a tab in the GUI options dialog.
