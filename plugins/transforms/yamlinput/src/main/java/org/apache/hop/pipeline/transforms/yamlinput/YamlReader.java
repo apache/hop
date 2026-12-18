@@ -32,6 +32,7 @@ import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
@@ -439,6 +440,7 @@ public class YamlReader {
       return null;
     }
 
+    Objects.requireNonNull(valueMeta, "a field of the row has no value metadata");
     Object normalizedValue = normalizeList(value);
 
     return switch (valueMeta.getType()) {

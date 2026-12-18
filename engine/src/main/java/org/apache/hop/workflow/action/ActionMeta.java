@@ -387,7 +387,7 @@ public class ActionMeta
   }
 
   public String getDescription() {
-    return action.getDescription();
+    return action == null ? null : action.getDescription();
   }
 
   @SuppressWarnings("javabugs:S2259") // a workflow's action metadata always holds an action

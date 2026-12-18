@@ -115,6 +115,7 @@ public class BlockBlobAppendOutputStream extends OutputStream {
   }
 
   @Override
+  @SuppressWarnings("javabugs:S6466") // the block size is positive: a full block is staged first
   public void write(int b) throws IOException {
     if (buffered == block.length) {
       stageBufferedBlock();

@@ -28,6 +28,7 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
@@ -66,9 +67,8 @@ public final class HopMetadataCopyUtil {
    * @param target The object to copy the properties into, usually a shallow clone of the source
    */
   public static void copyMetadataProperties(Object source, Object target) {
-    if (source == null || target == null) {
-      return;
-    }
+    Objects.requireNonNull(source, "source");
+    Objects.requireNonNull(target, "target");
     copyProperties(source, target, new IdentityHashMap<>());
   }
 

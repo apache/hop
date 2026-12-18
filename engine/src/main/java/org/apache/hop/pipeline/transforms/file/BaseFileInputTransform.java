@@ -315,6 +315,7 @@ public abstract class BaseFileInputTransform<
   }
 
   /** Prepare file-dependent data for fill additional fields. */
+  @SuppressWarnings("javabugs:S2259") // only called with the file being read, never null
   protected void fillFileAdditionalFields(Data data, FileObject file) throws FileSystemException {
     data.shortFilename = file.getName().getBaseName();
     data.path = HopVfs.getFilename(file.getParent());

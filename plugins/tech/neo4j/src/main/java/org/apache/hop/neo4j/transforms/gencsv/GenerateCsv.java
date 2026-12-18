@@ -621,6 +621,10 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
 
       ValueMetaGraph valueMetaGraph =
           (ValueMetaGraph) inputRowMeta.getValueMeta(data.graphFieldIndex);
+      if (valueMetaGraph == null) {
+        throw new HopException(
+            "Unable to find graph field '" + meta.getGraphFieldName() + "' in the input row");
+      }
       GraphData graphData = valueMetaGraph.getGraphData(row[data.graphFieldIndex]);
       if (graphData == null) {
         // An empty graph value has nothing to add, as in writeGraphDataToCsvFiles()

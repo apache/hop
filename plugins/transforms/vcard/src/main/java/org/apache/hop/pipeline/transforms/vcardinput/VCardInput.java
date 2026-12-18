@@ -171,6 +171,7 @@ public class VCardInput extends BaseTransform<VCardInputMeta, VCardInputData> {
     }
   }
 
+  @SuppressWarnings("javabugs:S2259") // the file list holds no null files
   private boolean openAndParseNextFile() throws HopTransformException {
     closeCurrentFile();
     data.file = data.files.getFile(data.filenr);

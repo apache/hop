@@ -88,8 +88,11 @@ public class ModPartitioner extends BasePartitioner {
 
     long value;
 
-    @SuppressWarnings("javabugs:S2259") // the index was looked up in this row metadata
     IValueMeta valueMeta = rowMeta.getValueMeta(partitionColumnIndex);
+    if (valueMeta == null) {
+      throw new HopTransformException(
+          "Unable to find partitioning field name [" + fieldName + "] in the row: " + rowMeta);
+    }
     Object valueData = row[partitionColumnIndex];
 
     switch (valueMeta.getType()) {

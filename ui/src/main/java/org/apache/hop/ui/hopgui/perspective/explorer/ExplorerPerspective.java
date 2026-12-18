@@ -2142,6 +2142,7 @@ public class ExplorerPerspective implements IHopPerspective, TabClosable, IFileD
    * Update a closed file's name attribute if it has name synchronization enabled. This is called
    * when renaming a file that is not currently open in any tab.
    */
+  @SuppressWarnings("javabugs:S2259") // the renamed file is never null, so neither is its name
   private void updateClosedFileIfNameSynchronized(FileObject targetFile) {
     try {
       String filename = HopVfs.getFilename(targetFile);
