@@ -168,22 +168,17 @@ public class SalesforceBulkLoad
     if (Utils.isEmpty(data.request.getSalesforceObject())) {
       throw new HopException(BaseMessages.getString(PKG, "SalesforceBulkLoad.Error.NoObject"));
     }
-    data.idIndex = indexOf(meta.getSalesforceIdField());
-    data.jobIdIndex = indexOf(meta.getJobIdField());
-    data.successIndex = indexOf(meta.getSuccessField());
-    data.errorIndex = indexOf(meta.getErrorField());
+    // getFields() appends the output fields after the input fields, in this order. Hop renames
+    // one that has the name of an input field, so a lookup by name could find the input field.
+    int next = data.inputRowMeta.size();
+    data.idIndex = Utils.isEmpty(resolve(meta.getSalesforceIdField())) ? -1 : next++;
+    data.jobIdIndex = Utils.isEmpty(resolve(meta.getJobIdField())) ? -1 : next++;
+    data.successIndex = Utils.isEmpty(resolve(meta.getSuccessField())) ? -1 : next++;
+    data.errorIndex = Utils.isEmpty(resolve(meta.getErrorField())) ? -1 : next;
     SalesforceBulkCsv.Builder headerOnly =
         new SalesforceBulkCsv.Builder(
             data.headers, data.request.getDelimiter(), data.request.getLineEnding());
     data.bufferedBytes = headerOnly.sizeBytes();
-  }
-
-  private int indexOf(String fieldName) {
-    String resolved = resolve(fieldName);
-    if (Utils.isEmpty(resolved)) {
-      return -1;
-    }
-    return data.outputRowMeta.indexOfValue(resolved);
   }
 
   private static int[] allColumns(int size) {

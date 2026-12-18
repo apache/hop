@@ -155,6 +155,30 @@ class SalesforceBulkLoadTest {
     transform.dispose();
   }
 
+  @Test
+  void keepsAnInputFieldWithTheNameOfAnOutputField() throws Exception {
+    SalesforceBulkLoadMeta meta = new SalesforceBulkLoadMeta();
+    meta.setSalesforceObject("Account");
+    meta.setOperation(SalesforceBulkOperation.INSERT);
+    meta.setFields(List.of(new SalesforceBulkField("Name", "Name")));
+    meta.setSalesforceIdField("Name");
+    SalesforceBulkLoadData data = new SalesforceBulkLoadData();
+    data.client = new EchoClient();
+    TransformMeta transformMeta = new TransformMeta("load", meta);
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("bulk");
+    pipelineMeta.addTransform(transformMeta);
+    Harness transform = new Harness(transformMeta, meta, data, pipelineMeta, "Alice", "FAIL");
+    while (transform.processRow()) {
+      // Drain the two input rows and the final flush.
+    }
+    assertEquals("Alice", transform.output.get(0)[0]);
+    assertEquals("001000000000001AAA", transform.output.get(0)[1]);
+    assertEquals("FAIL", transform.output.get(1)[0]);
+    assertEquals("simulated failure", transform.output.get(1)[4]);
+    transform.dispose();
+  }
+
   private static final class Harness extends SalesforceBulkLoad {
     private final Queue<Object[]> rows = new ArrayDeque<>();
     private final IRowMeta input;
