@@ -17,25 +17,15 @@
 
 package org.apache.hop.marketplace.config;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonDeserializer;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import java.io.IOException;
-import org.apache.commons.lang3.StringUtils;
-import org.apache.hop.core.encryption.Encr;
-import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
-import org.apache.hop.core.encryption.ITwoWayPasswordEncoder;
-import org.apache.hop.core.variables.Variables;
+import org.apache.hop.core.http.HttpSecrets;
 
 /**
  * Password handling for marketplace repository credentials.
  *
  * <p>Repository passwords used to be written to hop-config.json in clear text. They now pass
  * through Hop's two-way password encoder on the way out ({@code Encrypted 2be98afc...}) and back
- * through it on the way in, the same way Hop server and database passwords are handled.
+ * through it on the way in, the same way Hop server and database passwords are handled. The work is
+ * done by {@link HttpSecrets}, which template catalogs share.
  *
  * <p>This is obfuscation, not encryption: the encoder key is not a secret, so anyone with the
  * config file and a Hop install can recover the password. It keeps credentials from being readable
@@ -47,33 +37,14 @@ public final class MarketplaceSecrets {
 
   private MarketplaceSecrets() {}
 
-  /**
-   * Used when no encoder is bound yet — {@link Encr} stays uninitialized until {@code
-   * HopClientEnvironment.init()} runs, and config can be read before that. Falling back keeps the
-   * value obfuscated instead of failing or silently writing clear text.
-   */
-  private static final ITwoWayPasswordEncoder FALLBACK = new HopTwoWayPasswordEncoder();
-
-  /**
-   * Obfuscated form for storage. Values that use variables are stored as typed: both shipped
-   * encoders leave them alone so the expression survives to be resolved at use.
-   */
+  /** See {@link HttpSecrets#encode(String)}. */
   public static String encode(String password) {
-    if (StringUtils.isEmpty(password)) {
-      return password;
-    }
-    return encoder().encode(password, true);
+    return HttpSecrets.encode(password);
   }
 
-  /**
-   * Plain form of a stored value. Anything without the encoder's prefix is returned unchanged, so
-   * configs written before this was added keep working.
-   */
+  /** See {@link HttpSecrets#decode(String)}. */
   public static String decode(String password) {
-    if (StringUtils.isEmpty(password)) {
-      return password;
-    }
-    return encoder().decode(password, true);
+    return HttpSecrets.decode(password);
   }
 
   /**
@@ -82,43 +53,12 @@ public final class MarketplaceSecrets {
    * MarketplaceHttp#authHint} explains.
    */
   public static String resolve(String value) {
-    if (StringUtils.isEmpty(value) || !value.contains("{")) {
-      return value;
-    }
-    try {
-      return Variables.getADefaultVariableSpace().resolve(value);
-    } catch (Exception e) {
-      // Resolvers reach out to metadata and secret managers; a broken one must not break the
-      // repository. Sending the expression unresolved fails visibly with an auth hint.
-      return value;
-    }
-  }
-
-  private static ITwoWayPasswordEncoder encoder() {
-    ITwoWayPasswordEncoder active = Encr.getEncoder();
-    return active == null ? FALLBACK : active;
+    return HttpSecrets.resolve(value);
   }
 
   /** Writes the obfuscated form of a password field. */
-  public static class Serializer extends JsonSerializer<String> {
-    @Override
-    public void serialize(String value, JsonGenerator generator, SerializerProvider provider)
-        throws IOException {
-      String encoded = encode(value);
-      if (encoded == null) {
-        generator.writeNull();
-      } else {
-        generator.writeString(encoded);
-      }
-    }
-  }
+  public static class Serializer extends HttpSecrets.Serializer {}
 
   /** Reads a password field, obfuscated or (legacy) clear text. */
-  public static class Deserializer extends JsonDeserializer<String> {
-    @Override
-    public String deserialize(JsonParser parser, DeserializationContext context)
-        throws IOException {
-      return decode(parser.getValueAsString());
-    }
-  }
+  public static class Deserializer extends HttpSecrets.Deserializer {}
 }

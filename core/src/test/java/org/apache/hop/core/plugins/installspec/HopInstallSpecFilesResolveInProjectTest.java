@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package org.apache.hop.marketplace.env;
+package org.apache.hop.core.plugins.installspec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

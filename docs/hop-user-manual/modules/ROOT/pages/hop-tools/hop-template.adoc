@@ -1,0 +1,295 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:description: Add projects, pipelines, workflows and metadata to a project from a template catalog
+
+:TOC:
+
+= hop template
+
+A *template* is a set of pipelines, workflows, metadata items and other files that you add to a project.
+A template can create a new project, or add items to a project you already have.
+Templates are listed in *catalogs*: the samples that ship with Hop, and catalogs that you add, such as one your company publishes.
+
+Adding a template only writes files and variable values.
+Nothing in the template runs while it is added.
+
+== Template types
+
+[options="header",cols="1,3"]
+|===
+|Type |What it does
+
+|`project`
+|Creates a new project from the template: the files go to the new project folder, which can bring its own `project-config.json` and `hop-env.yaml`.
+
+|`items`
+|Adds pipelines, workflows and metadata items to a project. Files go into a folder of the project (by default named after the template); the files in the template's `metadata/` folder go into the project's metadata folder.
+|===
+
+== Catalogs
+
+`hop template catalogs list` shows the catalogs Hop reads templates from:
+
+* `samples`: the templates that ship with Hop and its plugins. Their descriptors are in `config/projects/samples/.templates`.
+Set `HOP_TEMPLATES_SAMPLES_FOLDER` to read the samples from another folder.
+* every catalog you add: a `catalog.yaml` file on a web server (`https://`), or in a local folder.
+
+[source,bash]
+----
+hop template catalogs add acme https://templates.acme.example/catalog.yaml --name "ACME templates"
+hop template catalogs remove acme
+----
+
+Catalogs are stored in `hop-config.json`.
+Hop only downloads over `https`; plain `http` is accepted only from this machine (`localhost`).
+
+=== Credentials
+
+A catalog that needs a login gets its credentials from these variables, where `<ID>` is the catalog id in upper case with `-` and `.` replaced by `_`:
+
+[options="header",cols="2,3"]
+|===
+|Variable |Use
+
+|`HOP_TEMPLATES_<ID>_USERNAME` and `HOP_TEMPLATES_<ID>_PASSWORD`
+|Basic authentication.
+
+|`HOP_TEMPLATES_<ID>_TOKEN`
+|A bearer token. Set the auth type of the catalog to `token` (`--auth-type token`).
+|===
+
+You can also store a username and password with `catalogs add --username ... --password ...`.
+A password stored in `hop-config.json` is obfuscated, not encrypted: prefer the variables.
+Credentials are only sent to the server of the catalog itself, never to a server that a catalog or a redirect points to.
+
+== Finding templates
+
+[source,bash]
+----
+# The newest version of each template that fits this Hop version
+hop template list
+hop template list --catalog acme --json
+
+# Every version
+hop template list --all-versions
+
+# What a template contains, needs and asks for
+hop template show load-files
+----
+
+`show` lists the variables of a template, the plugins and jars it needs, and the parts to review before you run anything: scripts, shell and SQL actions, HTTP calls and paths outside the project.
+
+== Adding a template
+
+[source,bash]
+----
+# Create a project from a template
+hop template apply sales-dwh --new-project sales --home /work/sales
+
+# Add a template to a project; see what happens first
+hop template apply load-files --project sales --dry-run
+hop template apply load-files --project sales --set SOURCE_FOLDER=/data/in
+----
+
+[options="header",cols="1,3"]
+|===
+|Option |Description
+
+|`--project NAME`
+|The registered project to add the template to.
+
+|`--new-project NAME`, `--home FOLDER`
+|Create a project. The folder must be missing or empty. The project gets an environment `<name>-dev`, with its configuration file next to the project folder.
+
+|`--environment NAME`
+|The environment that receives the environment variables of the template. Needed when the project has more than one. With `--new-project`, the name of the new environment, or `none` for no environment.
+
+|`--folder FOLDER`
+|For an items template: the folder in the project that gets the files. The default is set by the template, otherwise its id.
+
+|`--set NAME=VALUE`
+|The value of a variable. Repeat for more variables.
+
+|`--conflicts skip\|overwrite\|rename`
+|What to do with a file that exists with other content: keep the project's file (the default), replace it, or add the template's file as `name-1.ext`. Metadata items are never renamed. A file with the same content is always left as it is.
+
+|`--overwrite-variables`
+|Replace the values of variables the project has already. By default those values are kept.
+
+|`--accept-eula VERSION`
+|Accept the licence agreement of a template that has one. `show` gives its location and version.
+
+|`--catalog ID`, `--version VERSION`
+|Choose the catalog when several list the template, and a version other than the newest that fits this Hop version.
+
+|`--from FOLDER`
+|Use a template folder instead of a catalog.
+
+|`--install-plugins`
+|Install the plugins the template needs through the xref:hop-tools/hop-marketplace.adoc[marketplace]. Without it, missing plugins are only listed.
+
+|`--dry-run`
+|Show the plan and change nothing.
+
+|`--json`
+|Print the plan or result as JSON. Variable values are left out.
+|===
+
+The command exits with code 1 when the template cannot be added, for example when it was added to the project before.
+When a step fails while a template is added, the files, variables and registrations written until then are undone.
+
+=== Variables
+
+A template declares the variables it uses.
+Each variable gets a value in one of two places:
+
+* *project*: the project's `project-config.json`, for values that are the same in every environment.
+* *environment*: the configuration file of an environment, for values that differ per environment.
+
+A template sets the scope of each variable.
+Secret variables always go to the environment, so they do not end up in the project folder or in version control.
+A variable without a scope goes to the project when it has a default value, and to the environment when it has none.
+
+=== Plugins and jars
+
+The plugins and jars a template needs are added to the project's `hop-env.yaml`.
+Plugins that are listed already are kept; a version is only raised, never lowered, and nothing is removed.
+Use `hop marketplace apply -f hop-env.yaml` or `--install-plugins` to install them.
+
+=== What Hop keeps
+
+Each template added to a project is recorded as an xref:metadata-types/applied-template.adoc[Applied template] metadata item: where it came from, the files it added and the names of the variables it set.
+
+[source,bash]
+----
+hop template status --project sales
+----
+
+`status` lists the templates added to a project and the added files that changed or were removed since.
+
+== Writing templates
+
+A template is a folder with a `template.yaml` file and the files to add:
+
+[source]
+----
+load-files/
+  template.yaml
+  load.hpl
+  metadata/
+    rdbms/
+      warehouse.json
+----
+
+[source,yaml]
+----
+schemaVersion: "1.0"
+kind: hop-template
+id: load-files
+version: "1.0.0"
+type: items
+title: Load files
+description: Loads the files of a folder into the warehouse.
+licence: Apache-2.0
+tags: [files, warehouse]
+hop:
+  min: "2.21.0"
+requires:
+  plugins:
+    - artifactId: hop-tech-parquet
+  dependencies:
+    - groupId: org.postgresql
+      artifactId: postgresql
+      version: "42.7.4"
+variables:
+  - name: SOURCE_FOLDER
+    description: Where the files are
+    default: /data/in
+  - name: WAREHOUSE_PASSWORD
+    description: The password of the warehouse
+    secret: true
+install:
+  folder: load-files
+  open: [load.hpl]
+----
+
+[options="header",cols="1,3"]
+|===
+|Field |Description
+
+|`id`
+|Lower case letters, digits, `.`, `_` and `-`. Stays the same across versions.
+
+|`version`
+|The version of the template. Quote it, as in `"1.10"`.
+
+|`type`
+|`project` or `items`.
+
+|`licence`
+|The licence of the template's content, such as `Apache-2.0`.
+
+|`eula`
+|`url` and `version` of a licence agreement that users accept before the template is added.
+
+|`hop`
+|`min` and `max`: the Hop versions the template works with.
+
+|`requires`
+|The `plugins` and `dependencies` the template needs, as in xref:hop-tools/hop-marketplace.adoc[hop-env.yaml]. A version is exact, or left out to mean the version of Hop. Version ranges are not supported.
+
+|`variables`
+|`name`, `description`, `default`, `example`, `secret` and `scope` (`project` or `environment`).
+
+|`install`
+|`folder`: the default folder of an items template. `open`: the files to open first, such as the main workflow; they must be part of the template.
+
+|`files`
+|The files of the template. Leave it out to take every file of the folder except hidden ones.
+|===
+
+Before you publish a template, check it:
+
+[source,bash]
+----
+# Checks the descriptor, declared and undeclared variables, passwords in clear text, project files in an items template
+hop template validate load-files
+
+# Validates and adds the template to an empty scratch folder, for use in CI
+hop template test load-files --set SOURCE_FOLDER=/tmp
+----
+
+Refer to files relative to the pipeline or workflow (`${Internal.Entry.Current.Folder}`) rather than `${PROJECT_HOME}`: an items template goes into a folder of the user's choice.
+Use variables for passwords; `validate` refuses passwords in clear text and Hop-encrypted passwords.
+
+=== Publishing a catalog
+
+[source,bash]
+----
+# One archive
+hop template package load-files -o load-files-1.0.0.zip
+
+# Every template folder in templates/, into a catalog
+hop template catalog templates -o site --title "ACME templates"
+----
+
+`catalog` validates and packages every template folder, and writes `catalog.yaml` with the archives into the output folder.
+Run it again with new versions: the versions listed already stay in the catalog.
+Publish the folder on a web server and add it with `hop template catalogs add`.
+
+Each catalog entry has the `sha256` of its archive.
+Hop refuses an archive without a `sha256`, or one whose content does not match it.

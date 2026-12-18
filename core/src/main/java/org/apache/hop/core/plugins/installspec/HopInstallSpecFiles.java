@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package org.apache.hop.marketplace.env;
+package org.apache.hop.core.plugins.installspec;
 
 import java.nio.file.Path;
 import java.util.List;

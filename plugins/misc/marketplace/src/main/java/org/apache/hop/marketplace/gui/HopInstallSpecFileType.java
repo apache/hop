@@ -18,8 +18,8 @@
 package org.apache.hop.marketplace.gui;
 
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.plugins.installspec.HopInstallSpecFiles;
 import org.apache.hop.core.variables.IVariables;
-import org.apache.hop.marketplace.env.HopInstallSpecFiles;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.apache.hop.ui.hopgui.file.HopFileTypeBase;
 import org.apache.hop.ui.hopgui.file.HopFileTypePlugin;

@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package org.apache.hop.marketplace.env;
+package org.apache.hop.core.plugins.installspec;
 
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -31,10 +31,10 @@ import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.http.HttpSecrets;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
-import org.apache.hop.marketplace.config.MarketplaceSecrets;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -162,7 +162,7 @@ public final class HopInstallSpecLoader {
         m.put("username", ref.getUsername());
       }
       if (StringUtils.isNotBlank(ref.getPassword())) {
-        m.put("password", MarketplaceSecrets.encode(ref.getPassword()));
+        m.put("password", HttpSecrets.encode(ref.getPassword()));
       }
       repos.add(m);
     }

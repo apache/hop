@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package org.apache.hop.marketplace.env;
+package org.apache.hop.core.plugins.installspec;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
-import org.apache.hop.marketplace.config.MarketplaceSecrets;
+import org.apache.hop.core.http.HttpSecrets;
 
 /**
  * Declarative Hop install spec file ({@code hop-env.yaml} / {@code hop-env.json}).
@@ -68,8 +68,8 @@ public class HopInstallSpec {
      * hop-config.json. Install spec files are meant to be shared, so prefer a variable or {@code
      * HOP_MARKETPLACE_PASSWORD} over a password here.
      */
-    @JsonSerialize(using = MarketplaceSecrets.Serializer.class)
-    @JsonDeserialize(using = MarketplaceSecrets.Deserializer.class)
+    @JsonSerialize(using = HttpSecrets.Serializer.class)
+    @JsonDeserialize(using = HttpSecrets.Deserializer.class)
     private String password;
   }
 
