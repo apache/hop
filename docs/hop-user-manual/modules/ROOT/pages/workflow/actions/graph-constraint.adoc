@@ -72,3 +72,10 @@ What this action passes on to the next action. See xref:workflow/action-results.
 NOTE: The updates run one by one. When one fails, the updates before it stay done and the ones after it are not run. An update without *Update type* is found before any update runs.
 
 NOTE: On Neo4j the action creates with `IF NOT EXISTS` and drops with `IF EXISTS`. Creating a constraint that already exists, or dropping one that doesn't, does nothing and the action is still true. This is also the case when a constraint with the same name exists on another label or property, or an equivalent one exists with another name: nothing is created.
+
+== Samples
+
+The samples project has `neo4j/beers-wikipedia-graph.hwf`, which creates UNIQUE constraints on `Brand.name`, `Brewery.name`, `Evaluation.label` and `Period.description` on the Neo4j connection `demo`, after xref:workflow/actions/graph-index.adoc[Graph index] created its indexes.
+It then reads the Belgian beers from Wikipedia and loads them into these nodes, see xref:technology/neo4j/working-with-neo4j-data.adoc[Working with Neo4j data].
+The connection `demo` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.
+`neo4j/cleanup-remove-everything.hwf` removes the constraints again, with the indexes, relationships and nodes.

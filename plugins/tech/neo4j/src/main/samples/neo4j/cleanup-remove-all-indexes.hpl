@@ -73,7 +73,7 @@ limitations under the License.
         <jsScript_type>0</jsScript_type>
         <jsScript_name>Script 1</jsScript_name>
         <jsScript_script>
-var cypher = "DROP INDEX "+name+";";
+var cypher = "DROP INDEX `"+name+"`;";
 </jsScript_script>
       </jsScript>
     </jsScripts>
@@ -105,7 +105,7 @@ var cypher = "DROP INDEX "+name+";";
       <schema_name/>
     </partitioning>
     <connection>demo</connection>
-    <cypher>call db.indexes()</cypher>
+    <cypher>SHOW INDEXES YIELD name, type, owningConstraint WHERE owningConstraint IS NULL AND type &lt;&gt; 'LOOKUP' RETURN name</cypher>
     <batch_size>1</batch_size>
     <read_only>N</read_only>
     <nr_retries_on_error/>
