@@ -26,10 +26,8 @@ import org.apache.hop.core.plugins.ActionPluginType;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.util.Utils;
-import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.i18n.BaseMessages;
-import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.workflow.WorkflowMeta;
@@ -168,31 +166,25 @@ public final class AiProposalXmlSupport {
     return pluginIds(actionNodes(xml));
   }
 
-  public static TransformMeta parseFirstTransform(String xml, IHopMetadataProvider metadataProvider)
-      throws HopException {
+  /**
+   * The first transform of a clipboard envelope or of bare transform XML, as one {@code
+   * <transform>} element.
+   */
+  public static String firstTransformXml(String xml) throws HopException {
     List<Node> nodes = transformNodes(xml);
     if (nodes.isEmpty()) {
       throw new HopException(BaseMessages.getString(PKG, "AiProposalXmlSupport.NoTransform"));
     }
-    try {
-      return new TransformMeta(nodes.get(0), metadataProvider);
-    } catch (Exception e) {
-      throw new HopException(
-          BaseMessages.getString(PKG, "AiProposalXmlSupport.BadTransformXml"), e);
-    }
+    return XmlHandler.formatNode(nodes.get(0));
   }
 
-  public static ActionMeta parseFirstAction(
-      String xml, IHopMetadataProvider metadataProvider, IVariables variables) throws HopException {
+  /** The first action of a clipboard envelope or of bare action XML, as one {@code <action>}. */
+  public static String firstActionXml(String xml) throws HopException {
     List<Node> nodes = actionNodes(xml);
     if (nodes.isEmpty()) {
       throw new HopException(BaseMessages.getString(PKG, "AiProposalXmlSupport.NoAction"));
     }
-    try {
-      return new ActionMeta(nodes.get(0), metadataProvider, variables);
-    } catch (Exception e) {
-      throw new HopException(BaseMessages.getString(PKG, "AiProposalXmlSupport.BadActionXml"), e);
-    }
+    return XmlHandler.formatNode(nodes.get(0));
   }
 
   public static String validatePipelineXml(String xml) {

@@ -39,9 +39,7 @@ import org.apache.hop.ai.advisor.AiProposal;
 import org.apache.hop.ai.advisor.AiProposalValidation;
 import org.apache.hop.ai.advisor.IAiAdvisor;
 import org.apache.hop.ai.advisors.pipeline.PipelineAiAdvisor;
-import org.apache.hop.ai.advisors.pipeline.PipelineAiProposalApplier;
 import org.apache.hop.ai.advisors.workflow.WorkflowAiAdvisor;
-import org.apache.hop.ai.advisors.workflow.WorkflowAiProposalApplier;
 import org.apache.hop.ai.config.HopAiConfig;
 import org.apache.hop.ai.config.HopAiConfigSingleton;
 import org.apache.hop.ai.metadata.AiProvider;
@@ -59,7 +57,9 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.edit.PipelineEditor;
 import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.edit.WorkflowEditor;
 
 /** Runs one advisory turn: advisor prompt → {@link AiChatFactory} → parsed response. */
 public final class AiAdvisorEngine {
@@ -528,10 +528,10 @@ public final class AiAdvisorEngine {
   static Object snapshot(Object artifact, IHopMetadataProvider provider, IVariables variables) {
     Object copy = null;
     if (artifact instanceof PipelineMeta pipelineMeta) {
-      copy = PipelineAiProposalApplier.copyForDryRun(pipelineMeta, provider);
+      copy = PipelineEditor.copy(pipelineMeta, provider);
     } else if (artifact instanceof WorkflowMeta workflowMeta) {
       copy =
-          WorkflowAiProposalApplier.copyForDryRun(
+          WorkflowEditor.copy(
               workflowMeta,
               provider,
               variables != null ? variables : Variables.getADefaultVariableSpace());
