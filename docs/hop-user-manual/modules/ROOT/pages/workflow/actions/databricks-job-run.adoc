@@ -186,4 +186,5 @@ Default variable names (configurable on the **Run** tab):
 == Samples
 
 The samples project has `actions/requires-setup/databricks-job-run-and-wait.hwf`, which starts the existing job `123456789` with the mode *Run existing job* and the wait mode *Fire and forget*, and writes the run ID to the log.
+In this mode the variable `DatabricksRunPageUrl` stays empty, because Databricks doesn't return the page URL when a run starts: the sample writes the URL to the log after the wait.
 A xref:workflow/actions/databricks-job-wait.adoc[Databricks job wait] action then waits for that run. The sample uses a Databricks connection called `databricks`, with the host and an access token, which the samples project doesn't have: create it first, see xref:metadata-types/databricks-connection.adoc[Databricks Connection], and change the job ID to one of your jobs.

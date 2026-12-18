@@ -37,11 +37,18 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Generate the CSV files to load a graph into Neo4j.</note>
-      <xloc>128</xloc>
+      <note>Write a small graph to CSV files for neo4j-admin database import, with property values that are null.
+
+Cypher output, with "Return graph data?" checked, builds a graph value per row without a database: a Person node, a Company node and a WORKS_AT relationship.
+Bob has no name, Cleo has no phone number and Globex has no company name: Generate graph CSVs writes an empty value for these properties.
+It writes a file per label and relationship type below ${java.io.tmpdir}/hop-samples/neo4j-csvs/import, with the headers of neo4j-admin import
+and every company once, and Write to log shows the name and type of every file.
+
+Needs no database. neo4j-import.hpl loads files like these into Neo4j.</note>
+      <xloc>48</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>880</width>
+      <heigth>170</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -59,14 +66,208 @@ limitations under the License.
   </notepads>
   <order>
     <hop>
-      <from>rows</from>
-      <to>Generate CSV</to>
+      <from>People and companies</from>
+      <to>Build graphs</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Build graphs</from>
+      <to>Generate graph CSVs</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Generate graph CSVs</from>
+      <to>Write to log</to>
       <enabled>Y</enabled>
     </hop>
   </order>
 <transform>
-    <name>rows</name>
+    <name>People and companies</name>
     <type>DataGrid</type>
+    <description />
+    <distribute>Y</distribute>
+    <custom_distribution />
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
+    <fields>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>person_id</name>
+        <type>Integer</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>person_name</name>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>phone</name>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>company_code</name>
+        <type>String</type>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>company_name</name>
+        <type>String</type>
+      </field>
+    </fields>
+    <data>
+      <line>
+        <item>1</item>
+        <item>Ann</item>
+        <item>555-0101</item>
+        <item>ACME</item>
+        <item>Acme Corporation</item>
+      </line>
+      <line>
+        <item>2</item>
+        <item/>
+        <item>555-0102</item>
+        <item>ACME</item>
+        <item>Acme Corporation</item>
+      </line>
+      <line>
+        <item>3</item>
+        <item>Cleo</item>
+        <item/>
+        <item>GLOBEX</item>
+        <item/>
+      </line>
+      <line>
+        <item>4</item>
+        <item>Dan</item>
+        <item>555-0104</item>
+        <item>INITECH</item>
+        <item>Initech</item>
+      </line>
+    </data>
+    <attributes />
+    <GUI>
+      <xloc>80</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Build graphs</name>
+    <type>Neo4JOutput</type>
+    <description>Returns a graph value in field graph, no connection needed</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection/>
+    <batch_size>1000</batch_size>
+    <create_indexes>N</create_indexes>
+    <use_create>N</use_create>
+    <only_create_relationships>N</only_create_relationships>
+    <returning_graph>Y</returning_graph>
+    <return_graph_field>graph</return_graph_field>
+    <from>
+      <read_only_from_node>N</read_only_from_node>
+      <labels>
+        <label/>
+        <value>Person</value>
+      </labels>
+      <properties>
+        <property>
+          <name>id</name>
+          <value>person_id</value>
+          <type>Integer</type>
+          <primary>Y</primary>
+        </property>
+        <property>
+          <name>name</name>
+          <value>person_name</value>
+          <type>String</type>
+          <primary>N</primary>
+        </property>
+        <property>
+          <name>phone</name>
+          <value>phone</value>
+          <type>String</type>
+          <primary>N</primary>
+        </property>
+      </properties>
+    </from>
+    <to>
+      <read_only_to_node>N</read_only_to_node>
+      <labels>
+        <label/>
+        <value>Company</value>
+      </labels>
+      <properties>
+        <property>
+          <name>code</name>
+          <value>company_code</value>
+          <type>String</type>
+          <primary>Y</primary>
+        </property>
+        <property>
+          <name>name</name>
+          <value>company_name</value>
+          <type>String</type>
+          <primary>N</primary>
+        </property>
+      </properties>
+    </to>
+    <relationship/>
+    <relationship_value>WORKS_AT</relationship_value>
+    <relprops>
+    </relprops>
+    <attributes/>
+    <GUI>
+      <xloc>288</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Generate graph CSVs</name>
+    <type>Neo4jLoad</type>
+    <description />
+    <distribute>Y</distribute>
+    <custom_distribution />
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name />
+    </partitioning>
+    <base_folder>${java.io.tmpdir}/hop-samples/neo4j-csvs</base_folder>
+    <file_type_field>file_type</file_type_field>
+    <filename_field>filename</filename_field>
+    <files_prefix>people</files_prefix>
+    <header_format>NEO4J_ADMIN</header_format>
+    <graph_field_name>graph</graph_field_name>
+    <uniqueness_strategy>First</uniqueness_strategy>
+    <attributes />
+    <GUI>
+      <xloc>496</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Write to log</name>
+    <type>WriteToLog</type>
     <description/>
     <distribute>Y</distribute>
     <custom_distribution/>
@@ -75,61 +276,23 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <logmessage/>
+    <loglevel>Basic</loglevel>
     <fields>
       <field>
-        <name>id</name>
-        <type>Integer</type>
-        <format></format>
-        <length>-1</length>
-        <precision>-1</precision>
-        <set_empty_string>N</set_empty_string>
+        <name>filename</name>
       </field>
       <field>
-        <name>name</name>
-        <type>String</type>
-        <format></format>
-        <length>-1</length>
-        <precision>-1</precision>
-        <set_empty_string>N</set_empty_string>
+        <name>file_type</name>
       </field>
     </fields>
-    <data>
-      <line>
-        <item>1</item>
-        <item>alice</item>
-      </line>
-      <line>
-        <item>2</item>
-        <item>bob</item>
-      </line>
-    </data>
     <attributes/>
     <GUI>
-      <xloc>128</xloc>
-      <yloc>160</yloc>
-    </GUI>
-  </transform>
-<transform>
-    <name>Generate CSV</name>
-    <type>Neo4jLoad</type>
-    <description>Generate CSV files from graph data - should handle NULL values without error</description>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <base_folder>/tmp/neo4j-import-test</base_folder>
-    <file_type_field>file_type</file_type_field>
-    <filename_field>filename</filename_field>
-    <files_prefix>test-null-values</files_prefix>
-    <graph_field_name>graph</graph_field_name>
-    <uniqueness_strategy>None</uniqueness_strategy>
-    <attributes/>
-    <GUI>
-      <xloc>480</xloc>
-      <yloc>112</yloc>
+      <xloc>704</xloc>
+      <yloc>240</yloc>
     </GUI>
   </transform>
   <transform_error_handling>

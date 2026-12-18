@@ -64,6 +64,18 @@ limitations under the License.
       <attributes_hac/>
     </action>
     <action>
+      <name>Create download folder</name>
+      <description/>
+      <type>CREATE_FOLDER</type>
+      <attributes/>
+      <foldername>${java.io.tmpdir}/hop-samples/http</foldername>
+      <fail_of_folder_exists>N</fail_of_folder_exists>
+      <parallel>N</parallel>
+      <xloc>464</xloc>
+      <yloc>400</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
       <url>https://hop.apache.org</url>
       <targetfilename>${java.io.tmpdir}/hop-samples/http/hop.html</targetfilename>
       <file_appended>N</file_appended>
@@ -86,7 +98,7 @@ limitations under the License.
       <description/>
       <type>HTTP</type>
       <attributes/>
-      <xloc>464</xloc>
+      <xloc>656</xloc>
       <yloc>400</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -99,7 +111,7 @@ limitations under the License.
       <description/>
       <type>WRITE_TO_LOG</type>
       <attributes/>
-      <xloc>656</xloc>
+      <xloc>848</xloc>
       <yloc>400</yloc>
       <parallel>N</parallel>
       <attributes_hac/>
@@ -128,6 +140,13 @@ limitations under the License.
     </hop>
     <hop>
       <from>Website available?</from>
+      <to>Create download folder</to>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Create download folder</from>
       <to>Download home page</to>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
@@ -153,7 +172,8 @@ limitations under the License.
       <note>The Http action downloads the response of a URL to a file, or uploads a file to a URL. Headers, authentication and proxy settings can be configured,
 and the URL can be taken from the result rows to download multiple files.
 
-This sample checks that the Apache Hop website is available and downloads its home page to ${java.io.tmpdir}/hop-samples/http/hop.html.</note>
+This sample checks that the Apache Hop website is available, creates the folder ${java.io.tmpdir}/hop-samples/http when it doesn't exist
+and downloads the home page to hop.html in that folder. The Http action doesn't create a missing target folder.</note>
       <markdown>N</markdown>
       <notetype>GENERAL</notetype>
       <fontname>Segoe UI</fontname>
@@ -171,8 +191,8 @@ This sample checks that the Apache Hop website is available and downloads its ho
       <bordercolorblue>90</bordercolorblue>
       <xloc>80</xloc>
       <yloc>32</yloc>
-      <width>736</width>
-      <height>138</height>
+      <width>928</width>
+      <height>154</height>
     </notepad>
     <notepad>
       <note>Requires setup: this sample needs internet access (or change the URL to a server in your network).
@@ -193,8 +213,8 @@ This sample is excluded from the samples integration tests.</note>
       <bordercolorgreen>126</bordercolorgreen>
       <bordercolorblue>34</bordercolorblue>
       <xloc>80</xloc>
-      <yloc>186</yloc>
-      <width>736</width>
+      <yloc>202</yloc>
+      <width>928</width>
       <height>70</height>
     </notepad>
   </notepads>
