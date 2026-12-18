@@ -75,8 +75,8 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-      - name: Cache Maven packages
-        uses: actions/cache@v6
+      - name: Restore Maven packages
+        uses: actions/cache/restore@v6
         with:
           path: ~/.m2/repository
           key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
@@ -117,6 +117,14 @@ jobs:
             exit 1
           fi
           echo "Generated configuration documentation matches the code."
+      # Pull requests only restore: a cache saved under refs/pull/N/merge is invisible to
+      # other PRs and would evict the main caches.
+      - name: Save Maven packages
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
 
   # Add a UI and run the UI tests only
   ui-tests:
