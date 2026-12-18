@@ -38,6 +38,7 @@ import org.apache.hop.core.database.DatabasePluginType;
 import org.apache.hop.core.database.DatabaseTestResults;
 import org.apache.hop.core.database.DriverDownload;
 import org.apache.hop.core.database.IDatabase;
+import org.apache.hop.core.database.PreparedStatementParameterTypes;
 import org.apache.hop.core.database.SshAuthenticationMethod;
 import org.apache.hop.core.database.SshJumpHost;
 import org.apache.hop.core.database.batch.BatchFailureContract;
@@ -115,6 +116,8 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
 
   private Composite wDatabaseSpecificComp;
   private GuiCompositeWidgets guiCompositeWidgets;
+  private CTabItem jdbcBindingTab;
+  private GuiCompositeWidgets jdbcBindingWidgets;
   private IDatabase pluginListenerDatabase;
   private IGuiPluginCompositeWidgetsListener pluginListener;
 
@@ -791,6 +794,11 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
     target.setServername(entered.getServername());
     target.setDataTablespace(entered.getDataTablespace());
     target.setIndexTablespace(entered.getIndexTablespace());
+    final var enteredBindingOptions = entered.getPreparedStatementParameterTypes();
+    final var targetBindingOptions = target.getPreparedStatementParameterTypes();
+    if (enteredBindingOptions != null && targetBindingOptions != null) {
+      targetBindingOptions.setCacheEnabled(enteredBindingOptions.isCacheEnabled());
+    }
   }
 
   // Only a type that shows the port field can take the entered port: the ones that hide it build
@@ -805,6 +813,52 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
     } else {
       target.setPort("");
     }
+  }
+
+  private void updateJdbcBindingTab(final PreparedStatementParameterTypes options) {
+    if (options == null) {
+      if (jdbcBindingTab != null) {
+        jdbcBindingTab.getControl().dispose();
+        jdbcBindingTab.dispose();
+        jdbcBindingTab = null;
+        jdbcBindingWidgets = null;
+      }
+      return;
+    }
+    if (jdbcBindingTab == null) {
+      addJdbcBindingTab(options);
+    }
+    jdbcBindingWidgets.setWidgetsContents(
+        options, null, PreparedStatementParameterTypes.GUI_PARENT_ID);
+  }
+
+  private void addJdbcBindingTab(final PreparedStatementParameterTypes options) {
+    // Insert after General and Advanced, also when switching from a dialect without this option.
+    jdbcBindingTab = new CTabItem(wTabFolder, SWT.NONE, 2);
+    jdbcBindingTab.setFont(GuiResource.getInstance().getFontDefault());
+    jdbcBindingTab.setText(BaseMessages.getString(PKG, "DatabaseDialog.JdbcBindingTab.title"));
+
+    final var composite = new Composite(wTabFolder, SWT.NONE);
+    PropsUi.setLook(composite);
+    composite.setLayout(new FormLayout());
+    jdbcBindingWidgets =
+        GuiCompositeWidgets.addScrolledComposite(
+            composite,
+            manager.getVariables(),
+            null,
+            null,
+            PreparedStatementParameterTypes.GUI_PARENT_ID,
+            options);
+    jdbcBindingWidgets.setWidgetsListener(
+        new GuiCompositeWidgetsAdapter() {
+          @Override
+          public void widgetModified(
+              GuiCompositeWidgets widgets, Control changedWidget, String widgetId) {
+            setChanged();
+          }
+        });
+    jdbcBindingTab.setControl(composite);
+    BaseDialog.addSpacesOnTabs(wTabFolder);
   }
 
   private void addAdvancedTab() {
@@ -1798,6 +1852,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
       wBatchFailureContract.select(0);
     }
     wMultiRowDmlDisabled.setSelection(databaseMeta.isMultiRowDmlDisabled());
+    updateJdbcBindingTab(databaseMeta.getPreparedStatementParameterTypes());
     wSqlStatements.setText(Const.NVL(databaseMeta.getConnectSql(), ""));
 
     populateConnectionProperties(wOptions, databaseMeta.getExtraOptionsMap());
@@ -1912,6 +1967,11 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
       meta.setBatchFailureContractOverride(contractText);
     }
     meta.setMultiRowDmlDisabled(wMultiRowDmlDisabled.getSelection());
+    final var bindingOptions = meta.getPreparedStatementParameterTypes();
+    if (jdbcBindingWidgets != null && bindingOptions != null) {
+      jdbcBindingWidgets.getWidgetsContents(
+          bindingOptions, PreparedStatementParameterTypes.GUI_PARENT_ID);
+    }
     meta.setConnectSql(wSqlStatements.getText());
 
     meta.getExtraOptions().clear();

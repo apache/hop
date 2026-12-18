@@ -258,6 +258,7 @@ public class MultiRowBatch implements IRowBatch {
   private final IStatements statements;
   private final BatchFailureContract contract;
   private final boolean transactional;
+  private IDatabase dialect;
 
   /** Whether the connection supports savepoints; asked on the first recovered flush. */
   private Boolean savepoints;
@@ -362,8 +363,8 @@ public class MultiRowBatch implements IRowBatch {
     MultiRowBatch batch =
         new MultiRowBatch(database.getConnection(), statements, support.contract(), transactional);
     if (database.getDatabaseMeta() != null && database.getDatabaseMeta().getIDatabase() != null) {
-      IDatabase dialect = database.getDatabaseMeta().getIDatabase();
-      batch.withFailedEntryLocator(dialect::getFailedBatchEntry);
+      batch.dialect = database.getDatabaseMeta().getIDatabase();
+      batch.withFailedEntryLocator(batch.dialect::getFailedBatchEntry);
     }
     return batch;
   }
@@ -1016,8 +1017,8 @@ public class MultiRowBatch implements IRowBatch {
   public void close() {
     for (PreparedStatement statement : prepared.values()) {
       try {
-        statement.close();
-      } catch (SQLException e) {
+        Database.closeJdbcPreparedStatement(statement, dialect);
+      } catch (SQLException | RuntimeException e) {
         // closing anyway
       }
     }

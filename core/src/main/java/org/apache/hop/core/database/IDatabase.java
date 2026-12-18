@@ -18,6 +18,7 @@
 package org.apache.hop.core.database;
 
 import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -40,6 +41,33 @@ import org.apache.hop.metadata.api.HopMetadataObject;
  */
 @HopMetadataObject(objectFactory = DatabaseMetaObjectFactory.class)
 public interface IDatabase extends Cloneable {
+  /** Returns the bind-type cache settings, or {@code null} if this dialect does not expose them. */
+  default PreparedStatementParameterTypes getPreparedStatementParameterTypes() {
+    return null;
+  }
+
+  /**
+   * Looks up a JDBC type for a 1-based bind parameter. Call only from binders that need the target
+   * type. Reuse the same resolver instance for the same resolution policy; this is not row or
+   * result metadata. With caching disabled or unavailable the resolver runs on each request.
+   */
+  default int getPreparedStatementParameterType(
+      final PreparedStatement statement,
+      final int index,
+      final PreparedStatementParameterTypes.Resolver resolver)
+      throws SQLException {
+    final var options = getPreparedStatementParameterTypes();
+    return options == null
+        ? PreparedStatementParameterTypes.resolveUncached(statement, index, resolver)
+        : options.get(statement, index, resolver);
+  }
+
+  /**
+   * Releases dialect state for this statement before Hop attempts to close it. Implementations must
+   * not use JDBC or throw; Hop still owns the close and its error handling.
+   */
+  default void onPreparedStatementClosing(final PreparedStatement statement) {}
+
   /**
    * @return the plugin id of this database
    */

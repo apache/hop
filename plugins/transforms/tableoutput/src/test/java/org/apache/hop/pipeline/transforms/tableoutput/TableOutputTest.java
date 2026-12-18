@@ -23,6 +23,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.nullable;
@@ -32,7 +34,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -94,6 +98,25 @@ class TableOutputTest {
     doReturn(transformMeta).when(pipelineMeta).findTransform(anyString());
 
     setupTableOutputSpy();
+  }
+
+  @Test
+  void disposeContinuesAfterUncheckedStatementCloseFailure() throws Exception {
+    final var first = mock(PreparedStatement.class);
+    final var second = mock(PreparedStatement.class);
+    tableOutputData.preparedStatements = new LinkedHashMap<>();
+    tableOutputData.preparedStatements.put("first", first);
+    tableOutputData.preparedStatements.put("second", second);
+    doThrow(new IllegalStateException("driver close failed"))
+        .when(db)
+        .closePreparedStatement(first);
+
+    tableOutputSpy.dispose();
+
+    final var order = inOrder(db);
+    order.verify(db).closePreparedStatement(first);
+    order.verify(db).closePreparedStatement(second);
+    order.verify(db).disconnect();
   }
 
   private void setupTableOutputSpy() {

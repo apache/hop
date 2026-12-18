@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.combinationlookup;
 
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -831,6 +832,14 @@ public class CombinationLookup extends BaseTransform<CombinationLookupMeta, Comb
                 + " : "
                 + e.toString());
       } finally {
+        for (PreparedStatement statement :
+            new PreparedStatement[] {data.prepStatementLookup, data.prepStatementInsert}) {
+          try {
+            data.db.closePreparedStatement(statement);
+          } catch (Exception e) {
+            logError("Unable to close a prepared statement", e);
+          }
+        }
         data.db.disconnect();
       }
     }

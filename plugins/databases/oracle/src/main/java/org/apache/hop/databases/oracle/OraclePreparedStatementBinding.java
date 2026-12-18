@@ -17,17 +17,16 @@
 
 package org.apache.hop.databases.oracle;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.io.StringReader;
 import java.sql.ParameterMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.util.Collections;
 import java.util.Locale;
-import java.util.Map;
-import java.util.WeakHashMap;
 import org.apache.hop.core.database.IDatabase;
+import org.apache.hop.core.database.PreparedStatementParameterTypes;
 import org.apache.hop.core.database.types.IValueBinding;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IValueMeta;
@@ -42,9 +41,9 @@ import org.apache.hop.core.row.IValueMeta;
  * is a string whether it is going into a VARCHAR2 or an NVARCHAR2 -- but the statement does. The
  * Oracle driver parses the SQL behind {@link PreparedStatement#getParameterMetaData()} and
  * describes the target columns, so the column type of every bind parameter is asked from the
- * statement itself, once, and kept for as long as the statement lives. A driver that cannot say (an
- * old one, or a statement it cannot parse) leaves the value written the way Hop always wrote it,
- * with {@code setString}.
+ * statement itself and normally cached for its lifetime. A driver that cannot say (an old one, or a
+ * statement it cannot parse) leaves the value written the way Hop always wrote it, with {@code
+ * setString}.
  *
  * <p>Write only. {@link #read} throws, so reading a string off an Oracle result set stays exactly
  * what it was before this binding existed -- see {@link
@@ -58,14 +57,8 @@ final class OraclePreparedStatementBinding implements IValueBinding {
   /** What the statement could not tell us: bound the way Hop always bound a string. */
   private static final int UNKNOWN_COLUMN_TYPE = Types.OTHER;
 
-  /**
-   * The column types of every statement this binding has written to, by statement identity. The
-   * driver caches parameter metadata per SQL text as well, but asking it costs a lock and a lookup
-   * per value, and this is the innermost loop of every Oracle insert. Entries go when the statement
-   * is collected.
-   */
-  private static final Map<PreparedStatement, int[]> COLUMN_TYPES =
-      Collections.synchronizedMap(new WeakHashMap<>());
+  private static final PreparedStatementParameterTypes.Resolver COLUMN_TYPE_RESOLVER =
+      OraclePreparedStatementBinding::describeColumns;
 
   /**
    * Stack of the thread that describes a statement's parameters. Reserved, not committed: a parse
@@ -116,7 +109,8 @@ final class OraclePreparedStatementBinding implements IValueBinding {
       return;
     }
     String string = valueMeta.getString(value);
-    switch (columnType(preparedStatement, index)) {
+    switch (database.getPreparedStatementParameterType(
+        preparedStatement, index, COLUMN_TYPE_RESOLVER)) {
       case Types.NCLOB ->
           preparedStatement.setNCharacterStream(
               index, new StringReader(string), (long) string.length());
@@ -129,21 +123,16 @@ final class OraclePreparedStatementBinding implements IValueBinding {
     }
   }
 
-  /** The JDBC type of the column behind one bind parameter, or {@link #UNKNOWN_COLUMN_TYPE}. */
-  static int columnType(PreparedStatement preparedStatement, int index) {
-    int[] types = COLUMN_TYPES.get(preparedStatement);
-    if (types == null) {
-      types = describeColumns(preparedStatement);
-      COLUMN_TYPES.put(preparedStatement, types);
+  private static void checkDescribeInterrupted() throws SQLException {
+    if (Thread.currentThread().isInterrupted()) {
+      throw new SQLException("Interrupted before resolving Oracle bind parameter types");
     }
-    return index >= 1 && index <= types.length ? types[index - 1] : UNKNOWN_COLUMN_TYPE;
   }
 
   /**
    * Asks the statement for the column type of each of its parameters. Whatever the driver cannot
    * answer -- a driver too old to describe binds, a statement its parser does not understand, a
-   * parameter it has no type for -- is recorded as unknown, so the question is asked once per
-   * statement whatever the outcome.
+   * parameter it has no type for -- is recorded as unknown, and cached when caching is enabled.
    *
    * <p>The question is asked on a thread of its own with a large stack. The Oracle driver answers
    * it by parsing the SQL with a recursive parser whose depth grows with the number of columns: an
@@ -151,7 +140,7 @@ final class OraclePreparedStatementBinding implements IValueBinding {
    * Linux. The calling thread waits for the answer, so the statement and its connection are never
    * used by two threads at once.
    */
-  static int[] describeColumns(PreparedStatement preparedStatement) {
+  static int[] describeColumns(PreparedStatement preparedStatement) throws SQLException {
     int[][] types = {new int[0]};
     Thread describer =
         new Thread(
@@ -160,14 +149,11 @@ final class OraclePreparedStatementBinding implements IValueBinding {
             DESCRIBE_THREAD_NAME,
             DESCRIBE_STACK_SIZE);
     describer.setDaemon(true);
+    // Recheck after acquiring the cold-path lock. If we don't start, types stays unset.
+    checkDescribeInterrupted();
     describer.start();
-    try {
-      describer.join();
-    } catch (InterruptedException e) {
-      // The transform is being stopped: the values go in the way Hop always wrote them.
-      Thread.currentThread().interrupt();
-      return new int[0];
-    }
+    // Even on interruption, don't bind while the describer is still using the statement.
+    Uninterruptibles.joinUninterruptibly(describer);
     return types[0];
   }
 

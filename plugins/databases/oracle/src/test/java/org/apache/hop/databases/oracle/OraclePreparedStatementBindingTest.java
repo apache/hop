@@ -18,18 +18,26 @@
 package org.apache.hop.databases.oracle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.google.common.util.concurrent.Uninterruptibles;
+import java.lang.reflect.Proxy;
 import java.sql.ParameterMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -37,14 +45,21 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.types.DatabaseTypeMapper;
 import org.apache.hop.core.database.types.IValueBinding;
+import org.apache.hop.core.exception.HopDatabaseException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 
 /**
@@ -85,9 +100,86 @@ class OraclePreparedStatementBindingTest {
 
   /** Binds through the declared rule, the way the insert path reaches it. */
   private void write(IValueMeta valueMeta, Object value) throws Exception {
+    write(preparedStatementMock, valueMeta, value);
+  }
+
+  private void write(
+      final PreparedStatement statement, final IValueMeta valueMeta, final Object value)
+      throws Exception {
     IValueBinding binding = DatabaseTypeMapper.getBinding(oracleDatabaseMeta, valueMeta);
     assertNotNull(binding, "Oracle should declare a binding for strings");
-    binding.write(oracleDatabaseMeta, valueMeta, preparedStatementMock, 1, value);
+    binding.write(oracleDatabaseMeta, valueMeta, statement, 1, value);
+  }
+
+  private Database database() {
+    final var meta = mock(DatabaseMeta.class);
+    when(meta.getIDatabase()).thenReturn(oracleDatabaseMeta);
+    return new Database(null, null, meta);
+  }
+
+  @Test
+  void disablingCacheStillUsesTheResolvedTypeAndBypassesCachedResults() throws Exception {
+    final var valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
+    column(Types.VARCHAR, "VARCHAR2");
+    write(valueMeta, "ordinary");
+
+    oracleDatabaseMeta.getPreparedStatementParameterTypes().setCacheEnabled(false);
+    column(Types.VARCHAR, "NVARCHAR2");
+    write(valueMeta, "national one");
+    write(valueMeta, "national two");
+
+    verify(preparedStatementMock).setString(1, "ordinary");
+    verify(preparedStatementMock).setNString(1, "national one");
+    verify(preparedStatementMock).setNString(1, "national two");
+    verify(preparedStatementMock, times(3)).getParameterMetaData();
+  }
+
+  @Test
+  void testDatabaseCloseEvictsOnlyTheClosedStatement() throws Exception {
+    column(Types.NVARCHAR, "NVARCHAR2");
+    final var db = database();
+    final var other = mock(PreparedStatement.class);
+    when(other.getParameterMetaData()).thenReturn(parameterMetaData);
+    final var valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
+    db.setValue(preparedStatementMock, valueMeta, "first", 1);
+    db.setValue(other, valueMeta, "other", 1);
+
+    db.emptyAndCommit(other, false, 0, false);
+    db.emptyAndCommit(preparedStatementMock, false, 0, true);
+    verify(preparedStatementMock).close();
+
+    // Model a driver handing back the same statement object for a different column.
+    column(Types.VARCHAR, "VARCHAR2");
+    db.setValue(preparedStatementMock, valueMeta, "reused", 1);
+    db.setValue(other, valueMeta, "still open", 1);
+
+    verify(preparedStatementMock).setNString(1, "first");
+    verify(preparedStatementMock).setString(1, "reused");
+    verify(preparedStatementMock, times(2)).getParameterMetaData();
+    verify(other).setNString(1, "other");
+    verify(other).setNString(1, "still open");
+    verify(other).getParameterMetaData();
+    verify(other, never()).close();
+  }
+
+  @Test
+  void testDatabaseCloseFailureStillEvictsAndPreservesCause() throws Exception {
+    column(Types.NVARCHAR, "NVARCHAR2");
+    final var db = database();
+    final var valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
+    db.setValue(preparedStatementMock, valueMeta, "first", 1);
+    final var closeFailure = new SQLException("close failed");
+    doThrow(closeFailure).when(preparedStatementMock).close();
+
+    final var failure =
+        assertThrows(
+            HopDatabaseException.class, () -> db.closePreparedStatement(preparedStatementMock));
+    assertSame(closeFailure, failure.getCause());
+
+    column(Types.VARCHAR, "VARCHAR2");
+    db.setValue(preparedStatementMock, valueMeta, "reused", 1);
+    verify(preparedStatementMock).setString(1, "reused");
+    verify(preparedStatementMock, times(2)).getParameterMetaData();
   }
 
   @Test
@@ -183,6 +275,7 @@ class OraclePreparedStatementBindingTest {
     write(new ValueMetaString(LOG_FIELD, 20, 0), null);
 
     verify(preparedStatementMock, times(1)).setNull(1, Types.VARCHAR);
+    verify(preparedStatementMock, never()).getParameterMetaData();
     verify(preparedStatementMock, never()).setNString(anyInt(), any());
   }
 
@@ -227,6 +320,132 @@ class OraclePreparedStatementBindingTest {
     verify(preparedStatementMock, times(1)).getParameterMetaData();
     verify(parameterMetaData, times(1)).getParameterType(1);
     verify(preparedStatementMock, times(3)).setNString(anyInt(), any());
+  }
+
+  @Test
+  void testEqualStatementWrappersKeepTheirOwnBindings() throws Exception {
+    column(Types.NVARCHAR, "NVARCHAR2");
+    final var otherDelegate = mock(PreparedStatement.class);
+    final var otherMetadata = mock(ParameterMetaData.class);
+    when(otherDelegate.getParameterMetaData()).thenReturn(otherMetadata);
+    when(otherMetadata.getParameterCount()).thenReturn(1);
+    when(otherMetadata.getParameterType(1)).thenReturn(Types.CLOB);
+
+    final var first = equalStatementWrapper(preparedStatementMock);
+    final var second = equalStatementWrapper(otherDelegate);
+    assertEquals(first, second, "These wrappers compare equal despite different target types");
+    final var valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
+    write(first, valueMeta, "one");
+    write(second, valueMeta, "two");
+    write(first, valueMeta, "three");
+    write(second, valueMeta, "four");
+
+    verify(preparedStatementMock).getParameterMetaData();
+    verify(otherDelegate).getParameterMetaData();
+    verify(preparedStatementMock).setNString(1, "one");
+    verify(preparedStatementMock).setNString(1, "three");
+    verify(otherDelegate, times(2)).setCharacterStream(anyInt(), any(), anyLong());
+  }
+
+  private static PreparedStatement equalStatementWrapper(final PreparedStatement delegate) {
+    return (PreparedStatement)
+        Proxy.newProxyInstance(
+            OraclePreparedStatementBindingTest.class.getClassLoader(),
+            new Class<?>[] {PreparedStatement.class},
+            (proxy, method, args) ->
+                switch (method.getName()) {
+                  case "equals" -> proxy.getClass().isInstance(args[0]);
+                  case "hashCode" -> 1;
+                  case "toString" -> "INSERT INTO target VALUES (?)";
+                  default -> method.invoke(delegate, args);
+                });
+  }
+
+  @Test
+  @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+  void testAlreadyInterruptedColdBindCanBeRetried() throws Exception {
+    column(Types.NVARCHAR, "NVARCHAR2");
+    final var valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
+
+    Thread.currentThread().interrupt();
+    try {
+      assertThrows(SQLException.class, () -> write(valueMeta, "national"));
+      assertTrue(Thread.currentThread().isInterrupted(), "The interrupt flag must be preserved");
+    } finally {
+      Thread.interrupted();
+    }
+    verifyNoInteractions(preparedStatementMock, parameterMetaData);
+
+    write(valueMeta, "national");
+    verify(preparedStatementMock).getParameterMetaData();
+    verify(preparedStatementMock).setNString(1, "national");
+    verifyNoMoreInteractions(preparedStatementMock);
+  }
+
+  @Test
+  void testInterruptedDescribeDoesNotBlockAnotherStatementOrLoseItsType() throws Exception {
+    final var describePending = new CountDownLatch(1);
+    final var releaseDescribe = new CountDownLatch(1);
+    when(parameterMetaData.getParameterType(1)).thenReturn(Types.VARCHAR);
+    when(parameterMetaData.getParameterTypeName(1))
+        .thenAnswer(
+            invocation -> {
+              describePending.countDown();
+              assertTrue(releaseDescribe.await(20, TimeUnit.SECONDS), "Describe was not released");
+              return "NVARCHAR2";
+            });
+    final var other = mock(PreparedStatement.class);
+    when(other.getParameterMetaData()).thenThrow(new SQLException("Unsupported feature"));
+    final var valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
+    final var initiatingThread = new AtomicReference<Thread>();
+    final var workers = Executors.newFixedThreadPool(2);
+    try {
+      final var interruptedWrite =
+          workers.submit(
+              () -> {
+                initiatingThread.set(Thread.currentThread());
+                write(valueMeta, "national");
+                return Thread.currentThread().isInterrupted();
+              });
+      assertTrue(
+          describePending.await(5, TimeUnit.SECONDS), "Describe did not reach the type name");
+      final var initiator = initiatingThread.get();
+      initiator.interrupt();
+      workers
+          .submit(
+              () -> {
+                write(other, valueMeta, "ordinary");
+                return null;
+              })
+          .get(5, TimeUnit.SECONDS);
+      verify(other).setString(1, "ordinary");
+
+      // Wait until the initiator has handled the interrupt and is waiting again, not just until
+      // interrupt() returns. Keep the metadata answer gated throughout this check.
+      final var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+      while (!interruptedWrite.isDone()
+          && (initiator.isInterrupted() || initiator.getState() != Thread.State.WAITING)
+          && System.nanoTime() - deadline < 0) {
+        Thread.yield();
+      }
+      assertFalse(interruptedWrite.isDone(), "Bind finished before describe was released");
+      assertFalse(initiator.isInterrupted(), "Bind did not handle the interrupt while waiting");
+      assertEquals(Thread.State.WAITING, initiator.getState(), "Bind did not wait for describe");
+      verify(preparedStatementMock).getParameterMetaData();
+      verifyNoMoreInteractions(preparedStatementMock);
+
+      releaseDescribe.countDown();
+      assertTrue(interruptedWrite.get(5, TimeUnit.SECONDS), "Bind did not restore the interrupt");
+
+      verify(preparedStatementMock).setNString(1, "national");
+      verifyNoMoreInteractions(preparedStatementMock);
+    } finally {
+      releaseDescribe.countDown();
+      workers.shutdownNow();
+      assertTrue(
+          Uninterruptibles.awaitTerminationUninterruptibly(workers, 5, TimeUnit.SECONDS),
+          "Binding workers did not terminate");
+    }
   }
 
   /** So is a failed description: an old driver is not asked again for every row. */
