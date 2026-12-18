@@ -38,6 +38,7 @@
         <module>lint</module>
         <module>mail</module>
         <module>marketplace</module>
+        <module>mcp</module>
         <module>naming</module>
         <module>passwords</module>
         <module>projects</module>

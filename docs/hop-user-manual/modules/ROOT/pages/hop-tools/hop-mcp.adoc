@@ -1,0 +1,70 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+[[HopMcp]]
+:imagesdir: ../assets/images
+:description: hop mcp harvests what a Hop installation and a project contain into a knowledge store, for MCP clients such as AI assistants.
+:page-marketplace: hop-misc-mcp
+
+= hop mcp
+
+`hop mcp` fills a knowledge store with what an AI assistant needs to know about Hop and about a project: the transform, action and metadata types of the Hop installation, and the pipelines, workflows, metadata and variable names of the project, with how they refer to each other.
+An MCP (Model Context Protocol) server reads that store to answer an assistant's questions.
+
+The MCP plugin is not part of the standard Hop client, so `hop mcp` only exists once the plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].
+
+== Usage
+
+[source,bash]
+----
+hop mcp init -n default -j my-project       # create the knowledge store
+hop mcp harvest -n default -j my-project    # write what changed into it
+hop mcp harvest -n default -e dev           # use the project of an environment
+----
+
+`-n` names the xref:metadata-types/mcp-configuration.adoc[MCP configuration] in the project's metadata.
+`-j` and `-e` choose the project or environment, as for `hop run`.
+
+The configuration says what to harvest and names the xref:metadata-types/mcp-knowledge-store.adoc[MCP knowledge store] to write to.
+In Hop Gui, the *Harvest* button of the MCP configuration editor does the same as `hop mcp harvest` for the active project.
+
+== What is harvested
+
+[options="header"]
+|===
+|Layer|What|Kept
+|Hop installation|Transform, action, metadata, database, VFS and variable resolver types|ID, name, description, category, keywords and documentation link
+|Project|Pipelines and workflows|Name, description and path, their transforms or actions with type, description and hops, the metadata objects and the pipelines or workflows they name, and the variables they use
+|Project|Metadata objects|Name and type, and the metadata objects and files they name
+|Project|Variables|The names of the variables the project defines or its files use, with the description from the project configuration
+|Project|Project|Name, parent project and environment
+|===
+
+Values are never harvested: no passwords, no connection settings, no variable values, no SQL.
+A name given as a variable expression, such as a connection named `'${DB_CONNECTION}'`, is left out.
+
+== Incremental harvest
+
+Each pipeline, workflow, metadata object and plugin is a source of its own.
+A harvest compares the content of every source with what the store has, and writes only what changed: a new source is added, a changed one is replaced, and a source that is gone is removed.
+A second harvest without changes writes nothing.
+
+Several projects can write to the same store: each project only replaces and removes its own sources.
+
+== Leaving files out
+
+Hidden folders, such as `.git`, are skipped.
+To leave more out, set *Excluded files* in the MCP configuration to a regular expression that the path relative to the project home must match, for example `archive/.*`.

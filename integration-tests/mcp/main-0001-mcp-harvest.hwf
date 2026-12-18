@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-0001-mcp-harvest</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>hop mcp init and harvest: incremental, per source, and without secrets in the store.</description>
+  <extended_description/>
+  <workflow_version/>
+  <created_user>-</created_user>
+  <created_date>2026/12/18 10:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/12/18 10:00:00.000</modified_date>
+  <parameters>
+    </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description/>
+      <type>SPECIAL</type>
+      <attributes/>
+      <DayOfMonth>1</DayOfMonth>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>96</xloc>
+      <yloc>96</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Harvest the project</name>
+      <description>Runs hop mcp init and harvest, and checks the knowledge store.</description>
+      <type>SHELL</type>
+      <attributes/>
+      <filename/>
+      <work_directory>${PROJECT_HOME}</work_directory>
+      <arg_from_previous>N</arg_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <set_logfile>N</set_logfile>
+      <logfile/>
+      <set_append_logfile>N</set_append_logfile>
+      <logext/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <insertScript>Y</insertScript>
+      <script>#!/bin/bash
+# hop mcp: init and harvest a project into a SQLite knowledge store, on a client that has the MCP
+# plugin as its only marketplace plugin. A second harvest writes nothing, a new, changed or deleted
+# file touches only its own source, and no password or variable value ends up in the store.
+#
+# Note on ${} below: Hop resolves its own variables in this script before running it, so only Hop
+# variables are written with braces. Shell variables are written without them.
+
+set -u
+
+PROJECT_DIR="${PROJECT_HOME}"
+HOP_CLI="${user.dir}/hop"
+if [ ! -x "$HOP_CLI" ]; then
+  echo "FAIL: no hop CLI at $HOP_CLI"
+  exit 1
+fi
+export HOP_CONFIG_FOLDER="$PROJECT_DIR"
+
+STORE="$PROJECT_DIR/output/knowledge.db"
+EXTRA="$PROJECT_DIR/output/extra.hpl"
+rm -rf "$PROJECT_DIR/output"
+mkdir -p "$PROJECT_DIR/output"
+
+failures=0
+
+# Run hop mcp with an action and print the summary line of a harvest
+run_mcp() {
+  out="$PROJECT_DIR/output/mcp-$1-$2.log"
+  "$HOP_CLI" mcp "$1" -n default -j default &gt; "$out" 2&gt;&amp;1
+  rc=$?
+  if [ $rc -ne 0 ]; then
+    echo "FAIL: hop mcp $1 exited with $rc"
+    cat "$out"
+    failures=$((failures + 1))
+    return 1
+  fi
+  grep -E "Harvested into|is ready" "$out" | tail -1
+}
+
+# Check the summary of a harvest: $1 is the step, $2 the expected "N added, N updated, N removed"
+expect_harvest() {
+  summary=$(run_mcp harvest "$1")
+  echo "$1: $summary"
+  case "$summary" in
+    *"$2"*) echo "OK: $1" ;;
+    *)
+      echo "FAIL: $1 expected '$2'"
+      failures=$((failures + 1))
+      ;;
+  esac
+}
+
+echo "=== init ==="
+summary=$(run_mcp init init)
+echo "$summary"
+if [ ! -s "$STORE" ]; then
+  echo "FAIL: hop mcp init created no store at $STORE"
+  failures=$((failures + 1))
+fi
+
+echo "=== first harvest ==="
+summary=$(run_mcp harvest first)
+echo "$summary"
+case "$summary" in
+  *" 0 updated, 0 removed, 0 unchanged"*)
+    case "$summary" in
+      *"': 0 added"*) echo "FAIL: the first harvest added nothing"; failures=$((failures + 1)) ;;
+      *) echo "OK: first harvest" ;;
+    esac
+    ;;
+  *) echo "FAIL: the first harvest should only add"; failures=$((failures + 1)) ;;
+esac
+
+echo "=== second harvest writes nothing ==="
+expect_harvest second "0 added, 0 updated, 0 removed"
+
+echo "=== a new file is added on its own ==="
+cp "$PROJECT_DIR/subject/load-orders.hpl" "$EXTRA"
+expect_harvest added "1 added, 0 updated, 0 removed"
+
+echo "=== a changed file is updated on its own ==="
+sed -i 's#Reads the open orders#Reads all the orders#' "$EXTRA"
+expect_harvest changed "0 added, 1 updated, 0 removed"
+
+echo "=== a deleted file is removed on its own ==="
+rm -f "$EXTRA"
+expect_harvest deleted "0 added, 0 updated, 1 removed"
+
+echo "=== what the store holds ==="
+for expected in \
+  "pipeline:default:subject/load-orders.hpl" \
+  "transform:default:subject/load-orders.hpl#Read orders" \
+  "metadata:default:rdbms/warehouse" \
+  "workflow:default:subject/run-load.hwf" \
+  "variable:default:WAREHOUSE_PASSWORD" \
+  "transform-type:TableInput" \
+  "metadata-type:mcp-knowledge-store"; do
+  if grep -aqF "$expected" "$STORE"; then
+    echo "OK: the store has $expected"
+  else
+    echo "FAIL: the store has no $expected"
+    failures=$((failures + 1))
+  fi
+done
+if grep -aqF "archive/old-load.hpl" "$STORE"; then
+  echo "FAIL: the excluded archive folder was harvested"
+  failures=$((failures + 1))
+fi
+
+echo "=== no secrets in the store ==="
+for secret in "ItSup3rS3cretPassword" "ItVar1ableS3cretValue"; do
+  if grep -aqF "$secret" "$STORE"; then
+    echo "FAIL: a secret is in the store"
+    failures=$((failures + 1))
+  fi
+done
+
+if [ $failures -ne 0 ]; then
+  echo "$failures MCP assertion(s) failed."
+  exit 1
+fi
+echo "All MCP assertions passed."
+exit 0
+</script>
+      <loglevel>Basic</loglevel>
+      <parallel>N</parallel>
+      <nr>0</nr>
+      <xloc>320</xloc>
+      <yloc>96</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Abort workflow</name>
+      <description/>
+      <type>ABORT</type>
+      <attributes/>
+      <always_log_rows>N</always_log_rows>
+      <message>hop mcp did not harvest as expected. See the log of the Harvest the project action.</message>
+      <parallel>N</parallel>
+      <xloc>560</xloc>
+      <yloc>208</yloc>
+      <attributes_hac/>
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Harvest the project</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Harvest the project</from>
+      <to>Abort workflow</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes/>
+</workflow>

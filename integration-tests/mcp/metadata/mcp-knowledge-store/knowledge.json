@@ -1,0 +1,8 @@
+{
+  "store": {
+    "sqlite": {
+      "filename": "${PROJECT_HOME}/output/knowledge.db"
+    }
+  },
+  "name": "knowledge"
+}

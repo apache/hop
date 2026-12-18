@@ -1,0 +1,63 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.mcp.store;
+
+import java.util.List;
+import java.util.Map;
+import org.apache.hop.core.exception.HopException;
+
+/** An open knowledge store. Not thread-safe: use one connection per thread. */
+public interface IMcpKnowledgeStoreConnection extends AutoCloseable {
+
+  /** Create what the store needs, such as tables, when it isn't there yet. Safe to repeat. */
+  void initialize() throws HopException;
+
+  /**
+   * The content hash of every source whose id starts with the prefix.
+   *
+   * @param sourceIdPrefix for example {@code project:my-project:}, empty for all sources
+   * @return source id to content hash
+   */
+  Map<String, String> getSourceHashes(String sourceIdPrefix) throws HopException;
+
+  /**
+   * Replace the nodes and edges of a source in one transaction, or add them when the source is new.
+   */
+  void replaceSource(HarvestSource source) throws HopException;
+
+  /** Remove a source with its nodes and edges. Nothing happens when it isn't there. */
+  void deleteSource(String sourceId) throws HopException;
+
+  /** The node with this id, or null. */
+  HarvestNode getNode(String id) throws HopException;
+
+  /** The edges that start or end at the node with this id. */
+  List<HarvestEdge> getEdges(String nodeId) throws HopException;
+
+  /**
+   * The nodes with a label, in one project or in the Hop installation.
+   *
+   * @param project the project, null for the nodes the Hop installation provides
+   * @param label the label, for example {@code pipeline}
+   * @return the nodes, ordered by id
+   */
+  List<HarvestNode> findNodes(String project, String label) throws HopException;
+
+  @Override
+  void close() throws HopException;
+}
