@@ -30,7 +30,9 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -67,10 +69,43 @@ class SalesforceBulkLoadTest {
     transform.dispose();
   }
 
+  @Test
+  void sendsAFailedRowToTheErrorHop() throws Exception {
+    SalesforceBulkLoadMeta meta = new SalesforceBulkLoadMeta();
+    meta.setSalesforceObject("Account");
+    meta.setOperation(SalesforceBulkOperation.INSERT);
+    meta.setFields(List.of(new SalesforceBulkField("Name", "Name")));
+    SalesforceBulkLoadData data = new SalesforceBulkLoadData();
+    data.client = new EchoClient();
+    TransformMeta transformMeta = new TransformMeta("load", meta);
+    TransformMeta errors = new TransformMeta("errors", new DummyMeta());
+    TransformErrorMeta errorMeta = new TransformErrorMeta(transformMeta, errors);
+    errorMeta.setEnabled(true);
+    transformMeta.setTransformErrorMeta(errorMeta);
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("bulk");
+    pipelineMeta.addTransform(transformMeta);
+    // Without a parent pipeline the error hop is not looked up, and no row sets are needed
+    transformMeta.setParentPipelineMeta(null);
+    Harness transform = new Harness(transformMeta, meta, data, pipelineMeta);
+    while (transform.processRow()) {
+      // Drain the three input rows and the final flush.
+    }
+    assertEquals(2, transform.output.size());
+    assertEquals("Alice", transform.output.get(0)[0]);
+    assertEquals("Bob", transform.output.get(1)[0]);
+    assertEquals(1, transform.errorRows.size());
+    assertEquals("FAIL", transform.errorRows.get(0)[0]);
+    assertEquals(List.of("simulated failure"), transform.errorDescriptions);
+    transform.dispose();
+  }
+
   private static final class Harness extends SalesforceBulkLoad {
     private final Queue<Object[]> rows = new ArrayDeque<>();
     private final IRowMeta input;
     private final List<Object[]> output = new ArrayList<>();
+    private final List<Object[]> errorRows = new ArrayList<>();
+    private final List<String> errorDescriptions = new ArrayList<>();
 
     private Harness(
         TransformMeta transformMeta,
@@ -98,6 +133,18 @@ class SalesforceBulkLoadTest {
     @Override
     public void putRow(IRowMeta rowMeta, Object[] row) {
       output.add(row);
+    }
+
+    @Override
+    public void putError(
+        IRowMeta rowMeta,
+        Object[] row,
+        long nrErrors,
+        String errorDescriptions,
+        String fieldNames,
+        String errorCodes) {
+      errorRows.add(row);
+      this.errorDescriptions.add(errorDescriptions);
     }
   }
 

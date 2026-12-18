@@ -268,6 +268,11 @@ public class SalesforceBulkLoadMeta
   }
 
   @Override
+  public boolean supportsErrorHandling() {
+    return true;
+  }
+
+  @Override
   public void getFields(
       IRowMeta rowMeta,
       String name,
