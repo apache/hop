@@ -28,11 +28,10 @@ import org.apache.hop.ai.engine.AiProposalParamSupport;
 import org.apache.hop.ai.engine.AiProposalTypes;
 import org.apache.hop.ai.engine.AiProposalXmlSupport;
 import org.apache.hop.ai.engine.AiTransformConfigSupport;
-import org.apache.hop.core.plugins.ActionPluginType;
-import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.validation.WorkflowStructureChecker;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionMeta;
 
@@ -122,7 +121,7 @@ public final class WorkflowAiProposalValidator {
       return blocked(
           proposal, BaseMessages.getString(PKG, "WorkflowAiProposalValidator.NameRequired"));
     }
-    if (PluginRegistry.getInstance().findPluginWithId(ActionPluginType.class, pluginId) == null) {
+    if (!WorkflowStructureChecker.isKnownActionPlugin(pluginId)) {
       return blocked(
           proposal,
           BaseMessages.getString(PKG, "WorkflowAiProposalValidator.UnknownPlugin", pluginId));
