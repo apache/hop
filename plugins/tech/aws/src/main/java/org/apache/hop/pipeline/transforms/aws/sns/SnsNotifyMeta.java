@@ -340,7 +340,7 @@ public class SnsNotifyMeta extends BaseTransformMeta<SnsNotify, SnsNotifyData> {
     }
 
     // Check for Credentials
-    if ((getAwsCredChain() == "N")
+    if (("N".equals(getAwsCredChain()))
         && (getAwsKey().isEmpty() || getAwsKeySecret().isEmpty() || getAwsRegion().isEmpty())) {
       cr =
           new CheckResult(
