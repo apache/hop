@@ -132,6 +132,45 @@ class WorkflowStructureCheckerTest {
     assertSame(workflowMeta.findAction("Start").getAction(), remarks.get(0).getSourceInfo());
   }
 
+  /**
+   * An undo or redo restores the workflow in memory, not its file, so the left-out hops are still
+   * reported. Saving writes the file without them, so after a save they are not.
+   */
+  @Test
+  void droppedHopsAreReportedUntilTheWorkflowIsSaved() throws Exception {
+    WorkflowMeta workflowMeta =
+        load(
+            """
+            <actions>
+              <action><name>Start</name><type>ActionFake</type></action>
+            </actions>
+            <hops>
+              <hop><from>Start</from><to>Run Group By tests</to><enabled>Y</enabled></hop>
+            </hops>
+            """);
+    String snapshot = workflowMeta.getXml(new Variables());
+
+    workflowMeta.restoreContentFromXml(
+        XmlHandler.loadXmlString(snapshot, WorkflowMeta.XML_TAG),
+        null,
+        new MemoryMetadataProvider());
+
+    List<ICheckResult> afterUndo =
+        withCode(
+            WorkflowStructureChecker.checkWorkflow(workflowMeta),
+            WorkflowStructureChecker.ERROR_HOP_TO_UNKNOWN_ACTION);
+    assertEquals(1, afterUndo.size());
+    assertSame(workflowMeta.findAction("Start").getAction(), afterUndo.get(0).getSourceInfo());
+
+    workflowMeta.forgetHopsDroppedOnLoad();
+
+    assertTrue(
+        withCode(
+                WorkflowStructureChecker.checkWorkflow(workflowMeta),
+                WorkflowStructureChecker.ERROR_HOP_TO_UNKNOWN_ACTION)
+            .isEmpty());
+  }
+
   @Test
   void aHopBuiltInCodeToAnActionThatIsNotInTheWorkflowIsReported() {
     WorkflowMeta workflowMeta = new WorkflowMeta();

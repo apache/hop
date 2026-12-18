@@ -142,6 +142,41 @@ class PipelineStructureCheckerTest {
     assertTrue(sources.contains("Keep"));
   }
 
+  /**
+   * An undo or redo restores the pipeline in memory, not its file, so the left-out hops are still
+   * reported. Saving writes the file without them, so after a save they are not.
+   */
+  @Test
+  void droppedHopsAreReportedUntilThePipelineIsSaved() throws Exception {
+    PipelineMeta pipelineMeta =
+        load(
+            """
+            <transform><type>Dummy</type><name>Gen</name></transform>
+            <transform><type>Dummy</type><name>Keep</name></transform>
+            <order>
+              <hop><from>Gen</from><to>Keep</to><enabled>Y</enabled></hop>
+              <hop><from>Gen</from><to>Renamed away</to><enabled>Y</enabled></hop>
+            </order>
+            """);
+    String snapshot = pipelineMeta.getXml(new Variables());
+
+    pipelineMeta.restoreContentFromXml(
+        XmlHandler.loadXmlString(snapshot, PipelineMeta.XML_TAG),
+        null,
+        new MemoryMetadataProvider());
+
+    List<ICheckResult> afterUndo =
+        withCode(
+            PipelineStructureChecker.checkPipeline(pipelineMeta),
+            PipelineStructureChecker.ERROR_HOP_TO_UNKNOWN_TRANSFORM);
+    assertEquals(1, afterUndo.size());
+    assertSame(pipelineMeta.findTransform("Gen"), afterUndo.get(0).getSourceInfo());
+
+    pipelineMeta.forgetReferencesDroppedOnLoad();
+
+    assertTrue(PipelineStructureChecker.checkPipeline(pipelineMeta).isEmpty());
+  }
+
   @Test
   void errorHandlingThatLoadingDroppedIsReported() throws Exception {
     PipelineMeta pipelineMeta =

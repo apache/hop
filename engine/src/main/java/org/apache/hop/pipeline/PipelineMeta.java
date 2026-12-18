@@ -1903,11 +1903,23 @@ public class PipelineMeta extends AbstractMeta
       Node pipelineNode, String filename, IHopMetadataProvider metadataProvider)
       throws HopException {
     this.metadataProvider = metadataProvider;
+    List<DroppedReference> droppedBefore = getReferencesDroppedOnLoad();
     clear();
     setFilename(filename);
     XmlMetadataUtil.deSerializeFromXml(
         null, null, pipelineNode, PipelineMeta.class, this, metadataProvider);
     lookupReferencesAfterLoading();
+    // Undo and redo change the pipeline, not its file: what the load left out is still in the file
+    // until the pipeline is saved. Point the remarks at the restored transforms.
+    for (DroppedReference dropped : droppedBefore) {
+      TransformMeta restored =
+          dropped.transform() == null ? null : findTransform(dropped.transform().getName());
+      referencesDroppedOnLoad.add(
+          new DroppedReference(
+              restored != null ? restored : dropped.transform(),
+              dropped.transformIsSource(),
+              dropped.errorHandling()));
+    }
   }
 
   private void deSerializeXml(
@@ -3073,12 +3085,15 @@ public class PipelineMeta extends AbstractMeta
                 risk.reconvergence()));
       }
 
+      ReferencedMetadataChecker.ReferencedTypes referencedTypes =
+          ReferencedMetadataChecker.referencedTypes(metadataProvider);
       for (TransformMeta transformMeta : transformsToCheck) {
         remarks.addAll(
             ReferencedDatabaseConnectionChecker.checkTransform(
                 transformMeta, variables, metadataProvider));
         remarks.addAll(
-            ReferencedMetadataChecker.checkTransform(transformMeta, variables, metadataProvider));
+            ReferencedMetadataChecker.checkTransform(
+                transformMeta, variables, metadataProvider, referencedTypes));
       }
 
       // Hops, error handling and names. The missing plugins are reported per transform above.
@@ -3711,6 +3726,14 @@ public class PipelineMeta extends AbstractMeta
    */
   public List<DroppedReference> getReferencesDroppedOnLoad() {
     return referencesDroppedOnLoad == null ? List.of() : List.copyOf(referencesDroppedOnLoad);
+  }
+
+  /**
+   * Forget the hops and error handling targets the last load removed. Call this once the pipeline
+   * has been written to its file, which then no longer holds them.
+   */
+  public void forgetReferencesDroppedOnLoad() {
+    referencesDroppedOnLoad = new ArrayList<>();
   }
 
   public List<Missing> getMissingPipeline() {

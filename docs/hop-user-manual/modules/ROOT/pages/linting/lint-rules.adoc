@@ -371,34 +371,55 @@ suppress:
 === Remarks about the file as a whole
 
 Besides the checks of each transform and action, *Verify* checks the pipeline or workflow as a whole and what it refers to.
-These remarks carry an error code, and like every native remark the core pack reports them as warnings:
+These remarks carry an error code.
+The table gives the level *Verify* reports each one at, and the level `hop lint` reports it at with the core pack, whose `HOP-CHECK` rule caps native remarks at warning:
 
-[cols="2,5", options="header"]
+[cols="3,1,1,5", options="header"]
 |===
-|Code |Reports
+|Code |Verify |hop lint |Reports
 
 |`HOP_TO_UNKNOWN_TRANSFORM`
+|Error
+|Warning
 |A hop to or from a transform that is not in the pipeline. Hop leaves such a hop out when it loads the file, so it is not on the canvas either, and saving the file removes it for good.
 
 |`ERROR_HANDLING_TO_UNKNOWN_TRANSFORM`
+|Error
+|Warning
 |Error handling that sends its rows to a transform that is not in the pipeline. It is left out when the file is loaded, so the transform runs without error handling.
 
 |`DUPLICATE_TRANSFORM_NAME`
+|Error
+|Warning
 |A transform with the same name as another one, ignoring case. Hops and other references by name only reach the first one.
 
 |`HOP_TO_UNKNOWN_ACTION`
+|Error
+|Warning
 |A hop to or from an action that is not in the workflow, left out when the file is loaded.
 
 |`DUPLICATE_ACTION_NAME`
+|Error
+|Warning
 |An action with the same name as another one, ignoring case.
 
 |`CONNECTION_DOES_NOT_EXIST`
+|Warning
+|Warning
 |A database connection a transform or action names that is not in the project metadata.
 
 |`METADATA_DOES_NOT_EXIST`
-|Any other metadata a transform or action names, such as a run configuration or a partition schema, that is not in the project metadata. A name that still holds a variable after the project's variables are applied is not checked.
+|Warning
+|Warning
+|Any other metadata a transform or action names, such as a run configuration or a partition schema, that is not in the project metadata. When more than one metadata type can hold the name, such as a graph database connection and a Neo4j connection, it is reported only when none of them has it. A name that still holds a variable after the project's variables are applied is not checked.
+
+|`METADATA_NOT_VERIFIED`
+|Comment
+|Info
+|The project metadata could not be read, so a name a transform or action uses could not be looked up.
 |===
 
+The hop and name remarks are about the file as Hop loaded it: once the file is saved from Hop GUI, the hops that were left out are gone and *Verify* no longer reports them.
 These checks read the file only: they start no transform and connect to no database.
 A missing plugin is still reported without a code, under `HOP-CHECK`.
 

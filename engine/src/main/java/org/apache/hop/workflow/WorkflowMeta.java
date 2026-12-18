@@ -483,11 +483,20 @@ public class WorkflowMeta extends AbstractMeta
       Node workflowNode, String filename, IHopMetadataProvider metadataProvider)
       throws HopException {
     this.metadataProvider = metadataProvider;
+    List<DroppedHop> droppedBefore = getHopsDroppedOnLoad();
     clear();
     setFilename(filename);
     XmlMetadataUtil.deSerializeFromXml(
         null, null, workflowNode, WorkflowMeta.class, this, metadataProvider);
     lookupReferencesAfterLoading();
+    // Undo and redo change the workflow, not its file: what the load left out is still in the file
+    // until the workflow is saved. Point the remarks at the restored actions.
+    for (DroppedHop dropped : droppedBefore) {
+      ActionMeta restored =
+          dropped.action() == null ? null : findAction(dropped.action().getName());
+      hopsDroppedOnLoad.add(
+          new DroppedHop(restored != null ? restored : dropped.action(), dropped.actionIsSource()));
+    }
   }
 
   /**
@@ -545,6 +554,14 @@ public class WorkflowMeta extends AbstractMeta
    */
   public List<DroppedHop> getHopsDroppedOnLoad() {
     return hopsDroppedOnLoad == null ? List.of() : List.copyOf(hopsDroppedOnLoad);
+  }
+
+  /**
+   * Forget the hops the last load removed. Call this once the workflow has been written to its
+   * file, which then no longer holds them.
+   */
+  public void forgetHopsDroppedOnLoad() {
+    hopsDroppedOnLoad = new ArrayList<>();
   }
 
   /**
@@ -1619,6 +1636,8 @@ public class WorkflowMeta extends AbstractMeta
       checkStartPresent(remarks);
 
       int worked = 1;
+      ReferencedMetadataChecker.ReferencedTypes referencedTypes =
+          ReferencedMetadataChecker.referencedTypes(metadataProvider);
       for (ActionMeta actionMeta : actions) {
         if (monitor.isCanceled()) {
           break;
@@ -1632,7 +1651,8 @@ public class WorkflowMeta extends AbstractMeta
             ReferencedDatabaseConnectionChecker.checkAction(
                 actionMeta, variables, metadataProvider));
         remarks.addAll(
-            ReferencedMetadataChecker.checkAction(actionMeta, variables, metadataProvider));
+            ReferencedMetadataChecker.checkAction(
+                actionMeta, variables, metadataProvider, referencedTypes));
         // Progress bar...
         monitor.worked(worked++);
       }

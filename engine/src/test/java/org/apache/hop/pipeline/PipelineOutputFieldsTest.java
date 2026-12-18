@@ -18,8 +18,10 @@
 package org.apache.hop.pipeline;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.apache.hop.core.HopClientEnvironment;
@@ -29,6 +31,8 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.metadata.api.HopMetadataProperty;
+import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
@@ -125,5 +129,43 @@ class PipelineOutputFieldsTest {
     assertNotNull(outputs.get(0).fields());
     assertNull(outputs.get(1).fields());
     assertEquals("Connection refused", outputs.get(1).error());
+  }
+
+  /** A query on a database that is down: working out its fields connects and fails. */
+  static class QueryMeta extends BrokenMeta {
+    @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_CONNECTION)
+    String connection = "warehouse";
+  }
+
+  /** Without connecting, a transform that names a connection and the ones after it are skipped. */
+  @Test
+  void withoutConnectingTheTransformsThatNeedADatabaseAreSkipped() {
+    TransformMeta query = new TransformMeta("Dummy", "Query", new QueryMeta());
+    TransformMeta after = new TransformMeta("Dummy", "After", new DummyMeta());
+    TransformMeta rows = injector("Rows");
+    TransformMeta pass = new TransformMeta("Dummy", "Pass", new DummyMeta());
+    PipelineMeta pipelineMeta = pipeline(query, after);
+    pipelineMeta.addTransform(rows);
+    pipelineMeta.addTransform(pass);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(rows, pass));
+
+    List<PipelineOutputFields.TransformOutput> outputs =
+        PipelineOutputFields.of(pipelineMeta, new Variables(), false);
+
+    assertTrue(outputs.get(0).skipped());
+    assertNull(outputs.get(0).fields());
+    assertTrue(outputs.get(0).error().contains("'warehouse'"), outputs.get(0).error());
+    assertTrue(outputs.get(1).skipped());
+    assertTrue(outputs.get(1).error().contains("'Query'"), outputs.get(1).error());
+    for (PipelineOutputFields.TransformOutput output : outputs.subList(2, 4)) {
+      assertFalse(output.skipped(), output.transformName());
+      assertEquals(List.of("id", "name"), List.of(output.fields().getFieldNames()));
+    }
+
+    // Asked to connect, the query is tried and fails, as in Hop GUI.
+    PipelineOutputFields.TransformOutput connected =
+        PipelineOutputFields.of(pipelineMeta, new Variables(), query, true);
+    assertFalse(connected.skipped());
+    assertEquals("Connection refused", connected.error());
   }
 }

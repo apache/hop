@@ -18,6 +18,7 @@
 package org.apache.hop.metadata.validation;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -48,8 +49,11 @@ import org.apache.hop.workflow.action.ActionMeta;
  * partition schema, that is not in the project metadata.
  *
  * <p>A property refers to a metadata type when its {@code hopMetadataPropertyType} is the one the
- * type declares on its {@link HopMetadata} annotation. Database connections are left to {@link
- * ReferencedDatabaseConnectionChecker}, which also knows when a connection is optional.
+ * type declares on its {@link HopMetadata} annotation. More than one type can declare the same
+ * property type: graph connections, for example, can be stored as a graph database connection or as
+ * a Neo4j connection. A name is then reported only when none of those types has it. Database
+ * connections are left to {@link ReferencedDatabaseConnectionChecker}, which also knows when a
+ * connection is optional.
  *
  * <p>This is an existence check only. An empty value is not reported: most of these properties fall
  * back to a default when they are left empty. A name that still contains a variable token after
@@ -67,6 +71,19 @@ public final class ReferencedMetadataChecker {
   /** A metadata type that properties can refer to. */
   private record ReferencedType(Class<IHopMetadata> metadataClass, String description) {}
 
+  /**
+   * The metadata types that properties can refer to, grouped by the property type they declare.
+   * Build it once with {@link #referencedTypes(IHopMetadataProvider)} to check many transforms or
+   * actions against the same metadata.
+   */
+  public static final class ReferencedTypes {
+    private final Map<HopMetadataPropertyType, List<ReferencedType>> byPropertyType;
+
+    private ReferencedTypes(Map<HopMetadataPropertyType, List<ReferencedType>> byPropertyType) {
+      this.byPropertyType = byPropertyType;
+    }
+  }
+
   private ReferencedMetadataChecker() {}
 
   public static List<ICheckResult> checkPipeline(
@@ -75,7 +92,7 @@ public final class ReferencedMetadataChecker {
     if (pipelineMeta == null) {
       return remarks;
     }
-    Map<HopMetadataPropertyType, ReferencedType> types = referencedTypes(metadataProvider);
+    ReferencedTypes types = referencedTypes(metadataProvider);
     for (TransformMeta transformMeta : pipelineMeta.getTransforms()) {
       remarks.addAll(checkTransform(transformMeta, variables, metadataProvider, types));
     }
@@ -88,7 +105,7 @@ public final class ReferencedMetadataChecker {
     if (workflowMeta == null) {
       return remarks;
     }
-    Map<HopMetadataPropertyType, ReferencedType> types = referencedTypes(metadataProvider);
+    ReferencedTypes types = referencedTypes(metadataProvider);
     for (ActionMeta actionMeta : workflowMeta.getActions()) {
       remarks.addAll(checkAction(actionMeta, variables, metadataProvider, types));
     }
@@ -101,16 +118,16 @@ public final class ReferencedMetadataChecker {
         transformMeta, variables, metadataProvider, referencedTypes(metadataProvider));
   }
 
-  public static List<ICheckResult> checkAction(
-      ActionMeta actionMeta, IVariables variables, IHopMetadataProvider metadataProvider) {
-    return checkAction(actionMeta, variables, metadataProvider, referencedTypes(metadataProvider));
-  }
-
-  private static List<ICheckResult> checkTransform(
+  /**
+   * Check one transform against metadata types that were looked up before.
+   *
+   * @param types from {@link #referencedTypes(IHopMetadataProvider)} for the same provider
+   */
+  public static List<ICheckResult> checkTransform(
       TransformMeta transformMeta,
       IVariables variables,
       IHopMetadataProvider metadataProvider,
-      Map<HopMetadataPropertyType, ReferencedType> types) {
+      ReferencedTypes types) {
     if (transformMeta == null || transformMeta.getTransform() == null) {
       return List.of();
     }
@@ -124,11 +141,21 @@ public final class ReferencedMetadataChecker {
         types);
   }
 
-  private static List<ICheckResult> checkAction(
+  public static List<ICheckResult> checkAction(
+      ActionMeta actionMeta, IVariables variables, IHopMetadataProvider metadataProvider) {
+    return checkAction(actionMeta, variables, metadataProvider, referencedTypes(metadataProvider));
+  }
+
+  /**
+   * Check one action against metadata types that were looked up before.
+   *
+   * @param types from {@link #referencedTypes(IHopMetadataProvider)} for the same provider
+   */
+  public static List<ICheckResult> checkAction(
       ActionMeta actionMeta,
       IVariables variables,
       IHopMetadataProvider metadataProvider,
-      Map<HopMetadataPropertyType, ReferencedType> types) {
+      ReferencedTypes types) {
     if (actionMeta == null || actionMeta.getAction() == null) {
       return List.of();
     }
@@ -174,12 +201,13 @@ public final class ReferencedMetadataChecker {
       ICheckResultSource source,
       IVariables variables,
       IHopMetadataProvider metadataProvider,
-      Map<HopMetadataPropertyType, ReferencedType> types) {
+      ReferencedTypes types) {
     List<ICheckResult> remarks = new ArrayList<>();
-    if (metadataObject == null || metadataProvider == null) {
+    if (metadataObject == null || metadataProvider == null || types == null) {
       return remarks;
     }
-    for (Map.Entry<HopMetadataPropertyType, ReferencedType> entry : types.entrySet()) {
+    for (Map.Entry<HopMetadataPropertyType, List<ReferencedType>> entry :
+        types.byPropertyType.entrySet()) {
       for (StringProperty property :
           HopMetadataPropertyWalker.collectStrings(metadataObject, entry.getKey())) {
         ICheckResult remark =
@@ -202,19 +230,21 @@ public final class ReferencedMetadataChecker {
   /**
    * The metadata types that properties can refer to, by the property type they declare. Database
    * connections are left out: {@link ReferencedDatabaseConnectionChecker} checks those.
+   *
+   * @param metadataProvider the metadata to look the types up in, may be null
+   * @return the types, empty when there is no metadata
    */
-  private static Map<HopMetadataPropertyType, ReferencedType> referencedTypes(
-      IHopMetadataProvider metadataProvider) {
-    Map<HopMetadataPropertyType, ReferencedType> types =
+  public static ReferencedTypes referencedTypes(IHopMetadataProvider metadataProvider) {
+    Map<HopMetadataPropertyType, List<ReferencedType>> types =
         new EnumMap<>(HopMetadataPropertyType.class);
     if (metadataProvider == null) {
-      return types;
+      return new ReferencedTypes(types);
     }
     List<Class<IHopMetadata>> metadataClasses;
     try {
       metadataClasses = metadataProvider.getMetadataClasses();
     } catch (RuntimeException e) {
-      return types;
+      return new ReferencedTypes(types);
     }
     for (Class<IHopMetadata> metadataClass : metadataClasses) {
       HopMetadata annotation = metadataClass.getAnnotation(HopMetadata.class);
@@ -227,17 +257,23 @@ public final class ReferencedMetadataChecker {
           || type == HopMetadataPropertyType.RDBMS_CONNECTION) {
         continue;
       }
-      types.putIfAbsent(
-          type,
-          new ReferencedType(
-              metadataClass, TranslateUtil.translate(annotation.name(), metadataClass)));
+      types
+          .computeIfAbsent(type, k -> new ArrayList<>())
+          .add(
+              new ReferencedType(
+                  metadataClass, TranslateUtil.translate(annotation.name(), metadataClass)));
     }
-    return types;
+    types.replaceAll((type, list) -> Collections.unmodifiableList(list));
+    return new ReferencedTypes(types);
   }
 
+  /**
+   * Look a name up in every metadata type that the property can refer to. It is missing only when
+   * none of them has it, and it could not be checked when one could not be read and none had it.
+   */
   private static ICheckResult checkName(
       String rawName,
-      ReferencedType type,
+      List<ReferencedType> types,
       String ownerKind,
       String ownerName,
       ICheckResultSource source,
@@ -251,39 +287,54 @@ public final class ReferencedMetadataChecker {
       return null;
     }
 
-    try {
-      IHopMetadataSerializer<IHopMetadata> serializer =
-          metadataProvider.getSerializer(type.metadataClass());
-      if (serializer == null || serializer.exists(resolved)) {
-        return null;
+    List<String> descriptions = new ArrayList<>();
+    Exception readError = null;
+    for (ReferencedType type : types) {
+      descriptions.add(type.description());
+      try {
+        IHopMetadataSerializer<IHopMetadata> serializer =
+            metadataProvider.getSerializer(type.metadataClass());
+        if (serializer == null || serializer.exists(resolved)) {
+          return null;
+        }
+      } catch (Exception e) {
+        // As for database connections: failing to read the metadata says nothing about whether the
+        // object is in it. Another type can still have it, so keep looking.
+        if (HopLogStore.isInitialized()) {
+          LogChannel.GENERAL.logDebug(
+              "Unable to look up "
+                  + type.description()
+                  + " '"
+                  + resolved
+                  + "' referenced by "
+                  + ownerKind
+                  + " '"
+                  + ownerName
+                  + "' : "
+                  + e.getMessage());
+        }
+        if (readError == null) {
+          readError = e;
+        }
       }
-    } catch (Exception e) {
-      // As for database connections: failing to read the metadata says nothing about whether the
-      // object is in it, so say that it could not be checked rather than that it is missing.
-      if (HopLogStore.isInitialized()) {
-        LogChannel.GENERAL.logDebug(
-            "Unable to look up "
-                + type.description()
-                + " '"
-                + resolved
-                + "' referenced by "
-                + ownerKind
-                + " '"
-                + ownerName
-                + "' : "
-                + e.getMessage());
-      }
+    }
+    String description =
+        String.join(
+            BaseMessages.getString(PKG, "ReferencedMetadataChecker.TypeSeparator"), descriptions);
+
+    if (readError != null) {
+      // Say that it could not be checked rather than that it is missing.
       return new CheckResult(
           ICheckResult.TYPE_RESULT_COMMENT,
           INFO_NOT_VERIFIED,
           BaseMessages.getString(
               PKG,
               "ReferencedMetadataChecker.NotVerified",
-              type.description(),
+              description,
               resolved,
               ownerKind,
               ownerName,
-              ReferencedDatabaseConnectionChecker.reason(e)),
+              ReferencedDatabaseConnectionChecker.reason(readError)),
           source);
     }
 
@@ -293,7 +344,7 @@ public final class ReferencedMetadataChecker {
         BaseMessages.getString(
             PKG,
             "ReferencedMetadataChecker.DoesNotExist",
-            type.description(),
+            description,
             resolved,
             ownerKind,
             ownerName),
