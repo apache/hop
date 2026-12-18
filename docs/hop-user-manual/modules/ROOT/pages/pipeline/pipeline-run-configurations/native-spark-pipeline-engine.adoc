@@ -489,6 +489,13 @@ These transforms run as Spark operations too, with the rows of the local engine:
 
 The page of each transform says with which settings it runs as a Hop transform instead.
 
+[[reading-parquet-files-on-native-spark]]
+==== Reading Parquet files
+
+xref:pipeline/transforms/parquet-file-input.adoc#_native_spark[Parquet file input] reads its files with Spark's Parquet reader, with the values of Hop's own reader.
+The files are opened with Spark's Hadoop file systems, so a file name has to be a path or URI that Spark can read, such as `s3a://` rather than Hop's `s3://`.
+The transform page says which columns and file names run Hop's own transform instead.
+
 [[combining-streams-on-native-spark]]
 ==== Combining streams
 

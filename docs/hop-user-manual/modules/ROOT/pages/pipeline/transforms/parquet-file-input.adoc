@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Parquet file input transform reads (primitive) values from an Apache Parquet file.
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=yes, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
 :page-marketplace: hop-tech-parquet
 
 = image:transforms/icons/parquet_input.svg[Parquet file input transform Icon, role="image-doc-icon"] Parquet file input
@@ -140,6 +140,64 @@ You can pick another Hop type from the last column instead.
 |LIST, MAP, VARIANT and other nested columns
 2+|Not supported
 |===
+
+== Native Spark
+
+The native Spark engine reads the files with Spark's Parquet reader, with the rows of the local engine: the input row's fields in front of the rows of each file, and every column converted to its field as Hop's reader converts it.
+Dates and times are the stored values.
+Files with the same schema are read together, in one Spark read, so a folder of many small files reads quickly.
+Unlike the local engine, the files don't come in the order of the input rows.
+
+The driver collects the file names and reads the footer of every file.
+The driver and every executor open the files with Spark's Hadoop file systems, not with Hop's VFS: use a local path, or a `file://`, `hdfs://`, `s3a://`, `abfss://` or `gs://` URI.
+The *Path scheme map* of the run configuration turns a Hop scheme into a Spark one, for example `s3` into `s3a`, see xref:pipeline/spark/paths-and-filesystems.adoc[Paths and file systems on native Spark].
+
+Spark reads these columns into these field types:
+
+[options="header"]
+|===
+|Parquet column|Field types
+
+|BOOLEAN
+|Boolean, String, Integer
+
+|INT32, INT64, INT(8/16/32/64)
+|Integer, Number, BigNumber, String
+
+|DECIMAL
+|BigNumber, Number, String, Integer
+
+|FLOAT, DOUBLE
+|Number, Integer, String
+
+|DATE, TIMESTAMP (MILLIS, MICROS), INT96
+|Date, Timestamp
+
+|STRING, ENUM, JSON
+|String, Binary
+
+|BINARY, FIXED_LEN_BYTE_ARRAY without a logical type
+|Binary, String
+|===
+
+The whole transform runs as a Hop transform on every partition in these cases:
+
+* A field reads a column into another type than the table above gives, such as a DATE into an Integer.
+* A file has a nested column, or a column Spark has no type for such as a nanosecond timestamp, even when no field reads it.
+* A field reads a repeated column.
+* A field reads a DATE or a TIMESTAMP that is not adjusted to UTC, and the time zone of the Spark session (`spark.sql.session.timeZone`) has other rules than the time zone of the Java VM.
+Hop's reader takes these in the time zone of the Java VM, Spark in the one of the session.
+* A field reads a DECIMAL column of up to 18 digits stored as BINARY, which Spark's Parquet reader fails on.
+xref:pipeline/transforms/parquet-file-output.adoc[Parquet file output] writes a BigNumber with a length of up to 18 that way.
+* A field names a column that a file doesn't have in that case: Hop's reader stops with an error then.
+* A file name Spark doesn't open as Hop does: a name with wildcards that Spark expands (`*`, `?`, `[`), a relative path, a path in your home folder (`~`), a Windows path, or a scheme without a Hadoop file system such as `zip:` or a named VFS connection.
+A path without a scheme is a local file for Hop, so it runs as a Hop transform too when the default file system of the cluster isn't the local one.
+* The fields are empty, so that the columns come from the metadata file, or *Output null row when empty* is checked.
+* The transform has an error hop, or more than one input.
+* *Native Spark transforms* is cleared in the run configuration.
+
+The files are only known when the pipeline runs, so the plan in Hop GUI shows the transform as Spark code, and its tooltip says that a file Spark can't read as Hop does makes Hop's transform read all files.
+The log says which file that was.
 
 == Beam
 

@@ -555,6 +555,29 @@ public final class NativeTransformHarness {
     }
   }
 
+  /** As {@link #assertSameRows}, for a source whose rows can come in any order. */
+  public static void assertSameRowsInAnyOrder(
+      PipelineMeta pipelineMeta,
+      String transformName,
+      ISparkPipelineTransformHandler nativeHandler,
+      Dataset<Row> input)
+      throws Exception {
+    TransformMeta transformMeta = pipelineMeta.findTransform(transformName);
+    Variables variables = new Variables();
+    assertTrue(
+        nativeHandler.accepts(pipelineMeta, transformMeta, variables),
+        "the native handler should accept " + transformName);
+    Dataset<Row> hop =
+        run(pipelineMeta, transformName, new SparkGenericTransformHandler(), input, variables);
+    Dataset<Row> spark = run(pipelineMeta, transformName, nativeHandler, input, variables);
+    assertEquals(fields(hop.schema()), fields(spark.schema()), "field names and types");
+    List<String> hopRows = new ArrayList<>(text(hop.collectAsList()));
+    List<String> sparkRows = new ArrayList<>(text(spark.collectAsList()));
+    Collections.sort(hopRows);
+    Collections.sort(sparkRows);
+    assertEquals(hopRows, sparkRows);
+  }
+
   /** The fallback of a column operation: Hop's transform, noting that it ran. */
   private static final class RecordingFallback extends SparkGenericTransformHandler {
     private boolean used;

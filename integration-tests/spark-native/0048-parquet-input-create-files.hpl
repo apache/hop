@@ -1,0 +1,718 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0048-parquet-input-create-files</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Writes the Parquet files 0048-parquet-input reads, with Hop's Parquet output on the local engine</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters/>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/02 00:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/02 00:00:00.000</modified_date>
+  </info>
+  <notepads/>
+  <order>
+    <hop><from>first rows</from><to>first file</to><enabled>Y</enabled></hop>
+    <hop><from>more rows</from><to>more file</to><enabled>Y</enabled></hop>
+  </order>
+  <transform>
+    <name>first rows</name>
+    <type>DataGrid</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <data>
+      <line>
+        <item>1</item>
+        <item/>
+        <item>-5.75</item>
+        <item>-276543.01</item>
+        <item>-8641976.01</item>
+        <item>98765432109876543.001</item>
+        <item>1970-01-01 00:00:00.000</item>
+        <item>1850-06-01 08:15:00.500</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>2</item>
+        <item>unicodé ✓</item>
+        <item>-4.50</item>
+        <item>-153086.02</item>
+        <item>-7407409.02</item>
+        <item>197530864219753086.002</item>
+        <item>1899-12-31 23:59:59.999</item>
+        <item>1500-03-01 12:00:00.000</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>3</item>
+        <item>two words</item>
+        <item>-3.25</item>
+        <item>-29629.03</item>
+        <item>-6172842.03</item>
+        <item>296296296329629629.003</item>
+        <item>1850-06-01 08:15:00.500</item>
+        <item>2026-10-24 23:30:00.001</item>
+        <item>Y</item>
+      </line>
+      <line>
+        <item>4</item>
+        <item>last</item>
+        <item>-2.00</item>
+        <item>93828.04</item>
+        <item>-4938275.04</item>
+        <item>395061728439506172.004</item>
+        <item>1500-03-01 12:00:00.000</item>
+        <item>2024-03-01 12:00:00.123</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>5</item>
+        <item>plain</item>
+        <item>-0.75</item>
+        <item>217285.05</item>
+        <item>-3703708.05</item>
+        <item>493827160549382715.005</item>
+        <item>2026-10-24 23:30:00.001</item>
+        <item>1970-01-01 00:00:00.000</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>6</item>
+        <item/>
+        <item>0.50</item>
+        <item>340742.06</item>
+        <item>-2469141.06</item>
+        <item>592592592659259258.006</item>
+        <item>2024-03-01 12:00:00.123</item>
+        <item>1899-12-31 23:59:59.999</item>
+        <item>Y</item>
+      </line>
+      <line>
+        <item>7</item>
+        <item>unicodé ✓</item>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>8</item>
+        <item>two words</item>
+        <item>3.00</item>
+        <item>587656.08</item>
+        <item>-7.08</item>
+        <item>790123456879012344.008</item>
+        <item>1899-12-31 23:59:59.999</item>
+        <item>1500-03-01 12:00:00.000</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>9</item>
+        <item>last</item>
+        <item>4.25</item>
+        <item>711113.09</item>
+        <item>1234560.09</item>
+        <item>888888888988888887.009</item>
+        <item>1850-06-01 08:15:00.500</item>
+        <item>2026-10-24 23:30:00.001</item>
+        <item>Y</item>
+      </line>
+      <line>
+        <item>10</item>
+        <item>plain</item>
+        <item>5.50</item>
+        <item>834570.10</item>
+        <item>2469127.10</item>
+        <item>987654321098765430.010</item>
+        <item>1500-03-01 12:00:00.000</item>
+        <item>2024-03-01 12:00:00.123</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>11</item>
+        <item/>
+        <item>6.75</item>
+        <item>958027.11</item>
+        <item>3703694.11</item>
+        <item>1086419753208641973.011</item>
+        <item>2026-10-24 23:30:00.001</item>
+        <item>1970-01-01 00:00:00.000</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>12</item>
+        <item>unicodé ✓</item>
+        <item>8.00</item>
+        <item>1081484.12</item>
+        <item>4938261.12</item>
+        <item>1185185185318518516.012</item>
+        <item>2024-03-01 12:00:00.123</item>
+        <item>1899-12-31 23:59:59.999</item>
+        <item>Y</item>
+      </line>
+      <line>
+        <item>13</item>
+        <item>two words</item>
+        <item>9.25</item>
+        <item>1204941.13</item>
+        <item>6172828.13</item>
+        <item>1283950617428395059.013</item>
+        <item>1970-01-01 00:00:00.000</item>
+        <item>1850-06-01 08:15:00.500</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>14</item>
+        <item>last</item>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>15</item>
+        <item>plain</item>
+        <item>11.75</item>
+        <item>1451855.15</item>
+        <item>8641962.15</item>
+        <item>1481481481648148145.015</item>
+        <item>1850-06-01 08:15:00.500</item>
+        <item>2026-10-24 23:30:00.001</item>
+        <item>Y</item>
+      </line>
+      <line>
+        <item>16</item>
+        <item/>
+        <item>13.00</item>
+        <item>1575312.16</item>
+        <item>9876529.16</item>
+        <item>1580246913758024688.016</item>
+        <item>1500-03-01 12:00:00.000</item>
+        <item>2024-03-01 12:00:00.123</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>17</item>
+        <item>unicodé ✓</item>
+        <item>14.25</item>
+        <item>1698769.17</item>
+        <item>11111096.17</item>
+        <item>1679012345867901231.017</item>
+        <item>2026-10-24 23:30:00.001</item>
+        <item>1970-01-01 00:00:00.000</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>18</item>
+        <item>two words</item>
+        <item>15.50</item>
+        <item>1822226.18</item>
+        <item>12345663.18</item>
+        <item>1777777777977777774.018</item>
+        <item>2024-03-01 12:00:00.123</item>
+        <item>1899-12-31 23:59:59.999</item>
+        <item>Y</item>
+      </line>
+    </data>
+    <fields>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>id</name>
+        <type>Integer</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>name</name>
+        <type>String</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>amount</name>
+        <type>Number</type>
+        <format>0.0</format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>24</length>
+        <precision>2</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>price</name>
+        <type>BigNumber</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>10</length>
+        <precision>2</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>small</name>
+        <type>BigNumber</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>code</name>
+        <type>BigNumber</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>day</name>
+        <type>Date</type>
+        <format>yyyy-MM-dd HH:mm:ss.SSS</format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>at</name>
+        <type>Timestamp</type>
+        <format>yyyy-MM-dd HH:mm:ss.SSSSSSSSS</format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>flag</name>
+        <type>Boolean</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>96</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>first file</name>
+    <type>ParquetFileOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <compression_codec>SNAPPY</compression_codec>
+    <data_page_size>8192</data_page_size>
+    <dictionary_page_size>1048576</dictionary_page_size>
+    <fields>
+      <field>
+        <source_field>id</source_field>
+        <target_field>id</target_field>
+      </field>
+      <field>
+        <source_field>name</source_field>
+        <target_field>name</target_field>
+      </field>
+      <field>
+        <source_field>amount</source_field>
+        <target_field>amount</target_field>
+      </field>
+      <field>
+        <source_field>price</source_field>
+        <target_field>price</target_field>
+      </field>
+      <field>
+        <source_field>small</source_field>
+        <target_field>small</target_field>
+      </field>
+      <field>
+        <source_field>code</source_field>
+        <target_field>code</target_field>
+      </field>
+      <field>
+        <source_field>day</source_field>
+        <target_field>day</target_field>
+      </field>
+      <field>
+        <source_field>at</source_field>
+        <target_field>at</target_field>
+      </field>
+      <field>
+        <source_field>flag</source_field>
+        <target_field>flag</target_field>
+      </field>
+    </fields>
+    <filename_base>${PROJECT_HOME}/output/0048-parquet-input-files/first</filename_base>
+    <filename_create_parent_folders>Y</filename_create_parent_folders>
+    <filename_datetime_format>yyyyMMdd-HHmmss</filename_datetime_format>
+    <filename_ext>parquet</filename_ext>
+    <filename_include_copy>N</filename_include_copy>
+    <filename_include_date>N</filename_include_date>
+    <filename_include_datetime>N</filename_include_datetime>
+    <filename_include_split>N</filename_include_split>
+    <filename_include_time>N</filename_include_time>
+    <filename_split_size>1000000</filename_split_size>
+    <row_group_size>268435456</row_group_size>
+    <version>2.0</version>
+    <attributes/>
+    <GUI>
+      <xloc>320</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>more rows</name>
+    <type>DataGrid</type>
+    <description/>
+    <distribute>N</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <data>
+      <line>
+        <item>19</item>
+        <item>last</item>
+        <item>16.75</item>
+        <item>1945683.19</item>
+        <item>13580230.19</item>
+        <item>1876543210087654317.019</item>
+        <item>1970-01-01 00:00:00.000</item>
+        <item>1850-06-01 08:15:00.500</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>20</item>
+        <item>plain</item>
+        <item>18.00</item>
+        <item>2069140.20</item>
+        <item>14814797.20</item>
+        <item>1975308642197530860.020</item>
+        <item>1899-12-31 23:59:59.999</item>
+        <item>1500-03-01 12:00:00.000</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>21</item>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>22</item>
+        <item>unicodé ✓</item>
+        <item>20.50</item>
+        <item>2316054.22</item>
+        <item>17283931.22</item>
+        <item>2172839506417283946.022</item>
+        <item>1500-03-01 12:00:00.000</item>
+        <item>2024-03-01 12:00:00.123</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>23</item>
+        <item>two words</item>
+        <item>21.75</item>
+        <item>2439511.23</item>
+        <item>18518498.23</item>
+        <item>2271604938527160489.023</item>
+        <item>2026-10-24 23:30:00.001</item>
+        <item>1970-01-01 00:00:00.000</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>24</item>
+        <item>last</item>
+        <item>23.00</item>
+        <item>2562968.24</item>
+        <item>19753065.24</item>
+        <item>2370370370637037032.024</item>
+        <item>2024-03-01 12:00:00.123</item>
+        <item>1899-12-31 23:59:59.999</item>
+        <item>Y</item>
+      </line>
+      <line>
+        <item>25</item>
+        <item>plain</item>
+        <item>24.25</item>
+        <item>2686425.25</item>
+        <item>20987632.25</item>
+        <item>2469135802746913575.025</item>
+        <item>1970-01-01 00:00:00.000</item>
+        <item>1850-06-01 08:15:00.500</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>26</item>
+        <item/>
+        <item>25.50</item>
+        <item>2809882.26</item>
+        <item>22222199.26</item>
+        <item>2567901234856790118.026</item>
+        <item>1899-12-31 23:59:59.999</item>
+        <item>1500-03-01 12:00:00.000</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>27</item>
+        <item>unicodé ✓</item>
+        <item>26.75</item>
+        <item>2933339.27</item>
+        <item>23456766.27</item>
+        <item>2666666666966666661.027</item>
+        <item>1850-06-01 08:15:00.500</item>
+        <item>2026-10-24 23:30:00.001</item>
+        <item>Y</item>
+      </line>
+      <line>
+        <item>28</item>
+        <item>two words</item>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>29</item>
+        <item>last</item>
+        <item>29.25</item>
+        <item>3180253.29</item>
+        <item>25925900.29</item>
+        <item>2864197531186419747.029</item>
+        <item>2026-10-24 23:30:00.001</item>
+        <item>1970-01-01 00:00:00.000</item>
+        <item>N</item>
+      </line>
+      <line>
+        <item>30</item>
+        <item>plain</item>
+        <item>30.50</item>
+        <item>3303710.30</item>
+        <item>27160467.30</item>
+        <item>2962962963296296290.030</item>
+        <item>2024-03-01 12:00:00.123</item>
+        <item>1899-12-31 23:59:59.999</item>
+        <item>Y</item>
+      </line>
+    </data>
+    <fields>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>id</name>
+        <type>Integer</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>name</name>
+        <type>String</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>amount</name>
+        <type>Number</type>
+        <format>0.0</format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>24</length>
+        <precision>2</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>price</name>
+        <type>BigNumber</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>10</length>
+        <precision>2</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>small</name>
+        <type>BigNumber</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>code</name>
+        <type>BigNumber</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>day</name>
+        <type>Date</type>
+        <format>yyyy-MM-dd HH:mm:ss.SSS</format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>at</name>
+        <type>Timestamp</type>
+        <format>yyyy-MM-dd HH:mm:ss.SSSSSSSSS</format>
+        <decimal>.</decimal>
+      </field>
+      <field>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+        <name>flag</name>
+        <type>Boolean</type>
+        <format></format>
+        <decimal>.</decimal>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>96</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>more file</name>
+    <type>ParquetFileOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <compression_codec>SNAPPY</compression_codec>
+    <data_page_size>8192</data_page_size>
+    <dictionary_page_size>1048576</dictionary_page_size>
+    <fields>
+      <field>
+        <source_field>id</source_field>
+        <target_field>id</target_field>
+      </field>
+      <field>
+        <source_field>name</source_field>
+        <target_field>name</target_field>
+      </field>
+      <field>
+        <source_field>amount</source_field>
+        <target_field>amount</target_field>
+      </field>
+      <field>
+        <source_field>price</source_field>
+        <target_field>price</target_field>
+      </field>
+      <field>
+        <source_field>small</source_field>
+        <target_field>small</target_field>
+      </field>
+      <field>
+        <source_field>code</source_field>
+        <target_field>code</target_field>
+      </field>
+      <field>
+        <source_field>day</source_field>
+        <target_field>day</target_field>
+      </field>
+      <field>
+        <source_field>at</source_field>
+        <target_field>at</target_field>
+      </field>
+      <field>
+        <source_field>flag</source_field>
+        <target_field>flag</target_field>
+      </field>
+    </fields>
+    <filename_base>${PROJECT_HOME}/output/0048-parquet-input-files/more</filename_base>
+    <filename_create_parent_folders>Y</filename_create_parent_folders>
+    <filename_datetime_format>yyyyMMdd-HHmmss</filename_datetime_format>
+    <filename_ext>parquet</filename_ext>
+    <filename_include_copy>N</filename_include_copy>
+    <filename_include_date>N</filename_include_date>
+    <filename_include_datetime>N</filename_include_datetime>
+    <filename_include_split>N</filename_include_split>
+    <filename_include_time>N</filename_include_time>
+    <filename_split_size>1000000</filename_split_size>
+    <row_group_size>268435456</row_group_size>
+    <version>2.0</version>
+    <attributes/>
+    <GUI>
+      <xloc>320</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling/>
+  <attributes/>
+</pipeline>
