@@ -92,8 +92,8 @@ limitations under the License.
     <action>
       <loglevel>Basic</loglevel>
       <logsubject/>
-      <logmessage>Databricks run ${DatabricksRunId} started: ${DatabricksRunPageUrl}</logmessage>
-      <name>Log run page</name>
+      <logmessage>Databricks run ${DatabricksRunId} started</logmessage>
+      <name>Log run ID</name>
       <description/>
       <type>WRITE_TO_LOG</type>
       <attributes/>
@@ -125,7 +125,7 @@ limitations under the License.
     <action>
       <loglevel>Basic</loglevel>
       <logsubject/>
-      <logmessage>Databricks run ${DatabricksRunId} finished with status ${DatabricksStatus}</logmessage>
+      <logmessage>Databricks run ${DatabricksRunId} finished with status ${DatabricksStatus}: ${DatabricksRunPageUrl}</logmessage>
       <name>Done</name>
       <description/>
       <type>WRITE_TO_LOG</type>
@@ -159,13 +159,13 @@ limitations under the License.
     </hop>
     <hop>
       <from>Start job</from>
-      <to>Log run page</to>
+      <to>Log run ID</to>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>Log run page</from>
+      <from>Log run ID</from>
       <to>Wait for run</to>
       <evaluation>Y</evaluation>
       <unconditional>N</unconditional>
@@ -193,7 +193,8 @@ It can wait for the run to finish, or start it and continue ("fire and forget").
 
 The Databricks job wait action waits for a run that was started earlier, for example by a job run action in fire and forget mode.
 
-This sample starts an existing job without waiting, writes the run page URL to the log and then waits for the run to finish.</note>
+This sample starts an existing job without waiting and writes the run ID to the log. It then waits for the run to finish and writes its status
+and page URL to the log: Databricks doesn't return the page URL when a run starts, the wait action gets it when it checks the run.</note>
       <markdown>N</markdown>
       <notetype>GENERAL</notetype>
       <fontname>Segoe UI</fontname>
@@ -212,7 +213,7 @@ This sample starts an existing job without waiting, writes the run page URL to t
       <xloc>80</xloc>
       <yloc>32</yloc>
       <width>928</width>
-      <height>210</height>
+      <height>226</height>
     </notepad>
     <notepad>
       <note>Requires setup: this sample needs a Databricks workspace and a Databricks connection called "databricks" (host and access token) in the project metadata.
@@ -234,7 +235,7 @@ This sample is excluded from the samples integration tests.</note>
       <bordercolorgreen>126</bordercolorgreen>
       <bordercolorblue>34</bordercolorblue>
       <xloc>80</xloc>
-      <yloc>258</yloc>
+      <yloc>274</yloc>
       <width>928</width>
       <height>100</height>
     </notepad>
