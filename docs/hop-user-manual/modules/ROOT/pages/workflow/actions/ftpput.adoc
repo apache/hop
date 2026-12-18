@@ -91,3 +91,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged: the uploaded files are not added.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `actions/requires-setup/ftp-put-get-delete.hwf`, which writes a file, uploads it with Put a file with FTP, downloads it again to `${java.io.tmpdir}/hop-samples/ftp/download` with Get a file with FTP and deletes it from the server with FTP delete.
+Set the variables `FTP_SERVER`, `FTP_PORT`, `FTP_USER` and `FTP_PASSWORD` before you run it.

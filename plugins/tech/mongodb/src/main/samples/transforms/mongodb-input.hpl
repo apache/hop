@@ -37,11 +37,14 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Read documents from MongoDB. Requires a reachable MongoDB cluster.</note>
+      <note>Read the documents of the collection customers in MongoDB and write them to the log.
+Run mongodb-output.hpl first to fill the collection.
+Requires a MongoDB server and a MongoDB connection called "mongodb" in the project metadata,
+the same connection as actions/requires-setup/mongodb-execute-mql.hwf.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -58,6 +61,11 @@ limitations under the License.
     </notepad>
   </notepads>
   <order>
+    <hop>
+      <from>MongoDB input 2</from>
+      <to>Write to log</to>
+      <enabled>Y</enabled>
+    </hop>
   </order>
 <transform>
     <name>MongoDB input 2</name>
@@ -70,9 +78,9 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <connection/>
+    <connection>mongodb</connection>
     <fields_name/>
-    <collection/>
+    <collection>customers</collection>
     <json_field_name>json</json_field_name>
     <json_query/>
     <output_json>N</output_json>
@@ -85,26 +93,6 @@ limitations under the License.
         <field_type>String</field_type>
       </mongo_field>
       <mongo_field>
-        <field_name>birthdate</field_name>
-        <field_path>$.birthdate</field_path>
-        <field_type>Date</field_type>
-      </mongo_field>
-      <mongo_field>
-        <field_name>city</field_name>
-        <field_path>$.city</field_path>
-        <field_type>String</field_type>
-      </mongo_field>
-      <mongo_field>
-        <field_name>firstname</field_name>
-        <field_path>$.firstname</field_path>
-        <field_type>String</field_type>
-      </mongo_field>
-      <mongo_field>
-        <field_name>housenr</field_name>
-        <field_path>$.housenr</field_path>
-        <field_type>Integer</field_type>
-      </mongo_field>
-      <mongo_field>
         <field_name>id</field_name>
         <field_path>$.id</field_path>
         <field_type>Integer</field_type>
@@ -114,30 +102,33 @@ limitations under the License.
         <field_path>$.name</field_path>
         <field_type>String</field_type>
       </mongo_field>
-      <mongo_field>
-        <field_name>state</field_name>
-        <field_path>$.state</field_path>
-        <field_type>String</field_type>
-      </mongo_field>
-      <mongo_field>
-        <field_name>stateCode</field_name>
-        <field_path>$.stateCode</field_path>
-        <field_type>String</field_type>
-      </mongo_field>
-      <mongo_field>
-        <field_name>street</field_name>
-        <field_path>$.street</field_path>
-        <field_type>String</field_type>
-      </mongo_field>
-      <mongo_field>
-        <field_name>zip</field_name>
-        <field_path>$.zip</field_path>
-        <field_type>Integer</field_type>
-      </mongo_field>
     </mongo_fields>
     <attributes/>
     <GUI>
       <xloc>240</xloc>
+      <yloc>144</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Write to log</name>
+    <type>WriteToLog</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <logmessage/>
+    <loglevel>Basic</loglevel>
+    <fields/>
+    <attributes/>
+    <GUI>
+      <xloc>480</xloc>
       <yloc>144</yloc>
     </GUI>
   </transform>

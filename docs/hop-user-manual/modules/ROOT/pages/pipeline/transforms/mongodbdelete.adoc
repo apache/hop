@@ -70,3 +70,8 @@ Delete based on document paths and stream fields (`use JSON query` disabled):
 Delete based on JSON query (`use JSON query` enabled):
 [source]
 `{$or: [{"name": "${NAME1}"},{"name": "${NAME2}"}, {"name": "${NAME3}"} ]}`
+
+== Samples
+
+The samples project has `transforms/mongodb-delete.hpl`, which deletes the documents of the collection `customers` whose `id` matches the field `id` of an input row: here the document with `id` 1.
+It needs a MongoDB connection named `mongodb`: run `transforms/mongodb-output.hpl` first to fill the collection.

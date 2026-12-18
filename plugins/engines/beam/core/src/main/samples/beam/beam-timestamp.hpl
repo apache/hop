@@ -37,11 +37,15 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Set the timestamp of every row so that Beam can use it for windowing. Run this pipeline with a Beam run configuration.</note>
+      <note>Set the timestamp of every row so that Beam can use it for windowing. Run this pipeline with a Beam run configuration.
+
+Customers reads the customers file of the Beam samples (${DATA_INPUT}), and birthdate to date turns birthdate into a date.
+set event time takes the timestamp of each row from birthdate, and read event time reads it back into the new field beam_timestamp.
+The log shows the first three customers with both fields.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>760</width>
+      <heigth>106</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -59,14 +63,53 @@ limitations under the License.
   </notepads>
   <order>
     <hop>
-      <from>rows</from>
-      <to>beam timestamp</to>
+      <from>Customers</from>
+      <to>birthdate to date</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>birthdate to date</from>
+      <to>set event time</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>set event time</from>
+      <to>read event time</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>read event time</from>
+      <to>first three customers</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>first three customers</from>
+      <to>Write to log</to>
       <enabled>Y</enabled>
     </hop>
   </order>
 <transform>
-    <name>rows</name>
-    <type>DataGrid</type>
+    <name>Customers</name>
+    <type>BeamInput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <file_description_name>Customers</file_description_name>
+    <input_location>${DATA_INPUT}</input_location>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>birthdate to date</name>
+    <type>SelectValues</type>
     <description/>
     <distribute>Y</distribute>
     <custom_distribution/>
@@ -78,26 +121,37 @@ limitations under the License.
     <fields>
       <field>
         <name>id</name>
-        <type>Integer</type>
-        <format></format>
-        <length>-1</length>
-        <precision>-1</precision>
-        <set_empty_string>N</set_empty_string>
       </field>
+      <field>
+        <name>birthdate</name>
+      </field>
+      <select_unspecified>N</select_unspecified>
+      <meta>
+        <name>birthdate</name>
+        <rename>birthdate</rename>
+        <type>Date</type>
+        <length>-2</length>
+        <precision>-2</precision>
+        <conversion_mask>yyyy/MM/dd</conversion_mask>
+        <date_format_lenient>false</date_format_lenient>
+        <date_format_locale/>
+        <date_format_timezone/>
+        <lenient_string_to_number>false</lenient_string_to_number>
+        <encoding/>
+        <decimal_symbol/>
+        <grouping_symbol/>
+        <currency_symbol/>
+        <storage_type/>
+      </meta>
     </fields>
-    <data>
-      <line>
-        <item>1</item>
-      </line>
-    </data>
     <attributes/>
     <GUI>
-      <xloc>128</xloc>
+      <xloc>288</xloc>
       <yloc>224</yloc>
     </GUI>
   </transform>
   <transform>
-    <name>beam timestamp</name>
+    <name>set event time</name>
     <type>BeamTimestamp</type>
     <description/>
     <distribute>Y</distribute>
@@ -107,11 +161,89 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <field_name>timestamp</field_name>
+    <field_name>birthdate</field_name>
     <read_timestamp>N</read_timestamp>
     <attributes/>
     <GUI>
-      <xloc>400</xloc>
+      <xloc>448</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>read event time</name>
+    <type>BeamTimestamp</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <field_name>beam_timestamp</field_name>
+    <read_timestamp>Y</read_timestamp>
+    <attributes/>
+    <GUI>
+      <xloc>608</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Write to log</name>
+    <type>WriteToLog</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <logmessage/>
+    <loglevel>Basic</loglevel>
+    <fields/>
+    <attributes/>
+    <GUI>
+      <xloc>928</xloc>
+      <yloc>224</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>first three customers</name>
+    <type>FilterRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <send_true_to/>
+    <send_false_to/>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <leftvalue>id</leftvalue>
+        <function>&lt;=</function>
+        <rightvalue/>
+        <value>
+          <name/>
+          <type>Integer</type>
+          <text>3</text>
+          <length>-1</length>
+          <precision>0</precision>
+          <isnull>N</isnull>
+          <mask>####0;-####0</mask>
+        </value>
+      </condition>
+    </compare>
+    <attributes/>
+    <GUI>
+      <xloc>768</xloc>
       <yloc>224</yloc>
     </GUI>
   </transform>

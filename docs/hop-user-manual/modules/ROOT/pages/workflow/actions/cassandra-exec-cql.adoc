@@ -54,3 +54,8 @@ WITH replication = {'class':'SimpleStrategy', 'replication_factor' : 3}
 
 It's possible to perform one or more queries in this action.  The output of the queries will be added to the result rows of the action.  You can access these with the plugins like the xref:pipeline/transforms/getrowsfromresult.adoc[Get Rows From Result] transform or in the xref:workflow/actions/eval.adoc[JavaScript] action.
 Please note that result rows are kept in memory so this is intended for small queries, for example getting information from the `system_schema` tables.
+
+== Samples
+
+The samples project has `actions/requires-setup/cassandra-exec-cql.hwf`, which creates the keyspace `hop_samples` and the table `hop_samples.customers` when they don't exist, with each `;` on a line of its own.
+Create a Cassandra connection named `cassandra` before you run it.

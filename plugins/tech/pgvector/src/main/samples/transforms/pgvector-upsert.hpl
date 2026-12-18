@@ -37,11 +37,13 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Store or update vector embeddings in a pgvector table. Requires PostgreSQL with the pgvector extension.</note>
+      <note>Store three chunks of two documents, with a vector of 3 dimensions, in the table public.hop_samples_chunks.
+The table is created when it doesn't exist, and the chunks of a document are deleted before it is written again.
+Requires PostgreSQL with the pgvector extension and a relational database connection called "pgvector" in the project metadata.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -77,8 +79,24 @@ limitations under the License.
     </partitioning>
     <fields>
       <field>
-        <name>id</name>
+        <name>document_id</name>
+        <type>String</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>chunk_index</name>
         <type>Integer</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>chunk_text</name>
+        <type>String</type>
         <format></format>
         <length>-1</length>
         <precision>-1</precision>
@@ -95,8 +113,22 @@ limitations under the License.
     </fields>
     <data>
       <line>
+        <item>doc-a</item>
+        <item>0</item>
+        <item>alpha chunk</item>
+        <item>[1,0,0]</item>
+      </line>
+      <line>
+        <item>doc-a</item>
         <item>1</item>
-        <item>[0.1,0.2,0.3]</item>
+        <item>beta chunk</item>
+        <item>[0,1,0]</item>
+      </line>
+      <line>
+        <item>doc-b</item>
+        <item>0</item>
+        <item>gamma chunk</item>
+        <item>[0,0,1]</item>
       </line>
     </data>
     <attributes/>
@@ -118,8 +150,17 @@ limitations under the License.
     </partitioning>
     <connection>pgvector</connection>
     <schemaName>public</schemaName>
-    <tableName>hop_it_chunks</tableName>
+    <tableName>hop_samples_chunks</tableName>
+    <documentIdField>document_id</documentIdField>
+    <chunkIndexField>chunk_index</chunkIndexField>
+    <contentField>chunk_text</contentField>
     <embeddingField>embedding</embeddingField>
+    <embeddingDimensions>3</embeddingDimensions>
+    <createTableIfMissing>Y</createTableIfMissing>
+    <createHnswIndex>N</createHnswIndex>
+    <deleteDocumentBeforeUpsert>Y</deleteDocumentBeforeUpsert>
+    <commitSize>100</commitSize>
+    <indexMetric>COSINE</indexMetric>
     <attributes/>
     <GUI>
       <xloc>320</xloc>

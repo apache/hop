@@ -36,3 +36,8 @@ The Beam timestamp transform adds a custom timestamp using the Beam execution en
 Uses system time if blank|The field containing the timestamp, will use system time is empty.
 |Get timestamp from stream?|Returns the event time field if it is defined within the stream.
 |===
+
+== Samples
+
+The samples project has `beam/beam-timestamp.hpl`, which reads the customers file of the Beam samples, turns `birthdate` into a date, sets the timestamp of each row from it and reads the timestamp back into the field `beam_timestamp`.
+Run it with a Beam run configuration such as `Direct`, which sets the variable `DATA_INPUT`.

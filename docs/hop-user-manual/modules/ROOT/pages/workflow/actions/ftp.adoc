@@ -128,3 +128,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |===
 
 NOTE: *Remove files after retrieval* and *Move files after retrieval* act on each file right after it is downloaded, not after all files are: when a later file fails, the files before it are already removed or moved on the server.
+
+== Samples
+
+The samples project has `actions/requires-setup/ftp-put-get-delete.hwf`, which writes a file, uploads it with Put a file with FTP, downloads it again to `${java.io.tmpdir}/hop-samples/ftp/download` with Get a file with FTP and deletes it from the server with FTP delete.
+Set the variables `FTP_SERVER`, `FTP_PORT`, `FTP_USER` and `FTP_PASSWORD` before you run it.

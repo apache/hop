@@ -75,3 +75,8 @@ That also shapes what happens on failure. The provider answers per batch and can
 A call that fails for a reason that may pass, such as no connection, a timeout, a rate limit or a server error, is retried twice after a short pause. Anything else, for example a bad API key or an unknown model, fails at once. The error names the model, the AI provider, its endpoint and the underlying cause, with anything that looks like a key or password masked. Stopping the pipeline while it waits to retry drops the waiting batch without sending its rows to the error hop.
 
 **Include model metadata** is worth leaving on for anything that will be re-indexed later. Knowing which model produced a stored vector is what lets you re-embed only what a model change actually affects, and mixing vectors from two models in one index produces silently poor results.
+
+== Samples
+
+The samples project has `transforms/embed-text.hpl`, which calculates the embedding of two sentences in the field `chunk_text`, in batches of 16 rows, and writes the vector, the model name and the number of dimensions to the log.
+Create an AI provider named `ollama-embeddings`, with an embedding model such as `nomic-embed-text` on Ollama, before you run it.
