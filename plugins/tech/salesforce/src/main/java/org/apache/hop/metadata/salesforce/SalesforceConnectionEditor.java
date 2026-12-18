@@ -95,6 +95,13 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
   private TextVar wOAuthJwtTokenEndpoint;
   private LabelTextVar wOAuthJwtApiVersion;
 
+  // OAuth Client Credentials Group
+  private Group wClientCredentialsGroup;
+  private LabelTextVar wClientCredentialsClientId;
+  private LabelTextVar wClientCredentialsClientSecret;
+  private LabelTextVar wClientCredentialsMyDomainUrl;
+  private LabelTextVar wClientCredentialsApiVersion;
+
   // Test button
   private Button wTest;
 
@@ -154,7 +161,8 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
         new String[] {
           BaseMessages.getString(PKG, "SalesforceConnectionEditor.AuthType.UsernamePassword"),
           BaseMessages.getString(PKG, "SalesforceConnectionEditor.AuthType.OAuth"),
-          BaseMessages.getString(PKG, "SalesforceConnectionEditor.AuthType.OAuthJWT")
+          BaseMessages.getString(PKG, "SalesforceConnectionEditor.AuthType.OAuthJWT"),
+          BaseMessages.getString(PKG, "SalesforceConnectionEditor.AuthType.OAuthClientCredentials")
         });
     wAuthType.select(0); // Default to Username/Password
     FormData fdAuthType = new FormData();
@@ -570,6 +578,31 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
     // Initially hide OAuth JWT group
     wOAuthJwtGroup.setVisible(false);
 
+    // OAuth Client Credentials Group
+    wClientCredentialsGroup = new Group(composite, SWT.SHADOW_ETCHED_IN);
+    wClientCredentialsGroup.setText(
+        BaseMessages.getString(PKG, "SalesforceConnectionEditor.ClientCredentialsGroup"));
+    FormLayout clientCredentialsLayout = new FormLayout();
+    clientCredentialsLayout.marginWidth = 3;
+    clientCredentialsLayout.marginHeight = 3;
+    wClientCredentialsGroup.setLayout(clientCredentialsLayout);
+    PropsUi.setLook(wClientCredentialsGroup);
+
+    wClientCredentialsClientId = addClientCredentialsField("OAuthClientId", false, null);
+    wClientCredentialsClientSecret =
+        addClientCredentialsField("OAuthClientSecret", true, wClientCredentialsClientId);
+    wClientCredentialsMyDomainUrl =
+        addClientCredentialsField("MyDomainUrl", false, wClientCredentialsClientSecret);
+    wClientCredentialsApiVersion =
+        addClientCredentialsField("OAuthApiVersion", false, wClientCredentialsMyDomainUrl);
+
+    FormData fdClientCredentialsGroup = new FormData();
+    fdClientCredentialsGroup.left = new FormAttachment(0, 0);
+    fdClientCredentialsGroup.right = new FormAttachment(100, 0);
+    fdClientCredentialsGroup.top = new FormAttachment(lastControl, margin);
+    wClientCredentialsGroup.setLayoutData(fdClientCredentialsGroup);
+    wClientCredentialsGroup.setVisible(false);
+
     // Test button
     wTest = new Button(composite, SWT.PUSH);
     wTest.setText(BaseMessages.getString(PKG, "SalesforceConnectionEditor.TestConnection"));
@@ -611,7 +644,11 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
       wOAuthJwtConsumerKey,
       wOAuthJwtPrivateKey.getTextWidget(),
       wOAuthJwtTokenEndpoint,
-      wOAuthJwtApiVersion.getTextWidget()
+      wOAuthJwtApiVersion.getTextWidget(),
+      wClientCredentialsClientId.getTextWidget(),
+      wClientCredentialsClientSecret.getTextWidget(),
+      wClientCredentialsMyDomainUrl.getTextWidget(),
+      wClientCredentialsApiVersion.getTextWidget()
     };
     for (Control control : controls) {
       control.addListener(SWT.Modify, e -> setChanged());
@@ -619,11 +656,31 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
     }
   }
 
+  private LabelTextVar addClientCredentialsField(
+      String messageKey, boolean passwordField, Control above) {
+    int margin = PropsUi.getMargin();
+    LabelTextVar field =
+        new LabelTextVar(
+            hopGui.getVariables(),
+            wClientCredentialsGroup,
+            BaseMessages.getString(PKG, "SalesforceConnectionEditor." + messageKey),
+            BaseMessages.getString(PKG, "SalesforceConnectionEditor." + messageKey + ".Tooltip"),
+            passwordField);
+    PropsUi.setLook(field);
+    FormData fdField = new FormData();
+    fdField.left = new FormAttachment(0, 0);
+    fdField.top = above == null ? new FormAttachment(0, margin) : new FormAttachment(above, margin);
+    fdField.right = new FormAttachment(100, 0);
+    field.setLayoutData(fdField);
+    return field;
+  }
+
   private void updateAuthenticationUI() {
     int selectedIndex = wAuthType == null ? 0 : wAuthType.getSelectionIndex();
     boolean isUsernamePassword = (selectedIndex == 0);
     boolean isOAuth = (selectedIndex == 1);
     boolean isOAuthJwt = (selectedIndex == 2);
+    boolean isClientCredentials = (selectedIndex == 3);
 
     // Show/hide appropriate sections
     if (wUsernamePasswordGroup != null) {
@@ -647,6 +704,15 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
         wOAuthJwtGroup.layout(true, true);
       }
       ((FormData) wOAuthJwtGroup.getLayoutData()).height = isOAuthJwt ? SWT.DEFAULT : 0;
+    }
+
+    if (wClientCredentialsGroup != null) {
+      wClientCredentialsGroup.setVisible(isClientCredentials);
+      if (isClientCredentials) {
+        wClientCredentialsGroup.layout(true, true);
+      }
+      ((FormData) wClientCredentialsGroup.getLayoutData()).height =
+          isClientCredentials ? SWT.DEFAULT : 0;
     }
 
     // Pre-fill URL field with default value when username/password authentication is selected
@@ -675,6 +741,8 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
         fdTest.top = new FormAttachment(wOAuthGroup, PropsUi.getMargin());
       } else if (isOAuthJwt) {
         fdTest.top = new FormAttachment(wOAuthJwtGroup, PropsUi.getMargin());
+      } else if (isClientCredentials) {
+        fdTest.top = new FormAttachment(wClientCredentialsGroup, PropsUi.getMargin());
       } else {
         fdTest.top = new FormAttachment(wUsernamePasswordGroup, PropsUi.getMargin());
       }
@@ -1172,6 +1240,8 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
       wAuthType.select(1);
     } else if (metadata.isOAuthJwtAuthentication()) {
       wAuthType.select(2);
+    } else if (metadata.isOAuthClientCredentialsAuthentication()) {
+      wAuthType.select(3);
     } else {
       wAuthType.select(0);
     }
@@ -1219,6 +1289,12 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
     wOAuthApiVersion.setText(apiVersion);
     wOAuthJwtApiVersion.setText(apiVersion);
 
+    // OAuth Client Credentials fields, stored in the same properties as the OAuth ones
+    wClientCredentialsClientId.setText(Const.NVL(metadata.getOauthClientId(), ""));
+    wClientCredentialsClientSecret.setText(Const.NVL(metadata.getOauthClientSecret(), ""));
+    wClientCredentialsMyDomainUrl.setText(Const.NVL(metadata.getOauthInstanceUrl(), ""));
+    wClientCredentialsApiVersion.setText(apiVersion);
+
     // Update UI and force layout refresh
     updateAuthenticationUI();
 
@@ -1250,6 +1326,12 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
         connection.setAuthenticationType("OAUTH_JWT");
         connection.setOauthApiVersion(wOAuthJwtApiVersion.getText());
       }
+      case 3 -> {
+        connection.setAuthenticationType(
+            org.apache.hop.pipeline.transforms.salesforce.SalesforceConnection
+                .OAUTH_CLIENT_CREDENTIALS);
+        connection.setOauthApiVersion(wClientCredentialsApiVersion.getText());
+      }
       default -> connection.setAuthenticationType("USERNAME_PASSWORD");
     }
 
@@ -1260,10 +1342,18 @@ public class SalesforceConnectionEditor extends MetadataEditor<SalesforceConnect
     connection.setTargetUrl(wTargetUrl.getText());
 
     // OAuth fields
-    connection.setOauthClientId(wOAuthClientId.getText());
-    connection.setOauthClientSecret(wOAuthClientSecret.getText());
+    boolean isClientCredentials = selectedIndex == 3;
+    connection.setOauthClientId(
+        isClientCredentials ? wClientCredentialsClientId.getText() : wOAuthClientId.getText());
+    connection.setOauthClientSecret(
+        isClientCredentials
+            ? wClientCredentialsClientSecret.getText()
+            : wOAuthClientSecret.getText());
     connection.setOauthRedirectUri(wOAuthRedirectUri.getText());
-    connection.setOauthInstanceUrl(wOAuthInstanceUrl.getText());
+    connection.setOauthInstanceUrl(
+        isClientCredentials
+            ? wClientCredentialsMyDomainUrl.getText()
+            : wOAuthInstanceUrl.getText());
     connection.setOauthAccessToken(wOAuthAccessToken.getText());
     connection.setOauthRefreshToken(wOAuthRefreshToken.getText());
 

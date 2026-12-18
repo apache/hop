@@ -46,6 +46,7 @@ import java.io.StringWriter;
 import java.net.Proxy;
 import java.net.ProxySelector;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -79,6 +80,8 @@ public class SalesforceConnection {
   public static final String CONST_ARROW_RIGHT = "----------------------------------------->";
   public static final String SERVICES_SOAP_U_64_0 = "/services/Soap/u/64.0";
   private static final String HTTPS_SCHEME = "https://";
+  public static final String OAUTH_CLIENT_CREDENTIALS = "OAUTH_CLIENT_CREDENTIALS";
+  private static final String TOKEN_ENDPOINT_PATH = "/services/oauth2/token";
   public static final String CONST_INVALID_SESSION_ID = "INVALID_SESSION_ID";
   public static final String CONST_INVALID_SESSION_ID_ALTERNATE = "Invalid Session ID";
 
@@ -291,6 +294,47 @@ public class SalesforceConnection {
         logInterface, jwtUsername, jwtConsumerKey, jwtPrivateKey, jwtTokenEndpoint, true);
   }
 
+  /** Base constructor for the factory methods, which fill in the authentication details. */
+  private SalesforceConnection(ILogChannel logInterface) {
+    this.log =
+        logInterface == null ? HopLogStore.getLogChannelFactory().create(this) : logInterface;
+    this.recordsFilter = SalesforceConnectionUtils.RECORDS_FILTER_ALL;
+  }
+
+  /**
+   * Factory method to create a new Salesforce Connection with the OAuth 2.0 client credentials flow
+   *
+   * @param logInterface Log channel for logging
+   * @param clientId Consumer key of the External Client App or Connected App
+   * @param clientSecret Consumer secret of the External Client App or Connected App
+   * @param myDomainUrl My Domain URL of the Salesforce org, which also serves the token endpoint
+   * @return A configured SalesforceConnection for client credentials authentication
+   * @throws HopException if a required setting is missing
+   */
+  public static SalesforceConnection createClientCredentialsConnection(
+      ILogChannel logInterface, String clientId, String clientSecret, String myDomainUrl)
+      throws HopException {
+    if (Utils.isEmpty(clientId)) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SalesforceConnection.OAuthClientIdMissing.Error"));
+    }
+    if (Utils.isEmpty(clientSecret)) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SalesforceConnection.OAuthClientSecretMissing.Error"));
+    }
+    if (Utils.isEmpty(myDomainUrl)) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SalesforceConnection.MyDomainUrlMissing.Error"));
+    }
+
+    SalesforceConnection connection = new SalesforceConnection(logInterface);
+    connection.authenticationType = OAUTH_CLIENT_CREDENTIALS;
+    connection.oauthClientId = clientId;
+    connection.oauthClientSecret = clientSecret;
+    connection.url = myDomainUrl;
+    return connection;
+  }
+
   public void setCalendar(int recordsFilter, GregorianCalendar startDate, GregorianCalendar endDate)
       throws HopException {
     this.startDate = startDate;
@@ -349,11 +393,22 @@ public class SalesforceConnection {
     return "OAUTH_JWT".equalsIgnoreCase(authenticationType);
   }
 
+  /**
+   * Check if OAuth client credentials authentication is selected
+   *
+   * @return true if OAuth client credentials authentication is selected
+   */
+  public boolean isOAuthClientCredentialsAuthentication() {
+    return OAUTH_CLIENT_CREDENTIALS.equalsIgnoreCase(authenticationType);
+  }
+
   public void connect() throws HopException {
     if (isOAuthAuthentication()) {
       connectWithOAuth();
     } else if (isOAuthJwtAuthentication()) {
       connectWithOAuthJwt();
+    } else if (isOAuthClientCredentialsAuthentication()) {
+      connectWithClientCredentials();
     } else {
       connectWithUsernamePassword();
     }
@@ -680,28 +735,7 @@ public class SalesforceConnection {
         log.logDetailed("Using instance URL from token response: " + instanceUrl);
       }
 
-      // Create SOAP binding with JWT-acquired access token
-      ConnectorConfig config = new ConnectorConfig();
-      config.setAuthEndpoint(instanceUrl + getSoapApiPath());
-      config.setServiceEndpoint(instanceUrl + getSoapApiPath());
-      config.setManualLogin(true);
-      config.setSessionId(accessToken);
-      config.setCompression(isUsingCompression());
-
-      applyProxy(config, config.getServiceEndpoint());
-
-      // Set timeout
-      if (getTimeOut() > 0) {
-        config.setConnectionTimeout(getTimeOut());
-        config.setReadTimeout(getTimeOut());
-      }
-
-      this.binding = new PartnerConnection(config);
-      this.oauthAccessToken = accessToken;
-
-      if (isRollbackAllChangesOnError()) {
-        this.binding.setAllOrNoneHeader(true);
-      }
+      bindWithAccessToken(instanceUrl, accessToken);
 
       if (log.isDetailed()) {
         log.logDetailed(BaseMessages.getString(PKG, "SalesforceConnection.Log.JwtConnected"));
@@ -713,82 +747,146 @@ public class SalesforceConnection {
     }
   }
 
+  private void connectWithClientCredentials() throws HopException {
+    try {
+      if (log.isDetailed()) {
+        log.logDetailed(
+            BaseMessages.getString(
+                PKG, "SalesforceConnection.Log.ClientCredentialsLoginNow", this.url));
+      }
+
+      String accessToken = requestClientCredentialsToken();
+      bindWithAccessToken(this.oauthInstanceUrl, accessToken);
+
+      // The first SOAP call: it proves that Salesforce accepts the token for the API.
+      this.serverTimestamp = this.binding.getServerTimestamp().getTimestamp().getTime();
+
+      if (log.isDetailed()) {
+        log.logDetailed(
+            BaseMessages.getString(PKG, "SalesforceConnection.Log.ClientCredentialsConnected"));
+      }
+    } catch (Exception e) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SalesforceConnection.Error.ClientCredentialsConnection"), e);
+    }
+  }
+
+  /**
+   * Request an access token with the client ID and secret. This also sets the instance URL to the
+   * one Salesforce returns.
+   */
+  private String requestClientCredentialsToken() throws HopException {
+    String response =
+        postTokenRequest(
+            "Client credentials token request",
+            "grant_type=client_credentials&client_id="
+                + URLEncoder.encode(this.oauthClientId, StandardCharsets.UTF_8)
+                + "&client_secret="
+                + URLEncoder.encode(this.oauthClientSecret, StandardCharsets.UTF_8));
+    String accessToken = extractJsonValue(response, "access_token");
+    if (Utils.isEmpty(accessToken)) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SalesforceConnection.OAuthAccessTokenMissing.Error"));
+    }
+    String instanceUrl = extractJsonValue(response, "instance_url");
+    this.oauthInstanceUrl =
+        Utils.isEmpty(instanceUrl)
+            ? StringUtils.removeEnd(getTokenUrl(), TOKEN_ENDPOINT_PATH)
+            : instanceUrl;
+    return accessToken;
+  }
+
+  /** Create the SOAP binding for an instance, authenticated with an OAuth access token. */
+  private void bindWithAccessToken(String instanceUrl, String accessToken)
+      throws ConnectionException {
+    ConnectorConfig config = new ConnectorConfig();
+    config.setAuthEndpoint(instanceUrl + getSoapApiPath());
+    config.setServiceEndpoint(instanceUrl + getSoapApiPath());
+    config.setManualLogin(true);
+    config.setSessionId(accessToken);
+    config.setCompression(isUsingCompression());
+
+    applyProxy(config, config.getServiceEndpoint());
+
+    // Set timeout
+    if (getTimeOut() > 0) {
+      config.setConnectionTimeout(getTimeOut());
+      config.setReadTimeout(getTimeOut());
+    }
+
+    this.binding = new PartnerConnection(config);
+    this.oauthAccessToken = accessToken;
+
+    if (isRollbackAllChangesOnError()) {
+      this.binding.setAllOrNoneHeader(true);
+    }
+  }
+
+  /** The token endpoint for the configured URL, which may already include the endpoint path. */
+  private String getTokenUrl() {
+    return this.url.endsWith(TOKEN_ENDPOINT_PATH)
+        ? this.url
+        : StringUtils.stripEnd(this.url, "/") + TOKEN_ENDPOINT_PATH;
+  }
+
+  /** Post a form to the token endpoint and return the JSON response. */
+  private String postTokenRequest(String description, String requestBody) throws HopException {
+    try {
+      java.net.HttpURLConnection connection = openHttpConnection(getTokenUrl());
+      connection.setRequestMethod("POST");
+      connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+      connection.setDoOutput(true);
+      try (java.io.OutputStream os = connection.getOutputStream()) {
+        os.write(requestBody.getBytes(StandardCharsets.UTF_8));
+      }
+
+      int responseCode = connection.getResponseCode();
+      boolean success = responseCode >= 200 && responseCode < 300;
+      String response = "";
+      // There is no error stream when the server sends an error without a body
+      try (java.io.InputStream is =
+          success ? connection.getInputStream() : connection.getErrorStream()) {
+        if (is != null) {
+          response = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+        }
+      }
+      if (!success) {
+        throw new HopException(
+            description + " failed with response code " + responseCode + ": " + response);
+      }
+      return response;
+    } catch (IOException e) {
+      throw new HopException(description + " failed: " + e.getMessage(), e);
+    }
+  }
+
   private String generateJwtAndGetAccessToken() throws HopException {
     try {
       // Build JWT token
       String jwtToken = buildJwtAssertion();
 
       // Exchange JWT for access token
-      String tokenUrl = this.url;
-      if (!tokenUrl.endsWith("/services/oauth2/token")) {
-        if (!tokenUrl.endsWith("/")) {
-          tokenUrl += "/";
-        }
-        tokenUrl += "services/oauth2/token";
+      String response =
+          postTokenRequest(
+              "JWT token exchange",
+              "grant_type="
+                  + URLEncoder.encode(
+                      "urn:ietf:params:oauth:grant-type:jwt-bearer", StandardCharsets.UTF_8)
+                  + "&assertion="
+                  + URLEncoder.encode(jwtToken, StandardCharsets.UTF_8));
+      String accessToken = extractJsonValue(response, "access_token");
+      String instanceUrl = extractJsonValue(response, "instance_url");
+
+      // Update instance URL if provided
+      if (!Utils.isEmpty(instanceUrl)) {
+        this.oauthInstanceUrl = instanceUrl;
       }
 
-      // Prepare HTTP request
-      java.net.HttpURLConnection connection = openHttpConnection(tokenUrl);
-      connection.setRequestMethod("POST");
-      connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-      connection.setDoOutput(true);
-
-      // Build request body
-      StringBuilder requestBody = new StringBuilder();
-      requestBody
-          .append("grant_type=")
-          .append(
-              java.net.URLEncoder.encode(
-                  "urn:ietf:params:oauth:grant-type:jwt-bearer", StandardCharsets.UTF_8));
-      requestBody
-          .append("&assertion=")
-          .append(java.net.URLEncoder.encode(jwtToken, StandardCharsets.UTF_8));
-
-      // Send request
-      try (java.io.OutputStream os = connection.getOutputStream()) {
-        byte[] input = requestBody.toString().getBytes(StandardCharsets.UTF_8);
-        os.write(input, 0, input.length);
+      if (log.isDetailed()) {
+        log.logDetailed("Successfully obtained access token via JWT bearer flow");
       }
 
-      // Read response
-      int responseCode = connection.getResponseCode();
-      java.io.BufferedReader reader;
-      if (responseCode >= 200 && responseCode < 300) {
-        reader =
-            new java.io.BufferedReader(new java.io.InputStreamReader(connection.getInputStream()));
-      } else {
-        reader =
-            new java.io.BufferedReader(new java.io.InputStreamReader(connection.getErrorStream()));
-      }
-
-      StringBuilder response = new StringBuilder();
-      String line;
-      while ((line = reader.readLine()) != null) {
-        response.append(line);
-      }
-      reader.close();
-
-      if (responseCode >= 200 && responseCode < 300) {
-        // Parse JSON response
-        String responseStr = response.toString();
-        String accessToken = extractJsonValue(responseStr, "access_token");
-        String instanceUrl = extractJsonValue(responseStr, "instance_url");
-
-        // Update instance URL if provided
-        if (!Utils.isEmpty(instanceUrl)) {
-          this.oauthInstanceUrl = instanceUrl;
-        }
-
-        if (log.isDetailed()) {
-          log.logDetailed("Successfully obtained access token via JWT bearer flow");
-        }
-
-        return accessToken;
-      } else {
-        throw new HopException(
-            "JWT token exchange failed with response code " + responseCode + ": " + response);
-      }
-
+      return accessToken;
     } catch (Exception e) {
       throw new HopException(
           "Failed to generate JWT and obtain access token: " + e.getMessage(), e);
@@ -926,6 +1024,31 @@ public class SalesforceConnection {
     return false;
   }
 
+  /** Whether a new access token can be obtained when Salesforce reports an expired session. */
+  private boolean canRenewAccessToken() {
+    return isOAuthJwtAuthentication()
+        || isOAuthClientCredentialsAuthentication()
+        || (isOAuthAuthentication() && !Utils.isEmpty(getOauthRefreshToken()));
+  }
+
+  /** Get a new access token, in the way that fits the authentication type. */
+  private String renewAccessToken() throws HopException {
+    String accessToken;
+    if (isOAuthJwtAuthentication()) {
+      accessToken = generateJwtAndGetAccessToken();
+    } else if (isOAuthClientCredentialsAuthentication()) {
+      accessToken = requestClientCredentialsToken();
+    } else {
+      accessToken = refreshAccessToken();
+    }
+    if (Utils.isEmpty(accessToken)) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "SalesforceConnection.OAuthAccessTokenMissing.Error"));
+    }
+    this.oauthAccessToken = accessToken;
+    return accessToken;
+  }
+
   private String refreshAccessToken() throws HopException {
     try {
       if (Utils.isEmpty(getOauthRefreshToken())) {
@@ -995,8 +1118,14 @@ public class SalesforceConnection {
 
         return newAccessToken;
       } else {
-        throw new HopException(
-            "Token refresh failed with response code " + responseCode + ": " + response.toString());
+        String message =
+            "Token refresh failed with response code " + responseCode + ": " + response.toString();
+        if (response.indexOf("invalid_grant") >= 0) {
+          message +=
+              Const.CR
+                  + BaseMessages.getString(PKG, "SalesforceConnection.RefreshTokenRejected.Error");
+        }
+        throw new HopException(message);
       }
 
     } catch (Exception e) {
@@ -1027,25 +1156,13 @@ public class SalesforceConnection {
     try {
       return queryExecutor.execute();
     } catch (Exception e) {
-      // Check the exception chain for INVALID_SESSION_ID
-      boolean isTokenExpired = false;
-      Throwable current = e;
-      while (current != null) {
-        String message = current.getMessage();
-        if (message != null
-            && (message.contains(CONST_INVALID_SESSION_ID)
-                || message.contains(CONST_INVALID_SESSION_ID_ALTERNATE))) {
-          isTokenExpired = true;
-          break;
-        }
-        current = current.getCause();
-      }
+      boolean isTokenExpired = checkForInvalidSessionId(e);
 
-      // Check if this is an INVALID_SESSION_ID error and we have a refresh token
-      if (isTokenExpired && isOAuthAuthentication() && !Utils.isEmpty(getOauthRefreshToken())) {
+      // Check if this is an INVALID_SESSION_ID error and we can get a new token
+      if (isTokenExpired && canRenewAccessToken()) {
         log.logDetailed("Access token expired during query, attempting to refresh...");
         try {
-          String newAccessToken = refreshAccessToken();
+          String newAccessToken = renewAccessToken();
           // Update the access token in the binding
           getBinding().setSessionHeader(newAccessToken);
           log.logDetailed("Successfully refreshed access token, retrying query...");
@@ -1057,7 +1174,7 @@ public class SalesforceConnection {
           throw e; // Re-throw the original exception
         }
       } else {
-        throw e; // Re-throw if not a token expiry issue or no refresh token available
+        throw e; // Re-throw if not a token expiry issue or we can not get a new token
       }
     }
   }
@@ -1152,11 +1269,11 @@ public class SalesforceConnection {
           }
           log.logDetailed("Exception chain analysis complete. isTokenExpired: " + isTokenExpired);
 
-          // Check if this is an INVALID_SESSION_ID error and we have a refresh token
-          if (isTokenExpired && isOAuthAuthentication() && !Utils.isEmpty(getOauthRefreshToken())) {
+          // Check if this is an INVALID_SESSION_ID error and we can get a new token
+          if (isTokenExpired && canRenewAccessToken()) {
             log.logDetailed("Access token expired, attempting to refresh...");
             try {
-              String newAccessToken = refreshAccessToken();
+              String newAccessToken = renewAccessToken();
               // Update the access token in the binding
               getBinding().setSessionHeader(newAccessToken);
               log.logDetailed("Successfully refreshed access token, retrying query...");
@@ -1167,7 +1284,7 @@ public class SalesforceConnection {
               throw e; // Re-throw the original exception
             }
           } else {
-            throw e; // Re-throw if not a token expiry issue or no refresh token available
+            throw e; // Re-throw if not a token expiry issue or we can not get a new token
           }
         }
 
@@ -1468,7 +1585,9 @@ public class SalesforceConnection {
       // check the done attribute on the QueryResult and call QueryMore
       // with the QueryLocator if there are more records to be retrieved
       if (!getQueryResult().isDone()) {
-        this.qr = getBinding().queryMore(getQueryResult().getQueryLocator());
+        this.qr =
+            executeQueryWithTokenRefresh(
+                () -> getBinding().queryMore(getQueryResult().getQueryLocator()));
         this.sObjects = getQueryResult().getRecords();
         if (this.sObjects != null) {
           this.recordsCount = this.sObjects.length;
@@ -1675,13 +1794,13 @@ public class SalesforceConnection {
     try {
       return getBinding().upsert(upsertField, sfBuffer);
     } catch (Exception e) {
-      // Check if this is an INVALID_SESSION_ID error and we have a refresh token
+      // Check if this is an INVALID_SESSION_ID error and we can get a new token
       boolean isTokenExpired = checkForInvalidSessionId(e);
 
-      if (isTokenExpired && isOAuthAuthentication() && !Utils.isEmpty(getOauthRefreshToken())) {
+      if (isTokenExpired && canRenewAccessToken()) {
         log.logDetailed("Access token expired during upsert, attempting to refresh...");
         try {
-          String newAccessToken = refreshAccessToken();
+          String newAccessToken = renewAccessToken();
           // Update the access token in the binding
           getBinding().setSessionHeader(newAccessToken);
           log.logDetailed("Successfully refreshed access token, retrying upsert...");
@@ -1712,13 +1831,13 @@ public class SalesforceConnection {
     try {
       return getBinding().create(normalizedArray);
     } catch (Exception e) {
-      // Check if this is an INVALID_SESSION_ID error and we have a refresh token
+      // Check if this is an INVALID_SESSION_ID error and we can get a new token
       boolean isTokenExpired = checkForInvalidSessionId(e);
 
-      if (isTokenExpired && isOAuthAuthentication() && !Utils.isEmpty(getOauthRefreshToken())) {
+      if (isTokenExpired && canRenewAccessToken()) {
         log.logDetailed("Access token expired during insert, attempting to refresh...");
         try {
-          String newAccessToken = refreshAccessToken();
+          String newAccessToken = renewAccessToken();
           // Update the access token in the binding
           getBinding().setSessionHeader(newAccessToken);
           log.logDetailed("Successfully refreshed access token, retrying insert...");
@@ -1740,13 +1859,13 @@ public class SalesforceConnection {
     try {
       return getBinding().update(sfBuffer);
     } catch (Exception e) {
-      // Check if this is an INVALID_SESSION_ID error and we have a refresh token
+      // Check if this is an INVALID_SESSION_ID error and we can get a new token
       boolean isTokenExpired = checkForInvalidSessionId(e);
 
-      if (isTokenExpired && isOAuthAuthentication() && !Utils.isEmpty(getOauthRefreshToken())) {
+      if (isTokenExpired && canRenewAccessToken()) {
         log.logDetailed("Access token expired during update, attempting to refresh...");
         try {
-          String newAccessToken = refreshAccessToken();
+          String newAccessToken = renewAccessToken();
           // Update the access token in the binding
           getBinding().setSessionHeader(newAccessToken);
           log.logDetailed("Successfully refreshed access token, retrying update...");
@@ -1768,13 +1887,13 @@ public class SalesforceConnection {
     try {
       return getBinding().delete(id);
     } catch (Exception e) {
-      // Check if this is an INVALID_SESSION_ID error and we have a refresh token
+      // Check if this is an INVALID_SESSION_ID error and we can get a new token
       boolean isTokenExpired = checkForInvalidSessionId(e);
 
-      if (isTokenExpired && isOAuthAuthentication() && !Utils.isEmpty(getOauthRefreshToken())) {
+      if (isTokenExpired && canRenewAccessToken()) {
         log.logDetailed("Access token expired during delete, attempting to refresh...");
         try {
-          String newAccessToken = refreshAccessToken();
+          String newAccessToken = renewAccessToken();
           // Update the access token in the binding
           getBinding().setSessionHeader(newAccessToken);
           log.logDetailed("Successfully refreshed access token, retrying delete...");

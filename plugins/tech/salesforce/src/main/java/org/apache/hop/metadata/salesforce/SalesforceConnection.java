@@ -60,7 +60,10 @@ public class SalesforceConnection extends HopMetadataBase implements IHopMetadat
   @HopMetadataProperty(key = "oauth_client_id", injectionKey = "OAUTH_CLIENT_ID")
   private String oauthClientId;
 
-  @HopMetadataProperty(key = "oauth_client_secret", injectionKey = "OAUTH_CLIENT_SECRET")
+  @HopMetadataProperty(
+      key = "oauth_client_secret",
+      injectionKey = "OAUTH_CLIENT_SECRET",
+      password = true)
   private String oauthClientSecret;
 
   @HopMetadataProperty(key = "oauth_redirect_uri", injectionKey = "OAUTH_REDIRECT_URI")
@@ -135,6 +138,17 @@ public class SalesforceConnection extends HopMetadataBase implements IHopMetadat
   }
 
   /**
+   * Check if OAuth client credentials authentication is selected
+   *
+   * @return true if OAuth client credentials authentication is selected
+   */
+  public boolean isOAuthClientCredentialsAuthentication() {
+    return org.apache.hop.pipeline.transforms.salesforce.SalesforceConnection
+        .OAUTH_CLIENT_CREDENTIALS
+        .equalsIgnoreCase(authenticationType);
+  }
+
+  /**
    * Create a Salesforce connection that can be used by transforms
    *
    * @param variables Variables for resolving values
@@ -180,6 +194,17 @@ public class SalesforceConnection extends HopMetadataBase implements IHopMetadat
               log, jwtUsername, jwtConsumerKey, jwtPrivateKey, jwtTokenEndpoint);
       jwtConnection.setApiVersion(variables.resolve(this.oauthApiVersion));
       return jwtConnection;
+    } else if (isOAuthClientCredentialsAuthentication()) {
+      // The instance URL holds the My Domain URL of the org
+      org.apache.hop.pipeline.transforms.salesforce.SalesforceConnection connection =
+          org.apache.hop.pipeline.transforms.salesforce.SalesforceConnection
+              .createClientCredentialsConnection(
+                  log,
+                  variables.resolve(this.oauthClientId),
+                  org.apache.hop.core.util.Utils.resolvePassword(variables, this.oauthClientSecret),
+                  variables.resolve(this.oauthInstanceUrl));
+      connection.setApiVersion(variables.resolve(this.oauthApiVersion));
+      return connection;
     } else {
       // Resolve username/password variables
       String url = variables.resolve(this.targetUrl);
