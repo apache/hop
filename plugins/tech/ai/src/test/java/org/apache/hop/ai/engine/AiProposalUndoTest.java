@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
+import java.awt.GraphicsEnvironment;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.HopEnvironment;
@@ -53,16 +55,20 @@ import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.edit.WorkflowEdit;
 import org.apache.hop.workflow.edit.WorkflowEditor;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
  * A batch the editors apply is undone in one step by Hop GUI's snapshot undo, through the listener
- * the Advisor gives them and Hop GUI's undo delegate.
+ * the Advisor gives them and Hop GUI's undo delegate. Snapshot undo reads its size from PropsUi,
+ * which needs a display.
  */
+@Tag("uitest")
 class AiProposalUndoTest {
 
   @BeforeAll
   static void initHop() throws Exception {
+    assumeFalse(GraphicsEnvironment.isHeadless(), "No display available; skipping SWT test.");
     HopEnvironment.init();
   }
 
