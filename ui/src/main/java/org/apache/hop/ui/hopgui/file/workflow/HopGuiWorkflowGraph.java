@@ -4927,6 +4927,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
       try {
         out.write(XmlHandler.getXmlHeader(Const.UTF_8).getBytes(StandardCharsets.UTF_8));
         out.write(xml.getBytes(StandardCharsets.UTF_8));
+        workflowMeta.forgetHopsDroppedOnLoad();
         workflowMeta.clearChanged();
         rememberSavedSnapshot();
         updateGui();

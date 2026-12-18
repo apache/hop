@@ -1,0 +1,58 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:documentationPath: /metadata-types/
+:language: en_US
+:description: A QlikView Connection holds the URL of a QlikView Management Service and the id of its distribution service, used by the QlikView action.
+:page-marketplace: hop-action-qlikview
+
+= QlikView Connection
+
+== Description
+
+A QlikView Connection holds the URL of a QlikView Management Service (QMS API), the id of the QlikView Distribution Service running its tasks, and the Windows account the QMS is called with.
+
+The QMS authenticates with Windows (NTLM): it is called with the user name and the password set in the connection, so Hop can run on any OS, in a container or on Hop Server.
+
+It is referenced by name from the xref:workflow/actions/qlikview.adoc[QlikView] workflow action, as a relational database connection is: define it once, use it from as many actions as you like, and change the server in one place.
+
+All the options accept variables, so the same connection can point at another server per environment.
+
+== Options
+
+[options="header", width="90%", cols="1,3"]
+|===
+|Option|Description
+|Connection name|The name of the connection, as the QlikView actions refer to it.
+|QMS URL|The URL of the QMS API, `http://<host>:4799/QMS/Service`: `http://localhost:4799/QMS/Service` by default.
+|Distribution service id|Its id, a GUID such as `4ce9e5d9-0b8f-4c2a-9a4c-2f2d2a6c1e01`, not its name, found in `C:\ProgramData\QlikTech\ManagementService\QVPR\DSCluster.xml` on the QMS host.
+Empty to ask the QMS and log the id found, which needs the group `QlikView Management API`: set this id in the connection afterwards, so that the account needs the group `QlikView EDX` only.
+|User name|The Windows account the QMS is called with, `DOMAIN\user`, a member of the `QlikView EDX` or `QlikView Administrators` local group of the QMS host.
+Required.
+|Password|The password of the account, stored encrypted.
+It is only given to the NTLM authentication of the QMS host, never sent in clear.
+|===
+
+== Buttons
+
+[options="header", width="90%", cols="1,3"]
+|===
+|Button|Description
+|Test|Calls the QMS as the QlikView action does, with the user name and the password: it checks the URL, the account, and that the account is a member of the `QlikView EDX` or `QlikView Administrators` group of the QMS host.
+|Find distribution service id|Asks the QMS for the id of its distribution service and sets it in the connection.
+Needs the account to be a member of the `QlikView Management API` group of the QMS host; otherwise, read the id in `DSCluster.xml`.
+Without a QlikView Publisher license, the QMS console shows no distribution service, but one still runs the reloads and the EDX tasks: the QMS gives it as a reload engine, and its id is found the same way.
+|===

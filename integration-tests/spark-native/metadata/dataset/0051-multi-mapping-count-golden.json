@@ -1,0 +1,16 @@
+{
+  "base_filename": "0051-multi-mapping-count-golden.csv",
+  "name": "0051-multi-mapping-count-golden",
+  "description": "Local engine: the rows of 0051-multi-mapping-count",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "rows",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}

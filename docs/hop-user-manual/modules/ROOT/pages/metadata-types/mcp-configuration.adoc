@@ -1,0 +1,40 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:imagesdir: ../../assets/images/
+:page-pagination:
+:description: An MCP configuration says what hop mcp harvest collects for the active project, and which knowledge store it writes to.
+:page-marketplace: hop-misc-mcp
+
+= MCP Configuration
+
+== Description
+
+An *MCP configuration* says what xref:hop-tools/hop-mcp.adoc[hop mcp harvest] collects and which xref:metadata-types/mcp-knowledge-store.adoc[MCP knowledge store] it writes to.
+It lives in the metadata of a project and harvests that project: run `hop mcp harvest -n <name> -j <project>`, or use the *Harvest* button of the editor in Hop Gui for the active project.
+
+== Options
+
+[options="header"]
+|===
+|Option|Description
+|Configuration name|The name to pass to `hop mcp` with `-n`
+|Description|What this configuration is for
+|Knowledge store|The MCP knowledge store to write to. Several projects can write to the same store.
+|Harvest the Hop installation|Harvest the transform, action, metadata, database, VFS and variable resolver types of the Hop installation. On by default.
+|Harvest the project|Harvest the pipelines, workflows, metadata and variable names of the active project. On by default. Variable values and passwords are never harvested.
+|Excluded files|A regular expression for the pipelines and workflows to leave out, matched against the path relative to the project home, for example `archive/.*`
+|===

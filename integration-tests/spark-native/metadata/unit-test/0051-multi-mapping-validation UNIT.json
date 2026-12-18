@@ -1,0 +1,70 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "value",
+          "data_set_field": "value"
+        },
+        {
+          "transform_field": "param",
+          "data_set_field": "param"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0051-multi-mapping-parameter-golden",
+      "transform_name": "verify with parameter"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "rows",
+          "data_set_field": "rows"
+        }
+      ],
+      "field_order": [
+        "rows"
+      ],
+      "data_set_name": "0051-multi-mapping-count-golden",
+      "transform_name": "verify counted"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "value",
+          "data_set_field": "value"
+        },
+        {
+          "transform_field": "param",
+          "data_set_field": "param"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0051-multi-mapping-named-golden",
+      "transform_name": "verify named"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0051-multi-mapping-validation UNIT",
+  "description": "Checks the output of 0051-multi-mapping against the rows of the local engine",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0051-multi-mapping-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

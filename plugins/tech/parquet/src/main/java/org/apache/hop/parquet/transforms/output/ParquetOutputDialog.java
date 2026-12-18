@@ -110,6 +110,11 @@ public class ParquetOutputDialog extends BaseTransformDialog {
                 || ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_SPLIT_NR.equals(widgetId)) {
               enableFields();
             }
+            if (ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_DATETIME.equals(widgetId)
+                || ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_SPLIT_NR.equals(widgetId)
+                || ParquetOutputMeta.WIDGET_FILENAME_IN_FIELD.equals(widgetId)) {
+              enableFields();
+            }
           }
 
           @Override
@@ -327,24 +332,47 @@ public class ParquetOutputDialog extends BaseTransformDialog {
       if (wPartitionFields != null && !wPartitionFields.isDisposed()) {
         wPartitionFields.getColumns()[0].setComboValues(names);
       }
+
+      widgets.setComboValues(ParquetOutputMeta.WIDGET_FILENAME_FIELD, names);
     } catch (Exception e) {
       LogChannel.UI.logError("Error getting source fields", e);
     }
   }
 
   private void enableFields() {
-    boolean includeDateTime = isChecked(ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_DATETIME);
-    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_DATETIME_FORMAT, includeDateTime);
-
-    boolean includeSplit = isChecked(ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_SPLIT_NR);
-    setEnabled(ParquetOutputMeta.WIDGET_FILE_SPLIT_SIZE, includeSplit);
-
+    boolean inField = isChecked(ParquetOutputMeta.WIDGET_FILENAME_IN_FIELD);
     boolean partitioning =
         wPartitionFields != null
             && !wPartitionFields.isDisposed()
             && !wPartitionFields.getNonEmptyItems().isEmpty();
-    setEnabled(ParquetOutputMeta.WIDGET_WRITE_MODE, partitioning);
-    setEnabled(ParquetOutputMeta.WIDGET_MAX_OPEN_PARTITIONS, partitioning);
+
+    // Name from a field
+    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_FIELD, inField);
+    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_BASE, !inField);
+    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_DATE, !inField);
+    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_TIME, !inField);
+    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_DATETIME, !inField);
+    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_COPY_NR, !inField);
+    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_SPLIT_NR, !inField);
+
+    boolean includeDateTime =
+        !inField && isChecked(ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_DATETIME);
+    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_DATETIME_FORMAT, includeDateTime);
+
+    boolean includeSplit =
+        !inField && isChecked(ParquetOutputMeta.WIDGET_FILENAME_INCLUDE_SPLIT_NR);
+    setEnabled(ParquetOutputMeta.WIDGET_FILE_SPLIT_SIZE, includeSplit);
+
+    // The two ways of choosing where a row goes can't be combined. The checkbox stays enabled
+    // when it is already checked, so that a pipeline holding both can be repaired.
+    setEnabled(ParquetOutputMeta.WIDGET_FILENAME_IN_FIELD, !partitioning || inField);
+
+    // Partitioning tab
+    if (wPartitionFields != null && !wPartitionFields.isDisposed()) {
+      wPartitionFields.setEnabled(!inField);
+    }
+    setEnabled(ParquetOutputMeta.WIDGET_WRITE_MODE, partitioning && !inField);
+    setEnabled(ParquetOutputMeta.WIDGET_MAX_OPEN_PARTITIONS, partitioning && !inField);
   }
 
   private boolean isChecked(String widgetId) {

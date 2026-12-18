@@ -418,18 +418,10 @@ public class TransformFn extends TransformBaseFn {
     //
     pipeline.getPipelineRunConfiguration().setName("beam-transform-local (" + transformName + ")");
 
+    // The transforms run in a Beam bundle, counted from 1, already when they initialize: a writer
+    // opens its file in init(), and they are initialized only once
+    pipeline.setEngineBundleNr(1);
     pipeline.prepareExecution();
-
-    // Indicate that we're dealing with a Beam pipeline during execution
-    // Start counting bundle numbers from 1
-    //
-    pipeline
-        .getTransforms()
-        .forEach(
-            c -> {
-              c.data.setBeamContext(true);
-              c.data.setBeamBundleNr(1);
-            });
 
     // Create producers so we can efficiently pass data
     //

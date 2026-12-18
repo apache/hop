@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.ConcurrentQueueRowSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.exception.HopException;
@@ -54,6 +55,7 @@ import org.apache.hop.core.vfs.HopVfsNamespace;
 import org.apache.hop.core.vfs.HopVfsNamespaces;
 import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.RowProducer;
@@ -583,6 +585,16 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
         pipelineMeta.addTransform(targetTransformMeta);
       }
 
+      // A transform that writes its rows to its output row sets itself (Multi mapping passes its
+      // child's rows on with putRowTo) writes nothing without one: an output hop to a Dummy. The
+      // rows are still captured from the transform, untagged
+      TransformMeta sinkTransformMeta = null;
+      if (captureTransforms.isEmpty() && OUTPUT_ROW_SET_PLUGIN_IDS.contains(transformPluginId)) {
+        sinkTransformMeta = new TransformMeta(OUTPUT_SINK_TRANSFORM_NAME, new DummyMeta());
+        sinkTransformMeta.setLocation(600, targetLocationY);
+        pipelineMeta.addTransform(sinkTransformMeta);
+      }
+
       PluginRegistry registry = PluginRegistry.getInstance();
       ITransformMeta iTransformMeta =
           registry.loadClass(TransformPluginType.class, transformPluginId, ITransformMeta.class);
@@ -648,6 +660,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       }
       for (TransformMeta targetTransformMeta : targetTransformMetas) {
         pipelineMeta.addPipelineHop(new PipelineHopMeta(transformMeta, targetTransformMeta));
+      }
+      if (sinkTransformMeta != null) {
+        pipelineMeta.addPipelineHop(new PipelineHopMeta(transformMeta, sinkTransformMeta));
       }
       if (errorHandling != null) {
         TransformMeta errorTargetMeta = pipelineMeta.findTransform(errorHandling.targetName());
@@ -716,6 +731,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
 
       TransformMetaDataCombi transformCombi = findCombi(pipeline, transformName);
       mainTransform = transformCombi.transform;
+      if (OUTPUT_ROW_SET_PLUGIN_IDS.contains(transformPluginId)) {
+        writtenFromOtherThreads(pipeline, mainTransform);
+      }
       // Every transform of the mini-pipeline that reports metrics: this one, then a fused chain
       List<ITransform> chain = new ArrayList<>();
       chain.add(mainTransform);
@@ -775,7 +793,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       }
 
       // Untagged main-path capture (no target streams) or per-target capture lists (Beam pattern)
-      List<Object[]> resultRows = new ArrayList<>();
+      List<Object[]> resultRows = Collections.synchronizedList(new ArrayList<>());
       List<List<Object[]>> targetResultRowsList = new ArrayList<>();
       final boolean multiTarget = !captureTransforms.isEmpty();
       // Plain case: one main input, no info or target streams — rows go through a one-slot
@@ -796,17 +814,26 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       if (direct) {
         // output captured by SparkDirectRowHandler.putRow
       } else if (!multiTarget) {
-        transformCombi.transform.addRowListener(
-            new RowAdapter() {
-              @Override
-              public void rowWrittenEvent(IRowMeta rowMeta, Object[] row)
-                  throws HopTransformException {
-                resultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row));
-              }
-            });
+        // A transform that writes its rows to its output row sets itself (Multi mapping) hands a
+        // row listener on to its child pipeline: it would see every row a second time
+        if (!OUTPUT_ROW_SET_PLUGIN_IDS.contains(transformPluginId)) {
+          transformCombi.transform.addRowListener(
+              new RowAdapter() {
+                @Override
+                public void rowWrittenEvent(IRowMeta rowMeta, Object[] row)
+                    throws HopTransformException {
+                  resultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row));
+                }
+              });
+        }
+        // A row written to a given output (putRowTo: Multi mapping passes its child's rows on so)
+        // reaches no row listener
+        transformCombi.transform.addRowToListener(
+            (rowMeta, row, rowSet) ->
+                resultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row)));
       } else {
         for (int t = 0; t < captureTransforms.size(); t++) {
-          List<Object[]> targetResultRows = new ArrayList<>();
+          List<Object[]> targetResultRows = Collections.synchronizedList(new ArrayList<>());
           targetResultRowsList.add(targetResultRows);
           TransformMetaDataCombi targetCombi = findCombi(pipeline, captureTransforms.get(t));
           boolean errorRows = errorHandling != null && t == captureTransforms.size() - 1;
@@ -894,7 +921,6 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                 if (!more || pipeline.isFinished() || pipeline.getErrors() != 0) {
                   return false;
                 }
-                clearCapture(resultRows, targetResultRowsList);
                 // One processRow() at a time, not the executor's oneIteration(): for a transform
                 // without input that reads until the source is exhausted, and the whole partition
                 // would be held in memory before Spark gets its first row
@@ -945,7 +971,6 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                 if (!more || pipeline.isFinished() || pipeline.getErrors() != 0) {
                   return false;
                 }
-                clearCapture(resultRows, targetResultRowsList);
                 more = mainRef.processRow();
                 contentRows += resultRows.size();
                 if (throttle.shouldPublish(resultRows.size())
@@ -1034,7 +1059,6 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
               boolean step() throws HopException {
                 if (input.hasNext()) {
                   Object[] hopRow = codec.toHop(input.next());
-                  clearCapture(resultRows, targetResultRowsList);
                   mainProducer.putRow(inputRowMeta, hopRow, false);
                   // Forward the main row onto the hop before Stream Lookup's info-first
                   // processRow calls getRow() for the main stream (same timing Beam gets from
@@ -1057,7 +1081,6 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                   if (!more || pipeline.getErrors() != 0) {
                     return false;
                   }
-                  clearCapture(resultRows, targetResultRowsList);
                   more = executor.oneIteration();
                   return pipeline.getErrors() == 0;
                 }
@@ -1069,7 +1092,6 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                   if (injectorCombi != null) {
                     injectorCombi.transform.processRow();
                   }
-                  clearCapture(resultRows, targetResultRowsList);
                   more = executor.oneIteration();
                 }
                 return true;
@@ -1107,6 +1129,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
             }
           };
       rows.onFinish(finish);
+      rows.onStop(pipeline::stopAll);
       // The transform resolves its files while Spark pulls the rows, on a task thread Spark reuses
       // across runs. That thread carries the VFS namespace of whichever run created it - closed
       // once a later run reuses the session, and never there on an executor of a cluster. Bind the
@@ -1560,18 +1583,6 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
   }
 
   /**
-   * Drive the single-threaded mini-pipeline until it finishes (source transforms with no main input
-   * hop — Row Generator, Get File Names, etc.).
-   */
-  private static void clearCapture(
-      List<Object[]> resultRows, List<List<Object[]>> targetResultRowsList) {
-    resultRows.clear();
-    for (List<Object[]> list : targetResultRowsList) {
-      list.clear();
-    }
-  }
-
-  /**
    * Lazy partition output. {@link #step()} advances the mini-pipeline by one unit of work and
    * leaves whatever the transform emitted in the capture lists; those rows are converted and
    * queued, and handed to Spark one at a time.
@@ -1584,6 +1595,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
     private final List<List<Object[]>> targetResultRowsList;
     private final ArrayDeque<O> pending = new ArrayDeque<>();
     private Runnable finish;
+    private Runnable stop;
     private boolean finished;
     private boolean exhausted;
 
@@ -1617,6 +1629,11 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
 
     void onFinish(Runnable finish) {
       this.finish = finish;
+    }
+
+    /** What stops the transform when Spark stops pulling rows before the end of the partition. */
+    void onStop(Runnable stop) {
+      this.stop = stop;
     }
 
     void inNamespace(HopVfsNamespace vfsNamespace) {
@@ -1660,16 +1677,27 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       return pending.poll();
     }
 
+    /**
+     * Move the rows the transform wrote into the queue. A transform with a child pipeline (Multi
+     * mapping) writes from that pipeline's threads, so a list is read and emptied under its lock.
+     */
     private void queueCaptured() throws HopException {
       if (!multiTarget) {
-        for (Object[] hopRow : resultRows) {
-          pending.add(codec.toSpark(hopRow));
+        synchronized (resultRows) {
+          for (Object[] hopRow : resultRows) {
+            pending.add(codec.toSpark(hopRow));
+          }
+          resultRows.clear();
         }
         return;
       }
       for (int t = 0; t < targetResultRowsList.size(); t++) {
-        for (Object[] hopRow : targetResultRowsList.get(t)) {
-          pending.add(codec.toTaggedSpark(targetTransforms.get(t), hopRow));
+        List<Object[]> targetRows = targetResultRowsList.get(t);
+        synchronized (targetRows) {
+          for (Object[] hopRow : targetRows) {
+            pending.add(codec.toTaggedSpark(targetTransforms.get(t), hopRow));
+          }
+          targetRows.clear();
         }
       }
     }
@@ -1687,6 +1715,11 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
     void finishQuietly() {
       HopVfsNamespace previous = HopVfsNamespaces.bindThread(vfsNamespace);
       try {
+        if (!finished && !exhausted && stop != null) {
+          // A limit, or a failure further on: a transform with a child pipeline (Simple or Multi
+          // mapping) would wait in dispose() for a child whose input never ends
+          stop.run();
+        }
         runFinish();
       } catch (Exception e) {
         LogChannel.GENERAL.logError("Error finishing Hop transform partition (non-fatal)", e);
@@ -1718,12 +1751,48 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
     }
   }
 
+  /** Transforms that write their rows to their output row sets themselves, with putRowTo. */
+  private static final Set<String> OUTPUT_ROW_SET_PLUGIN_IDS = Set.of("MultiMapping");
+
+  private static final String OUTPUT_SINK_TRANSFORM_NAME = "__hop_spark_output_sink";
+
   /**
-   * Transforms that drive a child pipeline from {@code batchComplete()}. The direct row path calls
-   * {@code processRow()} per row and never {@code batchComplete()}, so these hang there and need
-   * the single-threaded executor path.
+   * Gives the hops out of a transform that writes its rows from other threads a row set those
+   * threads can write to while the executor thread reads it. A Multi mapping passes its child's
+   * rows on from the child pipeline's threads; the {@link org.apache.hop.core.QueueRowSet} of a
+   * single-threaded pipeline loses rows then. Called before the transform's first row, when it
+   * looks up its output row sets.
    */
-  private static final Set<String> BATCH_COMPLETE_PLUGIN_IDS = Set.of("SimpleMapping");
+  static void writtenFromOtherThreads(Pipeline pipeline, ITransform transform) {
+    if (!(transform instanceof BaseTransform<?, ?> writer)) {
+      return;
+    }
+    List<IRowSet> outputs = new ArrayList<>();
+    for (IRowSet hop : writer.getOutputRowSets()) {
+      IRowSet concurrent = new ConcurrentQueueRowSet(hop);
+      outputs.add(concurrent);
+      ITransform reader =
+          pipeline.getTransform(
+              hop.getDestinationTransformName(), hop.getDestinationTransformCopy());
+      if (reader instanceof BaseTransform<?, ?> readerTransform) {
+        List<IRowSet> inputs = new ArrayList<>(readerTransform.getInputRowSets());
+        inputs.replaceAll(rowSet -> rowSet == hop ? concurrent : rowSet);
+        readerTransform.setInputRowSets(inputs);
+      }
+      if (pipeline.getRowsets() != null) {
+        pipeline.getRowsets().replaceAll(rowSet -> rowSet == hop ? concurrent : rowSet);
+      }
+    }
+    writer.setOutputRowSets(outputs);
+  }
+
+  /**
+   * Transforms that need the single-threaded executor path, not the direct row path: Simple mapping
+   * drives its child pipeline from {@code batchComplete()}, which the direct path never calls (it
+   * hangs there); Multi mapping reads its input row sets itself, and the direct path has none.
+   */
+  private static final Set<String> BATCH_COMPLETE_PLUGIN_IDS =
+      Set.of("SimpleMapping", "MultiMapping");
 
   /**
    * Transforms that already write their last group or row when the input ends, and whose

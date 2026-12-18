@@ -17,6 +17,7 @@
 
 package org.apache.hop.parquet.transforms.output;
 
+import static org.junit.Assert.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,6 +52,8 @@ class ParquetOutputMetaTest {
     assertFalse(meta.isFilenameIncludingDate());
     assertFalse(meta.isFilenameIncludingTime());
     assertFalse(meta.isFilenameIncludingDateTime());
+    assertFalse(meta.isFilenameInField());
+    assertNull(meta.getFilenameField());
     assertTrue(meta.isFilenameCompressionBeforeExtension());
     assertTrue(meta.getFields().isEmpty());
     assertTrue(meta.getPartitionFields().isEmpty());
@@ -70,6 +73,8 @@ class ParquetOutputMetaTest {
     original.setFilenameCompressionBeforeExtension(true);
     original.setCompressionCodec(CompressionCodecName.SNAPPY);
     original.setVersion(ParquetVersion.Version1);
+    original.setFilenameInField(true);
+    original.setFilenameField("target");
     ParquetField id = new ParquetField("id", "id_out");
     id.setParquetType("Date");
     id.setPrecision("10");
@@ -83,6 +88,8 @@ class ParquetOutputMetaTest {
     assertTrue(copy.isFilenameCompressionBeforeExtension());
     assertEquals(CompressionCodecName.SNAPPY, copy.getCompressionCodec());
     assertEquals(ParquetVersion.Version1, copy.getVersion());
+    assertTrue(copy.isFilenameInField());
+    assertEquals("target", copy.getFilenameField());
     assertEquals(1, copy.getFields().size());
     assertEquals("id", copy.getFields().get(0).getSourceFieldName());
     assertEquals("Date", copy.getFields().get(0).getParquetType());
@@ -138,8 +145,33 @@ class ParquetOutputMetaTest {
     validate(meta, loaded);
   }
 
+  @Test
+  void testXmlRoundTripFilenameInField() throws Exception {
+    ParquetOutputMeta meta = new ParquetOutputMeta();
+    meta.setFilenameInField(true);
+    meta.setFilenameField("target_file");
+
+    String xml =
+        XmlHandler.openTag(TransformMeta.XML_TAG)
+            + XmlMetadataUtil.serializeObjectToXml(meta)
+            + XmlHandler.closeTag(TransformMeta.XML_TAG);
+
+    ParquetOutputMeta loaded = new ParquetOutputMeta();
+    XmlMetadataUtil.deSerializeFromXml(
+        XmlHandler.loadXmlString(xml, TransformMeta.XML_TAG),
+        ParquetOutputMeta.class,
+        loaded,
+        new MemoryMetadataProvider());
+
+    assertTrue(loaded.isFilenameInField());
+    assertEquals("target_file", loaded.getFilenameField());
+    validate(meta, loaded);
+  }
+
   private static void validate(ParquetOutputMeta expected, ParquetOutputMeta actual) {
     assertEquals(expected.getFilenameBase(), actual.getFilenameBase());
+    assertEquals(expected.isFilenameInField(), actual.isFilenameInField());
+    assertEquals(expected.getFilenameField(), actual.getFilenameField());
     assertEquals(expected.getFilenameExtension(), actual.getFilenameExtension());
     assertEquals(expected.isFilenameIncludingDate(), actual.isFilenameIncludingDate());
     assertEquals(expected.isFilenameIncludingTime(), actual.isFilenameIncludingTime());
