@@ -260,7 +260,6 @@ The assistant can then answer questions such as who owns the table a pipeline lo
 
 Follow-up questions send what is checked, like the first one. Uncheck what the next question does not need.
 
-[[secrets-and-personal-information]]
 [[mcp-tools]]
 == MCP tools
 
@@ -279,6 +278,7 @@ IMPORTANT: Tool results are sent to the AI provider of the question, together wi
 * Header values of a connection, such as API keys, are never shown in the conversation, the saved conversations or the log.
 * Hop Web offers Streamable HTTP servers only.
 
+[[secrets-and-personal-information]]
 == Secrets and personal information
 
 The assistant is only as safe as the project you point it at.
