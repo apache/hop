@@ -63,6 +63,7 @@ xref:metadata-types/data-stream/data-stream.adoc[Data Stream]: A Data Stream can
 * xref:metadata-types/masking-pattern.adoc[Masking Pattern]: A reusable rule for replacing personal data in a field
 * xref:metadata-types/mcp-configuration.adoc[MCP Configuration]: What hop mcp harvest collects for a project, and where it writes it
 * xref:metadata-types/mcp-knowledge-store.adoc[MCP Knowledge Store]: Where hop mcp harvest writes what it finds, for MCP clients to read
+* xref:metadata-types/mcp-server-connection.adoc[MCP Server Connection]: An MCP server whose tools the AI Assistant may call while it answers
 * xref:metadata-types/sharepoint-connection.adoc[SharePoint Connection]: Named VFS access to the document libraries of the SharePoint sites of a Microsoft 365
 * xref:metadata-types/minio-connection.adoc[Minio (S3) Connection]: Connect to one or more S3 endpoints using a Minio client
 * xref:metadata-types/naming-scheme.adoc[Naming Scheme]: Reusable rules to normalize Hop field names, database identifiers, and file or folder names

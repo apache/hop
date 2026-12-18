@@ -19,6 +19,7 @@ package org.apache.hop.ai.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.gson.Gson;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.hop.core.config.HopConfig;
@@ -100,6 +101,9 @@ public class HopAiConfigSingleton {
       raw.put("requestOnClose", config.getRequestOnClose().getCode());
       raw.put("extraContext", config.getExtraContext());
       raw.put("extraContextFiles", config.getExtraContextFiles());
+      raw.put("maxToolCalls", config.getMaxToolCalls());
+      raw.put("maxToolResultChars", config.getMaxToolResultChars());
+      raw.put("approvedMcpServers", new ArrayList<>(config.getApprovedMcpServers()));
     }
     return raw;
   }

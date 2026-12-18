@@ -19,14 +19,19 @@ package org.apache.hop.ai.engine;
 
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.exception.InvalidRequestException;
 import dev.langchain4j.exception.JsonException;
 import dev.langchain4j.exception.UnsupportedFeatureException;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ResponseFormat;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.apache.hop.ai.advisor.AiAdvisorPrompt;
 import org.apache.hop.ai.advisor.AiAdvisorRequest;
 import org.apache.hop.ai.advisor.AiAdvisorResponse;
@@ -38,6 +43,8 @@ import org.apache.hop.ai.advisors.workflow.WorkflowAiAdvisor;
 import org.apache.hop.ai.config.HopAiConfig;
 import org.apache.hop.ai.config.HopAiConfigSingleton;
 import org.apache.hop.ai.metadata.AiProvider;
+import org.apache.hop.ai.metadata.McpServerConnection;
+import org.apache.hop.ai.provider.IAiChatProvider;
 import org.apache.hop.ai.session.AiAdvisorSession;
 import org.apache.hop.ai.session.AiAdvisorTurn;
 import org.apache.hop.core.Const;
@@ -89,12 +96,22 @@ public final class AiAdvisorEngine {
     return response;
   }
 
-  /** What {@link #prepare} built: everything the model call needs, taken from the open file. */
+  /**
+   * What {@link #prepare} built: everything the model call needs, taken from the open file.
+   *
+   * @param toolConnections the MCP server connections whose tools the model may call; empty for a
+   *     question without tools
+   */
   public record Prepared(
       AiProvider provider,
       AiAdvisorPrompt prompt,
       List<ChatMessage> history,
-      AiAdvisorRequest request) {
+      AiAdvisorRequest request,
+      List<McpServerConnection> toolConnections) {
+
+    public Prepared {
+      toolConnections = toolConnections == null ? List.of() : List.copyOf(toolConnections);
+    }
 
     /** Rough size of what is sent: instructions, history and the question with its context. */
     public int estimatedTokens() {
@@ -162,7 +179,8 @@ public final class AiAdvisorEngine {
       }
       throw tooLarge;
     }
-    return new Prepared(provider, prompt, history, request);
+    return new Prepared(
+        provider, prompt, history, request, AiMcpTools.assistantConnections(metadataProvider));
   }
 
   /**
@@ -191,9 +209,27 @@ public final class AiAdvisorEngine {
     }
   }
 
-  /** Send a prepared question and read the answer. Runs in the background. */
+  /**
+   * Send a prepared question and read the answer. Runs in the background. MCP tools that may change
+   * things are not called: no one is asked.
+   */
   public static AiAdvisorResponse execute(
       AiAdvisorSession session, IAiAdvisor advisor, IVariables variables, Prepared prepared)
+      throws HopException {
+    return execute(session, advisor, variables, prepared, IAiToolCallHandler.NONE);
+  }
+
+  /**
+   * Send a prepared question and read the answer. Runs in the background.
+   *
+   * @param toolCalls asks the user before an MCP tool that may change things, and shows the calls
+   */
+  public static AiAdvisorResponse execute(
+      AiAdvisorSession session,
+      IAiAdvisor advisor,
+      IVariables variables,
+      Prepared prepared,
+      IAiToolCallHandler toolCalls)
       throws HopException {
     if (session.isCancelled()) {
       throw new HopException(BaseMessages.getString(PKG, "AiAdvisorEngine.Cancelled"));
@@ -210,7 +246,7 @@ public final class AiAdvisorEngine {
             prompt.getSystemPrompt(),
             prompt.getUserPrompt(),
             prepared.history()));
-    AiChatResult chat = ask(session, advisor, prepared, variables);
+    AiChatResult chat = ask(session, advisor, prepared, variables, toolCalls);
     if (session.isCancelled() || Thread.currentThread().isInterrupted()) {
       throw new HopException(BaseMessages.getString(PKG, "AiAdvisorEngine.Cancelled"));
     }
@@ -275,13 +311,24 @@ public final class AiAdvisorEngine {
    * the provider refuses the schema, the question is asked again without it.
    */
   static AiChatResult ask(
-      AiAdvisorSession session, IAiAdvisor advisor, Prepared prepared, IVariables variables)
+      AiAdvisorSession session,
+      IAiAdvisor advisor,
+      Prepared prepared,
+      IVariables variables,
+      IAiToolCallHandler toolCalls)
       throws HopException {
     AiProvider provider = prepared.provider();
     AiAdvisorPrompt prompt = prepared.prompt();
-    if (provider.isStructuredAnswers()
-        && usesHopProposalSchema(advisor)
-        && AiProposalIntent.wasOffered(prepared.request())) {
+    boolean structuredAnswers =
+        provider.isStructuredAnswers()
+            && usesHopProposalSchema(advisor)
+            && AiProposalIntent.wasOffered(prepared.request());
+    AiChatResult withTools =
+        askWithTools(session, prepared, variables, structuredAnswers, toolCalls);
+    if (withTools != null) {
+      return withTools;
+    }
+    if (structuredAnswers) {
       try {
         AiChatResult structured =
             AiChatFactory.generateStructured(
@@ -311,6 +358,131 @@ public final class AiAdvisorEngine {
     }
     return AiChatFactory.generateResult(
         provider, variables, prompt.getSystemPrompt(), prompt.getUserPrompt(), prepared.history());
+  }
+
+  /** Provider and model pairs that refused a request with tools, in this Hop run. */
+  private static final Set<String> TOOLS_REFUSED = ConcurrentHashMap.newKeySet();
+
+  /**
+   * Ask with the tools of the MCP server connections on offer.
+   *
+   * @return the answer, or null to ask as without tools: there are no connections or none can be
+   *     reached, the provider type can't take tools, or the model refused them before any ran
+   */
+  static AiChatResult askWithTools(
+      AiAdvisorSession session,
+      Prepared prepared,
+      IVariables variables,
+      boolean structured,
+      IAiToolCallHandler toolCalls)
+      throws HopException {
+    AiProvider provider = prepared.provider();
+    if (prepared.toolConnections().isEmpty() || provider.getProvider() instanceof IAiChatProvider) {
+      return null;
+    }
+    ChatModel model;
+    try {
+      model = AiChatModelFactory.createChatModel(provider, "", variables);
+    } catch (HopException e) {
+      // A provider type the factory cannot drive, such as Hugging Face.
+      return null;
+    }
+    return askWithTools(model, session, prepared, variables, structured, toolCalls);
+  }
+
+  static AiChatResult askWithTools(
+      ChatModel model,
+      AiAdvisorSession session,
+      Prepared prepared,
+      IVariables variables,
+      boolean structured,
+      IAiToolCallHandler toolCalls)
+      throws HopException {
+    AiProvider provider = prepared.provider();
+    AiAdvisorPrompt prompt = prepared.prompt();
+    String modelName = modelName(model);
+    String refusalKey = provider.getName() + "|" + modelName;
+    if (TOOLS_REFUSED.contains(refusalKey)) {
+      return null;
+    }
+    String sessionId = session != null ? session.getId() : null;
+    AiMcpTools tools =
+        AiMcpSessionTools.acquire(
+            sessionId, prepared.toolConnections(), variables, LogChannel.GENERAL, toolCalls);
+    try {
+      if (tools.isEmpty()) {
+        return null;
+      }
+      ResponseFormat format =
+          structured
+              ? AiChatModelFactory.responseFormatFor(model, AiProposalSchema.schema())
+              : null;
+      SystemMessage plain = new SystemMessage(prompt.getSystemPrompt());
+      List<ChatMessage> messages = new ArrayList<>();
+      messages.add(
+          format != null
+              ? new SystemMessage(structuredSystemPrompt(prompt.getSystemPrompt()))
+              : plain);
+      messages.addAll(prepared.history());
+      messages.add(new UserMessage(prompt.getUserPrompt()));
+      HopAiConfig config = HopAiConfigSingleton.getConfig();
+      AiToolLoop loop =
+          new AiToolLoop(
+              model,
+              modelName,
+              provider.getName(),
+              tools,
+              config.getMaxToolCalls(),
+              config.getMaxToolResultChars(),
+              toolCalls,
+              session::isCancelled);
+      AiToolLoop.Answer answer = loop.run(messages, format, plain);
+      AiChatResult result = answer.result();
+      if (!answer.formatted()) {
+        return result;
+      }
+      return new AiChatResult(
+          AiProposalSchema.toAnswerText(result.getText()),
+          result.getInputTokenCount(),
+          result.getOutputTokenCount(),
+          result.getDurationMs());
+    } catch (AiToolLoop.ToolsRefusedException e) {
+      if (e.noTools()) {
+        // Asked as without tools from now on: a second refusal would cost the same wait again.
+        TOOLS_REFUSED.add(refusalKey);
+        LogChannel.GENERAL.logBasic(
+            BaseMessages.getString(
+                PKG,
+                "AiAdvisorEngine.ToolsRefused",
+                provider.getName(),
+                modelName,
+                e.getMessage()));
+      } else {
+        LogChannel.GENERAL.logBasic(
+            BaseMessages.getString(
+                PKG,
+                "AiAdvisorEngine.ToolsRefusedOnce",
+                provider.getName(),
+                modelName,
+                e.getMessage()));
+      }
+      return null;
+    } finally {
+      AiMcpSessionTools.release(sessionId, tools);
+    }
+  }
+
+  private static String modelName(ChatModel model) {
+    try {
+      return Const.NVL(model.defaultRequestParameters().modelName(), "");
+    } catch (RuntimeException e) {
+      return "";
+    }
+  }
+
+  /** Forget which models refused tools; for tests. */
+  static void clearToolRefusals() {
+    TOOLS_REFUSED.clear();
   }
 
   /**

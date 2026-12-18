@@ -23,6 +23,7 @@ import java.util.function.IntConsumer;
 import lombok.Setter;
 import org.apache.hop.ai.engine.AiAdvisorMarkdown;
 import org.apache.hop.ai.session.AiAdvisorSession;
+import org.apache.hop.ai.session.AiAdvisorToolCall;
 import org.apache.hop.ai.session.AiAdvisorTurn;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.i18n.BaseMessages;
@@ -122,6 +123,10 @@ public class AiAdvisorTranscriptPanel extends Composite {
               block, Role.USER, BaseMessages.getString(PKG, "AiAdvisor.Transcript.You"), null);
           appendBody(block, Role.USER, turn.getUserPrompt());
         }
+        if (!turn.getToolCalls().isEmpty()) {
+          Composite block = appendBlock(Role.SYSTEM);
+          appendNote(block, Role.SYSTEM, toolCallsText(turn.getToolCalls()));
+        }
         Composite responseBlock = null;
         if (!Utils.isEmpty(turn.getErrorMessage())) {
           responseBlock = appendBlock(Role.ERROR);
@@ -186,6 +191,35 @@ public class AiAdvisorTranscriptPanel extends Composite {
       }
     }
     refreshScroll(true);
+  }
+
+  /** The MCP tool calls of a question, one line each: tool, server, arguments and outcome. */
+  static String toolCallsText(List<AiAdvisorToolCall> calls) {
+    StringBuilder text =
+        new StringBuilder(
+            BaseMessages.getString(
+                PKG, "AiAdvisor.Transcript.ToolCalls", Integer.toString(calls.size())));
+    for (AiAdvisorToolCall call : calls) {
+      String outcome =
+          call.getOutcome() != null
+              ? call.getOutcome().getDescription()
+              : AiAdvisorToolCall.Outcome.FAILED.getDescription();
+      if (!Utils.isEmpty(call.getMessage())) {
+        outcome += ": " + call.getMessage();
+      }
+      text.append('\n')
+          .append(
+              BaseMessages.getString(
+                  PKG,
+                  Utils.isEmpty(call.getConnectionName())
+                      ? "AiAdvisor.Transcript.ToolCall.NoServer"
+                      : "AiAdvisor.Transcript.ToolCall",
+                  call.getToolName(),
+                  call.getConnectionName(),
+                  Utils.isEmpty(call.getArgumentSummary()) ? "{}" : call.getArgumentSummary(),
+                  outcome));
+    }
+    return text.toString();
   }
 
   /**

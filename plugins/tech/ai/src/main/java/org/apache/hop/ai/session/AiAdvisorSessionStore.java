@@ -29,6 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 import org.apache.hop.ai.advisor.AiAdvisorOpenRequest;
 import org.apache.hop.ai.config.HopAiConfigSingleton;
+import org.apache.hop.ai.engine.AiMcpSessionTools;
 import org.apache.hop.core.file.IHasFilename;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.util.Utils;
@@ -86,6 +87,8 @@ public class AiAdvisorSessionStore {
         e -> {
           store.stopWaitingQuestions();
           store.saveNow();
+          // Stop the processes of STDIO MCP servers the sessions kept open.
+          AiMcpSessionTools.closeAll();
         });
     return store;
   }
@@ -200,6 +203,7 @@ public class AiAdvisorSessionStore {
     if (removed != null) {
       // A request that is still running would otherwise go on, and keep spending tokens.
       removed.requestCancel();
+      AiMcpSessionTools.close(sessionId);
     }
     sessions.removeIf(session -> session.getId().equals(sessionId));
     if (Objects.equals(activeSessionId, sessionId)) {

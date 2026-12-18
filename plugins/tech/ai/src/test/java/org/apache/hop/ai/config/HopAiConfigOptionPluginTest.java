@@ -18,7 +18,9 @@
 package org.apache.hop.ai.config;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.Variables;
 import org.junit.jupiter.api.Test;
 
@@ -52,5 +54,17 @@ class HopAiConfigOptionPluginTest {
         "/work/salesforce/ai.md",
         HopAiConfigOptionPlugin.projectRelative("/work/salesforce/ai.md", variables));
     assertEquals("/tmp/ai.md", HopAiConfigOptionPlugin.projectRelative("/tmp/ai.md", null));
+  }
+
+  @Test
+  void toolLimitsOnTheCommandLineAreWholeNumbersAboveZero() throws Exception {
+    assertEquals(0, HopAiConfigOptionPlugin.positiveNumber(null, "--hop-ai-max-tool-calls"));
+    assertEquals(5, HopAiConfigOptionPlugin.positiveNumber(" 5 ", "--hop-ai-max-tool-calls"));
+    assertThrows(
+        HopException.class,
+        () -> HopAiConfigOptionPlugin.positiveNumber("0", "--hop-ai-max-tool-calls"));
+    assertThrows(
+        HopException.class,
+        () -> HopAiConfigOptionPlugin.positiveNumber("many", "--hop-ai-max-tool-calls"));
   }
 }

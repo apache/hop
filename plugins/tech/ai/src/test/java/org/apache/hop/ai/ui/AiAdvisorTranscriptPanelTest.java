@@ -23,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
+import java.util.List;
+import org.apache.hop.ai.session.AiAdvisorToolCall;
+import org.apache.hop.ai.session.AiAdvisorToolCall.Outcome;
 import org.junit.jupiter.api.Test;
 
 class AiAdvisorTranscriptPanelTest {
@@ -57,5 +60,25 @@ class AiAdvisorTranscriptPanelTest {
     assertEquals("850 ms", AiAdvisorTranscriptPanel.formatDuration(850));
     assertEquals("3 s", AiAdvisorTranscriptPanel.formatDuration(3000));
     assertEquals("1 m 05 s", AiAdvisorTranscriptPanel.formatDuration(65_000));
+  }
+
+  @Test
+  void toolCallsShowToolServerArgumentsAndOutcome() {
+    String text =
+        AiAdvisorTranscriptPanel.toolCallsText(
+            List.of(
+                new AiAdvisorToolCall("catalog", "lookup", "{\"name\":\"orders\"}", Outcome.OK, ""),
+                new AiAdvisorToolCall("catalog", "drop", "", Outcome.DENIED, ""),
+                new AiAdvisorToolCall("catalog", "search", "{}", Outcome.FAILED, "timeout"),
+                new AiAdvisorToolCall("", "made_up", "{}", Outcome.UNKNOWN, "")));
+    String[] lines = text.split("\n");
+    assertEquals(5, lines.length, text);
+    assertTrue(lines[0].contains("4"), text);
+    assertTrue(lines[1].contains("lookup") && lines[1].contains("catalog"), text);
+    assertTrue(lines[1].contains("{\"name\":\"orders\"}"), text);
+    assertTrue(lines[1].contains(Outcome.OK.getDescription()), text);
+    assertTrue(lines[2].contains(Outcome.DENIED.getDescription()), text);
+    assertTrue(lines[3].contains("timeout"), text);
+    assertFalse(lines[4].contains(" on "), text);
   }
 }

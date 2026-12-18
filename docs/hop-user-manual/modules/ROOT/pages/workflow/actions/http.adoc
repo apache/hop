@@ -136,3 +136,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 The reply is first written to a part file next to the target (the target file name followed by a random id and `.part`). Only when all of it arrived does the part file replace the target, or get added to the end of it with *Append to specified target file*. A request that fails, for example with a 404, or a reply that breaks off halfway leaves an existing target file as it was and doesn't create a new one. Because the part file is created before the request is sent, a target folder that doesn't exist or can't be written to is reported before the server receives the request.
 
 NOTE: With *Run for every result row*, the rows are processed one after the other and the action stops at the first row that fails. One failed row makes the action false with 1 error, even when the rows before it succeeded; their target files are kept.
+
+== Samples
+
+The samples project has `actions/requires-setup/http-get.hwf`, which checks with a xref:workflow/actions/webserviceavailable.adoc[Check Webservice Availability] action that `https://hop.apache.org` answers, creates the folder `+${java.io.tmpdir}/hop-samples/http+` with a xref:workflow/actions/createfolder.adoc[Create a folder] action, and downloads the home page to `hop.html` in that folder.
+The folder has to exist first: the action doesn't create a missing target folder. The sample needs internet access, or change the URL to a server in your network.

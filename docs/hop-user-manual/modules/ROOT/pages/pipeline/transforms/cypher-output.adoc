@@ -130,3 +130,5 @@ running the pipeline.
 
 The samples project has `neo4j/neo4j-output-parallel-load.hpl`, which reads the 100 customers of `files/customers-100.txt` and writes a `Customer` node per row with the connection `demo`, with `id` as the primary property.
 The transform runs in the number of copies of the parameter `COPIES`, 4 by default. The connection `demo` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.
+
+`neo4j/neo4j-generate-csvs.hpl` needs no database: with *Return graph data?* and no connection, the transform returns a `Person` node, a `Company` node and a `WORKS_AT` relationship per row in the field `graph`, which a xref:pipeline/transforms/generate-graph-csvs.adoc[Generate graph CSVs] transform writes to CSV files.

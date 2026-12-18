@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.hop.ai.engine.AiMcpServerApprovals;
 import org.apache.hop.ai.metadata.AiProvider;
 import org.apache.hop.ai.session.AiAdvisorSessionStore;
 import org.apache.hop.core.Const;
@@ -172,6 +173,51 @@ public class HopAiConfigOptionPlugin implements IConfigOptions, IGuiPluginModelW
   private AiRequestOnClose requestOnClose;
 
   @GuiWidgetElement(
+      id = "0330-ai-max-tool-calls",
+      order = "0330",
+      parentId = PARENT,
+      type = GuiElementType.TEXT,
+      variables = false,
+      label = "i18n::HopAiConfigOptionPlugin.MaxToolCalls.Label",
+      toolTip = "i18n::HopAiConfigOptionPlugin.MaxToolCalls.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::HopAiConfigOptionPlugin.Group")
+  @CommandLine.Option(
+      names = {"--hop-ai-max-tool-calls"},
+      description = "How many MCP tool calls the AI Assistant may make for one question")
+  private String maxToolCalls;
+
+  @GuiWidgetElement(
+      id = "0340-ai-max-tool-result-chars",
+      order = "0340",
+      parentId = PARENT,
+      type = GuiElementType.TEXT,
+      variables = false,
+      label = "i18n::HopAiConfigOptionPlugin.MaxToolResultChars.Label",
+      toolTip = "i18n::HopAiConfigOptionPlugin.MaxToolResultChars.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::HopAiConfigOptionPlugin.Group")
+  @CommandLine.Option(
+      names = {"--hop-ai-max-tool-result-chars"},
+      description =
+          "How many characters of one MCP tool result the AI Assistant sends to the model")
+  private String maxToolResultChars;
+
+  @GuiWidgetElement(
+      id = "0350-ai-forget-mcp-servers",
+      order = "0350",
+      parentId = PARENT,
+      type = GuiElementType.BUTTON,
+      label = "i18n::HopAiConfigOptionPlugin.ForgetMcpServers.Label",
+      toolTip = "i18n::HopAiConfigOptionPlugin.ForgetMcpServers.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::HopAiConfigOptionPlugin.Group")
+  public void forgetMcpServers() {
+    // Every MCP server asks again before the AI Assistant next starts or calls it.
+    AiMcpServerApprovals.forgetAll();
+  }
+
+  @GuiWidgetElement(
       id = WIDGET_EXTRA_CONTEXT,
       order = "0400",
       parentId = PARENT,
@@ -274,6 +320,8 @@ public class HopAiConfigOptionPlugin implements IConfigOptions, IGuiPluginModelW
     instance.allowSendFullXml = config.isAllowSendFullXml();
     instance.keepConversations = config.isKeepConversations();
     instance.requestOnClose = config.getRequestOnClose();
+    instance.maxToolCalls = Integer.toString(config.getMaxToolCalls());
+    instance.maxToolResultChars = Integer.toString(config.getMaxToolResultChars());
     instance.extraContext = config.getExtraContext();
     instance.extraContextFiles = config.getExtraContextFiles();
     return instance;
@@ -311,6 +359,16 @@ public class HopAiConfigOptionPlugin implements IConfigOptions, IGuiPluginModelW
         config.setRequestOnClose(requestOnClose);
         changed = true;
       }
+      int calls = positiveNumber(maxToolCalls, "--hop-ai-max-tool-calls");
+      if (calls > 0 && calls != config.getMaxToolCalls()) {
+        config.setMaxToolCalls(calls);
+        changed = true;
+      }
+      int chars = positiveNumber(maxToolResultChars, "--hop-ai-max-tool-result-chars");
+      if (chars > 0 && chars != config.getMaxToolResultChars()) {
+        config.setMaxToolResultChars(chars);
+        changed = true;
+      }
       if (extraContext != null
           && !HopAiConfig.normalizeExtraContext(extraContext).equals(config.getExtraContext())) {
         config.setExtraContext(extraContext);
@@ -330,6 +388,23 @@ public class HopAiConfigOptionPlugin implements IConfigOptions, IGuiPluginModelW
     } catch (Exception e) {
       throw new HopException("Error handling Hop AI configuration options", e);
     }
+  }
+
+  /**
+   * The number given on the command line, or 0 when none was given.
+   *
+   * @throws HopException when the value isn't a whole number above zero
+   */
+  static int positiveNumber(String value, String option) throws HopException {
+    if (value == null) {
+      return 0;
+    }
+    int number = Const.toInt(value.trim(), -1);
+    if (number < 1) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "HopAiConfigOptionPlugin.NotAPositiveNumber", option, value));
+    }
+    return number;
   }
 
   /** A command line holds one line, so commas separate the paths there as well. */
@@ -388,6 +463,15 @@ public class HopAiConfigOptionPlugin implements IConfigOptions, IGuiPluginModelW
     }
     if (requestOnClose != null) {
       config.setRequestOnClose(requestOnClose);
+    }
+    // A value that is not a whole number above zero keeps the setting as it is.
+    int calls = Const.toInt(Const.NVL(maxToolCalls, "").trim(), 0);
+    if (calls > 0) {
+      config.setMaxToolCalls(calls);
+    }
+    int chars = Const.toInt(Const.NVL(maxToolResultChars, "").trim(), 0);
+    if (chars > 0) {
+      config.setMaxToolResultChars(chars);
     }
     if (extraContext != null) {
       config.setExtraContext(extraContext);
