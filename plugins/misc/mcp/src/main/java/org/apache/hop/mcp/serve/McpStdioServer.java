@@ -1,0 +1,167 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.mcp.serve;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.json.TypeRef;
+import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
+import io.modelcontextprotocol.json.schema.jackson2.DefaultJsonSchemaValidator;
+import io.modelcontextprotocol.server.McpServer;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import io.modelcontextprotocol.server.McpSyncServer;
+import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
+import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpSchema.ServerCapabilities;
+import io.modelcontextprotocol.spec.McpServerSession;
+import io.modelcontextprotocol.spec.McpServerTransport;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import org.apache.hop.core.Const;
+import org.apache.hop.core.HopEnvironment;
+import org.apache.hop.mcp.config.McpConfiguration;
+import reactor.core.publisher.Mono;
+
+/** An MCP server over STDIO: one JSON-RPC message per line on the given streams. */
+public final class McpStdioServer {
+  public static final String SERVER_NAME = "apache-hop";
+
+  private final ObjectMapper objectMapper = new ObjectMapper();
+  private final McpJsonMapper jsonMapper = new JacksonMcpJsonMapper(objectMapper);
+
+  /** The JSON mapper the tool definitions are read with. */
+  public McpJsonMapper getJsonMapper() {
+    return jsonMapper;
+  }
+
+  /**
+   * The tools to offer: those of the scopes the configuration allows. Only the {@code read} scope
+   * exists so far.
+   */
+  public List<SyncToolSpecification> tools(McpConfiguration configuration, McpReadTools readTools) {
+    return configuration.isReadScope() ? readTools.specifications(jsonMapper) : List.of();
+  }
+
+  /** What the server tells a client about itself when it connects. */
+  public static String instructions(String project) {
+    String served =
+        project == null
+            ? "the Hop installation (no project is active)"
+            : "the Hop installation and the project '" + project + "'";
+    return "Knowledge about Apache Hop, harvested by 'hop mcp harvest' from "
+        + served
+        + ". Start with list_nodes or search_nodes, then get_node with an id to follow the edges."
+        + " Values such as passwords, connection settings and variable values are never served.";
+  }
+
+  /**
+   * Serve until the input ends, then close the server.
+   *
+   * @param input where requests come from, such as stdin
+   * @param output where responses go to, such as stdout; nothing else may write to it
+   * @param tools the tools to offer
+   * @param instructions what to tell a client about the server
+   * @throws InterruptedException when the thread is interrupted while serving
+   */
+  public void serve(
+      InputStream input,
+      OutputStream output,
+      List<SyncToolSpecification> tools,
+      String instructions)
+      throws InterruptedException {
+    CountDownLatch closed = new CountDownLatch(1);
+    StdioServerTransportProvider transport =
+        new WatchedStdioTransportProvider(jsonMapper, input, output, closed);
+    // The JSON mapper and schema validator are given, not found with a ServiceLoader: that looks in
+    // the context class loader, which in Hop is not the plugin's class loader.
+    McpSyncServer server =
+        McpServer.sync(transport)
+            .serverInfo(SERVER_NAME, version())
+            .instructions(instructions)
+            .capabilities(ServerCapabilities.builder().tools(false).build())
+            .jsonMapper(jsonMapper)
+            .jsonSchemaValidator(new DefaultJsonSchemaValidator(objectMapper))
+            .tools(tools)
+            .build();
+    try {
+      closed.await();
+    } finally {
+      server.closeGracefully();
+    }
+  }
+
+  private static String version() {
+    return Const.NVL(HopEnvironment.class.getPackage().getImplementationVersion(), "unknown");
+  }
+
+  /**
+   * Tells when the session closes. The stdio transport closes it at the end of the input, and also
+   * when it stops reading after a line it can't parse: waiting for the end of the input alone would
+   * then keep Hop running for good.
+   */
+  private static final class WatchedStdioTransportProvider extends StdioServerTransportProvider {
+    private final CountDownLatch closed;
+
+    WatchedStdioTransportProvider(
+        McpJsonMapper jsonMapper, InputStream input, OutputStream output, CountDownLatch closed) {
+      super(jsonMapper, input, output);
+      this.closed = closed;
+    }
+
+    @Override
+    public void setSessionFactory(McpServerSession.Factory sessionFactory) {
+      super.setSessionFactory(
+          sessionTransport ->
+              sessionFactory.create(new WatchedTransport(sessionTransport, closed)));
+    }
+  }
+
+  private record WatchedTransport(McpServerTransport delegate, CountDownLatch closed)
+      implements McpServerTransport {
+    @Override
+    public Mono<Void> closeGracefully() {
+      return delegate.closeGracefully().doFinally(signal -> closed.countDown());
+    }
+
+    @Override
+    public void close() {
+      try {
+        delegate.close();
+      } finally {
+        closed.countDown();
+      }
+    }
+
+    @Override
+    public Mono<Void> sendMessage(McpSchema.JSONRPCMessage message) {
+      return delegate.sendMessage(message);
+    }
+
+    @Override
+    public <T> T unmarshalFrom(Object data, TypeRef<T> typeRef) {
+      return delegate.unmarshalFrom(data, typeRef);
+    }
+
+    @Override
+    public List<String> protocolVersions() {
+      return delegate.protocolVersions();
+    }
+  }
+}

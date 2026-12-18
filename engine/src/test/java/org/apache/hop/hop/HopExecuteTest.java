@@ -18,7 +18,10 @@
 package org.apache.hop.hop;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
+import java.io.PrintStream;
+import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,5 +36,13 @@ class HopExecuteTest {
   @Test
   void returnsTheExitCodeOfTheHelpRequest() throws Exception {
     assertEquals(1, Hop.execute(new String[] {"--help"}));
+  }
+
+  @Test
+  void stdoutIsHeldOnlyWhileHopStarts() throws Exception {
+    PrintStream before = HopLogStore.OriginalSystemOut;
+    Hop.execute(new String[] {"--help"});
+    // A process that runs several hop commands doesn't collect a wrapper per command
+    assertSame(before, HopLogStore.OriginalSystemOut);
   }
 }

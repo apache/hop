@@ -17,6 +17,9 @@
 
 package org.apache.hop.mcp.command;
 
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import java.io.OutputStream;
+import java.util.List;
 import java.util.concurrent.Callable;
 import lombok.Getter;
 import lombok.Setter;
@@ -33,6 +36,11 @@ import org.apache.hop.hop.plugin.HopCommand;
 import org.apache.hop.hop.plugin.IHopCommand;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.harvest.McpHarvester;
+import org.apache.hop.mcp.serve.McpReadTools;
+import org.apache.hop.mcp.serve.McpRedactor;
+import org.apache.hop.mcp.serve.McpStdioServer;
+import org.apache.hop.mcp.serve.McpStdout;
+import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
 import picocli.CommandLine;
@@ -41,8 +49,8 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
 /**
- * {@code hop mcp}: create the knowledge store of an MCP configuration, and harvest the Hop
- * installation and the enabled project into it.
+ * {@code hop mcp}: create the knowledge store of an MCP configuration, harvest the Hop installation
+ * and the enabled project into it, and serve it to MCP clients over STDIO.
  */
 @Getter
 @Setter
@@ -51,16 +59,20 @@ import picocli.CommandLine.Parameters;
     mixinStandardHelpOptions = true,
     versionProvider = HopVersionProvider.class,
     description =
-        "Fill the knowledge store of an MCP configuration. 'init' creates the store, 'harvest'"
-            + " writes what changed in the Hop installation and the project chosen with -j or -e.")
-@HopCommand(id = "mcp", description = "Harvest Hop and a project into an MCP knowledge store")
+        "Fill the knowledge store of an MCP configuration and serve it. 'init' creates the store,"
+            + " 'harvest' writes what changed in the Hop installation and the project chosen with"
+            + " -j or -e, 'serve' answers an MCP client over stdin and stdout.")
+@HopCommand(
+    id = "mcp",
+    description = "Harvest Hop and a project into an MCP knowledge store, and serve it")
 @SuppressWarnings("java:S106") // command line tool: the console is its user interface
 public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetadataProvider {
 
   public static final String ACTION_INIT = "init";
   public static final String ACTION_HARVEST = "harvest";
+  public static final String ACTION_SERVE = "serve";
 
-  @Parameters(index = "0", paramLabel = "<action>", description = "init or harvest")
+  @Parameters(index = "0", paramLabel = "<action>", description = "init, harvest or serve")
   private String action;
 
   @Option(
@@ -85,12 +97,21 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
     Hop.addMixinPlugins(cmd, ConfigPlugin.CATEGORY_MCP);
   }
 
+  /** {@code hop mcp serve} speaks MCP on stdout: Hop's start-up lines go to stderr. */
+  @Override
+  public boolean isStdoutReserved() {
+    return ACTION_SERVE.equals(action);
+  }
+
   @Override
   public Integer call() {
     ILogChannel log = new LogChannel("hop-mcp");
     try {
+      if (ACTION_SERVE.equals(action)) {
+        return serve(log);
+      }
       if (!ACTION_INIT.equals(action) && !ACTION_HARVEST.equals(action)) {
-        System.err.println("Unknown action '" + action + "': use init or harvest");
+        System.err.println("Unknown action '" + action + "': use init, harvest or serve");
         return 1;
       }
       enableProject(log);
@@ -118,10 +139,51 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
                     : ""));
       }
       return 0;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return 1;
     } catch (Exception e) {
       log.logError("hop mcp " + StringUtils.defaultString(action) + " failed", e);
       return 1;
     }
+  }
+
+  /**
+   * Serve the knowledge store until the client closes stdin. Stdout carries the protocol only, so
+   * it is taken before anything else can write to it.
+   */
+  private int serve(ILogChannel log) throws HopException, InterruptedException {
+    OutputStream protocol = McpStdout.reserve();
+    enableProject(log);
+    McpConfiguration configuration = loadConfiguration();
+    String project =
+        StringUtils.trimToNull(variables.getVariable(McpHarvester.VARIABLE_PROJECT_NAME));
+    try (IMcpKnowledgeStoreConnection connection =
+        configuration.connectKnowledgeStore(log, variables, metadataProvider)) {
+      connection.initialize();
+      McpStdioServer server = new McpStdioServer();
+      List<SyncToolSpecification> tools =
+          server.tools(
+              configuration,
+              new McpReadTools(
+                  connection,
+                  project,
+                  new McpRedactor(variables.resolve(configuration.getRedactPatterns()))));
+      if (tools.isEmpty()) {
+        log.logError(
+            "MCP configuration '"
+                + configuration.getName()
+                + "' allows no scope: the server offers no tools");
+      }
+      log.logBasic(
+          "Serving knowledge store '"
+              + configuration.getKnowledgeStore()
+              + "' for "
+              + (project == null ? "the Hop installation" : "project '" + project + "'")
+              + " over stdin and stdout");
+      server.serve(System.in, protocol, tools, McpStdioServer.instructions(project));
+    }
+    return 0;
   }
 
   private void enableProject(ILogChannel log) throws HopException {

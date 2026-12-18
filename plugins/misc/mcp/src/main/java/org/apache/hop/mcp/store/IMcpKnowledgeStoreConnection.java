@@ -73,6 +73,27 @@ public interface IMcpKnowledgeStoreConnection extends AutoCloseable {
    */
   List<HarvestNode> findNodes(String project, String label) throws HopException;
 
+  /** What this store can do beyond reading nodes and edges. None by default. */
+  default Set<McpStoreCapability> getCapabilities() {
+    return Set.of();
+  }
+
+  /**
+   * The nodes whose name or description contains a text, ignoring the case of at least ASCII
+   * letters. Only for a store with {@link McpStoreCapability#SEARCH}.
+   *
+   * @param project the project, null for the nodes the Hop installation provides
+   * @param text the text to look for
+   * @param label only nodes with this label, or null for any label
+   * @param limit the most nodes to return
+   * @return the nodes, ordered by id
+   * @throws HopException when the store can't search
+   */
+  default List<HarvestNode> searchNodes(String project, String text, String label, int limit)
+      throws HopException {
+    throw new HopException("This knowledge store can't search");
+  }
+
   @Override
   void close() throws HopException;
 }

@@ -40,6 +40,7 @@ import org.apache.hop.mcp.store.HarvestEdge;
 import org.apache.hop.mcp.store.HarvestNode;
 import org.apache.hop.mcp.store.HarvestSource;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
+import org.apache.hop.mcp.store.McpStoreCapability;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -336,5 +337,55 @@ class SqliteMcpKnowledgeStoreTest {
 
   private static List<String> ids(List<HarvestNode> nodes) {
     return nodes.stream().map(HarvestNode::id).toList();
+  }
+
+  @Test
+  void searchFindsNodesByNameOrDescription() throws Exception {
+    try (IMcpKnowledgeStoreConnection connection = connect()) {
+      assertTrue(connection.getCapabilities().contains(McpStoreCapability.SEARCH));
+      connection.write(
+          List.of(
+              new HarvestSource(
+                  "p1",
+                  "p",
+                  List.of(
+                      new HarvestNode(
+                          "p1", "p", "pipeline", "Load Customers", "p1", Map.of(), null),
+                      new HarvestNode(
+                          "p2", "p", "pipeline", "orders", "p1", Map.of(), "Reads CUSTOMER rows"),
+                      new HarvestNode(
+                          "p3", "p", "workflow", "customers_100%", "p1", Map.of(), null),
+                      new HarvestNode(
+                          "p4", "p", "workflow", "customers_1000", "p1", Map.of(), null)),
+                  List.of()),
+              new HarvestSource(
+                  "q1",
+                  "q",
+                  List.of(
+                      new HarvestNode("q1", "q", "pipeline", "customers", "q1", Map.of(), null)),
+                  List.of()),
+              new HarvestSource(
+                  "r1",
+                  List.of(
+                      new HarvestNode(
+                          "r1", null, "transform-type", "Customer lookup", "r1", Map.of(), null)),
+                  List.of())),
+          List.of());
+
+      // Name or description, ignoring case, in one project only
+      assertEquals(
+          List.of("p1", "p2", "p3", "p4"), ids(connection.searchNodes("p", "customer", null, 10)));
+      assertEquals(List.of("q1"), ids(connection.searchNodes("q", "CUSTOMER", null, 10)));
+      // The Hop installation
+      assertEquals(List.of("r1"), ids(connection.searchNodes(null, "customer", null, 10)));
+      // One label, and a limit
+      assertEquals(
+          List.of("p1", "p2"), ids(connection.searchNodes("p", "customer", "pipeline", 10)));
+      assertEquals(List.of("p1"), ids(connection.searchNodes("p", "customer", null, 1)));
+      // % and _ are plain characters, not wildcards
+      assertEquals(List.of("p3"), ids(connection.searchNodes("p", "100%", null, 10)));
+      assertEquals(List.of("p3", "p4"), ids(connection.searchNodes("p", "s_1", null, 10)));
+      assertEquals(List.of(), ids(connection.searchNodes("p", "Load_Customers", null, 10)));
+    }
   }
 }
