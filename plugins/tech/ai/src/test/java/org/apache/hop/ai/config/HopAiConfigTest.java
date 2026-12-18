@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class HopAiConfigTest {
@@ -91,5 +92,17 @@ class HopAiConfigTest {
     HopAiConfig copy = new HopAiConfig(config);
     assertEquals(3, copy.getMaxToolCalls());
     assertEquals(500, copy.getMaxToolResultChars());
+  }
+
+  @Test
+  void approvedMcpServersAreCopiedAndNeverNull() {
+    HopAiConfig config = new HopAiConfig();
+    config.setApprovedMcpServers(null);
+    assertTrue(config.getApprovedMcpServers().isEmpty());
+    config.getApprovedMcpServers().add("STDIO:abc");
+    HopAiConfig copy = new HopAiConfig(config);
+    copy.getApprovedMcpServers().add("STDIO:def");
+    assertEquals(List.of("STDIO:abc"), config.getApprovedMcpServers());
+    assertEquals(2, copy.getApprovedMcpServers().size());
   }
 }

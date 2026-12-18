@@ -46,9 +46,9 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.ui.util.EnvironmentUtils;
 
 /**
- * The tools of the MCP server connections the AI Assistant uses, open for one question. Only the
- * tools a connection allows are offered. Close it when the question is answered: that ends the
- * connections and stops the processes of STDIO servers.
+ * The tools of the MCP server connections the AI Assistant uses. Only the tools a connection allows
+ * are offered. An AI Assistant session keeps them open between questions (see {@link
+ * AiMcpSessionTools}); closing ends the connections and stops the processes of STDIO servers.
  */
 public final class AiMcpTools implements AutoCloseable {
 
@@ -69,8 +69,12 @@ public final class AiMcpTools implements AutoCloseable {
   /** Whether this is Hop Web; tests replace it. */
   static BooleanSupplier hopWeb = () -> EnvironmentUtils.getInstance().isWeb();
 
-  private final List<McpClient> clients = new ArrayList<>();
+  /** An open server and the connection it was opened for. */
+  private record Server(McpServerConnection connection, McpClient client) {}
+
+  private final List<Server> servers = new ArrayList<>();
   private final Map<String, Tool> tools = new LinkedHashMap<>();
+  private ILogChannel log;
 
   private AiMcpTools() {}
 
@@ -96,14 +100,24 @@ public final class AiMcpTools implements AutoCloseable {
   }
 
   /**
-   * Connect to each server and list its tools. A server that can't be reached is logged and left
-   * out; the others are still offered.
+   * Connect to each server the user allowed and list its tools. A server that can't be reached, or
+   * that the user doesn't allow, is logged and left out; the others are still offered.
+   *
+   * @param handler asks the user about a server they haven't allowed before
    */
   public static AiMcpTools open(
-      List<McpServerConnection> connections, IVariables variables, ILogChannel log) {
+      List<McpServerConnection> connections,
+      IVariables variables,
+      ILogChannel log,
+      IAiToolCallHandler handler) {
     AiMcpTools opened = new AiMcpTools();
+    opened.log = log;
     for (McpServerConnection connection : connections) {
       try {
+        if (!AiMcpServerApprovals.check(connection, variables, handler)) {
+          log.logBasic(BaseMessages.getString(PKG, "AiMcpTools.NotApproved", connection.getName()));
+          continue;
+        }
         opened.add(connection, connect(connection, variables));
       } catch (Exception e) {
         log.logError(
@@ -133,14 +147,56 @@ public final class AiMcpTools implements AutoCloseable {
   }
 
   private void add(McpServerConnection connection, McpClient client) {
-    clients.add(client);
-    for (ToolSpecification specification : client.listTools()) {
+    Server server = new Server(connection, client);
+    servers.add(server);
+    listTools(server);
+  }
+
+  private void listTools(Server server) {
+    McpServerConnection connection = server.connection();
+    for (ToolSpecification specification : server.client().listTools()) {
       String name = specification.name();
-      // The first connection offering a name keeps it: the model calls tools by name only.
-      if (connection.allowsTool(name) && !tools.containsKey(name)) {
-        tools.put(
-            name, new Tool(connection.getName(), client, specification, readOnly(specification)));
+      if (!connection.allowsTool(name)) {
+        continue;
       }
+      Tool kept = tools.get(name);
+      if (kept != null) {
+        // The first connection offering a name keeps it: the model calls tools by name only.
+        if (log != null) {
+          log.logBasic(
+              BaseMessages.getString(
+                  PKG,
+                  "AiMcpTools.ToolNameClash",
+                  name,
+                  kept.connectionName(),
+                  connection.getName()));
+        }
+        continue;
+      }
+      tools.put(
+          name,
+          new Tool(connection.getName(), server.client(), specification, readOnly(specification)));
+    }
+  }
+
+  /**
+   * Check that every server still answers, and list the tools again, as a server may have added or
+   * removed some since the last question.
+   *
+   * @return false when a server no longer answers: open the tools again
+   */
+  boolean refresh() {
+    try {
+      for (Server server : servers) {
+        server.client().checkHealth();
+      }
+      tools.clear();
+      for (Server server : servers) {
+        listTools(server);
+      }
+      return true;
+    } catch (Exception e) {
+      return false;
     }
   }
 
@@ -274,16 +330,27 @@ public final class AiMcpTools implements AutoCloseable {
     return Const.NVL(cause.getMessage(), cause.getClass().getSimpleName());
   }
 
+  /** Stop the servers but keep them listed, as when they stop on their own; for tests. */
+  void stopServers() {
+    for (Server server : servers) {
+      try {
+        server.client().close();
+      } catch (Exception e) {
+        // Stopped either way
+      }
+    }
+  }
+
   @Override
   public void close() {
-    for (McpClient client : clients) {
+    for (Server server : servers) {
       try {
-        client.close();
+        server.client().close();
       } catch (Exception e) {
         // Closing the connection or stopping the server process is all that is left to do.
       }
     }
-    clients.clear();
+    servers.clear();
     tools.clear();
   }
 }

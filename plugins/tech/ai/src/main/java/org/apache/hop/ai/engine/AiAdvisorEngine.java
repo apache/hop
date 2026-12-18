@@ -405,8 +405,11 @@ public final class AiAdvisorEngine {
     if (TOOLS_REFUSED.contains(refusalKey)) {
       return null;
     }
-    try (AiMcpTools tools =
-        AiMcpTools.open(prepared.toolConnections(), variables, LogChannel.GENERAL)) {
+    String sessionId = session != null ? session.getId() : null;
+    AiMcpTools tools =
+        AiMcpSessionTools.acquire(
+            sessionId, prepared.toolConnections(), variables, LogChannel.GENERAL, toolCalls);
+    try {
       if (tools.isEmpty()) {
         return null;
       }
@@ -444,12 +447,28 @@ public final class AiAdvisorEngine {
           result.getOutputTokenCount(),
           result.getDurationMs());
     } catch (AiToolLoop.ToolsRefusedException e) {
-      // Asked as without tools from now on: a second refusal would cost the same wait again.
-      TOOLS_REFUSED.add(refusalKey);
-      LogChannel.GENERAL.logBasic(
-          BaseMessages.getString(
-              PKG, "AiAdvisorEngine.ToolsRefused", provider.getName(), modelName, e.getMessage()));
+      if (e.noTools()) {
+        // Asked as without tools from now on: a second refusal would cost the same wait again.
+        TOOLS_REFUSED.add(refusalKey);
+        LogChannel.GENERAL.logBasic(
+            BaseMessages.getString(
+                PKG,
+                "AiAdvisorEngine.ToolsRefused",
+                provider.getName(),
+                modelName,
+                e.getMessage()));
+      } else {
+        LogChannel.GENERAL.logBasic(
+            BaseMessages.getString(
+                PKG,
+                "AiAdvisorEngine.ToolsRefusedOnce",
+                provider.getName(),
+                modelName,
+                e.getMessage()));
+      }
       return null;
+    } finally {
+      AiMcpSessionTools.release(sessionId, tools);
     }
   }
 

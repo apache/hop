@@ -16,6 +16,7 @@
  */
 package org.apache.hop.ai.engine;
 
+import org.apache.hop.ai.metadata.McpTransportType;
 import org.apache.hop.ai.session.AiAdvisorToolCall;
 
 /**
@@ -28,7 +29,13 @@ public interface IAiToolCallHandler {
   IAiToolCallHandler NONE =
       new IAiToolCallHandler() {
         @Override
-        public boolean approve(String connectionName, String toolName, String argumentSummary) {
+        public boolean approve(String connectionName, String toolName, String arguments) {
+          return false;
+        }
+
+        @Override
+        public boolean approveServer(
+            String connectionName, McpTransportType transport, String target) {
           return false;
         }
 
@@ -41,9 +48,19 @@ public interface IAiToolCallHandler {
   /**
    * Whether the user allows a call of a tool that isn't marked read-only. Waits for the answer.
    *
+   * @param arguments the arguments of the call, in full: the user approves what they have seen
    * @return false to skip the call; the model is told the user did not allow it
    */
-  boolean approve(String connectionName, String toolName, String argumentSummary);
+  boolean approve(String connectionName, String toolName, String arguments);
+
+  /**
+   * Whether the user allows the AI Assistant to use an MCP server they haven't allowed before: to
+   * start its command, or to connect to its URL. Waits for the answer, which is remembered.
+   *
+   * @param target the command line or the URL, variables resolved
+   * @return false to leave the server's tools out
+   */
+  boolean approveServer(String connectionName, McpTransportType transport, String target);
 
   /** A call was made, refused or skipped. */
   void called(AiAdvisorToolCall call);

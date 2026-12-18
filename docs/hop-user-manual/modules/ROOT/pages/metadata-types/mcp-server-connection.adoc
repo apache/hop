@@ -55,14 +55,15 @@ Variables are resolved in the URL, the header values, the command and its argume
 [options="header",cols="1,3"]
 |===
 |Option|Description
-|Use in the AI Assistant|Offer the tools of this server to the model when you ask the AI Assistant a question. Off by default.
-|Allowed tools|The names of the tools the model may call, one per line or separated by commas. Leave empty to allow every tool of the server. Tools that are not in the list are never offered to the model.
+|Use in the AI Assistant|Offer the tools of this server to the model when you ask the AI Assistant a question. Off by default. Before it first starts the command or calls the URL, the AI Assistant asks you whether to allow it.
+|Allowed tools|The names of the tools the model may call, one per line or separated by commas. Leave empty to allow every tool of the server, including tools it adds later. Tools that are not in the list are never offered to the model.
 |===
 
 == Test
 
 *Test* connects with what the editor shows, saved or not, and lists the tools the connection offers.
 A tool the server marks as read-only (the MCP `readOnlyHint`) is listed as such. The AI Assistant asks you before each call of any other tool.
+Read-only is the server's own claim, which Hop does not check: only use servers you trust.
 
 == Limitations
 

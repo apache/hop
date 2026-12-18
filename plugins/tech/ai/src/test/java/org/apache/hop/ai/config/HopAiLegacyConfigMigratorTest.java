@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.apache.hop.ai.metadata.AiProvider;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
@@ -92,6 +93,19 @@ class HopAiLegacyConfigMigratorTest {
     assertEquals("secret", merged.get("aiApiKey"));
     assertEquals("GROK", merged.get("aiProviderPreset"));
     assertEquals(true, merged.get("aiEnabled"));
+  }
+
+  @Test
+  void mergedLegacyMapKeepsTheMcpOptions() {
+    HopAiConfig config = new HopAiConfig();
+    config.setMaxToolCalls(4);
+    config.setMaxToolResultChars(900);
+    config.getApprovedMcpServers().add("STDIO:abc");
+    Map<String, Object> merged =
+        HopAiConfigSingleton.mergedLegacyMap(new LinkedHashMap<>(), config);
+    assertEquals(4, merged.get("maxToolCalls"));
+    assertEquals(900, merged.get("maxToolResultChars"));
+    assertEquals(List.of("STDIO:abc"), merged.get("approvedMcpServers"));
   }
 
   @Test

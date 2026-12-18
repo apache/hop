@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.hop.ai.engine.AiMcpServerApprovals;
 import org.apache.hop.ai.metadata.AiProvider;
 import org.apache.hop.ai.session.AiAdvisorSessionStore;
 import org.apache.hop.core.Const;
@@ -201,6 +202,20 @@ public class HopAiConfigOptionPlugin implements IConfigOptions, IGuiPluginModelW
       description =
           "How many characters of one MCP tool result the AI Assistant sends to the model")
   private String maxToolResultChars;
+
+  @GuiWidgetElement(
+      id = "0350-ai-forget-mcp-servers",
+      order = "0350",
+      parentId = PARENT,
+      type = GuiElementType.BUTTON,
+      label = "i18n::HopAiConfigOptionPlugin.ForgetMcpServers.Label",
+      toolTip = "i18n::HopAiConfigOptionPlugin.ForgetMcpServers.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::HopAiConfigOptionPlugin.Group")
+  public void forgetMcpServers() {
+    // Every MCP server asks again before the AI Assistant next starts or calls it.
+    AiMcpServerApprovals.forgetAll();
+  }
 
   @GuiWidgetElement(
       id = WIDGET_EXTRA_CONTEXT,

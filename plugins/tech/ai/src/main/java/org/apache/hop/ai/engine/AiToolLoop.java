@@ -31,6 +31,7 @@ import dev.langchain4j.model.output.TokenUsage;
 import dev.langchain4j.service.tool.ToolExecutionResult;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.apache.hop.ai.session.AiAdvisorToolCall;
@@ -54,10 +55,25 @@ final class AiToolLoop {
   /** Length of the argument summary in the conversation. */
   static final int ARGUMENT_SUMMARY_LENGTH = 160;
 
-  /** Thrown when the model or provider refuses a request with tools before any tool ran. */
+  /**
+   * Thrown when the model or provider refuses a request with tools before any tool ran. The
+   * question is then asked as without tools.
+   */
   static final class ToolsRefusedException extends HopException {
-    ToolsRefusedException(Throwable cause) {
+    private final boolean noTools;
+
+    ToolsRefusedException(Throwable cause, boolean noTools) {
       super(cause.getMessage(), cause);
+      this.noTools = noTools;
+    }
+
+    /**
+     * Whether the error says the model has no tools, so later questions to it go without them. An
+     * invalid request for another reason (a context that is too long, a bad parameter) only affects
+     * this question.
+     */
+    boolean noTools() {
+      return noTools;
     }
   }
 
@@ -122,7 +138,7 @@ final class AiToolLoop {
           continue;
         }
         if (calls == 0 && toolsRefused(e)) {
-          throw new ToolsRefusedException(e);
+          throw new ToolsRefusedException(e, noTools(e));
         }
         throw AiChatFactory.requestFailed(e, modelName, providerName);
       }
@@ -170,7 +186,7 @@ final class AiToolLoop {
       return BaseMessages.getString(PKG, "AiToolLoop.UnknownTool", request.name());
     }
     if (!tool.readOnly()
-        && !handler.approve(tool.connectionName(), request.name(), summary(request.arguments()))) {
+        && !handler.approve(tool.connectionName(), request.name(), request.arguments())) {
       handler.called(call(tool, request, Outcome.DENIED, ""));
       return BaseMessages.getString(PKG, "AiToolLoop.Denied", request.name());
     }
@@ -205,12 +221,37 @@ final class AiToolLoop {
     }
   }
 
-  /** Whether a failed first request failed on the tools: the model or provider has none. */
+  /**
+   * Whether a failed first request may have failed on the tools: the provider calls the request
+   * invalid or unsupported. The question is then asked again as without tools.
+   */
   static boolean toolsRefused(Throwable error) {
     for (Throwable cause = error; cause != null; cause = cause.getCause()) {
       if (cause instanceof InvalidRequestException
           || cause instanceof UnsupportedFeatureException) {
         return true;
+      }
+      if (cause.getCause() == cause) {
+        break;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Whether a failed request says the model or provider has no tools: an unsupported feature, or an
+   * invalid request whose message is about tools or function calling.
+   */
+  static boolean noTools(Throwable error) {
+    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof UnsupportedFeatureException) {
+        return true;
+      }
+      if (cause instanceof InvalidRequestException) {
+        String message = Const.NVL(cause.getMessage(), "").toLowerCase(Locale.ROOT);
+        if (message.contains("tool") || message.contains("function")) {
+          return true;
+        }
       }
       if (cause.getCause() == cause) {
         break;

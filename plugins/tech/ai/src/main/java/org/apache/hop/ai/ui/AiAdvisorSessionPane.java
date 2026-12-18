@@ -55,6 +55,7 @@ import org.apache.hop.ai.engine.AiProposalTypes;
 import org.apache.hop.ai.engine.AiUserException;
 import org.apache.hop.ai.engine.IAiToolCallHandler;
 import org.apache.hop.ai.metadata.AiProvider;
+import org.apache.hop.ai.metadata.McpTransportType;
 import org.apache.hop.ai.session.AiAdvisorSession;
 import org.apache.hop.ai.session.AiAdvisorSessionStore;
 import org.apache.hop.ai.session.AiAdvisorToolCall;
@@ -1889,7 +1890,29 @@ public class AiAdvisorSessionPane extends Composite {
       Display display, AiAdvisorSession target, AiAdvisorTurn turn) {
     return new IAiToolCallHandler() {
       @Override
-      public boolean approve(String connectionName, String toolName, String argumentSummary) {
+      public boolean approve(String connectionName, String toolName, String arguments) {
+        return ask(
+            BaseMessages.getString(PKG, "AiAdvisor.ToolApproval.Title"),
+            BaseMessages.getString(PKG, "AiAdvisor.ToolApproval.Message", toolName, connectionName),
+            AiMcpApprovalDialog.formatArguments(arguments));
+      }
+
+      @Override
+      public boolean approveServer(
+          String connectionName, McpTransportType transport, String target) {
+        return ask(
+            BaseMessages.getString(PKG, "AiAdvisor.ServerApproval.Title"),
+            BaseMessages.getString(
+                PKG,
+                transport == McpTransportType.STDIO
+                    ? "AiAdvisor.ServerApproval.Stdio"
+                    : "AiAdvisor.ServerApproval.Http",
+                connectionName),
+            target);
+      }
+
+      /** Ask on the UI thread and wait for the answer; no answer is a no. */
+      private boolean ask(String title, String message, String details) {
         boolean[] allowed = {false};
         if (display.isDisposed()) {
           return false;
@@ -1903,16 +1926,7 @@ public class AiAdvisorSessionPane extends Composite {
               if (shell == null || shell.isDisposed()) {
                 return;
               }
-              MessageBox box = new MessageBox(shell, SWT.YES | SWT.NO | SWT.ICON_QUESTION);
-              box.setText(BaseMessages.getString(PKG, "AiAdvisor.ToolApproval.Title"));
-              box.setMessage(
-                  BaseMessages.getString(
-                      PKG,
-                      "AiAdvisor.ToolApproval.Message",
-                      toolName,
-                      connectionName,
-                      Utils.isEmpty(argumentSummary) ? "{}" : argumentSummary));
-              allowed[0] = box.open() == SWT.YES;
+              allowed[0] = AiMcpApprovalDialog.open(shell, title, message, details);
             });
         return allowed[0];
       }

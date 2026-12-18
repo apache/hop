@@ -22,6 +22,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import dev.langchain4j.agent.tool.ToolExecutionRequest;
 import dev.langchain4j.agent.tool.ToolSpecification;
@@ -43,6 +47,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import org.apache.hop.ai.advisor.AiAdvisorPrompt;
 import org.apache.hop.ai.advisor.AiAdvisorRequest;
+import org.apache.hop.ai.config.HopAiConfigSingleton;
 import org.apache.hop.ai.metadata.AiProvider;
 import org.apache.hop.ai.metadata.McpServerArgument;
 import org.apache.hop.ai.metadata.McpServerConnection;
@@ -50,10 +55,12 @@ import org.apache.hop.ai.metadata.McpServerHeader;
 import org.apache.hop.ai.metadata.McpTransportType;
 import org.apache.hop.ai.session.AiAdvisorSession;
 import org.apache.hop.ai.session.AiAdvisorSessionArchiveTestAccess;
+import org.apache.hop.ai.session.AiAdvisorSessionStore;
 import org.apache.hop.ai.session.AiAdvisorToolCall;
 import org.apache.hop.ai.session.AiAdvisorToolCall.Outcome;
 import org.apache.hop.ai.session.AiAdvisorTurn;
 import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
@@ -75,18 +82,27 @@ class AiToolLoopTest {
   @BeforeAll
   static void initHop() throws Exception {
     HopClientEnvironment.init();
+    // Approvals stay in memory: the tests don't write the hop-config.json of whoever runs them.
+    AiMcpServerApprovals.save = () -> saves++;
   }
+
+  private static int saves;
 
   @BeforeEach
   void startServer() throws Exception {
     server = StubMcpServer.http();
     AiAdvisorEngine.clearToolRefusals();
+    HopAiConfigSingleton.getConfig().getApprovedMcpServers().clear();
+    saves = 0;
   }
 
   @AfterEach
   void stopServer() {
+    AiMcpSessionTools.closeAll();
+    AiMcpSessionTools.clock = System::currentTimeMillis;
     server.close();
     AiAdvisorEngine.clearToolRefusals();
+    HopAiConfigSingleton.getConfig().getApprovedMcpServers().clear();
   }
 
   /** A chat model that answers from a script and keeps the requests it got. */
@@ -94,9 +110,16 @@ class AiToolLoopTest {
     final List<ChatRequest> requests = new ArrayList<>();
     private final List<Function<ChatRequest, AiMessage>> script;
     private final boolean refusesTools;
+    private final String refusal;
 
     ScriptedModel(boolean refusesTools, List<Function<ChatRequest, AiMessage>> script) {
+      this(refusesTools, "model does not support tools", script);
+    }
+
+    ScriptedModel(
+        boolean refusesTools, String refusal, List<Function<ChatRequest, AiMessage>> script) {
       this.refusesTools = refusesTools;
+      this.refusal = refusal;
       this.script = script;
     }
 
@@ -106,7 +129,7 @@ class AiToolLoopTest {
       if (refusesTools
           && request.toolSpecifications() != null
           && !request.toolSpecifications().isEmpty()) {
-        throw new InvalidRequestException("model does not support tools");
+        throw new InvalidRequestException(refusal);
       }
       int step = Math.min(requests.size() - 1, script.size() - 1);
       return ChatResponse.builder().aiMessage(script.get(step).apply(request)).build();
@@ -117,16 +140,31 @@ class AiToolLoopTest {
   static final class RecordingHandler implements IAiToolCallHandler {
     final List<AiAdvisorToolCall> calls = new ArrayList<>();
     final List<String> asked = new ArrayList<>();
+    final List<String> arguments = new ArrayList<>();
+    final List<String> servers = new ArrayList<>();
     private final boolean allow;
+    private final boolean allowServers;
 
     RecordingHandler(boolean allow) {
+      this(allow, true);
+    }
+
+    RecordingHandler(boolean allow, boolean allowServers) {
       this.allow = allow;
+      this.allowServers = allowServers;
     }
 
     @Override
-    public boolean approve(String connectionName, String toolName, String argumentSummary) {
+    public boolean approve(String connectionName, String toolName, String arguments) {
       asked.add(toolName);
+      this.arguments.add(arguments);
       return allow;
+    }
+
+    @Override
+    public boolean approveServer(String connectionName, McpTransportType transport, String target) {
+      servers.add(connectionName + " " + transport + " " + target);
+      return allowServers;
     }
 
     @Override
@@ -356,7 +394,7 @@ class AiToolLoopTest {
             prepared(List.of(httpConnection(""))),
             variables,
             false,
-            IAiToolCallHandler.NONE);
+            new RecordingHandler(false));
 
     // Refused: the caller asks as without tools.
     assertNull(first);
@@ -369,7 +407,7 @@ class AiToolLoopTest {
             prepared(List.of(httpConnection(""))),
             variables,
             false,
-            IAiToolCallHandler.NONE);
+            new RecordingHandler(false));
 
     // Remembered: the next question isn't sent with tools again.
     assertNull(second);
@@ -431,7 +469,9 @@ class AiToolLoopTest {
     McpServerConnection connection = httpConnection("");
     connection.setUrl("http://127.0.0.1:1/mcp");
     connection.setTimeoutSeconds("2");
-    try (AiMcpTools tools = AiMcpTools.open(List.of(connection), variables, LogChannel.GENERAL)) {
+    try (AiMcpTools tools =
+        AiMcpTools.open(
+            List.of(connection), variables, LogChannel.GENERAL, new RecordingHandler(false))) {
       assertTrue(tools.isEmpty());
     }
   }
@@ -445,7 +485,9 @@ class AiToolLoopTest {
     connection.getHeaders().add(new McpServerHeader("X-Api-Key", "${MCP_KEY}"));
 
     assertEquals(SECRET, AiMcpTools.headers(connection, variables).get("X-Api-Key"));
-    try (AiMcpTools tools = AiMcpTools.open(List.of(connection), variables, LogChannel.GENERAL)) {
+    try (AiMcpTools tools =
+        AiMcpTools.open(
+            List.of(connection), variables, LogChannel.GENERAL, new RecordingHandler(false))) {
       assertFalse(tools.isEmpty());
     }
   }
@@ -547,7 +589,7 @@ class AiToolLoopTest {
             prepared(List.of(httpConnection(""))),
             variables,
             true,
-            IAiToolCallHandler.NONE);
+            new RecordingHandler(false));
 
     assertEquals(1, server.calls.size());
     assertNotNull(model.requests.get(0).responseFormat());
@@ -567,7 +609,7 @@ class AiToolLoopTest {
             prepared(List.of(httpConnection(""))),
             variables,
             true,
-            IAiToolCallHandler.NONE);
+            new RecordingHandler(false));
 
     assertEquals(1, model.refused);
     assertEquals("Plain answer", result.getText());
@@ -579,5 +621,200 @@ class AiToolLoopTest {
     // Asked again as without the schema: with the plain instructions.
     SystemMessage system = (SystemMessage) model.requests.get(0).messages().get(0);
     assertEquals("You help with Hop.", system.text());
+  }
+
+  private AiChatResult ask(
+      ChatModel model,
+      AiAdvisorSession session,
+      McpServerConnection connection,
+      IAiToolCallHandler handler)
+      throws Exception {
+    return AiAdvisorEngine.askWithTools(
+        model, session, prepared(List.of(connection)), variables, false, handler);
+  }
+
+  private static ScriptedModel lookupThenAnswer() {
+    return new ScriptedModel(
+        false, List.of(r -> callTool("lookup", "{}"), r -> AiMessage.from("Done")));
+  }
+
+  @Test
+  void aServerIsAskedAboutOnceAndRemembered() throws Exception {
+    RecordingHandler handler = new RecordingHandler(false);
+    McpServerConnection connection = httpConnection("");
+
+    assertEquals(
+        "Done", ask(lookupThenAnswer(), new AiAdvisorSession(), connection, handler).getText());
+    assertEquals(List.of("stub STREAMABLE_HTTP " + server.url()), handler.servers);
+    assertEquals(1, saves, "the answer is saved in the Hop configuration");
+
+    // Another session, same server: not asked again
+    assertEquals(
+        "Done", ask(lookupThenAnswer(), new AiAdvisorSession(), connection, handler).getText());
+    assertEquals(1, handler.servers.size());
+
+    // Forgotten: asked again
+    AiMcpServerApprovals.forgetAll();
+    AiMcpSessionTools.closeAll();
+    ask(lookupThenAnswer(), new AiAdvisorSession(), connection, handler);
+    assertEquals(2, handler.servers.size());
+  }
+
+  @Test
+  void aServerTheUserDoesNotAllowIsNotStarted() throws Exception {
+    RecordingHandler denies = new RecordingHandler(false, false);
+    ScriptedModel model = lookupThenAnswer();
+
+    // No tools: the caller asks as without them
+    assertNull(ask(model, new AiAdvisorSession(), httpConnection(""), denies));
+    assertEquals(1, denies.servers.size());
+    assertTrue(server.methods.isEmpty(), "not contacted: " + server.methods);
+    assertTrue(model.requests.isEmpty());
+    assertTrue(HopAiConfigSingleton.getConfig().getApprovedMcpServers().isEmpty());
+  }
+
+  @Test
+  void aChangedCommandAsksAgain() {
+    McpServerConnection one = stdioConnection();
+    McpServerConnection two = stdioConnection();
+    two.getArguments().add(new McpServerArgument("--other"));
+    McpServerConnection renamed = stdioConnection();
+    renamed.setName("another name");
+
+    assertFalse(
+        AiMcpServerApprovals.fingerprint(one, variables)
+            .equals(AiMcpServerApprovals.fingerprint(two, variables)));
+    // What it runs counts, not what it is called
+    assertEquals(
+        AiMcpServerApprovals.fingerprint(one, variables),
+        AiMcpServerApprovals.fingerprint(renamed, variables));
+    // The user sees the whole command line
+    assertTrue(
+        AiMcpServerApprovals.target(two, variables)
+            .endsWith(StubMcpServer.class.getName() + " --other"));
+
+    McpServerConnection http = httpConnection("");
+    McpServerConnection moved = httpConnection("");
+    moved.setUrl(server.url() + "/elsewhere");
+    assertFalse(
+        AiMcpServerApprovals.fingerprint(http, variables)
+            .equals(AiMcpServerApprovals.fingerprint(moved, variables)));
+  }
+
+  @Test
+  void theUserSeesTheFullArguments() throws Exception {
+    String arguments = "{\"sql\":\"" + "x".repeat(400) + " DROP TABLE orders\"}";
+    ScriptedModel model =
+        new ScriptedModel(
+            false, List.of(r -> callTool("change", arguments), r -> AiMessage.from("Done")));
+    RecordingHandler handler = new RecordingHandler(false);
+
+    run(model, httpConnection(""), 5, 1000, handler);
+
+    assertEquals(List.of(arguments), handler.arguments);
+    // The conversation keeps a short summary
+    assertTrue(
+        handler.calls.get(0).getArgumentSummary().length() <= AiToolLoop.ARGUMENT_SUMMARY_LENGTH);
+  }
+
+  @Test
+  void aSessionKeepsItsServersOpen() throws Exception {
+    AiAdvisorSession session = new AiAdvisorSession();
+    RecordingHandler handler = new RecordingHandler(false);
+    McpServerConnection connection = httpConnection("");
+
+    ask(lookupThenAnswer(), session, connection, handler);
+    ask(lookupThenAnswer(), session, connection, handler);
+
+    assertEquals(1, initializations(), server.methods.toString());
+    assertTrue(AiMcpSessionTools.isOpen(session.getId()));
+
+    // Another session connects on its own
+    ask(lookupThenAnswer(), new AiAdvisorSession(), connection, handler);
+    assertEquals(2, initializations());
+
+    // A changed connection connects again
+    ask(lookupThenAnswer(), session, httpConnection("lookup"), handler);
+    assertEquals(3, initializations());
+
+    AiMcpSessionTools.close(session.getId());
+    assertFalse(AiMcpSessionTools.isOpen(session.getId()));
+  }
+
+  @Test
+  void closingASessionStopsItsServers() throws Exception {
+    AiAdvisorSessionStore store = AiAdvisorSessionStore.get(null);
+    AiAdvisorSession session = store.add(new AiAdvisorSession());
+    ask(lookupThenAnswer(), session, httpConnection(""), new RecordingHandler(false));
+    assertTrue(AiMcpSessionTools.isOpen(session.getId()));
+
+    store.remove(session.getId());
+
+    assertFalse(AiMcpSessionTools.isOpen(session.getId()));
+  }
+
+  @Test
+  void idleServersAreClosed() throws Exception {
+    long[] now = {1_000_000L};
+    AiMcpSessionTools.clock = () -> now[0];
+    AiAdvisorSession session = new AiAdvisorSession();
+    ask(lookupThenAnswer(), session, httpConnection(""), new RecordingHandler(false));
+
+    now[0] += AiMcpSessionTools.IDLE.toMillis() - 1;
+    AiMcpSessionTools.closeIdle();
+    assertTrue(AiMcpSessionTools.isOpen(session.getId()));
+
+    now[0] += 1;
+    AiMcpSessionTools.closeIdle();
+    assertFalse(AiMcpSessionTools.isOpen(session.getId()));
+  }
+
+  @Test
+  void aStoppedStdioServerIsStartedAgain() throws Exception {
+    AiAdvisorSession session = new AiAdvisorSession();
+    RecordingHandler handler = new RecordingHandler(false);
+    McpServerConnection connection = stdioConnection();
+    ask(lookupThenAnswer(), session, connection, handler);
+
+    // The process ends between two questions
+    AiMcpSessionTools.openTools(session.getId()).stopServers();
+
+    assertEquals("Done", ask(lookupThenAnswer(), session, connection, handler).getText());
+    // The second lookup reached a running server
+    assertEquals(Outcome.OK, handler.calls.get(handler.calls.size() - 1).getOutcome());
+  }
+
+  @Test
+  void anInvalidRequestForAnotherReasonOnlyAffectsThatQuestion() throws Exception {
+    ScriptedModel model =
+        new ScriptedModel(true, "context length exceeded", List.of(r -> AiMessage.from("unused")));
+    AiAdvisorSession session = new AiAdvisorSession();
+    RecordingHandler handler = new RecordingHandler(false);
+
+    assertNull(ask(model, session, httpConnection(""), handler));
+    assertNull(ask(model, session, httpConnection(""), handler));
+
+    // Tried with tools both times
+    assertEquals(2, model.requests.size());
+  }
+
+  @Test
+  void aToolNameOfTwoServersIsReported() throws Exception {
+    ILogChannel log = mock(ILogChannel.class);
+    McpServerConnection first = httpConnection("");
+    first.setName("first");
+    McpServerConnection second = httpConnection("");
+    second.setName("second");
+
+    try (AiMcpTools tools =
+        AiMcpTools.open(List.of(first, second), variables, log, new RecordingHandler(false))) {
+      assertEquals("first", tools.tool("lookup").connectionName());
+    }
+    verify(log, atLeastOnce())
+        .logBasic(argThat(message -> message.contains("'lookup'") && message.contains("'second'")));
+  }
+
+  private long initializations() {
+    return server.methods.stream().filter("initialize"::equals).count();
   }
 }
