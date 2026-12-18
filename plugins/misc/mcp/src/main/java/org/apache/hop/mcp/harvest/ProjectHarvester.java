@@ -31,6 +31,7 @@ import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.vfs2.FileName;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSelectInfo;
 import org.apache.commons.vfs2.FileSelector;
@@ -38,6 +39,7 @@ import org.apache.commons.vfs2.NameScope;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.ILogChannel;
+import org.apache.hop.core.metadata.SerializableMetadataProvider;
 import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
@@ -49,6 +51,9 @@ import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadata;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
+import org.apache.hop.metadata.serializer.json.JsonMetadataProvider;
+import org.apache.hop.metadata.serializer.memory.SharedMetadataProvider;
+import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
 import org.apache.hop.metadata.util.HopMetadataPropertyWalker;
 import org.apache.hop.metadata.util.HopMetadataPropertyWalker.StringProperty;
 import org.apache.hop.pipeline.PipelineHopMeta;
@@ -76,6 +81,21 @@ public class ProjectHarvester {
   private static final String PROPERTY_PATH = "path";
   private static final String PROPERTY_PLUGIN_ID = "pluginId";
   private static final String PROPERTY_LOAD_ERROR = "loadError";
+  static final String PROPERTY_DEFINED_IN = "definedIn";
+  static final String PROPERTY_INHERITED = "inherited";
+
+  /** Where an object is defined, when that is not a project. */
+  static final String DEFINED_IN_SHARED = "shared";
+
+  static final String DEFINED_IN_EXPORT_FILE = "export-file";
+
+  /**
+   * A metadata folder outside the registered projects, such as the one of the Hop configuration or
+   * one an environment sets with HOP_METADATA_FOLDER.
+   */
+  static final String DEFINED_IN_METADATA_FOLDER = "metadata-folder";
+
+  static final String DEFINED_IN_OTHER = "other";
 
   private final ILogChannel log;
   private final IVariables variables;
@@ -91,6 +111,12 @@ public class ProjectHarvester {
 
   /** Variable name to description, collected over the whole project. */
   private final Map<String, String> variableNames = new TreeMap<>();
+
+  /** The source id prefixes of the metadata types that couldn't be listed this time. */
+  private final List<String> unlistedSourcePrefixes = new ArrayList<>();
+
+  /** The homes of the other registered projects, to tell where inherited metadata is defined. */
+  private Map<String, String> registeredProjectHomes = Map.of();
 
   /**
    * @param log where to log problems with single files to
@@ -111,21 +137,31 @@ public class ProjectHarvester {
   }
 
   /**
+   * What a harvest of a project found.
+   *
+   * @param sources the sources, all of the project
+   * @param unlistedSourcePrefixes the sources of metadata types whose objects couldn't be listed
+   *     start with one of these. What the store has for them is still good: keep it.
+   */
+  public record Harvest(List<HarvestSource> sources, List<String> unlistedSourcePrefixes) {}
+
+  /**
    * Harvest a project.
    *
    * @param projectName the name of the project, used in the ids of everything it contains
    * @param projectHome the folder of the project
    * @param parentProjectName the parent project, or null
    * @param environmentName the environment the project was enabled with, or null
-   * @return the sources, all with ids starting with {@link McpIds#projectPrefix(String)}
+   * @return the sources, all of the project, and the metadata types that couldn't be listed
    * @throws HopException when the project folder can't be read
    */
-  public List<HarvestSource> harvest(
+  public Harvest harvest(
       String projectName, String projectHome, String parentProjectName, String environmentName)
       throws HopException {
     this.project = projectName;
     this.home = HopVfs.getFileObject(projectHome, variables);
     variableNames.clear();
+    unlistedSourcePrefixes.clear();
     collectMetadataKeys();
 
     List<HarvestSource> sources = new ArrayList<>();
@@ -138,7 +174,7 @@ public class ProjectHarvester {
     }
     sources.addAll(metadataSources());
     sources.add(variablesSource());
-    return sources;
+    return new Harvest(sources, List.copyOf(unlistedSourcePrefixes));
   }
 
   private void collectMetadataKeys() {
@@ -186,7 +222,7 @@ public class ProjectHarvester {
             McpIds.projectSource(project),
             properties,
             null);
-    return new HarvestSource(node.sourceId(), List.of(node), edges);
+    return new HarvestSource(node.sourceId(), project, List.of(node), edges);
   }
 
   /**
@@ -229,8 +265,20 @@ public class ProjectHarvester {
                 @Override
                 public boolean includeFile(FileSelectInfo info) {
                   String name = info.getFile().getName().getBaseName();
-                  return (name.endsWith(".hpl") || name.endsWith(".hwf"))
-                      && !isExcluded(relativePath(info.getFile()));
+                  if (!name.endsWith(".hpl") && !name.endsWith(".hwf")) {
+                    return false;
+                  }
+                  String path = relativePath(info.getFile());
+                  if (path == null) {
+                    log.logError(
+                        "Skipping '"
+                            + name
+                            + "' of project '"
+                            + project
+                            + "': its path relative to the project home can't be determined");
+                    return false;
+                  }
+                  return !isExcluded(path);
                 }
 
                 @Override
@@ -254,11 +302,19 @@ public class ProjectHarvester {
     return excludedFiles != null && excludedFiles.matcher(relativePath).matches();
   }
 
+  /**
+   * The path of a file relative to the project home, or null when it has none. An absolute path
+   * would put the folders of this machine (a user name, say) into the store, and ids that differ
+   * from one machine to the next.
+   */
   private String relativePath(FileObject file) {
     try {
+      if (!home.getName().equals(file.getName()) && !home.getName().isDescendent(file.getName())) {
+        return null;
+      }
       return home.getName().getRelativeName(file.getName());
     } catch (Exception e) {
-      return file.getName().getPath();
+      return null;
     }
   }
 
@@ -308,7 +364,7 @@ public class ProjectHarvester {
             sourceId,
             properties,
             StringUtils.trimToNull(description)));
-    return new HarvestSource(sourceId, nodes, edges);
+    return new HarvestSource(sourceId, project, nodes, edges);
   }
 
   private Set<String> referencedVariables(FileObject file) throws Exception {
@@ -486,7 +542,8 @@ public class ProjectHarvester {
       if (!home.getName().isDescendent(target.getName())) {
         return null;
       }
-      return McpIds.fileNode(label, project, relativePath(target));
+      String path = relativePath(target);
+      return path == null ? null : McpIds.fileNode(label, project, path);
     } catch (Exception e) {
       return null;
     }
@@ -506,23 +563,38 @@ public class ProjectHarvester {
         serializer = metadataProvider.getSerializer(metadataClass);
         names = new ArrayList<>(serializer.listObjectNames());
       } catch (Exception e) {
-        log.logError("Unable to list the metadata objects of type '" + key + "'", e);
+        // Keep what the store has for this type: a type that can't be listed isn't a type without
+        // objects.
+        log.logError(
+            "Unable to list the metadata objects of type '"
+                + key
+                + "', keeping what the store has for them",
+            e);
+        unlistedSourcePrefixes.add(McpIds.metadataTypeSourcePrefix(project, key));
         continue;
       }
       names.sort(String::compareTo);
       for (String name : names) {
-        sources.add(metadataSource(serializer, key, name));
+        sources.add(metadataSource(metadataClass, serializer, key, name));
       }
     }
     return sources;
   }
 
   private HarvestSource metadataSource(
-      IHopMetadataSerializer<IHopMetadata> serializer, String key, String name) {
+      Class<IHopMetadata> metadataClass,
+      IHopMetadataSerializer<IHopMetadata> serializer,
+      String key,
+      String name) {
     String nodeId = McpIds.metadataNode(project, key, name);
     String sourceId = McpIds.metadataSource(project, key, name);
     Map<String, String> properties = new LinkedHashMap<>();
     properties.put("type", key);
+    // Objects of a parent project, the shared metadata or the Hop configuration are listed with
+    // every project that can use them: say where each one is defined.
+    String definedIn = definedIn(metadataClass, name);
+    properties.put(PROPERTY_DEFINED_IN, definedIn);
+    properties.put(PROPERTY_INHERITED, Boolean.toString(!project.equals(definedIn)));
     List<HarvestEdge> edges = new ArrayList<>();
     edges.add(
         new HarvestEdge(
@@ -537,7 +609,82 @@ public class ProjectHarvester {
     edges.removeIf(edge -> edge.toId().equals(nodeId));
     HarvestNode node =
         new HarvestNode(nodeId, project, McpIds.LABEL_METADATA, name, sourceId, properties, null);
-    return new HarvestSource(sourceId, List.of(node), edges);
+    return new HarvestSource(sourceId, project, List.of(node), edges);
+  }
+
+  /**
+   * Where the object with this name that the project uses is defined: the name of a project (this
+   * one or another registered project, such as a parent), {@link #DEFINED_IN_SHARED}, {@link
+   * #DEFINED_IN_EXPORT_FILE} or {@link #DEFINED_IN_METADATA_FOLDER}. Never a path.
+   */
+  String definedIn(Class<IHopMetadata> metadataClass, String name) {
+    IHopMetadataProvider provider = holder(metadataProvider, metadataClass, name);
+    return provider == null ? project : placeOf(provider);
+  }
+
+  /** The provider the object is loaded from: as the multi provider loads, the last one wins. */
+  private static IHopMetadataProvider holder(
+      IHopMetadataProvider provider, Class<IHopMetadata> metadataClass, String name) {
+    if (provider instanceof MultiMetadataProvider multi) {
+      List<IHopMetadataProvider> providers = multi.getProviders();
+      for (int i = providers.size() - 1; i >= 0; i--) {
+        IHopMetadataProvider found = holder(providers.get(i), metadataClass, name);
+        if (found != null) {
+          return found;
+        }
+      }
+      return null;
+    }
+    try {
+      return provider.getSerializer(metadataClass).exists(name) ? provider : null;
+    } catch (Exception e) {
+      // This provider can't tell: ask the next one
+      return null;
+    }
+  }
+
+  private String placeOf(IHopMetadataProvider provider) {
+    if (provider instanceof SharedMetadataProvider) {
+      return DEFINED_IN_SHARED;
+    }
+    if (provider instanceof SerializableMetadataProvider) {
+      return DEFINED_IN_EXPORT_FILE;
+    }
+    if (!(provider instanceof JsonMetadataProvider json)) {
+      return DEFINED_IN_OTHER;
+    }
+    try {
+      FileName folder = HopVfs.getFileObject(variables.resolve(json.getBaseFolder())).getName();
+      if (isIn(home.getName(), folder)) {
+        return project;
+      }
+      for (Map.Entry<String, String> other : registeredProjectHomes.entrySet()) {
+        if (StringUtils.isEmpty(other.getValue())) {
+          continue;
+        }
+        FileName otherHome = HopVfs.getFileObject(variables.resolve(other.getValue())).getName();
+        if (isIn(otherHome, folder)) {
+          return other.getKey();
+        }
+      }
+    } catch (Exception e) {
+      // A folder that can't be resolved belongs to no project we know of
+    }
+    return DEFINED_IN_METADATA_FOLDER;
+  }
+
+  private static boolean isIn(FileName home, FileName folder) {
+    return home.equals(folder) || home.isDescendent(folder);
+  }
+
+  /**
+   * The other registered projects, name to home folder, to tell which project inherited metadata
+   * comes from.
+   */
+  public ProjectHarvester withRegisteredProjects(Map<String, String> projectHomes) {
+    this.registeredProjectHomes =
+        projectHomes == null ? Map.of() : new LinkedHashMap<>(projectHomes);
+    return this;
   }
 
   private HarvestSource variablesSource() {
@@ -554,6 +701,6 @@ public class ProjectHarvester {
               Map.of(),
               variable.getValue()));
     }
-    return new HarvestSource(sourceId, nodes, List.of());
+    return new HarvestSource(sourceId, project, nodes, List.of());
   }
 }

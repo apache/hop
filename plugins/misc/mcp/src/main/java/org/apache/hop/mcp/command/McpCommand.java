@@ -112,7 +112,10 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
                 + result.removed()
                 + " removed, "
                 + result.unchanged()
-                + " unchanged");
+                + " unchanged"
+                + (result.removedProjects() > 0
+                    ? " (" + result.removedProjects() + " unregistered projects removed)"
+                    : ""));
       }
       return 0;
     } catch (Exception e) {

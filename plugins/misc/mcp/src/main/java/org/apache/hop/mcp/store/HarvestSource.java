@@ -33,14 +33,21 @@ import java.util.TreeMap;
  * store already has.
  *
  * @param sourceId unique in the store, for example {@code project:my-project:file:etl/load.hpl}
+ * @param project the project the source belongs to, null for the Hop installation
  * @param nodes the nodes of this source
  * @param edges the edges starting from those nodes
  */
-public record HarvestSource(String sourceId, List<HarvestNode> nodes, List<HarvestEdge> edges) {
+public record HarvestSource(
+    String sourceId, String project, List<HarvestNode> nodes, List<HarvestEdge> edges) {
 
   public HarvestSource {
     nodes = List.copyOf(nodes);
     edges = List.copyOf(edges);
+  }
+
+  /** A source of the Hop installation, of no project. */
+  public HarvestSource(String sourceId, List<HarvestNode> nodes, List<HarvestEdge> edges) {
+    this(sourceId, null, nodes, edges);
   }
 
   /**
@@ -48,7 +55,8 @@ public record HarvestSource(String sourceId, List<HarvestNode> nodes, List<Harve
    * order.
    */
   public String contentHash() {
-    StringBuilder content = new StringBuilder(sourceId).append('\n');
+    StringBuilder content =
+        new StringBuilder(sourceId).append('\u0000').append(project).append('\n');
     List<HarvestNode> sortedNodes = new ArrayList<>(nodes);
     sortedNodes.sort(Comparator.comparing(HarvestNode::id));
     for (HarvestNode node : sortedNodes) {

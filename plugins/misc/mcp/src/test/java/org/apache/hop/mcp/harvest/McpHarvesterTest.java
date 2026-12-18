@@ -23,12 +23,15 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.encryption.Encr;
@@ -44,7 +47,11 @@ import org.apache.hop.mcp.store.HarvestNode;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
 import org.apache.hop.mcp.store.McpKnowledgeStoreMeta;
 import org.apache.hop.mcp.store.sqlite.SqliteMcpKnowledgeStore;
+import org.apache.hop.metadata.api.IHopMetadata;
+import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.metadata.serializer.json.JsonMetadataProvider;
+import org.apache.hop.metadata.serializer.memory.SharedMetadataProvider;
+import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
@@ -72,6 +79,7 @@ class McpHarvesterTest {
   private IVariables variables;
   private JsonMetadataProvider metadataProvider;
   private McpConfiguration configuration;
+  private Map<String, String> registered;
 
   @BeforeAll
   static void beforeAll() throws HopException {
@@ -160,7 +168,9 @@ class McpHarvesterTest {
   }
 
   private McpHarvester harvester() {
-    return new McpHarvester(LogChannel.GENERAL, variables, metadataProvider);
+    // Not the registered projects of whoever runs the test
+    return new McpHarvester(LogChannel.GENERAL, variables, metadataProvider)
+        .withRegisteredProjects(() -> registered);
   }
 
   private IMcpKnowledgeStoreConnection openStore() throws HopException {
@@ -250,7 +260,7 @@ class McpHarvesterTest {
     writePipeline(home.resolve("load.hpl"), "Load the orders, every hour");
 
     McpHarvester.Result result = harvester().harvest(configuration);
-    assertEquals(new McpHarvester.Result(0, 1, result.unchanged(), 0), result);
+    assertEquals(new McpHarvester.Result(0, 1, result.unchanged(), 0, 0), result);
     try (IMcpKnowledgeStoreConnection store = openStore()) {
       assertEquals(
           "Load the orders, every hour",
@@ -289,6 +299,142 @@ class McpHarvesterTest {
   }
 
   @Test
+  void projectsWhoseNamesShareABeginningStayApart() throws Exception {
+    harvester().harvest(configuration);
+    variables.setVariable(McpHarvester.VARIABLE_PROJECT_NAME, PROJECT + ":eu");
+    configuration.setHarvestingRuntime(false);
+    harvester().harvest(configuration);
+    variables.setVariable(McpHarvester.VARIABLE_PROJECT_NAME, PROJECT);
+    configuration.setHarvestingRuntime(true);
+
+    // Harvesting sales again doesn't touch sales:eu
+    assertEquals(0, harvester().harvest(configuration).written());
+    try (IMcpKnowledgeStoreConnection store = openStore()) {
+      assertEquals(Set.of(PROJECT, PROJECT + ":eu"), store.getProjects());
+      assertNotNull(
+          store.getNode(McpIds.fileNode(McpIds.LABEL_PIPELINE, PROJECT + ":eu", "load.hpl")));
+    }
+  }
+
+  @Test
+  void anUnregisteredProjectIsRemoved() throws Exception {
+    variables.setVariable(McpHarvester.VARIABLE_PROJECT_NAME, "gone");
+    harvester().harvest(configuration);
+    variables.setVariable(McpHarvester.VARIABLE_PROJECT_NAME, PROJECT);
+
+    // The registered projects are unknown: nothing is removed
+    assertEquals(0, harvester().harvest(configuration).removedProjects());
+
+    registered = Map.of(PROJECT, home.toString());
+    McpHarvester.Result result = harvester().harvest(configuration);
+    assertEquals(1, result.removedProjects());
+    assertTrue(result.removed() > 0, result.toString());
+    try (IMcpKnowledgeStoreConnection store = openStore()) {
+      assertEquals(Set.of(PROJECT), store.getProjects());
+      assertNull(store.getNode(McpIds.projectNode("gone")));
+      // The installation stays
+      assertNotNull(store.getNode("transform-type:McpTestTransform"));
+    }
+  }
+
+  @Test
+  void theHarvestedProjectStaysWhenItIsNotRegistered() throws Exception {
+    registered = Map.of("elsewhere", tempDir.resolve("elsewhere").toString());
+    harvester().harvest(configuration);
+    McpHarvester.Result second = harvester().harvest(configuration);
+    assertEquals(0, second.written(), second.toString());
+    try (IMcpKnowledgeStoreConnection store = openStore()) {
+      assertEquals(Set.of(PROJECT), store.getProjects());
+    }
+  }
+
+  @Test
+  void aMetadataTypeThatCantBeListedKeepsWhatTheStoreHas() throws Exception {
+    harvester().harvest(configuration);
+    metadataProvider.getSerializer(DatabaseMeta.class).delete("warehouse");
+
+    JsonMetadataProvider failing =
+        new JsonMetadataProvider(
+            Encr.getEncoder(), home.resolve("metadata").toString(), variables) {
+          @Override
+          public <T extends IHopMetadata> IHopMetadataSerializer<T> getSerializer(
+              Class<T> managedClass) throws HopException {
+            IHopMetadataSerializer<T> serializer = super.getSerializer(managedClass);
+            if (managedClass != WebService.class) {
+              return serializer;
+            }
+            IHopMetadataSerializer<T> unlistable = spy(serializer);
+            doThrow(new HopException("unreadable folder")).when(unlistable).listObjectNames();
+            return unlistable;
+          }
+        };
+    McpHarvester.Result result =
+        new McpHarvester(LogChannel.GENERAL, variables, failing)
+            .withRegisteredProjects(() -> registered)
+            .harvest(configuration);
+
+    // The deleted connection goes, the web service that couldn't be listed stays
+    assertEquals(1, result.removed(), result.toString());
+    try (IMcpKnowledgeStoreConnection store = openStore()) {
+      assertNull(store.getNode(McpIds.metadataNode(PROJECT, "rdbms", "warehouse")));
+      assertNotNull(store.getNode(McpIds.metadataNode(PROJECT, "web-service", "orders-service")));
+    }
+  }
+
+  @Test
+  void inheritedMetadataSaysWhereItIsDefined() throws Exception {
+    Path baseHome = tempDir.resolve("base");
+    JsonMetadataProvider parent =
+        new JsonMetadataProvider(
+            Encr.getEncoder(), baseHome.resolve("metadata").toString(), variables);
+    parent.getSerializer(DatabaseMeta.class).save(database("crm"));
+    // The project's own warehouse overrides the parent's
+    parent.getSerializer(DatabaseMeta.class).save(database("warehouse"));
+    JsonMetadataProvider hopConfig =
+        new JsonMetadataProvider(
+            Encr.getEncoder(), tempDir.resolve("config/metadata").toString(), variables);
+    hopConfig.getSerializer(DatabaseMeta.class).save(database("audit"));
+    Path sharedFolder = tempDir.resolve("shared");
+    new JsonMetadataProvider(Encr.getEncoder(), sharedFolder.toString(), variables)
+        .getSerializer(DatabaseMeta.class)
+        .save(database("finance"));
+    SharedMetadataProvider shared =
+        new SharedMetadataProvider(variables, sharedFolder.toString(), sharedFolder.toString());
+    MultiMetadataProvider multi =
+        new MultiMetadataProvider(variables, shared, hopConfig, parent, metadataProvider);
+    // The harvested project needn't be registered for its own folder to count as its own
+    registered = Map.of("base", baseHome.toString());
+
+    new McpHarvester(LogChannel.GENERAL, variables, multi)
+        .withRegisteredProjects(() -> registered)
+        .harvest(configuration);
+
+    try (IMcpKnowledgeStoreConnection store = openStore()) {
+      assertDefinedIn(store, "warehouse", PROJECT, false);
+      assertDefinedIn(store, "crm", "base", true);
+      assertDefinedIn(store, "audit", ProjectHarvester.DEFINED_IN_METADATA_FOLDER, true);
+      assertDefinedIn(store, "finance", ProjectHarvester.DEFINED_IN_SHARED, true);
+      // Where, never a path
+      String content = new String(Files.readAllBytes(storeFile), StandardCharsets.ISO_8859_1);
+      assertFalse(content.contains(baseHome.toString()), "a folder is in the store");
+    }
+  }
+
+  private static DatabaseMeta database(String name) {
+    return new DatabaseMeta(name, "SQLITE", "Native", null, name + ".db", null, "sa", null);
+  }
+
+  private static void assertDefinedIn(
+      IMcpKnowledgeStoreConnection store, String name, String definedIn, boolean inherited)
+      throws HopException {
+    HarvestNode node = store.getNode(McpIds.metadataNode(PROJECT, "rdbms", name));
+    assertNotNull(node, name);
+    assertEquals(definedIn, node.properties().get(ProjectHarvester.PROPERTY_DEFINED_IN), name);
+    assertEquals(
+        Boolean.toString(inherited), node.properties().get(ProjectHarvester.PROPERTY_INHERITED));
+  }
+
+  @Test
   void noSecretEndsUpInTheStore() throws Exception {
     harvester().harvest(configuration);
 
@@ -323,8 +469,8 @@ class McpHarvesterTest {
     McpHarvester.Result result = harvester().harvest(configuration);
     assertTrue(result.added() > 0);
     try (IMcpKnowledgeStoreConnection store = openStore()) {
-      assertTrue(store.getSourceHashes(McpIds.projectPrefix(PROJECT)).isEmpty());
-      assertEquals(Map.of(), store.getSourceHashes("project:"));
+      assertTrue(store.getSourceHashes(PROJECT).isEmpty());
+      assertEquals(Set.of(), store.getProjects());
     }
   }
 

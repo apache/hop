@@ -168,6 +168,13 @@ for expected in \
     failures=$((failures + 1))
   fi
 done
+# The project's own connection says it is defined in this project
+if grep -aqF '"definedIn":"default","inherited":"false"' "$STORE"; then
+  echo "OK: the connection is defined in the project"
+else
+  echo "FAIL: the connection doesn't say where it is defined"
+  failures=$((failures + 1))
+fi
 if grep -aqF "archive/old-load.hpl" "$STORE"; then
   echo "FAIL: the excluded archive folder was harvested"
   failures=$((failures + 1))

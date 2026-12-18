@@ -48,7 +48,7 @@ In Hop Gui, the *Harvest* button of the MCP configuration editor does the same a
 |Layer|What|Kept
 |Hop installation|Transform, action, metadata, database, VFS and variable resolver types|ID, name, description, category, keywords and documentation link
 |Project|Pipelines and workflows|Name, description and path, their transforms or actions with type, description and hops, the metadata objects and the pipelines or workflows they name, and the variables they use
-|Project|Metadata objects|Name and type, and the metadata objects and files they name
+|Project|Metadata objects|Name and type, where the object is defined, and the metadata objects and files they name
 |Project|Variables|The names of the variables the project defines or its files use, with the description from the project configuration
 |Project|Project|Name, parent project and environment
 |===
@@ -56,13 +56,23 @@ In Hop Gui, the *Harvest* button of the MCP configuration editor does the same a
 Values are never harvested: no passwords, no connection settings, no variable values, no SQL.
 A name given as a variable expression, such as a connection named `'${DB_CONNECTION}'`, is left out.
 
+The metadata objects of a project include those it inherits: from a parent project, the shared metadata or the Hop configuration.
+Each object says where it is defined (`definedIn`): the name of a project, `shared`, `metadata-folder` (a metadata folder outside the registered projects, such as the one of the Hop configuration), `export-file` or `other`, and `inherited` is `true` when that isn't the harvested project.
+Folders and paths are not stored.
+
 == Incremental harvest
 
 Each pipeline, workflow, metadata object and plugin is a source of its own.
 A harvest compares the content of every source with what the store has, and writes only what changed: a new source is added, a changed one is replaced, and a source that is gone is removed.
 A second harvest without changes writes nothing.
 
+A harvest is written in one transaction: a reader sees the store as it was before or after the harvest, never halfway.
+When the objects of a metadata type can't be listed, what the store has for that type is kept.
+
 Several projects can write to the same store: each project only replaces and removes its own sources.
+A harvest that runs while another one writes to the same store waits for it.
+
+A project that is no longer registered, for example because it was removed or renamed, is removed from the store by the next harvest into that store.
 
 == Leaving files out
 

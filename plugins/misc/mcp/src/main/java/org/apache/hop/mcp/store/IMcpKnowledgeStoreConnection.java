@@ -17,8 +17,10 @@
 
 package org.apache.hop.mcp.store;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hop.core.exception.HopException;
 
 /** An open knowledge store. Not thread-safe: use one connection per thread. */
@@ -28,20 +30,33 @@ public interface IMcpKnowledgeStoreConnection extends AutoCloseable {
   void initialize() throws HopException;
 
   /**
-   * The content hash of every source whose id starts with the prefix.
+   * The content hash of every source of a project, or of the Hop installation.
    *
-   * @param sourceIdPrefix for example {@code project:my-project:}, empty for all sources
+   * @param project the project, null for the sources of the Hop installation
    * @return source id to content hash
    */
-  Map<String, String> getSourceHashes(String sourceIdPrefix) throws HopException;
+  Map<String, String> getSourceHashes(String project) throws HopException;
+
+  /** The projects that have sources in the store. */
+  Set<String> getProjects() throws HopException;
+
+  /**
+   * Write a harvest in one transaction: replace the given sources (or add the new ones) and remove
+   * the sources with the given ids. When anything fails, the store is left as it was.
+   */
+  void write(List<HarvestSource> replace, Collection<String> delete) throws HopException;
 
   /**
    * Replace the nodes and edges of a source in one transaction, or add them when the source is new.
    */
-  void replaceSource(HarvestSource source) throws HopException;
+  default void replaceSource(HarvestSource source) throws HopException {
+    write(List.of(source), List.of());
+  }
 
   /** Remove a source with its nodes and edges. Nothing happens when it isn't there. */
-  void deleteSource(String sourceId) throws HopException;
+  default void deleteSource(String sourceId) throws HopException {
+    write(List.of(), List.of(sourceId));
+  }
 
   /** The node with this id, or null. */
   HarvestNode getNode(String id) throws HopException;

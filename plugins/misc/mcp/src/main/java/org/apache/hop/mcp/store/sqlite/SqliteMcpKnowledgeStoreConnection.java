@@ -27,10 +27,13 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.database.Database;
 import org.apache.hop.core.exception.HopException;
@@ -43,12 +46,19 @@ import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
 public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConnection {
 
   /** Raise it, and migrate in {@link #initialize()}, when the tables change. */
-  static final int SCHEMA_VERSION = 1;
+  static final int SCHEMA_VERSION = 2;
+
+  /** How long a write waits for another connection that is writing, in milliseconds. */
+  static final int BUSY_TIMEOUT_MS = 30_000;
+
+  private static final String[] TABLES = {"mcp_edge", "mcp_node", "mcp_source", "mcp_store_info"};
 
   private static final String[] CREATE_STATEMENTS = {
     "CREATE TABLE IF NOT EXISTS mcp_store_info (name TEXT PRIMARY KEY, value TEXT)",
     "CREATE TABLE IF NOT EXISTS mcp_source ("
-        + "source_id TEXT PRIMARY KEY, content_hash TEXT NOT NULL, harvested_at TEXT NOT NULL)",
+        + "source_id TEXT PRIMARY KEY, project TEXT, content_hash TEXT NOT NULL, "
+        + "harvested_at TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS mcp_source_project ON mcp_source (project)",
     "CREATE TABLE IF NOT EXISTS mcp_node ("
         + "id TEXT PRIMARY KEY, project TEXT, label TEXT NOT NULL, name TEXT, "
         + "source_id TEXT NOT NULL, properties TEXT, text_content TEXT)",
@@ -75,6 +85,14 @@ public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConn
     if (connection == null) {
       throw new HopException("The SQLite MCP knowledge store did not open a connection");
     }
+    try (Statement statement = connection.createStatement()) {
+      // Another harvest, or a reader such as the MCP server, may be using the same file: wait for
+      // it instead of failing with SQLITE_BUSY. In WAL mode readers don't block the writer.
+      statement.execute("PRAGMA busy_timeout = " + BUSY_TIMEOUT_MS);
+      statement.execute("PRAGMA journal_mode = WAL");
+    } catch (SQLException e) {
+      throw new HopException("Unable to set up the SQLite MCP knowledge store", e);
+    }
   }
 
   @Override
@@ -82,6 +100,15 @@ public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConn
     inTransaction(
         () -> {
           try (Statement statement = connection.createStatement()) {
+            statement.execute(CREATE_STATEMENTS[0]);
+            Integer stored = readSchemaVersion();
+            if (stored != null && stored < SCHEMA_VERSION) {
+              // The store only holds what a harvest writes: start again, the next harvest fills it.
+              for (String table : TABLES) {
+                statement.execute("DROP TABLE IF EXISTS " + table);
+              }
+              statement.execute(CREATE_STATEMENTS[0]);
+            }
             for (String sql : CREATE_STATEMENTS) {
               statement.execute(sql);
             }
@@ -116,16 +143,16 @@ public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConn
   }
 
   @Override
-  public Map<String, String> getSourceHashes(String sourceIdPrefix) throws HopException {
-    String prefix = StringUtils.defaultString(sourceIdPrefix);
+  public Map<String, String> getSourceHashes(String project) throws HopException {
     Map<String, String> hashes = new TreeMap<>();
-    // substr() instead of LIKE: a source id can hold % and _, which LIKE reads as wildcards.
-    try (PreparedStatement select =
-        connection.prepareStatement(
-            "SELECT source_id, content_hash FROM mcp_source "
-                + "WHERE substr(source_id, 1, ?) = ?")) {
-      select.setInt(1, prefix.length());
-      select.setString(2, prefix);
+    String sql =
+        project == null
+            ? "SELECT source_id, content_hash FROM mcp_source WHERE project IS NULL"
+            : "SELECT source_id, content_hash FROM mcp_source WHERE project = ?";
+    try (PreparedStatement select = connection.prepareStatement(sql)) {
+      if (project != null) {
+        select.setString(1, project);
+      }
       try (ResultSet resultSet = select.executeQuery()) {
         while (resultSet.next()) {
           hashes.put(resultSet.getString(1), resultSet.getString(2));
@@ -138,56 +165,76 @@ public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConn
   }
 
   @Override
-  public void replaceSource(HarvestSource source) throws HopException {
-    String hash = source.contentHash();
+  public Set<String> getProjects() throws HopException {
+    Set<String> projects = new TreeSet<>();
+    try (Statement statement = connection.createStatement();
+        ResultSet resultSet =
+            statement.executeQuery(
+                "SELECT DISTINCT project FROM mcp_source WHERE project IS NOT NULL")) {
+      while (resultSet.next()) {
+        projects.add(resultSet.getString(1));
+      }
+    } catch (SQLException e) {
+      throw new HopException("Unable to read the projects of the MCP knowledge store", e);
+    }
+    return projects;
+  }
+
+  @Override
+  public void write(List<HarvestSource> replace, Collection<String> delete) throws HopException {
     inTransaction(
         () -> {
-          deleteSourceRows(source.sourceId());
-          try (PreparedStatement insertNode =
-              connection.prepareStatement(
-                  "INSERT OR REPLACE INTO mcp_node ("
-                      + NODE_COLUMNS
-                      + ") VALUES (?, ?, ?, ?, ?, ?, ?)")) {
-            for (HarvestNode node : source.nodes()) {
-              insertNode.setString(1, node.id());
-              insertNode.setString(2, node.project());
-              insertNode.setString(3, node.label());
-              insertNode.setString(4, node.name());
-              insertNode.setString(5, source.sourceId());
-              insertNode.setString(6, toJson(node.properties()));
-              insertNode.setString(7, node.textContent());
-              insertNode.addBatch();
-            }
-            insertNode.executeBatch();
+          for (String sourceId : delete) {
+            deleteSourceRows(sourceId);
           }
-          try (PreparedStatement insertEdge =
-              connection.prepareStatement(
-                  "INSERT OR REPLACE INTO mcp_edge (from_id, type, to_id, source_id) "
-                      + "VALUES (?, ?, ?, ?)")) {
-            for (HarvestEdge edge : source.edges()) {
-              insertEdge.setString(1, edge.fromId());
-              insertEdge.setString(2, edge.type());
-              insertEdge.setString(3, edge.toId());
-              insertEdge.setString(4, source.sourceId());
-              insertEdge.addBatch();
-            }
-            insertEdge.executeBatch();
-          }
-          try (PreparedStatement insertSource =
-              connection.prepareStatement(
-                  "INSERT INTO mcp_source (source_id, content_hash, harvested_at) "
-                      + "VALUES (?, ?, ?)")) {
-            insertSource.setString(1, source.sourceId());
-            insertSource.setString(2, hash);
-            insertSource.setString(3, Instant.now().toString());
-            insertSource.executeUpdate();
+          for (HarvestSource source : replace) {
+            insertSource(source);
           }
         });
   }
 
-  @Override
-  public void deleteSource(String sourceId) throws HopException {
-    inTransaction(() -> deleteSourceRows(sourceId));
+  private void insertSource(HarvestSource source) throws SQLException, HopException {
+    deleteSourceRows(source.sourceId());
+    try (PreparedStatement insertNode =
+        connection.prepareStatement(
+            "INSERT OR REPLACE INTO mcp_node ("
+                + NODE_COLUMNS
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?)")) {
+      for (HarvestNode node : source.nodes()) {
+        insertNode.setString(1, node.id());
+        insertNode.setString(2, node.project());
+        insertNode.setString(3, node.label());
+        insertNode.setString(4, node.name());
+        insertNode.setString(5, source.sourceId());
+        insertNode.setString(6, toJson(node.properties()));
+        insertNode.setString(7, node.textContent());
+        insertNode.addBatch();
+      }
+      insertNode.executeBatch();
+    }
+    try (PreparedStatement insertEdge =
+        connection.prepareStatement(
+            "INSERT OR REPLACE INTO mcp_edge (from_id, type, to_id, source_id) "
+                + "VALUES (?, ?, ?, ?)")) {
+      for (HarvestEdge edge : source.edges()) {
+        insertEdge.setString(1, edge.fromId());
+        insertEdge.setString(2, edge.type());
+        insertEdge.setString(3, edge.toId());
+        insertEdge.setString(4, source.sourceId());
+        insertEdge.addBatch();
+      }
+      insertEdge.executeBatch();
+    }
+    try (PreparedStatement insertSource =
+        connection.prepareStatement(
+            "INSERT INTO mcp_source (source_id, project, content_hash, harvested_at) "
+                + "VALUES (?, ?, ?, ?)")) {
+      insertSource.setString(1, source.sourceId());
+      insertSource.setString(2, source.project());
+      insertSource.setString(3, source.contentHash());
+      insertSource.setString(4, Instant.now().toString());
+      insertSource.executeUpdate();
+    }
   }
 
   private void deleteSourceRows(String sourceId) throws SQLException {

@@ -17,10 +17,13 @@
 
 package org.apache.hop.mcp.harvest;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import org.apache.commons.lang3.StringUtils;
@@ -49,9 +52,15 @@ public class McpHarvester {
   private final ILogChannel log;
   private final IVariables variables;
   private final IHopMetadataProvider metadataProvider;
+  private Supplier<Map<String, String>> registeredProjects = RegisteredProjects::read;
 
-  /** What a harvest did, in numbers of sources. */
-  public record Result(int added, int updated, int unchanged, int removed) {
+  /**
+   * What a harvest did, in numbers of sources.
+   *
+   * @param removedProjects the projects whose knowledge was removed because they are no longer
+   *     registered
+   */
+  public record Result(int added, int updated, int unchanged, int removed, int removedProjects) {
     public int written() {
       return added + updated + removed;
     }
@@ -62,6 +71,15 @@ public class McpHarvester {
     this.log = log;
     this.variables = variables;
     this.metadataProvider = metadataProvider;
+  }
+
+  /**
+   * Where the registered projects come from, name to home folder. The default reads them from the
+   * Hop configuration. A null map means they are unknown: no project is removed then.
+   */
+  public McpHarvester withRegisteredProjects(Supplier<Map<String, String>> registeredProjects) {
+    this.registeredProjects = registeredProjects;
+    return this;
   }
 
   /** Create the knowledge store of the configuration, when it isn't there yet. */
@@ -93,59 +111,85 @@ public class McpHarvester {
       }
     }
 
-    int[] counts = new int[4];
+    Map<String, String> registered = registeredProjects.get();
     try (IMcpKnowledgeStoreConnection connection = connect(configuration)) {
       connection.initialize();
+      Plan plan = new Plan();
       if (configuration.isHarvestingRuntime()) {
         List<HarvestSource> sources = new RuntimeHarvester(PluginRegistry.getInstance()).harvest();
-        write(connection, McpIds.RUNTIME_PREFIX, sources, counts);
+        plan.add(connection.getSourceHashes(null), sources, List.of());
       }
       if (configuration.isHarvestingProject()) {
-        List<HarvestSource> sources =
+        ProjectHarvester.Harvest harvest =
             new ProjectHarvester(log, variables, metadataProvider, excluded)
+                .withRegisteredProjects(registered)
                 .harvest(
                     project,
                     projectHome,
                     StringUtils.trimToNull(variables.getVariable(VARIABLE_PARENT_PROJECT_NAME)),
                     StringUtils.trimToNull(variables.getVariable(VARIABLE_ENVIRONMENT_NAME)));
-        write(connection, McpIds.projectPrefix(project), sources, counts);
+        plan.add(
+            connection.getSourceHashes(project),
+            harvest.sources(),
+            harvest.unlistedSourcePrefixes());
       }
+      int removedProjects = 0;
+      if (registered != null) {
+        for (String stored : connection.getProjects()) {
+          if (!stored.equals(project) && !registered.containsKey(stored)) {
+            log.logBasic("Removing the knowledge of project '" + stored + "': it isn't registered");
+            for (String sourceId : connection.getSourceHashes(stored).keySet()) {
+              if (plan.delete.add(sourceId)) {
+                plan.removed++;
+              }
+            }
+            removedProjects++;
+          }
+        }
+      }
+      // One transaction: a reader sees the store before or after this harvest, never halfway.
+      connection.write(plan.replace, plan.delete);
+      return new Result(plan.added, plan.updated, plan.unchanged, plan.removed, removedProjects);
     }
-    return new Result(counts[0], counts[1], counts[2], counts[3]);
   }
 
-  /**
-   * Write the sources under one prefix: new and changed ones, and remove the ones with that prefix
-   * that were not harvested this time.
-   */
-  private void write(
-      IMcpKnowledgeStoreConnection connection,
-      String prefix,
-      List<HarvestSource> sources,
-      int[] counts)
-      throws HopException {
-    Map<String, String> known = connection.getSourceHashes(prefix);
-    Set<String> harvested = new HashSet<>();
-    for (HarvestSource source : sources) {
-      if (!harvested.add(source.sourceId())) {
-        log.logError("Source '" + source.sourceId() + "' was harvested twice, keeping the first");
-        continue;
+  /** The sources to write and to delete, and their numbers. */
+  private final class Plan {
+    private final List<HarvestSource> replace = new ArrayList<>();
+    private final Set<String> delete = new LinkedHashSet<>();
+    private int added;
+    private int updated;
+    private int unchanged;
+    private int removed;
+
+    /**
+     * Plan one layer: new and changed sources are written, and the ones the store has that were not
+     * harvested this time are deleted, except those that start with a kept prefix.
+     */
+    void add(Map<String, String> known, List<HarvestSource> sources, List<String> keptPrefixes) {
+      Set<String> harvested = new HashSet<>();
+      for (HarvestSource source : sources) {
+        if (!harvested.add(source.sourceId())) {
+          log.logError("Source '" + source.sourceId() + "' was harvested twice, keeping the first");
+          continue;
+        }
+        String knownHash = known.get(source.sourceId());
+        if (knownHash == null) {
+          replace.add(source);
+          added++;
+        } else if (!knownHash.equals(source.contentHash())) {
+          replace.add(source);
+          updated++;
+        } else {
+          unchanged++;
+        }
       }
-      String knownHash = known.get(source.sourceId());
-      if (knownHash == null) {
-        connection.replaceSource(source);
-        counts[0]++;
-      } else if (!knownHash.equals(source.contentHash())) {
-        connection.replaceSource(source);
-        counts[1]++;
-      } else {
-        counts[2]++;
-      }
-    }
-    for (String sourceId : known.keySet()) {
-      if (!harvested.contains(sourceId)) {
-        connection.deleteSource(sourceId);
-        counts[3]++;
+      for (String sourceId : known.keySet()) {
+        if (!harvested.contains(sourceId)
+            && keptPrefixes.stream().noneMatch(sourceId::startsWith)) {
+          delete.add(sourceId);
+          removed++;
+        }
       }
     }
   }

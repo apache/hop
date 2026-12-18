@@ -47,22 +47,39 @@ public final class McpIds {
 
   private McpIds() {}
 
+  /**
+   * A name as one part of an id: {@code %}, {@code :}, {@code #} and {@code /} are written as
+   * {@code %25}, {@code %3A}, {@code %23} and {@code %2F}, so that the parts of an id can't run
+   * into each other. Projects {@code sales} and {@code sales:eu} then never share a prefix.
+   */
+  public static String escape(String name) {
+    return escapePath(name).replace("/", "%2F");
+  }
+
+  /** A relative path as one part of an id: as {@link #escape(String)}, keeping the slashes. */
+  public static String escapePath(String path) {
+    if (path == null) {
+      return "";
+    }
+    return path.replace("%", "%25").replace(":", "%3A").replace("#", "%23");
+  }
+
   /** A type that the Hop installation provides, such as a transform plugin. */
   public static String runtimeNode(String label, String pluginId) {
-    return label + ":" + pluginId;
+    return label + ":" + escape(pluginId);
   }
 
   public static String runtimeSource(String label, String pluginId) {
-    return RUNTIME_PREFIX + label + ":" + pluginId;
+    return RUNTIME_PREFIX + label + ":" + escape(pluginId);
   }
 
   /** All the sources of one project start with this. */
   public static String projectPrefix(String project) {
-    return "project:" + project + ":";
+    return "project:" + escape(project) + ":";
   }
 
   public static String projectNode(String project) {
-    return "project:" + project;
+    return "project:" + escape(project);
   }
 
   public static String projectSource(String project) {
@@ -74,28 +91,33 @@ public final class McpIds {
   }
 
   public static String fileSource(String project, String relativePath) {
-    return projectPrefix(project) + "file:" + relativePath;
+    return projectPrefix(project) + "file:" + escapePath(relativePath);
+  }
+
+  /** The sources of the objects of one metadata type of a project start with this. */
+  public static String metadataTypeSourcePrefix(String project, String key) {
+    return projectPrefix(project) + "metadata:" + escape(key) + "/";
   }
 
   public static String metadataSource(String project, String key, String name) {
-    return projectPrefix(project) + "metadata:" + key + "/" + name;
+    return metadataTypeSourcePrefix(project, key) + escape(name);
   }
 
   /** A pipeline or workflow file, by its path relative to the project home. */
   public static String fileNode(String label, String project, String relativePath) {
-    return label + ":" + project + ":" + relativePath;
+    return label + ":" + escape(project) + ":" + escapePath(relativePath);
   }
 
   /** A transform in a pipeline or an action in a workflow. */
   public static String partNode(String label, String project, String relativePath, String name) {
-    return label + ":" + project + ":" + relativePath + "#" + name;
+    return label + ":" + escape(project) + ":" + escapePath(relativePath) + "#" + escape(name);
   }
 
   public static String metadataNode(String project, String key, String name) {
-    return LABEL_METADATA + ":" + project + ":" + key + "/" + name;
+    return LABEL_METADATA + ":" + escape(project) + ":" + escape(key) + "/" + escape(name);
   }
 
   public static String variableNode(String project, String name) {
-    return LABEL_VARIABLE + ":" + project + ":" + name;
+    return LABEL_VARIABLE + ":" + escape(project) + ":" + escape(name);
   }
 }

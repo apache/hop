@@ -26,9 +26,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
@@ -144,23 +146,125 @@ class SqliteMcpKnowledgeStoreTest {
       assertTrue(connection.getEdges("c").isEmpty());
       assertNotNull(connection.getNode("c"));
       assertEquals(
-          Map.of("s2", connection.getSourceHashes("").get("s2")), connection.getSourceHashes(""));
+          Map.of("s2", connection.getSourceHashes(null).get("s2")),
+          connection.getSourceHashes(null));
     }
   }
 
   @Test
-  void sourceHashesAreSelectedByPrefixLiterally() throws Exception {
+  void sourceHashesAreSelectedByProject() throws Exception {
     try (IMcpKnowledgeStoreConnection connection = connect()) {
-      HarvestSource percent = new HarvestSource("project:a%b:x", List.of(), List.of());
-      HarvestSource other = new HarvestSource("project:aXb:x", List.of(), List.of());
-      connection.replaceSource(percent);
-      connection.replaceSource(other);
+      HarvestSource percent = new HarvestSource("s1", "a%b", List.of(), List.of());
+      HarvestSource other = new HarvestSource("s2", "aXb", List.of(), List.of());
+      HarvestSource longer = new HarvestSource("s3", "a%b:eu", List.of(), List.of());
+      HarvestSource runtime = new HarvestSource("s4", List.of(), List.of());
+      connection.write(List.of(percent, other, longer, runtime), List.of());
 
-      // A % or _ in a project name is no wildcard
+      // No wildcards, no prefixes: one project is one project
+      assertEquals(Map.of("s1", percent.contentHash()), connection.getSourceHashes("a%b"));
+      assertEquals(Map.of("s4", runtime.contentHash()), connection.getSourceHashes(null));
+      assertEquals(Set.of("a%b", "aXb", "a%b:eu"), connection.getProjects());
+    }
+  }
+
+  @Test
+  void writeReplacesAndDeletesInOneGo() throws Exception {
+    try (IMcpKnowledgeStoreConnection connection = connect()) {
+      connection.write(
+          List.of(
+              new HarvestSource("s1", "p", List.of(node("a", "p", "pipeline", "s1")), List.of()),
+              new HarvestSource("s2", "p", List.of(node("b", "p", "pipeline", "s2")), List.of())),
+          List.of());
+      HarvestSource changed =
+          new HarvestSource("s2", "p", List.of(node("c", "p", "pipeline", "s2")), List.of());
+      connection.write(List.of(changed), List.of("s1", "missing"));
+
+      assertEquals(Map.of("s2", changed.contentHash()), connection.getSourceHashes("p"));
+      assertNull(connection.getNode("a"));
+      assertNull(connection.getNode("b"));
+      assertNotNull(connection.getNode("c"));
+    }
+  }
+
+  @Test
+  void aFailedWriteChangesNothing() throws Exception {
+    try (IMcpKnowledgeStoreConnection connection = connect()) {
+      HarvestSource first =
+          new HarvestSource("s1", "p", List.of(node("a", "p", "pipeline", "s1")), List.of());
+      connection.write(List.of(first), List.of());
+
+      // The delete and the first source are fine, the second source breaks NOT NULL
+      HarvestSource good =
+          new HarvestSource("s2", "p", List.of(node("b", "p", "pipeline", "s2")), List.of());
+      HarvestSource broken =
+          new HarvestSource("s3", "p", List.of(node("c", "p", null, "s3")), List.of());
+      assertThrows(
+          HopException.class, () -> connection.write(List.of(good, broken), List.of("s1")));
+
+      assertEquals(Map.of("s1", first.contentHash()), connection.getSourceHashes("p"));
+      assertNotNull(connection.getNode("a"));
+      assertNull(connection.getNode("b"));
+    }
+  }
+
+  @Test
+  void aWriteWaitsForAnotherWriter() throws Exception {
+    try (IMcpKnowledgeStoreConnection connection = connect()) {
+      // Another process holds the write lock for longer than the 3 seconds SQLite JDBC waits by
+      // default
+      Connection other = DriverManager.getConnection(url());
+      Statement statement = other.createStatement();
+      statement.execute("BEGIN IMMEDIATE");
+      Thread release =
+          new Thread(
+              () -> {
+                try {
+                  Thread.sleep(4_000);
+                  statement.execute("COMMIT");
+                  other.close();
+                } catch (Exception e) {
+                  throw new IllegalStateException(e);
+                }
+              });
+      release.start();
+      try {
+        HarvestSource source =
+            new HarvestSource("s1", "p", List.of(node("a", "p", "pipeline", "s1")), List.of());
+        connection.write(List.of(source), List.of());
+        assertNotNull(connection.getNode("a"));
+      } finally {
+        release.join();
+      }
+    }
+  }
+
+  @Test
+  void aStoreOfAnOlderSchemaIsRebuilt() throws Exception {
+    try (IMcpKnowledgeStoreConnection connection = connect()) {
+      connection.write(
+          List.of(
+              new HarvestSource("s1", "p", List.of(node("a", "p", "pipeline", "s1")), List.of())),
+          List.of());
+    }
+    try (Connection connection = DriverManager.getConnection(url());
+        Statement statement = connection.createStatement()) {
+      statement.executeUpdate(
+          "UPDATE mcp_store_info SET value = '1' WHERE name = 'schema_version'");
+    }
+    try (IMcpKnowledgeStoreConnection connection = connect()) {
+      // Emptied for the next harvest to fill
+      assertNull(connection.getNode("a"));
+      assertEquals(Set.of(), connection.getProjects());
+    }
+    try (Connection connection = DriverManager.getConnection(url());
+        Statement statement = connection.createStatement();
+        ResultSet resultSet =
+            statement.executeQuery(
+                "SELECT value FROM mcp_store_info WHERE name = 'schema_version'")) {
+      assertTrue(resultSet.next());
       assertEquals(
-          Map.of("project:a%b:x", percent.contentHash()),
-          connection.getSourceHashes("project:a%b:"));
-      assertEquals(2, connection.getSourceHashes("project:").size());
+          Integer.toString(SqliteMcpKnowledgeStoreConnection.SCHEMA_VERSION),
+          resultSet.getString(1));
     }
   }
 
@@ -186,7 +290,7 @@ class SqliteMcpKnowledgeStoreTest {
     try (IMcpKnowledgeStoreConnection connection = connect()) {
       connection.replaceSource(
           new HarvestSource("s1", List.of(node("a", "p", "pipeline", "s1")), List.of()));
-      String hash = connection.getSourceHashes("").get("s1");
+      String hash = connection.getSourceHashes(null).get("s1");
 
       // A node without a label breaks the NOT NULL constraint halfway through the replace
       HarvestSource broken =
@@ -198,7 +302,7 @@ class SqliteMcpKnowledgeStoreTest {
 
       assertNotNull(connection.getNode("a"));
       assertNull(connection.getNode("b"));
-      assertEquals(hash, connection.getSourceHashes("").get("s1"));
+      assertEquals(hash, connection.getSourceHashes(null).get("s1"));
     }
   }
 
@@ -207,8 +311,7 @@ class SqliteMcpKnowledgeStoreTest {
     try (IMcpKnowledgeStoreConnection connection = connect()) {
       // created
     }
-    String url = "jdbc:sqlite:" + tempDir.resolve("sub/folder/store.db");
-    try (Connection connection = DriverManager.getConnection(url);
+    try (Connection connection = DriverManager.getConnection(url());
         Statement statement = connection.createStatement()) {
       statement.executeUpdate(
           "UPDATE mcp_store_info SET value = '"
@@ -225,6 +328,10 @@ class SqliteMcpKnowledgeStoreTest {
     assertThrows(HopException.class, () -> store.getRealFilename(variables));
     store.setFilename("${UNDEFINED_FOLDER}/store.db");
     assertThrows(HopException.class, () -> store.getRealFilename(variables));
+  }
+
+  private String url() {
+    return "jdbc:sqlite:" + tempDir.resolve("sub/folder/store.db");
   }
 
   private static List<String> ids(List<HarvestNode> nodes) {

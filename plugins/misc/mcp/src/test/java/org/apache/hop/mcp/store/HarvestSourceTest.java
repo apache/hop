@@ -74,5 +74,9 @@ class HarvestSourceTest {
         hash,
         new HarvestSource("s2", List.of(node("x", Map.of("a", "1"), "t")), List.of())
             .contentHash());
+    assertNotEquals(
+        hash,
+        new HarvestSource("s", "p", List.of(node("x", Map.of("a", "1"), "t")), List.of())
+            .contentHash());
   }
 }
