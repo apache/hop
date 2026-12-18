@@ -1225,6 +1225,7 @@ public class GuiCompositeWidgets {
       case FILENAME:
         Button wbBrowse = new Button(parent, SWT.PUSH);
         wbBrowse.setText(BaseMessages.getString("System.Button.Browse"));
+        PropsUi.setLook(wbBrowse);
         layoutControlOnRight(lastControl, wbBrowse, label, useNewLayout);
         actionWidgetsMap.put(guiElements.getId(), wbBrowse);
         actionControl = wbBrowse;
@@ -1232,6 +1233,7 @@ public class GuiCompositeWidgets {
       case FOLDER:
         wbBrowse = new Button(parent, SWT.PUSH);
         wbBrowse.setText(BaseMessages.getString("System.Button.Browse"));
+        PropsUi.setLook(wbBrowse);
         layoutControlOnRight(lastControl, wbBrowse, label, useNewLayout);
         actionWidgetsMap.put(guiElements.getId(), wbBrowse);
         actionControl = wbBrowse;
