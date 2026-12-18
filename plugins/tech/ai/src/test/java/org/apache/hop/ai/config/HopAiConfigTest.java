@@ -73,4 +73,23 @@ class HopAiConfigTest {
     assertEquals("Metadata names are case-sensitive.", copy.getExtraContext());
     assertEquals("${PROJECT_HOME}/AGENTS.md\n${PROJECT_HOME}/HOP.md", copy.getExtraContextFiles());
   }
+
+  @Test
+  void toolLimitsHaveDefaultsAndAreCopied() {
+    HopAiConfig config = new HopAiConfig();
+    assertEquals(HopAiConfig.DEFAULT_MAX_TOOL_CALLS, config.getMaxToolCalls());
+    assertEquals(HopAiConfig.DEFAULT_MAX_TOOL_RESULT_CHARS, config.getMaxToolResultChars());
+
+    // A configuration saved before the options existed reads 0: the defaults apply.
+    config.setMaxToolCalls(0);
+    config.setMaxToolResultChars(-1);
+    assertEquals(HopAiConfig.DEFAULT_MAX_TOOL_CALLS, config.getMaxToolCalls());
+    assertEquals(HopAiConfig.DEFAULT_MAX_TOOL_RESULT_CHARS, config.getMaxToolResultChars());
+
+    config.setMaxToolCalls(3);
+    config.setMaxToolResultChars(500);
+    HopAiConfig copy = new HopAiConfig(config);
+    assertEquals(3, copy.getMaxToolCalls());
+    assertEquals(500, copy.getMaxToolResultChars());
+  }
 }

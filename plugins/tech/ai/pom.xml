@@ -29,10 +29,37 @@
     <name>Hop Plugins Technology AI</name>
 
     <properties>
-        <langchain4j.version>1.20.2</langchain4j.version>
+        <langchain4j-mcp.version>1.22.0-beta32</langchain4j-mcp.version>
+        <!-- The version Language Model Chat ships: the libraries this plugin runs with. -->
+        <langchain4j.version>1.22.0</langchain4j.version>
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j</artifactId>
+            <version>${langchain4j.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- The MCP client of the AI Assistant. Only it and the langchain4j module it needs go in
+             this plugin's lib/: langchain4j-core, the HTTP client and Jackson already come with
+             Language Model Chat or Hop. -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-mcp</artifactId>
+            <version>${langchain4j-mcp.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>*</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-ollama</artifactId>

@@ -108,4 +108,29 @@ class AiAdvisorSessionArchiveTest {
     request.setArtifact((org.apache.hop.core.file.IHasFilename) () -> "/project/orders.hpl");
     assertEquals(restored, store.open(request));
   }
+
+  @Test
+  void toolCallsSurviveTheRoundTrip() {
+    AiAdvisorSession session = new AiAdvisorSession();
+    AiAdvisorTurn turn = new AiAdvisorTurn();
+    turn.setUserPrompt("Which fields?");
+    turn.getToolCalls()
+        .add(
+            new AiAdvisorToolCall(
+                "catalog", "lookup", "{\"name\":\"orders\"}", AiAdvisorToolCall.Outcome.OK, ""));
+    turn.getToolCalls()
+        .add(new AiAdvisorToolCall("catalog", "drop", "{}", AiAdvisorToolCall.Outcome.DENIED, ""));
+    session.addTurn(turn);
+
+    AiAdvisorSession restored =
+        AiAdvisorSessionArchive.fromMap(AiAdvisorSessionArchive.toMap(session));
+
+    List<AiAdvisorToolCall> calls = restored.getTurns().get(0).getToolCalls();
+    assertEquals(2, calls.size());
+    assertEquals("catalog", calls.get(0).getConnectionName());
+    assertEquals("lookup", calls.get(0).getToolName());
+    assertEquals("{\"name\":\"orders\"}", calls.get(0).getArgumentSummary());
+    assertEquals(AiAdvisorToolCall.Outcome.OK, calls.get(0).getOutcome());
+    assertEquals(AiAdvisorToolCall.Outcome.DENIED, calls.get(1).getOutcome());
+  }
 }

@@ -56,6 +56,7 @@ image::hop-gui/ai-advisor/ai-advisor-perspective.jpg[The AI Assistant perspectiv
   *Cancel the question* stops waiting, as *Stop* does.
   Exiting Hop GUI always stops a question that is still waiting; the session shows that it was not answered.
   Moving the assistant with *Float* or *Dock* is not a close: the question goes on in the new place.
+. *MCP tool calls per question* (default 10) and *Characters per MCP tool result* (default 20000) limit the tools the model may call while it answers. See <<mcp-tools>>.
 
 Create at least one named provider in the Metadata perspective (*AI Provider*) and use *Test* on the editor to confirm the endpoint responds.
 Put the API key in an xref:projects/projects-environments.adoc[environment] variable or a xref:metadata-types/variable-resolver/index.adoc[variable resolver], not as a literal in the metadata JSON. See <<secrets-and-personal-information>>.
@@ -260,6 +261,24 @@ The assistant can then answer questions such as who owns the table a pipeline lo
 Follow-up questions send what is checked, like the first one. Uncheck what the next question does not need.
 
 [[secrets-and-personal-information]]
+[[mcp-tools]]
+== MCP tools
+
+The model can look things up while it answers, with the tools of MCP servers: the fields of a table, a catalog entry, or whatever else a server offers.
+Create an xref:metadata-types/mcp-server-connection.adoc[MCP Server Connection] in the Metadata perspective, check *Use in the AI Assistant* on its *Tools* tab, and use *Test* to see which tools it offers.
+Every question then offers the allowed tools of those connections to the model.
+
+IMPORTANT: Tool results are sent to the AI provider of the question, together with the rest of the conversation. Only use servers whose answers you may send to that provider, and limit a connection to the tools the assistant needs with *Allowed tools*.
+
+* The conversation shows each call under the question: the tool, the server, a short summary of the arguments, and whether it worked.
+* A tool that the server marks as read-only (the MCP `readOnlyHint`) is called without asking. Before each call of any other tool, the assistant asks you, with the arguments. A call you don't allow is not made, and the model is told so.
+* Changes to the pipeline or workflow still come as proposals for the review dialog. The assistant never changes them through a tool.
+* *MCP tool calls per question* in Configuration → *Plugins* → *AI Assistant* limits the calls for one question; after that, the model answers with what it has. *Characters per MCP tool result* cuts long results.
+* A server that can't be reached is written to the log and left out; the question goes on with the tools of the other servers.
+* Models and providers without tool calling keep working as before: when a provider refuses a request with tools, the question is asked again without them, and later questions to that model go without tools until Hop GUI restarts. AI providers of the Hugging Face type and of other plugins are always asked without tools.
+* Header values of a connection, such as API keys, are never shown in the conversation, the saved conversations or the log.
+* Hop Web offers Streamable HTTP servers only.
+
 == Secrets and personal information
 
 The assistant is only as safe as the project you point it at.

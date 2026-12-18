@@ -1,0 +1,583 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.hop.ai.engine;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.langchain4j.agent.tool.ToolExecutionRequest;
+import dev.langchain4j.agent.tool.ToolSpecification;
+import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.SystemMessage;
+import dev.langchain4j.data.message.ToolExecutionResultMessage;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.exception.InvalidRequestException;
+import dev.langchain4j.model.chat.Capability;
+import dev.langchain4j.model.chat.ChatModel;
+import dev.langchain4j.model.chat.request.ChatRequest;
+import dev.langchain4j.model.chat.response.ChatResponse;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import org.apache.hop.ai.advisor.AiAdvisorPrompt;
+import org.apache.hop.ai.advisor.AiAdvisorRequest;
+import org.apache.hop.ai.metadata.AiProvider;
+import org.apache.hop.ai.metadata.McpServerArgument;
+import org.apache.hop.ai.metadata.McpServerConnection;
+import org.apache.hop.ai.metadata.McpServerHeader;
+import org.apache.hop.ai.metadata.McpTransportType;
+import org.apache.hop.ai.session.AiAdvisorSession;
+import org.apache.hop.ai.session.AiAdvisorSessionArchiveTestAccess;
+import org.apache.hop.ai.session.AiAdvisorToolCall;
+import org.apache.hop.ai.session.AiAdvisorToolCall.Outcome;
+import org.apache.hop.ai.session.AiAdvisorTurn;
+import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/** The AI Assistant's MCP tool calls, against a stub MCP server and a scripted model. */
+class AiToolLoopTest {
+
+  private static final String SECRET = "s3cr3t-header-value";
+
+  private StubMcpServer server;
+  private final IVariables variables = new Variables();
+
+  @BeforeAll
+  static void initHop() throws Exception {
+    HopClientEnvironment.init();
+  }
+
+  @BeforeEach
+  void startServer() throws Exception {
+    server = StubMcpServer.http();
+    AiAdvisorEngine.clearToolRefusals();
+  }
+
+  @AfterEach
+  void stopServer() {
+    server.close();
+    AiAdvisorEngine.clearToolRefusals();
+  }
+
+  /** A chat model that answers from a script and keeps the requests it got. */
+  static class ScriptedModel implements ChatModel {
+    final List<ChatRequest> requests = new ArrayList<>();
+    private final List<Function<ChatRequest, AiMessage>> script;
+    private final boolean refusesTools;
+
+    ScriptedModel(boolean refusesTools, List<Function<ChatRequest, AiMessage>> script) {
+      this.refusesTools = refusesTools;
+      this.script = script;
+    }
+
+    @Override
+    public ChatResponse doChat(ChatRequest request) {
+      requests.add(request);
+      if (refusesTools
+          && request.toolSpecifications() != null
+          && !request.toolSpecifications().isEmpty()) {
+        throw new InvalidRequestException("model does not support tools");
+      }
+      int step = Math.min(requests.size() - 1, script.size() - 1);
+      return ChatResponse.builder().aiMessage(script.get(step).apply(request)).build();
+    }
+  }
+
+  /** The handler of the UI: records the calls, and answers the approval question. */
+  static final class RecordingHandler implements IAiToolCallHandler {
+    final List<AiAdvisorToolCall> calls = new ArrayList<>();
+    final List<String> asked = new ArrayList<>();
+    private final boolean allow;
+
+    RecordingHandler(boolean allow) {
+      this.allow = allow;
+    }
+
+    @Override
+    public boolean approve(String connectionName, String toolName, String argumentSummary) {
+      asked.add(toolName);
+      return allow;
+    }
+
+    @Override
+    public void called(AiAdvisorToolCall call) {
+      calls.add(call);
+    }
+  }
+
+  private static AiMessage callTool(String name, String arguments) {
+    return AiMessage.from(
+        ToolExecutionRequest.builder().id("call-" + name).name(name).arguments(arguments).build());
+  }
+
+  private McpServerConnection httpConnection(String allowedTools) {
+    McpServerConnection connection = new McpServerConnection();
+    connection.setName("stub");
+    connection.setTransport(McpTransportType.STREAMABLE_HTTP);
+    connection.setUrl(server.url());
+    connection.setAllowedTools(allowedTools);
+    connection.setTimeoutSeconds("20");
+    return connection;
+  }
+
+  private static McpServerConnection stdioConnection() {
+    McpServerConnection connection = new McpServerConnection();
+    connection.setName("stub-stdio");
+    connection.setTransport(McpTransportType.STDIO);
+    connection.setCommand(Paths.get(System.getProperty("java.home"), "bin", "java").toString());
+    connection.getArguments().add(new McpServerArgument("-cp"));
+    connection.getArguments().add(new McpServerArgument(System.getProperty("java.class.path")));
+    connection.getArguments().add(new McpServerArgument(StubMcpServer.class.getName()));
+    connection.setTimeoutSeconds("30");
+    return connection;
+  }
+
+  private static List<ChatMessage> question() {
+    return List.of(new SystemMessage("You help with Hop."), new UserMessage("Which fields?"));
+  }
+
+  private AiToolLoop.Answer run(
+      ScriptedModel model,
+      McpServerConnection connection,
+      int maxCalls,
+      int maxChars,
+      IAiToolCallHandler handler)
+      throws Exception {
+    try (AiMcpTools tools = AiMcpTools.open(connection, variables)) {
+      return new AiToolLoop(model, "scripted", "test", tools, maxCalls, maxChars, handler, null)
+          .run(question(), null, null);
+    }
+  }
+
+  private static String toolResult(ChatRequest request) {
+    StringBuilder text = new StringBuilder();
+    for (ChatMessage message : request.messages()) {
+      if (message instanceof ToolExecutionResultMessage result) {
+        text.append(result.text()).append('\n');
+      }
+    }
+    return text.toString();
+  }
+
+  private static List<String> offered(ChatRequest request) {
+    List<String> names = new ArrayList<>();
+    for (ToolSpecification specification : request.toolSpecifications()) {
+      names.add(specification.name());
+    }
+    return names;
+  }
+
+  @Test
+  void toolResultReachesTheNextRequestOverHttp() throws Exception {
+    ScriptedModel model =
+        new ScriptedModel(
+            false,
+            List.of(
+                r -> callTool("lookup", "{\"name\":\"orders\"}"),
+                r -> AiMessage.from("The answer")));
+    RecordingHandler handler = new RecordingHandler(false);
+
+    AiToolLoop.Answer answer = run(model, httpConnection(""), 5, 1000, handler);
+
+    assertEquals("The answer", answer.result().getText());
+    // The protocol version is asked for: no probe for a newer one first.
+    assertEquals("initialize", server.methods.get(0));
+    assertEquals(List.of("lookup {\"name\":\"orders\"}"), server.calls);
+    assertEquals(2, model.requests.size());
+    assertTrue(toolResult(model.requests.get(1)).contains("looked up {\"name\":\"orders\"}"));
+    assertEquals(1, handler.calls.size());
+    assertEquals(Outcome.OK, handler.calls.get(0).getOutcome());
+    assertEquals("stub", handler.calls.get(0).getConnectionName());
+    assertEquals("lookup", handler.calls.get(0).getToolName());
+    assertTrue(handler.asked.isEmpty(), "a read-only tool runs without asking");
+  }
+
+  @Test
+  void toolResultReachesTheNextRequestOverStdio() throws Exception {
+    ScriptedModel model =
+        new ScriptedModel(
+            false,
+            List.of(
+                r -> callTool("lookup", "{\"name\":\"customers\"}"),
+                r -> AiMessage.from("The answer")));
+
+    AiToolLoop.Answer answer = run(model, stdioConnection(), 5, 1000, new RecordingHandler(false));
+
+    assertEquals("The answer", answer.result().getText());
+    assertTrue(
+        toolResult(model.requests.get(1)).contains("looked up {\"name\":\"customers\"}"),
+        toolResult(model.requests.get(1)));
+  }
+
+  @Test
+  void onlyAllowedToolsAreOffered() throws Exception {
+    ScriptedModel model = new ScriptedModel(false, List.of(r -> AiMessage.from("No tools needed")));
+
+    run(model, httpConnection("lookup\nchange"), 5, 1000, new RecordingHandler(false));
+
+    assertEquals(List.of("lookup", "change"), offered(model.requests.get(0)));
+  }
+
+  @Test
+  void aToolOutsideTheListIsNotCalled() throws Exception {
+    ScriptedModel model =
+        new ScriptedModel(false, List.of(r -> callTool("long", "{}"), r -> AiMessage.from("Done")));
+    RecordingHandler handler = new RecordingHandler(true);
+
+    run(model, httpConnection("lookup"), 5, 1000, handler);
+
+    assertTrue(server.calls.isEmpty());
+    assertEquals(Outcome.UNKNOWN, handler.calls.get(0).getOutcome());
+  }
+
+  @Test
+  void aToolThatMayChangeThingsWaitsForTheUser() throws Exception {
+    ScriptedModel model =
+        new ScriptedModel(
+            false,
+            List.of(r -> callTool("change", "{\"name\":\"x\"}"), r -> AiMessage.from("Done")));
+    RecordingHandler denies = new RecordingHandler(false);
+
+    run(model, httpConnection(""), 5, 1000, denies);
+
+    assertEquals(List.of("change"), denies.asked);
+    assertTrue(server.calls.isEmpty(), "not called without the user's OK");
+    assertEquals(Outcome.DENIED, denies.calls.get(0).getOutcome());
+    assertTrue(toolResult(model.requests.get(1)).contains("did not allow"));
+
+    ScriptedModel again =
+        new ScriptedModel(
+            false,
+            List.of(r -> callTool("change", "{\"name\":\"x\"}"), r -> AiMessage.from("Done")));
+    RecordingHandler allows = new RecordingHandler(true);
+
+    run(again, httpConnection(""), 5, 1000, allows);
+
+    assertEquals(List.of("change {\"name\":\"x\"}"), server.calls);
+    assertEquals(Outcome.OK, allows.calls.get(0).getOutcome());
+  }
+
+  @Test
+  @Timeout(60)
+  void theLoopStopsAtTheLimit() throws Exception {
+    ScriptedModel model =
+        new ScriptedModel(false, List.of(r -> callTool("lookup", "{\"name\":\"again\"}")));
+    RecordingHandler handler = new RecordingHandler(false);
+
+    AiToolLoop.Answer answer = run(model, httpConnection(""), 2, 1000, handler);
+
+    assertEquals(2, server.calls.size());
+    // Two calls, then the rounds to answer with what it has, then it stops.
+    assertEquals(3 + AiToolLoop.ROUNDS_AFTER_LIMIT, model.requests.size());
+    assertTrue(answer.result().getText().contains("2 tool calls"), answer.result().getText());
+    assertEquals(Outcome.LIMIT, handler.calls.get(handler.calls.size() - 1).getOutcome());
+    assertTrue(toolResult(model.requests.get(3)).contains("limit of 2 tool calls"));
+  }
+
+  @Test
+  void theModelAnswersWithWhatItHasAfterTheLimit() throws Exception {
+    ScriptedModel model =
+        new ScriptedModel(
+            false,
+            List.of(
+                r -> callTool("lookup", "{}"),
+                r -> callTool("lookup", "{}"),
+                r -> AiMessage.from("Answer with one lookup")));
+
+    AiToolLoop.Answer answer = run(model, httpConnection(""), 1, 1000, new RecordingHandler(false));
+
+    assertEquals(1, server.calls.size());
+    assertEquals("Answer with one lookup", answer.result().getText());
+  }
+
+  @Test
+  void aLongResultIsCut() throws Exception {
+    ScriptedModel model =
+        new ScriptedModel(false, List.of(r -> callTool("long", "{}"), r -> AiMessage.from("Done")));
+
+    run(model, httpConnection(""), 5, 100, new RecordingHandler(false));
+
+    String result = toolResult(model.requests.get(1));
+    assertTrue(result.startsWith("x".repeat(100) + "\n"), result);
+    assertFalse(result.contains("x".repeat(101)));
+    assertTrue(result.contains("cut at 100 characters"));
+  }
+
+  private AiAdvisorEngine.Prepared prepared(List<McpServerConnection> connections) {
+    AiProvider provider = new AiProvider();
+    provider.setName("test-provider");
+    return new AiAdvisorEngine.Prepared(
+        provider,
+        new AiAdvisorPrompt("You help with Hop.", "Which fields?"),
+        List.of(),
+        new AiAdvisorRequest(),
+        connections);
+  }
+
+  @Test
+  void aModelWithoutToolCallingGetsTodaysRequest() throws Exception {
+    ScriptedModel model = new ScriptedModel(true, List.of(r -> AiMessage.from("unused")));
+    AiAdvisorSession session = new AiAdvisorSession();
+
+    AiChatResult first =
+        AiAdvisorEngine.askWithTools(
+            model,
+            session,
+            prepared(List.of(httpConnection(""))),
+            variables,
+            false,
+            IAiToolCallHandler.NONE);
+
+    // Refused: the caller asks as without tools.
+    assertNull(first);
+    assertEquals(1, model.requests.size());
+
+    AiChatResult second =
+        AiAdvisorEngine.askWithTools(
+            model,
+            session,
+            prepared(List.of(httpConnection(""))),
+            variables,
+            false,
+            IAiToolCallHandler.NONE);
+
+    // Remembered: the next question isn't sent with tools again.
+    assertNull(second);
+    assertEquals(1, model.requests.size());
+  }
+
+  @Test
+  void withoutConnectionsTheQuestionGoesWithoutTools() throws Exception {
+    // Before a model is even built: the provider here has no type at all.
+    assertNull(
+        AiAdvisorEngine.askWithTools(
+            new AiAdvisorSession(),
+            prepared(List.of()),
+            variables,
+            false,
+            IAiToolCallHandler.NONE));
+  }
+
+  @Test
+  void aSecretHeaderIsSentButNotKept() throws Exception {
+    McpServerConnection connection = httpConnection("");
+    connection.getHeaders().add(new McpServerHeader("X-Api-Key", SECRET));
+    ScriptedModel model =
+        new ScriptedModel(
+            false,
+            List.of(r -> callTool("lookup", "{\"name\":\"orders\"}"), r -> AiMessage.from("Done")));
+    AiAdvisorSession session = new AiAdvisorSession();
+    AiAdvisorTurn turn = new AiAdvisorTurn();
+    turn.setUserPrompt("Which fields?");
+    session.addTurn(turn);
+    RecordingHandler handler = new RecordingHandler(false);
+
+    AiChatResult result =
+        AiAdvisorEngine.askWithTools(
+            model, session, prepared(List.of(connection)), variables, false, handler);
+    turn.getToolCalls().addAll(handler.calls);
+    turn.setAssistantAdvice(result.getText());
+
+    assertEquals(SECRET, server.headers.get("x-api-key"), "the header reaches the server");
+    assertEquals(1, turn.getToolCalls().size());
+    String archived = AiAdvisorSessionArchiveTestAccess.toJson(session);
+    assertTrue(archived.contains("lookup"), archived);
+    assertFalse(archived.contains(SECRET), archived);
+    for (ChatRequest request : model.requests) {
+      assertFalse(request.messages().toString().contains(SECRET));
+    }
+  }
+
+  @Test
+  void stdioIsRefusedWithoutACommand() {
+    McpServerConnection connection = stdioConnection();
+    connection.setCommand("");
+    Exception e = assertThrows(Exception.class, () -> AiMcpTools.open(connection, variables));
+    assertNotNull(e.getMessage());
+  }
+
+  @Test
+  void anUnreachableServerIsLeftOut() {
+    McpServerConnection connection = httpConnection("");
+    connection.setUrl("http://127.0.0.1:1/mcp");
+    connection.setTimeoutSeconds("2");
+    try (AiMcpTools tools = AiMcpTools.open(List.of(connection), variables, LogChannel.GENERAL)) {
+      assertTrue(tools.isEmpty());
+    }
+  }
+
+  @Test
+  void variablesAreResolved() {
+    variables.setVariable("MCP_URL", server.url());
+    variables.setVariable("MCP_KEY", SECRET);
+    McpServerConnection connection = httpConnection("");
+    connection.setUrl("${MCP_URL}");
+    connection.getHeaders().add(new McpServerHeader("X-Api-Key", "${MCP_KEY}"));
+
+    assertEquals(SECRET, AiMcpTools.headers(connection, variables).get("X-Api-Key"));
+    try (AiMcpTools tools = AiMcpTools.open(List.of(connection), variables, LogChannel.GENERAL)) {
+      assertFalse(tools.isEmpty());
+    }
+  }
+
+  @Test
+  void readOnlyHintDecidesWhetherToAsk() throws Exception {
+    try (AiMcpTools tools = AiMcpTools.open(httpConnection(""), variables)) {
+      assertTrue(tools.tool("lookup").readOnly());
+      assertFalse(tools.tool("change").readOnly());
+    }
+  }
+
+  @Test
+  void hopWebOffersHttpOnly() throws Exception {
+    BooleanSupplier desktop = AiMcpTools.hopWeb;
+    AiMcpTools.hopWeb = () -> true;
+    try {
+      Exception e =
+          assertThrows(AiUserException.class, () -> AiMcpTools.open(stdioConnection(), variables));
+      assertTrue(e.getMessage().contains("Hop Web"), e.getMessage());
+      try (AiMcpTools tools = AiMcpTools.open(httpConnection(""), variables)) {
+        assertFalse(tools.isEmpty());
+      }
+    } finally {
+      AiMcpTools.hopWeb = desktop;
+    }
+  }
+
+  @Test
+  void stdioCommandLine() {
+    McpServerConnection connection = stdioConnection();
+    List<String> command = AiMcpTools.command(connection, variables);
+    assertEquals(4, command.size());
+    assertTrue(Paths.get(command.get(0)).getFileName().toString().startsWith("java"));
+  }
+
+  @Test
+  void onlyConnectionsForTheAssistantAreUsed() throws Exception {
+    MemoryMetadataProvider provider = new MemoryMetadataProvider();
+    McpServerConnection used = httpConnection("");
+    used.setName("b-used");
+    used.setUsedByAiAssistant(true);
+    McpServerConnection notUsed = httpConnection("");
+    notUsed.setName("a-not-used");
+    McpServerConnection alsoUsed = httpConnection("");
+    alsoUsed.setName("a-used");
+    alsoUsed.setUsedByAiAssistant(true);
+    provider.getSerializer(McpServerConnection.class).save(used);
+    provider.getSerializer(McpServerConnection.class).save(notUsed);
+    provider.getSerializer(McpServerConnection.class).save(alsoUsed);
+
+    List<String> names = new ArrayList<>();
+    for (McpServerConnection connection : AiMcpTools.assistantConnections(provider)) {
+      names.add(connection.getName());
+    }
+
+    assertEquals(List.of("a-used", "b-used"), names);
+    assertTrue(AiMcpTools.assistantConnections(null).isEmpty());
+  }
+
+  /** A model that takes a JSON schema, or says it does and then refuses it. */
+  static final class SchemaModel extends ScriptedModel {
+    private final boolean refusesSchema;
+    int refused;
+
+    SchemaModel(boolean refusesSchema, List<Function<ChatRequest, AiMessage>> script) {
+      super(false, script);
+      this.refusesSchema = refusesSchema;
+    }
+
+    @Override
+    public Set<Capability> supportedCapabilities() {
+      return Set.of(Capability.RESPONSE_FORMAT_JSON_SCHEMA);
+    }
+
+    @Override
+    public ChatResponse doChat(ChatRequest request) {
+      if (refusesSchema && request.responseFormat() != null) {
+        refused++;
+        throw new InvalidRequestException("response_format is not supported with tools");
+      }
+      return super.doChat(request);
+    }
+  }
+
+  @Test
+  void aStructuredAnswerComesAfterTheToolCalls() throws Exception {
+    SchemaModel model =
+        new SchemaModel(
+            false,
+            List.of(
+                r -> callTool("lookup", "{}"),
+                r -> AiMessage.from("{\"answer\": \"Nothing to change.\", \"proposals\": []}")));
+
+    AiChatResult result =
+        AiAdvisorEngine.askWithTools(
+            model,
+            new AiAdvisorSession(),
+            prepared(List.of(httpConnection(""))),
+            variables,
+            true,
+            IAiToolCallHandler.NONE);
+
+    assertEquals(1, server.calls.size());
+    assertNotNull(model.requests.get(0).responseFormat());
+    assertEquals("Nothing to change.", result.getText().trim());
+  }
+
+  @Test
+  void aProviderThatRefusesTheSchemaStillGetsTheTools() throws Exception {
+    SchemaModel model =
+        new SchemaModel(
+            true, List.of(r -> callTool("lookup", "{}"), r -> AiMessage.from("Plain answer")));
+
+    AiChatResult result =
+        AiAdvisorEngine.askWithTools(
+            model,
+            new AiAdvisorSession(),
+            prepared(List.of(httpConnection(""))),
+            variables,
+            true,
+            IAiToolCallHandler.NONE);
+
+    assertEquals(1, model.refused);
+    assertEquals("Plain answer", result.getText());
+    assertEquals(1, server.calls.size());
+    for (ChatRequest request : model.requests) {
+      assertNull(request.responseFormat());
+      assertFalse(request.toolSpecifications().isEmpty());
+    }
+    // Asked again as without the schema: with the plain instructions.
+    SystemMessage system = (SystemMessage) model.requests.get(0).messages().get(0);
+    assertEquals("You help with Hop.", system.text());
+  }
+}

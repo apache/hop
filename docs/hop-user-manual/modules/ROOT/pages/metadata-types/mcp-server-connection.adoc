@@ -1,0 +1,70 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:documentationPath: /metadata-types/
+:language: en_US
+:description: An MCP server whose tools the AI Assistant may call while it answers.
+
+= MCP Server Connection
+
+== Description
+
+An MCP Server Connection is a server that speaks the https://modelcontextprotocol.io[Model Context Protocol] (MCP) and offers tools, such as a lookup in a data catalog or the definition of a table.
+With a connection that is used in the AI Assistant, the model can call those tools while it answers a question, for example to look up the fields of a table before it proposes a change.
+See xref:hop-gui/perspective-ai-advisor.adoc#mcp-tools[AI Assistant: MCP tools].
+
+Objects are managed in the Metadata perspective and stored as JSON under:
+
+`metadata/mcp-server-connection/`
+
+IMPORTANT: What a tool returns is sent to the AI provider of the question, together with the rest of the conversation. Only use servers whose answers you may send to that provider.
+
+== Options
+
+=== Server tab
+
+[options="header",cols="1,3"]
+|===
+|Option|Description
+|Description|What the server offers, for the people who use the connection.
+|Transport|*Streamable HTTP*: the server answers on a URL. *STDIO (start a process)*: Hop starts the server with the command and its arguments, and talks to it over standard input and output. Hop Web offers Streamable HTTP only: a STDIO server would run as a process on the Hop Web server.
+|URL (Streamable HTTP)|The MCP endpoint of the server, for example `+http://localhost:8080/mcp+` or `+${MCP_SERVER_URL}+`.
+|Headers (Streamable HTTP)|HTTP headers sent with every request, such as `Authorization` or an API key header. The values are stored encrypted, masked in the editor, and never shown in the AI Assistant, its saved conversations or its log. Prefer a variable or a xref:metadata-types/variable-resolver/index.adoc[variable resolver] expression, such as `+${MCP_API_KEY}+`.
+|Command (STDIO)|The program that starts the server, for example `npx`, `uvx` or the full path of a script.
+|Arguments (STDIO)|The arguments of the command, one per row.
+|Timeout (seconds)|How long to wait for the server to start, and for each tool call. Default: 60.
+|===
+
+Variables are resolved in the URL, the header values, the command and its arguments.
+
+=== Tools tab
+
+[options="header",cols="1,3"]
+|===
+|Option|Description
+|Use in the AI Assistant|Offer the tools of this server to the model when you ask the AI Assistant a question. Off by default.
+|Allowed tools|The names of the tools the model may call, one per line or separated by commas. Leave empty to allow every tool of the server. Tools that are not in the list are never offered to the model.
+|===
+
+== Test
+
+*Test* connects with what the editor shows, saved or not, and lists the tools the connection offers.
+A tool the server marks as read-only (the MCP `readOnlyHint`) is listed as such. The AI Assistant asks you before each call of any other tool.
+
+== Limitations
+
+* Static headers only: sign-in to an MCP server with OAuth is not supported yet.
+* Only tools are used. MCP resources and prompts are not.

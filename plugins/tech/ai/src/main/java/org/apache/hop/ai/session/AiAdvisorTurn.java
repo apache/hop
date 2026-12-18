@@ -59,6 +59,10 @@ public class AiAdvisorTurn {
   private List<String> sentAppliedSummaries = new ArrayList<>();
 
   private List<AiMetadataBackup> metadataBackups = new ArrayList<>();
+
+  /** The MCP tool calls the model made for this question, in order. */
+  private List<AiAdvisorToolCall> toolCalls = new ArrayList<>();
+
   private Integer inputTokenCount;
   private Integer outputTokenCount;
   private Long durationMs;

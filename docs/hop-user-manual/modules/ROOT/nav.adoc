@@ -585,6 +585,7 @@ under the License.
 ** xref:metadata-types/lineage-sink.adoc[Lineage Sink]
 ** xref:metadata-types/mail-server-connection.adoc[Mail Server Connection]
 ** xref:metadata-types/masking-pattern.adoc[Masking Pattern]
+** xref:metadata-types/mcp-server-connection.adoc[MCP Server Connection]
 ** xref:metadata-types/sharepoint-connection.adoc[SharePoint Connection]
 ** xref:metadata-types/minio-connection.adoc[Minio (S3) Connection]
 ** xref:metadata-types/mongodb-connection.adoc[MongoDB Connection]
