@@ -209,9 +209,6 @@ public class HopPipelineMetaToSparkConverter {
               "MetaInject",
               "Metadata injection is not supported on the native Spark engine. It reads the rows to inject from other transforms of the same Hop pipeline, which a Spark partition doesn't have."),
           Map.entry(
-              "MultiMapping",
-              "Mapping (multiple inputs/outputs) is not supported on the native Spark engine. Its inputs and outputs exchange rows with other transforms of the Hop pipeline, and on Spark the pipeline hangs."),
-          Map.entry(
               "PipelineDataProbe",
               "Pipeline data probe is not supported on the native Spark engine. Probes attach to transforms of Hop's own pipeline engine, so a Spark run sends no rows to the probe."),
           Map.entry(

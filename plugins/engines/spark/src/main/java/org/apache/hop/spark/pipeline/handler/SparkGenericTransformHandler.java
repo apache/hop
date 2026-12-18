@@ -30,7 +30,6 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.variables.IVariables;
-import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
@@ -448,10 +447,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
                     : HopSparkErrorRows.combinedRowMeta(outputRowMeta, errorRowMeta))
             : payloadSchema;
 
-    String transformMetaXml =
-        XmlHandler.openTag(TransformMeta.XML_TAG)
-            + transformMeta.getTransform().getXml()
-            + XmlHandler.closeTag(TransformMeta.XML_TAG);
+    String transformMetaXml = SparkMultiMapping.transformXml(transformMeta);
 
     List<SparkVariableValue> variableValues = collectVariables(variables);
     if (transformMeta.isPartitioned()) {
@@ -493,9 +489,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
             new HopMapPartitionsFn.FusedStage(
                 follower.getName(),
                 follower.getTransformPluginId(),
-                XmlHandler.openTag(TransformMeta.XML_TAG)
-                    + follower.getTransform().getXml()
-                    + XmlHandler.closeTag(TransformMeta.XML_TAG),
+                SparkMultiMapping.transformXml(follower),
                 JsonRowMeta.toJson(
                     pipelineMeta.getTransformFields(variables, previous, follower, null)),
                 JsonRowMeta.toJson(pipelineMeta.getTransformFields(variables, follower))));

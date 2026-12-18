@@ -28,6 +28,7 @@ import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.spark.core.SparkHopPartitioning;
 import org.apache.hop.spark.pipeline.handler.SparkGenericTransformHandler;
+import org.apache.hop.spark.pipeline.handler.SparkMultiMapping;
 
 /**
  * What the native Spark engine refuses to run, and why. A run asks before Spark starts ({@link
@@ -48,6 +49,9 @@ public final class SparkRefusals {
   public static String refusal(
       PipelineMeta pipelineMeta, TransformMeta transformMeta, IVariables variables) {
     String refusal = ofTheTransform(transformMeta);
+    if (refusal == null) {
+      refusal = multiMapping(pipelineMeta, transformMeta);
+    }
     if (refusal == null) {
       refusal = distribute(pipelineMeta, transformMeta);
     }
@@ -78,6 +82,20 @@ public final class SparkRefusals {
     return reason == null
         ? null
         : "Transform '" + transformMeta.getName() + "' (" + pluginId + "): " + reason;
+  }
+
+  /** A Mapping (multiple inputs/outputs) with inputs or outputs the engine can't wire up. */
+  static String multiMapping(PipelineMeta pipelineMeta, TransformMeta transformMeta) {
+    if (!SparkMultiMapping.PLUGIN_ID.equals(transformMeta.getTransformPluginId())) {
+      return null;
+    }
+    String reason;
+    try {
+      reason = SparkMultiMapping.refusal(pipelineMeta, transformMeta);
+    } catch (HopException e) {
+      reason = e.getMessage().trim();
+    }
+    return reason == null ? null : "Transform '" + transformMeta.getName() + "': " + reason;
   }
 
   /**

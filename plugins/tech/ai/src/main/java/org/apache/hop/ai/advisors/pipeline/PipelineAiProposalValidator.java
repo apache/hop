@@ -35,11 +35,10 @@ import org.apache.hop.ai.engine.AiProposalParamSupport;
 import org.apache.hop.ai.engine.AiProposalTypes;
 import org.apache.hop.ai.engine.AiProposalXmlSupport;
 import org.apache.hop.ai.engine.AiTransformConfigSupport;
-import org.apache.hop.core.plugins.PluginRegistry;
-import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.validation.PipelineStructureChecker;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
@@ -145,8 +144,7 @@ public final class PipelineAiProposalValidator {
       return blocked(
           proposal, BaseMessages.getString(PKG, "PipelineAiProposalValidator.NameRequired"));
     }
-    if (PluginRegistry.getInstance().findPluginWithId(TransformPluginType.class, pluginId)
-        == null) {
+    if (!PipelineStructureChecker.isKnownTransformPlugin(pluginId)) {
       return blocked(
           proposal,
           BaseMessages.getString(PKG, "PipelineAiProposalValidator.UnknownPlugin", pluginId));

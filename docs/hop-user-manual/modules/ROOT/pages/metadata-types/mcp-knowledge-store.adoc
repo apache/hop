@@ -1,0 +1,50 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:imagesdir: ../../assets/images/
+:page-pagination:
+:description: An MCP knowledge store is where hop mcp harvest writes what it finds in Hop and in a project.
+:page-marketplace: hop-misc-mcp
+
+= MCP Knowledge Store
+
+== Description
+
+An *MCP knowledge store* holds what xref:hop-tools/hop-mcp.adoc[hop mcp harvest] collects from the Hop installation and from projects: types, pipelines, workflows, metadata objects and variable names, and how they refer to each other.
+An MCP server reads it to answer the questions of an AI assistant.
+
+The store type is pluggable. The MCP plugin comes with a SQLite store.
+
+== Options
+
+[options="header"]
+|===
+|Option|Description
+|Knowledge store name|The name of the knowledge store, used in an xref:metadata-types/mcp-configuration.adoc[MCP configuration]
+|Store type|The type of store. *SQLite* stores everything in one local file.
+|===
+
+=== SQLite
+
+[options="header"]
+|===
+|Option|Default|Description
+|Database file|`'${HOP_CONFIG_FOLDER}/mcp/knowledge-store.db'`|The SQLite file. It is created, with its folder, when it doesn't exist. It must be a local file.
+|===
+
+The SQLite store connects through Hop's own SQLite database type, so it uses the SQLite driver of the Hop client.
+
+The *Test* button opens the store and creates its tables when they are not there yet.

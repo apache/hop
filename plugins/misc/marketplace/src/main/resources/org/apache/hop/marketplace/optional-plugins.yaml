@@ -398,3 +398,9 @@ plugins:
     description: Send / Receive mail
     installPath: plugins/misc/mail
     modulePath: plugins/misc/mail
+  - artifactId: hop-misc-mcp
+    name: MCP
+    category: Miscellaneous
+    description: Harvest what this Hop installation and a project contain into a knowledge store for MCP clients, with the hop mcp command
+    installPath: plugins/misc/mcp
+    modulePath: plugins/misc/mcp

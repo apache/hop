@@ -84,7 +84,9 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
+import org.apache.hop.metadata.validation.PipelineStructureChecker;
 import org.apache.hop.metadata.validation.ReferencedDatabaseConnectionChecker;
+import org.apache.hop.metadata.validation.ReferencedMetadataChecker;
 import org.apache.hop.partition.PartitionSchema;
 import org.apache.hop.pipeline.analysis.BufferDeadlockRisk;
 import org.apache.hop.pipeline.analysis.PipelineBufferDeadlockAnalyzer;
@@ -175,6 +177,23 @@ public class PipelineMeta extends AbstractMeta
   protected List<ITransformMetaChangeListener> transformChangeListeners;
 
   private ArrayList<Missing> missingPipeline;
+
+  /**
+   * The hops and error handling targets the last load removed because they name a transform that is
+   * not in the file. Kept so the static checks can report them; never saved.
+   */
+  private List<DroppedReference> referencesDroppedOnLoad = new ArrayList<>();
+
+  /**
+   * A hop or error handling target that loading removed because one of its ends names a transform
+   * the pipeline does not have.
+   *
+   * @param transform the end that is in the pipeline, null when neither end is
+   * @param transformIsSource whether that end is the source of the hop or of the error handling
+   * @param errorHandling true for error handling, false for a hop
+   */
+  public record DroppedReference(
+      TransformMeta transform, boolean transformIsSource, boolean errorHandling) {}
 
   // //////////////////////////////////////////////////////////////////////////
 
@@ -295,6 +314,7 @@ public class PipelineMeta extends AbstractMeta
     info.pipelineStatus = -1;
     transforms = new ArrayList<>();
     hops = new ArrayList<>();
+    referencesDroppedOnLoad = new ArrayList<>();
     transformChangeListeners = new ArrayList<>();
     undo = new ArrayList<>();
     maxUndo = Const.MAX_UNDO;
@@ -1883,11 +1903,23 @@ public class PipelineMeta extends AbstractMeta
       Node pipelineNode, String filename, IHopMetadataProvider metadataProvider)
       throws HopException {
     this.metadataProvider = metadataProvider;
+    List<DroppedReference> droppedBefore = getReferencesDroppedOnLoad();
     clear();
     setFilename(filename);
     XmlMetadataUtil.deSerializeFromXml(
         null, null, pipelineNode, PipelineMeta.class, this, metadataProvider);
     lookupReferencesAfterLoading();
+    // Undo and redo change the pipeline, not its file: what the load left out is still in the file
+    // until the pipeline is saved. Point the remarks at the restored transforms.
+    for (DroppedReference dropped : droppedBefore) {
+      TransformMeta restored =
+          dropped.transform() == null ? null : findTransform(dropped.transform().getName());
+      referencesDroppedOnLoad.add(
+          new DroppedReference(
+              restored != null ? restored : dropped.transform(),
+              dropped.transformIsSource(),
+              dropped.errorHandling()));
+    }
   }
 
   private void deSerializeXml(
@@ -1974,6 +2006,7 @@ public class PipelineMeta extends AbstractMeta
         hops.remove(i);
         changedHops = true;
         TransformMeta known = from == null ? to : from;
+        referencesDroppedOnLoad.add(new DroppedReference(known, from != null, false));
         LogChannel.GENERAL.logError(
             BaseMessages.getString(
                 PKG,
@@ -1987,6 +2020,7 @@ public class PipelineMeta extends AbstractMeta
       TransformErrorMeta errorMeta = transformMeta.getTransformErrorMeta();
       if (errorMeta != null && errorMeta.getTargetTransform() == null) {
         transformMeta.setTransformErrorMeta(null);
+        referencesDroppedOnLoad.add(new DroppedReference(transformMeta, true, true));
         LogChannel.GENERAL.logError(
             BaseMessages.getString(
                 PKG,
@@ -2830,15 +2864,9 @@ public class PipelineMeta extends AbstractMeta
                 PKG, "PipelineMeta.Monitor.VerifyingTransformTask.Title", transformMeta.getName()));
 
         // Check missing transform plugin
-        if (transformMeta.getTransform() instanceof Missing missingTransform) {
-          remarks.add(
-              new CheckResult(
-                  ICheckResult.TYPE_RESULT_ERROR,
-                  BaseMessages.getString(
-                      PKG,
-                      "PipelineMeta.CheckResult.TypeResultError.TransformPluginNotFound.Description",
-                      missingTransform.getMissingPluginId()),
-                  transformMeta));
+        ICheckResult missingPlugin = PipelineStructureChecker.checkPlugin(transformMeta);
+        if (missingPlugin != null) {
+          remarks.add(missingPlugin);
         }
 
         // Check deprecated transform plugin
@@ -3057,10 +3085,22 @@ public class PipelineMeta extends AbstractMeta
                 risk.reconvergence()));
       }
 
+      ReferencedMetadataChecker.ReferencedTypes referencedTypes =
+          ReferencedMetadataChecker.referencedTypes(metadataProvider);
       for (TransformMeta transformMeta : transformsToCheck) {
         remarks.addAll(
             ReferencedDatabaseConnectionChecker.checkTransform(
                 transformMeta, variables, metadataProvider));
+        remarks.addAll(
+            ReferencedMetadataChecker.checkTransform(
+                transformMeta, variables, metadataProvider, referencedTypes));
+      }
+
+      // Hops, error handling and names. The missing plugins are reported per transform above.
+      for (ICheckResult remark : PipelineStructureChecker.checkHopsAndNames(this)) {
+        if (!onlySelected || transformsToCheck.contains(remark.getSourceInfo())) {
+          remarks.add(remark);
+        }
       }
 
       // The fields the transforms declare, against the default data catalog when one is set
@@ -3676,6 +3716,24 @@ public class PipelineMeta extends AbstractMeta
 
   public boolean containsTransformMeta(TransformMeta transformMeta) {
     return transforms.contains(transformMeta);
+  }
+
+  /**
+   * The hops and error handling targets the last load removed because they name a transform that is
+   * not in the file.
+   *
+   * @return the removed references; empty when nothing was removed
+   */
+  public List<DroppedReference> getReferencesDroppedOnLoad() {
+    return referencesDroppedOnLoad == null ? List.of() : List.copyOf(referencesDroppedOnLoad);
+  }
+
+  /**
+   * Forget the hops and error handling targets the last load removed. Call this once the pipeline
+   * has been written to its file, which then no longer holds them.
+   */
+  public void forgetReferencesDroppedOnLoad() {
+    referencesDroppedOnLoad = new ArrayList<>();
   }
 
   public List<Missing> getMissingPipeline() {

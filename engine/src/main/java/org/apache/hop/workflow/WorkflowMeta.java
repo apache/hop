@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -66,6 +67,8 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
 import org.apache.hop.metadata.validation.ReferencedDatabaseConnectionChecker;
+import org.apache.hop.metadata.validation.ReferencedMetadataChecker;
+import org.apache.hop.metadata.validation.WorkflowStructureChecker;
 import org.apache.hop.resource.IResourceExport;
 import org.apache.hop.resource.IResourceNaming;
 import org.apache.hop.resource.ResourceDefinition;
@@ -135,6 +138,22 @@ public class WorkflowMeta extends AbstractMeta
 
   private List<MissingAction> missingActions;
 
+  /**
+   * The hops the last load removed because they name an action that is not in the file. Kept so the
+   * static checks can report them; never saved.
+   */
+  @Getter(AccessLevel.NONE)
+  @Setter(AccessLevel.NONE)
+  private List<DroppedHop> hopsDroppedOnLoad = new ArrayList<>();
+
+  /**
+   * A hop that loading removed because one of its ends names an action the workflow does not have.
+   *
+   * @param action the end that is in the workflow, null when neither end is
+   * @param actionIsSource whether that end is the source of the hop
+   */
+  public record DroppedHop(ActionMeta action, boolean actionIsSource) {}
+
   /** Instantiates a new workflow meta. */
   public WorkflowMeta() {
     clear();
@@ -201,6 +220,7 @@ public class WorkflowMeta extends AbstractMeta
   public void clear() {
     workflowActions = new ArrayList<>();
     workflowHops = new ArrayList<>();
+    hopsDroppedOnLoad = new ArrayList<>();
     namedParameters = new NamedParameters();
 
     info = new WorkflowMetaInfo();
@@ -319,6 +339,7 @@ public class WorkflowMeta extends AbstractMeta
       } else {
         workflowMeta.workflowActions = new ArrayList<>();
         workflowMeta.workflowHops = new ArrayList<>();
+        workflowMeta.hopsDroppedOnLoad = new ArrayList<>();
         workflowMeta.notes = new ArrayList<>();
         workflowMeta.namedParameters = new NamedParameters();
       }
@@ -462,11 +483,20 @@ public class WorkflowMeta extends AbstractMeta
       Node workflowNode, String filename, IHopMetadataProvider metadataProvider)
       throws HopException {
     this.metadataProvider = metadataProvider;
+    List<DroppedHop> droppedBefore = getHopsDroppedOnLoad();
     clear();
     setFilename(filename);
     XmlMetadataUtil.deSerializeFromXml(
         null, null, workflowNode, WorkflowMeta.class, this, metadataProvider);
     lookupReferencesAfterLoading();
+    // Undo and redo change the workflow, not its file: what the load left out is still in the file
+    // until the workflow is saved. Point the remarks at the restored actions.
+    for (DroppedHop dropped : droppedBefore) {
+      ActionMeta restored =
+          dropped.action() == null ? null : findAction(dropped.action().getName());
+      hopsDroppedOnLoad.add(
+          new DroppedHop(restored != null ? restored : dropped.action(), dropped.actionIsSource()));
+    }
   }
 
   /**
@@ -506,6 +536,7 @@ public class WorkflowMeta extends AbstractMeta
       if (from == null || to == null) {
         workflowHops.remove(i);
         ActionMeta known = from == null ? to : from;
+        hopsDroppedOnLoad.add(new DroppedHop(known, from != null));
         LogChannel.GENERAL.logError(
             BaseMessages.getString(
                 PKG,
@@ -514,6 +545,23 @@ public class WorkflowMeta extends AbstractMeta
                 Const.NVL(filename, getName())));
       }
     }
+  }
+
+  /**
+   * The hops the last load removed because they name an action that is not in the file.
+   *
+   * @return the removed hops; empty when nothing was removed
+   */
+  public List<DroppedHop> getHopsDroppedOnLoad() {
+    return hopsDroppedOnLoad == null ? List.of() : List.copyOf(hopsDroppedOnLoad);
+  }
+
+  /**
+   * Forget the hops the last load removed. Call this once the workflow has been written to its
+   * file, which then no longer holds them.
+   */
+  public void forgetHopsDroppedOnLoad() {
+    hopsDroppedOnLoad = new ArrayList<>();
   }
 
   /**
@@ -1588,6 +1636,8 @@ public class WorkflowMeta extends AbstractMeta
       checkStartPresent(remarks);
 
       int worked = 1;
+      ReferencedMetadataChecker.ReferencedTypes referencedTypes =
+          ReferencedMetadataChecker.referencedTypes(metadataProvider);
       for (ActionMeta actionMeta : actions) {
         if (monitor.isCanceled()) {
           break;
@@ -1600,8 +1650,18 @@ public class WorkflowMeta extends AbstractMeta
         remarks.addAll(
             ReferencedDatabaseConnectionChecker.checkAction(
                 actionMeta, variables, metadataProvider));
+        remarks.addAll(
+            ReferencedMetadataChecker.checkAction(
+                actionMeta, variables, metadataProvider, referencedTypes));
         // Progress bar...
         monitor.worked(worked++);
+      }
+
+      // Hops and names. The missing plugins are reported per action above.
+      for (ICheckResult remark : WorkflowStructureChecker.checkHopsAndNames(this)) {
+        if (!onlySelected || isSourceOf(actions, remark)) {
+          remarks.add(remark);
+        }
       }
 
       ExtensionPointHandler.callExtensionPoint(
@@ -1616,6 +1676,16 @@ public class WorkflowMeta extends AbstractMeta
     }
   }
 
+  /** Whether a remark is about one of these actions. */
+  private static boolean isSourceOf(List<ActionMeta> actions, ICheckResult remark) {
+    for (ActionMeta actionMeta : actions) {
+      if (actionMeta.getAction() != null && actionMeta.getAction() == remark.getSourceInfo()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private void checkAction(
       List<ICheckResult> remarks,
       IProgressMonitor monitor,
@@ -1628,15 +1698,9 @@ public class WorkflowMeta extends AbstractMeta
             PKG, "WorkflowMeta.Monitor.VerifyingAction.Title", action.getName()));
 
     // Check missing action plugin
-    if (action instanceof MissingAction missingAction) {
-      remarks.add(
-          new CheckResult(
-              ICheckResult.TYPE_RESULT_ERROR,
-              BaseMessages.getString(
-                  PKG,
-                  "WorkflowMeta.CheckResult.ActionPluginNotFound.Description",
-                  missingAction.getMissingPluginId()),
-              action));
+    ICheckResult missingPlugin = WorkflowStructureChecker.checkPlugin(actionMeta);
+    if (missingPlugin != null) {
+      remarks.add(missingPlugin);
     }
 
     // Check deprecated action plugin

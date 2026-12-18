@@ -22,7 +22,7 @@ Even though Hop developers will spend the majority of their time in Hop Gui, Hop
 This page provides an overview of the tools that are available in the platform.
 
 Each tool is a command of the xref:hop-tools/hop.adoc[hop] launcher, for example `hop run`.
-`hop arrow`, `hop doc`, `hop lint` and `hop python` come with optional plugins: they are only there once the plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].
+`hop arrow`, `hop doc`, `hop lint`, `hop mcp` and `hop python` come with optional plugins: they are only there once the plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].
 
 * xref:hop-tools/hop.adoc[hop]: the launcher, its options and the list of commands
 * xref:hop-tools/hop-airflow-bundle.adoc[hop airflow-bundle]: make a project a DAG bundle for Apache Airflow
@@ -36,6 +36,7 @@ Each tool is a command of the xref:hop-tools/hop.adoc[hop] launcher, for example
 * xref:hop-tools/hop-import.adoc[hop import]: import and convert metadata from other tools, such as Kettle/PDI
 * xref:hop-tools/hop-lint.adoc[hop lint]: check pipelines, workflows and metadata against the lint rules
 * xref:hop-tools/hop-marketplace.adoc[hop marketplace]: install and manage optional plugins
+* xref:hop-tools/hop-mcp.adoc[hop mcp]: harvest Hop and a project into a knowledge store for MCP clients
 * xref:hop-tools/hop-python/hop-python.adoc[hop python]: start the gateway for Hop Python (PyHop)
 * xref:hop-run/index.adoc[hop run]: run a pipeline or a workflow
 * xref:hop-tools/hop-search.adoc[hop search]: search the metadata of a project

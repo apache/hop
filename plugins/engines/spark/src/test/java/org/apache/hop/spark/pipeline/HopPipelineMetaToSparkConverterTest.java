@@ -46,7 +46,6 @@ import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
 import org.apache.hop.pipeline.transforms.kafka.consumer.KafkaConsumerInputMeta;
 import org.apache.hop.pipeline.transforms.maskfields.MaskFieldsMeta;
 import org.apache.hop.pipeline.transforms.metainject.MetaInjectMeta;
-import org.apache.hop.pipeline.transforms.multimapping.MultiMappingMeta;
 import org.apache.hop.pipeline.transforms.recordsfromstream.RecordsFromStreamMeta;
 import org.apache.hop.pipeline.transforms.rowsfromresult.RowsFromResultMeta;
 import org.apache.hop.pipeline.transforms.rowstoresult.RowsToResultMeta;
@@ -247,7 +246,6 @@ class HopPipelineMetaToSparkConverterTest {
             Map.entry("FilesFromResult", FilesFromResultMeta.class),
             Map.entry("FilesToResult", FilesToResultMeta.class),
             Map.entry("MetaInject", MetaInjectMeta.class),
-            Map.entry("MultiMapping", MultiMappingMeta.class),
             Map.entry("PipelineDataProbe", PipelineDataProbeMeta.class),
             Map.entry("RecordsFromStream", RecordsFromStreamMeta.class),
             Map.entry("RowsFromResult", RowsFromResultMeta.class),
