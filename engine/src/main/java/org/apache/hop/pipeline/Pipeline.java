@@ -452,6 +452,13 @@ public abstract class Pipeline
    */
   private boolean preparingTransformsOnce = true;
 
+  /**
+   * The bundle of a parallel engine this pipeline runs, or null. Its transforms are marked as
+   * running in that bundle before they initialize: writers that open their file in init() add the
+   * bundle to the file name, and a Simple mapping completes its batch with the bundle.
+   */
+  @Getter @Setter private Integer engineBundleNr;
+
   public void setBufferDeadlockSpillHops(Set<SpillHop> bufferDeadlockSpillHops) {
     this.bufferDeadlockSpillHops =
         bufferDeadlockSpillHops == null ? Set.of() : Set.copyOf(bufferDeadlockSpillHops);
@@ -1285,6 +1292,11 @@ public abstract class Pipeline
         threads[i] = new Thread(initThreads[i]);
         threads[i].setName(
             "init of " + sid.transformName + "." + sid.copy + " (" + threads[i].getName() + ")");
+
+        if (engineBundleNr != null && sid.data != null) {
+          sid.data.setBeamContext(true);
+          sid.data.setBeamBundleNr(engineBundleNr);
+        }
 
         ExtensionPointHandler.callExtensionPoint(
             log, this, HopExtensionPoint.TransformBeforeInitialize.id, initThreads[i]);

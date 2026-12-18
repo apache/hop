@@ -60,6 +60,8 @@ import org.apache.hop.pipeline.transform.ITransform;
 import org.apache.hop.pipeline.transform.ITransformData;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformMetaDataCombi;
+import org.apache.hop.pipeline.transforms.dummy.Dummy;
+import org.apache.hop.pipeline.transforms.dummy.DummyData;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -372,6 +374,78 @@ class PipelineTest {
       ExtensionPointMap.getInstance().removeExtensionPoint(transformStart);
       ExtensionPointMap.getInstance().removeExtensionPoint(transformFinished);
     }
+  }
+
+  /** A Dummy that counts its init() calls and notes the bundle it was in at the last one. */
+  static class CountingDummyMeta extends DummyMeta {
+    final AtomicInteger inits = new AtomicInteger();
+    final AtomicInteger bundleAtInit = new AtomicInteger(-1);
+
+    @Override
+    public ITransform createTransform(
+        TransformMeta transformMeta,
+        ITransformData data,
+        int copyNr,
+        PipelineMeta pipelineMeta,
+        Pipeline pipeline) {
+      return new Dummy(transformMeta, this, (DummyData) data, copyNr, pipelineMeta, pipeline) {
+        @Override
+        public boolean init() {
+          inits.incrementAndGet();
+          bundleAtInit.set(data.isBeamContext() ? data.getBeamBundleNr() : 0);
+          return super.init();
+        }
+      };
+    }
+  }
+
+  /**
+   * Preparing a pipeline initializes its transforms. The executor that runs it then leaves them
+   * alone: a second init() opened everything again, such as a database connection or the child
+   * pipeline of a mapping, and the first ones were never closed. A transform of a parallel engine's
+   * bundle already knows its bundle when it initializes.
+   */
+  @Test
+  void aPreparedTransformIsInitializedOnce() throws Exception {
+    CountingDummyMeta counting = new CountingDummyMeta();
+    PipelineMeta meta = new PipelineMeta();
+    meta.setName("initialized once");
+    meta.addTransform(new TransformMeta("A", counting));
+
+    LocalPipelineEngine run =
+        new LocalPipelineEngine(meta, new Variables(), new LoggingObject("test"));
+    run.setPipelineType(PipelineMeta.PipelineType.SingleThreaded);
+    run.setEngineBundleNr(7);
+    run.prepareExecution();
+    run.startThreads();
+    SingleThreadedPipelineExecutor executor = new SingleThreadedPipelineExecutor(run);
+    assertTrue(executor.init());
+    executor.oneIteration();
+    executor.dispose();
+
+    assertEquals(1, counting.inits.get(), "init() calls");
+    assertEquals(7, counting.bundleAtInit.get(), "the bundle the transform knew at init()");
+  }
+
+  /** An executor of a pipeline that was not prepared still initializes the transforms itself. */
+  @Test
+  void anExecutorInitializesTransformsThatAreNotYet() throws Exception {
+    CountingDummyMeta counting = new CountingDummyMeta();
+    PipelineMeta meta = new PipelineMeta();
+    meta.addTransform(new TransformMeta("A", counting));
+    LocalPipelineEngine run =
+        new LocalPipelineEngine(meta, new Variables(), new LoggingObject("test"));
+    run.setPipelineType(PipelineMeta.PipelineType.SingleThreaded);
+    run.prepareExecution();
+    for (TransformMetaDataCombi combi : run.getTransforms()) {
+      combi.initialized = false;
+    }
+    SingleThreadedPipelineExecutor executor = new SingleThreadedPipelineExecutor(run);
+    assertTrue(executor.init());
+    assertTrue(executor.init());
+    executor.dispose();
+
+    assertEquals(2, counting.inits.get(), "init() calls: preparing, then the executor once");
   }
 
   /**
