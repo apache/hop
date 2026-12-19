@@ -30,6 +30,7 @@ import java.util.concurrent.Callable;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.ILogChannel;
@@ -125,6 +126,37 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
   @Override
   public void run() {
     cmd.usage(System.out);
+  }
+
+  /**
+   * The template an author command works on: a template folder, or the descriptor of a sample in
+   * {@code samples/.templates}, which describes files in {@code samples}.
+   */
+  static TemplatePackage authorTemplate(String path) throws HopException {
+    try {
+      FileObject file = HopVfs.getFileObject(path);
+      if (file.isFile()
+          && file.getName().getBaseName().endsWith(TemplateCatalogs.SAMPLES_DESCRIPTOR_SUFFIX)) {
+        // Its files are those of the folder above .templates: anywhere else that could be any
+        // folder, up to the root of the file system
+        if (!TemplateCatalogs.SAMPLES_TEMPLATES_FOLDER.equals(
+            file.getParent().getName().getBaseName())) {
+          throw new HopException(
+              path
+                  + " is not in a "
+                  + TemplateCatalogs.SAMPLES_TEMPLATES_FOLDER
+                  + " folder: give the folder of a template, or the descriptor of a sample in"
+                  + " samples/"
+                  + TemplateCatalogs.SAMPLES_TEMPLATES_FOLDER);
+        }
+        return TemplatePackage.fromDescriptor(file, file.getParent().getParent());
+      }
+      return TemplatePackage.fromFolder(file);
+    } catch (HopException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new HopException("Unable to read the template " + path, e);
+    }
   }
 
   /** The shared part of every subcommand: failures print one line and return exit code 1. */
@@ -750,13 +782,17 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
       mixinStandardHelpOptions = true,
       description = "Check a template folder before publishing it")
   public static class ValidateCommand extends SubCommand {
-    @Parameters(index = "0", paramLabel = "FOLDER", description = "The template folder")
+    @Parameters(
+        index = "0",
+        paramLabel = "FOLDER",
+        description =
+            "The template folder, or the .template.yaml of a sample in a samples/.templates"
+                + " folder")
     private String folder;
 
     @Override
     int execute() throws HopException {
-      TemplatePackage templatePackage =
-          TemplatePackage.fromFolder(HopVfs.getFileObject(variables.resolve(folder)));
+      TemplatePackage templatePackage = authorTemplate(variables.resolve(folder));
       TemplateValidator.Result result = TemplateValidator.validate(templatePackage);
       result.getWarnings().forEach(w -> System.out.println("WARNING: " + w));
       result.getErrors().forEach(e -> System.err.println("ERROR: " + e));
@@ -773,7 +809,12 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
       mixinStandardHelpOptions = true,
       description = "Validate a template folder and zip it, printing the sha256 for a catalog")
   public static class PackageCommand extends SubCommand {
-    @Parameters(index = "0", paramLabel = "FOLDER", description = "The template folder")
+    @Parameters(
+        index = "0",
+        paramLabel = "FOLDER",
+        description =
+            "The template folder, or the .template.yaml of a sample in a samples/.templates"
+                + " folder")
     private String folder;
 
     @Option(
@@ -783,8 +824,7 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
 
     @Override
     int execute() throws HopException {
-      TemplatePackage templatePackage =
-          TemplatePackage.fromFolder(HopVfs.getFileObject(variables.resolve(folder)));
+      TemplatePackage templatePackage = authorTemplate(variables.resolve(folder));
       TemplateValidator.Result result = TemplateValidator.validate(templatePackage);
       result.getWarnings().forEach(w -> System.out.println("WARNING: " + w));
       if (!result.isValid()) {
@@ -844,7 +884,12 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
       description =
           "Validate a template folder and add it to an empty scratch folder, as a check for CI")
   public static class TestCommand extends SubCommand {
-    @Parameters(index = "0", paramLabel = "FOLDER", description = "The template folder")
+    @Parameters(
+        index = "0",
+        paramLabel = "FOLDER",
+        description =
+            "The template folder, or the .template.yaml of a sample in a samples/.templates"
+                + " folder")
     private String folder;
 
     @Option(names = "--set", paramLabel = "NAME=VALUE", description = "A variable value")
@@ -852,8 +897,7 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
 
     @Override
     int execute() throws HopException {
-      TemplatePackage templatePackage =
-          TemplatePackage.fromFolder(HopVfs.getFileObject(variables.resolve(folder)));
+      TemplatePackage templatePackage = authorTemplate(variables.resolve(folder));
       TemplateValidator.Result result = TemplateValidator.validate(templatePackage);
       result.getWarnings().forEach(w -> System.out.println("WARNING: " + w));
       result.getErrors().forEach(e -> System.err.println("ERROR: " + e));

@@ -91,8 +91,76 @@ class TemplateValidatorTest {
         temp,
         Map.of(
             "other.hpl",
-            "<pipeline><password>Encrypted 2be98afc86aa7f2e4cb79ce10</password></pipeline>"));
-    assertFalse(validate(temp).isValid());
+            "<pipeline><password>Encrypted 2be98afc86aa7f2e4cb79ce10</password></pipeline>",
+            "metadata/rdbms/encrypted.json",
+            "{\"name\":\"e\",\"password\":\"Encrypted ab98afc86aa7f2e4cb79ce10\"}"));
+    TemplateValidator.Result result = validate(temp);
+    assertFalse(result.isValid());
+    assertTrue(
+        has(result.getErrors(), "other.hpl: holds an encrypted"), result.getErrors().toString());
+    assertTrue(
+        has(result.getErrors(), "encrypted.json: holds an encrypted"),
+        result.getErrors().toString());
+  }
+
+  @Test
+  void anEmptyPasswordIsNoSecret() throws Exception {
+    // Hop writes an empty password as "Encrypted " and nothing more
+    TemplateFixtures.writeItemsTemplate(temp, "load-files", "1.0.0");
+    TemplateFixtures.write(
+        temp,
+        Map.of(
+            "other.hpl",
+            "<pipeline><password>Encrypted </password><proxy_password>Encrypted </proxy_password>"
+                + "</pipeline>",
+            "metadata/rdbms/empty.json",
+            "{\"name\":\"e\",\"password\":\"Encrypted \",\"trustStorePassword\":\"\"}"));
+    TemplateValidator.Result result = validate(temp);
+    assertTrue(result.isValid(), result.getErrors().toString());
+  }
+
+  @Test
+  void variablesTheTemplateSetsNeedNoDeclaration() throws Exception {
+    TemplateFixtures.writeItemsTemplate(temp, "load-files", "1.0.0");
+    TemplateFixtures.write(
+        temp,
+        Map.of(
+            "set.hpl",
+            "<pipeline><transform><name>set</name><type>SetVariable</type><fields><field>"
+                + "<field_name>n</field_name><variable_name>COUNTER</variable_name></field>"
+                + "</fields></transform></pipeline>",
+            "set.hwf",
+            "<workflow><actions><action><name>set</name><type>SET_VARIABLES</type><fields>"
+                + "<field><variable_name>RUN_ID</variable_name></field></fields></action>"
+                + "</actions></workflow>",
+            "metadata/pipeline-run-configuration/direct.json",
+            "{\"name\":\"direct\",\"configurationVariables\":[{\"name\":\"DATA_INPUT\","
+                + "\"value\":\"in.txt\"}]}",
+            "use.hpl",
+            "<pipeline><a>${COUNTER}</a><b>${RUN_ID}</b><c>${DATA_INPUT}</c></pipeline>"));
+    TemplateValidator.Result result = validate(temp);
+    assertTrue(result.isValid(), result.getErrors().toString());
+  }
+
+  @Test
+  void otherTransformsDontDeclareTheirVariableNames() throws Exception {
+    // A transform that only reads a variable, such as Repeat's end condition, declares nothing
+    TemplateFixtures.writeItemsTemplate(temp, "load-files", "1.0.0");
+    TemplateFixtures.write(
+        temp,
+        Map.of(
+            "read.hwf",
+            "<workflow><actions><action><name>repeat</name><type>Repeat</type>"
+                + "<variable_name>END_LOOP</variable_name></action>"
+                + "<action><name>use</name><type>DUMMY</type><a>${END_LOOP}</a></action>"
+                + "</actions></workflow>",
+            "metadata/rdbms/other.json",
+            "{\"name\":\"o\",\"configurationVariables\":[{\"name\":\"HOST\"}],"
+                + "\"hostname\":\"${HOST}\"}"));
+    TemplateValidator.Result result = validate(temp);
+    assertFalse(result.isValid());
+    assertTrue(has(result.getErrors(), "${END_LOOP}"), result.getErrors().toString());
+    assertTrue(has(result.getErrors(), "${HOST}"), result.getErrors().toString());
   }
 
   @Test
