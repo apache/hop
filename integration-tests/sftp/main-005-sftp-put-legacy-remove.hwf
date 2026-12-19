@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<workflow>
+  <name>main-005-sftp-put-legacy-remove</name>
+  <name_sync_with_filename>Y</name_sync_with_filename>
+  <description>SFTP put from a pre-2.18 workflow (remove=Y, no aftersftpput) deletes the local file after the upload. Keep the old XML: do not save this workflow in Hop GUI.</description>
+  <extended_description/>
+  <workflow_version/>
+  <created_user>-</created_user>
+  <created_date>2026/12/19 15:00:00.000</created_date>
+  <modified_user>-</modified_user>
+  <modified_date>2026/12/19 15:00:00.000</modified_date>
+  <parameters>
+    </parameters>
+  <actions>
+    <action>
+      <name>Start</name>
+      <description/>
+      <type>SPECIAL</type>
+      <attributes/>
+      <DayOfMonth>1</DayOfMonth>
+      <hour>12</hour>
+      <intervalMinutes>60</intervalMinutes>
+      <intervalSeconds>0</intervalSeconds>
+      <minutes>0</minutes>
+      <repeat>N</repeat>
+      <schedulerType>0</schedulerType>
+      <weekDay>1</weekDay>
+      <parallel>N</parallel>
+      <xloc>96</xloc>
+      <yloc>96</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Write the local file</name>
+      <description/>
+      <type>SHELL</type>
+      <attributes/>
+      <filename/>
+      <work_directory>${PROJECT_HOME}</work_directory>
+      <arg_from_previous>N</arg_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <set_logfile>N</set_logfile>
+      <logfile/>
+      <set_append_logfile>N</set_append_logfile>
+      <logext/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <insertScript>Y</insertScript>
+      <script>#!/bin/bash
+set -eu
+mkdir -p "${PROJECT_HOME}/output/legacy-remove"
+echo "uploaded and then deleted" &gt; "${PROJECT_HOME}/output/legacy-remove/legacy.txt"
+</script>
+      <loglevel>Basic</loglevel>
+      <parallel>N</parallel>
+      <nr>0</nr>
+      <xloc>288</xloc>
+      <yloc>96</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Put with the pre-2.18 delete setting</name>
+      <description>Written as before 2.18: delete after put is remove=Y, and there is no aftersftpput. Don't save this workflow in Hop GUI: that writes the new format.</description>
+      <type>SFTPPUT</type>
+      <attributes/>
+      <connection>sftp-test</connection>
+      <servername/>
+      <serverport/>
+      <username/>
+      <password>Encrypted </password>
+      <sftpdirectory>/upload/legacy</sftpdirectory>
+      <localdirectory>${PROJECT_HOME}/output/legacy-remove</localdirectory>
+      <wildcard>legacy\.txt</wildcard>
+      <copyprevious>N</copyprevious>
+      <copypreviousfiles>N</copypreviousfiles>
+      <addFilenameResut>N</addFilenameResut>
+      <usekeyfilename>N</usekeyfilename>
+      <keyfilename/>
+      <keyfilepass>Encrypted </keyfilepass>
+      <compression>none</compression>
+      <proxyType/>
+      <proxyHost/>
+      <proxyPort/>
+      <proxyUsername/>
+      <proxyPassword>Encrypted </proxyPassword>
+      <createRemoteFolder>Y</createRemoteFolder>
+      <remove>Y</remove>
+      <destinationfolder/>
+      <createdestinationfolder>N</createdestinationfolder>
+      <preserveTargetFileTimestamp>N</preserveTargetFileTimestamp>
+      <successWhenNoFile>N</successWhenNoFile>
+      <parallel>N</parallel>
+      <xloc>480</xloc>
+      <yloc>96</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Is the local file deleted?</name>
+      <description/>
+      <type>SHELL</type>
+      <attributes/>
+      <filename/>
+      <work_directory>${PROJECT_HOME}</work_directory>
+      <arg_from_previous>N</arg_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <set_logfile>N</set_logfile>
+      <logfile/>
+      <set_append_logfile>N</set_append_logfile>
+      <logext/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <insertScript>Y</insertScript>
+      <script>#!/bin/bash
+if [ -e "${PROJECT_HOME}/output/legacy-remove/legacy.txt" ]; then
+  echo "FAIL: the local file is still there: the pre-2.18 remove=Y setting was not read"
+  exit 1
+fi
+echo "The local file was deleted after the upload"
+</script>
+      <loglevel>Basic</loglevel>
+      <parallel>N</parallel>
+      <nr>0</nr>
+      <xloc>672</xloc>
+      <yloc>96</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Delete the file from the server</name>
+      <description/>
+      <type>DELETE_FILES</type>
+      <attributes/>
+      <arg_from_previous>N</arg_from_previous>
+      <include_subfolders>N</include_subfolders>
+      <fields>
+        <field>
+          <name>sftp-test:///upload/legacy/legacy.txt</name>
+          <filemask/>
+        </field>
+      </fields>
+      <parallel>N</parallel>
+      <xloc>864</xloc>
+      <yloc>96</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>The local file is still there</name>
+      <description/>
+      <type>ABORT</type>
+      <attributes/>
+      <always_log_rows>N</always_log_rows>
+      <message>SFTP put ignored the pre-2.18 remove=Y setting: the uploaded local file was not deleted.</message>
+      <parallel>N</parallel>
+      <xloc>672</xloc>
+      <yloc>224</yloc>
+      <attributes_hac/>
+    </action>
+  </actions>
+  <hops>
+    <hop>
+      <from>Start</from>
+      <to>Write the local file</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>Y</unconditional>
+    </hop>
+    <hop>
+      <from>Write the local file</from>
+      <to>Put with the pre-2.18 delete setting</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Put with the pre-2.18 delete setting</from>
+      <to>Is the local file deleted?</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Is the local file deleted?</from>
+      <to>Delete the file from the server</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Is the local file deleted?</from>
+      <to>The local file is still there</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+  </hops>
+  <notepads>
+  </notepads>
+  <attributes/>
+</workflow>
