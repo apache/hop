@@ -132,6 +132,14 @@ public final class McpApplyTools {
               + proposal.path()
               + "' changed since the proposal was made. Propose the change again.");
     }
+    String current = proposal.create() ? "" : McpProposeTools.read(file);
+    if (McpRedactor.placeholders(proposal.xml()) > McpRedactor.placeholders(current)) {
+      throw new IllegalArgumentException(
+          notApplied(id)
+              + "it writes "
+              + McpRedactor.REDACTED
+              + " in place of a secret. Propose the change again without that property.");
+    }
     write(file, proposal.xml(), pipeline, proposal.create());
     proposeTools.proposals().remove(owner, id);
     log.logBasic(

@@ -51,6 +51,9 @@ import org.apache.hop.mcp.store.HarvestNode;
 public final class McpRedactor {
   public static final String REDACTED = "[redacted]";
 
+  /** What a diff shows for a redacted value that the change replaces by another one. */
+  public static final String REDACTED_CHANGED = "[redacted, changed]";
+
   /** An element with text and no child elements, on one line: name, attributes, text. */
   private static final Pattern ELEMENT =
       Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^>]*)?>([^<\\r\\n]+)</\\1>");
@@ -119,6 +122,65 @@ public final class McpRedactor {
     }
     matcher.appendTail(redacted);
     return encodedPassword.matcher(redacted).replaceAll(REDACTED);
+  }
+
+  /**
+   * A unified diff of a pipeline or workflow as it may be served, redacted as {@link
+   * #redactXml(String)} does. An added line that only differs from a removed line of the same
+   * change in redacted text shows {@link #REDACTED_CHANGED}, so that a changed secret doesn't look
+   * unchanged.
+   */
+  public String redactDiff(String diff) {
+    if (diff == null) {
+      return null;
+    }
+    List<String> lines = diff.lines().toList();
+    List<String> served = new ArrayList<>(lines.size());
+    boolean inHunk = false;
+    int i = 0;
+    while (i < lines.size()) {
+      String line = lines.get(i);
+      if (line.startsWith("@@")) {
+        inHunk = true;
+      }
+      if (!inHunk || !(line.startsWith("-") || line.startsWith("+"))) {
+        served.add(redactXml(line));
+        i++;
+        continue;
+      }
+      // A change: the removed and added lines between two context lines
+      List<String> removed = new ArrayList<>();
+      int end = i;
+      while (end < lines.size()
+          && (lines.get(end).startsWith("-") || lines.get(end).startsWith("+"))) {
+        if (lines.get(end).startsWith("-")) {
+          removed.add(lines.get(end).substring(1));
+        }
+        end++;
+      }
+      Set<String> removedRedacted = new LinkedHashSet<>();
+      for (String text : removed) {
+        removedRedacted.add(redactXml(text));
+      }
+      for (int j = i; j < end; j++) {
+        String text = lines.get(j).substring(1);
+        String redacted = redactXml(text);
+        if (lines.get(j).startsWith("+")
+            && redacted.contains(REDACTED)
+            && !removed.contains(text)
+            && removedRedacted.contains(redacted)) {
+          redacted = redacted.replace(REDACTED, REDACTED_CHANGED);
+        }
+        served.add(lines.get(j).charAt(0) + redacted);
+      }
+      i = end;
+    }
+    return String.join("\n", served) + (diff.endsWith("\n") ? "\n" : "");
+  }
+
+  /** How often a text holds {@link #REDACTED}. */
+  public static int placeholders(String text) {
+    return StringUtils.countMatches(text, REDACTED);
   }
 
   /** A node as it may be served. */

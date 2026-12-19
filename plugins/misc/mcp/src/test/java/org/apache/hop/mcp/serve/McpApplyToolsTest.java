@@ -222,6 +222,102 @@ class McpApplyToolsTest {
     verify(log, never()).logBasic(argThat(m -> m.startsWith("Applied")));
   }
 
+  /** Gives transform read of load.hpl a secret, as Hop stores an encoded password. */
+  private String giveReadASecret(String secret) throws Exception {
+    PipelineMeta pipelineMeta = readPipeline("load.hpl");
+    String encoded = Encr.PASSWORD_ENCRYPTED_PREFIX + Encr.encryptPassword(secret);
+    pipelineMeta.findTransform("read").setDescription(encoded);
+    Files.writeString(
+        home.resolve("load.hpl"),
+        HEADER + Const.CR + pipelineMeta.getXml(variables),
+        StandardCharsets.UTF_8);
+    return encoded;
+  }
+
+  private Map<String, Object> replaceRead(String transformXml) {
+    return Map.of("op", "replace_transform", "name", "read", "transformXml", transformXml);
+  }
+
+  @Test
+  void aRedactedSecretIsNeverProposedOverTheRealOne() throws Exception {
+    String encoded = giveReadASecret("hunter2");
+    String before = Files.readString(home.resolve("load.hpl"));
+    McpRedactor redactor = new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS);
+    // The transform as the assistant sees it: its secret redacted
+    String served = redactor.redactXml(readPipeline("load.hpl").findTransform("read").getXml());
+    assertTrue(served.contains(McpRedactor.REDACTED), served);
+
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                proposeTools.proposePipelineChange(
+                    arguments("load.hpl", false, replaceRead(served))));
+
+    assertTrue(e.getMessage().contains("No proposal was made"), e.getMessage());
+    assertTrue(e.getMessage().contains(McpRedactor.REDACTED), e.getMessage());
+    assertFalse(e.getMessage().contains(encoded), e.getMessage());
+    assertTrue(proposals.list(null).isEmpty());
+    assertEquals(before, Files.readString(home.resolve("load.hpl")));
+  }
+
+  @Test
+  void aProposalWithARedactedSecretIsNotApplied() throws Exception {
+    giveReadASecret("hunter2");
+    String before = Files.readString(home.resolve("load.hpl"));
+    String id = proposeAudit(proposeTools);
+    McpProposal proposed = proposals.get(id);
+    proposals.remove(null, id);
+    // As if a proposal had slipped through with the placeholder in place of the secret
+    McpProposal slipped =
+        proposals.add(
+            null,
+            stamp ->
+                new McpProposal(
+                    stamp.id(),
+                    proposed.type(),
+                    proposed.path(),
+                    false,
+                    proposed.baseHash(),
+                    proposed
+                        .xml()
+                        .replaceFirst(
+                            "<description>[^<]*</description>",
+                            "<description>" + McpRedactor.REDACTED + "</description>"),
+                    proposed.diff(),
+                    List.of(),
+                    List.of(),
+                    stamp.created(),
+                    stamp.expires()));
+
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class, () -> applyTools.applyProposal(id(slipped.id())));
+
+    assertTrue(e.getMessage().contains("was not applied"), e.getMessage());
+    assertEquals(before, Files.readString(home.resolve("load.hpl")));
+  }
+
+  @Test
+  void aChangedSecretShowsAsChangedAndIsWritten() throws Exception {
+    String old = giveReadASecret("hunter2");
+    String encoded = Encr.PASSWORD_ENCRYPTED_PREFIX + Encr.encryptPassword("correct horse");
+    String transformXml =
+        readPipeline("load.hpl").findTransform("read").getXml().replace(old, encoded);
+
+    Map<String, Object> proposed =
+        proposeTools.proposePipelineChange(arguments("load.hpl", false, replaceRead(transformXml)));
+    String diff = (String) proposed.get("diff");
+
+    assertTrue(diff.contains("-    <description>" + McpRedactor.REDACTED + "</description>"), diff);
+    assertTrue(
+        diff.contains("+    <description>" + McpRedactor.REDACTED_CHANGED + "</description>"),
+        diff);
+    assertFalse(diff.contains(old) || diff.contains(encoded), diff);
+    applyTools.applyProposal(id((String) proposed.get("id")));
+    assertEquals(encoded, readPipeline("load.hpl").findTransform("read").getDescription());
+  }
+
   @Test
   void aNewFileIsCreatedUnlessItExistsByNow() throws Exception {
     String created =

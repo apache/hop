@@ -119,6 +119,40 @@ class McpRedactorTest {
   }
 
   @Test
+  void aChangedSecretShowsAsChangedInADiff() {
+    String diff =
+        """
+        --- a/load.hpl
+        +++ b/load.hpl
+        @@ -1,6 +1,7 @@
+           <transform>
+        -    <password>old</password>
+        -    <rows>10</rows>
+        +    <password>new</password>
+        +    <rows>20</rows>
+             <user>%s</user>
+        -    <proxy_password>same</proxy_password>
+        +    <proxy_password>same</proxy_password>
+        +    <token>added</token>
+           </transform>
+        """
+            .formatted(Encr.PASSWORD_ENCRYPTED_PREFIX + Encr.encryptPassword("hunter2"));
+
+    String served = DEFAULT.redactDiff(diff);
+
+    assertTrue(served.startsWith("--- a/load.hpl\n+++ b/load.hpl\n@@ -1,6 +1,7 @@\n"), served);
+    assertTrue(served.contains("-    <password>[redacted]</password>\n"), served);
+    assertTrue(served.contains("+    <password>[redacted, changed]</password>\n"), served);
+    assertTrue(served.contains("+    <rows>20</rows>\n"), served);
+    assertTrue(served.contains("     <user>[redacted]</user>\n"), served);
+    // A line removed and added as it was, and a secret that is new, are not changed ones
+    assertTrue(served.contains("+    <proxy_password>[redacted]</proxy_password>\n"), served);
+    assertTrue(served.contains("+    <token>[redacted]</token>\n"), served);
+    assertFalse(served.contains("old") || served.contains("new<") || served.contains("added"));
+    assertTrue(served.endsWith("  </transform>\n"), served);
+  }
+
+  @Test
   void xmlElementsWithASecretNameAreRedacted() {
     String encoded = Encr.PASSWORD_ENCRYPTED_PREFIX + Encr.encryptPassword("hunter2");
     String xml =

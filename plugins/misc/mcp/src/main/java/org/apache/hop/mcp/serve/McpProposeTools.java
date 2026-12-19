@@ -23,6 +23,7 @@ import com.github.difflib.patch.Patch;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -202,7 +203,8 @@ public final class McpProposeTools {
             + " is made and the error lists each such edit. Edits name a %s by its name, a hop by"
             + " the %ss it connects; get_node on a %s type shows the property keys. The path is"
             + " relative to the"
-            + " project home and ends in %s, as the 'path' property of a %s node.")
+            + " project home and ends in %s, as the 'path' property of a %s node. A secret this"
+            + " server shows as [redacted] can't be written back: leave it out of the edits.")
         .formatted(type, type, part, part, part, extension, type);
   }
 
@@ -339,6 +341,17 @@ public final class McpProposeTools {
     if (!create && before.equals(after)) {
       throw new HopException("The edits don't change " + type + " '" + file.path() + "'");
     }
+    if (McpRedactor.placeholders(after) > McpRedactor.placeholders(before)) {
+      throw new IllegalArgumentException(
+          "No proposal was made: the edits write "
+              + McpRedactor.REDACTED
+              + ", which this server shows in place of a secret, into "
+              + type
+              + " '"
+              + file.path()
+              + "'. Leave that property out of the edits to keep the secret: configure_transform"
+              + " and configure_action change only the properties they name.");
+    }
     String diff = diff(file.path(), create, before, after);
     McpProposal proposal =
         proposals.add(
@@ -384,7 +397,7 @@ public final class McpProposeTools {
       findings.add(served);
     }
     result.put("findings", findings);
-    result.put("diff", redactor.redactXml(proposal.diff()));
+    result.put("diff", redactor.redactDiff(proposal.diff()));
     if (withFile) {
       result.put("file", redactor.redactXml(proposal.xml()));
     }
@@ -465,6 +478,15 @@ public final class McpProposeTools {
         UnifiedDiffUtils.generateUnifiedDiff(
             create ? "/dev/null" : "a/" + path, "b/" + path, original, patch, DIFF_CONTEXT);
     return String.join("\n", lines) + "\n";
+  }
+
+  /** The file as it is now, as text. */
+  static String read(ProjectFile file) throws HopException {
+    try (InputStream input = HopVfs.getInputStream(file.file())) {
+      return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+    } catch (Exception e) {
+      throw new HopException("Unable to read '" + file.path() + "'", e);
+    }
   }
 
   static String hash(ProjectFile file) throws HopException {

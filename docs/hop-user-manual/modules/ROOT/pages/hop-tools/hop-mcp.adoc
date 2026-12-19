@@ -233,7 +233,7 @@ The server tells clients to apply a proposal only once the person agreed to it.
 Leave *Apply tools* off to keep every change for a person to make, for example in Hop GUI.
 
 `apply_proposal` writes the file as Hop GUI saves it: with the XML header and the license header of the project (`HOP_LICENSE_HEADER_FILE`), and with the time and Hop version of the change recorded in it.
-Apart from those, the file is the one `get_proposal` returns, without the redaction: a password stays as it is in the project.
+Apart from those, the file is the one `get_proposal` returns, without the redaction: a password the proposal doesn't change stays as it is in the project.
 The pipeline and workflow save extension points of Hop GUI don't run.
 
 A proposal is only applied when the file is still the one it was made from: when it changed since, `apply_proposal` refuses and leaves both the file and the proposal alone.
@@ -252,4 +252,7 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
 * In the diff and file of a proposal, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
 Proposals do serve the other settings of the pipelines and workflows they change, such as SQL; leave *Propose tools* off when an MCP client may not see those.
+A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
+* `[redacted]` is never written back over a secret: a proposal whose edits put more `[redacted]` in the file than it holds now is refused, and `apply_proposal` makes the same check.
+To change other settings of a transform or action that has a secret, use `configure_transform` or `configure_action` without the secret: they change only the properties they name.
 * A search doesn't return a node that only matched in redacted text.
