@@ -20,22 +20,32 @@ package org.apache.hop.mcp.serve;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.util.List;
+import java.util.function.Function;
 import org.apache.hop.core.exception.HopException;
 
 /**
- * The propose tools over HTTP: each caller gets the tools for its own proposals, by the subject of
- * its access token. A token that names neither a subject nor a client can't propose, as its
- * proposals would be those of every such caller.
+ * The propose or apply tools over HTTP: each caller gets the tools for its own proposals, by the
+ * subject of its access token. A token that names neither a subject nor a client can't propose or
+ * apply, as its proposals would be those of every such caller.
  */
 public final class McpCallerProposeTools implements McpCallerTools {
-  private final McpProposeTools proposeTools;
-  private final McpJsonMapper jsonMapper;
+  private final Function<String, List<SyncToolSpecification>> toolsOfOwner;
   private final List<SyncToolSpecification> definitions;
 
+  /** The propose tools. */
   public McpCallerProposeTools(McpProposeTools proposeTools, McpJsonMapper jsonMapper) {
-    this.proposeTools = proposeTools;
-    this.jsonMapper = jsonMapper;
-    this.definitions = proposeTools.specifications(jsonMapper);
+    this(owner -> proposeTools.forOwner(owner).specifications(jsonMapper));
+  }
+
+  /** The apply tools. */
+  public McpCallerProposeTools(McpApplyTools applyTools, McpJsonMapper jsonMapper) {
+    this(owner -> applyTools.forOwner(owner).specifications(jsonMapper));
+  }
+
+  private McpCallerProposeTools(Function<String, List<SyncToolSpecification>> toolsOfOwner) {
+    this.toolsOfOwner = toolsOfOwner;
+    // Only the tool definitions are used: the calls go to the tools of the caller
+    this.definitions = toolsOfOwner.apply(null);
   }
 
   @Override
@@ -50,6 +60,6 @@ public final class McpCallerProposeTools implements McpCallerTools {
           "Proposals need an access token that names a subject (sub) or a client (client_id,"
               + " azp)");
     }
-    return proposeTools.forOwner(caller.subject()).specifications(jsonMapper);
+    return toolsOfOwner.apply(caller.subject());
   }
 }

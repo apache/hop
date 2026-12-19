@@ -57,15 +57,22 @@ public final class McpStdioServer {
    *
    * @param proposeTools the tools of the propose scope, or null when there is no active project to
    *     propose changes to
+   * @param applyTools the tools of the apply scope, or null when proposals can't be applied
    */
   public List<SyncToolSpecification> tools(
-      McpConfiguration configuration, McpReadTools readTools, McpProposeTools proposeTools) {
+      McpConfiguration configuration,
+      McpReadTools readTools,
+      McpProposeTools proposeTools,
+      McpApplyTools applyTools) {
     List<SyncToolSpecification> tools = new ArrayList<>();
     if (configuration.isReadScope()) {
       tools.addAll(readTools.specifications(jsonMapper));
     }
     if (configuration.isProposeScope() && proposeTools != null) {
       tools.addAll(proposeTools.specifications(jsonMapper));
+    }
+    if (configuration.isApplyScope() && applyTools != null) {
+      tools.addAll(applyTools.specifications(jsonMapper));
     }
     return tools;
   }
@@ -93,6 +100,11 @@ public final class McpStdioServer {
           " propose_pipeline_change and propose_workflow_change work out a change to the"
               + " project and keep it as a proposal for a person to review; they never write to"
               + " the project.");
+    }
+    if (offers(tools, McpApplyTools.APPLY_PROPOSAL)) {
+      instructions.append(
+          " apply_proposal writes a proposal to the project: call it only once the person agreed"
+              + " to the change; reject_proposal drops one they turned down.");
     }
     return instructions.toString();
   }
