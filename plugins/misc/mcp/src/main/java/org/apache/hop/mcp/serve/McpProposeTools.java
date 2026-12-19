@@ -126,6 +126,22 @@ public final class McpProposeTools {
     return new McpProposeTools(this, owner);
   }
 
+  McpProposals proposals() {
+    return proposals;
+  }
+
+  String owner() {
+    return owner;
+  }
+
+  IVariables variables() {
+    return variables;
+  }
+
+  IHopMetadataProvider metadataProvider() {
+    return metadataProvider;
+  }
+
   /** The tools. */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
@@ -451,7 +467,7 @@ public final class McpProposeTools {
     return String.join("\n", lines) + "\n";
   }
 
-  private static String hash(ProjectFile file) throws HopException {
+  static String hash(ProjectFile file) throws HopException {
     try (InputStream input = HopVfs.getInputStream(file.file())) {
       return DigestUtils.sha256Hex(input);
     } catch (Exception e) {

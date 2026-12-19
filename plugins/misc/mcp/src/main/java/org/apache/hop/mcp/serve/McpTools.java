@@ -39,6 +39,10 @@ final class McpTools {
   static final ToolAnnotations KEEPS_STATE =
       new ToolAnnotations(null, false, false, false, false, null);
 
+  /** Writes to the project: changes a file or adds one. */
+  static final ToolAnnotations WRITES_PROJECT =
+      new ToolAnnotations(null, false, true, false, false, null);
+
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
   private McpTools() {}

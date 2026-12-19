@@ -21,10 +21,13 @@
 #   mcp-stdio-client.py read -- hop mcp serve -n default -j default
 #   mcp-stdio-client.py no-tools -- hop mcp serve -n no-tools -j default
 #   mcp-stdio-client.py propose -- hop mcp serve -n propose -j default
+#   mcp-stdio-client.py apply <project home> -- hop mcp serve -n apply -j default
+#   mcp-stdio-client.py apply-only -- hop mcp serve -n apply-only -j default
 #
 # Prints OK and FAIL lines, exits 1 when anything failed.
 
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -51,7 +54,9 @@ class Client:
         self.next_id = 1
         # Drain stderr so the server never blocks on a full pipe
         self.stderr = []
-        threading.Thread(target=lambda: self.stderr.extend(self.process.stderr), daemon=True).start()
+        self.stderr_reader = threading.Thread(target=lambda: self.stderr.extend(self.process.stderr),
+                                              daemon=True)
+        self.stderr_reader.start()
 
     def send(self, message):
         self.process.stdin.write(json.dumps(message) + "\n")
@@ -99,6 +104,7 @@ class Client:
         try:
             rc = self.process.wait(TIMEOUT)
             check(rc == 0, "the server ended with exit code 0 when stdin closed (%s)" % rc)
+            self.stderr_reader.join(TIMEOUT)
         except subprocess.TimeoutExpired:
             self.process.kill()
             check(False, "the server ended when stdin closed")
@@ -168,6 +174,63 @@ def propose(client, tools):
           "propose_workflow_change makes a proposal: %s" % workflow)
 
 
+def apply(client, tools, home):
+    check(tools == ["list_nodes", "get_node", "search_nodes", "propose_pipeline_change",
+                    "propose_workflow_change", "get_proposal", "list_proposals", "apply_proposal",
+                    "reject_proposal"],
+          "the read, propose and apply tools: %s" % tools)
+    path = "output/applied/new-load.hpl"
+    file = os.path.join(home, path)
+
+    error, created = client.call("propose_pipeline_change", {
+        "path": path, "create": True,
+        "edits": [{"op": "add_transform", "name": "Start", "pluginId": "Dummy", "x": 100, "y": 100}]})
+    check(not error, "a new pipeline is proposed: %s" % created)
+    if error:
+        return
+    check(not os.path.exists(file), "proposing writes nothing")
+    error, applied = client.call("apply_proposal", {"id": created["id"]})
+    check(not error and applied.get("applied"), "apply_proposal applies it: %s" % applied)
+    written = open(file, encoding="utf-8").read() if os.path.exists(file) else ""
+    check(written.startswith('<?xml version="1.0" encoding="UTF-8"?>') and "<name>Start</name>" in written,
+          "the new pipeline is written as Hop saves it: %s" % written[:300])
+    check("Licensed to the Apache Software Foundation" in written,
+          "with the license header of the project (HOP_LICENSE_HEADER_FILE)")
+    error, message = client.call("apply_proposal", {"id": created["id"]})
+    check(error and "no proposal" in message, "an applied proposal is forgotten: %s" % message)
+    _, listed = client.call("list_proposals", {})
+    check(listed["proposals"] == [], "list_proposals no longer lists it: %s" % listed)
+
+    # A file that changed since the proposal was made is left alone
+    error, audit = client.call("propose_pipeline_change", {
+        "path": path, "edits": [{"op": "add_transform", "name": "Audit", "pluginId": "Dummy", "x": 300, "y": 100}]})
+    check(not error, "a change to the new pipeline is proposed: %s" % audit)
+    with open(file, "a", encoding="utf-8") as appended:
+        appended.write("<!-- changed by someone else -->\n")
+    changed = open(file, encoding="utf-8").read()
+    error, message = client.call("apply_proposal", {"id": audit.get("id")})
+    check(error and "changed since the proposal was made" in message,
+          "a proposal for a file that changed since is refused: %s" % message)
+    check(open(file, encoding="utf-8").read() == changed, "and the file is left as it is")
+
+    error, again = client.call("propose_pipeline_change", {
+        "path": path, "edits": [{"op": "add_transform", "name": "Audit", "pluginId": "Dummy", "x": 300, "y": 100}]})
+    error, applied = client.call("apply_proposal", {"id": again.get("id")})
+    check(not error and "<name>Audit</name>" in open(file, encoding="utf-8").read(),
+          "proposed again, the change is applied: %s" % applied)
+
+    # Rejecting writes nothing
+    error, proposal = client.call("propose_pipeline_change", {
+        "path": "subject/load-orders.hpl",
+        "edits": [{"op": "add_transform", "name": "Rejected", "pluginId": "Dummy", "x": 500, "y": 300}]})
+    error, rejected = client.call("reject_proposal", {"id": proposal.get("id")})
+    check(not error and rejected.get("rejected"), "reject_proposal rejects it: %s" % rejected)
+    error, message = client.call("apply_proposal", {"id": proposal.get("id")})
+    check(error, "a rejected proposal can't be applied: %s" % message)
+    error, message = client.call("reject_proposal", {"id": "no-such-id"})
+    check(error and "no proposal with id 'no-such-id'" in message, "an unknown id is refused: %s" % message)
+
+
 def main():
     mode = sys.argv[1]
     command = sys.argv[sys.argv.index("--") + 1:]
@@ -185,6 +248,11 @@ def main():
             check(tools == [], "no tools without the read scope: %s" % tools)
         elif mode == "propose":
             propose(client, tools)
+        elif mode == "apply":
+            apply(client, tools, sys.argv[2])
+        elif mode == "apply-only":
+            check(tools == ["list_nodes", "get_node", "search_nodes"],
+                  "the apply scope without the propose scope offers no apply tools: %s" % tools)
         else:
             check(tools == ["list_nodes", "get_node", "search_nodes"], "the read tools: %s" % tools)
 
@@ -219,6 +287,9 @@ def main():
     check(client.not_json == [], "stdout only carries JSON-RPC: %s" % client.not_json[:5])
     transcript = "".join(client.lines)
     check(not any(secret in transcript for secret in SECRETS), "no secret on stdout")
+    if mode == "apply-only":
+        check(any("without the propose scope" in line for line in client.stderr),
+              "the server says the apply scope needs the propose scope")
     if failures:
         print("--- stderr of the server ---")
         print("".join(client.stderr[-50:]))

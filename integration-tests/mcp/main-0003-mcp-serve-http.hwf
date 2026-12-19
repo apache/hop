@@ -20,7 +20,7 @@ limitations under the License.
 <workflow>
   <name>main-0003-mcp-serve-http</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
-  <description>hop mcp serve over Streamable HTTP: access tokens decide who gets the read and propose tools, and every caller has its own proposals.</description>
+  <description>hop mcp serve over Streamable HTTP: access tokens decide who gets the read, propose and apply tools, and every caller has its own proposals.</description>
   <extended_description/>
   <workflow_version/>
   <created_user>-</created_user>
@@ -97,9 +97,11 @@ fi
 grep "Harvested into" "$PROJECT_DIR/output/serve-http-harvest.log"
 
 echo "=== serve over HTTP ==="
-if ! python3 "$PROJECT_DIR/serve/mcp-http-client.py" -- "$HOP_CLI" mcp serve -n http -j default; then
+rm -rf "$PROJECT_DIR/output/applied-http"
+if ! python3 "$PROJECT_DIR/serve/mcp-http-client.py" "$PROJECT_DIR" -- "$HOP_CLI" mcp serve -n http -j default; then
   failures=$((failures + 1))
 fi
+rm -rf "$PROJECT_DIR/output/applied-http"
 
 echo "=== serve over HTTP without an issuer ==="
 if "$HOP_CLI" mcp serve -n http-no-issuer -j default &gt; "$PROJECT_DIR/output/serve-http-no-issuer.log" 2&gt;&amp;1 &lt; /dev/null; then

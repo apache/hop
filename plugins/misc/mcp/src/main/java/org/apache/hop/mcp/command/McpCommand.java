@@ -41,6 +41,7 @@ import org.apache.hop.hop.plugin.IHopCommand;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.config.McpServeTransport;
 import org.apache.hop.mcp.harvest.McpHarvester;
+import org.apache.hop.mcp.serve.McpApplyTools;
 import org.apache.hop.mcp.serve.McpCallerProposeTools;
 import org.apache.hop.mcp.serve.McpCallerTools;
 import org.apache.hop.mcp.serve.McpHttpServer;
@@ -203,6 +204,7 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
                   new McpProposals(proposalExpiry(configuration, log)));
         }
       }
+      McpApplyTools applyTools = applyTools(log, configuration, proposeTools);
       McpReadTools readTools = new McpReadTools(connection, project, redactor);
       String served =
           "knowledge store '"
@@ -210,16 +212,39 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
               + "' for "
               + (project == null ? "the Hop installation" : "project '" + project + "'");
       if (http) {
-        serveHttp(log, configuration, httpSettings, readTools, proposeTools, served, project);
+        serveHttp(
+            log, configuration, httpSettings, readTools, proposeTools, applyTools, served, project);
       } else {
         McpStdioServer server = new McpStdioServer();
-        List<SyncToolSpecification> tools = server.tools(configuration, readTools, proposeTools);
+        List<SyncToolSpecification> tools =
+            server.tools(configuration, readTools, proposeTools, applyTools);
         warnWithoutTools(log, configuration, tools.isEmpty());
         log.logBasic("Serving " + served + " over stdin and stdout");
         server.serve(System.in, protocol, tools, McpStdioServer.instructions(project, tools));
       }
     }
     return 0;
+  }
+
+  /**
+   * The tools of the apply scope, or null when the configuration doesn't allow it or there are no
+   * proposals to apply.
+   */
+  private static McpApplyTools applyTools(
+      ILogChannel log, McpConfiguration configuration, McpProposeTools proposeTools) {
+    if (!configuration.isApplyScope()) {
+      return null;
+    }
+    if (!configuration.isProposeScope()) {
+      log.logError(
+          "MCP configuration '"
+              + configuration.getName()
+              + "' allows the apply scope without the propose scope: there are no proposals to"
+              + " apply");
+      return null;
+    }
+    // Without an active project, the propose scope already said so
+    return proposeTools == null ? null : new McpApplyTools(proposeTools, log);
   }
 
   /** How long proposals are kept: the configured minutes, or the default. */
@@ -248,6 +273,7 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
       McpHttpSettings settings,
       McpReadTools readTools,
       McpProposeTools proposeTools,
+      McpApplyTools applyTools,
       String served,
       String project)
       throws HopException, InterruptedException {
@@ -263,6 +289,9 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
         // Each caller gets tools that only see its own proposals.
         tools.put(
             McpScope.PROPOSE, new McpCallerProposeTools(proposeTools, server.getJsonMapper()));
+      }
+      if (applyTools != null) {
+        tools.put(McpScope.APPLY, new McpCallerProposeTools(applyTools, server.getJsonMapper()));
       }
       warnWithoutTools(log, configuration, tools.isEmpty());
       if (!settings.isLoopback()) {

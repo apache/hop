@@ -34,7 +34,8 @@ import java.util.function.Predicate;
  * The proposals a server keeps, in memory: each until it expires. Every proposal has an owner, who
  * alone gets and lists it: over HTTP the caller that made it, over STDIO the one client (owner
  * {@code null}). An owner has no more than {@link #MAX_PROPOSALS} and the server no more than
- * {@link #MAX_TOTAL}; the oldest goes first. Nothing is kept once the server stops.
+ * {@link #MAX_TOTAL}; the oldest goes first. A proposal is forgotten once it is applied or
+ * rejected. Nothing is kept once the server stops.
  */
 public final class McpProposals {
   public static final int MAX_PROPOSALS = 100;
@@ -96,6 +97,21 @@ public final class McpProposals {
     forgetExpired(clock.instant());
     Owned owned = proposals.get(id);
     return owned == null || !Objects.equals(owner, owned.owner()) ? null : owned.proposal();
+  }
+
+  /**
+   * Forget a proposal, once it is applied or rejected.
+   *
+   * @param owner who asks, or null for the one client over STDIO
+   * @return the proposal, or null when there is none with this id, it expired or someone else owns
+   *     it
+   */
+  public synchronized McpProposal remove(String owner, String id) {
+    McpProposal proposal = get(owner, id);
+    if (proposal != null) {
+      proposals.remove(id);
+    }
+    return proposal;
   }
 
   /** The proposals of the one client. */

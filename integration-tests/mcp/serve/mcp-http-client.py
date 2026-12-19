@@ -27,6 +27,7 @@ import base64
 import hashlib
 import http.server
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -184,6 +185,8 @@ def wait_for_server(process):
 
 def main():
     command = sys.argv[sys.argv.index("--") + 1:]
+    # The project home, where the apply checks look for what was written
+    home = sys.argv[1] if sys.argv[1] != "--" else None
     key, other_key = RsaKey("it"), RsaKey("it")
     jwks = serve_jwks(key)
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -191,13 +194,14 @@ def main():
     output = []
     threading.Thread(target=lambda: output.extend(process.stdout), daemon=True).start()
     transcript = []
+    created = {}
     try:
         check(wait_for_server(process), "hop mcp serve listens on 127.0.0.1:18686")
 
         with urllib.request.urlopen(METADATA_URL, timeout=TIMEOUT) as response:
             metadata = json.loads(response.read())
         check(metadata.get("resource") == MCP_URL and metadata.get("authorization_servers") == [ISSUER]
-              and metadata.get("scopes_supported") == ["hop.read", "hop.propose"],
+              and metadata.get("scopes_supported") == ["hop.read", "hop.propose", "hop.apply"],
               "the protected resource metadata names the resource, issuer and scopes: %s" % metadata)
 
         init = {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -206,7 +210,7 @@ def main():
         status, headers, _ = send("initialize", init)
         challenge = headers.get("WWW-Authenticate", "")
         check(status == 401 and 'resource_metadata="%s"' % METADATA_URL in challenge
-              and 'scope="hop.read hop.propose"' in challenge,
+              and 'scope="hop.read hop.propose hop.apply"' in challenge,
               "without a token: 401 with a challenge that points at the metadata (%s, %s)" % (status, challenge))
 
         for what, bad in [("signed with another key", token(other_key)),
@@ -219,7 +223,7 @@ def main():
 
         status, headers, _ = send("initialize", init, bearer=token(key, scope="openid profile"))
         check(status == 403 and 'error="insufficient_scope"' in headers.get("WWW-Authenticate", ""),
-              "a token without hop.read or hop.propose is forbidden: %s" % status)
+              "a token without hop.read, hop.propose or hop.apply is forbidden: %s" % status)
 
         reader = token(key, scope="openid hop.read")
         status, _, _ = send("initialize", init, bearer=reader, origin="https://evil.example.com")
@@ -286,6 +290,38 @@ def main():
         error, text = call_as(nobody, "list_proposals", {})
         check(error and "names a subject" in text,
               "a token that names no subject or client can't propose: %s" % text)
+
+        # The apply tools need hop.apply, and a caller applies or rejects only its own proposals.
+        carol = token(key, scope="hop.propose hop.apply", sub="carol")
+        status, _, body = send("tools/list", bearer=carol, request_id=6)
+        tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
+        check(tools == ["propose_pipeline_change", "propose_workflow_change", "get_proposal",
+                        "list_proposals", "apply_proposal", "reject_proposal"],
+              "a token with hop.propose and hop.apply gets the propose and apply tools: %s" % tools)
+        error, text = call_as(alice, "apply_proposal", {"id": proposal.get("id")})
+        check(error and "scope 'hop.apply'" in text,
+              "alice can't apply without hop.apply: %s" % text)
+        error, text = call_as(carol, "apply_proposal", {"id": proposal.get("id")})
+        check(error and "no proposal with id" in text,
+              "carol can't apply the proposal of alice: %s" % text)
+        error, text = call_as(carol, "reject_proposal", {"id": proposal.get("id")})
+        check(error and "no proposal with id" in text,
+              "carol can't reject the proposal of alice: %s" % text)
+        _, text = call_as(alice, "list_proposals", {})
+        check([p["id"] for p in json.loads(text)["proposals"]] == [proposal.get("id")],
+              "the proposal of alice is still there: %s" % text)
+
+        path = "output/applied-http/carol.hpl"
+        error, text = call_as(carol, "propose_pipeline_change", {
+            "path": path, "create": True,
+            "edits": [{"op": "add_transform", "name": "Start", "pluginId": "Dummy", "x": 100, "y": 100}]})
+        created = {} if error else json.loads(text)
+        error, text = call_as(carol, "apply_proposal", {"id": created.get("id")})
+        check(not error and json.loads(text).get("applied"), "carol applies her proposal: %s" % text)
+        if home:
+            file = os.path.join(home, path)
+            check(os.path.exists(file) and "<name>Start</name>" in open(file, encoding="utf-8").read(),
+                  "the pipeline of carol is written to the project")
     except Exception as e:  # noqa: BLE001 - report and fail
         check(False, str(e))
     finally:
@@ -301,6 +337,8 @@ def main():
     log = "".join(output)
     check("Serving knowledge store 'knowledge' for project 'default' on http://127.0.0.1:18686/mcp" in log,
           "hop mcp serve tells where it serves")
+    check("Applied proposal %s of carol: created pipeline 'output/applied-http/carol.hpl'"
+          % created.get("id") in log, "hop mcp serve logs who applied which proposal to which file")
     check(not any(secret in "".join(transcript) for secret in SECRETS), "no secret in the answers")
     if failures:
         print("--- output of the server ---")
