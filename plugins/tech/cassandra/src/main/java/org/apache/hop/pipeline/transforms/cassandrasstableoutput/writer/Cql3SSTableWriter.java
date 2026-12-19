@@ -20,12 +20,23 @@ package org.apache.hop.pipeline.transforms.cassandrasstableoutput.writer;
 import com.google.common.base.Joiner;
 import java.util.Arrays;
 import java.util.Map;
+import org.apache.cassandra.dht.IPartitioner;
 import org.apache.cassandra.io.sstable.CQLSSTableWriter;
+import org.apache.cassandra.io.sstable.format.Version;
+import org.apache.cassandra.io.sstable.format.big.BigFormat;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.databases.cassandra.util.CassandraUtils;
 
 class Cql3SSTableWriter extends AbstractSSTableWriter {
+  /**
+   * The SSTable version that is written: "nb", the BIG format of Cassandra 4.0 and 4.1. Cassandra
+   * 5.0 reads it, and writes it too in its default storage_compatibility_mode (CASSANDRA_4). The
+   * cassandra-all 5.0 writer would otherwise write "oa", which a 4.x cluster cannot load: its
+   * sstableloader skips those files without an error.
+   */
+  static final String SSTABLE_VERSION = "nb";
+
   private CQLSSTableWriter writer;
   private IRowMeta rowMeta;
 
@@ -53,11 +64,21 @@ class Cql3SSTableWriter extends AbstractSSTableWriter {
     }
   */
   CQLSSTableWriter getCQLSSTableWriter() {
-    return CQLSSTableWriter.builder()
+    CQLSSTableWriter.Builder builder =
+        CQLSSTableWriter.builder().withFormat(new Cassandra4BigFormat());
+    // The partitioner of the cassandra.yaml, Murmur3Partitioner when it has none
+    IPartitioner partitioner =
+        getPartitionerClass() == null
+            ? null
+            : CassandraUtils.getPartitionerClassInstance(getPartitionerClass());
+    if (partitioner != null) {
+      builder.withPartitioner(partitioner);
+    }
+    return builder
         .inDirectory(getDirectory())
         .forTable(buildCreateTableCQLStatement())
         .using(buildInsertCQLStatement())
-        .withBufferSizeInMB(getBufferSize())
+        .withBufferSizeInMiB(getBufferSize())
         .build();
   }
 
@@ -108,5 +129,22 @@ class Cql3SSTableWriter extends AbstractSSTableWriter {
         getTable(),
         columnsJoiner.join(columnNames),
         valuesJoiner.join(valuePlaceholders));
+  }
+
+  /** The BIG SSTable format, written in the version that Cassandra 4.0 and later can load. */
+  static final class Cassandra4BigFormat extends BigFormat {
+    private Version version;
+
+    Cassandra4BigFormat() {
+      super(Map.of());
+    }
+
+    @Override
+    public synchronized Version getLatestVersion() {
+      if (version == null) {
+        version = getVersion(SSTABLE_VERSION);
+      }
+      return version;
+    }
   }
 }

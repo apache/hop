@@ -30,10 +30,25 @@ The Cassandra SSTable Output transform writes to a file system directory as a Ca
 |===
 |Option|Description
 |Transform name|the name to use for this transform
-|Cassandra yaml file|The cassandra.yaml configuration file to use
-|Directory|the directory to output to
+|Cassandra yaml file|The cassandra.yaml of the cluster you load the files into. The transform reads the partitioner from it.
+|Directory|The local folder to write the SSTables to: a plain path such as `/tmp/sstables/hop/customers` or a `file://` URI. The folder is created when it doesn't exist. Leave it empty to write to the system temporary folder.
 |Keyspace|the keyspace (database) to use
 |Table|the table to write to
 |Incoming fields to use as the key|The field in the incoming data to use as the key for inserts
 |Buffer (MB)|Size (MB) of write buffer
 |===
+
+== Loading the SSTables into Cassandra
+
+The transform writes SSTables in the BIG format, version `nb`. Cassandra 4.0, 4.1 and 5.0 can load them.
+
+Load the files with `sstableloader`. It takes the keyspace and table from the last two folders of the path, so end *Directory* with `<keyspace>/<table>`. The table must exist in the cluster.
+
+[source,bash]
+----
+sstableloader -d <cassandra-host> /tmp/sstables/hop/customers
+----
+
+== Java options
+
+The SSTable writer needs the Java option `--add-exports java.base/jdk.internal.ref=ALL-UNNAMED`. The Hop scripts (`hop-gui`, `hop-run`, `hop-server` and the others) pass it. Add it yourself when you start Hop another way, for example when you embed Hop in your own application.
