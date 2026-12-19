@@ -16,10 +16,12 @@
 #
 # The samples project as a project template: a copy of the samples of this Hop installation,
 # those of installed plugins included, in a project of your own.
-# Left out: the samples that need an outside service or a secret (a server, a host, an API key),
-# those that use a variable nobody sets, and the samples and metadata that only work with them.
-# They stay in the samples project. hop template validate checks this list; run it on this file
-# when a sample is added or changed.
+# Left out: the samples that hold a secret (a password, an API key), those that use a variable
+# nothing sets, and the samples and metadata that only work with them. They stay in the samples
+# project. Samples that need a service, such as a mail server or MongoDB, stay in the template:
+# they run once that service is set up.
+# SampleTemplatesTest in the templates plugin validates this list in every build; hop template
+# validate on this file shows the same when a sample is added or changed.
 schemaVersion: "1.0"
 kind: hop-template
 id: hop-samples
@@ -29,19 +31,26 @@ title: Apache Hop samples
 description: >-
   A project of your own with the samples of this Hop installation and its plugins:
   pipelines and workflows for the transforms and actions, loops, metadata injection and more.
-  The samples that need an outside service, such as a mail server, Kafka or an API key, are
-  left out; they stay in the samples project.
+  Samples that hold a password or an API key, or need a variable of your own, are left out; they
+  stay in the samples project. Samples that need a service, such as a mail server or MongoDB,
+  run once that service is set up.
 licence: Apache-2.0
 tags: [samples, getting-started]
 hop:
   min: "2.21.0"
 files: [.]
 exclude:
-  # Outside services, hosts and credentials
+  # Secrets, and what only those samples use
   - actions/requires-setup/
   - graph-databases/
   - metadata/graph-database-connection/
   - metadata/neo4j-connection/
+  - metadata/neo4j-graph-model/Belgian Beers.json
+  - metadata/neo4j-graph-model/graphrag.json
+  - metadata/neo4j-graph-model/knowledge-graph.json
+  - metadata/neo4j-graph-model/vector-docs.json
+  - metadata/rest-connection/github-releases.json
+  - metadata/rest-connection/slack-conversations.json
   - metadata/server/local-hop-server.json
   - metadata/sftp-connection/samples-sftp.json
   - metadata/splunk/splunk.json
@@ -57,6 +66,7 @@ exclude:
   - transforms/graphrag-index.hpl
   - transforms/graphrag-index.hwf
   - transforms/kafka-consumer-read-pokemon-data.hpl
+  - transforms/kafka-consumer-read-pokemon-data-child.hpl
   - transforms/kafka-producer-create-pokemon-data.hpl
   - transforms/languagemodelchat/
   - transforms/ldap-output.hpl

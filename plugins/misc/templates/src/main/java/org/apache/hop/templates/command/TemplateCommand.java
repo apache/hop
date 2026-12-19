@@ -137,6 +137,18 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
       FileObject file = HopVfs.getFileObject(path);
       if (file.isFile()
           && file.getName().getBaseName().endsWith(TemplateCatalogs.SAMPLES_DESCRIPTOR_SUFFIX)) {
+        // Its files are those of the folder above .templates: anywhere else that could be any
+        // folder, up to the root of the file system
+        if (!TemplateCatalogs.SAMPLES_TEMPLATES_FOLDER.equals(
+            file.getParent().getName().getBaseName())) {
+          throw new HopException(
+              path
+                  + " is not in a "
+                  + TemplateCatalogs.SAMPLES_TEMPLATES_FOLDER
+                  + " folder: give the folder of a template, or the descriptor of a sample in"
+                  + " samples/"
+                  + TemplateCatalogs.SAMPLES_TEMPLATES_FOLDER);
+        }
         return TemplatePackage.fromDescriptor(file, file.getParent().getParent());
       }
       return TemplatePackage.fromFolder(file);

@@ -64,7 +64,7 @@ In Hop Web, changing the catalogs needs the `config.system` permission, adding a
 
 * `samples`: the templates that ship with Hop and its plugins. Their descriptors are in `config/projects/samples/.templates`.
 Set `HOP_TEMPLATES_SAMPLES_FOLDER` to read the samples from another folder.
-The samples catalog holds `hop-samples`: the samples project as a project template, without the samples that need a server, a database or credentials that are not part of the samples. To get the samples as a project of your own, which you can change without changing the samples that ship with Hop:
+The samples catalog holds `hop-samples`: the samples project as a project template, without the samples that hold a password or an API key or need a variable of your own, and the metadata only those use. Samples that need a service, such as a mail server or MongoDB, are part of it and run once that service is set up. To get the samples as a project of your own, which you can change without changing the samples that ship with Hop:
 +
 [source,bash]
 ----
@@ -283,7 +283,7 @@ install:
 |`folder`: the default folder of an items template. `open`: the files to open first, such as the main workflow; they must be part of the template.
 
 |`files`
-|The files and folders of the template; a folder means every file in it. Leave it out, or list `.`, to take every file of the folder. Hidden files and folders are never part of a template.
+|The files and folders of the template; a folder means every file in it. Leave it out, or list `.`, to take every file of the folder. Hidden files and folders in a listed folder are left out: a hidden file is only part of a template when it is listed by name.
 
 |`exclude`
 |Files and folders to leave out of `files`. A path that does not exist is ignored.

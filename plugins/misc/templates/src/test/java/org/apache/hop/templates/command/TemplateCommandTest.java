@@ -17,11 +17,13 @@
 package org.apache.hop.templates.command;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Set;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.templates.TemplateFixtures;
 import org.apache.hop.templates.engine.TemplatePackage;
 import org.junit.jupiter.api.Test;
@@ -76,5 +78,22 @@ class TemplateCommandTest {
             samples.resolve(".templates/sample.template.yaml").toString());
     assertEquals("sample", fromDescriptor.getDescriptor().getId());
     assertEquals(Set.of("pipelines/load.hpl"), Set.copyOf(fromDescriptor.getFiles()));
+  }
+
+  @Test
+  void aDescriptorOutsideATemplatesFolderIsRefused() throws Exception {
+    Path loose = temp.resolve("anywhere");
+    TemplateFixtures.write(
+        loose,
+        Map.of(
+            "x.template.yaml",
+            TemplateFixtures.itemsDescriptor("x", "1.0.0") + "files: [.]\n",
+            "load.hpl",
+            TemplateFixtures.PIPELINE));
+    String path = loose.resolve("x.template.yaml").toString();
+
+    HopException e = assertThrows(HopException.class, () -> TemplateCommand.authorTemplate(path));
+
+    assertTrue(e.getMessage().contains("is not in a .templates folder"), e.getMessage());
   }
 }
