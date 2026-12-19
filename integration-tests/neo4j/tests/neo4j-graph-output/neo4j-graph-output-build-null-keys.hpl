@@ -1,0 +1,339 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>neo4j-graph-output-build-null-keys</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Write all-null, partial-key, and full-key rows via Graph Output with and without Out of order allowed</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <pipeline_status>0</pipeline_status>
+    <parameters>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/19 00:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/19 00:00:00.000</modified_date>
+  </info>
+  <notepads>
+  </notepads>
+  <order>
+    <hop>
+      <from>sample-data</from>
+      <to>Route by mode</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Route by mode</from>
+      <to>Graph output (out of order)</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Route by mode</from>
+      <to>Graph output (in order)</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>sample-data</name>
+    <type>DataGrid</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>mode</name>
+        <precision>-1</precision>
+        <type>String</type>
+      </field>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>id</name>
+        <precision>-1</precision>
+        <type>Integer</type>
+      </field>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>name</name>
+        <precision>-1</precision>
+        <type>String</type>
+      </field>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>stateCode</name>
+        <precision>-1</precision>
+        <type>String</type>
+      </field>
+      <field>
+        <set_empty_string>N</set_empty_string>
+        <length>-1</length>
+        <name>state</name>
+        <precision>-1</precision>
+        <type>String</type>
+      </field>
+    </fields>
+    <data>
+      <line>
+        <item>out_of_order</item>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>out_of_order</item>
+        <item>1</item>
+        <item>Alice</item>
+        <item>CA</item>
+        <item>California</item>
+      </line>
+      <line>
+        <item>out_of_order</item>
+        <item/>
+        <item>IgnoredOutOfOrder</item>
+        <item/>
+        <item>IgnoredStateOutOfOrder</item>
+      </line>
+      <line>
+        <item>out_of_order</item>
+        <item>2</item>
+        <item>Bob</item>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>out_of_order</item>
+        <item/>
+        <item/>
+        <item>NY</item>
+        <item>New York</item>
+      </line>
+      <line>
+        <item>in_order</item>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>in_order</item>
+        <item>3</item>
+        <item>Carol</item>
+        <item>TX</item>
+        <item>Texas</item>
+      </line>
+      <line>
+        <item>in_order</item>
+        <item/>
+        <item>IgnoredInOrder</item>
+        <item/>
+        <item>IgnoredStateInOrder</item>
+      </line>
+      <line>
+        <item>in_order</item>
+        <item>4</item>
+        <item>Dave</item>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>in_order</item>
+        <item/>
+        <item/>
+        <item>FL</item>
+        <item>Florida</item>
+      </line>
+    </data>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>128</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Route by mode</name>
+    <type>FilterRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <compare>
+      <condition>
+        <conditions>
+        </conditions>
+        <function>=</function>
+        <leftvalue>mode</leftvalue>
+        <negated>N</negated>
+        <operator>-</operator>
+        <value>
+          <isnull>N</isnull>
+          <length>-1</length>
+          <mask/>
+          <name>constant</name>
+          <precision>-1</precision>
+          <text>out_of_order</text>
+          <type>String</type>
+        </value>
+      </condition>
+    </compare>
+    <send_false_to>Graph output (in order)</send_false_to>
+    <send_true_to>Graph output (out of order)</send_true_to>
+    <attributes/>
+    <GUI>
+      <xloc>320</xloc>
+      <yloc>128</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Graph output (out of order)</name>
+    <type>Neo4jGraphOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <batch_size>2</batch_size>
+    <connection>Test</connection>
+    <create_indexes>N</create_indexes>
+    <mappings>
+      <mapping>
+        <source_field>id</source_field>
+        <target_hint>None</target_hint>
+        <target_name>Customer</target_name>
+        <target_property>id</target_property>
+        <target_type>Node</target_type>
+      </mapping>
+      <mapping>
+        <source_field>name</source_field>
+        <target_hint>None</target_hint>
+        <target_name>Customer</target_name>
+        <target_property>name</target_property>
+        <target_type>Node</target_type>
+      </mapping>
+      <mapping>
+        <source_field>stateCode</source_field>
+        <target_hint>None</target_hint>
+        <target_name>State</target_name>
+        <target_property>stateCode</target_property>
+        <target_type>Node</target_type>
+      </mapping>
+      <mapping>
+        <source_field>state</source_field>
+        <target_hint>None</target_hint>
+        <target_name>State</target_name>
+        <target_property>state</target_property>
+        <target_type>Node</target_type>
+      </mapping>
+    </mappings>
+    <model>Customers</model>
+    <node_mappings/>
+    <out_of_order_allowed>Y</out_of_order_allowed>
+    <relationship_mappings/>
+    <return_graph_field/>
+    <returning_graph>N</returning_graph>
+    <validate_against_model>N</validate_against_model>
+    <attributes/>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>64</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Graph output (in order)</name>
+    <type>Neo4jGraphOutput</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <batch_size>2</batch_size>
+    <connection>Test</connection>
+    <create_indexes>N</create_indexes>
+    <mappings>
+      <mapping>
+        <source_field>id</source_field>
+        <target_hint>None</target_hint>
+        <target_name>Customer</target_name>
+        <target_property>id</target_property>
+        <target_type>Node</target_type>
+      </mapping>
+      <mapping>
+        <source_field>name</source_field>
+        <target_hint>None</target_hint>
+        <target_name>Customer</target_name>
+        <target_property>name</target_property>
+        <target_type>Node</target_type>
+      </mapping>
+      <mapping>
+        <source_field>stateCode</source_field>
+        <target_hint>None</target_hint>
+        <target_name>State</target_name>
+        <target_property>stateCode</target_property>
+        <target_type>Node</target_type>
+      </mapping>
+      <mapping>
+        <source_field>state</source_field>
+        <target_hint>None</target_hint>
+        <target_name>State</target_name>
+        <target_property>state</target_property>
+        <target_type>Node</target_type>
+      </mapping>
+    </mappings>
+    <model>Customers</model>
+    <node_mappings/>
+    <out_of_order_allowed>N</out_of_order_allowed>
+    <relationship_mappings/>
+    <return_graph_field/>
+    <returning_graph>N</returning_graph>
+    <validate_against_model>N</validate_against_model>
+    <attributes/>
+    <GUI>
+      <xloc>560</xloc>
+      <yloc>192</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>

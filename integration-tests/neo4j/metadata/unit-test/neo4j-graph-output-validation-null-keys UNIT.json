@@ -1,0 +1,53 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "label",
+          "data_set_field": "label"
+        },
+        {
+          "transform_field": "nodeKey",
+          "data_set_field": "nodeKey"
+        },
+        {
+          "transform_field": "nodeName",
+          "data_set_field": "nodeName"
+        },
+        {
+          "transform_field": "relType",
+          "data_set_field": "relType"
+        },
+        {
+          "transform_field": "targetLabel",
+          "data_set_field": "targetLabel"
+        },
+        {
+          "transform_field": "targetKey",
+          "data_set_field": "targetKey"
+        }
+      ],
+      "field_order": [
+        "label",
+        "nodeKey",
+        "nodeName",
+        "relType",
+        "targetLabel",
+        "targetKey"
+      ],
+      "transform_name": "Validation",
+      "data_set_name": "null-keys-golden"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "neo4j-graph-output-validation-null-keys UNIT",
+  "description": "",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./tests/neo4j-graph-output/neo4j-graph-output-validation-null-keys.hpl",
+  "test_type": "UNIT_TEST"
+}

@@ -539,18 +539,20 @@ public class GraphOutput extends BaseNeoTransform<GraphOutputMeta, GraphOutputDa
       //
       Map<String, Object> parameters = new HashMap<>();
       String cypher = getCypher(row, getInputRowMeta(), parameters);
-      if (isDebug()) {
-        logDebug("Parameters found : " + parameters.size());
-        logDebug("Merge statement : " + cypher);
-      }
+      if (StringUtils.isNotEmpty(cypher)) {
+        if (isDebug()) {
+          logDebug("Parameters found : " + parameters.size());
+          logDebug("Merge statement : " + cypher);
+        }
 
-      boolean errors = executeStatement(data, cypher, parameters);
-      if (errors) {
-        // Stop processing on error
-        //
-        setErrors(1L);
-        setOutputDone();
-        return false;
+        boolean errors = executeStatement(data, cypher, parameters);
+        if (errors) {
+          // Stop processing on error
+          //
+          setErrors(1L);
+          setOutputDone();
+          return false;
+        }
       }
 
       putRow(getInputRowMeta(), row);
@@ -787,7 +789,7 @@ public class GraphOutput extends BaseNeoTransform<GraphOutputMeta, GraphOutputDa
    * @param row The input row
    * @param rowMeta the input row metadata
    * @param parameters The parameters map to update
-   * @return The generated cypher statement
+   * @return The generated cypher statement, or an empty string when no node is updated
    */
   protected String getCypher(Object[] row, IRowMeta rowMeta, Map<String, Object> parameters)
       throws HopException {
@@ -972,10 +974,11 @@ public class GraphOutput extends BaseNeoTransform<GraphOutputMeta, GraphOutputDa
       cypher.append(";" + Const.CR);
     }
 
-    cypherParameters.setCypher(cypher.toString());
+    String statement = handled.isEmpty() ? "" : cypher.toString();
+    cypherParameters.setCypher(statement);
     data.cypherMap.put(pattern, cypherParameters);
 
-    return cypher.toString();
+    return statement;
   }
 
   private SelectedNodesAndRelationships selectNodesAndRelationships(IRowMeta rowMeta, Object[] row)
