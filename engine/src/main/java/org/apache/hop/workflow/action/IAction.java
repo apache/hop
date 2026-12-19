@@ -73,10 +73,10 @@ import org.w3c.dom.Node;
  *       construct the XML string.<br>
  *       <br>
  *       <code>void loadXml(...)</code><br>
- *       This method is called by Hop whenever a action needs to read its settings from XML. The XML
- *       node containing the action's settings is passed in as an argument. Again, the helper class
- *       org.apache.hop.core.xml.XmlHandler is typically used to conveniently read the settings from
- *       the XML node.<br>
+ *       This method reads the action's settings from XML when an action is pasted. Opening a
+ *       workflow reads the {@code @HopMetadataProperty} fields instead. To read tags that older
+ *       versions wrote, implement {@code ILegacyXml}: its {@code convertLegacyXml(Node)} runs on
+ *       both paths.<br>
  *       <br>
  *       <br>
  *       <q>Hint: When developing plugins, make sure the serialization code is in sync with the
@@ -238,10 +238,10 @@ public interface IAction extends IVariables, IHasLogChannel, ICheckResultSource,
   boolean hasChanged();
 
   /**
-   * This method is called by Apache Hop whenever a action needs to read its settings from XML. The
-   * XML node containing the action's settings is passed in as an argument. Again, the helper class
-   * org.apache.hop.core.xml.XmlHandler is typically used to conveniently read the settings from the
-   * XML node.
+   * Reads the settings of the action from XML, as when an action is pasted. Opening a workflow does
+   * not call this method: it reads the {@code @HopMetadataProperty} fields of the action, then
+   * calls {@link org.apache.hop.metadata.serializer.xml.ILegacyXml#convertLegacyXml(Node)} if the
+   * action implements it. Read tags of older versions there, not in an override of this method.
    *
    * @param actionNode the top-level XML node
    * @param metadataProvider The metadataProvider to optionally load from.
@@ -462,6 +462,11 @@ public interface IAction extends IVariables, IHasLogChannel, ICheckResultSource,
             "Action plugin with ID '" + id + "' was not found", IAction.class.getName(), id);
       }
       return action;
+    }
+
+    @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(ActionPluginType.class);
     }
 
     @Override

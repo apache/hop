@@ -17,6 +17,7 @@
 
 package org.apache.hop.core.graph;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -36,6 +37,11 @@ public class GraphDatabaseObjectFactory implements IHopMetadataObjectFactory {
     graphDatabase.setPluginId(plugin.getIds()[0]);
     graphDatabase.setPluginName(plugin.getName());
     return graphDatabase;
+  }
+
+  @Override
+  public List<String> getObjectIds() {
+    return IHopMetadataObjectFactory.pluginIds(GraphDatabasePluginType.class);
   }
 
   @Override

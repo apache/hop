@@ -389,6 +389,12 @@
             <artifactId>jackson-dataformat-xml</artifactId>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>${json-schema-validator.version}</version>
+            <scope>test</scope>
+        </dependency>
 
         <!-- Embedded servers used by HopVfsNetworkProvidersTest to verify the network VFS
              providers actually exchange bytes. Test scope only. -->

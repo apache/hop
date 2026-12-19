@@ -80,3 +80,9 @@ Inside a RECORD, STRUCT or REPEATED value, BigQuery gives INT64 and NUMERIC valu
 On the local engine the transform runs the query, or a query that selects the return fields from the table, as a BigQuery job in the Project ID.
 
 On a Beam engine the read uses the BigQuery export, which stages files in the temporary location of the run configuration: set it to a Cloud Storage folder (`gs://...`) in the location of the data set.
+
+== Samples
+
+The samples project has `beam/beam-bigquery-input.hpl`, which is set up to run a query on the table `customers` of the data set `it` in the project `apache-hop`.
+The query returns the number of rows, the lowest and highest `id`, and the first and last `lastName` in alphabetical order, in the fields `rowCount`, `minId`, `maxId`, `minName` and `maxName`.
+Change the project, data set and query to your own, and set up Google Cloud application default credentials, before you run it with a Beam run configuration.

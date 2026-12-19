@@ -146,11 +146,16 @@
         <hop.manifest.skip>false</hop.manifest.skip>
         <icu4j.version>78.3</icu4j.version>
         <jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
+        <!-- Coverage is opt-in: the agent makes every test JVM start seconds slower, and only the daily
+             Jenkins build (Jenkinsfile.daily, for SonarCloud) uses the result. Enable it with
+             -Djacoco.skip=false. -->
+        <jacoco.skip>true</jacoco.skip>
         <jandex.version>3.6.0</jandex.version>
         <java-hamcrest.version>2.0.0.0</java-hamcrest.version>
         <javaVersion>${target.jdk.version}</javaVersion>
         <javadoc.failOnWarnings>false</javadoc.failOnWarnings>
         <json-path.version>2.10.0</json-path.version>
+        <json-schema-validator.version>2.0.8</json-schema-validator.version>
         <junit.version>6.1.3</junit.version>
         <libphonenumber.version>9.0.41</libphonenumber.version>
         <license.bundleLicenseFile>META-INF/LICENSE.txt</license.bundleLicenseFile>
@@ -554,9 +559,6 @@
                         </goals>
                         <configuration>
                             <excludedGroups>uitest</excludedGroups>
-                            <properties>
-                                <includeTags>junit5</includeTags>
-                            </properties>
                         </configuration>
                     </execution>
                     <execution>

@@ -58,7 +58,6 @@ import org.apache.hop.core.RowMetaAndData;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
-import org.apache.hop.core.exception.HopXmlException;
 import org.apache.hop.core.io.CountingInputStream;
 import org.apache.hop.core.io.CountingOutputStream;
 import org.apache.hop.core.row.value.ValueMetaString;
@@ -80,6 +79,7 @@ import org.apache.hop.metadata.rest.RestConnection;
 import org.apache.hop.metadata.rest.client.RestAuthenticator;
 import org.apache.hop.metadata.rest.client.RestClientFactory;
 import org.apache.hop.metadata.rest.client.RestClientSettings;
+import org.apache.hop.metadata.serializer.xml.ILegacyXml;
 import org.apache.hop.resource.ResourceEntry;
 import org.apache.hop.resource.ResourceEntry.ResourceType;
 import org.apache.hop.resource.ResourceReference;
@@ -104,7 +104,7 @@ import org.w3c.dom.Node;
     classLoaderGroup = "rest")
 @Getter
 @Setter
-public class ActionHttp extends ActionBase {
+public class ActionHttp extends ActionBase implements ILegacyXml {
   private static final Class<?> PKG = ActionHttp.class;
 
   private static final String CONST_URL_FIELDNAME = "URL";
@@ -203,25 +203,16 @@ public class ActionHttp extends ActionBase {
   }
 
   /**
-   * @deprecated keep for backwards compatibility
-   * @param entrynode the top-level XML node
-   * @param metadataProvider The metadataProvider to optionally load from.
-   * @param variables
-   * @throws HopXmlException
+   * Older versions wrote the extension as {@code targetfilename_extention}. Runs after the
+   * annotated fields are read, when a workflow is opened and on paste.
    */
   @Override
-  @Deprecated(since = "2.13")
-  public void loadXml(Node entrynode, IHopMetadataProvider metadataProvider, IVariables variables)
-      throws HopXmlException {
-    try {
-      super.loadXml(entrynode, metadataProvider, variables);
-      // Keep
-      targetFilenameExtension =
-          Const.NVL(
-              XmlHandler.getTagValue(entrynode, "targetfilename_extension"),
-              XmlHandler.getTagValue(entrynode, "targetfilename_extention"));
-    } catch (HopXmlException xe) {
-      throw new HopXmlException("Unable to load action of type 'HTTP' from XML node", xe);
+  public void convertLegacyXml(Node entrynode) throws HopException {
+    if (Utils.isEmpty(targetFilenameExtension)) {
+      String legacy = XmlHandler.getTagValue(entrynode, "targetfilename_extention");
+      if (!Utils.isEmpty(legacy)) {
+        targetFilenameExtension = legacy;
+      }
     }
   }
 

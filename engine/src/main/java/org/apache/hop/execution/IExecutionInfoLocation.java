@@ -312,6 +312,11 @@ public interface IExecutionInfoLocation extends Cloneable {
     }
 
     @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(ExecutionInfoLocationPluginType.class);
+    }
+
+    @Override
     public String getObjectId(Object object) throws HopException {
       if (!(object instanceof IExecutionInfoLocation)) {
         throw new HopException(

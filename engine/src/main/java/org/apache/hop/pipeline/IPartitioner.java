@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopXmlException;
 import org.apache.hop.core.plugins.PartitionerPluginType;
@@ -162,6 +163,11 @@ public interface IPartitioner {
     public Object createObject(String id, Object parentObject) throws HopException {
       return PluginRegistry.getInstance()
           .loadClass(PartitionerPluginType.class, id, IPartitioner.class);
+    }
+
+    @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(PartitionerPluginType.class);
     }
 
     @Override

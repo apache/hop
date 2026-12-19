@@ -82,7 +82,8 @@ pipeline {
         stage('Build & Test') {
             steps {
                 echo 'Build & Test'
-                sh "xvfb-run -a --server-args='-screen 0 1280x1024x24' mvn $MAVEN_PARAMS clean install"
+                // JaCoCo is off by default (root pom); the Code Quality stage below sends this coverage to SonarCloud.
+                sh "xvfb-run -a --server-args='-screen 0 1280x1024x24' mvn $MAVEN_PARAMS -Djacoco.skip=false clean install"
             }
         }
         stage('Code Quality') {

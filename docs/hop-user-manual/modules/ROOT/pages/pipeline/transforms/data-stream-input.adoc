@@ -46,3 +46,7 @@ This is a dropdown that shows all defined Data Streams in the project.
 * When using Arrow Flight, the transform connects to the running Flight server and pulls data using the stream name.
 * When reading from file-based streams, the file is read sequentially (streaming format) or with random access, depending on the implementation.
 
+== Samples
+
+The samples project has `transforms/data-stream-input.hpl`, which reads the data stream `sample-data-stream`, an xref:metadata-types/data-stream/arrow-file-stream.adoc[Apache Arrow File Stream] in `${java.io.tmpdir}/sample-data-stream.arrow`.
+Run `transforms/data-stream-output.hpl` first to write the three rows it reads, see xref:pipeline/transforms/data-stream-output.adoc[Data Stream Output].

@@ -36,7 +36,6 @@ import org.apache.hop.core.RowMetaAndData;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
-import org.apache.hop.core.exception.HopXmlException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
@@ -47,6 +46,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.serializer.xml.ILegacyXml;
 import org.apache.hop.resource.ResourceEntry;
 import org.apache.hop.resource.ResourceEntry.ResourceType;
 import org.apache.hop.resource.ResourceReference;
@@ -71,7 +71,7 @@ import org.w3c.dom.Node;
     classLoaderGroup = "sftp")
 @Getter
 @Setter
-public class ActionSftpPut extends ActionBase implements Cloneable, IAction {
+public class ActionSftpPut extends ActionBase implements Cloneable, IAction, ILegacyXml {
   private static final Class<?> PKG = ActionSftpPut.class;
   private static final String CONST_PASSWORD = "password";
 
@@ -208,11 +208,9 @@ public class ActionSftpPut extends ActionBase implements Cloneable, IAction {
     this.successWhenNoFile = a.successWhenNoFile;
   }
 
+  /** Runs after the annotated fields are read, when a workflow is opened and on paste. */
   @Override
-  public void loadXml(Node entryNode, IHopMetadataProvider metadataProvider, IVariables variables)
-      throws HopXmlException {
-    super.loadXml(entryNode, metadataProvider, variables);
-
+  public void convertLegacyXml(Node entryNode) throws HopException {
     // A missing/empty <aftersftpput> deserializes the enum to null; default it to NOTHING so the
     // dialog and the execute() switch never hit a NullPointerException on legacy pipelines.
     if (afterSftpAction == null) {
