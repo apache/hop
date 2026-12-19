@@ -62,3 +62,9 @@ TIP: binary stream fields are sent as raw bytes in Vertica's native binary proto
 Map table columns to stream fields using 'Get Fields' and/or 'Enter Field Mapping'.
 
 This tab is only used when *Specify database fields* is enabled. Without it the incoming fields are matched to the table columns by name, so the order in which they arrive does not matter.
+
+== Samples
+
+The samples project has `transforms/vertica-docker.hpl`, which generates 10 million rows of book data (`author`, `genre`, `publisher` and `title`) with four copies of a xref:pipeline/transforms/fake.adoc[Fake data] transform, and loads them into the table `books` with *Insert directly to ROS*.
+It uses a Vertica connection called `vertica`, which the samples project doesn't have.
+The note in the sample explains the setup: install the Vertica JDBC driver, start Vertica in Docker, and create the connection and the table.

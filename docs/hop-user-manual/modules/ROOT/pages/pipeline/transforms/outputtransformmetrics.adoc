@@ -74,3 +74,8 @@ Leave a field name empty to omit that column from the output.
 == Kettle / PDI import
 
 Kettle called this transform *Output steps metrics* (`StepsMetrics`). Hop import rewrites the plugin type to `TransformsMetrics` and the XML tags from `step*` to `transform*`. Stored *values* of output field names (for example `Step name`) are left unchanged so existing pipelines keep their column names.
+
+== Samples
+
+The samples project has `transforms/output-transform-metrics-basic.hpl`.
+Two Generate rows transforms send 10 rows to `Dummy A` and 5 rows to `Dummy B`. Output transform metrics, which has no incoming hop, waits for both and writes one row per Dummy: *Lines read* and *Lines written* are 10 for `Dummy A` and 5 for `Dummy B`, and *Lines input*, *Lines output*, *Lines updated* and *Lines rejected* are 0.

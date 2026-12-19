@@ -44,3 +44,8 @@ This is a dropdown that shows all defined Data Streams in the project.
 * The transform will automatically use the implementation defined in the selected Data Stream (file-based or Flight).
 * When using Arrow Flight, data is sent directly to the running Flight server using the stream name.
 
+== Samples
+
+The samples project has `transforms/data-stream-output.hpl`, which writes three rows with an `id` and a `name` (alice, bob and carol) to the data stream `sample-data-stream`.
+That data stream is an xref:metadata-types/data-stream/arrow-file-stream.adoc[Apache Arrow File Stream] in `${java.io.tmpdir}/sample-data-stream.arrow`.
+Run `transforms/data-stream-input.hpl` afterwards to read the rows back, see xref:pipeline/transforms/data-stream-input.adoc[Data Stream Input].
