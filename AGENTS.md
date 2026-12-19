@@ -42,6 +42,12 @@ concise — we will expand the sections below over time.
   `@DisabledIfSystemProperty(named = "SkipTestContainers", matches = "true")`
   at class level. The Jenkins build sets `-DSkipTestContainers=true`; GitHub
   Actions and local builds still run these tests.
+- **UI tests:** a SWTBot UI test class carries `@Tag("uitest")` on the class and
+  its name ends in `UiTest` (`AbortDialogUiTest`). Surefire selects UI tests by
+  that name, and Checkstyle fails the build when a class has only one of the
+  two. Do not name an ordinary unit test `*UiTest`, even when the class under
+  test ends in `Ui` (`ConstUi` → `ConstUiValuesTest`). See
+  `docs/hop-dev-manual/modules/ROOT/pages/testing/ui-testing.adoc`.
 - **License headers:** every new source/text file needs the Apache License 2.0
   header — Apache RAT fails the build otherwise.
 - **Contributing & PRs:** see [CONTRIBUTING.md](./CONTRIBUTING.md).

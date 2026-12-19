@@ -543,7 +543,10 @@
                     <!-- The @Tag("uitest") classes run in an execution, and so a JVM, of their own.
                          They leave a Display, shells and GUI singletons behind, and surefire's run
                          order follows the file system, so sharing a JVM made the tests that ran
-                         after them depend on the build agent. -->
+                         after them depend on the build agent.
+                         A UI test class carries the tag and is named *UiTest; Checkstyle enforces both.
+                         The ui-test execution also selects by that name: in a module without UI
+                         tests it then finds no class at all, and surefire starts no JVM for it. -->
                     <execution>
                         <id>default-test</id>
                         <goals>
@@ -562,6 +565,9 @@
                             <goal>test</goal>
                         </goals>
                         <configuration>
+                            <includes>
+                                <include>**/*UiTest.java</include>
+                            </includes>
                             <groups>uitest</groups>
                         </configuration>
                     </execution>

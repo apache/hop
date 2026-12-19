@@ -3,7 +3,7 @@
 Exercises the `hop-import` command line tool end to end, by shelling out to `hop-import.sh` from
 a workflow and asserting on what lands in the target folder. These cover the CLI half of the
 front-end parity work in [#8516]; the import dialog half is covered by
-`KettleImportDialogLayoutTest` in the `hop-misc-import` plugin.
+`KettleImportDialogLayoutUiTest` in the `hop-misc-import` plugin.
 
 | Test | What it proves |
 | --- | --- |
