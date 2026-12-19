@@ -146,6 +146,10 @@
         <hop.manifest.skip>false</hop.manifest.skip>
         <icu4j.version>78.3</icu4j.version>
         <jacoco-maven-plugin.version>0.8.15</jacoco-maven-plugin.version>
+        <!-- Coverage is opt-in: the agent makes every test JVM start seconds slower, and only the daily
+             Jenkins build (Jenkinsfile.daily, for SonarCloud) uses the result. Enable it with
+             -Djacoco.skip=false. -->
+        <jacoco.skip>true</jacoco.skip>
         <jandex.version>3.6.0</jandex.version>
         <java-hamcrest.version>2.0.0.0</java-hamcrest.version>
         <javaVersion>${target.jdk.version}</javaVersion>

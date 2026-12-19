@@ -59,6 +59,9 @@ That builds every module, runs the unit tests, applies the license and formattin
 
 |`./mvnw apache-rat:check -Drat.skip=false`
 |Runs the Apache RAT license check explicitly.
+
+|`./mvnw clean install -Djacoco.skip=false`
+|Also collects JaCoCo test coverage. Coverage is off by default because the agent makes every test JVM start several seconds slower; the daily Jenkins build turns it on for SonarCloud.
 |===
 
 == Profiles

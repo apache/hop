@@ -95,7 +95,7 @@ jobs:
       - name: Spotless check
         run: mvn spotless:check -Dgib.disable=$GIB_DISABLE -Dgib.buildUpstream=false
       - name: Build with Maven
-        run: MAVEN_OPTS="-XX:+TieredCompilation -XX:TieredStopAtLevel=1"; mvn clean install -T 1C -B -C -e -fae -V -Dmaven.compiler.fork=true -Dsurefire.rerunFailingTestsCount=2 -Dassemblies=false -Dmodule.zips=false -Djacoco.skip=true -Dgib.disable=$GIB_DISABLE --file pom.xml
+        run: MAVEN_OPTS="-XX:+TieredCompilation -XX:TieredStopAtLevel=1"; mvn clean install -T 1C -B -C -e -fae -V -Dmaven.compiler.fork=true -Dsurefire.rerunFailingTestsCount=2 -Dassemblies=false -Dmodule.zips=false -Dgib.disable=$GIB_DISABLE --file pom.xml
       # The build regenerates the configuration perspective's option tables from the
       # @ConfigPlugin and @GuiWidgetElement annotations. If that leaves the working tree
       # dirty, the committed page no longer matches the code it documents.
@@ -165,7 +165,7 @@ jobs:
       - name: Run SWTBot UI tests under Xvfb
         run: >
           xvfb-run -a --server-args="-screen 0 1280x1024x24"
-          mvn -B -V -Puitest -Dassemblies=false -Dmodule.zips=false -Djacoco.skip=true -Dgib.disable=$GIB_DISABLE package
+          mvn -B -V -Puitest -Dassemblies=false -Dmodule.zips=false -Dgib.disable=$GIB_DISABLE package
       - name: Upload SWTBot failure screenshots
         if: failure()
         uses: actions/upload-artifact@v7

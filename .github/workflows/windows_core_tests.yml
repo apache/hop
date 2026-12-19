@@ -74,7 +74,7 @@ jobs:
       # No reruns: the failures this exists for are races, and a rerun that happens to win
       # the race would hide them.
       - name: Core tests
-        run: mvn test -B -e -V -pl core -am -Dgib.disable=true -Djacoco.skip=true -Dassemblies=false -Dmodule.zips=false
+        run: mvn test -B -e -V -pl core -am -Dgib.disable=true -Dassemblies=false -Dmodule.zips=false
 
   # A failed scheduled run only emails whoever last edited the cron line. Keep one open issue
   # instead, so a Windows regression is seen by everyone.
