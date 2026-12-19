@@ -78,6 +78,9 @@ public final class McpProposeTools {
   private final McpRedactor redactor;
   private final McpProposals proposals;
 
+  /** Whose proposals these tools make, get and list; null for the one client over STDIO. */
+  private final String owner;
+
   /**
    * @param projectHome the home folder of the active project
    * @param excludedFiles the files, relative to the project home, that can't be proposed; null for
@@ -100,6 +103,27 @@ public final class McpProposeTools {
     this.metadataProvider = metadataProvider;
     this.redactor = redactor;
     this.proposals = proposals;
+    this.owner = null;
+  }
+
+  private McpProposeTools(McpProposeTools tools, String owner) {
+    this.projectHome = tools.projectHome;
+    this.excludedFiles = tools.excludedFiles;
+    this.variables = tools.variables;
+    this.metadataProvider = tools.metadataProvider;
+    this.redactor = tools.redactor;
+    this.proposals = tools.proposals;
+    this.owner = owner;
+  }
+
+  /**
+   * The same tools for one caller over HTTP: they keep the proposals it makes apart from those of
+   * other callers.
+   *
+   * @param owner who calls, such as the subject of an access token
+   */
+  public McpProposeTools forOwner(String owner) {
+    return new McpProposeTools(this, owner);
   }
 
   /** The tools. */
@@ -141,7 +165,7 @@ public final class McpProposeTools {
         McpTools.specification(
             jsonMapper,
             LIST_PROPOSALS,
-            "List the proposals this server keeps: id, type, path, whether it is a new file,"
+            "List the proposals this server keeps for you: id, type, path, whether it is a new file,"
                 + " when it expires and how many errors the static checks found.",
             """
             {"type": "object", "properties": {}}
@@ -261,7 +285,7 @@ public final class McpProposeTools {
 
   Map<String, Object> getProposal(Map<String, Object> arguments) throws HopException {
     String id = McpTools.text(arguments, "id");
-    McpProposal proposal = proposals.get(id);
+    McpProposal proposal = proposals.get(owner, id);
     if (proposal == null) {
       throw new HopException("There is no proposal with id '" + id + "'; it may have expired");
     }
@@ -270,7 +294,7 @@ public final class McpProposeTools {
 
   Map<String, Object> listProposals() {
     List<Map<String, Object>> served = new ArrayList<>();
-    for (McpProposal proposal : proposals.list()) {
+    for (McpProposal proposal : proposals.list(owner)) {
       Map<String, Object> summary = new LinkedHashMap<>();
       summary.put("id", proposal.id());
       summary.put("type", proposal.type());
@@ -302,6 +326,7 @@ public final class McpProposeTools {
     String diff = diff(file.path(), create, before, after);
     McpProposal proposal =
         proposals.add(
+            owner,
             stamp ->
                 new McpProposal(
                     stamp.id(),

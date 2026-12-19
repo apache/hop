@@ -52,7 +52,12 @@ class McpProposalsTest {
   }
 
   private static McpProposal add(McpProposals proposals, String path) {
+    return add(proposals, null, path);
+  }
+
+  private static McpProposal add(McpProposals proposals, String owner, String path) {
     return proposals.add(
+        owner,
         stamp ->
             new McpProposal(
                 stamp.id(),
@@ -102,5 +107,48 @@ class McpProposalsTest {
     TestClock clock = new TestClock();
     McpProposal proposal = add(new McpProposals(Duration.ZERO, clock), "a.hpl");
     assertEquals(clock.now.plus(McpProposals.DEFAULT_EXPIRY), proposal.expires());
+  }
+
+  @Test
+  void anOwnerOnlyGetsAndListsItsOwnProposals() {
+    McpProposals proposals = new McpProposals(Duration.ofMinutes(10), new TestClock());
+    McpProposal alice = add(proposals, "alice", "a.hpl");
+    McpProposal bob = add(proposals, "bob", "b.hpl");
+    McpProposal stdio = add(proposals, "c.hpl");
+
+    assertEquals(List.of(alice), proposals.list("alice"));
+    assertEquals(List.of(bob), proposals.list("bob"));
+    assertEquals(List.of(stdio), proposals.list());
+    assertNotNull(proposals.get("alice", alice.id()));
+    assertNull(proposals.get("bob", alice.id()));
+    assertNull(proposals.get(alice.id()));
+    assertNull(proposals.get("alice", stdio.id()));
+  }
+
+  @Test
+  void anOwnerAtItsLimitOnlyPushesOutItsOwnProposals() {
+    McpProposals proposals = new McpProposals(Duration.ofMinutes(10), new TestClock());
+    McpProposal bob = add(proposals, "bob", "b.hpl");
+    McpProposal first = add(proposals, "alice", "0.hpl");
+    for (int i = 1; i <= McpProposals.MAX_PROPOSALS; i++) {
+      add(proposals, "alice", i + ".hpl");
+    }
+
+    assertNull(proposals.get("alice", first.id()));
+    assertEquals(McpProposals.MAX_PROPOSALS, proposals.list("alice").size());
+    assertNotNull(proposals.get("bob", bob.id()));
+  }
+
+  @Test
+  void theServerKeepsNoMoreThanItsTotal() {
+    McpProposals proposals = new McpProposals(Duration.ofMinutes(10), new TestClock());
+    McpProposal oldest = add(proposals, "owner-0", "0.hpl");
+    for (int i = 1; i <= McpProposals.MAX_TOTAL; i++) {
+      add(proposals, "owner-" + i, i + ".hpl");
+    }
+
+    assertNull(proposals.get("owner-0", oldest.id()));
+    assertEquals(1, proposals.list("owner-1").size());
+    assertEquals(1, proposals.list("owner-" + McpProposals.MAX_TOTAL).size());
   }
 }

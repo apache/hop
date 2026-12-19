@@ -41,6 +41,8 @@ import org.apache.hop.hop.plugin.IHopCommand;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.config.McpServeTransport;
 import org.apache.hop.mcp.harvest.McpHarvester;
+import org.apache.hop.mcp.serve.McpCallerProposeTools;
+import org.apache.hop.mcp.serve.McpCallerTools;
 import org.apache.hop.mcp.serve.McpHttpServer;
 import org.apache.hop.mcp.serve.McpHttpSettings;
 import org.apache.hop.mcp.serve.McpProposals;
@@ -252,12 +254,15 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
     McpTokenVerifier verifier =
         new McpTokenVerifier(settings.issuer(), settings.audience(), settings.jwksUrl());
     try (McpHttpServer server = new McpHttpServer(log, settings, verifier)) {
-      Map<McpScope, List<SyncToolSpecification>> tools = new EnumMap<>(McpScope.class);
+      Map<McpScope, McpCallerTools> tools = new EnumMap<>(McpScope.class);
       if (configuration.isReadScope()) {
-        tools.put(McpScope.READ, readTools.specifications(server.getJsonMapper()));
+        tools.put(
+            McpScope.READ, McpCallerTools.shared(readTools.specifications(server.getJsonMapper())));
       }
       if (configuration.isProposeScope() && proposeTools != null) {
-        tools.put(McpScope.PROPOSE, proposeTools.specifications(server.getJsonMapper()));
+        // Each caller gets tools that only see its own proposals.
+        tools.put(
+            McpScope.PROPOSE, new McpCallerProposeTools(proposeTools, server.getJsonMapper()));
       }
       warnWithoutTools(log, configuration, tools.isEmpty());
       if (!settings.isLoopback()) {
@@ -267,10 +272,11 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
                 + " without TLS: put a reverse proxy with TLS in front of it, as access tokens"
                 + " must not travel in clear text");
       }
-      server.start(
+      server.startForCallers(
           tools,
           McpStdioServer.instructions(
-              project, tools.values().stream().flatMap(List::stream).toList()));
+              project,
+              tools.values().stream().flatMap(scope -> scope.definitions().stream()).toList()));
       log.logBasic(
           "Serving "
               + served

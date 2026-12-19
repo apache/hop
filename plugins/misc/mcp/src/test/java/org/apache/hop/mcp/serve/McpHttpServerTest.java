@@ -21,6 +21,7 @@ import static org.apache.hop.mcp.serve.McpTestAuthorizationServer.AUDIENCE;
 import static org.apache.hop.mcp.serve.McpTestAuthorizationServer.ISSUER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -136,9 +137,7 @@ class McpHttpServerTest {
             new McpTokenVerifier(ISSUER, AUDIENCE, authorization.jwksUrl()));
     Map<McpScope, List<SyncToolSpecification>> tools =
         read ? Map.of(McpScope.READ, readTools.specifications(server.getJsonMapper())) : Map.of();
-    server.start(
-        tools,
-        McpStdioServer.instructions(null, tools.values().stream().flatMap(List::stream).toList()));
+    server.start(tools, McpStdioServer.instructions(null, List.of()));
   }
 
   private HttpResponse<String> post(String authorization, String method, ObjectNode params)
@@ -307,6 +306,7 @@ class McpHttpServerTest {
             .filter(tool -> tool.tool().name().equals(McpReadTools.GET_NODE))
             .findFirst()
             .orElseThrow();
+    McpCallerTools tools = McpCallerTools.shared(List.of(getNode));
     CallToolRequest request =
         CallToolRequest.builder()
             .name(McpReadTools.GET_NODE)
@@ -318,7 +318,7 @@ class McpHttpServerTest {
             McpTransportContext.EMPTY,
             McpTransportContext.create(
                 Map.of(McpHttpServer.CALLER, new McpCaller("mallory", Set.of()))))) {
-      CallToolResult result = server.call(McpScope.READ, getNode, context, request);
+      CallToolResult result = server.call(McpScope.READ, tools, context, request);
 
       assertTrue(result.isError());
       assertEquals(
@@ -328,10 +328,120 @@ class McpHttpServerTest {
     CallToolResult allowed =
         server.call(
             McpScope.READ,
-            getNode,
+            tools,
             McpTransportContext.create(
                 Map.of(McpHttpServer.CALLER, new McpCaller("alice", Set.of(McpScope.READ)))),
             request);
     assertFalse(Boolean.TRUE.equals(allowed.isError()));
+  }
+
+  /**
+   * A tool of the propose scope that answers who calls it, made for each caller as the propose
+   * tools are. A caller named mallory is refused.
+   */
+  private McpCallerTools whoAmI() {
+    return new McpCallerTools() {
+      @Override
+      public List<SyncToolSpecification> definitions() {
+        return forSubject("nobody");
+      }
+
+      @Override
+      public List<SyncToolSpecification> forCaller(McpCaller caller) throws HopException {
+        if ("mallory".equals(caller.subject())) {
+          throw new HopException("mallory may not propose");
+        }
+        return forSubject(caller.subject());
+      }
+
+      private List<SyncToolSpecification> forSubject(String subject) {
+        return List.of(
+            McpTools.specification(
+                server.getJsonMapper(),
+                "who_am_i",
+                "Who calls",
+                "{\"type\": \"object\", \"properties\": {}}",
+                McpTools.READ_ONLY,
+                null,
+                arguments -> Map.of("subject", subject)));
+      }
+    };
+  }
+
+  private void startWithProposeScope() throws Exception {
+    server =
+        new McpHttpServer(
+            LogChannel.GENERAL,
+            new McpHttpSettings(
+                "127.0.0.1", 0, URI.create(AUDIENCE), ISSUER, AUDIENCE, authorization.jwksUrl()),
+            new McpTokenVerifier(ISSUER, AUDIENCE, authorization.jwksUrl()));
+    Map<McpScope, McpCallerTools> tools =
+        Map.of(
+            McpScope.READ,
+            McpCallerTools.shared(readTools.specifications(server.getJsonMapper())),
+            McpScope.PROPOSE,
+            whoAmI());
+    server.startForCallers(tools, McpStdioServer.instructions(null, List.of()));
+  }
+
+  private JsonNode callWhoAmI(String subject, String scope) throws Exception {
+    String bearer = "Bearer " + authorization.token(c -> c.subject(subject).claim("scope", scope));
+    ObjectNode params = JSON.createObjectNode();
+    params.put("name", "who_am_i");
+    params.set("arguments", JSON.createObjectNode());
+    return result(post(bearer, "tools/call", params));
+  }
+
+  @Test
+  void eachCallerGetsItsOwnProposeTools() throws Exception {
+    startWithProposeScope();
+
+    List<String> readerSees = new ArrayList<>();
+    result(post("Bearer " + authorization.token("hop.read"), "tools/list", null))
+        .path("tools")
+        .forEach(tool -> readerSees.add(tool.path("name").asText()));
+    List<String> proposerSees = new ArrayList<>();
+    result(post("Bearer " + authorization.token("hop.read hop.propose"), "tools/list", null))
+        .path("tools")
+        .forEach(tool -> proposerSees.add(tool.path("name").asText()));
+    assertFalse(readerSees.contains("who_am_i"), readerSees.toString());
+    assertTrue(proposerSees.contains("who_am_i"), proposerSees.toString());
+
+    JsonNode reader = callWhoAmI("alice", "hop.read");
+    assertTrue(reader.path("isError").asBoolean(), reader.toString());
+    assertTrue(reader.toString().contains("needs an access token with the scope 'hop.propose'"));
+    assertEquals(
+        "{\"subject\":\"alice\"}",
+        callWhoAmI("alice", "hop.propose").path("content").path(0).path("text").asText());
+    assertEquals(
+        "{\"subject\":\"bob\"}",
+        callWhoAmI("bob", "hop.propose").path("content").path(0).path("text").asText());
+    JsonNode refused = callWhoAmI("mallory", "hop.propose");
+    assertTrue(refused.path("isError").asBoolean(), refused.toString());
+    assertTrue(refused.toString().contains("mallory may not propose"), refused.toString());
+  }
+
+  @Test
+  void aCallerTheTokenDoesntNameCantPropose() throws Exception {
+    McpProposeTools proposeTools =
+        new McpProposeTools(
+            tempDir.toString(),
+            null,
+            new Variables(),
+            null,
+            new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS),
+            new McpProposals(null));
+    McpCallerProposeTools tools =
+        new McpCallerProposeTools(proposeTools, new McpStdioServer().getJsonMapper());
+
+    assertEquals(4, tools.definitions().size());
+    assertEquals(4, tools.forCaller(new McpCaller("alice", Set.of(McpScope.PROPOSE))).size());
+    HopException e =
+        assertThrows(
+            HopException.class,
+            () ->
+                tools.forCaller(
+                    new McpCaller(McpCaller.UNKNOWN_SUBJECT, Set.of(McpScope.PROPOSE))));
+    assertTrue(e.getMessage().contains("names a subject (sub) or a client"), e.getMessage());
   }
 }

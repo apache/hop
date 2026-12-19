@@ -122,7 +122,7 @@ public final class McpTokenVerifier {
       }
       subject = claims.getClaim(claim) instanceof String value ? value : null;
     }
-    return StringUtils.defaultIfBlank(subject, "unknown");
+    return StringUtils.defaultIfBlank(subject, McpCaller.UNKNOWN_SUBJECT);
   }
 
   /**

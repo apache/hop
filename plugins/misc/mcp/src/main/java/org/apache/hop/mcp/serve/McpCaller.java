@@ -26,7 +26,15 @@ import java.util.Set;
  * @param scopes what the token allows, among the scopes the server offers
  */
 public record McpCaller(String subject, Set<McpScope> scopes) {
+  /** The subject of a token that names neither a subject nor a client. */
+  public static final String UNKNOWN_SUBJECT = "unknown";
+
   public McpCaller {
     scopes = Set.copyOf(scopes);
+  }
+
+  /** False when the token names neither a subject nor a client, so callers can't be told apart. */
+  public boolean isIdentified() {
+    return !UNKNOWN_SUBJECT.equals(subject);
   }
 }
