@@ -129,15 +129,15 @@ public class BeamBQOutputTransform extends PTransform<PCollection<HopRow>, PDone
         createDisposition = BigQueryIO.Write.CreateDisposition.CREATE_NEVER;
       }
 
+      // "Fail if not empty" wins over truncating, as on the local engine: a table with rows is
+      // never emptied when both are set
       BigQueryIO.Write.WriteDisposition writeDisposition;
-      if (truncateTable) {
+      if (failIfNotEmpty) {
+        writeDisposition = BigQueryIO.Write.WriteDisposition.WRITE_EMPTY;
+      } else if (truncateTable) {
         writeDisposition = BigQueryIO.Write.WriteDisposition.WRITE_TRUNCATE;
       } else {
-        if (failIfNotEmpty) {
-          writeDisposition = BigQueryIO.Write.WriteDisposition.WRITE_EMPTY;
-        } else {
-          writeDisposition = BigQueryIO.Write.WriteDisposition.WRITE_APPEND;
-        }
+        writeDisposition = BigQueryIO.Write.WriteDisposition.WRITE_APPEND;
       }
 
       BigQueryIO.Write<HopRow> bigQueryWrite =

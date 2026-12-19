@@ -66,10 +66,19 @@ public final class BQValues {
   private static final ObjectMapper JSON_VALUES =
       new ObjectMapper().enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS);
 
-  /** The text of a TIMESTAMP or DATETIME value, in UTC, without a time zone suffix. */
+  private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm:ss.SSSSSS";
+
+  /** The text of a TIMESTAMP value, in UTC, without a time zone suffix. */
   private static final DateTimeFormatter UTC_DATE_TIME =
-      DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSSSSS", Locale.ROOT)
-          .withZone(ZoneOffset.UTC);
+      DateTimeFormatter.ofPattern(DATE_TIME_PATTERN, Locale.ROOT).withZone(ZoneOffset.UTC);
+
+  /** The text of a DATETIME value: the local time, without a time zone. */
+  private static final DateTimeFormatter LOCAL_DATE_TIME =
+      DateTimeFormatter.ofPattern(DATE_TIME_PATTERN, Locale.ROOT);
+
+  /** The text of a TIME value: the local time of day. */
+  private static final DateTimeFormatter LOCAL_TIME =
+      DateTimeFormatter.ofPattern("HH:mm:ss.SSSSSS", Locale.ROOT);
 
   private BQValues() {}
 
@@ -160,13 +169,26 @@ public final class BQValues {
   }
 
   /**
-   * The value to send to BigQuery for a Hop value, in the shape of its JSON API. A Date or
-   * Timestamp is sent as UTC text without a time zone suffix: a TIMESTAMP column reads it as UTC,
-   * and a DATETIME column takes it as is.
+   * The value to send to BigQuery for a Hop value, for the column that a new table gets for it (see
+   * {@link #toBigQueryType(IValueMeta)}).
    *
    * @return the BigQuery value, null for a null Hop value
    */
   public static Object toBigQuery(IValueMeta valueMeta, Object value) throws HopException {
+    return toBigQuery(valueMeta, value, toBigQueryType(valueMeta));
+  }
+
+  /**
+   * The value to send to BigQuery for a Hop value, in the shape of its JSON API. A Date or
+   * Timestamp follows the column it goes to: UTC text for a TIMESTAMP column, and the local time
+   * for a DATETIME, DATE or TIME column, the way those are read back. Neither text has a time zone
+   * suffix.
+   *
+   * @param columnType the standard SQL type of the target column, such as {@code DATETIME}
+   * @return the BigQuery value, null for a null Hop value
+   */
+  public static Object toBigQuery(IValueMeta valueMeta, Object value, String columnType)
+      throws HopException {
     if (valueMeta.isNull(value)) {
       return null;
     }
@@ -179,7 +201,7 @@ public final class BQValues {
         Date date = valueMeta.getDate(value);
         Instant instant =
             date instanceof Timestamp timestamp ? timestamp.toInstant() : date.toInstant();
-        yield UTC_DATE_TIME.format(instant);
+        yield toBigQueryDateTime(instant, columnType);
       }
       case IValueMeta.TYPE_BIGNUMBER -> valueMeta.getBigNumber(value).toPlainString();
       case IValueMeta.TYPE_BINARY -> Base64.getEncoder().encodeToString(valueMeta.getBinary(value));
@@ -209,13 +231,32 @@ public final class BQValues {
     return bigQueryValue;
   }
 
-  /** The type of the BigQuery column that a new table gets for a Hop value. */
+  /**
+   * The text of a point in time for a column of the given type. A TIMESTAMP column reads text
+   * without a time zone as UTC. DATETIME, DATE and TIME have no time zone and get the local time.
+   */
+  private static String toBigQueryDateTime(Instant instant, String columnType) {
+    ZoneId local = ZoneId.systemDefault();
+    return switch (StringUtils.defaultString(columnType).toUpperCase(Locale.ROOT)) {
+      case "TIMESTAMP" -> UTC_DATE_TIME.format(instant);
+      case "DATE" -> LocalDate.ofInstant(instant, local).toString();
+      case "TIME" -> LOCAL_TIME.format(LocalTime.ofInstant(instant, local));
+      default -> LOCAL_DATE_TIME.format(LocalDateTime.ofInstant(instant, local));
+    };
+  }
+
+  /**
+   * The type of the BigQuery column that a new table gets for a Hop value. A Date becomes a
+   * DATETIME and a Timestamp a TIMESTAMP, the column types that the Beam engines have always
+   * created.
+   */
   public static String toBigQueryType(IValueMeta valueMeta) {
     return switch (valueMeta.getType()) {
       case IValueMeta.TYPE_INTEGER -> "INT64";
       case IValueMeta.TYPE_NUMBER -> "FLOAT64";
       case IValueMeta.TYPE_BOOLEAN -> "BOOL";
-      case IValueMeta.TYPE_DATE, IValueMeta.TYPE_TIMESTAMP -> "TIMESTAMP";
+      case IValueMeta.TYPE_DATE -> "DATETIME";
+      case IValueMeta.TYPE_TIMESTAMP -> "TIMESTAMP";
       case IValueMeta.TYPE_BIGNUMBER -> "NUMERIC";
       case IValueMeta.TYPE_BINARY -> "BYTES";
       case IValueMeta.TYPE_JSON, IValueMeta.TYPE_AVRO -> "JSON";

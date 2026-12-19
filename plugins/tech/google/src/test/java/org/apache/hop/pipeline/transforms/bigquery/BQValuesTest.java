@@ -149,13 +149,36 @@ class BQValuesTest {
   }
 
   @Test
-  void aDateIsWrittenAsUtcText() throws Exception {
-    assertEquals(
-        "2026-12-01 07:00:00.000000",
-        BQValues.toBigQuery(new ValueMetaDate("d"), Date.from(DEC_1)));
+  void aDateIsWrittenAsLocalTimeAndATimestampAsUtc() throws Exception {
+    // A Date goes to a DATETIME column: the local time, as the Beam engines have always written it
+    Date date = Date.from(local(LocalDateTime.of(2026, 12, 1, 8, 30, 15, 123_000_000)));
+    assertEquals("2026-12-01 08:30:15.123000", BQValues.toBigQuery(new ValueMetaDate("d"), date));
+    // A Timestamp goes to a TIMESTAMP column, which reads text without a time zone as UTC
     Timestamp timestamp = Timestamp.from(Instant.parse("2026-12-01T07:00:00.123456789Z"));
     assertEquals(
         "2026-12-01 07:00:00.123456", BQValues.toBigQuery(new ValueMetaTimestamp("t"), timestamp));
+  }
+
+  @Test
+  void aDateOrTimestampFollowsTheColumnItGoesTo() throws Exception {
+    // An existing table may have other column types than a new table gets
+    Date date = Date.from(local(LocalDateTime.of(2026, 12, 1, 8, 30)));
+    assertEquals(
+        "2026-12-01 07:00:00.000000",
+        BQValues.toBigQuery(new ValueMetaDate("d"), Date.from(DEC_1), "TIMESTAMP"));
+    assertEquals("2026-12-01", BQValues.toBigQuery(new ValueMetaDate("d"), date, "DATE"));
+    assertEquals("08:30:00.000000", BQValues.toBigQuery(new ValueMetaDate("d"), date, "TIME"));
+    assertEquals(
+        "2026-12-01 08:30:00.000000",
+        BQValues.toBigQuery(
+            new ValueMetaTimestamp("t"), new Timestamp(date.getTime()), "DATETIME"));
+  }
+
+  @Test
+  void aDatetimeReadsBackAsTheDateThatWasWritten() throws Exception {
+    Date date = Date.from(local(LocalDateTime.of(2026, 12, 1, 8, 30, 15)));
+    Object written = BQValues.toBigQuery(new ValueMetaDate("d"), date);
+    assertEquals(date, BQValues.toHop(IValueMeta.TYPE_DATE, written, "d"));
   }
 
   @Test
@@ -175,7 +198,7 @@ class BQValuesTest {
 
   @Test
   void newColumnsGetTheSameTypeOnEveryEngine() {
-    assertEquals("TIMESTAMP", BQValues.toBigQueryType(new ValueMetaDate("d")));
+    assertEquals("DATETIME", BQValues.toBigQueryType(new ValueMetaDate("d")));
     assertEquals("TIMESTAMP", BQValues.toBigQueryType(new ValueMetaTimestamp("t")));
     assertEquals("NUMERIC", BQValues.toBigQueryType(new ValueMetaBigNumber("b")));
     assertEquals("BYTES", BQValues.toBigQueryType(new ValueMetaBinary("x")));

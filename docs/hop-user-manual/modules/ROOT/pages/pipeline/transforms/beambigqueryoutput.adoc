@@ -36,7 +36,7 @@ The BigQuery output transform writes data to a link:https://cloud.google.com/big
 |Table ID|The BigQuery table ID.
 |Create table if needed|Create the table when it does not yet exist. The schema is derived from the input row meta (Hop type → BigQuery `STANDARD_SQL` type). Default: true.
 |Truncate table|Empty the table before writing. On the Hop engine this runs a `TRUNCATE TABLE` DDL — free, no DML quota, preserves schema/partitioning/clustering.
-|Fail if the table is not empty|Refuses to run if the target table already has rows. When *Truncate table* is set as well, the table is emptied instead, on every engine.
+|Fail if the table is not empty|Refuses to run if the target table already has rows. This wins over *Truncate table*: with both set, a table with rows is left alone and the pipeline stops, on every engine.
 |===
 
 == Data types
@@ -51,7 +51,8 @@ The local engine and the Beam engines write the same values, and a new table get
 |Number|FLOAT64|The number. NaN and the infinities are written as `NaN`, `Infinity` and `-Infinity`.
 |BigNumber|NUMERIC|The number
 |Boolean|BOOL|true or false
-|Date, Timestamp|TIMESTAMP|The point in time, as UTC text without a time zone: `2026-12-01 07:00:00.000000`. A TIMESTAMP column reads it as UTC. A DATETIME column takes the UTC time as it is.
+|Date|DATETIME|The local time, without a time zone: `2026-12-01 08:00:00.000000`. BigQuery Input reads a DATETIME back as local time.
+|Timestamp|TIMESTAMP|The point in time, as UTC text: `2026-12-01 07:00:00.000000`. A Timestamp keeps the microseconds.
 |Binary|BYTES|The bytes
 |JSON|JSON|The JSON value
 |Avro Record|JSON|The record as JSON
@@ -64,7 +65,9 @@ Column names must start with a letter or an underscore, and contain only letters
 
 On the local engine every row carries an insert ID, so BigQuery drops a row that a retried request sends again.
 
-NOTE: On a Beam engine, earlier versions of Hop created a DATETIME column for a Date field and wrote the local time of the worker. A Beam engine now creates a TIMESTAMP column, like the local engine. On a worker that runs in UTC, such as Dataflow, the values in an existing DATETIME column don't change.
+When the table already exists, the local engine writes a Date or a Timestamp in the shape of the column it goes to: UTC for a TIMESTAMP column, the local time for a DATETIME, DATE or TIME column. A Beam engine sends the column types listed above with every load job, also to a table that exists, and BigQuery refuses a load that changes the type of a column. Make sure an existing table has those column types.
+
+NOTE: The local engine of earlier versions of Hop created a TIMESTAMP column for a Date field. It now creates a DATETIME column, as the Beam engines always have. It keeps writing correct values to the TIMESTAMP columns of existing tables. The local time is that of the machine that runs the pipeline: on a Beam engine that is the worker, and a Dataflow worker runs in UTC.
 
 [NOTE]
 ====

@@ -34,6 +34,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
@@ -54,7 +55,9 @@ import org.apache.hop.pipeline.transform.TransformMeta;
  * #dispose}. Each row gets an insert id, so BigQuery drops the copy of a row that a retried request
  * sends again. Schema is derived from the input row meta on the first row (HOP type → BQ
  * StandardSQLTypeName via {@link #mapType}); the table is created, truncated, or rejected as the
- * meta flags dictate at that point. Truncating wins over "fail if not empty", as on Beam.
+ * meta flags dictate at that point. "Fail if not empty" wins over truncating, as on Beam. Values
+ * are written in the shape of the column they go to, so a table that already exists keeps its
+ * column types.
  *
  * <p>This is a leaf transform on the Hop engine — input rows are not forwarded downstream
  * (mirroring the BigQuery Output role) but {@code BeamBQOutputMeta.getFields} leaves the row meta
@@ -99,7 +102,7 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
       data.tableReady = true;
     }
 
-    InsertAllRequest.RowToInsert insertRow = toInsertRow(data.inputRowMeta, row);
+    InsertAllRequest.RowToInsert insertRow = toInsertRow(data.inputRowMeta, row, data.columnTypes);
     data.batch.add(
         InsertAllRequest.RowToInsert.of(UUID.randomUUID().toString(), insertRow.getContent()));
 
@@ -162,14 +165,12 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
       // schema is built from the input row meta via the same package-private helper unit-tested
       // in BeamBQOutputTest — the instance and the test agree on the type mapping.
       data.bigquery.create(TableInfo.of(data.tableId, StandardTableDefinition.of(schema)));
+      data.columnTypes = columnTypes(schema);
       logBasic("Created BigQuery table " + dataset + "." + tableName);
       return;
     }
 
-    if (meta.isTruncatingTable()) {
-      truncateTable(project, dataset, tableName);
-      return;
-    }
+    data.columnTypes = columnTypes(existing.getDefinition().getSchema());
 
     if (meta.isFailingIfNotEmpty()) {
       BigInteger numRows = existing.getNumRows();
@@ -184,6 +185,22 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
                 + " rows and 'fail if not empty' is enabled");
       }
     }
+
+    if (meta.isTruncatingTable()) {
+      truncateTable(project, dataset, tableName);
+    }
+  }
+
+  /** The standard SQL type of each column, by column name: BigQuery ignores the case of names. */
+  @VisibleForTesting
+  static Map<String, String> columnTypes(Schema schema) {
+    Map<String, String> types = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+    if (schema != null) {
+      for (Field field : schema.getFields()) {
+        types.put(field.getName(), field.getType().getStandardType().name());
+      }
+    }
+    return types;
   }
 
   private void truncateTable(String project, String dataset, String tableName) throws HopException {
@@ -230,6 +247,16 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
   @VisibleForTesting
   static InsertAllRequest.RowToInsert toInsertRow(IRowMeta rowMeta, Object[] row)
       throws HopException {
+    return toInsertRow(rowMeta, row, Map.of());
+  }
+
+  /**
+   * @param columnTypes the type of each column of the target table; a field without one gets the
+   *     column type a new table would have
+   */
+  @VisibleForTesting
+  static InsertAllRequest.RowToInsert toInsertRow(
+      IRowMeta rowMeta, Object[] row, Map<String, String> columnTypes) throws HopException {
     Map<String, Object> map = new HashMap<>();
     for (int i = 0; i < rowMeta.size(); i++) {
       IValueMeta vm = rowMeta.getValueMeta(i);
@@ -238,7 +265,11 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
         continue;
       }
       try {
-        Object bq = BQValues.toBigQuery(vm, value);
+        String columnType = columnTypes.get(vm.getName());
+        Object bq =
+            columnType == null
+                ? BQValues.toBigQuery(vm, value)
+                : BQValues.toBigQuery(vm, value, columnType);
         if (bq != null) {
           map.put(vm.getName(), bq);
         }

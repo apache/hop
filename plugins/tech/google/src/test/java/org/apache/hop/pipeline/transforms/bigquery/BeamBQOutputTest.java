@@ -27,6 +27,8 @@ import com.google.cloud.bigquery.InsertAllRequest;
 import com.google.cloud.bigquery.Schema;
 import com.google.cloud.bigquery.StandardSQLTypeName;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Base64;
 import java.util.Date;
 import java.util.Map;
@@ -78,8 +80,8 @@ class BeamBQOutputTest {
   }
 
   @Test
-  void mapType_dateToTimestamp() {
-    assertEquals(StandardSQLTypeName.TIMESTAMP, BeamBQOutput.mapType(new ValueMetaDate("d")));
+  void mapType_dateToDatetime() {
+    assertEquals(StandardSQLTypeName.DATETIME, BeamBQOutput.mapType(new ValueMetaDate("d")));
   }
 
   @Test
@@ -198,13 +200,29 @@ class BeamBQOutputTest {
   }
 
   @Test
-  void toInsertRow_convertsDateAsUtcText() throws HopException {
+  void toInsertRow_convertsDateAsLocalText() throws HopException {
+    RowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaDate("when"));
+
+    Date d =
+        Date.from(LocalDateTime.of(2024, 1, 15, 10, 30).atZone(ZoneId.systemDefault()).toInstant());
+    Map<String, Object> content = BeamBQOutput.toInsertRow(rowMeta, new Object[] {d}).getContent();
+
+    assertEquals("2024-01-15 10:30:00.000000", content.get("when"));
+  }
+
+  @Test
+  void toInsertRow_followsTheColumnTypesOfAnExistingTable() throws HopException {
     RowMeta rowMeta = new RowMeta();
     rowMeta.addValueMeta(new ValueMetaDate("when"));
 
     // 2024-01-15T10:30:00Z = 1705314600000 epoch millis
     Date d = new Date(1705314600000L);
-    Map<String, Object> content = BeamBQOutput.toInsertRow(rowMeta, new Object[] {d}).getContent();
+    // A table created by the local engine of Hop 2.20 has a TIMESTAMP column for a Date
+    Map<String, String> columnTypes =
+        BeamBQOutput.columnTypes(Schema.of(Field.of("WHEN", StandardSQLTypeName.TIMESTAMP)));
+    Map<String, Object> content =
+        BeamBQOutput.toInsertRow(rowMeta, new Object[] {d}, columnTypes).getContent();
 
     assertEquals("2024-01-15 10:30:00.000000", content.get("when"));
   }

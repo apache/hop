@@ -21,6 +21,7 @@ import com.google.cloud.bigquery.BigQuery;
 import com.google.cloud.bigquery.InsertAllRequest;
 import com.google.cloud.bigquery.TableId;
 import java.util.List;
+import java.util.Map;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransformData;
@@ -31,6 +32,12 @@ public class BeamBQOutputData extends BaseTransformData implements ITransformDat
 
   /** Cached on first row so {@link BeamBQOutput#prepareTable} can derive the schema. */
   public IRowMeta inputRowMeta;
+
+  /**
+   * The type of each column of the target table, by column name, case ignored: taken from the table
+   * when it exists, derived from the input row when this transform creates it.
+   */
+  public Map<String, String> columnTypes;
 
   /** Set once we've checked / created / truncated the target table — kept off the hot path. */
   public boolean tableReady;
