@@ -124,3 +124,16 @@ To give every type its own label instead, list a fixed set of types in the trans
 * Every text is one call to the model. Extraction is the slow and costly part of building a knowledge graph, so chunk sizes of one to a few paragraphs work well. Split long texts with the xref:pipeline/transforms/textchunker.adoc[Text chunker] rather than sending them whole: the chunk size is what bounds the size of each call.
 * The request timeout and the temperature are set on the xref:metadata-types/ai-provider.adoc[AI provider] and apply to every transform that uses it. There is no limit on the length of the answer. Use a separate AI provider for extraction when it needs other settings than the rest of the project.
 * Names are as the text writes them. The same entity can appear as "Ada Lovelace" in one chunk and "Lovelace" in another: merge such duplicates before writing, for example with a xref:pipeline/transforms/fuzzymatch.adoc[Fuzzy match].
+
+== Samples
+
+The samples project has these samples in the `transforms` folder:
+
+* `extract-graph-basic.hpl` reads the entities and relationships in two short texts, one about Ada Lovelace and one about Apache Hop, with the entity types Person, Organization, Product and Place and the relationship types WORKED_WITH, WORKED_ON, CREATED and LOCATED_IN. It writes no data anywhere: preview *graph elements* to see the rows. What it finds depends on the model.
+* `extract-graph-to-database.hwf` and `extract-graph-to-database.hpl` write the results to the Neo4j connection `demo`, see <<Writing the results to a graph database>> above.
+* `graphrag-index.hwf`, `graphrag-index.hpl` and `graphrag-index-hybrid.hpl` split three documents into chunks, extract the graph from every chunk and write the documents, chunks and entities to a graph database. `graphrag-ask.hpl` and `graphrag-ask-hybrid.hpl` answer a question from that graph. See xref:how-to-guides/graphrag.adoc[GraphRAG: answer questions from a knowledge graph].
+
+All of them need an xref:metadata-types/ai-provider.adoc[AI provider] called `ollama-local` with a chat model. The samples project doesn't include it: create it before you run them, or select your own provider in the transforms. The GraphRAG samples need more, see xref:how-to-guides/graphrag.adoc#_what_the_samples_need[What the samples need].
+
+The connections `demo` and `demo-neo4j` point to the same Neo4j server, set with the variables `NEO4J_HOSTNAME` and `NEO4J_PORT`.
+`extract-graph-to-database.hwf` puts a unique constraint on `Entity.name`, and the GraphRAG samples write `Entity` nodes too, merged on another key. On a Neo4j database that still has the constraint and the nodes of `extract-graph-to-database`, `graphrag-index.hpl` fails with an error that a node "already exists with label `Entity` and property `name`". Run them on separate databases, or empty the database in between, for example with `neo4j/cleanup-remove-everything.hwf`: it removes the constraints, the indexes, the relationships and the nodes.
