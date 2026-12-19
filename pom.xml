@@ -551,9 +551,6 @@
                         </goals>
                         <configuration>
                             <excludedGroups>uitest</excludedGroups>
-                            <properties>
-                                <includeTags>junit5</includeTags>
-                            </properties>
                         </configuration>
                     </execution>
                     <execution>
