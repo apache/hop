@@ -27,8 +27,8 @@ We briefly touch upon them below.
 
 == Pipeline Transforms
 
-* xref:pipeline/transforms/beambigqueryinput.adoc[BigQuery Input (Beam)]
-* xref:pipeline/transforms/beambigqueryoutput.adoc[BigQuery Output (Beam)]
+* xref:pipeline/transforms/beambigqueryinput.adoc[BigQuery Input]
+* xref:pipeline/transforms/beambigqueryoutput.adoc[BigQuery Output]
 * xref:pipeline/transforms/beambigtableinput.adoc[Bigtable Input (Beam)]
 * xref:pipeline/transforms/beambigtableinput.adoc[Bigtable Output (Beam)]
 * xref:pipeline/transforms/beamgcppublisher.adoc[GCP Pub/Sub Publisher (Beam)]

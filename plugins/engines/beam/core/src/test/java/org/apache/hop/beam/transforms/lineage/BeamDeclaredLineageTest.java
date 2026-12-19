@@ -20,8 +20,6 @@ package org.apache.hop.beam.transforms.lineage;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
-import org.apache.hop.beam.transforms.bq.BeamBQInputMeta;
-import org.apache.hop.beam.transforms.bq.BeamBQOutputMeta;
 import org.apache.hop.beam.transforms.io.BeamInputMeta;
 import org.apache.hop.beam.transforms.io.BeamOutputMeta;
 import org.apache.hop.beam.transforms.kafka.BeamConsumeMeta;
@@ -38,6 +36,8 @@ import org.apache.hop.lineage.api.IDeclaresLineage.DeclaredDataset;
 import org.apache.hop.lineage.api.IDeclaresLineage.DeclaredFile;
 import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.lineage.model.FileIoOperation;
+import org.apache.hop.pipeline.transforms.bigquery.BeamBQInputMeta;
+import org.apache.hop.pipeline.transforms.bigquery.BeamBQOutputMeta;
 import org.junit.jupiter.api.Test;
 
 /**

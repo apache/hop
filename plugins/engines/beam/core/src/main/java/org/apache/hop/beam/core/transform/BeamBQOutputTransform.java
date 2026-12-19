@@ -23,7 +23,6 @@ import com.google.api.services.bigquery.model.TableRow;
 import com.google.api.services.bigquery.model.TableSchema;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import org.apache.beam.sdk.io.gcp.bigquery.BigQueryIO;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
@@ -40,6 +39,7 @@ import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.JsonRowMeta;
+import org.apache.hop.pipeline.transforms.bigquery.BQValues;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -108,37 +108,19 @@ public class BeamBQOutputTransform extends PTransform<PCollection<HopRow>, PDone
         TableFieldSchema schemaField = new TableFieldSchema();
         validateBQFieldName(valueMeta.getName());
         schemaField.setName(valueMeta.getName());
-        switch (valueMeta.getType()) {
-          case IValueMeta.TYPE_STRING:
-            schemaField.setType("STRING");
-            break;
-          case IValueMeta.TYPE_INTEGER:
-            schemaField.setType("INTEGER");
-            break;
-          case IValueMeta.TYPE_DATE:
-            schemaField.setType("DATETIME");
-            break;
-          case IValueMeta.TYPE_BOOLEAN:
-            schemaField.setType("BOOLEAN");
-            break;
-          case IValueMeta.TYPE_NUMBER:
-            schemaField.setType("FLOAT");
-            break;
-          case IValueMeta.TYPE_TIMESTAMP:
-            schemaField.setType("TIMESTAMP");
-            break;
-          default:
-            throw new HopRuntimeException(
-                "Conversion from Hop value "
-                    + valueMeta.toString()
-                    + " to BigQuery TableRow isn't supported yet");
-        }
+        // The same column types as the local engine
+        schemaField.setType(BQValues.toBigQueryType(valueMeta));
+        schemaField.setMode(BQValues.isRepeated(valueMeta) ? "REPEATED" : "NULLABLE");
         schemaFields.add(schemaField);
       }
       tableSchema.setFields(schemaFields);
 
+      // Beam's own default, made explicit: the format function needs to know which one it feeds
+      boolean loadJob = input.isBounded() == PCollection.IsBounded.BOUNDED;
+      BigQueryIO.Write.Method method =
+          loadJob ? BigQueryIO.Write.Method.FILE_LOADS : BigQueryIO.Write.Method.STREAMING_INSERTS;
       SerializableFunction<HopRow, TableRow> formatFunction =
-          new HopToBQTableRowFn(transformName, rowMetaJson);
+          new HopToBQTableRowFn(transformName, rowMetaJson, loadJob);
 
       BigQueryIO.Write.CreateDisposition createDisposition;
       if (createIfNeeded) {
@@ -164,6 +146,7 @@ public class BeamBQOutputTransform extends PTransform<PCollection<HopRow>, PDone
               .withSchema(tableSchema)
               .withCreateDisposition(createDisposition)
               .withWriteDisposition(writeDisposition)
+              .withMethod(method)
               .withFormatFunction(formatFunction);
 
       // TODO: pass the results along the way at some point
@@ -182,55 +165,9 @@ public class BeamBQOutputTransform extends PTransform<PCollection<HopRow>, PDone
   }
 
   /**
-   * A column name must contain only letters (a-z, A-Z), numbers (0-9), or underscores (_), and it
-   * must start with a letter or underscore. The maximum column name length is 300 characters. A
-   * column name cannot use any of the following prefixes: _TABLE_, _FILE_, _PARTITION_.
-   *
-   * <p>Duplicate * column names are not allowed even if the case differs. For example, a column
-   * named Column1 is * considered identical to a column named column1.
-   *
-   * <p>NOTE: Hop metadata will never have duplicate column names. As such, we're not checking that.
-   *
-   * @param name The BQ field name to validate
-   * @throws HopException In case validation fails
+   * @see BQValues#validateFieldName(String)
    */
   public static void validateBQFieldName(String name) throws HopException {
-    if (StringUtils.isEmpty(name)) {
-      throw new HopException("A BigQuery field name can not be empty");
-    }
-    if (name.length() > 300) {
-      throw new HopException(
-          "A BigQuery field name can not be longer than 300 characters: '" + name + "'");
-    }
-    String lowerName = name.toLowerCase(Locale.ROOT);
-    char first = lowerName.charAt(0);
-    // Starting with a letter or an underscore
-    if (!((first >= 'a' && first <= 'z') || (first == '_'))) {
-      throw new HopException(
-          "A BigQuery field name must start with a letter or an underscore: '" + name + "'");
-    }
-    // Avoid certain prefixes
-    for (String prefix : new String[] {"_table_", "_file_", "_partition_"}) {
-      if (lowerName.startsWith(prefix)) {
-        throw new HopException(
-            "A BigQuery field name can not start with : "
-                + (prefix.toUpperCase(Locale.ROOT))
-                + " for name: '"
-                + name
-                + "'");
-      }
-    }
-    if (name.length() > 1) {
-      // Validate the other characters as well.
-      for (char c : name.substring(1).toLowerCase(Locale.ROOT).toCharArray()) {
-        // A letter, a digit or an underscore
-        if (!((c >= 'a' && c <= 'z') || (c == '_') || (c >= '0' && c <= '9'))) {
-          throw new HopException(
-              "A BigQuery field name can only contain letters, digits or an underscore: '"
-                  + name
-                  + "'");
-        }
-      }
-    }
+    BQValues.validateFieldName(name);
   }
 }

@@ -39,6 +39,8 @@ import org.apache.hop.beam.engines.IBeamPipelineEngineRunConfiguration;
 import org.apache.hop.beam.pipeline.handler.BeamAddSequenceTransformHandler;
 import org.apache.hop.beam.pipeline.handler.BeamAvroInputTransformHandler;
 import org.apache.hop.beam.pipeline.handler.BeamAvroOutputTransformHandler;
+import org.apache.hop.beam.pipeline.handler.BeamBQInputTransformHandler;
+import org.apache.hop.beam.pipeline.handler.BeamBQOutputTransformHandler;
 import org.apache.hop.beam.pipeline.handler.BeamGenericTransformHandler;
 import org.apache.hop.beam.pipeline.handler.BeamMemoryGroupByTransformHandler;
 import org.apache.hop.beam.pipeline.handler.BeamMergeJoinTransformHandler;
@@ -84,7 +86,9 @@ public class HopPipelineMetaToBeamPipelineConverter {
           BeamConst.STRING_AVRO_FILE_INPUT_PLUGIN_ID,
           BeamConst.STRING_AVRO_OUTPUT_PLUGIN_ID,
           BeamConst.STRING_PARQUET_FILE_INPUT_PLUGIN_ID,
-          BeamConst.STRING_PARQUET_FILE_OUTPUT_PLUGIN_ID);
+          BeamConst.STRING_PARQUET_FILE_OUTPUT_PLUGIN_ID,
+          BeamConst.STRING_BEAM_BIGQUERY_INPUT_PLUGIN_ID,
+          BeamConst.STRING_BEAM_BIGQUERY_OUTPUT_PLUGIN_ID);
 
   /** Advice for a transform that only gives the local engine's result on rows in their order. */
   private static final String ORDERED_ROWS =
@@ -309,6 +313,10 @@ public class HopPipelineMetaToBeamPipelineConverter {
         BeamConst.STRING_PARQUET_FILE_INPUT_PLUGIN_ID, new BeamParquetInputTransformHandler());
     transformHandlers.put(
         BeamConst.STRING_PARQUET_FILE_OUTPUT_PLUGIN_ID, new BeamParquetOutputTransformHandler());
+    transformHandlers.put(
+        BeamConst.STRING_BEAM_BIGQUERY_INPUT_PLUGIN_ID, new BeamBQInputTransformHandler());
+    transformHandlers.put(
+        BeamConst.STRING_BEAM_BIGQUERY_OUTPUT_PLUGIN_ID, new BeamBQOutputTransformHandler());
     genericTransformHandler = new BeamGenericTransformHandler();
   }
 

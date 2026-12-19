@@ -15,18 +15,29 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import com.google.cloud.bigquery.BigQuery;
-import com.google.cloud.bigquery.Job;
-import com.google.cloud.bigquery.JobId;
+import com.google.cloud.bigquery.InsertAllRequest;
+import com.google.cloud.bigquery.TableId;
+import java.util.List;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransformData;
 
-public class BeamBQInputData extends BaseTransformData implements ITransformData {
+public class BeamBQOutputData extends BaseTransformData implements ITransformData {
   public BigQuery bigquery;
-  public JobId jobId;
-  public Job queryJob;
-  public IRowMeta outputRowMeta;
+  public TableId tableId;
+
+  /** Cached on first row so {@link BeamBQOutput#prepareTable} can derive the schema. */
+  public IRowMeta inputRowMeta;
+
+  /** Set once we've checked / created / truncated the target table — kept off the hot path. */
+  public boolean tableReady;
+
+  /** Streaming-insert buffer. Flushed when full and on dispose. */
+  public List<InsertAllRequest.RowToInsert> batch;
+
+  /** Streaming-insert chunk size. 500 is the common safe ceiling for BigQuery's REST API. */
+  public int batchSize;
 }

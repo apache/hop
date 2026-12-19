@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -31,13 +31,16 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.Map;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaBigNumber;
 import org.apache.hop.core.row.value.ValueMetaBinary;
 import org.apache.hop.core.row.value.ValueMetaBoolean;
 import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaInternetAddress;
+import org.apache.hop.core.row.value.ValueMetaJson;
 import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.row.value.ValueMetaTimestamp;
@@ -123,6 +126,22 @@ class BeamBQOutputTest {
   }
 
   @Test
+  void buildSchema_aVectorIsARepeatedFloat64AndJsonAJsonColumn() {
+    RowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaBase("embedding", IValueMeta.TYPE_VECTOR));
+    rowMeta.addValueMeta(new ValueMetaJson("payload"));
+
+    Schema schema = BeamBQOutput.buildSchema(rowMeta);
+
+    Field embedding = schema.getFields().get(0);
+    assertEquals(StandardSQLTypeName.FLOAT64, embedding.getType().getStandardType());
+    assertEquals(Field.Mode.REPEATED, embedding.getMode());
+    Field payload = schema.getFields().get(1);
+    assertEquals(StandardSQLTypeName.JSON, payload.getType().getStandardType());
+    assertEquals(Field.Mode.NULLABLE, payload.getMode());
+  }
+
+  @Test
   void buildSchema_emptyRowMetaProducesEmptySchema() {
     Schema schema = BeamBQOutput.buildSchema(new RowMeta());
     assertEquals(0, schema.getFields().size());
@@ -179,7 +198,7 @@ class BeamBQOutputTest {
   }
 
   @Test
-  void toInsertRow_convertsDateAsIso8601String() throws HopException {
+  void toInsertRow_convertsDateAsUtcText() throws HopException {
     RowMeta rowMeta = new RowMeta();
     rowMeta.addValueMeta(new ValueMetaDate("when"));
 
@@ -187,7 +206,7 @@ class BeamBQOutputTest {
     Date d = new Date(1705314600000L);
     Map<String, Object> content = BeamBQOutput.toInsertRow(rowMeta, new Object[] {d}).getContent();
 
-    assertEquals("2024-01-15T10:30:00Z", content.get("when"));
+    assertEquals("2024-01-15 10:30:00.000000", content.get("when"));
   }
 
   @Test

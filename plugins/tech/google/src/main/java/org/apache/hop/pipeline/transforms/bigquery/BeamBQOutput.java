@@ -15,9 +15,8 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
-import com.google.cloud.bigquery.BigQueryOptions;
 import com.google.cloud.bigquery.Field;
 import com.google.cloud.bigquery.InsertAllRequest;
 import com.google.cloud.bigquery.InsertAllResponse;
@@ -31,14 +30,11 @@ import com.google.cloud.bigquery.Table;
 import com.google.cloud.bigquery.TableId;
 import com.google.cloud.bigquery.TableInfo;
 import com.google.common.annotations.VisibleForTesting;
-import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Base64;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IRowMeta;
@@ -49,16 +45,16 @@ import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 /**
- * Local-engine implementation of the BigQuery Output transform. Uses the standard
- * google-cloud-bigquery Java client (already on the Beam plugin classpath) to stream rows to a
- * BigQuery table via {@code insertAll}. Configuration mirrors the Beam runtime side: optional
- * project id, dataset + table, plus the three boolean flags create-if-needed, truncate-table, and
- * fail-if-not-empty.
+ * Local-engine implementation of the BigQuery Output transform. Uses the google-cloud-bigquery Java
+ * client to stream rows to a BigQuery table via {@code insertAll}. Configuration mirrors the Beam
+ * runtime side: optional project id, dataset + table, plus the three boolean flags
+ * create-if-needed, truncate-table, and fail-if-not-empty.
  *
  * <p>Rows are buffered into batches (default 500) and flushed when the batch is full or on {@link
- * #dispose}. Schema is derived from the input row meta on the first row (HOP type → BQ
+ * #dispose}. Each row gets an insert id, so BigQuery drops the copy of a row that a retried request
+ * sends again. Schema is derived from the input row meta on the first row (HOP type → BQ
  * StandardSQLTypeName via {@link #mapType}); the table is created, truncated, or rejected as the
- * meta flags dictate at that point.
+ * meta flags dictate at that point. Truncating wins over "fail if not empty", as on Beam.
  *
  * <p>This is a leaf transform on the Hop engine — input rows are not forwarded downstream
  * (mirroring the BigQuery Output role) but {@code BeamBQOutputMeta.getFields} leaves the row meta
@@ -81,11 +77,7 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
     if (!super.init()) {
       return false;
     }
-    String project = resolve(meta.getProjectId());
-    data.bigquery =
-        StringUtils.isNotEmpty(project)
-            ? BigQueryOptions.newBuilder().setProjectId(project).build().getService()
-            : BigQueryOptions.getDefaultInstance().getService();
+    data.bigquery = BQClient.create(resolve(meta.getProjectId()));
     data.batch = new ArrayList<>();
     data.batchSize = 500;
     data.tableReady = false;
@@ -107,7 +99,9 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
       data.tableReady = true;
     }
 
-    data.batch.add(toInsertRow(data.inputRowMeta, row));
+    InsertAllRequest.RowToInsert insertRow = toInsertRow(data.inputRowMeta, row);
+    data.batch.add(
+        InsertAllRequest.RowToInsert.of(UUID.randomUUID().toString(), insertRow.getContent()));
 
     if (data.batch.size() >= data.batchSize) {
       flushBatch();
@@ -144,6 +138,10 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
       throw new HopException("Dataset and table id are required");
     }
 
+    for (IValueMeta valueMeta : data.inputRowMeta.getValueMetaList()) {
+      BQValues.validateFieldName(valueMeta.getName());
+    }
+
     data.tableId =
         StringUtils.isNotEmpty(project)
             ? TableId.of(project, dataset, tableName)
@@ -168,6 +166,11 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
       return;
     }
 
+    if (meta.isTruncatingTable()) {
+      truncateTable(project, dataset, tableName);
+      return;
+    }
+
     if (meta.isFailingIfNotEmpty()) {
       BigInteger numRows = existing.getNumRows();
       if (numRows != null && numRows.signum() > 0) {
@@ -181,17 +184,10 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
                 + " rows and 'fail if not empty' is enabled");
       }
     }
-
-    if (meta.isTruncatingTable()) {
-      truncateTable(project, dataset, tableName);
-    }
   }
 
   private void truncateTable(String project, String dataset, String tableName) throws HopException {
-    String fqn =
-        StringUtils.isNotEmpty(project)
-            ? String.format("`%s.%s.%s`", project, dataset, tableName)
-            : String.format("`%s.%s`", dataset, tableName);
+    String fqn = BQValues.tableName(project, dataset, tableName);
     // TRUNCATE TABLE is DDL — free (no bytes-processed bill), no DML quota, instant, and
     // preserves schema/partitioning/clustering. DELETE FROM ... WHERE TRUE would also work but
     // is DML: slower, billed, and limited to ~1000 DML statements per table per day.
@@ -219,7 +215,8 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
     java.util.List<Field> fields = new ArrayList<>();
     for (int i = 0; i < rowMeta.size(); i++) {
       IValueMeta vm = rowMeta.getValueMeta(i);
-      fields.add(Field.newBuilder(vm.getName(), mapType(vm)).setMode(Field.Mode.NULLABLE).build());
+      Field.Mode mode = BQValues.isRepeated(vm) ? Field.Mode.REPEATED : Field.Mode.NULLABLE;
+      fields.add(Field.newBuilder(vm.getName(), mapType(vm)).setMode(mode).build());
     }
     return Schema.of(fields);
   }
@@ -227,16 +224,7 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
   /** Hop value-meta type → BigQuery StandardSQLTypeName. Unknown types fall back to STRING. */
   @VisibleForTesting
   static StandardSQLTypeName mapType(IValueMeta vm) {
-    return switch (vm.getType()) {
-      case IValueMeta.TYPE_STRING -> StandardSQLTypeName.STRING;
-      case IValueMeta.TYPE_INTEGER -> StandardSQLTypeName.INT64;
-      case IValueMeta.TYPE_NUMBER -> StandardSQLTypeName.FLOAT64;
-      case IValueMeta.TYPE_BOOLEAN -> StandardSQLTypeName.BOOL;
-      case IValueMeta.TYPE_DATE, IValueMeta.TYPE_TIMESTAMP -> StandardSQLTypeName.TIMESTAMP;
-      case IValueMeta.TYPE_BIGNUMBER -> StandardSQLTypeName.NUMERIC;
-      case IValueMeta.TYPE_BINARY -> StandardSQLTypeName.BYTES;
-      default -> StandardSQLTypeName.STRING;
-    };
+    return StandardSQLTypeName.valueOf(BQValues.toBigQueryType(vm));
   }
 
   @VisibleForTesting
@@ -250,24 +238,7 @@ public class BeamBQOutput extends BaseTransform<BeamBQOutputMeta, BeamBQOutputDa
         continue;
       }
       try {
-        Object bq =
-            switch (vm.getType()) {
-              case IValueMeta.TYPE_STRING -> vm.getString(value);
-              case IValueMeta.TYPE_INTEGER -> vm.getInteger(value);
-              case IValueMeta.TYPE_NUMBER -> vm.getNumber(value);
-              case IValueMeta.TYPE_BOOLEAN -> vm.getBoolean(value);
-              case IValueMeta.TYPE_DATE, IValueMeta.TYPE_TIMESTAMP -> {
-                Date d = vm.getDate(value);
-                yield d == null ? null : Instant.ofEpochMilli(d.getTime()).toString();
-              }
-              case IValueMeta.TYPE_BIGNUMBER -> {
-                BigDecimal bd = vm.getBigNumber(value);
-                yield bd == null ? null : bd.toPlainString();
-              }
-              case IValueMeta.TYPE_BINARY ->
-                  Base64.getEncoder().encodeToString(vm.getBinary(value));
-              default -> vm.getString(value);
-            };
+        Object bq = BQValues.toBigQuery(vm, value);
         if (bq != null) {
           map.put(vm.getName(), bq);
         }

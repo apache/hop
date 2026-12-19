@@ -15,24 +15,14 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import org.apache.beam.sdk.values.PCollection;
-import org.apache.hop.beam.core.HopRow;
-import org.apache.hop.beam.core.transform.BeamBQInputTransform;
-import org.apache.hop.beam.engines.IBeamPipelineEngineRunConfiguration;
-import org.apache.hop.beam.pipeline.IBeamPipelineTransformHandler;
 import org.apache.hop.core.annotations.Transform;
-import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
-import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
-import org.apache.hop.core.row.JsonRowMeta;
-import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
@@ -41,7 +31,6 @@ import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
-import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -54,7 +43,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     keywords = "i18n::BeamBQInputDialog.keyword",
     documentationUrl = "/pipeline/transforms/beambigqueryinput.html")
 public class BeamBQInputMeta extends BaseTransformMeta<BeamBQInput, BeamBQInputData>
-    implements IBeamPipelineTransformHandler, IDeclaresLineage {
+    implements IDeclaresLineage {
 
   @HopMetadataProperty(key = "project_id")
   private String projectId;
@@ -126,55 +115,6 @@ public class BeamBQInputMeta extends BaseTransformMeta<BeamBQInput, BeamBQInputD
     } catch (Exception e) {
       throw new HopTransformException("Error getting Beam BQ Input transform output", e);
     }
-  }
-
-  @Override
-  public boolean isInput() {
-    return true;
-  }
-
-  @Override
-  public boolean isOutput() {
-    return false;
-  }
-
-  @Override
-  public void handleTransform(
-      ILogChannel log,
-      IVariables variables,
-      String runConfigurationName,
-      IBeamPipelineEngineRunConfiguration runConfiguration,
-      String dataSamplersJson,
-      IHopMetadataProvider metadataProvider,
-      PipelineMeta pipelineMeta,
-      TransformMeta transformMeta,
-      Map<String, PCollection<HopRow>> transformCollectionMap,
-      org.apache.beam.sdk.Pipeline pipeline,
-      IRowMeta rowMeta,
-      List<TransformMeta> previousTransforms,
-      PCollection<HopRow> input,
-      String parentLogChannelId)
-      throws HopException {
-
-    // Output rows (fields selection)
-    //
-    IRowMeta outputRowMeta = new RowMeta();
-    getFields(outputRowMeta, transformMeta.getName(), null, null, variables, null);
-
-    BeamBQInputTransform beamInputTransform =
-        new BeamBQInputTransform(
-            transformMeta.getName(),
-            transformMeta.getName(),
-            variables.resolve(projectId),
-            variables.resolve(datasetId),
-            variables.resolve(tableId),
-            variables.resolve(query),
-            variables.resolve(queryLocation),
-            skippingQueryValidation,
-            JsonRowMeta.toJson(outputRowMeta));
-    PCollection<HopRow> afterInput = pipeline.apply(beamInputTransform);
-    transformCollectionMap.put(transformMeta.getName(), afterInput);
-    log.logBasic("Handled transform (BQ INPUT) : " + transformMeta.getName());
   }
 
   /**

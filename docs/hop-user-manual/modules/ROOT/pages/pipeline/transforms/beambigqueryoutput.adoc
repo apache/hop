@@ -18,7 +18,6 @@ under the License.
 :language: en_US
 :description: The BigQuery output transform writes data to a Google Cloud BigQuery table.
 :page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=no, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
-:page-marketplace: hop-engines-beam
 
 = image:transforms/icons/beam-bq-output.svg[BigQuery output Icon, role="image-doc-icon"] BigQuery output
 
@@ -32,13 +31,40 @@ The BigQuery output transform writes data to a link:https://cloud.google.com/big
 |===
 |Option|Description
 |Transform name|Name of the transform, this name has to be unique in a single pipeline.
-|Project ID|The Google Cloud Platform project. Leave blank to use the application-default project from `GOOGLE_APPLICATION_CREDENTIALS`.
+|Project ID|The Google Cloud Platform project. Leave blank to use the default project of the environment. The transform signs in with the Google Cloud application default credentials, for example the service account key file in `GOOGLE_APPLICATION_CREDENTIALS`.
 |Data set ID|The BigQuery dataset ID. Must already exist.
 |Table ID|The BigQuery table ID.
 |Create table if needed|Create the table when it does not yet exist. The schema is derived from the input row meta (Hop type → BigQuery `STANDARD_SQL` type). Default: true.
 |Truncate table|Empty the table before writing. On the Hop engine this runs a `TRUNCATE TABLE` DDL — free, no DML quota, preserves schema/partitioning/clustering.
-|Fail if the table is not empty|Refuses to run if the target table already has rows. Mutually useful with `Truncate table` for idempotent loads.
+|Fail if the table is not empty|Refuses to run if the target table already has rows. When *Truncate table* is set as well, the table is emptied instead, on every engine.
 |===
+
+== Data types
+
+The local engine and the Beam engines write the same values, and a new table gets the same column types.
+
+[options="header"]
+|===
+|Hop data type|Column of a new table|Value
+|String|STRING|The text
+|Integer|INT64|The number
+|Number|FLOAT64|The number. NaN and the infinities are written as `NaN`, `Infinity` and `-Infinity`.
+|BigNumber|NUMERIC|The number
+|Boolean|BOOL|true or false
+|Date, Timestamp|TIMESTAMP|The point in time, as UTC text without a time zone: `2026-12-01 07:00:00.000000`. A TIMESTAMP column reads it as UTC. A DATETIME column takes the UTC time as it is.
+|Binary|BYTES|The bytes
+|JSON|JSON|The JSON value
+|Avro Record|JSON|The record as JSON
+|Vector|FLOAT64, REPEATED (`ARRAY<FLOAT64>`)|The numbers of the vector. BigQuery functions such as `VECTOR_SEARCH` and `ML.DISTANCE` take this column type.
+|UUID, Internet Address|STRING|The text of the value: BigQuery has no type for these.
+|Other types|STRING|The text of the value
+|===
+
+Column names must start with a letter or an underscore, and contain only letters, digits and underscores.
+
+On the local engine every row carries an insert ID, so BigQuery drops a row that a retried request sends again.
+
+NOTE: On a Beam engine, earlier versions of Hop created a DATETIME column for a Date field and wrote the local time of the worker. A Beam engine now creates a TIMESTAMP column, like the local engine. On a worker that runs in UTC, such as Dataflow, the values in an existing DATETIME column don't change.
 
 [NOTE]
 ====

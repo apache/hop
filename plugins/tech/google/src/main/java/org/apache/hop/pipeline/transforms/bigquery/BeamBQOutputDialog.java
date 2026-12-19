@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import org.apache.hop.core.Const;
 import org.apache.hop.core.util.Utils;

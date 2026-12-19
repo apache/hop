@@ -18,7 +18,6 @@ under the License.
 :language: en_US
 :description: The BigQuery input transform reads data from Google Cloud BigQuery.
 :page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=no, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
-:page-marketplace: hop-engines-beam
 
 = image:transforms/icons/beam-bq-input.svg[BigQuery input Icon, role="image-doc-icon"] BigQuery input
 
@@ -49,3 +48,35 @@ Use this when the query is created or changed by an earlier step, and is therefo
 |Rename to... (optional)|The name to be given to a column.
 |Hop data type|The field data type.
 |===
+*Get fields* reads the columns of the table, or of the query result with a dry run that doesn't run the query.
+It uses the Project ID, and the query location for a query.
+
+== Data types
+
+The local engine and the Beam engines give the same Hop value for a BigQuery column.
+
+[options="header"]
+|===
+|BigQuery type|Hop data type
+|STRING, GEOGRAPHY, INTERVAL, RANGE|String
+|JSON|JSON
+|INT64|Integer
+|FLOAT64|Number
+|NUMERIC, BIGNUMERIC|BigNumber
+|BOOL|Boolean
+|BYTES|Binary
+|TIMESTAMP|Date or Timestamp: the point in time. A Timestamp keeps the microseconds.
+|DATE, DATETIME, TIME|Date: these types have no time zone, so they are read as local time. A TIME falls on 1970-01-01.
+|ARRAY<FLOAT64>, such as an embedding|Vector, when the Vector value type is installed. A Vector holds 32-bit floats, so the values lose precision beyond about 7 digits.
+|RECORD, STRUCT, another REPEATED column|String, with the JSON of the value.
+|===
+
+Any column can be read as a String. A RECORD, STRUCT or REPEATED column can also be read as JSON, a STRING column with a UUID as a UUID, and a STRING column with the JSON text of an array of numbers as a Vector.
+
+Inside a RECORD, STRUCT or REPEATED value, BigQuery gives INT64 and NUMERIC values as text, so they appear quoted in the JSON: `{"zip":"9000"}`.
+
+== Engines
+
+On the local engine the transform runs the query, or a query that selects the return fields from the table, as a BigQuery job in the Project ID.
+
+On a Beam engine the read uses the BigQuery export, which stages files in the temporary location of the run configuration: set it to a Cloud Storage folder (`gs://...`) in the location of the data set.
