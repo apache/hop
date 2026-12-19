@@ -15,18 +15,24 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import com.google.cloud.bigquery.BigQuery;
-import com.google.cloud.bigquery.Job;
-import com.google.cloud.bigquery.JobId;
-import org.apache.hop.core.row.IRowMeta;
-import org.apache.hop.pipeline.transform.BaseTransformData;
-import org.apache.hop.pipeline.transform.ITransformData;
+import com.google.cloud.bigquery.BigQueryOptions;
+import org.apache.commons.lang3.StringUtils;
 
-public class BeamBQInputData extends BaseTransformData implements ITransformData {
-  public BigQuery bigquery;
-  public JobId jobId;
-  public Job queryJob;
-  public IRowMeta outputRowMeta;
+/** Creates the BigQuery client of a transform or dialog. */
+public final class BQClient {
+
+  private BQClient() {}
+
+  /**
+   * A BigQuery client with the application default credentials. It runs jobs in the given project,
+   * or in the default project of the environment when there is none.
+   */
+  public static BigQuery create(String projectId) {
+    return StringUtils.isNotEmpty(projectId)
+        ? BigQueryOptions.newBuilder().setProjectId(projectId).build().getService()
+        : BigQueryOptions.getDefaultInstance().getService();
+  }
 }

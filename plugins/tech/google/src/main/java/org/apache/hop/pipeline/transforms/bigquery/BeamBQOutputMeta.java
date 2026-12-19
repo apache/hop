@@ -15,28 +15,18 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import java.util.List;
-import java.util.Map;
-import org.apache.beam.sdk.values.PCollection;
-import org.apache.hop.beam.core.HopRow;
-import org.apache.hop.beam.core.transform.BeamBQOutputTransform;
-import org.apache.hop.beam.engines.IBeamPipelineEngineRunConfiguration;
-import org.apache.hop.beam.pipeline.IBeamPipelineTransformHandler;
 import org.apache.hop.core.annotations.Transform;
-import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
-import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.row.IRowMeta;
-import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.LineageDatasetNames;
 import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
-import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -49,7 +39,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/beambigqueryoutput.html",
     keywords = "i18n::BeamBQOutputDialog.keyword")
 public class BeamBQOutputMeta extends BaseTransformMeta<BeamBQOutput, BeamBQOutputData>
-    implements IBeamPipelineTransformHandler, IDeclaresLineage {
+    implements IDeclaresLineage {
 
   @HopMetadataProperty(key = "project_id")
   private String projectId;
@@ -86,64 +76,7 @@ public class BeamBQOutputMeta extends BaseTransformMeta<BeamBQOutput, BeamBQOutp
 
     // Pass-through on the Hop engine — the transform writes to BigQuery as a side-effect and
     // forwards input rows downstream so users can chain (e.g.) a Write to log or another sink.
-    // The Beam translation in handleTransform still treats this as a sink (PDone).
-  }
-
-  @Override
-  public boolean isInput() {
-    return false;
-  }
-
-  @Override
-  public boolean isOutput() {
-    return true;
-  }
-
-  @Override
-  public void handleTransform(
-      ILogChannel log,
-      IVariables variables,
-      String runConfigurationName,
-      IBeamPipelineEngineRunConfiguration runConfiguration,
-      String dataSamplersJson,
-      IHopMetadataProvider metadataProvider,
-      PipelineMeta pipelineMeta,
-      TransformMeta transformMeta,
-      Map<String, PCollection<HopRow>> transformCollectionMap,
-      org.apache.beam.sdk.Pipeline pipeline,
-      IRowMeta rowMeta,
-      List<TransformMeta> previousTransforms,
-      PCollection<HopRow> input,
-      String parentLogChannelId)
-      throws HopException {
-
-    BeamBQOutputTransform beamOutputTransform =
-        new BeamBQOutputTransform(
-            transformMeta.getName(),
-            variables.resolve(projectId),
-            variables.resolve(datasetId),
-            variables.resolve(tableId),
-            creatingIfNeeded,
-            truncatingTable,
-            failingIfNotEmpty,
-            JsonRowMeta.toJson(rowMeta));
-
-    // Which transform do we apply this transform to?
-    // Ignore info hops until we figure that out.
-    //
-    if (previousTransforms.size() > 1) {
-      throw new HopException("Combining data from multiple transforms is not supported yet!");
-    }
-    TransformMeta previousTransform = previousTransforms.get(0);
-
-    // No need to store this, it's PDone.
-    //
-    input.apply(beamOutputTransform);
-    log.logBasic(
-        "Handled transform (BQ OUTPUT) : "
-            + transformMeta.getName()
-            + ", gets data from "
-            + previousTransform.getName());
+    // The Beam engine's BigQuery output handler still treats this as a sink (PDone).
   }
 
   /**

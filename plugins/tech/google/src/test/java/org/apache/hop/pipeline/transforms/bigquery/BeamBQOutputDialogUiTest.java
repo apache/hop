@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

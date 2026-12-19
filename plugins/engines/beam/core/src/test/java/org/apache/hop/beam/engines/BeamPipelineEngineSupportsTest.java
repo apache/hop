@@ -145,6 +145,18 @@ class BeamPipelineEngineSupportsTest {
     assertTrue(engine.supports(plugin).isSupported());
   }
 
+  /** #10097: the BigQuery transforms come from the Google plugin and run on Beam by plugin id. */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        BeamConst.STRING_BEAM_BIGQUERY_INPUT_PLUGIN_ID,
+        BeamConst.STRING_BEAM_BIGQUERY_OUTPUT_PLUGIN_ID
+      })
+  void bigQueryPluginIdsAreSupported(String pluginId) {
+    IPlugin plugin = pluginWithIdAndMainType(pluginId, Object.class);
+    assertTrue(engine.supports(plugin).isSupported(), pluginId);
+  }
+
   /**
    * Sort rows runs on Beam and passes its rows on unsorted: Beam does not keep the order of rows
    * between transforms, and Merge join and Memory group by don't need sorted rows there. With "Only

@@ -15,17 +15,20 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import com.google.cloud.bigquery.BigQuery;
-import com.google.cloud.bigquery.BigQueryOptions;
 import com.google.cloud.bigquery.Field;
-import com.google.cloud.bigquery.FieldList;
+import com.google.cloud.bigquery.Job;
+import com.google.cloud.bigquery.JobId;
+import com.google.cloud.bigquery.JobInfo;
+import com.google.cloud.bigquery.JobStatistics.QueryStatistics;
+import com.google.cloud.bigquery.QueryJobConfiguration;
 import com.google.cloud.bigquery.Schema;
 import com.google.cloud.bigquery.Table;
 import com.google.cloud.bigquery.TableDefinition;
+import com.google.cloud.bigquery.TableId;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.hop.beam.core.fn.BQSchemaAndRecordToHopFn;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.Props;
 import org.apache.hop.core.row.IRowMeta;
@@ -271,46 +274,60 @@ public class BeamBQInputDialog extends BaseTransformDialog {
       BeamBQInputMeta meta = new BeamBQInputMeta();
       getInfo(meta);
 
-      BigQuery bigQuery = BigQueryOptions.getDefaultInstance().getService();
+      String projectId = variables.resolve(meta.getProjectId());
+      String datasetId = variables.resolve(meta.getDatasetId());
+      String tableId = variables.resolve(meta.getTableId());
+      String query = variables.resolve(meta.getQuery());
+      BigQuery bigQuery = BQClient.create(projectId);
 
-      if (StringUtils.isNotEmpty(meta.getDatasetId())
-          && StringUtils.isNotEmpty(meta.getTableId())) {
-
+      Schema schema;
+      if (StringUtils.isNotEmpty(query)) {
+        // A dry run gives the columns of the query result without running it
+        //
+        QueryJobConfiguration dryRun =
+            QueryJobConfiguration.newBuilder(query).setUseLegacySql(false).setDryRun(true).build();
+        JobId.Builder jobId = JobId.newBuilder();
+        String location = variables.resolve(meta.getQueryLocation());
+        if (StringUtils.isNotEmpty(location)) {
+          jobId.setLocation(location);
+        }
+        Job job = bigQuery.create(JobInfo.newBuilder(dryRun).setJobId(jobId.build()).build());
+        QueryStatistics statistics = job.getStatistics();
+        schema = statistics.getSchema();
+      } else if (StringUtils.isNotEmpty(datasetId) && StringUtils.isNotEmpty(tableId)) {
         Table table =
             bigQuery.getTable(
-                variables.resolve(meta.getDatasetId()), variables.resolve(meta.getTableId()));
+                StringUtils.isNotEmpty(projectId)
+                    ? TableId.of(projectId, datasetId, tableId)
+                    : TableId.of(datasetId, tableId));
 
         if (table == null) {
           MessageBox mb = new MessageBox(shell, SWT.OK | SWT.ICON_ERROR);
           mb.setText(BaseMessages.getString(PKG, "BeamBQInputDialog.TableNotFound.Title"));
           mb.setMessage(
-              variables.resolve(meta.getTableId())
+              tableId
                   + " "
                   + BaseMessages.getString(PKG, "BeamBQInputDialog.TableNotFound.Message"));
-          switch (mb.open()) {
-            case SWT.OK:
-              break;
-            default:
-              break;
-          }
+          mb.open();
           return;
         }
         TableDefinition definition = table.getDefinition();
-        Schema schema = definition.getSchema();
-        FieldList fieldList = schema.getFields();
-
-        IRowMeta rowMeta = new RowMeta();
-        for (Field field : fieldList) {
-          String name = field.getName();
-          String type = field.getType().name();
-
-          int hopType = BQSchemaAndRecordToHopFn.AvroType.valueOf(type).getHopType();
-          rowMeta.addValueMeta(ValueMetaFactory.createValueMeta(name, hopType));
-        }
-
-        BaseTransformDialog.getFieldsFromPrevious(
-            rowMeta, wFields, 1, new int[] {1}, new int[] {3}, -1, -1, true, null);
+        schema = definition.getSchema();
+      } else {
+        return;
       }
+      if (schema == null) {
+        return;
+      }
+
+      IRowMeta rowMeta = new RowMeta();
+      for (Field field : schema.getFields()) {
+        rowMeta.addValueMeta(
+            ValueMetaFactory.createValueMeta(field.getName(), BQType.hopTypeOf(field)));
+      }
+
+      BaseTransformDialog.getFieldsFromPrevious(
+          rowMeta, wFields, 1, new int[] {1}, new int[] {3}, -1, -1, true, null);
 
     } catch (Exception e) {
       new ErrorDialog(shell, "Error", "Error getting BQ fields", e);

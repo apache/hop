@@ -21,12 +21,15 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.sql.Timestamp;
 import java.util.Date;
+import java.util.UUID;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericRecord;
@@ -205,5 +208,23 @@ class HopRowCoderTest {
     assertEquals(row1, row1d);
     assertEquals("host4", ((InetAddress) row1d.getRow()[0]).getHostName());
     assertEquals("host6", ((InetAddress) row1d.getRow()[1]).getHostName());
+  }
+
+  @Test
+  void jsonUuidAndVectorValuesRoundTrip() throws IOException {
+    JsonNode json = new ObjectMapper().readTree("{\"city\":\"Ghent\",\"zip\":9000,\"tags\":[1,2]}");
+    UUID uuid = UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e");
+    float[] vector = {0.1f, -2.5f, Float.MAX_VALUE};
+    HopRow row = new HopRow(new Object[] {json, uuid, vector, new float[0], "after"});
+
+    hopRowCoder.encode(row, outputStream);
+    Object[] decoded =
+        hopRowCoder.decode(new ByteArrayInputStream(outputStream.toByteArray())).getRow();
+
+    assertEquals(json, decoded[0]);
+    assertEquals(uuid, decoded[1]);
+    assertArrayEquals(vector, (float[]) decoded[2]);
+    assertArrayEquals(new float[0], (float[]) decoded[3]);
+    assertEquals("after", decoded[4]);
   }
 }

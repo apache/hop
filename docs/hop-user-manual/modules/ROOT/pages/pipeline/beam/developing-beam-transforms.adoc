@@ -33,15 +33,15 @@ This page is the path from a Hop pipeline to a Beam graph. It uses the current c
 A handler is resolved in this order:
 
 . An entry in the converter's handler map, keyed by the transform plugin id. `addDefaultTransformHandlers()` installs these. The same ids are listed in `EXPLICIT_HANDLER_PLUGIN_IDS`, which is what `BeamPipelineEngine.supports()` reads at design time. Add Sequence is this form: `BeamAddSequenceTransformHandler` is registered for the `Sequence` plugin id, and the meta class itself does not implement the handler interface.
-. The metadata object itself, when it implements `IBeamPipelineTransformHandler`. BigQuery input, MQTT, Debezium, Elasticsearch, Splunk output, and Snowflake input and output use this form. `supports()` reports the transform supported because the meta class implements the interface.
+. The metadata object itself, when it implements `IBeamPipelineTransformHandler`. MQTT, Debezium, Elasticsearch, Splunk output, and Snowflake input and output use this form. `supports()` reports the transform supported because the meta class implements the interface.
 . For anything else, `handleGenericTransform()` tries to run the ordinary Hop transform inside a Beam `DoFn` (`BeamGenericTransformHandler`). `supports()` reports that case as unknown.
 
 The generic fallback is not a compatibility promise. It gives every worker its own copy of the transform. A transform that opens one file, one sequence, or one database session will do that once per worker. Sources that read a filename from an incoming field also fail there, because the generic path has no real input row.
 
 To add a handler, pick the first form that fits:
 
-. Implement `IBeamPipelineTransformHandler` on the meta class when the transform exists only for Beam, and build the `PTransform` in `handleTransform`. See `BeamBQInputMeta`.
-. Implement `IBeamPipelineTransformHandler` on a standalone class in the Beam engine, register it in `addDefaultTransformHandlers()`, and add the plugin id to `EXPLICIT_HANDLER_PLUGIN_IDS`. See `BeamAddSequenceTransformHandler`. Keep those two lists the same. This is the form for a transform whose meta class lives in another plugin.
+. Implement `IBeamPipelineTransformHandler` on the meta class when the transform exists only for Beam, and build the `PTransform` in `handleTransform`. See `BeamMqttInputMeta`.
+. Implement `IBeamPipelineTransformHandler` on a standalone class in the Beam engine, register it in `addDefaultTransformHandlers()`, and add the plugin id to `EXPLICIT_HANDLER_PLUGIN_IDS`. See `BeamAddSequenceTransformHandler`. Keep those two lists the same. This is the form for a transform whose meta class lives in another plugin, such as Parquet, Avro and BigQuery input and output.
 . Do nothing, and accept the generic `DoFn`, until a file, a counter, or a connection shows that each worker is doing the work on its own.
 
 == What a handler receives

@@ -15,14 +15,13 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.apache.hop.beam.pipeline.IBeamPipelineTransformHandler;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.row.IRowMeta;
@@ -35,8 +34,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Coverage for {@link BeamBQInputMeta} — XML round-trip via {@link TransformSerializationTestUtil},
- * the {@link IBeamPipelineTransformHandler} flags this transform exposes to the Beam converter, and
- * {@code getFields} adding declared columns to the output row meta.
+ * and {@code getFields} adding declared columns to the output row meta.
  */
 class BeamBQInputMetaTest {
 
@@ -80,22 +78,6 @@ class BeamBQInputMetaTest {
 
     assertNull(meta.getQueryLocation());
     assertFalse(meta.isSkippingQueryValidation());
-  }
-
-  @Test
-  void isInputForBeamConverter() {
-    assertTrue(new BeamBQInputMeta().isInput());
-  }
-
-  @Test
-  void isNotOutputForBeamConverter() {
-    assertFalse(new BeamBQInputMeta().isOutput());
-  }
-
-  @Test
-  void implementsBeamPipelineTransformHandlerSoBeamCanRecognizeIt() {
-    // BeamPipelineEngine.supports relies on this interface to surface SUPPORTED at design time.
-    assertTrue(new BeamBQInputMeta() instanceof IBeamPipelineTransformHandler);
   }
 
   @Test

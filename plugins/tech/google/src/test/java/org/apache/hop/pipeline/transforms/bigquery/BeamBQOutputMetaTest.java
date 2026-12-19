@@ -15,13 +15,12 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.apache.hop.beam.pipeline.IBeamPipelineTransformHandler;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.row.IValueMeta;
@@ -34,8 +33,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * Coverage for {@link BeamBQOutputMeta} — XML round-trip, the {@link IBeamPipelineTransformHandler}
- * flags exposed to the Beam converter, the default values set by {@link
+ * Coverage for {@link BeamBQOutputMeta} — XML round-trip, the default values set by {@link
  * BeamBQOutputMeta#setDefault()}, and the pass-through {@code getFields} contract (the local-engine
  * implementation forwards rows downstream so input row meta must survive).
  */
@@ -59,21 +57,6 @@ class BeamBQOutputMetaTest {
     assertTrue(meta.isCreatingIfNeeded());
     assertTrue(meta.isTruncatingTable());
     assertFalse(meta.isFailingIfNotEmpty());
-  }
-
-  @Test
-  void isOutputForBeamConverter() {
-    assertTrue(new BeamBQOutputMeta().isOutput());
-  }
-
-  @Test
-  void isNotInputForBeamConverter() {
-    assertFalse(new BeamBQOutputMeta().isInput());
-  }
-
-  @Test
-  void implementsBeamPipelineTransformHandlerSoBeamCanRecognizeIt() {
-    assertTrue(new BeamBQOutputMeta() instanceof IBeamPipelineTransformHandler);
   }
 
   @Test

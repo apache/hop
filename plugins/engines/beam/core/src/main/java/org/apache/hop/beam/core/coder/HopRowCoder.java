@@ -17,6 +17,8 @@
 
 package org.apache.hop.beam.core.coder;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -29,6 +31,7 @@ import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.util.Date;
+import java.util.UUID;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.beam.sdk.coders.AtomicCoder;
@@ -40,6 +43,8 @@ import org.apache.hop.core.row.value.ValueMetaAvroRecord;
 public class HopRowCoder extends AtomicCoder<HopRow> {
   /** Distinct from {@link IValueMeta#TYPE_INTEGER}, which is a Hop Long. */
   private static final int INDEX_INTEGER = 1001;
+
+  private static final ObjectMapper JSON = new ObjectMapper();
 
   @Override
   public void encode(HopRow hopRow, OutputStream outStream) throws IOException {
@@ -195,6 +200,25 @@ public class HopRowCoder extends AtomicCoder<HopRow> {
           }
         }
         break;
+      case IValueMeta.TYPE_JSON:
+        write(out, IValueMeta.TYPE_STRING, JSON.writeValueAsString(object));
+        break;
+      case IValueMeta.TYPE_UUID:
+        {
+          UUID uuid = (UUID) object;
+          out.writeLong(uuid.getMostSignificantBits());
+          out.writeLong(uuid.getLeastSignificantBits());
+        }
+        break;
+      case IValueMeta.TYPE_VECTOR:
+        {
+          float[] vector = (float[]) object;
+          out.writeInt(vector.length);
+          for (float element : vector) {
+            out.writeFloat(element);
+          }
+        }
+        break;
       default:
         throw new IOException(
             "Data type not supported yet: " + objectType + " - " + object.toString());
@@ -275,6 +299,21 @@ public class HopRowCoder extends AtomicCoder<HopRow> {
           }
         }
 
+      case IValueMeta.TYPE_JSON:
+        return JSON.readTree((String) read(in, IValueMeta.TYPE_STRING));
+
+      case IValueMeta.TYPE_UUID:
+        return new UUID(in.readLong(), in.readLong());
+
+      case IValueMeta.TYPE_VECTOR:
+        {
+          float[] vector = new float[in.readInt()];
+          for (int i = 0; i < vector.length; i++) {
+            vector[i] = in.readFloat();
+          }
+          return vector;
+        }
+
       default:
         throw new IOException("Data type not supported yet: " + objectType);
     }
@@ -314,6 +353,15 @@ public class HopRowCoder extends AtomicCoder<HopRow> {
     }
     if (object instanceof GenericRecord) {
       return IValueMeta.TYPE_AVRO;
+    }
+    if (object instanceof JsonNode) {
+      return IValueMeta.TYPE_JSON;
+    }
+    if (object instanceof UUID) {
+      return IValueMeta.TYPE_UUID;
+    }
+    if (object instanceof float[]) {
+      return IValueMeta.TYPE_VECTOR;
     }
     throw new CoderException(
         "Data type for object class " + object.getClass().getName() + " isn't supported yet");

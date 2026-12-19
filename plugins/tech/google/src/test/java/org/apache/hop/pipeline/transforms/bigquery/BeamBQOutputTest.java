@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-package org.apache.hop.beam.transforms.bq;
+package org.apache.hop.pipeline.transforms.bigquery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,17 +27,22 @@ import com.google.cloud.bigquery.InsertAllRequest;
 import com.google.cloud.bigquery.Schema;
 import com.google.cloud.bigquery.StandardSQLTypeName;
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Base64;
 import java.util.Date;
 import java.util.Map;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaBigNumber;
 import org.apache.hop.core.row.value.ValueMetaBinary;
 import org.apache.hop.core.row.value.ValueMetaBoolean;
 import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaInternetAddress;
+import org.apache.hop.core.row.value.ValueMetaJson;
 import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.row.value.ValueMetaTimestamp;
@@ -75,8 +80,8 @@ class BeamBQOutputTest {
   }
 
   @Test
-  void mapType_dateToTimestamp() {
-    assertEquals(StandardSQLTypeName.TIMESTAMP, BeamBQOutput.mapType(new ValueMetaDate("d")));
+  void mapType_dateToDatetime() {
+    assertEquals(StandardSQLTypeName.DATETIME, BeamBQOutput.mapType(new ValueMetaDate("d")));
   }
 
   @Test
@@ -120,6 +125,22 @@ class BeamBQOutputTest {
     assertEquals(StandardSQLTypeName.STRING, schema.getFields().get(1).getType().getStandardType());
     assertEquals(
         StandardSQLTypeName.FLOAT64, schema.getFields().get(2).getType().getStandardType());
+  }
+
+  @Test
+  void buildSchema_aVectorIsARepeatedFloat64AndJsonAJsonColumn() {
+    RowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaBase("embedding", IValueMeta.TYPE_VECTOR));
+    rowMeta.addValueMeta(new ValueMetaJson("payload"));
+
+    Schema schema = BeamBQOutput.buildSchema(rowMeta);
+
+    Field embedding = schema.getFields().get(0);
+    assertEquals(StandardSQLTypeName.FLOAT64, embedding.getType().getStandardType());
+    assertEquals(Field.Mode.REPEATED, embedding.getMode());
+    Field payload = schema.getFields().get(1);
+    assertEquals(StandardSQLTypeName.JSON, payload.getType().getStandardType());
+    assertEquals(Field.Mode.NULLABLE, payload.getMode());
   }
 
   @Test
@@ -179,15 +200,31 @@ class BeamBQOutputTest {
   }
 
   @Test
-  void toInsertRow_convertsDateAsIso8601String() throws HopException {
+  void toInsertRow_convertsDateAsLocalText() throws HopException {
+    RowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaDate("when"));
+
+    Date d =
+        Date.from(LocalDateTime.of(2024, 1, 15, 10, 30).atZone(ZoneId.systemDefault()).toInstant());
+    Map<String, Object> content = BeamBQOutput.toInsertRow(rowMeta, new Object[] {d}).getContent();
+
+    assertEquals("2024-01-15 10:30:00.000000", content.get("when"));
+  }
+
+  @Test
+  void toInsertRow_followsTheColumnTypesOfAnExistingTable() throws HopException {
     RowMeta rowMeta = new RowMeta();
     rowMeta.addValueMeta(new ValueMetaDate("when"));
 
     // 2024-01-15T10:30:00Z = 1705314600000 epoch millis
     Date d = new Date(1705314600000L);
-    Map<String, Object> content = BeamBQOutput.toInsertRow(rowMeta, new Object[] {d}).getContent();
+    // A table created by the local engine of Hop 2.20 has a TIMESTAMP column for a Date
+    Map<String, String> columnTypes =
+        BeamBQOutput.columnTypes(Schema.of(Field.of("WHEN", StandardSQLTypeName.TIMESTAMP)));
+    Map<String, Object> content =
+        BeamBQOutput.toInsertRow(rowMeta, new Object[] {d}, columnTypes).getContent();
 
-    assertEquals("2024-01-15T10:30:00Z", content.get("when"));
+    assertEquals("2024-01-15 10:30:00.000000", content.get("when"));
   }
 
   @Test

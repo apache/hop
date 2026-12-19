@@ -18,6 +18,9 @@
 package org.apache.hop.beam.core.transform;
 
 import com.google.api.services.bigquery.model.TableReference;
+import com.google.api.services.bigquery.model.TableRow;
+import java.util.ArrayList;
+import java.util.List;
 import javax.annotation.Nullable;
 import org.apache.beam.sdk.io.gcp.bigquery.BigQueryIO;
 import org.apache.beam.sdk.io.gcp.bigquery.BigQueryOptions;
@@ -25,14 +28,15 @@ import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
 import org.apache.beam.sdk.options.PipelineOptions;
 import org.apache.beam.sdk.transforms.PTransform;
+import org.apache.beam.sdk.transforms.ParDo;
 import org.apache.beam.sdk.values.PBegin;
 import org.apache.beam.sdk.values.PCollection;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.beam.core.BeamHop;
 import org.apache.hop.beam.core.HopRow;
-import org.apache.hop.beam.core.fn.BQSchemaAndRecordToHopFn;
+import org.apache.hop.beam.core.coder.HopRowCoder;
+import org.apache.hop.beam.core.fn.BQTableRowToHopFn;
 import org.apache.hop.core.exception.HopRuntimeException;
-import org.apache.hop.core.row.IRowMeta;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,12 +52,11 @@ public class BeamBQInputTransform extends PTransform<PBegin, PCollection<HopRow>
   private String queryLocation;
   private boolean skippingQueryValidation;
   private String rowMetaJson;
+  private List<String> columnNames;
 
   // Log and count errors.
   private static final Logger LOG = LoggerFactory.getLogger(BeamBQInputTransform.class);
   private static final Counter numErrors = Metrics.counter("main", "BeamBQInputError");
-
-  private transient IRowMeta rowMeta;
 
   public BeamBQInputTransform() {}
 
@@ -66,7 +69,8 @@ public class BeamBQInputTransform extends PTransform<PBegin, PCollection<HopRow>
       String query,
       String queryLocation,
       boolean skippingQueryValidation,
-      String rowMetaJson) {
+      String rowMetaJson,
+      List<String> columnNames) {
     super(name);
     this.transformName = transformName;
     this.projectId = projectId;
@@ -76,6 +80,7 @@ public class BeamBQInputTransform extends PTransform<PBegin, PCollection<HopRow>
     this.queryLocation = queryLocation;
     this.skippingQueryValidation = skippingQueryValidation;
     this.rowMetaJson = rowMetaJson;
+    this.columnNames = new ArrayList<>(columnNames);
   }
 
   @Override
@@ -85,10 +90,6 @@ public class BeamBQInputTransform extends PTransform<PBegin, PCollection<HopRow>
       //
       BeamHop.init();
 
-      // Function to convert from Avro to Hop rows
-      //
-      BQSchemaAndRecordToHopFn toHopFn = new BQSchemaAndRecordToHopFn(transformName, rowMetaJson);
-
       TableReference tableReference = new TableReference();
       if (StringUtils.isNotEmpty(projectId)) {
         tableReference.setProjectId(projectId);
@@ -96,12 +97,15 @@ public class BeamBQInputTransform extends PTransform<PBegin, PCollection<HopRow>
       tableReference.setDatasetId(datasetId);
       tableReference.setTableId(tableId);
 
-      BigQueryIO.TypedRead<HopRow> bqTypedRead;
+      // readTableRows() and not read(parseFn): see BQTableRowToHopFn
+      //
+      BigQueryIO.TypedRead<TableRow> bqTypedRead;
 
       if (StringUtils.isEmpty(query)) {
-        bqTypedRead = BigQueryIO.read(toHopFn).from(tableReference).usingStandardSql();
+        // Standard SQL applies to a query only: Beam refuses it on a table read
+        bqTypedRead = BigQueryIO.readTableRows().from(tableReference);
       } else {
-        bqTypedRead = BigQueryIO.read(toHopFn).fromQuery(query).usingStandardSql();
+        bqTypedRead = BigQueryIO.readTableRows().fromQuery(query).usingStandardSql();
         applyQueryProject(input.getPipeline().getOptions(), projectId, transformName);
 
         // #2416: let the caller point at a specific BigQuery dataset location and skip validation
@@ -114,9 +118,12 @@ public class BeamBQInputTransform extends PTransform<PBegin, PCollection<HopRow>
         }
       }
 
-      // Apply the function
-      //
-      return input.apply(bqTypedRead);
+      return input
+          .apply(transformName + " (read)", bqTypedRead)
+          .apply(
+              transformName + " (to Hop)",
+              ParDo.of(new BQTableRowToHopFn(transformName, rowMetaJson, columnNames)))
+          .setCoder(new HopRowCoder());
 
     } catch (Exception e) {
       numErrors.inc();

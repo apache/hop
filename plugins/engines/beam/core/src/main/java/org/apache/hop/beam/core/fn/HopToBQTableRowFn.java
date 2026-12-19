@@ -18,8 +18,6 @@
 package org.apache.hop.beam.core.fn;
 
 import com.google.api.services.bigquery.model.TableRow;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
 import org.apache.beam.sdk.transforms.SerializableFunction;
@@ -30,6 +28,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.pipeline.Pipeline;
+import org.apache.hop.pipeline.transforms.bigquery.BQValues;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,6 +36,7 @@ public class HopToBQTableRowFn implements SerializableFunction<HopRow, TableRow>
 
   private final String counterName;
   private final String rowMetaJson;
+  private final boolean loadJob;
 
   private transient IRowMeta rowMeta;
   private transient Counter initCounter;
@@ -44,14 +44,19 @@ public class HopToBQTableRowFn implements SerializableFunction<HopRow, TableRow>
   private transient Counter outputCounter;
   private transient Counter errorCounter;
 
-  private transient SimpleDateFormat simpleDateFormat;
-
   // Log and count parse errors.
   private static final Logger LOG = LoggerFactory.getLogger(HopToBQTableRowFn.class);
 
-  public HopToBQTableRowFn(String counterName, String rowMetaJson) {
+  /**
+   * @param counterName the transform name, for the metrics
+   * @param rowMetaJson the layout of the Hop rows
+   * @param loadJob true when BigQuery loads the rows with a load job (FILE_LOADS), false for
+   *     streaming inserts. A load job needs a JSON value as an object, a streaming insert as text.
+   */
+  public HopToBQTableRowFn(String counterName, String rowMetaJson, boolean loadJob) {
     this.counterName = counterName;
     this.rowMetaJson = rowMetaJson;
+    this.loadJob = loadJob;
   }
 
   @Override
@@ -68,7 +73,6 @@ public class HopToBQTableRowFn implements SerializableFunction<HopRow, TableRow>
         BeamHop.init();
         rowMeta = JsonRowMeta.fromJson(rowMetaJson);
 
-        simpleDateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS");
         Metrics.counter(Pipeline.METRIC_NAME_INIT, counterName).inc();
       }
 
@@ -77,40 +81,14 @@ public class HopToBQTableRowFn implements SerializableFunction<HopRow, TableRow>
       TableRow tableRow = new TableRow();
       for (int i = 0; i < rowMeta.size(); i++) {
         IValueMeta valueMeta = rowMeta.getValueMeta(i);
-        Object valueData = inputRow.getRow()[i];
-        if (!valueMeta.isNull(valueData)) {
-          switch (valueMeta.getType()) {
-            case IValueMeta.TYPE_STRING:
-              tableRow.put(valueMeta.getName(), valueMeta.getString(valueData));
-              break;
-            case IValueMeta.TYPE_INTEGER:
-              tableRow.put(valueMeta.getName(), valueMeta.getInteger(valueData));
-              break;
-            case IValueMeta.TYPE_DATE:
-              Date date = valueMeta.getDate(valueData);
-              String formattedDate = simpleDateFormat.format(date);
-              tableRow.put(valueMeta.getName(), formattedDate);
-              break;
-            case IValueMeta.TYPE_BOOLEAN:
-              tableRow.put(valueMeta.getName(), valueMeta.getBoolean(valueData));
-              break;
-            case IValueMeta.TYPE_NUMBER:
-              tableRow.put(valueMeta.getName(), valueMeta.getNumber(valueData));
-              break;
-            case IValueMeta.TYPE_TIMESTAMP:
-              if (valueMeta.getNumber(valueData) != null) {
-                // we have a nanoseconds value and BigQuery expects microseconds, so divide by 1000
-                tableRow.put(
-                    valueMeta.getName(), Math.round(valueMeta.getNumber(valueData) / 1000));
-              } else {
-                tableRow.put(valueMeta.getName(), valueMeta.getNumber(valueData));
-              }
-              break;
-            default:
-              throw new HopRuntimeException(
-                  "Data type conversion from Hop to BigQuery TableRow not supported yet: "
-                      + valueMeta.toString());
-          }
+        // The same values as the local engine
+        Object hopValue = inputRow.getRow()[i];
+        Object value =
+            loadJob
+                ? BQValues.toBigQueryForLoadJob(valueMeta, hopValue)
+                : BQValues.toBigQuery(valueMeta, hopValue);
+        if (value != null) {
+          tableRow.put(valueMeta.getName(), value);
         }
       }
 
