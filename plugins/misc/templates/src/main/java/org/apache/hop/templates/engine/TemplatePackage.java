@@ -63,6 +63,7 @@ public class TemplatePackage {
               ? listFiles(folder, folder)
               : expand(folder, descriptor.getFiles());
       files.remove(TemplateDescriptor.FILENAME);
+      exclude(files, descriptor.getExclude());
       return new TemplatePackage(descriptor, folder, files);
     } catch (HopException e) {
       throw e;
@@ -84,7 +85,9 @@ public class TemplatePackage {
           descriptorFile.getName().getBaseName() + " must list the files of the template");
     }
     try {
-      return new TemplatePackage(descriptor, baseFolder, expand(baseFolder, descriptor.getFiles()));
+      List<String> files = expand(baseFolder, descriptor.getFiles());
+      exclude(files, descriptor.getExclude());
+      return new TemplatePackage(descriptor, baseFolder, files);
     } catch (HopException e) {
       throw e;
     } catch (Exception e) {
@@ -102,10 +105,32 @@ public class TemplatePackage {
     }
   }
 
-  /** Each listed path, or for a folder every file in it, checked to stay inside {@code base}. */
+  /**
+   * Leave out the excluded files: a path names a file, or a folder and every file in it. Checked
+   * like the listed files, but a path that does not exist excludes nothing.
+   */
+  private static void exclude(List<String> files, List<String> excluded) throws HopException {
+    if (excluded == null) {
+      return;
+    }
+    for (String path : excluded) {
+      String folder =
+          TemplateZip.checkedName(path.endsWith("/") ? path.substring(0, path.length() - 1) : path);
+      files.removeIf(file -> file.equals(folder) || file.startsWith(folder + "/"));
+    }
+  }
+
+  /**
+   * Each listed path, or for a folder every file in it, checked to stay inside {@code base}. {@code
+   * .} is the whole folder.
+   */
   private static List<String> expand(FileObject base, List<String> listed) throws Exception {
     TreeSet<String> files = new TreeSet<>();
     for (String path : listed) {
+      if (".".equals(path) || "./".equals(path)) {
+        files.addAll(listFiles(base, base));
+        continue;
+      }
       String safe =
           TemplateZip.checkedName(path.endsWith("/") ? path.substring(0, path.length() - 1) : path);
       FileObject file = base.resolveFile(safe);

@@ -19,10 +19,18 @@ package org.apache.hop.templates.command;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
+import org.apache.hop.templates.TemplateFixtures;
+import org.apache.hop.templates.engine.TemplatePackage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 class TemplateCommandTest {
+
+  @TempDir Path temp;
 
   @Test
   void showAndApplyHaveHelpAndATemplateVersion() {
@@ -40,5 +48,33 @@ class TemplateCommandTest {
       commandLine.parseArgs("load-files", "--version", "1.0.0");
       assertEquals("1.0.0", ((TemplateCommand.TemplateChoice) command).version);
     }
+  }
+
+  @Test
+  void authorCommandsTakeATemplateFolderOrASampleDescriptor() throws Exception {
+    Path folder = temp.resolve("load-files");
+    TemplateFixtures.writeItemsTemplate(folder, "load-files", "1.0.0");
+    TemplateFixtures.write(
+        folder,
+        Map.of(
+            "template.yaml",
+            TemplateFixtures.itemsDescriptor("load-files", "1.0.0") + "exclude:\n  - metadata/\n"));
+    TemplatePackage fromFolder = TemplateCommand.authorTemplate(folder.toString());
+    assertEquals("load-files", fromFolder.getDescriptor().getId());
+    assertEquals(Set.of("load.hpl"), Set.copyOf(fromFolder.getFiles()));
+
+    Path samples = temp.resolve("samples");
+    TemplateFixtures.write(
+        samples,
+        Map.of(
+            ".templates/sample.template.yaml",
+            TemplateFixtures.itemsDescriptor("sample", "1.0.0") + "files: [.]\n",
+            "pipelines/load.hpl",
+            TemplateFixtures.PIPELINE));
+    TemplatePackage fromDescriptor =
+        TemplateCommand.authorTemplate(
+            samples.resolve(".templates/sample.template.yaml").toString());
+    assertEquals("sample", fromDescriptor.getDescriptor().getId());
+    assertEquals(Set.of("pipelines/load.hpl"), Set.copyOf(fromDescriptor.getFiles()));
   }
 }

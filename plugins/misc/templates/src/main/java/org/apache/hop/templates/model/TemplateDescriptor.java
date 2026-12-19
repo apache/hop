@@ -75,9 +75,17 @@ public class TemplateDescriptor {
   /**
    * The files of the template, relative to the folder the descriptor describes. Empty means every
    * file in the template folder. Used by the samples, which share one folder: there each template
-   * lists its own files, and a folder in the list means all files in it.
+   * lists its own files, and a folder in the list means all files in it. {@code .} means every file
+   * of the folder, apart from hidden files and folders.
    */
   private List<String> files = new ArrayList<>();
+
+  /**
+   * Files and folders to leave out of {@link #files}, the same way relative to the folder the
+   * descriptor describes. A listed path that does not exist is ignored, as the samples of a plugin
+   * that is not installed are not there.
+   */
+  private List<String> exclude = new ArrayList<>();
 
   public TemplateVariable findVariable(String name) {
     if (variables == null) {

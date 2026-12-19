@@ -48,6 +48,26 @@ public final class TemplateValidator {
       Pattern.compile("<(password|[a-z_]*_password)>([^<]+)</\\1>", Pattern.CASE_INSENSITIVE);
   private static final Pattern JSON_PASSWORD =
       Pattern.compile("\"(password|[A-Za-z]*Password)\"\\s*:\\s*\"([^\"]+)\"");
+
+  /** A password Hop encoded: an empty one is written as {@code Encrypted } and nothing more. */
+  private static final Pattern ENCRYPTED = Pattern.compile("Encrypted [0-9a-fA-F]+");
+
+  /** A Set variables transform or action, which sets the variables it names for the template. */
+  private static final Pattern SETS_VARIABLES =
+      Pattern.compile(
+          "<(transform|action)>(?:(?!</\\1>).)*?<type>(?:SetVariable|SET_VARIABLES)</type>"
+              + "(?:(?!</\\1>).)*</\\1>",
+          Pattern.DOTALL);
+
+  private static final Pattern VARIABLE_NAME =
+      Pattern.compile("<variable_name>\\s*([^<$]+?)\\s*</variable_name>");
+
+  /** The variables a run configuration sets: {@code "configurationVariables": [{"name": ...}]}. */
+  private static final Pattern CONFIGURATION_VARIABLES =
+      Pattern.compile("\"configurationVariables\"\\s*:\\s*\\[(.*?)]", Pattern.DOTALL);
+
+  private static final Pattern JSON_NAME = Pattern.compile("\"name\"\\s*:\\s*\"([^\"$]+)\"");
+
   private static final Pattern PARAMETER =
       Pattern.compile("<parameter>\\s*<name>([^<]+)</name>", Pattern.MULTILINE);
 
@@ -220,18 +240,18 @@ public final class TemplateValidator {
                   + ": uses ${PROJECT_HOME}; an items template is added to a folder of the user's"
                   + " choice, so refer to files relative to the pipeline or workflow instead");
     }
-    if (text.contains("Encrypted ")) {
+    if (ENCRYPTED.matcher(text).find()) {
       result.getErrors().add(file + ": holds an encrypted password; use a variable instead");
     }
     Matcher xml = XML_PASSWORD.matcher(text);
     while (xml.find()) {
-      if (!xml.group(2).contains("${")) {
+      if (!xml.group(2).contains("${") && !isEmptyPassword(xml.group(2))) {
         result.getErrors().add(file + ": holds a password in " + xml.group(1) + "; use a variable");
       }
     }
     Matcher json = JSON_PASSWORD.matcher(text);
     while (json.find()) {
-      if (!json.group(2).contains("${")) {
+      if (!json.group(2).contains("${") && !isEmptyPassword(json.group(2))) {
         result
             .getErrors()
             .add(file + ": holds a password in " + json.group(1) + "; use a variable");
@@ -241,10 +261,35 @@ public final class TemplateValidator {
     while (parameter.find()) {
       declared.add(parameter.group(1).trim());
     }
+    // A variable the template sets itself, in a run configuration or while it runs, needs no
+    // value from the user
+    if (file.startsWith("metadata/pipeline-run-configuration/")
+        || file.startsWith("metadata/workflow-run-configuration/")) {
+      Matcher configuration = CONFIGURATION_VARIABLES.matcher(text);
+      while (configuration.find()) {
+        Matcher name = JSON_NAME.matcher(configuration.group(1));
+        while (name.find()) {
+          declared.add(name.group(1).trim());
+        }
+      }
+    }
+    Matcher setter = SETS_VARIABLES.matcher(text);
+    while (setter.find()) {
+      Matcher name = VARIABLE_NAME.matcher(setter.group());
+      while (name.find()) {
+        declared.add(name.group(1));
+      }
+    }
     Matcher variable = VARIABLE.matcher(text);
     while (variable.find()) {
       used.add(variable.group(1).trim());
     }
+  }
+
+  /** An empty password as Hop encodes it: {@code Encrypted } with nothing after it. */
+  private static boolean isEmptyPassword(String value) {
+    String stripped = value.strip();
+    return stripped.isEmpty() || "Encrypted".equals(stripped);
   }
 
   private static boolean isBuiltIn(String name) {
