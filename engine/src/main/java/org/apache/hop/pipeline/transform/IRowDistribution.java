@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transform;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -64,6 +65,11 @@ public interface IRowDistribution {
     public Object createObject(String id, Object parentObject) throws HopException {
       return PluginRegistry.getInstance()
           .loadClass(RowDistributionPluginType.class, id, IRowDistribution.class);
+    }
+
+    @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(RowDistributionPluginType.class);
     }
 
     @Override

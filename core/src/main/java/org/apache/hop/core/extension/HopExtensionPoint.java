@@ -17,6 +17,8 @@
 
 package org.apache.hop.core.extension;
 
+import lombok.Getter;
+
 @SuppressWarnings("java:S115")
 public enum HopExtensionPoint {
   HopGuiInit("HopGui before the shell is created"),
@@ -260,9 +262,9 @@ public enum HopExtensionPoint {
 
   public String id;
 
-  private final String description;
+  @Getter private final String description;
 
-  private final Class<?> providedClass;
+  @Getter private final Class<?> providedClass;
 
   HopExtensionPoint(String description) {
     this.id = name();

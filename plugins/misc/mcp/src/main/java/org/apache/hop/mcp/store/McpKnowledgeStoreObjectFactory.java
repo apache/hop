@@ -17,6 +17,7 @@
 
 package org.apache.hop.mcp.store;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -36,6 +37,11 @@ public class McpKnowledgeStoreObjectFactory implements IHopMetadataObjectFactory
     store.setPluginId(plugin.getIds()[0]);
     store.setPluginName(plugin.getName());
     return store;
+  }
+
+  @Override
+  public List<String> getObjectIds() {
+    return IHopMetadataObjectFactory.pluginIds(McpKnowledgeStorePluginType.class);
   }
 
   @Override

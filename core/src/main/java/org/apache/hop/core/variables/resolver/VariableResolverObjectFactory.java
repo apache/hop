@@ -18,6 +18,7 @@
 
 package org.apache.hop.core.variables.resolver;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -30,6 +31,11 @@ public class VariableResolverObjectFactory implements IHopMetadataObjectFactory 
     PluginRegistry registry = PluginRegistry.getInstance();
     IPlugin plugin = registry.findPluginWithId(VariableResolverPluginType.class, id);
     return registry.loadClass(plugin);
+  }
+
+  @Override
+  public List<String> getObjectIds() {
+    return IHopMetadataObjectFactory.pluginIds(VariableResolverPluginType.class);
   }
 
   @Override

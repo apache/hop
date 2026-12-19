@@ -465,6 +465,11 @@ public interface IAction extends IVariables, IHasLogChannel, ICheckResultSource,
     }
 
     @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(ActionPluginType.class);
+    }
+
+    @Override
     public String getObjectId(Object object) throws HopException {
       return PluginRegistry.getInstance().getPluginId(ActionPluginType.class, object);
     }

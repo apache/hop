@@ -17,6 +17,7 @@
 
 package org.apache.hop.workflow.config;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopPluginException;
 import org.apache.hop.core.plugins.IPlugin;
@@ -57,6 +58,11 @@ public class WorkflowRunConfigurationMetadataObjectFactory implements IHopMetada
       throw new HopException(
           "Unable to load the workflow engine plugin class with plugin id: " + id, e);
     }
+  }
+
+  @Override
+  public List<String> getObjectIds() {
+    return IHopMetadataObjectFactory.pluginIds(WorkflowEnginePluginType.class);
   }
 
   @Override

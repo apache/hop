@@ -17,6 +17,7 @@
 
 package org.apache.hop.lineage.metadata;
 
+import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.IPlugin;
@@ -89,6 +90,11 @@ public interface ILineageSinkConfiguration extends Cloneable {
       configuration.setPluginId(plugin.getIds()[0]);
       configuration.setPluginName(plugin.getName());
       return configuration;
+    }
+
+    @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(LineageSinkPluginType.class);
     }
 
     @Override

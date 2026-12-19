@@ -19,6 +19,7 @@
 package org.apache.hop.execution.sampler;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -91,6 +92,11 @@ public interface IExecutionDataSampler<Store extends IExecutionDataSamplerStore>
       sampler.setPluginId(plugin.getIds()[0]);
       sampler.setPluginName(plugin.getName());
       return sampler;
+    }
+
+    @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(ExecutionDataSamplerPluginType.class);
     }
 
     @Override

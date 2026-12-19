@@ -17,6 +17,7 @@
 
 package org.apache.hop.core.vectorstore;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -36,6 +37,11 @@ public class VectorStoreObjectFactory implements IHopMetadataObjectFactory {
     vectorStore.setPluginId(plugin.getIds()[0]);
     vectorStore.setPluginName(plugin.getName());
     return vectorStore;
+  }
+
+  @Override
+  public List<String> getObjectIds() {
+    return IHopMetadataObjectFactory.pluginIds(VectorStorePluginType.class);
   }
 
   @Override

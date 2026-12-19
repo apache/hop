@@ -430,3 +430,31 @@ From `class ValueMetaHopMetadataObjectFactory`:
     }
 ----
 
+
+=== Listing the ids
+
+A description of the serialized form, such as the JSON Schema that xref:{page-component-version}@manual::hop-tools/hop-schema.adoc[hop schema] writes, needs to know which classes an interface can be.
+It asks the factory with `getObjectIds()`: the ids `createObject()` accepts.
+The schema then makes an object for each id, as Hop does when it reads one, and lists its properties under the id `getObjectId()` gives it.
+
+Most factories make the objects of one plugin type, so they list the ids of its plugins:
+
+[source,java]
+----
+    @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(DatabasePluginType.class);
+    }
+----
+
+A factory that doesn't list its ids gets the default, an empty list: the schema then allows any object under one id.
+
+== JSON Schema
+
+`JsonMetadataSchema.of(Class)` gives the JSON Schema (draft 2020-12) of a metadata type, following the rules above for the JSON form.
+Every property may be `null`, keys a type doesn't have are allowed, and the schema marks passwords (`x-hop-password`), references to other metadata objects by name (`x-hop-metadata-reference`) and the `hopMetadataPropertyType` of a property (`x-hop-property-type`).
+
+`HopMetadataProperties.of(Class)` is the walk it is built on: the `@HopMetadataProperty` fields of a class and of the classes it extends, with the key each is stored under, found from the class alone.
+Use it, rather than a walk of your own, for anything else that describes the serialized form.
+
+The list of extension points, with the plugins that hook into each, is `ExtensionPointList.list()`.

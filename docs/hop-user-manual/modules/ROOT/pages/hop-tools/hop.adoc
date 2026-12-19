@@ -110,6 +110,7 @@ Commands:
 |`naming-check`||xref:metadata-types/naming-scheme.adoc#_checking_names_in_ci[Naming scheme: checking names in CI]
 |`python`|PyHop (optional)|xref:hop-tools/hop-python/hop-python.adoc[hop python]
 |`run`||xref:hop-run/index.adoc[hop run]
+|`schema`||xref:hop-tools/hop-schema.adoc[hop schema]
 |`search`||xref:hop-tools/hop-search.adoc[hop search]
 |`server`||xref:hop-server/index.adoc[hop server]
 |`setup`||xref:hop-tools/hop-setup.adoc[hop setup]

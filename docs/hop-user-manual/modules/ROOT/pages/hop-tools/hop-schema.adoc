@@ -1,0 +1,84 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+[[HopSchema]]
+:description: hop schema writes a JSON Schema for each metadata type and the list of extension points, for tools and people that write Hop metadata or plugins.
+
+= hop schema
+
+`hop schema` describes what Hop stores and where plugins hook in:
+
+* a JSON Schema (draft 2020-12) for each metadata type, such as database connections or pipeline run configurations, that describes the JSON files in the `metadata` folder of a project
+* the list of extension points, with the plugins that hook into each
+
+Editors, linters and AI assistants can use the schemas to check a metadata file before Hop reads it.
+The schemas describe the metadata types of the Hop installation that writes them: a plugin installed from the xref:hop-tools/hop-marketplace.adoc[marketplace] adds its own types, and a database connection lists the database types that are installed.
+
+== Usage
+
+[source,bash]
+----
+hop schema -o /tmp/hop-schemas          # write every schema and the extension point list
+hop schema -o /tmp/hop-schemas -m       # only the metadata schemas
+hop schema -l                           # list the keys of the metadata types
+hop schema -t rdbms                     # print the schema of database connections
+hop schema -x                           # print the extension points
+----
+
+== Options
+
+[options="header", cols="1,3"]
+|===
+|Option|Description
+|`-o`, `--output-folder`|Write the metadata schemas and the extension point list to this folder. The folder is created when it doesn't exist; files that are there are overwritten.
+|`-m`, `--metadata`|With `-o`: write only the metadata schemas.
+|`-x`, `--extension-points`|Print the extension points as JSON. With `-o`: write only the extension point list.
+|`-t`, `--type`|Print the JSON Schema of the metadata type with this key, such as `rdbms` or `pipeline-run-configuration`. A key a type had before it was renamed works too.
+|`-l`, `--list-types`|List the keys of the metadata types.
+|===
+
+When `hop schema` prints a schema or the extension points, standard output holds only the JSON: Hop's start-up messages go to standard error.
+
+== In Hop GUI
+
+*Tools > Export schemas...* writes the same files as `hop schema -o`: choose the folder and whether to write the metadata schemas, the extension points or both.
+
+== What is written
+
+[options="header", cols="1,3"]
+|===
+|File|Content
+|`metadata/<key>.schema.json`|The JSON Schema of the metadata type with that key, for example `metadata/rdbms.schema.json`
+|`extension-points.json`|The extension points: id, description, the class of the object handed to plugins when known, and the plugins that hook in with their id, description and class
+|===
+
+A metadata schema follows how Hop writes and reads metadata files:
+
+* every property may be `null`
+* keys a type doesn't have are allowed, as Hop skips them when it reads a file
+* an object that can be of several types, such as the database type of a connection or the engine of a run configuration, is written under the id of its type, for example `{"POSTGRESQL": {...}}`; the schema lists the types that are installed
+* a date is a text like `2026/12/19T10:30:00`
+
+Besides the standard keywords, a schema carries what Hop knows about a type and its properties:
+
+[options="header", cols="1,3"]
+|===
+|Keyword|Meaning
+|`x-hop-metadata`|On the schema: the key of the type, the keys it had before it was renamed, its name, description, category and documentation page
+|`x-hop-password`|`true` on a password. Hop stores it encoded; see xref:hop-tools/hop-encrypt.adoc[hop encrypt].
+|`x-hop-metadata-reference`|On a property that holds the name of another metadata object: the key of that object's type
+|`x-hop-property-type`|What a property holds, such as `RDBMS_CONNECTION` for the name of a database connection
+|===
