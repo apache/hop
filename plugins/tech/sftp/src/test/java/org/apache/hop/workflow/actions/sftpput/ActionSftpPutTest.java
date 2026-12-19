@@ -21,14 +21,20 @@ package org.apache.hop.workflow.actions.sftpput;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.encryption.TwoWayPasswordEncoderPlugin;
 import org.apache.hop.core.encryption.TwoWayPasswordEncoderPluginType;
+import org.apache.hop.core.plugins.ActionPluginType;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.action.ActionSerializationTestUtil;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +49,8 @@ class ActionSftpPutTest {
             TwoWayPasswordEncoderPluginType.class,
             TwoWayPasswordEncoderPlugin.class);
     Encr.init("Hop");
+    PluginRegistry.getInstance()
+        .registerPluginClass(ActionSftpPut.class.getName(), ActionPluginType.class, Action.class);
   }
 
   @Test
@@ -95,6 +103,55 @@ class ActionSftpPutTest {
     // the execute() switch).
     ActionSftpPut action = loadFromXml("<action></action>");
     assertEquals(ActionSftpPut.AfterFtpAction.NOTHING, action.getAfterSftpAction());
+  }
+
+  @Test
+  void legacyRemoveTagIsReadWhenAWorkflowIsOpened() throws Exception {
+    // Opening a workflow reads the annotated fields and doesn't call the action's loadXml
+    ActionSftpPut action = openInWorkflow("<remove>Y</remove>");
+    assertEquals(ActionSftpPut.AfterFtpAction.DELETE, action.getAfterSftpAction());
+  }
+
+  @Test
+  void legacyRemoveTagIsReadWhenAnActionIsPasted() throws Exception {
+    ActionSftpPut action = paste("<remove>Y</remove>");
+    assertEquals(ActionSftpPut.AfterFtpAction.DELETE, action.getAfterSftpAction());
+  }
+
+  @Test
+  void anAfterActionWinsOverTheLegacyRemoveTag() throws Exception {
+    ActionSftpPut action = openInWorkflow("<aftersftpput>move</aftersftpput><remove>Y</remove>");
+    assertEquals(ActionSftpPut.AfterFtpAction.MOVE, action.getAfterSftpAction());
+  }
+
+  @Test
+  void anEmptyAfterActionIsNothingWhenAWorkflowIsOpened() throws Exception {
+    ActionSftpPut action = openInWorkflow("<aftersftpput/>");
+    assertEquals(ActionSftpPut.AfterFtpAction.NOTHING, action.getAfterSftpAction());
+    assertEquals(ActionSftpPut.AfterFtpAction.NOTHING, openInWorkflow("").getAfterSftpAction());
+  }
+
+  private static String actionXml(String settings) {
+    return "<action><name>put</name><type>SFTPPUT</type>"
+        + settings
+        + "<parallel>N</parallel><xloc>10</xloc><yloc>10</yloc></action>";
+  }
+
+  private static ActionSftpPut openInWorkflow(String settings) throws Exception {
+    String xml =
+        "<workflow><name>legacy</name><actions>" + actionXml(settings) + "</actions></workflow>";
+    WorkflowMeta workflowMeta =
+        new WorkflowMeta(
+            new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)),
+            new MemoryMetadataProvider(),
+            new Variables());
+    return (ActionSftpPut) workflowMeta.findAction("put").getAction();
+  }
+
+  private static ActionSftpPut paste(String settings) throws Exception {
+    Node node = XmlHandler.getSubNode(XmlHandler.loadXmlString(actionXml(settings)), "action");
+    return (ActionSftpPut)
+        new ActionMeta(node, new MemoryMetadataProvider(), new Variables()).getAction();
   }
 
   private static ActionSftpPut loadFromXml(String xml) throws Exception {
