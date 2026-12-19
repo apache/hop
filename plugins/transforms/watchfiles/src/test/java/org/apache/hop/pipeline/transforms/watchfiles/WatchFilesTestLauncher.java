@@ -45,7 +45,7 @@ public class WatchFilesTestLauncher {
       request.selectors(
           DiscoverySelectors.selectClass(
               "org.apache.hop.pipeline.transforms.watchfiles."
-                  + ("load".equals(suite) ? "WatchFilesLoadTest" : "WatchFilesDialogTest")));
+                  + ("load".equals(suite) ? "WatchFilesLoadTest" : "WatchFilesDialogUiTest")));
     } else if ("headless".equals(suite)) {
       request
           .selectors(

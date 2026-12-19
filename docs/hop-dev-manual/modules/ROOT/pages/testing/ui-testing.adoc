@@ -26,8 +26,22 @@ They are ordinary JUnit 5 tests, marked with a tag:
 [source,java]
 ----
 @Tag("uitest")
-class TableViewClearAllTest extends SwtBotTestBase { ... }
+class TableViewClearAllUiTest extends SwtBotTestBase { ... }
 ----
+
+== Naming a UI test
+
+A UI test class needs both:
+
+* the tag `@Tag("uitest")`, on the class itself;
+* a name that ends in `UiTest`, for example `AbortDialogUiTest`.
+
+Surefire selects the UI tests by that name as well as by the tag.
+In a module without any `*UiTest` class it then finds nothing to run, and does not start a JVM for the UI tests at all.
+
+Checkstyle fails the build when a class has only one of the two: a tagged class with another name, or a `*UiTest` class without the tag.
+Either one would otherwise silently stop running.
+An ordinary unit test of a class whose name ends in `Ui`, such as `ConstUi`, must not be called `ConstUiTest`; pick another name, like `ConstUiValuesTest`.
 
 == Running them
 
@@ -84,7 +98,7 @@ Keeps the window on screen after the interactions, so you can watch or screensho
 == What UI tests are good for
 
 They catch the class of bug that unit tests structurally cannot: a widget that is never created, a listener wired to the wrong control, a dialog that NPEs because a field was disabled, a layout that collapses.
-`DisabledGuiWidgetsNpeTest` is a good example — it disables GUI elements the way a distribution can and asserts that nothing NPEs as a result.
+`DisabledGuiWidgetsNpeUiTest` is a good example — it disables GUI elements the way a distribution can and asserts that nothing NPEs as a result.
 
 [NOTE]
 ====
