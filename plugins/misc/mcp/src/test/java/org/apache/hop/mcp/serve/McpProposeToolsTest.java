@@ -365,4 +365,19 @@ class McpProposeToolsTest {
     assertTrue(e.getMessage().contains("no proposal with id 'unknown'"), e.getMessage());
     assertNotNull(tools.getProposal(Map.of("id", first)));
   }
+
+  @Test
+  void eachOwnerHasItsOwnProposals() throws Exception {
+    McpProposeTools alice = tools.forOwner("alice");
+    McpProposeTools bob = tools.forOwner("bob");
+    String id =
+        (String) alice.proposePipelineChange(arguments("load.hpl", addDummy("a"))).get("id");
+
+    assertEquals(1, ((List<?>) alice.listProposals().get("proposals")).size());
+    assertEquals(List.of(), bob.listProposals().get("proposals"));
+    assertEquals(List.of(), tools.listProposals().get("proposals"));
+    assertNotNull(alice.getProposal(Map.of("id", id)));
+    HopException e = assertThrows(HopException.class, () -> bob.getProposal(Map.of("id", id)));
+    assertTrue(e.getMessage().contains("no proposal with id '" + id + "'"), e.getMessage());
+  }
 }

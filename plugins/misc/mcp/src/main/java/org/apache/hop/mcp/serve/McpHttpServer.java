@@ -43,6 +43,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -111,17 +112,32 @@ public final class McpHttpServer implements AutoCloseable {
   public void start(
       Map<McpScope, List<McpServerFeatures.SyncToolSpecification>> tools, String instructions)
       throws HopException {
+    Map<McpScope, McpCallerTools> shared = new EnumMap<>(McpScope.class);
+    tools.forEach(
+        (scope, specifications) -> shared.put(scope, McpCallerTools.shared(specifications)));
+    startForCallers(shared, instructions);
+  }
+
+  /**
+   * Start listening, with tools that can differ per caller.
+   *
+   * @param tools the tools to offer, by the scope a caller needs for them
+   * @param instructions what to tell a client about the server
+   * @throws HopException when the server can't listen, such as on a port in use
+   */
+  public void startForCallers(Map<McpScope, McpCallerTools> tools, String instructions)
+      throws HopException {
     offered = tools.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(tools.keySet()));
     Map<String, McpScope> scopeOfTool = new HashMap<>();
     List<McpStatelessServerFeatures.SyncToolSpecification> served = new ArrayList<>();
     tools.forEach(
-        (scope, specifications) -> {
-          for (McpServerFeatures.SyncToolSpecification specification : specifications) {
+        (scope, callerTools) -> {
+          for (McpServerFeatures.SyncToolSpecification specification : callerTools.definitions()) {
             scopeOfTool.put(specification.tool().name(), scope);
             served.add(
                 new McpStatelessServerFeatures.SyncToolSpecification(
                     specification.tool(),
-                    (context, request) -> call(scope, specification, context, request)));
+                    (context, request) -> call(scope, callerTools, context, request)));
           }
         });
 
@@ -214,27 +230,40 @@ public final class McpHttpServer implements AutoCloseable {
    * scope is checked again here.
    */
   CallToolResult call(
-      McpScope scope,
-      McpServerFeatures.SyncToolSpecification specification,
-      McpTransportContext context,
-      CallToolRequest request) {
+      McpScope scope, McpCallerTools tools, McpTransportContext context, CallToolRequest request) {
     if (!allows(context, scope)) {
-      return CallToolResult.builder()
-          .content(
-              List.of(
-                  new TextContent(
-                      "The tool "
-                          + request.name()
-                          + " needs an access token with the scope '"
-                          + scope.tokenScope()
-                          + "'")))
-          .isError(true)
-          .build();
+      return error(
+          "The tool "
+              + request.name()
+              + " needs an access token with the scope '"
+              + scope.tokenScope()
+              + "'");
     }
-    log.logBasic(((McpCaller) context.get(CALLER)).subject() + " calls the tool " + request.name());
-    // The tools of hop mcp serve answer from the knowledge store and don't use the exchange, which
-    // a stateless server doesn't have.
+    McpCaller caller = (McpCaller) context.get(CALLER);
+    log.logBasic(caller.subject() + " calls the tool " + request.name());
+    McpServerFeatures.SyncToolSpecification specification;
+    try {
+      specification =
+          tools.forCaller(caller).stream()
+              .filter(tool -> request.name().equals(tool.tool().name()))
+              .findFirst()
+              .orElse(null);
+    } catch (HopException e) {
+      // HopException wraps its message in line breaks
+      return error(StringUtils.strip(e.getMessage()));
+    }
+    if (specification == null) {
+      return error("There is no tool " + request.name());
+    }
+    // The tools of hop mcp serve don't use the exchange, which a stateless server doesn't have.
     return specification.callHandler().apply(null, request);
+  }
+
+  private static CallToolResult error(String message) {
+    return CallToolResult.builder()
+        .content(List.of(new TextContent(message)))
+        .isError(true)
+        .build();
   }
 
   private String scopeList() {

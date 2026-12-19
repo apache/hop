@@ -117,6 +117,8 @@ def token(key, scope="hop.read", **changes):
     claims = {"iss": ISSUER, "aud": MCP_URL, "sub": "integration-test", "iat": now, "exp": now + 300,
               "scope": scope}
     claims.update(changes)
+    # A claim given as None is left out
+    claims = {name: value for name, value in claims.items() if value is not None}
     header = {"alg": "RS256", "typ": "at+jwt", "kid": key.kid}
     signing_input = (b64(json.dumps(header).encode()) + "." + b64(json.dumps(claims).encode())).encode()
     return signing_input.decode() + "." + b64(key.sign(signing_input))
@@ -195,7 +197,7 @@ def main():
         with urllib.request.urlopen(METADATA_URL, timeout=TIMEOUT) as response:
             metadata = json.loads(response.read())
         check(metadata.get("resource") == MCP_URL and metadata.get("authorization_servers") == [ISSUER]
-              and metadata.get("scopes_supported") == ["hop.read"],
+              and metadata.get("scopes_supported") == ["hop.read", "hop.propose"],
               "the protected resource metadata names the resource, issuer and scopes: %s" % metadata)
 
         init = {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -204,7 +206,7 @@ def main():
         status, headers, _ = send("initialize", init)
         challenge = headers.get("WWW-Authenticate", "")
         check(status == 401 and 'resource_metadata="%s"' % METADATA_URL in challenge
-              and 'scope="hop.read"' in challenge,
+              and 'scope="hop.read hop.propose"' in challenge,
               "without a token: 401 with a challenge that points at the metadata (%s, %s)" % (status, challenge))
 
         for what, bad in [("signed with another key", token(other_key)),
@@ -217,7 +219,7 @@ def main():
 
         status, headers, _ = send("initialize", init, bearer=token(key, scope="openid profile"))
         check(status == 403 and 'error="insufficient_scope"' in headers.get("WWW-Authenticate", ""),
-              "a token without hop.read is forbidden: %s" % status)
+              "a token without hop.read or hop.propose is forbidden: %s" % status)
 
         reader = token(key, scope="openid hop.read")
         status, _, _ = send("initialize", init, bearer=reader, origin="https://evil.example.com")
@@ -230,7 +232,8 @@ def main():
 
         status, _, body = send("tools/list", bearer=reader, request_id=2)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
-        check(tools == ["list_nodes", "get_node", "search_nodes"], "the read tools: %s" % tools)
+        check(tools == ["list_nodes", "get_node", "search_nodes"],
+              "a token with hop.read only gets the read tools: %s" % tools)
 
         def call(tool, arguments):
             status, _, body = send("tools/call", {"name": tool, "arguments": arguments}, bearer=reader,
@@ -246,6 +249,43 @@ def main():
         variable = call("get_node", {"id": "variable:default:WAREHOUSE_PASSWORD"})
         check(variable.get("description") == "[redacted]",
               "the description of WAREHOUSE_PASSWORD is redacted: %s" % variable)
+
+        # The propose tools need hop.propose, and every caller has its own proposals.
+        def call_as(bearer, tool, arguments):
+            status, _, body = send("tools/call", {"name": tool, "arguments": arguments}, bearer=bearer,
+                                   request_id=4)
+            transcript.append(body)
+            answer = result(status, body, tool)
+            return answer.get("isError", False), answer["content"][0]["text"]
+
+        alice = token(key, scope="hop.read hop.propose", sub="alice")
+        bob = token(key, scope="hop.propose", sub="bob")
+        status, _, body = send("tools/list", bearer=alice, request_id=5)
+        tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
+        check(tools == ["list_nodes", "get_node", "search_nodes", "propose_pipeline_change",
+                        "propose_workflow_change", "get_proposal", "list_proposals"],
+              "a token with hop.read and hop.propose gets the read and propose tools: %s" % tools)
+
+        error, text = call_as(reader, "list_proposals", {})
+        check(error and "scope 'hop.propose'" in text, "a reader can't call list_proposals: %s" % text)
+
+        error, text = call_as(alice, "propose_pipeline_change", {
+            "path": "subject/load-orders.hpl",
+            "edits": [{"op": "add_transform", "name": "Audit", "pluginId": "Dummy", "x": 500, "y": 100}]})
+        proposal = {} if error else json.loads(text)
+        check(not error and proposal.get("id"), "alice proposes a pipeline change: %s" % text)
+        _, text = call_as(alice, "list_proposals", {})
+        check([p["id"] for p in json.loads(text)["proposals"]] == [proposal.get("id")],
+              "alice lists her proposal: %s" % text)
+        _, text = call_as(bob, "list_proposals", {})
+        check(json.loads(text)["proposals"] == [], "bob doesn't see the proposal of alice: %s" % text)
+        error, text = call_as(bob, "get_proposal", {"id": proposal.get("id")})
+        check(error, "bob can't get the proposal of alice: %s" % text)
+
+        nobody = token(key, scope="hop.propose", sub=None)
+        error, text = call_as(nobody, "list_proposals", {})
+        check(error and "names a subject" in text,
+              "a token that names no subject or client can't propose: %s" % text)
     except Exception as e:  # noqa: BLE001 - report and fail
         check(False, str(e))
     finally:

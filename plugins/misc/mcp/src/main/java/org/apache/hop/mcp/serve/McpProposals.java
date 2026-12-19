@@ -25,20 +25,25 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
- * The proposals a server keeps, in memory: each until it expires, and no more than {@link
- * #MAX_PROPOSALS}; the oldest goes first. Nothing is kept once the server stops.
+ * The proposals a server keeps, in memory: each until it expires. Every proposal has an owner, who
+ * alone gets and lists it: over HTTP the caller that made it, over STDIO the one client (owner
+ * {@code null}). An owner has no more than {@link #MAX_PROPOSALS} and the server no more than
+ * {@link #MAX_TOTAL}; the oldest goes first. Nothing is kept once the server stops.
  */
 public final class McpProposals {
   public static final int MAX_PROPOSALS = 100;
+  public static final int MAX_TOTAL = 1000;
   public static final Duration DEFAULT_EXPIRY = Duration.ofMinutes(60);
 
   private final Duration expiry;
   private final Clock clock;
-  private final Map<String, McpProposal> proposals = new LinkedHashMap<>();
+  private final Map<String, Owned> proposals = new LinkedHashMap<>();
 
   public McpProposals(Duration expiry) {
     this(expiry, Clock.systemUTC());
@@ -50,40 +55,85 @@ public final class McpProposals {
     this.clock = clock;
   }
 
+  /** Keep a new proposal of the one client, over STDIO. */
+  public McpProposal add(Function<Stamp, McpProposal> factory) {
+    return add(null, factory);
+  }
+
   /**
    * Keep a new proposal.
    *
+   * @param owner who makes it, or null for the one client over STDIO
    * @param factory makes the proposal from its id, the time it is made and the time it expires
    */
-  public synchronized McpProposal add(Function<Stamp, McpProposal> factory) {
+  public synchronized McpProposal add(String owner, Function<Stamp, McpProposal> factory) {
     Instant now = clock.instant();
     forgetExpired(now);
-    while (proposals.size() >= MAX_PROPOSALS) {
-      Iterator<String> oldest = proposals.keySet().iterator();
-      oldest.next();
-      oldest.remove();
+    if (proposals.values().stream().filter(o -> Objects.equals(owner, o.owner())).count()
+        >= MAX_PROPOSALS) {
+      forgetOldest(o -> Objects.equals(owner, o.owner()));
+    }
+    if (proposals.size() >= MAX_TOTAL) {
+      forgetOldest(o -> true);
     }
     McpProposal proposal =
         factory.apply(new Stamp(UUID.randomUUID().toString(), now, now.plus(expiry)));
-    proposals.put(proposal.id(), proposal);
+    proposals.put(proposal.id(), new Owned(owner, proposal));
     return proposal;
   }
 
-  /** The proposal with this id, or null when there is none or it expired. */
-  public synchronized McpProposal get(String id) {
-    forgetExpired(clock.instant());
-    return proposals.get(id);
+  /** The proposal of the one client with this id, or null. */
+  public McpProposal get(String id) {
+    return get(null, id);
   }
 
-  /** The proposals that have not expired, oldest first. */
-  public synchronized List<McpProposal> list() {
+  /**
+   * The proposal with this id, or null when there is none, it expired or someone else owns it.
+   *
+   * @param owner who asks, or null for the one client over STDIO
+   */
+  public synchronized McpProposal get(String owner, String id) {
     forgetExpired(clock.instant());
-    return new ArrayList<>(proposals.values());
+    Owned owned = proposals.get(id);
+    return owned == null || !Objects.equals(owner, owned.owner()) ? null : owned.proposal();
+  }
+
+  /** The proposals of the one client. */
+  public List<McpProposal> list() {
+    return list(null);
+  }
+
+  /**
+   * The proposals of an owner that have not expired, oldest first.
+   *
+   * @param owner who asks, or null for the one client over STDIO
+   */
+  public synchronized List<McpProposal> list(String owner) {
+    forgetExpired(clock.instant());
+    List<McpProposal> list = new ArrayList<>();
+    for (Owned owned : proposals.values()) {
+      if (Objects.equals(owner, owned.owner())) {
+        list.add(owned.proposal());
+      }
+    }
+    return list;
   }
 
   private void forgetExpired(Instant now) {
-    proposals.values().removeIf(proposal -> !proposal.expires().isAfter(now));
+    proposals.values().removeIf(owned -> !owned.proposal().expires().isAfter(now));
   }
+
+  private void forgetOldest(Predicate<Owned> which) {
+    Iterator<Owned> oldest = proposals.values().iterator();
+    while (oldest.hasNext()) {
+      if (which.test(oldest.next())) {
+        oldest.remove();
+        return;
+      }
+    }
+  }
+
+  private record Owned(String owner, McpProposal proposal) {}
 
   /** The id and times of a new proposal. */
   public record Stamp(String id, Instant created, Instant expires) {}

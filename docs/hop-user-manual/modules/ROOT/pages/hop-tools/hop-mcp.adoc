@@ -131,7 +131,9 @@ The scopes of the token decide which tools the caller sees and may call, within 
 |Propose tools|`hop.propose`
 |===
 
-All HTTP callers share the proposals of one server: `list_proposals` and `get_proposal` show the proposals of every caller with `hop.propose`.
+Over HTTP every caller has its own proposals: `get_proposal` and `list_proposals` only return the proposals the caller made, by the subject of its access token (`sub`, or `client_id` or `azp` when there is none).
+A token that names neither can't propose.
+A caller keeps at most 100 proposals and the server at most 1000; the oldest goes first.
 
 Hop reads the scopes from the `scope` claim, separated by spaces, or from `scp`, as a text or a list.
 A token without any scope the server offers gets `403 Forbidden`.
@@ -216,7 +218,7 @@ A proposal returns:
 When an edit can't be applied, such as a hop to a transform that doesn't exist, no proposal is made and the error lists every such edit.
 A proposal of a change to a file that the edits don't change is refused, and so is a path that leaves the project home, names a hidden file or folder or matches the *Excluded files* of the MCP configuration.
 
-The server keeps proposals in memory for the *Proposal expiry* of the MCP configuration, 60 minutes by default, and no more than 100: the oldest goes first.
+The server keeps proposals in memory for the *Proposal expiry* of the MCP configuration, 60 minutes by default, and no more than 100 (for each caller over HTTP): the oldest goes first.
 They are gone once the server stops.
 
 === Redaction

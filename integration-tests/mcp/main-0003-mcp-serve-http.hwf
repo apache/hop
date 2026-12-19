@@ -20,7 +20,7 @@ limitations under the License.
 <workflow>
   <name>main-0003-mcp-serve-http</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
-  <description>hop mcp serve over Streamable HTTP: access tokens decide who gets the read tools.</description>
+  <description>hop mcp serve over Streamable HTTP: access tokens decide who gets the read and propose tools, and every caller has its own proposals.</description>
   <extended_description/>
   <workflow_version/>
   <created_user>-</created_user>
