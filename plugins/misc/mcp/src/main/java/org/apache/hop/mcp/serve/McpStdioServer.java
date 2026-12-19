@@ -137,7 +137,7 @@ public final class McpStdioServer {
     }
   }
 
-  private static String version() {
+  static String version() {
     return Const.NVL(HopEnvironment.class.getPackage().getImplementationVersion(), "unknown");
   }
 

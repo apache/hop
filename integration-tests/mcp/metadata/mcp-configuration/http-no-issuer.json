@@ -1,0 +1,8 @@
+{
+  "description": "Serves over Streamable HTTP without an authorization server: hop mcp serve refuses to start",
+  "knowledgeStore": "knowledge",
+  "serveTransport": "STREAMABLE_HTTP",
+  "httpPort": "18686",
+  "oauthJwksUrl": "http://127.0.0.1:18687/jwks",
+  "name": "http-no-issuer"
+}

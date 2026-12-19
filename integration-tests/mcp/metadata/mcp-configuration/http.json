@@ -1,0 +1,13 @@
+{
+  "description": "Serves the knowledge store over Streamable HTTP on 127.0.0.1:18686, for access tokens of the authorization server that serve/mcp-http-client.py runs",
+  "knowledgeStore": "knowledge",
+  "harvestingRuntime": true,
+  "harvestingProject": true,
+  "excludedFiles": "archive/.*",
+  "serveTransport": "STREAMABLE_HTTP",
+  "httpHost": "127.0.0.1",
+  "httpPort": "18686",
+  "oauthIssuer": "http://127.0.0.1:18687",
+  "oauthJwksUrl": "http://127.0.0.1:18687/jwks",
+  "name": "http"
+}

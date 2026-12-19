@@ -41,4 +41,18 @@ It lives in the metadata of a project and harvests that project: run `hop mcp ha
 |Propose tools|Let MCP clients of `hop mcp serve` propose changes to the pipelines and workflows of the active project, and new ones. A proposal is validated and kept by the server with a diff; nothing is written to the project. Excluded files can't be proposed. Off by default. See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals].
 |Proposal expiry (minutes)|How long `hop mcp serve` keeps a proposal, 60 minutes by default. Proposals are kept in memory: they are gone once the server stops.
 |Redact patterns|Comma-separated patterns, `*PASSWORD*,*TOKEN*,*SECRET*` by default. `hop mcp serve` replaces by `[redacted]` a property, description or variable whose name or value matches one, and the text of an XML element whose name matches one in a proposed pipeline or workflow. `*` matches any text, `?` one character, and case is ignored.
+|Transport|How `hop mcp serve` talks to MCP clients: over standard input and output (STDIO, the default), for the one client that starts Hop, or over Streamable HTTP with OAuth, for clients that each show an access token. See xref:hop-tools/hop-mcp.adoc#_over_http[Over HTTP].
+|===
+
+The options below are used over Streamable HTTP only.
+
+[options="header"]
+|===
+|Option|Description
+|Listen on address|The address `hop mcp serve` listens on, `127.0.0.1` by default: only this machine, for example a reverse proxy that adds TLS. `0.0.0.0` listens on every address.
+|Port|The port `hop mcp serve` listens on, 8686 by default.
+|Resource URL|The URL clients send their requests to, such as `https://hop.example.com/mcp` behind a reverse proxy. Empty means `http://<address>:<port>/mcp`; set it when listening on `0.0.0.0`. Hop tells clients this URL and, unless an audience is set, expects it as the audience of a token.
+|Authorization server (issuer)|The issuer of the access tokens, exactly as in their `iss` claim. Hop tells clients to get a token there and refuses tokens from any other issuer. Required.
+|Audience|What the `aud` claim of a token has to contain. Empty means the resource URL.
+|JWKS URL|Where the issuer publishes the keys it signs tokens with, for example `https://login.example.com/.well-known/jwks.json`. Required.
 |===

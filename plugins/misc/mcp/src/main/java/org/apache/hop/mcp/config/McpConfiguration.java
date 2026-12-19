@@ -63,6 +63,13 @@ public class McpConfiguration extends HopMetadataBase implements IHopMetadata {
 
   private static final String GROUP = "i18n::McpConfiguration.Group.Harvest";
   private static final String GROUP_SERVE = "i18n::McpConfiguration.Group.Serve";
+  private static final String GROUP_HTTP = "i18n::McpConfiguration.Group.Http";
+
+  /** The address hop mcp serve listens on over HTTP when none is configured. */
+  public static final String DEFAULT_HTTP_HOST = "127.0.0.1";
+
+  /** The port hop mcp serve listens on over HTTP when none is configured. */
+  public static final String DEFAULT_HTTP_PORT = "8686";
 
   @GuiWidgetElement(
       id = "description",
@@ -173,12 +180,104 @@ public class McpConfiguration extends HopMetadataBase implements IHopMetadata {
   @HopMetadataProperty
   private String redactPatterns;
 
+  @GuiWidgetElement(
+      id = "serveTransport",
+      order = "0090",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.COMBO,
+      variables = false,
+      label = "i18n::McpConfiguration.serveTransport.Label",
+      toolTip = "i18n::McpConfiguration.serveTransport.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_SERVE)
+  @HopMetadataProperty(storeWithCode = true)
+  private McpServeTransport serveTransport;
+
+  @GuiWidgetElement(
+      id = "httpHost",
+      order = "0200",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::McpConfiguration.httpHost.Label",
+      toolTip = "i18n::McpConfiguration.httpHost.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_HTTP)
+  @HopMetadataProperty
+  private String httpHost;
+
+  @GuiWidgetElement(
+      id = "httpPort",
+      order = "0210",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::McpConfiguration.httpPort.Label",
+      toolTip = "i18n::McpConfiguration.httpPort.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_HTTP)
+  @HopMetadataProperty
+  private String httpPort;
+
+  @GuiWidgetElement(
+      id = "resourceUrl",
+      order = "0220",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::McpConfiguration.resourceUrl.Label",
+      toolTip = "i18n::McpConfiguration.resourceUrl.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_HTTP)
+  @HopMetadataProperty
+  private String resourceUrl;
+
+  @GuiWidgetElement(
+      id = "oauthIssuer",
+      order = "0230",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::McpConfiguration.oauthIssuer.Label",
+      toolTip = "i18n::McpConfiguration.oauthIssuer.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_HTTP)
+  @HopMetadataProperty
+  private String oauthIssuer;
+
+  @GuiWidgetElement(
+      id = "oauthAudience",
+      order = "0240",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::McpConfiguration.oauthAudience.Label",
+      toolTip = "i18n::McpConfiguration.oauthAudience.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_HTTP)
+  @HopMetadataProperty
+  private String oauthAudience;
+
+  @GuiWidgetElement(
+      id = "oauthJwksUrl",
+      order = "0250",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::McpConfiguration.oauthJwksUrl.Label",
+      toolTip = "i18n::McpConfiguration.oauthJwksUrl.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_HTTP)
+  @HopMetadataProperty
+  private String oauthJwksUrl;
+
   public McpConfiguration() {
     harvestingRuntime = true;
     harvestingProject = true;
     readScope = true;
     redactPatterns = DEFAULT_REDACT_PATTERNS;
     proposalExpiryMinutes = DEFAULT_PROPOSAL_EXPIRY_MINUTES;
+    httpHost = DEFAULT_HTTP_HOST;
+    httpPort = DEFAULT_HTTP_PORT;
+  }
+
+  /** Never null, also for a configuration saved before the transport could be chosen. */
+  public McpServeTransport getServeTransport() {
+    return serveTransport == null ? McpServeTransport.STDIO : serveTransport;
   }
 
   /**
