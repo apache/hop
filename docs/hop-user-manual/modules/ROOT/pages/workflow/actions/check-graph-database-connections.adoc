@@ -51,3 +51,5 @@ What this action passes on to the next action. See xref:workflow/action-results.
 
 The samples project has `graph-databases/vector-search.hwf`, which checks that the graph database connection `demo-neo4j` answers before it creates vector indexes and loads and searches vectors, see xref:pipeline/transforms/graph-vector-search.adoc[Graph vector search].
 The connection `demo-neo4j` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.
+
+`neo4j/beers-wikipedia-graph.hwf` checks the connection `demo`, which takes its server and login from the same variables, before it creates indexes and constraints and loads the Belgian beers from Wikipedia, see xref:workflow/actions/graph-constraint.adoc[Graph constraint].

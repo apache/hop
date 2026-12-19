@@ -114,3 +114,5 @@ NOTE: On Neo4j and Apache AGE the action creates with `IF NOT EXISTS` and drops 
 
 The samples project has `graph-databases/vector-search.hwf`, which drops the vector indexes `doc_embeddings` on `Doc.embedding` and `about_embeddings` on the relationship `ABOUT.embedding`, and then creates them again with 3 dimensions and cosine similarity, on the graph database connection `demo-neo4j`.
 The drop is followed whatever its result, so the workflow also runs when the indexes don't exist yet. The connection `demo-neo4j` takes its server and login from the variables `NEO4J_HOSTNAME`, `NEO4J_PORT`, `NEO4J_USERNAME` and `NEO4J_PASSWORD`.
+
+`neo4j/beers-wikipedia-graph.hwf` creates indexes on `Strength.label`, `Strength.pct` and `Type.name` on the connection `demo`, which takes its server and login from the same variables, before it loads the Belgian beers from Wikipedia, see xref:workflow/actions/graph-constraint.adoc[Graph constraint].

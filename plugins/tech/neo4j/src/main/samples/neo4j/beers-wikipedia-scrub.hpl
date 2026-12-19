@@ -40,11 +40,12 @@ limitations under the License.
   <notepads>
     <notepad>
       <note>The result of this pipeline is a binary file which contains 
-all the interesting beers data from the Wikipedia page.</note>
+all the interesting beers data from the Wikipedia page.
+Wikipedia only answers requests with a User-Agent header: the HTTP client sends the field user_agent of 1 row as that header.</note>
       <xloc>80</xloc>
-      <yloc>32</yloc>
-      <width>296</width>
-      <heigth>42</heigth>
+      <yloc>16</yloc>
+      <width>688</width>
+      <heigth>74</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -68,11 +69,11 @@ all the interesting beers data from the Wikipedia page.</note>
     </hop>
     <hop>
       <from>https://nl.wikipedia.org/wiki/Lijst_van_Belgische_bieren</from>
-      <to>HTML to lines</to>
+      <to>HTML to table rows</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>HTML to lines</from>
+      <from>HTML to table rows</from>
       <to>line</to>
       <enabled>Y</enabled>
     </hop>
@@ -88,46 +89,16 @@ all the interesting beers data from the Wikipedia page.</note>
     </hop>
     <hop>
       <from>keep</from>
-      <to>keep table data</to>
+      <to>table cells</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>keep table data</from>
-      <to>keep </to>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>keep </from>
-      <to>fieldnr</to>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>fieldnr</from>
-      <to>flatten</to>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>flatten</from>
-      <to>cleanup brand</to>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>cleanup brand</from>
-      <to>cleanup types</to>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>cleanup types</from>
+      <from>table cells</from>
       <to>cleanup percentage</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
       <from>cleanup percentage</from>
-      <to>cleanup brewery</to>
-      <enabled>Y</enabled>
-    </hop>
-    <hop>
-      <from>cleanup brewery</from>
       <to>cleanup period</to>
       <enabled>Y</enabled>
     </hop>
@@ -185,8 +156,8 @@ all the interesting beers data from the Wikipedia page.</note>
     </file>
     <attributes/>
     <GUI>
-      <xloc>624</xloc>
-      <yloc>512</yloc>
+      <xloc>352</xloc>
+      <yloc>400</yloc>
     </GUI>
   </transform>
   <transform>
@@ -201,7 +172,19 @@ all the interesting beers data from the Wikipedia page.</note>
       <schema_name/>
     </partitioning>
     <fields>
-</fields>
+      <field>
+        <name>user_agent</name>
+        <type>String</type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
+        <nullif>Apache Hop samples (https://hop.apache.org)</nullif>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+    </fields>
     <interval_in_ms>5000</interval_in_ms>
     <last_time_field>FiveSecondsAgo</last_time_field>
     <never_ending>N</never_ending>
@@ -236,6 +219,10 @@ all the interesting beers data from the Wikipedia page.</note>
     <connectionTimeout>10000</connectionTimeout>
     <closeIdleConnectionsTime>-1</closeIdleConnectionsTime>
     <lookup>
+      <header>
+        <name>user_agent</name>
+        <parameter>User-Agent</parameter>
+      </header>
     </lookup>
     <result>
       <name>webpage</name>
@@ -250,7 +237,7 @@ all the interesting beers data from the Wikipedia page.</note>
     </GUI>
   </transform>
   <transform>
-    <name>HTML to lines</name>
+    <name>HTML to table rows</name>
     <type>SplitFieldToRows3</type>
     <description/>
     <distribute>Y</distribute>
@@ -260,7 +247,7 @@ all the interesting beers data from the Wikipedia page.</note>
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <delimiter>\n</delimiter>
+    <delimiter>&lt;tr[\s&gt;]</delimiter>
     <rownum>N</rownum>
     <delimiter_is_regex>Y</delimiter_is_regex>
     <newfield>line</newfield>
@@ -271,164 +258,6 @@ all the interesting beers data from the Wikipedia page.</note>
     <GUI>
       <xloc>480</xloc>
       <yloc>112</yloc>
-    </GUI>
-  </transform>
-  <transform>
-    <name>cleanup brand</name>
-    <type>ReplaceString</type>
-    <description/>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <fields>
-      <field>
-        <in_stream_name>brand</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;sup.*$</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>brand</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/a>.*$</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>brand</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/i>.*$</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>brand</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/td></replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>brand</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>^.*></replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-    </fields>
-    <attributes/>
-    <GUI>
-      <xloc>224</xloc>
-      <yloc>304</yloc>
-    </GUI>
-  </transform>
-  <transform>
-    <name>cleanup brewery</name>
-    <type>ReplaceString</type>
-    <description/>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <fields>
-      <field>
-        <in_stream_name>brewery</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;sup.*$</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>brewery</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/a>.*$</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>brewery</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/i>.*$</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>brewery</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/td></replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>brewery</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>^.*></replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-    </fields>
-    <attributes/>
-    <GUI>
-      <xloc>624</xloc>
-      <yloc>304</yloc>
     </GUI>
   </transform>
   <transform>
@@ -443,30 +272,6 @@ all the interesting beers data from the Wikipedia page.</note>
       <schema_name/>
     </partitioning>
     <fields>
-      <field>
-        <in_stream_name>percentage</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/td>$</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>percentage</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>^&lt;td></replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
       <field>
         <in_stream_name>percentage</in_stream_name>
         <out_stream_name/>
@@ -563,11 +368,23 @@ all the interesting beers data from the Wikipedia page.</note>
         <case_sensitive>no</case_sensitive>
         <is_unicode>no</is_unicode>
       </field>
+      <field>
+        <in_stream_name>percentage</in_stream_name>
+        <out_stream_name/>
+        <use_regex>yes</use_regex>
+        <replace_string>^[^0-9].*$</replace_string>
+        <replace_by_string/>
+        <set_empty_string>N</set_empty_string>
+        <replace_field_by_string/>
+        <whole_word>no</whole_word>
+        <case_sensitive>no</case_sensitive>
+        <is_unicode>no</is_unicode>
+      </field>
     </fields>
     <attributes/>
     <GUI>
       <xloc>480</xloc>
-      <yloc>304</yloc>
+      <yloc>208</yloc>
     </GUI>
   </transform>
   <transform>
@@ -582,30 +399,6 @@ all the interesting beers data from the Wikipedia page.</note>
       <schema_name/>
     </partitioning>
     <fields>
-      <field>
-        <in_stream_name>period</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>^&lt;td></replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>period</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/td>$</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
       <field>
         <in_stream_name>period</in_stream_name>
         <out_stream_name/>
@@ -741,135 +534,8 @@ all the interesting beers data from the Wikipedia page.</note>
     </fields>
     <attributes/>
     <GUI>
-      <xloc>80</xloc>
-      <yloc>400</yloc>
-    </GUI>
-  </transform>
-  <transform>
-    <name>cleanup types</name>
-    <type>ReplaceString</type>
-    <description/>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <fields>
-      <field>
-        <in_stream_name>types</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/td>$</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>types</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>^&lt;td></replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>types</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/a>, &lt;a href="/wiki/.*title=".*"></replace_string>
-        <replace_by_string>&lt;/a></replace_by_string>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>types</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;a href="/wiki/.*title=".*"></replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>types</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;a href="/w/index.php.title.*class.*title.*"></replace_string>
-        <replace_by_string>&lt;/a></replace_by_string>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>types</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>&lt;/a></replace_string>
-        <replace_by_string>, </replace_by_string>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>types</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>, $</replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>types</in_stream_name>
-        <out_stream_name/>
-        <use_regex>no</use_regex>
-        <replace_string>, , </replace_string>
-        <replace_by_string>, </replace_by_string>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-      <field>
-        <in_stream_name>types</in_stream_name>
-        <out_stream_name/>
-        <use_regex>yes</use_regex>
-        <replace_string>^, </replace_string>
-        <replace_by_string/>
-        <set_empty_string>N</set_empty_string>
-        <replace_field_by_string/>
-        <whole_word>no</whole_word>
-        <case_sensitive>no</case_sensitive>
-        <is_unicode>no</is_unicode>
-      </field>
-    </fields>
-    <attributes/>
-    <GUI>
-      <xloc>352</xloc>
-      <yloc>304</yloc>
+      <xloc>624</xloc>
+      <yloc>208</yloc>
     </GUI>
   </transform>
   <transform>
@@ -916,109 +582,7 @@ all the interesting beers data from the Wikipedia page.</note>
     <attributes/>
     <GUI>
       <xloc>224</xloc>
-      <yloc>512</yloc>
-    </GUI>
-  </transform>
-  <transform>
-    <name>fieldnr</name>
-    <type>GroupBy</type>
-    <description/>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <all_rows>Y</all_rows>
-    <ignore_aggregate>N</ignore_aggregate>
-    <field_ignore/>
-    <directory>${java.io.tmpdir}</directory>
-    <prefix>grp</prefix>
-    <add_linenr>Y</add_linenr>
-    <linenr_fieldname>fieldnr</linenr_fieldname>
-    <give_back_row>N</give_back_row>
-    <group>
-      <field>
-        <name>rownr</name>
-      </field>
-    </group>
-    <fields>
-      </fields>
-    <attributes/>
-    <GUI>
-      <xloc>624</xloc>
-      <yloc>208</yloc>
-    </GUI>
-  </transform>
-  <transform>
-    <name>flatten</name>
-    <type>Denormaliser</type>
-    <description/>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <fields>
-      <field>
-        <field_name>line</field_name>
-        <key_value>1</key_value>
-        <target_aggregation_type>-</target_aggregation_type>
-        <target_length>-1</target_length>
-        <target_name>brand</target_name>
-        <target_precision>-1</target_precision>
-        <target_type>String</target_type>
-      </field>
-      <field>
-        <field_name>line</field_name>
-        <key_value>2</key_value>
-        <target_aggregation_type>-</target_aggregation_type>
-        <target_length>-1</target_length>
-        <target_name>types</target_name>
-        <target_precision>-1</target_precision>
-        <target_type>String</target_type>
-      </field>
-      <field>
-        <field_name>line</field_name>
-        <key_value>3</key_value>
-        <target_aggregation_type>-</target_aggregation_type>
-        <target_length>-1</target_length>
-        <target_name>percentage</target_name>
-        <target_precision>-1</target_precision>
-        <target_type>String</target_type>
-      </field>
-      <field>
-        <field_name>line</field_name>
-        <key_value>4</key_value>
-        <target_aggregation_type>-</target_aggregation_type>
-        <target_length>-1</target_length>
-        <target_name>brewery</target_name>
-        <target_precision>-1</target_precision>
-        <target_type>String</target_type>
-      </field>
-      <field>
-        <field_name>line</field_name>
-        <key_value>5</key_value>
-        <target_aggregation_type>-</target_aggregation_type>
-        <target_length>-1</target_length>
-        <target_name>period</target_name>
-        <target_precision>-1</target_precision>
-        <target_type>String</target_type>
-      </field>
-    </fields>
-    <group>
-      <field>
-        <name>rownr</name>
-      </field>
-    </group>
-    <key_field>fieldnr</key_field>
-    <attributes/>
-    <GUI>
-      <xloc>80</xloc>
-      <yloc>304</yloc>
+      <yloc>400</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1038,7 +602,7 @@ all the interesting beers data from the Wikipedia page.</note>
         <jsScript_type>0</jsScript_type>
         <jsScript_name>Script 1</jsScript_name>
         <jsScript_script>
-var percentageLabel;
+var percentageLabel = null;
 
 if (percentage != null) {
   percentageLabel = num2str(percentage, "0.0") + "%"
@@ -1060,7 +624,7 @@ if (percentage != null) {
     <attributes/>
     <GUI>
       <xloc>80</xloc>
-      <yloc>512</yloc>
+      <yloc>400</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1100,42 +664,6 @@ if (percentage != null) {
     </GUI>
   </transform>
   <transform>
-    <name>keep </name>
-    <type>FilterRows</type>
-    <description/>
-    <distribute>Y</distribute>
-    <custom_distribution/>
-    <copies>1</copies>
-    <partitioning>
-      <method>none</method>
-      <schema_name/>
-    </partitioning>
-    <send_true_to/>
-    <send_false_to/>
-    <compare>
-      <condition>
-        <negated>N</negated>
-        <leftvalue>keep</leftvalue>
-        <function>=</function>
-        <rightvalue/>
-        <value>
-          <name>constant</name>
-          <type>String</type>
-          <text>yes</text>
-          <length>-1</length>
-          <precision>-1</precision>
-          <isnull>N</isnull>
-          <mask/>
-        </value>
-      </condition>
-    </compare>
-    <attributes/>
-    <GUI>
-      <xloc>480</xloc>
-      <yloc>208</yloc>
-    </GUI>
-  </transform>
-  <transform>
     <name>keep line?</name>
     <type>ScriptValueMod</type>
     <description/>
@@ -1152,19 +680,22 @@ if (percentage != null) {
         <jsScript_type>1</jsScript_type>
         <jsScript_name>startScript</jsScript_name>
         <jsScript_script>
-var keep = "no";</jsScript_script>
+var inTable = false;</jsScript_script>
       </jsScript>
       <jsScript>
         <jsScript_type>0</jsScript_type>
         <jsScript_name>processScript</jsScript_name>
         <jsScript_script>
-if (line.startsWith("&lt;table class")) {
-  // Alert("Table start with line : "+line);
-  keep = "yes";
-}
-if (line.includes("&lt;/table>")) {
-  // Alert("Table end with line: "+line);
-  keep = "no";
+// Each line is the HTML of one table row: keep the rows with cells
+// of the beer tables (class wikitable).
+var html = "" + line;
+var keep = (inTable &amp;&amp; html.indexOf("&lt;td") &gt;= 0) ? "yes" : "no";
+var tableStart = html.lastIndexOf("&lt;table class=\"wikitable");
+var tableEnd = html.lastIndexOf("&lt;/table&gt;");
+if (tableStart &gt; tableEnd) {
+  inTable = true;
+} else if (tableEnd &gt; tableStart) {
+  inTable = false;
 }
 </jsScript_script>
       </jsScript>
@@ -1186,7 +717,7 @@ if (line.includes("&lt;/table>")) {
     </GUI>
   </transform>
   <transform>
-    <name>keep table data</name>
+    <name>table cells</name>
     <type>ScriptValueMod</type>
     <description/>
     <distribute>Y</distribute>
@@ -1202,38 +733,96 @@ if (line.includes("&lt;/table>")) {
         <jsScript_type>1</jsScript_type>
         <jsScript_name>startScript</jsScript_name>
         <jsScript_script>
-var keep = "no";
 var rownr = 0;</jsScript_script>
       </jsScript>
       <jsScript>
         <jsScript_type>0</jsScript_type>
         <jsScript_name>processScript</jsScript_name>
         <jsScript_script>
-if (line.startsWith("&lt;tr>")) {
-  rownr++;
+// Take the 5 cells of the row: brand, types, percentage, brewery, period.
+// Leave out the footnotes and the HTML tags, and the rows that don't have 5 cells.
+function cellText(cell) {
+  if (cell == null) {
+    return null;
+  }
+  var text = cell
+    .replace(/&lt;sup[\s\S]*?&lt;\/sup&gt;/g, "")
+    .replace(/&lt;[^&gt;]+&gt;/g, "")
+    .replace(/&amp;#(\d+);/g, function (all, code) { return String.fromCharCode(code); })
+    .replace(/&amp;nbsp;/g, " ")
+    .replace(/&amp;quot;/g, "\"")
+    .replace(/&amp;lt;/g, "&lt;")
+    .replace(/&amp;gt;/g, "&gt;")
+    .replace(/&amp;amp;/g, "&amp;")
+    .replace(/[\s\u00a0]+/g, " ")
+    .trim();
+  return text.length &gt; 0 ? text : null;
 }
-if (line.startsWith("&lt;td>") &amp;&amp; !line.endsWith("&lt;/span>")) {
-  // Alert("Table end with line: "+line);
-  keep = "yes";
+pipeline_Status = CONTINUE_PIPELINE;
+var row = "" + line;
+var rowEnd = row.indexOf("&lt;/tr&gt;");
+if (rowEnd &gt;= 0) {
+  row = row.substring(0, rowEnd);
+}
+var cells = row.split(/&lt;td[^&gt;]*&gt;/);
+var brand = cellText(cells[1]);
+var types = cellText(cells[2]);
+var percentage = cellText(cells[3]);
+var brewery = cellText(cells[4]);
+var period = cellText(cells[5]);
+if (cells.length != 6 || brand == null) {
+  pipeline_Status = SKIP_PIPELINE;
 } else {
-  keep = "no";
+  rownr++;
 }
 </jsScript_script>
       </jsScript>
     </jsScripts>
     <fields>
       <field>
-        <name>keep</name>
-        <rename>keep</rename>
-        <type>String</type>
-        <length>-1</length>
-        <precision>-1</precision>
-        <replace>Y</replace>
-      </field>
-      <field>
         <name>rownr</name>
         <rename>rownr</rename>
         <type>Integer</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <replace>N</replace>
+      </field>
+      <field>
+        <name>brand</name>
+        <rename>brand</rename>
+        <type>String</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <replace>N</replace>
+      </field>
+      <field>
+        <name>types</name>
+        <rename>types</rename>
+        <type>String</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <replace>N</replace>
+      </field>
+      <field>
+        <name>percentage</name>
+        <rename>percentage</rename>
+        <type>String</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <replace>N</replace>
+      </field>
+      <field>
+        <name>brewery</name>
+        <rename>brewery</rename>
+        <type>String</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <replace>N</replace>
+      </field>
+      <field>
+        <name>period</name>
+        <rename>period</rename>
+        <type>String</type>
         <length>-1</length>
         <precision>-1</precision>
         <replace>N</replace>
@@ -1297,8 +886,8 @@ if (line.startsWith("&lt;td>") &amp;&amp; !line.endsWith("&lt;/span>")) {
     </fields>
     <attributes/>
     <GUI>
-      <xloc>624</xloc>
-      <yloc>400</yloc>
+      <xloc>480</xloc>
+      <yloc>304</yloc>
     </GUI>
   </transform>
   <transform>
@@ -1352,8 +941,8 @@ if (line.startsWith("&lt;td>") &amp;&amp; !line.endsWith("&lt;/span>")) {
     </fields>
     <attributes/>
     <GUI>
-      <xloc>352</xloc>
-      <yloc>400</yloc>
+      <xloc>224</xloc>
+      <yloc>304</yloc>
     </GUI>
   </transform>
   <transform>
@@ -2222,8 +1811,8 @@ if (line.startsWith("&lt;td>") &amp;&amp; !line.endsWith("&lt;/span>")) {
     </fields>
     <attributes/>
     <GUI>
-      <xloc>480</xloc>
-      <yloc>400</yloc>
+      <xloc>352</xloc>
+      <yloc>304</yloc>
     </GUI>
   </transform>
   <transform>
@@ -2246,8 +1835,8 @@ if (line.startsWith("&lt;td>") &amp;&amp; !line.endsWith("&lt;/span>")) {
     <splitfield>types</splitfield>
     <attributes/>
     <GUI>
-      <xloc>224</xloc>
-      <yloc>400</yloc>
+      <xloc>80</xloc>
+      <yloc>304</yloc>
     </GUI>
   </transform>
   <transform_error_handling>
