@@ -360,6 +360,9 @@ And the ones in `HopGuiExtensionPoint`:
 
 |`HopGuiSystemVariablesSaved`
 |The system variables were saved from the configuration perspective.
+
+|`HopGuiEnableProject`
+|A plugin asks Hop GUI to switch to a registered project, as the templates plugin does after it created one. The projects plugin listens and enables the project the same way the project list does. The payload is a `HopGuiEnableProjectExtension` with the project name and an optional environment name.
 |===
 
 == Declared but not fired

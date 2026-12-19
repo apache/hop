@@ -105,4 +105,14 @@ public interface IProjectsService {
    */
   String suggestEnvironmentConfigFile(
       String projectName, String environmentName, IVariables variables) throws HopException;
+
+  /**
+   * Where a new project with this name would go by default: in the standard projects folder of the
+   * projects settings, as Add project proposes it.
+   *
+   * @return a folder, or {@code null} when there is no standard projects folder
+   */
+  default String suggestProjectHome(String projectName, IVariables variables) {
+    return null;
+  }
 }

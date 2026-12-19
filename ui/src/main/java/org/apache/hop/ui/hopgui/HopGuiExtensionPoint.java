@@ -69,6 +69,10 @@ public enum HopGuiExtensionPoint {
   HopGuiSystemVariablesSaved(
       "Called after system (described) variables were saved from the configuration perspective",
       List.class),
+
+  HopGuiEnableProject(
+      "Switch Hop GUI to a registered project, such as one a plugin just created",
+      HopGuiEnableProjectExtension.class),
   ;
 
   public String id;

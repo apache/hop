@@ -184,6 +184,24 @@ class ProjectsServiceTest {
     assertNull(service.getProjectHome(PROJECT, variables));
   }
 
+  @Test
+  void suggestsAHomeInTheStandardProjectsFolder() {
+    ProjectsConfig config = ProjectsConfigSingleton.getConfig();
+    String previous = config.getStandardProjectsFolder();
+    try {
+      IVariables withFolder = new Variables();
+      withFolder.setVariable("PROJECTS_ROOT", tempRoot.toString());
+      config.setStandardProjectsFolder("${PROJECTS_ROOT}/");
+      assertEquals(tempRoot + "/sales", service.suggestProjectHome("sales", withFolder));
+      assertNull(service.suggestProjectHome(" ", withFolder));
+
+      config.setStandardProjectsFolder(null);
+      assertNull(service.suggestProjectHome("sales", withFolder));
+    } finally {
+      config.setStandardProjectsFolder(previous);
+    }
+  }
+
   private static DescribedVariable find(List<DescribedVariable> list, String name) {
     return list.stream().filter(v -> name.equals(v.getName())).findFirst().orElseThrow();
   }

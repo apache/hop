@@ -217,4 +217,14 @@ public class ProjectsService implements IProjectsService {
           "Error suggesting a configuration file for '" + environmentName + "'", e);
     }
   }
+
+  @Override
+  public String suggestProjectHome(String projectName, IVariables variables) {
+    String folder =
+        variables.resolve(ProjectsConfigSingleton.getConfig().getStandardProjectsFolder());
+    if (StringUtils.isBlank(folder) || StringUtils.isBlank(projectName)) {
+      return null;
+    }
+    return StringUtils.removeEnd(folder, "/") + "/" + projectName;
+  }
 }

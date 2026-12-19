@@ -27,6 +27,24 @@ Templates are listed in *catalogs*: the samples that ship with Hop, and catalogs
 Adding a template only writes files and variable values.
 Nothing in the template runs while it is added.
 
+You can work with templates in Hop GUI, or with the `hop template` command described further down.
+
+== In Hop GUI
+
+There are three ways to start:
+
+* *Tools > Templates* lists the templates of every enabled catalog. Select one and click *Use* to add it to the project you have open, or to create a new project from a project template.
+* In the project list, *Add > From a template* lists only project templates.
+* In the file explorer, right-click a folder and choose *Add from a template* to add items to that folder.
+
+The add dialog asks where the template goes (a folder of the project, or the name, home folder and environment of the new project), the values of its variables and what to do with files that already exist.
+*Preview* lists every file and variable it would write, the plugins it needs, and the parts to review before you run anything; nothing is written until you click *Add* or *Create project*.
+A template with an end user licence agreement can only be added once you accept it.
+Afterwards Hop GUI switches to the new project, or refreshes the file explorer, and opens the files the template names.
+
+The *Catalogs* tab lists the catalogs and adds, edits and removes them.
+In Hop Web, changing the catalogs needs the `config.system` permission, adding a template needs `file.create` (plus `explorer.write` for its folder, `file.edit` to replace files and `metadata.write` for metadata items), and installing missing plugins needs `plugin.manage`.
+
 == Template types
 
 [options="header",cols="1,3"]
