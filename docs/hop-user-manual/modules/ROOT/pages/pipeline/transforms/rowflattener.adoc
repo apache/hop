@@ -57,3 +57,9 @@ The data set can be flattened to the example shown below:
 |A|B|C|One|Two
 |D|E|F|Three|Four
 |===
+
+== Samples
+
+The samples project has `transforms/row-flattener.hpl`, which flattens the field `flatten` into the target fields `direction1` and `direction2`.
+The four rows `1, north`, `1, east`, `2, south` and `2, west` become `1, north, east` and `2, south, west`.
+The transform doesn't look at `id`: it combines every two consecutive rows, one row per target field, and keeps the other fields of the last row of each group.

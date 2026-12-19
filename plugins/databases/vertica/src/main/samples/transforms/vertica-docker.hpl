@@ -50,18 +50,24 @@ limitations under the License.
       <fontitalic>N</fontitalic>
       <fontname>Noto Sans</fontname>
       <fontsize>10</fontsize>
-      <height>486</height>
+      <height>650</height>
       <xloc>688</xloc>
       <yloc>48</yloc>
-      <note>Run this sample in a Vertica Docker container:  
+      <note>Run this sample against a Vertica database, for example in Docker:
 
-1) pull the docker image: "docker pull vertica/vertica-ce"
+1) install the Vertica JDBC driver, then restart Hop:
+hop driver install vertica --accept-license
 
-2) start the Vertica container: 
-docker run -p 5433:5433 -p 5444:5444 \
-           --mount type=volume,source=vertica-data,target=/data \
-           --name vertica_ce \
-           vertica/vertica-ce
+2) start the Vertica container. The vertica/vertica-ce image is no longer published.
+Like the Hop integration tests, use opentext/vertica-k8s with the entry point script
+docker/integration-tests/resource/vertica/vertica-entrypoint.sh of the Hop source code:
+docker run -d --name vertica --user root \
+           --entrypoint /vertica-entrypoint.sh \
+           -v /path/to/vertica-entrypoint.sh:/vertica-entrypoint.sh:ro \
+           -p 5433:5433 \
+           opentext/vertica-k8s:25.4.0-0-multiarch
+It creates the database vmart for the user dbadmin, without a password.
+Vertica 26.1 and later have no Community Edition licence.
 
 3) create a Vertica connection: 
 - connection name: vertica 
@@ -79,9 +85,8 @@ CREATE TABLE books (
 , title VARCHAR(150)
 )
 
-5) run the pipeline 
-;</note>
-      <width>357</width>
+5) run the pipeline: it loads 10 million rows of fake book data</note>
+      <width>620</width>
     </notepad>
   </notepads>
   <order>

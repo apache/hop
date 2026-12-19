@@ -52,3 +52,8 @@ What this action passes on to the next action. See xref:workflow/action-results.
 |Result files|Passed on unchanged.
 |Result rows|Passed on unchanged.
 |===
+
+== Samples
+
+The samples project has `actions/checks-if-files-exist.hwf`.
+Its first Checks if files exist action looks for `project-config.json` and `project-config2.json` in the project folder. `project-config2.json` doesn't exist, so the result is false and the workflow follows the failure hop to the second action, which looks for `project-config.json` only and is true.
