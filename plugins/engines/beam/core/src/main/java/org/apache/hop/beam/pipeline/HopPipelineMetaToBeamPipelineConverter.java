@@ -162,7 +162,13 @@ public class HopPipelineMetaToBeamPipelineConverter {
           Map.entry(
               "MultiwayMergeJoin",
               "Multiway merge join is not supported on Beam. It needs every input sorted on the keys."
-                  + ORDERED_ROWS));
+                  + ORDERED_ROWS),
+          Map.entry(
+              BeamConst.STRING_SALESFORCE_BULK_LOAD_PLUGIN_ID,
+              "Salesforce bulk load is not supported on Beam. The transform buffers rows and sends them as one Bulk API job, so splitting the rows across workers would open separate jobs."),
+          Map.entry(
+              BeamConst.STRING_SALESFORCE_BULK_INPUT_PLUGIN_ID,
+              "Salesforce bulk input is not supported on Beam. The transform runs one query job and reads the result pages in order."));
 
   protected final String runConfigName;
   protected final PipelineRunConfiguration runConfiguration;
