@@ -17,16 +17,27 @@
  */
 package org.apache.hop.pipeline.transforms.cassandrasstableoutput;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILoggingObject;
+import org.apache.hop.pipeline.transforms.cassandrasstableoutput.writer.AbstractSSTableWriter;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class SSTableOutputTest {
   private static TransformMockHelper<SSTableOutputMeta, SSTableOutputData> helper;
@@ -49,16 +60,67 @@ class SSTableOutputTest {
     helper.cleanUp();
   }
 
+  @TempDir Path tempDir;
+
+  private SSTableOutput createTransform() {
+    return new SSTableOutput(
+        helper.transformMeta,
+        helper.iTransformMeta,
+        helper.data,
+        0,
+        helper.pipelineMeta,
+        helper.pipeline);
+  }
+
   @Test
   void testTransformCanBeCreated() {
-    SSTableOutput transform =
-        new SSTableOutput(
-            helper.transformMeta,
-            helper.iTransformMeta,
-            helper.data,
-            0,
-            helper.pipelineMeta,
-            helper.pipeline);
-    org.junit.jupiter.api.Assertions.assertNotNull(transform);
+    assertNotNull(createTransform());
+  }
+
+  @Test
+  void testOutputDirectoryAsPlainPath() throws Exception {
+    Path folder = tempDir.resolve("plain");
+    String result = createTransform().getLocalOutputDirectory(folder.toString());
+    assertTrue(Files.isDirectory(folder));
+    assertEquals(folder.toRealPath(), Path.of(result).toRealPath());
+  }
+
+  @Test
+  void testOutputDirectoryAsFileUri() throws Exception {
+    Path folder = tempDir.resolve("uri");
+    String result = createTransform().getLocalOutputDirectory(folder.toUri().toString());
+    assertTrue(Files.isDirectory(folder));
+    assertEquals(folder.toRealPath(), Path.of(result).toRealPath());
+  }
+
+  @Test
+  void testEmptyOutputDirectoryUsesTempFolder() throws Exception {
+    String result = createTransform().getLocalOutputDirectory("");
+    assertEquals(
+        Path.of(System.getProperty("java.io.tmpdir")).toRealPath(), Path.of(result).toRealPath());
+  }
+
+  @Test
+  void testOutputDirectoryThatIsAFile() throws Exception {
+    Path file = Files.createFile(tempDir.resolve("a-file"));
+    SSTableOutput transform = createTransform();
+    String path = file.toString();
+    assertThrows(HopException.class, () -> transform.getLocalOutputDirectory(path));
+  }
+
+  @Test
+  void testOutputDirectoryNotLocal() {
+    SSTableOutput transform = createTransform();
+    assertThrows(HopException.class, () -> transform.getLocalOutputDirectory("ram:///sstables"));
+  }
+
+  @Test
+  void testFinishWriterFailsWhenCloseFails() throws Exception {
+    SSTableOutput transform = createTransform();
+    AbstractSSTableWriter writer = mock(AbstractSSTableWriter.class);
+    doThrow(new RuntimeException("disk full")).when(writer).close();
+    transform.writer = writer;
+    assertThrows(HopException.class, transform::finishWriter);
+    assertNull(transform.writer);
   }
 }

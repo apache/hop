@@ -17,14 +17,15 @@
  */
 package org.apache.hop.pipeline.transforms.cassandrasstableoutput;
 
-import java.io.File;
-import java.net.URI;
 import java.util.HashMap;
 import java.util.Map;
+import org.apache.commons.vfs2.FileObject;
+import org.apache.commons.vfs2.provider.local.LocalFile;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.util.Utils;
+import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -83,18 +84,7 @@ public class SSTableOutput extends BaseTransform<SSTableOutputMeta, SSTableOutpu
               SSTableOutputMeta.PKG, "SSTableOutput.Message.YAMLPath", yamlPath));
     }
 
-    File outputDir;
-    if (Utils.isEmpty(directory)) {
-      outputDir = new File(System.getProperty("java.io.tmpdir"));
-    } else {
-      outputDir = new File(new URI(directory));
-    }
-
-    if (!outputDir.exists() && !outputDir.mkdirs()) {
-      throw new HopException(
-          BaseMessages.getString(
-              SSTableOutputMeta.PKG, "SSTableOutput.Error.OutputDirDoesntExist"));
-    }
+    String outputDir = getLocalOutputDirectory(directory);
 
     if (Utils.isEmpty(table)) {
       throw new HopException(
@@ -120,7 +110,7 @@ public class SSTableOutput extends BaseTransform<SSTableOutputMeta, SSTableOutpu
     SSTableWriterBuilder builder =
         new SSTableWriterBuilder()
             .withConfig(yamlPath)
-            .withDirectory(outputDir.getAbsolutePath())
+            .withDirectory(outputDir)
             .withKeyspace(keyspace)
             .withTable(table)
             .withRowMeta(getInputRowMeta())
@@ -142,6 +132,42 @@ public class SSTableOutput extends BaseTransform<SSTableOutputMeta, SSTableOutpu
     }
   }
 
+  /**
+   * Resolves the output directory to a local folder and creates it when it does not exist. The
+   * Cassandra SSTable writer only writes to the local file system, so the directory can be a plain
+   * path or a file:// URI. An empty directory means the system temporary folder.
+   *
+   * @param directory the resolved directory from the transform settings
+   * @return the local path of the output folder
+   * @throws HopException when the directory is not on the local file system or cannot be created
+   */
+  String getLocalOutputDirectory(String directory) throws HopException {
+    String folder = Utils.isEmpty(directory) ? System.getProperty("java.io.tmpdir") : directory;
+    try {
+      FileObject fileObject = HopVfs.getFileObject(folder, this);
+      if (!(fileObject instanceof LocalFile)) {
+        throw new HopException(
+            BaseMessages.getString(
+                SSTableOutputMeta.PKG, "SSTableOutput.Error.OutputDirNotLocal", folder));
+      }
+      if (!fileObject.exists()) {
+        fileObject.createFolder();
+      }
+      if (!fileObject.isFolder()) {
+        throw new HopException(
+            BaseMessages.getString(
+                SSTableOutputMeta.PKG, "SSTableOutput.Error.OutputDirDoesntExist"));
+      }
+      return HopVfs.getFilename(fileObject);
+    } catch (HopException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new HopException(
+          BaseMessages.getString(SSTableOutputMeta.PKG, "SSTableOutput.Error.OutputDirDoesntExist"),
+          e);
+    }
+  }
+
   @Override
   public boolean processRow() throws HopException {
     // still processing?
@@ -150,6 +176,13 @@ public class SSTableOutput extends BaseTransform<SSTableOutputMeta, SSTableOutpu
     }
 
     Object[] r = getRow();
+
+    if (r == null) {
+      // no more input: close the writer, which flushes the last rows to disk
+      setOutputDone();
+      finishWriter();
+      return false;
+    }
 
     if (first) {
       try {
@@ -162,12 +195,6 @@ public class SSTableOutput extends BaseTransform<SSTableOutputMeta, SSTableOutpu
     }
 
     try {
-      if (r == null) {
-        // no more output - clean up/close connections
-        setOutputDone();
-        closeWriter();
-        return false;
-      }
       // create record
       Map<String, Object> record = new HashMap<>();
       for (int i = 0; i < fieldNames.length; i++) {
@@ -198,6 +225,27 @@ public class SSTableOutput extends BaseTransform<SSTableOutputMeta, SSTableOutpu
     super.setStopped(stopped);
     if (stopped) {
       closeWriter();
+    }
+  }
+
+  /**
+   * Closes the writer after the last row. The writer flushes rows to disk in a background thread,
+   * so a write error can first show up here: fail the transform instead of only logging it.
+   *
+   * @throws HopException when the writer cannot write or close the SSTables
+   */
+  void finishWriter() throws HopException {
+    if (writer == null) {
+      return;
+    }
+    try {
+      writer.close();
+    } catch (Exception e) {
+      throw new HopException(
+          BaseMessages.getString(SSTableOutputMeta.PKG, "SSTableOutput.Error.FailedToCloseWriter"),
+          e);
+    } finally {
+      writer = null;
     }
   }
 

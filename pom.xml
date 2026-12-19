@@ -189,7 +189,8 @@
             --add-opens java.base/sun.security.action=ALL-UNNAMED
             --add-opens java.base/sun.util.calendar=ALL-UNNAMED
             --add-opens java.security.jgss/sun.security.krb5=ALL-UNNAMED
-            --add-exports java.base/sun.nio.ch=ALL-UNNAMED</maven-surefire-plugin.argLine>
+            --add-exports java.base/sun.nio.ch=ALL-UNNAMED
+            --add-exports java.base/jdk.internal.ref=ALL-UNNAMED</maven-surefire-plugin.argLine>
         <maven-surefire-plugin.forkCount>1</maven-surefire-plugin.forkCount>
         <maven-surefire-plugin.forkedProcessTimeoutInSeconds>0</maven-surefire-plugin.forkedProcessTimeoutInSeconds>
         <maven-surefire-plugin.reuseForks>true</maven-surefire-plugin.reuseForks>

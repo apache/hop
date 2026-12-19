@@ -29,7 +29,7 @@
     <name>Hop Plugins Technology Cassandra</name>
 
     <properties>
-        <cassandra-all.version>4.1.11</cassandra-all.version>
+        <cassandra-all.version>5.0.9</cassandra-all.version>
         <cassandra-java-driver.version>4.17.0</cassandra-java-driver.version>
         <high-scale-lib.version>1.0.6</high-scale-lib.version>
     </properties>
@@ -251,6 +251,12 @@
         </dependency>
         <!-- Shared with other plugins at the same version: in lib/core, not in this plugin's lib/. -->
         <dependency>
+            <groupId>net.java.dev.jna</groupId>
+            <artifactId>jna-platform</artifactId>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Shared with other plugins at the same version: in lib/core, not in this plugin's lib/. -->
+        <dependency>
             <groupId>org.antlr</groupId>
             <artifactId>antlr-runtime</artifactId>
             <scope>provided</scope>
@@ -314,6 +320,22 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- high-scale-lib is kept off the compile classpath (see the exclusion
+                         above), but the SSTable writer needs it at runtime: put it on the
+                         test runtime classpath only. -->
+                    <additionalClasspathDependencies>
+                        <additionalClasspathDependency>
+                            <groupId>com.boundary</groupId>
+                            <artifactId>high-scale-lib</artifactId>
+                            <version>${high-scale-lib.version}</version>
+                        </additionalClasspathDependency>
+                    </additionalClasspathDependencies>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
