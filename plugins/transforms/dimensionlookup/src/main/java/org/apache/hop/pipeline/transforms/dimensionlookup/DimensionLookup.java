@@ -25,6 +25,7 @@ import static org.apache.hop.pipeline.transforms.dimensionlookup.DimensionLookup
 import static org.apache.hop.pipeline.transforms.dimensionlookup.DimensionLookupMeta.StartDateAlternative.SYSTEM_DATE;
 
 import java.math.BigDecimal;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -2306,6 +2307,20 @@ public class DimensionLookup extends BaseTransform<DimensionLookupMeta, Dimensio
             BaseMessages.getString(PKG, "DimensionLookup.Log.ErrorOccurredInProcessing")
                 + e.getMessage());
       } finally {
+        for (PreparedStatement statement :
+            new PreparedStatement[] {
+              data.prepStatementLookup,
+              data.prepStatementInsert,
+              data.prepStatementUpdate,
+              data.prepStatementDimensionUpdate,
+              data.prepStatementPunchThrough
+            }) {
+          try {
+            data.db.closePreparedStatement(statement);
+          } catch (Exception e) {
+            logError("Unable to close a prepared statement", e);
+          }
+        }
         data.db.disconnect();
       }
     }

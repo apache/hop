@@ -107,6 +107,14 @@ There shouldn't be a need to specify if your select a specific database engine.
 |The SQL statements to run after connecting (; separated||
 |===
 
+=== JDBC Binding
+On dialects that expose this option, *Cache prepared statement parameter types* is enabled by default, including for existing connections.
+It applies only to binders that request JDBC target types, such as Oracle's string binder when choosing how to write national character and LOB values.
+With caching enabled, Hop reuses the resolved types for the same prepared statement and binding policy; it does not reuse types between statements with the same SQL.
+When caching is disabled, each type lookup asks the driver, which can be considerably slower. Disabling the cache does not turn off type-aware binding, change direct binders, or change SQL parameter row metadata discovery.
+The setting is stored as `preparedStatementParameterTypes.cacheEnabled` under `rdbms.<pluginId>` in the connection JSON.
+Saved changes apply to runs that load the updated connection metadata; saving does not reconfigure a run already using its own copy.
+
 === Options
 
 Specify a list of extra JDBC connection options as a parameter/value list.
