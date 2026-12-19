@@ -22,7 +22,7 @@ under the License.
 = hop mcp
 
 `hop mcp` fills a knowledge store with what an AI assistant needs to know about Hop and about a project: the transform, action and metadata types of the Hop installation, and the pipelines, workflows, metadata and variable names of the project, with how they refer to each other.
-`hop mcp serve` is an MCP (Model Context Protocol) server that reads that store to answer an assistant's questions, and can let the assistant propose changes to the project's pipelines and workflows for a person to review.
+`hop mcp serve` is an MCP (Model Context Protocol) server that reads that store to answer an assistant's questions, over stdin and stdout or over HTTP with OAuth access tokens, and can let the assistant propose changes to the project's pipelines and workflows for a person to review.
 
 The MCP plugin is not part of the standard Hop client, so `hop mcp` only exists once the plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].
 
@@ -34,6 +34,7 @@ hop mcp init -n default -j my-project       # create the knowledge store
 hop mcp harvest -n default -j my-project    # write what changed into it
 hop mcp harvest -n default -e dev           # use the project of an environment
 hop mcp serve -n default -j my-project      # answer an MCP client over stdin and stdout
+hop mcp serve -n remote -j my-project       # or over HTTP, when the configuration says so
 ----
 
 `-n` names the xref:metadata-types/mcp-configuration.adoc[MCP configuration] in the project's metadata.
@@ -82,7 +83,9 @@ To leave more out, set *Excluded files* in the MCP configuration to a regular ex
 
 == Serving
 
-`hop mcp serve` answers one MCP client over stdin and stdout (the STDIO transport).
+By default `hop mcp serve` answers one MCP client over stdin and stdout (the STDIO transport).
+To serve several clients, or clients on other machines, see <<_over_http>>.
+
 The client starts it, so it is configured in the client rather than started by hand.
 For a client that takes a JSON configuration, such as Claude Desktop, Claude Code or Cursor:
 
@@ -104,6 +107,64 @@ Harvest first: the server reads the store and doesn't harvest itself.
 The server offers the Hop installation and the project chosen with `-j` or `-e`.
 Other projects that write to the same store are not served, and without a project only the Hop installation is.
 Stdout carries the protocol only: while serving, Hop logs to stderr.
+
+=== Over HTTP
+
+With *Transport* set to *Streamable HTTP with OAuth* in the MCP configuration, `hop mcp serve` listens on the configured address and port, `127.0.0.1:8686` by default, answers MCP requests on `/mcp`, and runs until it is stopped.
+
+Every request carries an OAuth 2.1 access token: `Authorization: Bearer <token>`.
+Hop is a resource server: it checks tokens but doesn't issue them.
+An authorization server, such as Keycloak, Microsoft Entra ID, Okta or Auth0, issues them; the MCP configuration names it with *Authorization server (issuer)* and *JWKS URL*.
+A token is accepted when:
+
+* it is a JWT signed by one of the keys at the JWKS URL, with an RS, PS or ES algorithm (a token signed with a shared secret, an unsigned token or an opaque token is refused);
+* its `iss` claim is the issuer;
+* its `aud` claim contains the *Audience*, which is the resource URL unless set;
+* it hasn't expired, and has an `exp` claim.
+
+The scopes of the token decide which tools the caller sees and may call, within the scopes the MCP configuration allows:
+
+[options="header"]
+|===
+|Scope in the MCP configuration|Scope in the access token
+|Read tools|`hop.read`
+|Propose tools|`hop.propose`
+|===
+
+All HTTP callers share the proposals of one server: `list_proposals` and `get_proposal` show the proposals of every caller with `hop.propose`.
+
+Hop reads the scopes from the `scope` claim, separated by spaces, or from `scp`, as a text or a list.
+A token without any scope the server offers gets `403 Forbidden`.
+
+A request without a valid token gets `401 Unauthorized`, with a challenge that tells the client where to find the authorization server:
+
+[source]
+----
+WWW-Authenticate: Bearer resource_metadata="http://127.0.0.1:8686/.well-known/oauth-protected-resource/mcp", scope="hop.read"
+----
+
+The protected resource metadata (RFC 9728) at that URL names the resource, the authorization server and the scopes, and needs no token.
+An MCP client that supports OAuth uses it to sign in and get a token; how a client gets one, for example as a registered client of the authorization server, is set up there.
+A script can send a token it got itself:
+
+[source,bash]
+----
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' https://hop.example.com/mcp
+----
+
+Hop serves plain HTTP, and an access token must not travel in clear text.
+By default it only listens on `127.0.0.1`, for clients on the same machine.
+To serve other machines, put a reverse proxy with TLS in front of it:
+
+* set *Resource URL* to the URL clients use, for example `https://hop.example.com/mcp`, and register that URL as the audience of the tokens, or set *Audience*;
+* have the proxy forward the resource URL to `/mcp` and `/.well-known/oauth-protected-resource/...` to the same path of Hop;
+* set *Listen on address* to the address the proxy reaches Hop on, such as `0.0.0.0` in a container. Hop logs a warning when it listens on another address than this machine's own.
+
+Requests from web pages, which carry an `Origin` header, are refused.
+The server keeps no sessions: each request stands alone, with its own token, so several `hop mcp serve` processes can serve the same store behind one proxy.
+Hop logs each refused token with the reason, and which caller, the subject of the token, calls which tool.
 
 === Tools
 

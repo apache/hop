@@ -54,7 +54,7 @@ class McpEditsTest {
                 """));
 
     assertEquals(
-        List.of(
+        List.<PipelineEdit>of(
             new PipelineEdit.AddTransform(
                 "a", "Dummy", 1, 2, null, Map.of("limit", "10", "lazy", "true", "file.name", "x")),
             new PipelineEdit.DeleteTransform("b"),
@@ -89,7 +89,7 @@ class McpEditsTest {
                 """));
 
     assertEquals(
-        List.of(
+        List.<WorkflowEdit>of(
             new WorkflowEdit.AddAction("a", "DUMMY", 1, 2, null),
             new WorkflowEdit.DeleteAction("b"),
             new WorkflowEdit.RenameAction("a", "c"),

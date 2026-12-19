@@ -20,7 +20,9 @@ package org.apache.hop.mcp.command;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.io.OutputStream;
 import java.time.Duration;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import lombok.Getter;
 import lombok.Setter;
@@ -37,13 +39,18 @@ import org.apache.hop.hop.Hop;
 import org.apache.hop.hop.plugin.HopCommand;
 import org.apache.hop.hop.plugin.IHopCommand;
 import org.apache.hop.mcp.config.McpConfiguration;
+import org.apache.hop.mcp.config.McpServeTransport;
 import org.apache.hop.mcp.harvest.McpHarvester;
+import org.apache.hop.mcp.serve.McpHttpServer;
+import org.apache.hop.mcp.serve.McpHttpSettings;
 import org.apache.hop.mcp.serve.McpProposals;
 import org.apache.hop.mcp.serve.McpProposeTools;
 import org.apache.hop.mcp.serve.McpReadTools;
 import org.apache.hop.mcp.serve.McpRedactor;
+import org.apache.hop.mcp.serve.McpScope;
 import org.apache.hop.mcp.serve.McpStdioServer;
 import org.apache.hop.mcp.serve.McpStdout;
+import org.apache.hop.mcp.serve.McpTokenVerifier;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
@@ -54,7 +61,7 @@ import picocli.CommandLine.Parameters;
 
 /**
  * {@code hop mcp}: create the knowledge store of an MCP configuration, harvest the Hop installation
- * and the enabled project into it, and serve it to MCP clients over STDIO.
+ * and the enabled project into it, and serve it to MCP clients over STDIO or Streamable HTTP.
  */
 @Getter
 @Setter
@@ -65,7 +72,7 @@ import picocli.CommandLine.Parameters;
     description =
         "Fill the knowledge store of an MCP configuration and serve it. 'init' creates the store,"
             + " 'harvest' writes what changed in the Hop installation and the project chosen with"
-            + " -j or -e, 'serve' answers an MCP client over stdin and stdout.")
+            + " -j or -e, 'serve' answers MCP clients over stdin and stdout or over HTTP.")
 @HopCommand(
     id = "mcp",
     description = "Harvest Hop and a project into an MCP knowledge store, and serve it")
@@ -101,7 +108,10 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
     Hop.addMixinPlugins(cmd, ConfigPlugin.CATEGORY_MCP);
   }
 
-  /** {@code hop mcp serve} speaks MCP on stdout: Hop's start-up lines go to stderr. */
+  /**
+   * {@code hop mcp serve} speaks MCP on stdout: Hop's start-up lines go to stderr. That's so over
+   * HTTP too, as the transport is only known once the configuration is loaded.
+   */
   @Override
   public boolean isStdoutReserved() {
     return ACTION_SERVE.equals(action);
@@ -153,8 +163,9 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
   }
 
   /**
-   * Serve the knowledge store until the client closes stdin. Stdout carries the protocol only, so
-   * it is taken before anything else can write to it.
+   * Serve the knowledge store: over STDIO until the client closes stdin, over HTTP until Hop is
+   * stopped. Stdout carries the protocol only over STDIO, so it is taken before anything else can
+   * write to it.
    */
   private int serve(ILogChannel log) throws HopException, InterruptedException {
     OutputStream protocol = McpStdout.reserve();
@@ -162,10 +173,12 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
     McpConfiguration configuration = loadConfiguration();
     String project =
         StringUtils.trimToNull(variables.getVariable(McpHarvester.VARIABLE_PROJECT_NAME));
+    boolean http = configuration.getServeTransport() == McpServeTransport.STREAMABLE_HTTP;
+    // Checked before the store is opened, so a wrong setting is told first.
+    McpHttpSettings httpSettings = http ? McpHttpSettings.of(configuration, variables) : null;
     try (IMcpKnowledgeStoreConnection connection =
         configuration.connectKnowledgeStore(log, variables, metadataProvider)) {
       connection.initialize();
-      McpStdioServer server = new McpStdioServer();
       McpRedactor redactor = new McpRedactor(variables.resolve(configuration.getRedactPatterns()));
       McpProposeTools proposeTools = null;
       if (configuration.isProposeScope()) {
@@ -188,22 +201,21 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
                   new McpProposals(proposalExpiry(configuration, log)));
         }
       }
-      List<SyncToolSpecification> tools =
-          server.tools(
-              configuration, new McpReadTools(connection, project, redactor), proposeTools);
-      if (tools.isEmpty()) {
-        log.logError(
-            "MCP configuration '"
-                + configuration.getName()
-                + "' allows no scope: the server offers no tools");
-      }
-      log.logBasic(
-          "Serving knowledge store '"
+      McpReadTools readTools = new McpReadTools(connection, project, redactor);
+      String served =
+          "knowledge store '"
               + configuration.getKnowledgeStore()
               + "' for "
-              + (project == null ? "the Hop installation" : "project '" + project + "'")
-              + " over stdin and stdout");
-      server.serve(System.in, protocol, tools, McpStdioServer.instructions(project, tools));
+              + (project == null ? "the Hop installation" : "project '" + project + "'");
+      if (http) {
+        serveHttp(log, configuration, httpSettings, readTools, proposeTools, served, project);
+      } else {
+        McpStdioServer server = new McpStdioServer();
+        List<SyncToolSpecification> tools = server.tools(configuration, readTools, proposeTools);
+        warnWithoutTools(log, configuration, tools.isEmpty());
+        log.logBasic("Serving " + served + " over stdin and stdout");
+        server.serve(System.in, protocol, tools, McpStdioServer.instructions(project, tools));
+      }
     }
     return 0;
   }
@@ -226,6 +238,60 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
       return McpProposals.DEFAULT_EXPIRY;
     }
     return Duration.ofMinutes(value);
+  }
+
+  private void serveHttp(
+      ILogChannel log,
+      McpConfiguration configuration,
+      McpHttpSettings settings,
+      McpReadTools readTools,
+      McpProposeTools proposeTools,
+      String served,
+      String project)
+      throws HopException, InterruptedException {
+    McpTokenVerifier verifier =
+        new McpTokenVerifier(settings.issuer(), settings.audience(), settings.jwksUrl());
+    try (McpHttpServer server = new McpHttpServer(log, settings, verifier)) {
+      Map<McpScope, List<SyncToolSpecification>> tools = new EnumMap<>(McpScope.class);
+      if (configuration.isReadScope()) {
+        tools.put(McpScope.READ, readTools.specifications(server.getJsonMapper()));
+      }
+      if (configuration.isProposeScope() && proposeTools != null) {
+        tools.put(McpScope.PROPOSE, proposeTools.specifications(server.getJsonMapper()));
+      }
+      warnWithoutTools(log, configuration, tools.isEmpty());
+      if (!settings.isLoopback()) {
+        log.logBasic(
+            "Listening on "
+                + settings.host()
+                + " without TLS: put a reverse proxy with TLS in front of it, as access tokens"
+                + " must not travel in clear text");
+      }
+      server.start(
+          tools,
+          McpStdioServer.instructions(
+              project, tools.values().stream().flatMap(List::stream).toList()));
+      log.logBasic(
+          "Serving "
+              + served
+              + " on "
+              + server.getLocalUrl()
+              + " as "
+              + settings.resource()
+              + ", for access tokens of "
+              + settings.issuer());
+      server.join();
+    }
+  }
+
+  private static void warnWithoutTools(
+      ILogChannel log, McpConfiguration configuration, boolean noTools) {
+    if (noTools) {
+      log.logError(
+          "MCP configuration '"
+              + configuration.getName()
+              + "' allows no scope: the server offers no tools");
+    }
   }
 
   private void enableProject(ILogChannel log) throws HopException {

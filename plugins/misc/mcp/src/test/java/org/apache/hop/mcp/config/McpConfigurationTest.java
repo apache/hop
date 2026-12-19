@@ -58,6 +58,9 @@ class McpConfigurationTest {
     assertEquals(
         McpConfiguration.DEFAULT_PROPOSAL_EXPIRY_MINUTES, configuration.getProposalExpiryMinutes());
     assertEquals(McpConfiguration.DEFAULT_REDACT_PATTERNS, configuration.getRedactPatterns());
+    assertEquals(McpServeTransport.STDIO, configuration.getServeTransport());
+    assertEquals(McpConfiguration.DEFAULT_HTTP_HOST, configuration.getHttpHost());
+    assertEquals(McpConfiguration.DEFAULT_HTTP_PORT, configuration.getHttpPort());
   }
 
   @Test
@@ -66,7 +69,11 @@ class McpConfigurationTest {
         load(
             "{\"name\":\"n\",\"harvestingRuntime\":false,\"harvestingProject\":false,"
                 + "\"readScope\":false,\"proposeScope\":true,\"proposalExpiryMinutes\":\"5\","
-                + "\"redactPatterns\":\"*KEY*\"}");
+                + "\"redactPatterns\":\"*KEY*\","
+                + "\"serveTransport\":\"STREAMABLE_HTTP\",\"httpHost\":\"0.0.0.0\","
+                + "\"httpPort\":\"9000\",\"resourceUrl\":\"https://hop.example.com/mcp\","
+                + "\"oauthIssuer\":\"https://login.example.com\",\"oauthAudience\":\"hop\","
+                + "\"oauthJwksUrl\":\"https://login.example.com/jwks\"}");
 
     assertFalse(configuration.isHarvestingRuntime());
     assertFalse(configuration.isHarvestingProject());
@@ -74,5 +81,12 @@ class McpConfigurationTest {
     assertTrue(configuration.isProposeScope());
     assertEquals("5", configuration.getProposalExpiryMinutes());
     assertEquals("*KEY*", configuration.getRedactPatterns());
+    assertEquals(McpServeTransport.STREAMABLE_HTTP, configuration.getServeTransport());
+    assertEquals("0.0.0.0", configuration.getHttpHost());
+    assertEquals("9000", configuration.getHttpPort());
+    assertEquals("https://hop.example.com/mcp", configuration.getResourceUrl());
+    assertEquals("https://login.example.com", configuration.getOauthIssuer());
+    assertEquals("hop", configuration.getOauthAudience());
+    assertEquals("https://login.example.com/jwks", configuration.getOauthJwksUrl());
   }
 }

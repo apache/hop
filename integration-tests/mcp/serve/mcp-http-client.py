@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# A minimal MCP client over Streamable HTTP for main-0003-mcp-serve-http, with its own
+# authorization server: it makes an RSA key, publishes it as a JWKS on 127.0.0.1:18687, signs
+# access tokens with it, starts the command given after -- and talks to it on 127.0.0.1:18686.
+#
+#   mcp-http-client.py -- hop mcp serve -n http -j default
+#
+# Only the Python standard library is used. Prints OK and FAIL lines, exits 1 when anything failed.
+
+import base64
+import hashlib
+import http.server
+import json
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+
+TIMEOUT = 120
+ISSUER = "http://127.0.0.1:18687"
+MCP_URL = "http://127.0.0.1:18686/mcp"
+METADATA_URL = "http://127.0.0.1:18686/.well-known/oauth-protected-resource/mcp"
+SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue"]
+
+failures = []
+
+
+def check(ok, message):
+    print(("OK: " if ok else "FAIL: ") + message, flush=True)
+    if not ok:
+        failures.append(message)
+
+
+# --- RSA, RS256 and JWKS with the standard library only: these keys exist for this test alone ---
+
+def is_probable_prime(n, rounds=40):
+    if n < 2:
+        return False
+    for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37):
+        if n % p == 0:
+            return n == p
+    d, r = n - 1, 0
+    while d % 2 == 0:
+        d, r = d // 2, r + 1
+    for _ in range(rounds):
+        x = pow(secrets.randbelow(n - 3) + 2, d, n)
+        if x in (1, n - 1):
+            continue
+        for _ in range(r - 1):
+            x = pow(x, 2, n)
+            if x == n - 1:
+                break
+        else:
+            return False
+    return True
+
+
+def prime(bits):
+    while True:
+        candidate = secrets.randbits(bits) | (1 << (bits - 1)) | (1 << (bits - 2)) | 1
+        if is_probable_prime(candidate):
+            return candidate
+
+
+class RsaKey:
+    def __init__(self, kid):
+        self.kid = kid
+        self.e = 65537
+        while True:
+            p, q = prime(1024), prime(1024)
+            phi = (p - 1) * (q - 1)
+            if p != q and phi % self.e != 0:
+                break
+        self.n = p * q
+        self.d = pow(self.e, -1, phi)
+
+    def jwk(self):
+        return {"kty": "RSA", "use": "sig", "alg": "RS256", "kid": self.kid,
+                "n": b64(to_bytes(self.n)), "e": b64(to_bytes(self.e))}
+
+    def sign(self, data):
+        k = (self.n.bit_length() + 7) // 8
+        digest_info = bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256(data).digest()
+        em = b"\x00\x01" + b"\xff" * (k - len(digest_info) - 3) + b"\x00" + digest_info
+        return pow(int.from_bytes(em, "big"), self.d, self.n).to_bytes(k, "big")
+
+
+def to_bytes(number):
+    return number.to_bytes((number.bit_length() + 7) // 8, "big")
+
+
+def b64(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def token(key, scope="hop.read", **changes):
+    now = int(time.time())
+    claims = {"iss": ISSUER, "aud": MCP_URL, "sub": "integration-test", "iat": now, "exp": now + 300,
+              "scope": scope}
+    claims.update(changes)
+    header = {"alg": "RS256", "typ": "at+jwt", "kid": key.kid}
+    signing_input = (b64(json.dumps(header).encode()) + "." + b64(json.dumps(claims).encode())).encode()
+    return signing_input.decode() + "." + b64(key.sign(signing_input))
+
+
+def serve_jwks(key):
+    body = json.dumps({"keys": [key.jwk()]}).encode()
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200 if self.path == "/jwks" else 404)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            if self.path == "/jwks":
+                self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 18687), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+# --- MCP over HTTP ---
+
+def send(method, params=None, bearer=None, origin=None, request_id=1):
+    body = json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params or {}})
+    request = urllib.request.Request(MCP_URL, data=body.encode(), method="POST", headers={
+        "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+    if bearer:
+        request.add_header("Authorization", "Bearer " + bearer)
+    if origin:
+        request.add_header("Origin", origin)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            return response.status, response.headers, response.read().decode()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers, e.read().decode(errors="replace")
+
+
+def result(status, body, what):
+    if status != 200:
+        raise RuntimeError("%s: HTTP %s %s" % (what, status, body[:300]))
+    message = json.loads(body)
+    if "error" in message:
+        raise RuntimeError("%s failed: %s" % (what, json.dumps(message["error"])))
+    return message["result"]
+
+
+def wait_for_server(process):
+    deadline = time.time() + TIMEOUT
+    while time.time() < deadline:
+        if process.poll() is not None:
+            return False
+        try:
+            with urllib.request.urlopen(METADATA_URL, timeout=5) as response:
+                return response.status == 200
+        except (urllib.error.URLError, ConnectionError):
+            time.sleep(1)
+    return False
+
+
+def main():
+    command = sys.argv[sys.argv.index("--") + 1:]
+    key, other_key = RsaKey("it"), RsaKey("it")
+    jwks = serve_jwks(key)
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                               encoding="utf-8")
+    output = []
+    threading.Thread(target=lambda: output.extend(process.stdout), daemon=True).start()
+    transcript = []
+    try:
+        check(wait_for_server(process), "hop mcp serve listens on 127.0.0.1:18686")
+
+        with urllib.request.urlopen(METADATA_URL, timeout=TIMEOUT) as response:
+            metadata = json.loads(response.read())
+        check(metadata.get("resource") == MCP_URL and metadata.get("authorization_servers") == [ISSUER]
+              and metadata.get("scopes_supported") == ["hop.read"],
+              "the protected resource metadata names the resource, issuer and scopes: %s" % metadata)
+
+        init = {"protocolVersion": "2025-06-18", "capabilities": {},
+                "clientInfo": {"name": "main-0003-mcp-serve-http", "version": "1"}}
+
+        status, headers, _ = send("initialize", init)
+        challenge = headers.get("WWW-Authenticate", "")
+        check(status == 401 and 'resource_metadata="%s"' % METADATA_URL in challenge
+              and 'scope="hop.read"' in challenge,
+              "without a token: 401 with a challenge that points at the metadata (%s, %s)" % (status, challenge))
+
+        for what, bad in [("signed with another key", token(other_key)),
+                          ("expired", token(key, exp=int(time.time()) - 3600)),
+                          ("from another issuer", token(key, iss="http://127.0.0.1:1")),
+                          ("for another audience", token(key, aud="http://elsewhere/mcp"))]:
+            status, headers, _ = send("initialize", init, bearer=bad)
+            check(status == 401 and 'error="invalid_token"' in headers.get("WWW-Authenticate", ""),
+                  "a token %s is refused: %s" % (what, status))
+
+        status, headers, _ = send("initialize", init, bearer=token(key, scope="openid profile"))
+        check(status == 403 and 'error="insufficient_scope"' in headers.get("WWW-Authenticate", ""),
+              "a token without hop.read is forbidden: %s" % status)
+
+        reader = token(key, scope="openid hop.read")
+        status, _, _ = send("initialize", init, bearer=reader, origin="https://evil.example.com")
+        check(status == 403, "a request from a web page is refused: %s" % status)
+
+        status, _, body = send("initialize", init, bearer=reader)
+        transcript.append(body)
+        check(result(status, body, "initialize")["serverInfo"]["name"] == "apache-hop",
+              "initialize answers as apache-hop")
+
+        status, _, body = send("tools/list", bearer=reader, request_id=2)
+        tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
+        check(tools == ["list_nodes", "get_node", "search_nodes"], "the read tools: %s" % tools)
+
+        def call(tool, arguments):
+            status, _, body = send("tools/call", {"name": tool, "arguments": arguments}, bearer=reader,
+                                   request_id=3)
+            transcript.append(body)
+            answer = result(status, body, tool)
+            return json.loads(answer["content"][0]["text"])
+
+        pipelines = call("list_nodes", {"label": "pipeline"})
+        ids = [node["id"] for node in pipelines["nodes"]]
+        check("pipeline:default:subject/load-orders.hpl" in ids, "list_nodes pipeline: %s" % ids)
+
+        variable = call("get_node", {"id": "variable:default:WAREHOUSE_PASSWORD"})
+        check(variable.get("description") == "[redacted]",
+              "the description of WAREHOUSE_PASSWORD is redacted: %s" % variable)
+    except Exception as e:  # noqa: BLE001 - report and fail
+        check(False, str(e))
+    finally:
+        process.terminate()
+        try:
+            process.wait(TIMEOUT)
+            check(True, "hop mcp serve stops when it is told to")
+        except subprocess.TimeoutExpired:
+            process.kill()
+            check(False, "hop mcp serve stops when it is told to")
+        jwks.shutdown()
+
+    log = "".join(output)
+    check("Serving knowledge store 'knowledge' for project 'default' on http://127.0.0.1:18686/mcp" in log,
+          "hop mcp serve tells where it serves")
+    check(not any(secret in "".join(transcript) for secret in SECRETS), "no secret in the answers")
+    if failures:
+        print("--- output of the server ---")
+        print(log[-5000:])
+        print("%d check(s) failed" % len(failures))
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
