@@ -117,4 +117,34 @@ class McpRedactorTest {
         none.redact("x " + Encr.PASSWORD_ENCRYPTED_PREFIX + Encr.encryptPassword("secret") + " y"));
     assertEquals("Encrypted", none.redact("Encrypted"));
   }
+
+  @Test
+  void xmlElementsWithASecretNameAreRedacted() {
+    String encoded = Encr.PASSWORD_ENCRYPTED_PREFIX + Encr.encryptPassword("hunter2");
+    String xml =
+        """
+        <transform>
+          <name>password reset</name>
+          <password>plain</password>
+          <proxy_password attr="1">%s</proxy_password>
+          <apiToken/>
+          <sql>SELECT '%s'</sql>
+          <multi>line one
+        line two</multi>
+        </transform>
+        """
+            .formatted(encoded, encoded);
+
+    String redacted = DEFAULT.redactXml(xml);
+
+    assertTrue(redacted.contains("<name>password reset</name>"), redacted);
+    assertTrue(redacted.contains("<password>[redacted]</password>"), redacted);
+    assertTrue(
+        redacted.contains("<proxy_password attr=\"1\">[redacted]</proxy_password>"), redacted);
+    assertTrue(redacted.contains("<apiToken/>"), redacted);
+    assertTrue(redacted.contains("<sql>SELECT '[redacted]'</sql>"), redacted);
+    assertTrue(redacted.contains("<multi>line one\nline two</multi>"), redacted);
+    assertFalse(redacted.contains("hunter2") || redacted.contains("plain"), redacted);
+    assertNull(DEFAULT.redactXml(null));
+  }
 }

@@ -22,7 +22,7 @@ under the License.
 = hop mcp
 
 `hop mcp` fills a knowledge store with what an AI assistant needs to know about Hop and about a project: the transform, action and metadata types of the Hop installation, and the pipelines, workflows, metadata and variable names of the project, with how they refer to each other.
-`hop mcp serve` is an MCP (Model Context Protocol) server that reads that store to answer an assistant's questions.
+`hop mcp serve` is an MCP (Model Context Protocol) server that reads that store to answer an assistant's questions, and can let the assistant propose changes to the project's pipelines and workflows for a person to review.
 
 The MCP plugin is not part of the standard Hop client, so `hop mcp` only exists once the plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].
 
@@ -108,17 +108,55 @@ Stdout carries the protocol only: while serving, Hop logs to stderr.
 === Tools
 
 What the server offers depends on the scopes the MCP configuration allows.
-So far there is one scope, *Read tools*, on by default.
 
 [options="header"]
 |===
-|Tool|What it does
-|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
-|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes.
-|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. Only offered when the store can search; the SQLite store can.
+|Scope|Tool|What it does
+|Read tools|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
+|Read tools|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes.
+|Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. Only offered when the store can search; the SQLite store can.
+|Propose tools|`propose_pipeline_change`|Proposes a change to a pipeline of the project, or a new one with `create`, as a list of edit operations. See <<Proposals>>.
+|Propose tools|`propose_workflow_change`|The same for a workflow.
+|Propose tools|`get_proposal`|Returns a proposal by id, with the whole file as it will be.
+|Propose tools|`list_proposals`|Lists the proposals the server keeps.
 |===
 
-All tools are read-only.
+*Read tools* is on by default, *Propose tools* is off.
+The read tools and `get_proposal` and `list_proposals` are read-only.
+
+=== Proposals
+
+A propose tool takes the path of a pipeline (`.hpl`) or workflow (`.hwf`), relative to the project home, and a list of edits.
+The server checks the edits, applies them to a copy of the file, runs the static checks on the copy and keeps the result as a proposal.
+Nothing is written to the project.
+
+[options="header"]
+|===
+|Edit (`op`)|Fields
+|`add_transform`, `add_action`|`name`, `pluginId`, `x`, `y`, optional `properties`; `add_transform` optionally takes the settings from a `transformXml`
+|`delete_transform`, `delete_action`|`name`
+|`rename_transform`, `rename_action`|`name`, `newName`
+|`configure_transform`, `configure_action`|`name`, `properties`: keys as in the file, dotted for a nested property, such as `file.name`
+|`replace_transform`, `replace_action`|`name`, `transformXml` or `actionXml`
+|`move_transform`, `move_action`|`name`, `x`, `y`
+|`add_hop`|`from`, `to`, optional `enabled` (true by default); for a workflow also `evaluation` (true by default) and `unconditional` (false by default)
+|`delete_hop`|`from`, `to`
+|`change_hop`|`from`, `to`, and what changes: `enabled`, or for a workflow `evaluation` and `unconditional`
+|`add_note`|`text`, `x`, `y`, optional `width` and `height`
+|===
+
+A proposal returns:
+
+* an `id`, to ask for it again with `get_proposal`;
+* a unified `diff` of the file as Hop saves it, before and after the edits, so changes Hop makes to the format of an older file on save don't show;
+* `warnings` about edits that could be applied but deserve a look;
+* the `findings` of the static checks on the changed file, the checks Verify also runs that connect to nothing; `isNew` marks a finding the file doesn't have now.
+
+When an edit can't be applied, such as a hop to a transform that doesn't exist, no proposal is made and the error lists every such edit.
+A proposal of a change to a file that the edits don't change is refused, and so is a path that leaves the project home, names a hidden file or folder or matches the *Excluded files* of the MCP configuration.
+
+The server keeps proposals in memory for the *Proposal expiry* of the MCP configuration, 60 minutes by default, and no more than 100: the oldest goes first.
+They are gone once the server stops.
 
 === Redaction
 
@@ -127,4 +165,6 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A node whose name matches one of the *Redact patterns* of the MCP configuration, such as a variable `DB_PASSWORD`, keeps its id, label and name, and its description and properties are replaced by `[redacted]`.
 * A property or description whose name or value matches a pattern is replaced by `[redacted]`.
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
+* In the diff and file of a proposal, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
+Proposals do serve the other settings of the pipelines and workflows they change, such as SQL; leave *Propose tools* off when an MCP client may not see those.
 * A search doesn't return a node that only matched in redacted text.

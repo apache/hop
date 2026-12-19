@@ -1,0 +1,10 @@
+{
+  "description": "Serves the knowledge store with the read and propose tools",
+  "knowledgeStore": "knowledge",
+  "harvestingRuntime": true,
+  "harvestingProject": true,
+  "excludedFiles": "archive/.*",
+  "readScope": true,
+  "proposeScope": true,
+  "name": "propose"
+}

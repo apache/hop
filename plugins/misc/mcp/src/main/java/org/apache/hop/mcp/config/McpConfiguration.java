@@ -17,8 +17,11 @@
 
 package org.apache.hop.mcp.config;
 
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.plugin.GuiElementType;
@@ -54,6 +57,8 @@ public class McpConfiguration extends HopMetadataBase implements IHopMetadata {
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "McpConfiguration-Options";
 
   /** The redact patterns of a new configuration. */
+  public static final String DEFAULT_PROPOSAL_EXPIRY_MINUTES = "60";
+
   public static final String DEFAULT_REDACT_PATTERNS = "*PASSWORD*,*TOKEN*,*SECRET*";
 
   private static final String GROUP = "i18n::McpConfiguration.Group.Harvest";
@@ -133,6 +138,30 @@ public class McpConfiguration extends HopMetadataBase implements IHopMetadata {
   private boolean readScope;
 
   @GuiWidgetElement(
+      id = "proposeScope",
+      order = "0102",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::McpConfiguration.proposeScope.Label",
+      toolTip = "i18n::McpConfiguration.proposeScope.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_SERVE)
+  @HopMetadataProperty
+  private boolean proposeScope;
+
+  @GuiWidgetElement(
+      id = "proposalExpiryMinutes",
+      order = "0104",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.TEXT,
+      label = "i18n::McpConfiguration.proposalExpiryMinutes.Label",
+      toolTip = "i18n::McpConfiguration.proposalExpiryMinutes.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_SERVE)
+  @HopMetadataProperty
+  private String proposalExpiryMinutes;
+
+  @GuiWidgetElement(
       id = "redactPatterns",
       order = "0110",
       parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
@@ -149,6 +178,26 @@ public class McpConfiguration extends HopMetadataBase implements IHopMetadata {
     harvestingProject = true;
     readScope = true;
     redactPatterns = DEFAULT_REDACT_PATTERNS;
+    proposalExpiryMinutes = DEFAULT_PROPOSAL_EXPIRY_MINUTES;
+  }
+
+  /**
+   * The excluded files as a regular expression, with variables resolved; null when none are
+   * excluded.
+   */
+  public Pattern excludedFilesPattern(IVariables variables) throws HopException {
+    if (StringUtils.isBlank(excludedFiles)) {
+      return null;
+    }
+    try {
+      return Pattern.compile(variables.resolve(excludedFiles));
+    } catch (PatternSyntaxException e) {
+      throw new HopException(
+          "The excluded files of MCP configuration '"
+              + getName()
+              + "' are not a valid regular expression",
+          e);
+    }
   }
 
   /**

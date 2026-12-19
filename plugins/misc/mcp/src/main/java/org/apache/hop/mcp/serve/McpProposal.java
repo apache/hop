@@ -1,0 +1,64 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.mcp.serve;
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * A change to one pipeline or workflow that the propose tools worked out and validated, without
+ * writing it to the project.
+ *
+ * @param id what a client names the proposal by
+ * @param type {@code pipeline} or {@code workflow}
+ * @param path the file, relative to the project home
+ * @param create true for a new file
+ * @param baseHash the SHA-256 of the file as it was read, so that applying the proposal can tell
+ *     the file changed since; null for a new file
+ * @param xml the file as it will be
+ * @param diff a unified diff of the file as Hop saves it, before and after the edits
+ * @param warnings what checking the edits had to say, by edit
+ * @param findings what the static checks find in the file as it will be
+ * @param created when the proposal was made
+ * @param expires when it is forgotten
+ */
+public record McpProposal(
+    String id,
+    String type,
+    String path,
+    boolean create,
+    String baseHash,
+    String xml,
+    String diff,
+    List<String> warnings,
+    List<Finding> findings,
+    Instant created,
+    Instant expires) {
+
+  /**
+   * A problem a static check finds.
+   *
+   * @param severity {@code error} or {@code warning}
+   * @param code the code of the check, or null
+   * @param source the transform or action it is about, or null
+   * @param message what is wrong
+   * @param isNew true when the file as it is now does not have it
+   */
+  public record Finding(
+      String severity, String code, String source, String message, boolean isNew) {}
+}

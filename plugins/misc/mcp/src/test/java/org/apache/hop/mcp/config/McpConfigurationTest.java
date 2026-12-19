@@ -54,6 +54,9 @@ class McpConfigurationTest {
     assertTrue(configuration.isHarvestingRuntime());
     assertTrue(configuration.isHarvestingProject());
     assertTrue(configuration.isReadScope());
+    assertFalse(configuration.isProposeScope());
+    assertEquals(
+        McpConfiguration.DEFAULT_PROPOSAL_EXPIRY_MINUTES, configuration.getProposalExpiryMinutes());
     assertEquals(McpConfiguration.DEFAULT_REDACT_PATTERNS, configuration.getRedactPatterns());
   }
 
@@ -62,11 +65,14 @@ class McpConfigurationTest {
     McpConfiguration configuration =
         load(
             "{\"name\":\"n\",\"harvestingRuntime\":false,\"harvestingProject\":false,"
-                + "\"readScope\":false,\"redactPatterns\":\"*KEY*\"}");
+                + "\"readScope\":false,\"proposeScope\":true,\"proposalExpiryMinutes\":\"5\","
+                + "\"redactPatterns\":\"*KEY*\"}");
 
     assertFalse(configuration.isHarvestingRuntime());
     assertFalse(configuration.isHarvestingProject());
     assertFalse(configuration.isReadScope());
+    assertTrue(configuration.isProposeScope());
+    assertEquals("5", configuration.getProposalExpiryMinutes());
     assertEquals("*KEY*", configuration.getRedactPatterns());
   }
 }
