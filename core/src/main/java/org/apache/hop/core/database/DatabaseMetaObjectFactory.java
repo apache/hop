@@ -17,6 +17,7 @@
 
 package org.apache.hop.core.database;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -58,6 +59,11 @@ public class DatabaseMetaObjectFactory implements IHopMetadataObjectFactory {
       database.setPluginName(plugin.getName());
     }
     return object;
+  }
+
+  @Override
+  public List<String> getObjectIds() {
+    return IHopMetadataObjectFactory.pluginIds(DatabasePluginType.class);
   }
 
   @Override

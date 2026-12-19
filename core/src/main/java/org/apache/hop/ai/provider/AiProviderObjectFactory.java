@@ -17,6 +17,7 @@
 
 package org.apache.hop.ai.provider;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopMissingPluginsException;
 import org.apache.hop.core.plugins.IPlugin;
@@ -57,6 +58,11 @@ public class AiProviderObjectFactory implements IHopMetadataObjectFactory {
       provider.setPluginName(plugin.getName());
     }
     return object;
+  }
+
+  @Override
+  public List<String> getObjectIds() {
+    return IHopMetadataObjectFactory.pluginIds(AiProviderPluginType.class);
   }
 
   @Override

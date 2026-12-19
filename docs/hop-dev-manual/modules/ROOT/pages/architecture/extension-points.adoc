@@ -28,6 +28,9 @@ The names are the constants of two enums:
 * `HopGuiExtensionPoint` in `org.apache.hop.ui.hopgui` (ui): file dialogs, the explorer and a few Hop GUI updates.
 
 A listener names the moment in `extensionPointId`; the generic type of `IExtensionPoint<T>` is the object Hop hands over.
+
+`hop schema -x` prints the extension points of an installation with the plugins that listen for each, and `ExtensionPointList.list()` gives the same list in code; see xref:{page-component-version}@manual::hop-tools/hop-schema.adoc[hop schema].
+It describes the `HopExtensionPoint` constants. The `HopGuiExtensionPoint` constants are in the ui module: a plugin that listens for one is listed under its id, without a description.
 Extension points run on the thread that fires them, one listener after the other, so a slow listener slows down the run.
 
 == A pipeline run on the local engine

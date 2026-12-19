@@ -18,6 +18,7 @@
 
 package org.apache.hop.datastream.plugin;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
@@ -146,6 +147,11 @@ public interface IDataStream extends Cloneable {
       dataStream.setPluginId(annotation.id());
       dataStream.setPluginName(annotation.name());
       return dataStream;
+    }
+
+    @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(DataStreamPluginType.class);
     }
 
     @Override

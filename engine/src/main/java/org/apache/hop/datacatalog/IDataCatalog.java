@@ -17,6 +17,7 @@
 
 package org.apache.hop.datacatalog;
 
+import java.util.List;
 import java.util.Optional;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.IPlugin;
@@ -90,6 +91,11 @@ public interface IDataCatalog extends Cloneable, AutoCloseable {
       catalog.setPluginId(plugin.getIds()[0]);
       catalog.setPluginName(plugin.getName());
       return catalog;
+    }
+
+    @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(DataCatalogPluginType.class);
     }
 
     @Override

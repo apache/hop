@@ -593,6 +593,11 @@ public interface ITransformMeta extends ILegacyXml {
     }
 
     @Override
+    public List<String> getObjectIds() {
+      return IHopMetadataObjectFactory.pluginIds(TransformPluginType.class);
+    }
+
+    @Override
     public String getObjectId(Object object) throws HopException {
       return PluginRegistry.getInstance().getPluginId(TransformPluginType.class, object);
     }

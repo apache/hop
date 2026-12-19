@@ -17,8 +17,13 @@
 
 package org.apache.hop.metadata.api;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopMissingPluginsException;
+import org.apache.hop.core.plugins.IPlugin;
+import org.apache.hop.core.plugins.IPluginType;
+import org.apache.hop.core.plugins.PluginRegistry;
 
 /**
  * This describes a standard interface for instantiating metadata objects and providing the unique
@@ -47,4 +52,24 @@ public interface IHopMetadataObjectFactory {
    * @throws HopException
    */
   String getObjectId(Object object) throws HopException;
+
+  /**
+   * The ids {@link #createObject(String, Object)} accepts, when the factory can list them, such as
+   * the ids of the plugins it makes objects of. A tool that describes the serialized form, such as
+   * a schema, uses them.
+   *
+   * @return the ids, or an empty list when the factory can't tell
+   */
+  default List<String> getObjectIds() {
+    return List.of();
+  }
+
+  /** The id of every registered plugin of a plugin type, for {@link #getObjectIds()}. */
+  static List<String> pluginIds(Class<? extends IPluginType> pluginType) {
+    List<String> ids = new ArrayList<>();
+    for (IPlugin plugin : PluginRegistry.getInstance().getPlugins(pluginType)) {
+      ids.add(plugin.getIds()[0]);
+    }
+    return ids;
+  }
 }
