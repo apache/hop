@@ -44,6 +44,29 @@ public enum ModelType {
     return OPEN_AI;
   }
 
+  /** The type with this code, or {@link #OPEN_AI} when the code is unknown or empty. */
+  public static ModelType fromCode(String code) {
+    for (ModelType type : values()) {
+      if (equalsIgnoreCase(type.code, code)) {
+        return type;
+      }
+    }
+    return OPEN_AI;
+  }
+
+  /**
+   * The type matching this code or description, so a combo holding descriptions and a stored code
+   * both resolve. Falls back to {@link #OPEN_AI}, like {@link #typeFromDescription(String)}.
+   */
+  public static ModelType fromCodeOrDescription(String value) {
+    for (ModelType type : values()) {
+      if (equalsIgnoreCase(type.code, value) || equalsIgnoreCase(type.description, value)) {
+        return type;
+      }
+    }
+    return OPEN_AI;
+  }
+
   public static String[] modelTypeDescriptions() {
     ModelType[] types = ModelType.values();
     String[] descriptions = new String[types.length];

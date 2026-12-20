@@ -52,4 +52,35 @@ class ModelTypeTest {
       assertNotNull(t.description());
     }
   }
+
+  @Test
+  void fromCodeReadsBackEveryCode() {
+    for (ModelType type : ModelType.values()) {
+      assertEquals(type, ModelType.fromCode(type.code()));
+    }
+  }
+
+  @Test
+  void fromCodeOrDescriptionAcceptsBoth() {
+    for (ModelType type : ModelType.values()) {
+      assertEquals(type, ModelType.fromCodeOrDescription(type.code()));
+      assertEquals(type, ModelType.fromCodeOrDescription(type.description()));
+    }
+  }
+
+  @Test
+  void unknownAndEmptyFallBackToOpenAi() {
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCode("NO_SUCH_TYPE"));
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCode(null));
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCodeOrDescription("NO_SUCH_TYPE"));
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCodeOrDescription(null));
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCodeOrDescription(""));
+  }
+
+  @Test
+  void codesAreStableConstantNames() {
+    for (ModelType type : ModelType.values()) {
+      assertEquals(type.name(), type.code());
+    }
+  }
 }
