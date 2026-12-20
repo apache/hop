@@ -717,15 +717,18 @@ public class TransformFn extends TransformBaseFn {
   public void finishBundle(FinishBundleContext context) {
     try {
       // Complete the batch of rows of this bundle: transforms write and flush what they hold.
-      // Then signal the end of the bundle on the transform
+      // Then signal the end of the bundle on the transform, which can write rows too (JSON output
+      // writes its last block), and pass on everything written: rows left behind would be
+      // cleared by the next element
       //
       if (executor != null) {
         executor.batchComplete();
         checkForErrors();
+        executor.finishBundle();
+        checkForErrors();
         outputResults(
             new TransformFinishBundleContext(
                 context, lastWindow != null ? lastWindow : GlobalWindow.INSTANCE));
-        executor.finishBundle();
       }
     } catch (Exception e) {
       numErrors.inc();

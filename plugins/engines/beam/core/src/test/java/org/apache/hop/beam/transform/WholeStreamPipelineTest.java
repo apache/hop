@@ -68,6 +68,8 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
     registry.registerPluginClass(
         LastRowOnlyTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
     registry.registerPluginClass(
+        BundleEndWriterTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
+    registry.registerPluginClass(
         GroupByMeta.class.getName(), TransformPluginType.class, Transform.class);
     registry.registerPluginClass(
         SortRowsMeta.class.getName(), TransformPluginType.class, Transform.class);
@@ -96,6 +98,23 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
     assertTrue(
         batches >= 1 && batches < 100,
         "expected a completed batch per bundle, not per row: " + batches + " for 100 rows");
+  }
+
+  /**
+   * Rows a transform writes when the bundle ends, as JSON output writes its last block, are passed
+   * on. They used to be left behind and cleared by the next element.
+   */
+  @Test
+  void rowsWrittenAtTheEndOfABundleArePassedOn() throws Exception {
+    List<String> lines =
+        runAndGetOutputLines(
+            pipeline(
+                "bundle-end",
+                INPUT_CUSTOMERS_FILE,
+                new BundleEndWriterTransformMeta(),
+                BundleEndWriterTransformMeta.ID));
+
+    assertEquals(100, lines.size());
   }
 
   /** Blocking transform and the like get all rows at once, and see the end of their input once. */
