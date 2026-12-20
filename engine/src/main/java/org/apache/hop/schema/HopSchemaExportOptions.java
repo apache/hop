@@ -66,4 +66,15 @@ public class HopSchemaExportOptions {
       groupType = GuiWidgetGroupType.BOXES,
       group = GROUP)
   private boolean extensionPoints = true;
+
+  @GuiWidgetElement(
+      id = "xmlSchemas",
+      order = "0040",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::HopSchemaExportOptions.XmlSchemas.Label",
+      toolTip = "i18n::HopSchemaExportOptions.XmlSchemas.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP)
+  private boolean xmlSchemas = true;
 }

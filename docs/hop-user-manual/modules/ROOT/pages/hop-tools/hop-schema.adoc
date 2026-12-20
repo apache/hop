@@ -15,17 +15,18 @@ specific language governing permissions and limitations
 under the License.
 ////
 [[HopSchema]]
-:description: hop schema writes a JSON Schema for each metadata type and the list of extension points, for tools and people that write Hop metadata or plugins.
+:description: hop schema writes a JSON Schema for each metadata type, XML Schemas for pipelines and workflows and the list of extension points, and checks pipeline and workflow files against those XML Schemas.
 
 = hop schema
 
 `hop schema` describes what Hop stores and where plugins hook in:
 
 * a JSON Schema (draft 2020-12) for each metadata type, such as database connections or pipeline run configurations, that describes the JSON files in the `metadata` folder of a project
+* an XML Schema for pipelines (`.hpl`), one for workflows (`.hwf`), and one for each transform and action plugin
 * the list of extension points, with the plugins that hook into each
 
-Editors, linters and AI assistants can use the schemas to check a metadata file before Hop reads it.
-The schemas describe the metadata types of the Hop installation that writes them: a plugin installed from the xref:hop-tools/hop-marketplace.adoc[marketplace] adds its own types, and a database connection lists the database types that are installed.
+Editors, linters and AI assistants can use the schemas to check a file before Hop reads it, and `hop schema -V` checks pipelines and workflows with the XML Schemas.
+The schemas describe the Hop installation that writes them: a plugin installed from the xref:hop-tools/hop-marketplace.adoc[marketplace] adds its own metadata types, transforms or actions, and a database connection lists the database types that are installed.
 
 == Usage
 
@@ -33,8 +34,12 @@ The schemas describe the metadata types of the Hop installation that writes them
 ----
 hop schema -o /tmp/hop-schemas          # write every schema and the extension point list
 hop schema -o /tmp/hop-schemas -m       # only the metadata schemas
+hop schema -o /tmp/hop-schemas --xml    # only the XML Schemas
 hop schema -l                           # list the keys of the metadata types
 hop schema -t rdbms                     # print the schema of database connections
+hop schema --list-xsd                   # list the names of the XML Schemas
+hop schema -X transform/TableInput      # print the XML Schema of the Table input transform
+hop schema -V load.hpl main.hwf         # check pipelines and workflows
 hop schema -x                           # print the extension points
 ----
 
@@ -43,18 +48,24 @@ hop schema -x                           # print the extension points
 [options="header", cols="1,3"]
 |===
 |Option|Description
-|`-o`, `--output-folder`|Write the metadata schemas and the extension point list to this folder. The folder is created when it doesn't exist; files that are there are overwritten.
-|`-m`, `--metadata`|With `-o`: write only the metadata schemas.
-|`-x`, `--extension-points`|Print the extension points as JSON. With `-o`: write only the extension point list.
+|`-o`, `--output-folder`|Write the metadata schemas, the XML Schemas and the extension point list to this folder. The folder is created when it doesn't exist; files that are there are overwritten.
+|`-m`, `--metadata`|With `-o`: write the metadata schemas.
+|`--xml`|With `-o`: write the XML Schemas.
+|`-x`, `--extension-points`|Print the extension points as JSON. With `-o`: write the extension point list.
 |`-t`, `--type`|Print the JSON Schema of the metadata type with this key, such as `rdbms` or `pipeline-run-configuration`. A key a type had before it was renamed works too.
 |`-l`, `--list-types`|List the keys of the metadata types.
+|`-X`, `--xsd`|Print an XML Schema: `pipeline`, `workflow`, `transform/<plugin id>` or `action/<plugin id>`, such as `transform/TableInput` or `action/SPECIAL` (the Start action).
+|`--list-xsd`|List the names of the XML Schemas.
+|`-V`, `--validate`|Check one or more pipeline or workflow files. See <<Validate>>.
 |===
+
+With `-o`, `-m`, `--xml` and `-x` choose what is written, and they can be combined. With none of them, everything is written.
 
 When `hop schema` prints a schema or the extension points, standard output holds only the JSON: Hop's start-up messages go to standard error.
 
 == In Hop GUI
 
-*Tools > Export schemas...* writes the same files as `hop schema -o`: choose the folder and whether to write the metadata schemas, the extension points or both.
+*Tools > Export schemas...* writes the same files as `hop schema -o`: choose the folder and whether to write the metadata schemas, the extension points, the XML Schemas or any of them.
 
 == What is written
 
@@ -62,6 +73,8 @@ When `hop schema` prints a schema or the extension points, standard output holds
 |===
 |File|Content
 |`metadata/<key>.schema.json`|The JSON Schema of the metadata type with that key, for example `metadata/rdbms.schema.json`
+|`xml/pipeline.xsd`, `xml/workflow.xsd`|The XML Schema of a pipeline or a workflow file
+|`xml/transforms/<plugin id>.xsd`, `xml/actions/<plugin id>.xsd`|The XML Schema of one transform or action, for example `xml/transforms/TableInput.xsd`
 |`extension-points.json`|The extension points: id, description, the class of the object handed to plugins when known, and the plugins that hook in with their id, description and class
 |===
 
@@ -82,3 +95,45 @@ Besides the standard keywords, a schema carries what Hop knows about a type and 
 |`x-hop-metadata-reference`|On a property that holds the name of another metadata object: the key of that object's type
 |`x-hop-property-type`|What a property holds, such as `RDBMS_CONNECTION` for the name of a database connection
 |===
+
+== XML Schemas
+
+The XML Schemas follow how Hop writes and reads pipeline and workflow files:
+
+* elements may come in any order, and an element Hop leaves out when a value is empty may be missing
+* an element Hop doesn't read is an error: a misspelled setting is ignored when Hop opens the file, so a schema that allowed it would hide the mistake
+* a `Y`/`N` setting holds a value Hop reads as true or false: `Y`, `N`, `yes`, `no`, `true`, `false`, `T` or `F`, in any case, or nothing. Hop reads any other value, including a variable such as `+${PARALLEL}+`, as false, so the schema doesn't allow it.
+* a number holds digits: Hop doesn't resolve a variable there either
+* a choice from a list, such as a field type or a join type, holds one of the values Hop knows
+* a date is a text like `2026/12/19 10:30:00.000`
+
+A transform or action names its plugin in its `type` element, and its settings depend on that plugin.
+An XML Schema can't make the content of an element depend on the text of a child, so `pipeline.xsd` and `workflow.xsd` leave the content of transforms and actions open, and each plugin has a schema of its own whose root is `transform` or `action`.
+
+`pipeline.xsd` also checks the names: every transform has a unique name, and hops and error handling name transforms that exist.
+`workflow.xsd` does the same for actions and hops.
+
+[[Validate]]
+== Validate
+
+`hop schema -V` checks each file with `pipeline.xsd` or `workflow.xsd`, told apart by its root element, and then each transform or action with the schema of its plugin:
+
+[source,bash]
+----
+$ hop schema -V rejected-rows.hpl main.hwf
+rejected-rows.hpl: error at line 53, column 16 in transform 'Generate rows' (RowGenerator): cvc-complex-type.2.4.a: Invalid content was found starting with element 'nulif'. One of '{name, type, format, length, precision, currency, decimal, group, nullif, set_empty_string}' is expected.
+main.hwf: error at line 241, column 11: cvc-identity-constraint.4.3: Key 'hopTo' with value 'Nowhere' not found for identity constraint of element 'workflow'.
+2 files validated: 2 errors, 0 warnings
+----
+
+Each line gives the file, the line and column, the transform or action, and what is wrong.
+`hop schema -V` exits with 1 when a file has an error and with 0 otherwise.
+
+Some findings are warnings, not errors:
+
+* a transform or action whose plugin isn't installed: its settings are not checked
+* a schema error in a plugin that also reads the settings of older versions: Hop may still read the setting, and saving the file in Hop writes it in the current format
+
+A file Hop saved has no errors.
+Files written by older versions of Hop, by hand or by other tools may hold elements Hop no longer reads.
+Hop ignores them when it opens the file and leaves them out when it saves it: open the file in Hop and save it to remove them.

@@ -40,6 +40,8 @@ class HopGuiSchemaPluginTest {
     options.setMetadata(false);
     assertNull(HopGuiSchemaPlugin.problem(options));
     options.setExtensionPoints(false);
+    assertNull(HopGuiSchemaPlugin.problem(options));
+    options.setXmlSchemas(false);
     assertNotNull(HopGuiSchemaPlugin.problem(options));
   }
 }

@@ -44,9 +44,12 @@ import picocli.CommandLine.Option;
     versionProvider = HopVersionProvider.class,
     mixinStandardHelpOptions = true,
     description =
-        "Describe what Hop stores: a JSON Schema for each metadata type, and the extension points"
-            + " with the plugins that hook into them")
-@HopCommand(id = "schema", description = "Write the schemas of metadata types and extension points")
+        "Describe what Hop stores: a JSON Schema for each metadata type, an XML Schema for"
+            + " pipelines, workflows and each transform and action plugin, and the extension"
+            + " points with the plugins that hook into them")
+@HopCommand(
+    id = "schema",
+    description = "Write the schemas of metadata types, pipelines, workflows and extension points")
 @SuppressWarnings("java:S106") // command line tool: the console is its user interface
 public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
 
@@ -54,14 +57,43 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
       names = {"-o", "--output-folder"},
       paramLabel = "<folder>",
       description =
-          "Write the metadata schemas and the extension point list to this folder; -m or -x"
-              + " writes only one of them")
+          "Write the metadata schemas, the XML Schemas and the extension point list to this"
+              + " folder; -m, --xml or -x writes only those")
   private String outputFolder;
 
   @Option(
       names = {"-m", "--metadata"},
-      description = "With -o: write only the metadata schemas")
+      description = "With -o: write the metadata schemas")
   private boolean metadata;
+
+  @Option(
+      // Not -s: that is the system properties option of every hop command
+      names = {"--xml"},
+      description =
+          "With -o: write the XML Schemas of pipelines, workflows and the transform and action"
+              + " plugins, in the xml folder")
+  private boolean xmlSchemas;
+
+  @Option(
+      names = {"-X", "--xsd"},
+      paramLabel = "<name>",
+      description =
+          "Print an XML Schema: pipeline, workflow, transform/<plugin id> or action/<plugin id>")
+  private String xsd;
+
+  @Option(
+      names = {"-V", "--validate"},
+      paramLabel = "<file>",
+      arity = "1..*",
+      description =
+          "Validate pipeline (.hpl) and workflow (.hwf) files with their XML Schemas: the file,"
+              + " and each transform or action with the schema of its plugin")
+  private List<String> validate;
+
+  @Option(
+      names = {"--list-xsd"},
+      description = "List the names of the XML Schemas")
+  private boolean listXsd;
 
   @Option(
       names = {"-x", "--extension-points"},
@@ -103,7 +135,13 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
    */
   @Override
   public boolean isStdoutReserved() {
-    return outputFolder == null && (type != null || extensionPoints || listTypes);
+    return outputFolder == null
+        && (type != null
+            || extensionPoints
+            || listTypes
+            || xsd != null
+            || listXsd
+            || validate != null);
   }
 
   @Override
@@ -112,9 +150,12 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
         (outputFolder != null ? 1 : 0)
             + (type != null ? 1 : 0)
             + (listTypes ? 1 : 0)
+            + (xsd != null ? 1 : 0)
+            + (listXsd ? 1 : 0)
+            + (validate != null ? 1 : 0)
             + (outputFolder == null && extensionPoints ? 1 : 0);
     if (actions != 1) {
-      err.println("Use one of -o <folder>, -t <key>, -l or -x");
+      err.println("Use one of -o <folder>, -t <key>, -l, -X <name>, --list-xsd, -V <file> or -x");
       if (cmd != null) {
         cmd.usage(err);
       }
@@ -124,14 +165,22 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
     try {
       if (outputFolder != null) {
         FileObject folder = HopVfs.getFileObject(variables.resolve(outputFolder));
+        // Without -m, --xml or -x: all of them
+        boolean all = !metadata && !xmlSchemas && !extensionPoints;
         List<FileObject> written =
             HopSchemaService.export(
-                folder, metadata || !extensionPoints, extensionPoints || !metadata);
+                folder, metadata || all, extensionPoints || all, xmlSchemas || all);
         out.println("Wrote " + written.size() + " files to " + HopVfs.getFriendlyURI(folder));
       } else if (type != null) {
         out.println(HopSchemaService.toJson(HopSchemaService.metadataSchema(type)));
       } else if (listTypes) {
         HopSchemaService.metadataKeys().forEach(out::println);
+      } else if (xsd != null) {
+        out.print(HopXmlSchemas.toXml(HopXmlSchemas.byName(xsd)));
+      } else if (listXsd) {
+        HopXmlSchemas.names().forEach(out::println);
+      } else if (validate != null) {
+        return validate(out);
       } else {
         out.println(HopSchemaService.toJson(HopSchemaService.extensionPoints()));
       }
@@ -140,6 +189,48 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
       err.println(e.getMessage().strip());
       return 1;
     }
+  }
+
+  /**
+   * Validate the files: one line per finding, prefixed with the file, then a summary.
+   *
+   * @return 0 when no file has an error, 1 otherwise
+   */
+  private int validate(PrintStream out) throws HopException {
+    HopXmlSchemaValidator validator = new HopXmlSchemaValidator();
+    int errors = 0;
+    int warnings = 0;
+    for (String filename : validate) {
+      List<HopXmlSchemaValidator.Finding> findings;
+      try {
+        findings = validator.validate(HopVfs.getFileObject(variables.resolve(filename)));
+      } catch (HopException e) {
+        // A file that can't be read: the others are still validated
+        findings =
+            List.of(
+                new HopXmlSchemaValidator.Finding(
+                    HopXmlSchemaValidator.Severity.ERROR, -1, -1, null, e.getMessage().strip()));
+      }
+      for (HopXmlSchemaValidator.Finding finding : findings) {
+        out.println(filename + ": " + finding);
+        if (finding.severity() == HopXmlSchemaValidator.Severity.ERROR) {
+          errors++;
+        } else {
+          warnings++;
+        }
+      }
+    }
+    out.println(
+        count(validate.size(), "file")
+            + " validated: "
+            + count(errors, "error")
+            + ", "
+            + count(warnings, "warning"));
+    return errors == 0 ? 0 : 1;
+  }
+
+  private static String count(int count, String noun) {
+    return count + " " + noun + (count == 1 ? "" : "s");
   }
 
   /**

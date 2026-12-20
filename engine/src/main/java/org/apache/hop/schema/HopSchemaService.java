@@ -126,6 +126,24 @@ public final class HopSchemaService {
    */
   public static List<FileObject> export(
       FileObject folder, boolean metadata, boolean extensionPoints) throws HopException {
+    return export(folder, metadata, extensionPoints, false);
+  }
+
+  /**
+   * Write the schemas to a folder: {@value #METADATA_FOLDER}/&lt;key&gt;{@value #SCHEMA_EXTENSION}
+   * for each metadata type, {@value #EXTENSION_POINTS_FILE}, and the XML Schemas of pipelines,
+   * workflows and their plugins in {@value HopXmlSchemas#XML_FOLDER}.
+   *
+   * @param folder the folder to write to, created when it doesn't exist
+   * @param metadata write the metadata schemas
+   * @param extensionPoints write the extension point list
+   * @param xmlSchemas write the XML Schemas; a plugin whose schema can't be made is logged and left
+   *     out
+   * @return the files written
+   */
+  public static List<FileObject> export(
+      FileObject folder, boolean metadata, boolean extensionPoints, boolean xmlSchemas)
+      throws HopException {
     List<FileObject> written = new ArrayList<>();
     try {
       if (metadata) {
@@ -143,6 +161,23 @@ public final class HopSchemaService {
         FileObject file = folder.resolveFile(EXTENSION_POINTS_FILE);
         write(file, extensionPoints());
         written.add(file);
+      }
+      if (xmlSchemas) {
+        for (String name : HopXmlSchemas.names()) {
+          String xml;
+          try {
+            xml = HopXmlSchemas.toXml(HopXmlSchemas.byName(name));
+          } catch (HopException | RuntimeException e) {
+            HopXmlSchemas.logSkipped(name, e);
+            continue;
+          }
+          FileObject file = folder.resolveFile(HopXmlSchemas.path(name));
+          file.getParent().createFolder();
+          try (OutputStream out = HopVfs.getOutputStream(file, false)) {
+            out.write(xml.getBytes(StandardCharsets.UTF_8));
+          }
+          written.add(file);
+        }
       }
     } catch (IOException e) {
       throw new HopException(
