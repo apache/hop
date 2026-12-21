@@ -239,8 +239,41 @@ Without that option it runs, see above.
 * xref:pipeline/transforms/mergerows.adoc[Merge rows (diff)]
 * xref:pipeline/transforms/multimerge.adoc[Multiway Merge Join]
 
-The Hop GUI knows about this list: when you set the canvas palette filter to a Beam engine these transforms are hidden, and running a pipeline that still contains one is blocked with the reason shown above.
-Group By and Sort Rows depend on their settings, so the palette shows them: the pipeline stops with the reason when Group By has group fields, or when Sort Rows only passes unique rows.
+Other transforms can't work on Beam whatever their settings, and the Beam engines refuse them too:
+
+* They need the Hop engine around them: xref:pipeline/transforms/filesfromresult.adoc[Get files from result], xref:pipeline/transforms/getrowsfromresult.adoc[Get rows from result] and xref:pipeline/transforms/getrecordsfromstream.adoc[Get records from stream] read what the Hop engine hands to a pipeline, and xref:pipeline/transforms/filestoresult.adoc[Set files in result], xref:pipeline/transforms/copyrowstoresult.adoc[Copy rows to result] and xref:pipeline/transforms/setvariable.adoc[Set variables] hand it back. Beam workers have no previous result, parent pipeline or workflow.
+* They work with other transforms of the running pipeline by name: xref:pipeline/transforms/metainject.adoc[Metadata injection], xref:pipeline/transforms/multi-mapping.adoc[Mapping (multiple inputs and outputs)] (use a xref:pipeline/transforms/simple-mapping.adoc[Simple mapping] instead), xref:pipeline/transforms/blockuntiltransformsfinish.adoc[Blocking until transforms finish] and xref:pipeline/transforms/outputtransformmetrics.adoc[Output transforms metrics].
+* Only the Hop engine feeds them rows: xref:pipeline/transforms/injector.adoc[Injector], xref:pipeline/transforms/pipeline-data-probe.adoc[Pipeline data probe], xref:pipeline/transforms/pipeline-logging.adoc[Pipeline logging] and xref:pipeline/transforms/workflow-logging.adoc[Workflow logging].
+* xref:pipeline/transforms/sortedschemamerge.adoc[Sorted schema merge] needs every input sorted, and Beam flattens its inputs into one.
+* They listen on one worker until they are stopped: xref:pipeline/transforms/kafkaconsumer.adoc[Kafka consumer] (use Beam Kafka consume), xref:pipeline/transforms/mqttsubscriber.adoc[MQTT subscriber] (use Beam MQTT input) and xref:pipeline/transforms/azure-event-hubs-listener.adoc[Azure event hubs listener].
+* They write one file on the local disk, which every worker would write on its own: xref:pipeline/transforms/accessoutput.adoc[Microsoft Access output] and xref:pipeline/transforms/sstable-output.adoc[SSTable output].
+* Transforms that declare the engines they run on, such as the native Spark transforms, are refused on the other engines.
+
+These bulk loaders load their rows when their input ends, which a transform on Beam never sees, so they would lose rows without an error.
+The Beam engines refuse them until they load per bundle: use xref:pipeline/transforms/tableoutput.adoc[Table output] instead.
+xref:pipeline/transforms/postgresbulkloader.adoc[PostgreSQL], xref:pipeline/transforms/duckdb-bulkloader.adoc[DuckDB], xref:pipeline/transforms/snowflakebulkloader.adoc[Snowflake], xref:pipeline/transforms/redshift-bulkloader.adoc[Redshift], xref:pipeline/transforms/cratedb-bulkloader.adoc[CrateDB], xref:pipeline/transforms/terafast.adoc[Teradata Fastload], xref:pipeline/transforms/orabulkloader.adoc[Oracle], xref:pipeline/transforms/monetdbbulkloader.adoc[MonetDB], xref:pipeline/transforms/mssqlbulkloader.adoc[SQL Server], xref:pipeline/transforms/verticabulkloader.adoc[Vertica] and xref:pipeline/transforms/mysqlbulkloader.adoc[MySQL].
+
+Some transforms run on Beam, but not with every setting.
+On Beam every worker runs a transform on its own share of the rows, so a transform that counts, groups or does something once would do it per worker.
+The Beam engines refuse these settings:
+
+* xref:pipeline/transforms/abort.adoc[Abort] with a row threshold: every worker counts its own rows.
+* xref:pipeline/transforms/pipeline-executor.adoc[Pipeline executor] and xref:pipeline/transforms/workflow-executor.adoc[Workflow executor] that group rows: set the number of rows to send to 1, without a group field or time.
+* xref:pipeline/transforms/dimensionlookup.adoc[Dimension lookup/update] that updates the dimension: only look it up on Beam.
+* xref:pipeline/transforms/generaterandomvalue.adoc[Generate random value] with a seed: every worker repeats the same numbers.
+* xref:pipeline/transforms/aws-sns-notify.adoc[Amazon SNS notify] that sends once with the first row: send for each row instead.
+* xref:pipeline/transforms/tableoutput.adoc[Table output] that truncates only when there are rows. Without that option the table is truncated once, before the rows come.
+* xref:pipeline/transforms/mongodboutput.adoc[MongoDB output] that truncates the collection.
+* xref:pipeline/transforms/execsql.adoc[Execute SQL script] that runs once, with an input hop, and xref:pipeline/transforms/runssh.adoc[Run SSH commands] with a static command and an input hop.
+* xref:pipeline/transforms/pgvector-upsert.adoc[PGVector upsert] and xref:pipeline/transforms/vector-store-upsert.adoc[Vector store upsert] that delete the document before the upsert.
+* xref:pipeline/transforms/textchunker.adoc[Text chunker] without a source document id field: document ids would repeat.
+* xref:pipeline/transforms/jsonoutput.adoc[JSON output] that passes on blocks of more than one row.
+* xref:pipeline/transforms/javascript.adoc[JavaScript] and xref:pipeline/transforms/script.adoc[Script] with an end script: a transform on Beam never sees the end of its input.
+* xref:pipeline/transforms/watchfiles.adoc[Watch files] without a maximum run time.
+* xref:pipeline/transforms/excelwriter.adoc[Microsoft Excel writer] that uses an existing file for writing: every worker writes files of its own, with its own names. Replace it with a new output file instead.
+
+The Hop GUI knows about these lists: when you set the canvas palette filter to a Beam engine these transforms are hidden, and running a pipeline that still contains one is blocked with the reason shown above.
+Transforms that are refused only with some settings, such as Group By and Sort Rows, stay in the palette: the pipeline stops with the reason when one of them has such a setting.
 
 [#_whole_stream_transforms]
 === Transforms that need the whole stream

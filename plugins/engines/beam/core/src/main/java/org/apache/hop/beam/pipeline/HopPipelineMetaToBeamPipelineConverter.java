@@ -56,6 +56,10 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.metadata.SerializableMetadataProvider;
+import org.apache.hop.core.plugins.EngineCompatibilityResolver;
+import org.apache.hop.core.plugins.IPlugin;
+import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.variables.IVariables;
@@ -109,6 +113,47 @@ public class HopPipelineMetaToBeamPipelineConverter {
       "Sort rows with 'Only pass unique rows' is not supported on Beam. It compares each sorted row with the one before it."
           + ORDERED_ROWS
           + " Use Unique rows (HashSet) or Memory group by instead.";
+
+  /** Why Beam refuses a transform that reads the previous result or a parent's rows. */
+  private static final String NO_PREVIOUS_RESULT =
+      " is not supported on Beam. It reads rows or files that the Hop engine hands to the"
+          + " pipeline, from the previous result or a parent pipeline, and Beam workers never get"
+          + " them: it would read nothing.";
+
+  /** Why Beam refuses a transform that hands rows, files or variables back to the Hop engine. */
+  private static final String NO_RESULT_BACK =
+      " is not supported on Beam. It hands rows, files or variables back to the Hop engine for the"
+          + " workflow or the parent pipeline, and Beam workers have no way back to them: they would"
+          + " be lost.";
+
+  /** Why Beam refuses a transform that works with other transforms of the Hop pipeline. */
+  private static final String NO_OTHER_TRANSFORMS =
+      " is not supported on Beam. It works with other transforms of the running Hop pipeline by"
+          + " name, and on Beam every transform runs on its own on the workers: they are not there.";
+
+  /** Why Beam refuses a transform that the Hop engine feeds itself. */
+  private static final String FED_BY_HOP =
+      " is not supported on Beam. Only the Hop engine feeds it rows, so on Beam it would read"
+          + " nothing.";
+
+  /** Why Beam refuses a reader that listens until it is stopped. */
+  private static final String LISTENS_UNTIL_STOPPED =
+      " is not supported on Beam. It listens on one worker until it is stopped and passes nothing"
+          + " on before that, and it acknowledges messages before Beam has processed them.";
+
+  /** Why Beam refuses a transform that writes one file on the local disk. */
+  private static final String ONE_LOCAL_FILE =
+      " is not supported on Beam. Every worker would write its own copy of the same local file,"
+          + " on its own disk.";
+
+  /**
+   * Why Beam refuses a bulk loader that loads at the end of its input. On Beam a transform never
+   * sees the end of its input, and its last rows are only flushed in dispose(), which Dataflow
+   * doesn't promise to call. These could be made to load per bundle.
+   */
+  private static final String LOADS_AT_THE_END =
+      " is not supported on Beam yet. It loads its rows when its input ends, which a transform on"
+          + " Beam never sees: rows would be lost without an error. Use Table output instead.";
 
   /**
    * Plugin ids Beam refuses to run, mapped to the user-facing reason. The runtime check in {@link
@@ -172,7 +217,62 @@ public class HopPipelineMetaToBeamPipelineConverter {
               "Salesforce bulk load is not supported on Beam. The transform buffers rows and sends them as one Bulk API job, so splitting the rows across workers would open separate jobs."),
           Map.entry(
               BeamConst.STRING_SALESFORCE_BULK_INPUT_PLUGIN_ID,
-              "Salesforce bulk input is not supported on Beam. The transform runs one query job and reads the result pages in order."));
+              "Salesforce bulk input is not supported on Beam. The transform runs one query job and reads the result pages in order."),
+          // Need the previous result or a parent pipeline
+          Map.entry("FilesFromResult", "Get files from result" + NO_PREVIOUS_RESULT),
+          Map.entry("RowsFromResult", "Get rows from result" + NO_PREVIOUS_RESULT),
+          Map.entry("RecordsFromStream", "Get records from stream" + NO_PREVIOUS_RESULT),
+          Map.entry("FilesToResult", "Set files in result" + NO_RESULT_BACK),
+          Map.entry("RowsToResult", "Copy rows to result" + NO_RESULT_BACK),
+          Map.entry("SetVariable", "Set variables" + NO_RESULT_BACK),
+          // Need the other transforms of the Hop pipeline
+          Map.entry(
+              "MetaInject",
+              "Metadata injection"
+                  + NO_OTHER_TRANSFORMS
+                  + " Run the injected pipeline on Beam from a workflow instead."),
+          Map.entry(
+              "MultiMapping",
+              "Mapping (multiple inputs and outputs)"
+                  + NO_OTHER_TRANSFORMS
+                  + " Use a Simple mapping instead."),
+          Map.entry(
+              "BlockUntilTransformsFinish",
+              "Blocking until transforms finish" + NO_OTHER_TRANSFORMS),
+          Map.entry("TransformsMetrics", "Output transforms metrics" + NO_OTHER_TRANSFORMS),
+          Map.entry("StepsMetrics", "Output transforms metrics" + NO_OTHER_TRANSFORMS),
+          Map.entry("Injector", "Injector" + FED_BY_HOP),
+          Map.entry("PipelineDataProbe", "Pipeline data probe" + FED_BY_HOP),
+          Map.entry("PipelineLogging", "Pipeline logging" + FED_BY_HOP),
+          Map.entry("WorkflowLogging", "Workflow logging" + FED_BY_HOP),
+          Map.entry(
+              "SortedSchemaMerge",
+              "Sorted schema merge is not supported on Beam. Beam flattens its inputs into one, and it"
+                  + " needs every input sorted."
+                  + ORDERED_ROWS),
+          // Streaming readers that run until stopped
+          Map.entry(
+              "KafkaConsumer",
+              "Kafka consumer" + LISTENS_UNTIL_STOPPED + " Use Beam Kafka consume instead."),
+          Map.entry(
+              "MQTTSubscriberMeta",
+              "MQTT subscriber" + LISTENS_UNTIL_STOPPED + " Use Beam MQTT input instead."),
+          Map.entry("AzureListener", "Azure event hubs listener" + LISTENS_UNTIL_STOPPED),
+          // One file on the local disk
+          Map.entry("AccessOutput", "Microsoft Access output" + ONE_LOCAL_FILE),
+          Map.entry("SSTableOutput", "SSTable output" + ONE_LOCAL_FILE),
+          // Bulk loaders that load at the end of the input
+          Map.entry("PGBulkLoader", "PostgreSQL bulk loader" + LOADS_AT_THE_END),
+          Map.entry("DuckDbBulkLoader", "DuckDB bulk loader" + LOADS_AT_THE_END),
+          Map.entry("SnowflakeBulkLoader", "Snowflake bulk loader" + LOADS_AT_THE_END),
+          Map.entry("RedshiftBulkLoader", "Redshift bulk loader" + LOADS_AT_THE_END),
+          Map.entry("CrateDBBulkLoader", "CrateDB bulk loader" + LOADS_AT_THE_END),
+          Map.entry("TeraFast", "Teradata Fastload bulk loader" + LOADS_AT_THE_END),
+          Map.entry("OraBulkLoader", "Oracle bulk loader" + LOADS_AT_THE_END),
+          Map.entry("MonetDBBulkLoader", "MonetDB bulk loader" + LOADS_AT_THE_END),
+          Map.entry("MsSqlServerBulkLoader", "SQL Server bulk loader" + LOADS_AT_THE_END),
+          Map.entry("VerticaBulkLoader", "Vertica bulk loader" + LOADS_AT_THE_END),
+          Map.entry("MySqlBulkLoader", "MySQL bulk loader" + LOADS_AT_THE_END));
 
   protected final String runConfigName;
   protected final PipelineRunConfiguration runConfiguration;
@@ -693,7 +793,46 @@ public class HopPipelineMetaToBeamPipelineConverter {
           && BeamSortRowsTransformHandler.isPassingUniqueRows(transformMeta)) {
         throw new HopException(SORT_ROWS_UNIQUE_ROWS);
       }
+      String setting = BeamSettingRefusals.refusal(pipelineMeta, transformMeta, variables);
+      if (setting != null) {
+        throw new HopException(setting);
+      }
+      String declared = declaredRefusal(transformMeta, enginePluginId());
+      if (declared != null) {
+        throw new HopException(declared);
+      }
     }
+  }
+
+  /** The id of the Beam engine plugin this pipeline runs on. */
+  private String enginePluginId() {
+    return runConfiguration.getEngineRunConfiguration().getEnginePluginId();
+  }
+
+  /**
+   * Why the transform's plugin refuses the engine, from the engines its annotation supports or
+   * excludes, or null. The run gate asks the same before the run, but can be told to run anyway:
+   * the converter can't, because the transform would not run on Beam at all.
+   */
+  static String declaredRefusal(TransformMeta transformMeta, String engineId) {
+    IPlugin plugin =
+        PluginRegistry.getInstance()
+            .findPluginWithId(TransformPluginType.class, transformMeta.getTransformPluginId());
+    if (plugin == null
+        || !EngineCompatibilityResolver.resolveAnnotation(plugin, engineId).isUnsupported()) {
+      return null;
+    }
+    String[] supported = plugin.getSupportedEngines();
+    return CONST_TRANSFORM
+        + "'"
+        + transformMeta.getName()
+        + "' ("
+        + plugin.getName()
+        + ") does not run on "
+        + engineId
+        + (supported != null && supported.length > 0
+            ? ": it only runs on " + String.join(", ", supported) + "."
+            : ": its plugin excludes this engine.");
   }
 
   /** Find the Beam Input transforms, return them */
