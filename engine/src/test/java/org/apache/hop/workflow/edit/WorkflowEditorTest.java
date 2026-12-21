@@ -30,12 +30,12 @@ import java.util.List;
 import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
-import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.edit.EditCheck;
 import org.apache.hop.core.edit.IEditUndoListener;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.Point;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.workflow.WorkflowHopMeta;
 import org.apache.hop.workflow.WorkflowMeta;
@@ -52,15 +52,14 @@ import org.apache.hop.workflow.edit.WorkflowEdit.DeleteHop;
 import org.apache.hop.workflow.edit.WorkflowEdit.RenameAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.ReplaceAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.SetActionLocation;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+// A full reset and init. With a bare HopEnvironment.init() the DUMMY action went missing when
+// WorkflowMetaTest had registered a single action into an emptied registry just before: init
+// then skips the scan of action plugins, since that plugin type is already registered.
+@ExtendWith(RestoreHopEngineEnvironmentExtension.class)
 class WorkflowEditorTest {
-
-  @BeforeAll
-  static void initHop() throws Exception {
-    HopEnvironment.init();
-  }
 
   /** An action with properties to configure. */
   @Getter

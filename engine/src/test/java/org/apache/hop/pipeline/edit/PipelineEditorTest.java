@@ -32,7 +32,6 @@ import java.util.Map;
 import java.util.TreeMap;
 import lombok.Getter;
 import lombok.Setter;
-import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.NotePadMeta;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.edit.EditCheck;
@@ -42,6 +41,7 @@ import org.apache.hop.core.gui.Point;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
 import org.apache.hop.pipeline.PipelineHopMeta;
@@ -68,12 +68,15 @@ import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+// A full reset and init, not a bare HopEnvironment.init(): that skips the scan of a plugin type
+// an earlier test already registered a single plugin of. The extension runs before @BeforeAll.
+@ExtendWith(RestoreHopEngineEnvironmentExtension.class)
 class PipelineEditorTest {
 
   @BeforeAll
-  static void initHop() throws Exception {
-    HopEnvironment.init();
+  static void registerTestPlugins() throws Exception {
     PluginRegistry.getInstance()
         .registerPluginClass(
             ConfigurableMeta.class.getName(), TransformPluginType.class, Transform.class);

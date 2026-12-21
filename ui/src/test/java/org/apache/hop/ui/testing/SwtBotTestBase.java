@@ -21,6 +21,9 @@ import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -215,11 +218,13 @@ public abstract class SwtBotTestBase {
    * <p>{@code blockingOpener} receives a parent shell and is expected to construct and open the
    * dialog (the call blocks on the UI thread). {@code interactions} run on a worker thread: they
    * locate the dialog with SWTBot, exercise it, and must close it (e.g. click OK/Cancel) so the
-   * opener returns. Should the interactions fail first, every open shell is closed so the opener
-   * still returns and the failure is reported.
+   * opener returns. Should the interactions fail first, every shell the test opened is closed so
+   * the opener still returns and the failure is reported. Shells that were already open stay: an
+   * earlier test class may keep one for all its tests, such as the Hop GUI of the graph tests.
    */
   protected void withDialog(Consumer<Shell> blockingOpener, Consumer<SWTBot> interactions) {
     ensureDisplay();
+    Set<Shell> openBefore = new HashSet<>(Arrays.asList(display.getShells()));
     Shell parent = new Shell(display, SWT.SHELL_TRIM);
     AtomicReference<Throwable> error = new AtomicReference<>();
     try {
@@ -243,7 +248,7 @@ public abstract class SwtBotTestBase {
                   display.asyncExec(
                       () -> {
                         for (Shell openShell : display.getShells()) {
-                          if (!openShell.isDisposed()) {
+                          if (!openShell.isDisposed() && !openBefore.contains(openShell)) {
                             openShell.close();
                           }
                         }
