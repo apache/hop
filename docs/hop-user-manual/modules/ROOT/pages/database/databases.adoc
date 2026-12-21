@@ -253,6 +253,8 @@ Select a jump host in the list to edit it. `Add` appends one, `Remove` deletes t
 
 All fields accept variables. The passwords and passphrases are stored encrypted in the connection metadata, like the other passwords of the connection.
 
+Hop 2.20 and older do not know jump hosts: they open such a connection without them, and saving the connection there removes them.
+
 === SSH tunnel with a manual JDBC URL
 
 Because the local port of the tunnel is allocated dynamically at runtime, you can't hard-code it into a link:#_advanced_properties[manual JDBC URL]. For connection strings that can't be expressed with the standard host/port/database template - for example an Oracle TCPS descriptor - Hop exposes the forwarded port through the `${sshTunnel.localPort}` variable.

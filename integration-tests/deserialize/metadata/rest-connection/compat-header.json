@@ -1,0 +1,13 @@
+{
+  "headers": [
+    {
+      "name": "X-Tenant",
+      "value": "tenant-secret"
+    }
+  ],
+  "name": "compat-header",
+  "auth_type": "Basic",
+  "base_url": "https://api.example.com",
+  "username": "apiuser",
+  "ignoreSsl": false
+}

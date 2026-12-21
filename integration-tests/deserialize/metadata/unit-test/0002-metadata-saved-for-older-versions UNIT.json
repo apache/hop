@@ -1,0 +1,48 @@
+{
+  "database_replacements": [],
+  "autoOpening": true,
+  "description": "SSH jump hosts and REST connection headers are saved as text, which older Hop versions skip, and keep their secrets encrypted",
+  "persist_filename": "",
+  "test_type": "UNIT_TEST",
+  "variableValues": [],
+  "basePath": "${HOP_UNIT_TESTS_FOLDER}",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "typeKey",
+          "data_set_field": "typeKey"
+        },
+        {
+          "transform_field": "name",
+          "data_set_field": "name"
+        },
+        {
+          "transform_field": "listStoredAs",
+          "data_set_field": "listStoredAs"
+        },
+        {
+          "transform_field": "firstListItem",
+          "data_set_field": "firstListItem"
+        },
+        {
+          "transform_field": "secretEncrypted",
+          "data_set_field": "secretEncrypted"
+        }
+      ],
+      "field_order": [
+        "typeKey",
+        "name",
+        "listStoredAs",
+        "firstListItem",
+        "secretEncrypted"
+      ],
+      "data_set_name": "golden-0002-metadata-saved-for-older-versions",
+      "transform_name": "validate"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0002-metadata-saved-for-older-versions UNIT",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0002-metadata-saved-for-older-versions.hpl"
+}

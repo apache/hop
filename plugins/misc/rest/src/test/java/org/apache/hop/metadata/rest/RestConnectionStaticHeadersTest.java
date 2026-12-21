@@ -19,6 +19,7 @@ package org.apache.hop.metadata.rest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -117,6 +118,20 @@ class RestConnectionStaticHeadersTest {
     assertEquals("${API_USER}", loaded.getHeaders().get(0).getValue());
   }
 
+  /** Saved as JSON text: Hop 2.20 garbles a connection with a list it does not know (#10127). */
+  @Test
+  void headersAreSavedAsJsonText() throws Exception {
+    RestConnection connection = new RestConnection(new Variables());
+    connection.setName("ironclad");
+    connection.setHeaders(List.of(new RestConnectionHeader(USER_HEADER, "${API_USER}")));
+
+    JSONObject json =
+        new JsonMetadataParser<>(RestConnection.class, new MemoryMetadataProvider())
+            .getJsonObject(connection);
+
+    assertInstanceOf(String.class, json.get("headers"), json.toJSONString());
+  }
+
   @Test
   void headerValuesAreStoredEncrypted() throws Exception {
     RestConnection connection = new RestConnection(new Variables());
@@ -134,6 +149,7 @@ class RestConnectionStaticHeadersTest {
     assertEquals("s3cret-key", loaded.getHeaders().get(0).getValue());
   }
 
+  /** Headers saved as a JSON array, as main did before #10127, still load. */
   @Test
   void aValueSavedInPlainTextStillLoads() throws Exception {
     RestConnection connection =

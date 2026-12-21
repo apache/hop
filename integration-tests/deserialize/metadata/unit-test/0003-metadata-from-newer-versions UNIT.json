@@ -1,0 +1,53 @@
+{
+  "database_replacements": [],
+  "autoOpening": true,
+  "description": "Connections saved by a newer Hop, with a list or object this version does not know before their own settings, load complete",
+  "persist_filename": "",
+  "test_type": "UNIT_TEST",
+  "variableValues": [],
+  "basePath": "${HOP_UNIT_TESTS_FOLDER}",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "typeKey",
+          "data_set_field": "typeKey"
+        },
+        {
+          "transform_field": "name",
+          "data_set_field": "name"
+        },
+        {
+          "transform_field": "host",
+          "data_set_field": "host"
+        },
+        {
+          "transform_field": "port",
+          "data_set_field": "port"
+        },
+        {
+          "transform_field": "databaseName",
+          "data_set_field": "databaseName"
+        },
+        {
+          "transform_field": "username",
+          "data_set_field": "username"
+        }
+      ],
+      "field_order": [
+        "typeKey",
+        "name",
+        "host",
+        "port",
+        "databaseName",
+        "username"
+      ],
+      "data_set_name": "golden-0003-metadata-from-newer-versions",
+      "transform_name": "validate"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0003-metadata-from-newer-versions UNIT",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0003-metadata-from-newer-versions.hpl"
+}

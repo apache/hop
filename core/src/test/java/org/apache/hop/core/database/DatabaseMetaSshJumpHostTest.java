@@ -19,6 +19,7 @@ package org.apache.hop.core.database;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,6 +36,7 @@ import org.apache.hop.metadata.serializer.json.JsonMetadataParser;
 import org.apache.hop.metadata.serializer.json.JsonMetadataProvider;
 import org.json.simple.JSONArray;
 import org.json.simple.JSONObject;
+import org.json.simple.parser.JSONParser;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -97,8 +99,10 @@ class DatabaseMetaSshJumpHostTest {
 
     JSONObject json = parser.getJsonObject(databaseMeta);
     JSONObject rdbms = (JSONObject) ((JSONObject) json.get("rdbms")).get("NONE");
-    JSONArray jumpHosts = (JSONArray) rdbms.get("sshTunnelJumpHosts");
-    assertNotNull(jumpHosts, json.toJSONString());
+    // Saved as JSON text: Hop 2.20 garbles a connection with a list it does not know (#10127)
+    Object savedJumpHosts = rdbms.get("sshTunnelJumpHosts");
+    assertInstanceOf(String.class, savedJumpHosts, json.toJSONString());
+    JSONArray jumpHosts = (JSONArray) new JSONParser().parse((String) savedJumpHosts);
     assertEquals(2, jumpHosts.size());
 
     JSONObject first = (JSONObject) jumpHosts.get(0);
@@ -148,6 +152,33 @@ class DatabaseMetaSshJumpHostTest {
     assertEquals("ssh", loaded.getSshTunnelHost());
     assertNotNull(loaded.getSshTunnelJumpHosts());
     assertTrue(loaded.getSshTunnelJumpHosts().isEmpty());
+  }
+
+  /** Jump hosts saved as a JSON array, as main did before #10127, still load. */
+  @Test
+  void jumpHostsSavedAsAJsonArrayStillLoad() throws Exception {
+    String json =
+        "{ \"name\": \"array\", \"rdbms\": { \"NONE\": {"
+            + " \"pluginId\": \"NONE\", \"hostname\": \"db\", \"sshTunnelEnabled\": true,"
+            + " \"sshTunnelJumpHosts\": [ { \"host\": \"bastion1.example.com\","
+            + " \"port\": \"2222\", \"username\": \"alice\","
+            + " \"authenticationMethod\": \"PASSWORD\", \"password\": \"plain-password\" } ],"
+            + " \"sshTunnelHost\": \"ssh\" } } }";
+
+    DatabaseMeta loaded = load(json);
+
+    assertEquals("db", loaded.getHostname());
+    assertEquals("ssh", loaded.getSshTunnelHost());
+    assertEquals(1, loaded.getSshTunnelJumpHosts().size());
+    assertJumpHost(
+        loaded.getSshTunnelJumpHosts().get(0),
+        "bastion1.example.com",
+        "2222",
+        "alice",
+        SshAuthenticationMethod.PASSWORD,
+        "plain-password",
+        null,
+        null);
   }
 
   @Test

@@ -1,0 +1,3 @@
+typeKey,name,listStoredAs,firstListItem,secretEncrypted
+rdbms,compat-jump-host,string,bastion1.example.com,Y
+rest-connection,compat-header,string,X-Tenant,Y

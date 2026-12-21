@@ -144,9 +144,11 @@ public class RestConnection extends HopMetadataBase implements IHopMetadata {
 
   /**
    * Headers sent on every request made through this connection, the connection test included (issue
-   * #9551). A header with the same name set on the request itself wins.
+   * #9551). A header with the same name set on the request itself wins. Saved as JSON text: Hop
+   * 2.20 and older garble a connection with a list they do not know, and skip a text value (issue
+   * #10127).
    */
-  @HopMetadataProperty(key = "headers")
+  @HopMetadataProperty(key = "headers", storeListAsJsonString = true)
   private List<RestConnectionHeader> headers = new ArrayList<>();
 
   @HopMetadataProperty(key = "auth_type")
