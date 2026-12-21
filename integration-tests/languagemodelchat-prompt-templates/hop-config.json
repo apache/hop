@@ -1,0 +1,534 @@
+{
+  "variables" : [
+    {
+      "name" : "HOP_LENIENT_STRING_TO_NUMBER_CONVERSION",
+      "value" : "N",
+      "description" : "System wide flag to allow lenient string to number conversion for backward compatibility. If this setting is set to 'Y', an string starting with digits will be converted successfully into a number. (example: 192.168.1.1 will be converted into 192 or 192.168 or 192168 depending on the decimal and grouping symbol). The default (N) will be to throw an error if non-numeric symbols are found in the string."
+    },
+    {
+      "name" : "HOP_COMPATIBILITY_DB_IGNORE_TIMEZONE",
+      "value" : "N",
+      "description" : "System wide flag to ignore timezone while writing date/timestamp value to the database."
+    },
+    {
+      "name" : "HOP_LOG_SIZE_LIMIT",
+      "value" : "0",
+      "description" : "The log size limit for all pipelines and workflows that don't have the \"log size limit\" property set in their respective properties."
+    },
+    {
+      "name" : "HOP_EMPTY_STRING_DIFFERS_FROM_NULL",
+      "value" : "N",
+      "description" : "NULL vs Empty String. If this setting is set to 'Y', an empty string and null are different. Otherwise they are not"
+    },
+    {
+      "name" : "HOP_MAX_LOG_SIZE_IN_LINES",
+      "value" : "0",
+      "description" : "The maximum number of log lines that are kept internally by Hop. Set to 0 to keep all rows (default)"
+    },
+    {
+      "name" : "HOP_MAX_LOG_TIMEOUT_IN_MINUTES",
+      "value" : "1440",
+      "description" : "The maximum age (in minutes) of a log line while being kept internally by Hop. Set to 0 to keep all rows indefinitely (default)"
+    },
+    {
+      "name" : "HOP_MAX_WORKFLOW_TRACKER_SIZE",
+      "value" : "5000",
+      "description" : "The maximum number of workflow trackers childrens to keep track of. Default value is 5000."
+    },
+    {
+      "name" : "HOP_MAX_ACTIONS_LOGGED",
+      "value" : "5000",
+      "description" : "The maximum number of action results kept in memory for logging purposes."
+    },
+    {
+      "name" : "HOP_MAX_LOGGING_REGISTRY_SIZE",
+      "value" : "10000",
+      "description" : "The maximum number of logging registry entries kept in memory for logging purposes. This is the number of logging objects, a logging object can be a pipeline/workflow/transform/action or a couple of system-level loggers."
+    },
+    {
+      "name" : "HOP_LOG_TAB_REFRESH_DELAY",
+      "value" : "1000",
+      "description" : "The hop log tab refresh delay."
+    },
+    {
+      "name" : "HOP_LOG_TAB_REFRESH_PERIOD",
+      "value" : "1000",
+      "description" : "The hop log tab refresh period."
+    },
+    {
+      "name" : "HOP_PLUGIN_CLASSES",
+      "value" : null,
+      "description" : "A comma delimited list of classes to scan for plugin annotations"
+    },
+    {
+      "name" : "HOP_PLUGIN_PACKAGES",
+      "value" : null,
+      "description" : "A comma delimited list of packages to scan for plugin annotations (warning: slow!!)"
+    },
+    {
+      "name" : "HOP_TRANSFORM_PERFORMANCE_SNAPSHOT_LIMIT",
+      "value" : "0",
+      "description" : "The maximum number of transform performance snapshots to keep in memory. Set to 0 to keep all snapshots indefinitely (default)"
+    },
+    {
+      "name" : "HOP_ROWSET_GET_TIMEOUT",
+      "value" : "50",
+      "description" : "The name of the variable that optionally contains an alternative rowset get timeout (in ms). This only makes a difference for extremely short lived pipelines."
+    },
+    {
+      "name" : "HOP_ROWSET_PUT_TIMEOUT",
+      "value" : "50",
+      "description" : "The name of the variable that optionally contains an alternative rowset put timeout (in ms). This only makes a difference for extremely short lived pipelines."
+    },
+    {
+      "name" : "HOP_CORE_TRANSFORMS_FILE",
+      "value" : null,
+      "description" : "The name of the project variable that will contain the alternative location of the hop-transforms.xml file. You can use this to customize the list of available internal transforms outside of the codebase."
+    },
+    {
+      "name" : "HOP_CORE_WORKFLOW_ACTIONS_FILE",
+      "value" : null,
+      "description" : "The name of the project variable that will contain the alternative location of the hop-workflow-actions.xml file."
+    },
+    {
+      "name" : "HOP_SERVER_OBJECT_TIMEOUT_MINUTES",
+      "value" : "1440",
+      "description" : "This project variable will set a time-out after which waiting, completed or stopped pipelines and workflows will be automatically cleaned up. The default value is 1440 (one day)."
+    },
+    {
+      "name" : "HOP_PIPELINE_PAN_JVM_EXIT_CODE",
+      "value" : null,
+      "description" : "Set this variable to an integer that will be returned as the Pan JVM exit code."
+    },
+    {
+      "name" : "HOP_DISABLE_CONSOLE_LOGGING",
+      "value" : "N",
+      "description" : "Set this variable to 'Y' to disable standard Hop logging to the console. (stdout)"
+    },
+    {
+      "name" : "HOP_REDIRECT_STDERR",
+      "value" : "N",
+      "description" : "Set this variable to Y to redirect stderr to Hop logging."
+    },
+    {
+      "name" : "HOP_REDIRECT_STDOUT",
+      "value" : "N",
+      "description" : "Set this variable to Y to redirect stdout to Hop logging."
+    },
+    {
+      "name" : "HOP_DEFAULT_NUMBER_FORMAT",
+      "value" : null,
+      "description" : "The name of the variable containing an alternative default number format"
+    },
+    {
+      "name" : "HOP_DEFAULT_BIGNUMBER_FORMAT",
+      "value" : null,
+      "description" : "The name of the variable containing an alternative default bignumber format"
+    },
+    {
+      "name" : "HOP_DEFAULT_INTEGER_FORMAT",
+      "value" : null,
+      "description" : "The name of the variable containing an alternative default integer format"
+    },
+    {
+      "name" : "HOP_DEFAULT_DATE_FORMAT",
+      "value" : null,
+      "description" : "The name of the variable containing an alternative default date format"
+    },
+    {
+      "name" : "HOP_DEFAULT_TIMESTAMP_FORMAT",
+      "value" : null,
+      "description" : "The name of the variable containing an alternative default timestamp format"
+    },
+    {
+      "name" : "HOP_DEFAULT_SERVLET_ENCODING",
+      "value" : null,
+      "description" : "Defines the default encoding for servlets, leave it empty to use Java default encoding"
+    },
+    {
+      "name" : "HOP_FAIL_ON_LOGGING_ERROR",
+      "value" : "N",
+      "description" : "Set this variable to Y when you want the workflow/pipeline fail with an error when the related logging process (e.g. to a database) fails."
+    },
+    {
+      "name" : "HOP_AGGREGATION_MIN_NULL_IS_VALUED",
+      "value" : "N",
+      "description" : "Set this variable to 'Y' to set the minimum to NULL if NULL is within an aggregate. Otherwise by default NULL is ignored by the MIN aggregate and MIN is set to the minimum value that is not NULL. See also the variable HOP_AGGREGATION_ALL_NULLS_ARE_ZERO."
+    },
+    {
+      "name" : "HOP_AGGREGATION_ALL_NULLS_ARE_ZERO",
+      "value" : "N",
+      "description" : "Set this variable to 'Y' to return 0 when all values within an aggregate are NULL. Otherwise by default a NULL is returned when all values are NULL."
+    },
+    {
+      "name" : "HOP_COMPATIBILITY_TEXT_FILE_OUTPUT_APPEND_NO_HEADER",
+      "value" : "N",
+      "description" : "Set this variable to Y for backward compatibility for the Text File Output transform. Setting this to Ywill add no header row at all when the append option is enabled, regardless if the file is existing or not."
+    },
+    {
+      "name" : "HOP_PASSWORD_ENCODER_PLUGIN",
+      "value" : "Hop",
+      "description" : "Specifies the password encoder plugin to use by ID (Hop is the default)."
+    },
+    {
+      "name" : "HOP_SYSTEM_HOSTNAME",
+      "value" : null,
+      "description" : "You can use this variable to speed up hostname lookup. Hostname lookup is performed by Hop so that it is capable of logging the server on which a workflow or pipeline is executed."
+    },
+    {
+      "name" : "HOP_SERVER_JETTY_ACCEPTORS",
+      "value" : null,
+      "description" : "A variable to configure jetty option: acceptors for Hop server"
+    },
+    {
+      "name" : "HOP_SERVER_JETTY_ACCEPT_QUEUE_SIZE",
+      "value" : null,
+      "description" : "A variable to configure jetty option: acceptQueueSize for Hop server"
+    },
+    {
+      "name" : "HOP_SERVER_JETTY_RES_MAX_IDLE_TIME",
+      "value" : null,
+      "description" : "A variable to configure jetty option: lowResourcesMaxIdleTime for Hop server"
+    },
+    {
+      "name" : "HOP_COMPATIBILITY_MERGE_ROWS_USE_REFERENCE_STREAM_WHEN_IDENTICAL",
+      "value" : "N",
+      "description" : "Set this variable to Y for backward compatibility for the Merge Rows (diff) transform. Setting this to Y will use the data from the reference stream (instead of the comparison stream) in case the compared rows are identical."
+    },
+    {
+      "name" : "HOP_SPLIT_FIELDS_REMOVE_ENCLOSURE",
+      "value" : "false",
+      "description" : "Set this variable to 'N' to preserve enclosure symbol after splitting the string in the Split fields transform. Changing it to true will remove first and last enclosure symbol from the resulting string chunks."
+    },
+    {
+      "name" : "HOP_ALLOW_EMPTY_FIELD_NAMES_AND_TYPES",
+      "value" : "false",
+      "description" : "Set this variable to 'Y' to allow your pipeline to pass 'null' fields and/or empty types."
+    },
+    {
+      "name" : "HOP_GLOBAL_LOG_VARIABLES_CLEAR_ON_EXPORT",
+      "value" : "false",
+      "description" : "Set this variable to 'N' to preserve global log variables defined in pipeline / workflow Properties -> Log panel. Changing it to 'Y' will clear it when export pipeline / workflow."
+    },
+    {
+      "name" : "HOP_FILE_OUTPUT_MAX_STREAM_COUNT",
+      "value" : "1024",
+      "description" : "This project variable is used by the Text File Output transform. It defines the max number of simultaneously open files within the transform. The transform will close/reopen files as necessary to insure the max is not exceeded"
+    },
+    {
+      "name" : "HOP_FILE_OUTPUT_MAX_STREAM_LIFE",
+      "value" : "0",
+      "description" : "This project variable is used by the Text File Output transform. It defines how many milliseconds to wait between flushes of files opened by the transform. Output is buffered, so slow input stays invisible until the buffer fills or the file is closed. The default is 5000 (5 seconds). A value of 0 uses that default. Set a positive number of milliseconds to change the interval. A negative value, for example -1, disables the interval flush."
+    },
+    {
+      "name" : "HOP_USE_NATIVE_FILE_DIALOG",
+      "value" : "N",
+      "description" : "Set this value to 'Y' if you want to use the system file open/save dialog when browsing files."
+    },
+    {
+      "name" : "HOP_AUTO_CREATE_CONFIG",
+      "value" : "Y",
+      "description" : "Set this value to N if you don't want to automatically create a hop configuration file (hop-config.json) when it's missing"
+    },
+    {
+      "name" : "HOP_ALLOW_UNSUPPORTED",
+      "value" : "N",
+      "description" : "Set to 'Y' to bypass the engine-compatibility gate and run pipelines/workflows that contain transforms or actions marked UNSUPPORTED on the selected engine. Run-scoped, not persisted."
+    },
+    {
+      "name" : "HOP_ALLOW_UNCONSUMED_MAIN_INPUT",
+      "value" : "N",
+      "description" : "Set to 'Y' to start a pipeline that has main hops into transforms that do not consume input. Verify still reports an error. Default N fails init and stops on leftover input."
+    },
+    {
+      "name" : "HOP_TEXT_TAB_SIZE",
+      "value" : "2",
+      "description" : "Number of spaces Tab inserts and Shift+Tab removes on the selected lines of a multi-line text field. A line that already starts with a tab gains another tab. Set the value to 0 to insert a tab. Useful when writing JavaScript, JSON, XML, and similar files that benefit from proper indentation to recognize file or code structures. The default is 2."
+    },
+    {
+      "name" : "HOP_BINARY_FIELDS_AVOID_HEX_PREVIEW",
+      "value" : "false",
+      "description" : "Display the original content of binary fields during preview, not its hexadecimal value."
+    },
+    {
+      "name" : "HOP_TABLE_VIEW_EXTRA_COLUMN_MARGIN",
+      "value" : "0",
+      "description" : "If for some reason the table columns are a bit too narrow, you can give it a bit of extra with manually. (in pixels)"
+    },
+    {
+      "name" : "HOP_QUERY_PREVIEW_TIMEOUT",
+      "value" : "20",
+      "description" : "Default JDBC statement query timeout in seconds for database query preview (0 = unset)."
+    },
+    {
+      "name" : "HOP_DATABASE_CONNECTION_TIMEOUT",
+      "value" : "30",
+      "description" : "Default login/connection timeout in seconds when opening a JDBC database connection (DriverManager.setLoginTimeout). Defaults to 30; set to 0 to impose no timeout. Advisory: some JDBC drivers ignore it."
+    },
+    {
+      "name" : "HOP_DATABASE_SOCKET_TIMEOUT",
+      "value" : "0",
+      "description" : "Default network/socket timeout in seconds applied to a JDBC connection after it is opened (Connection.setNetworkTimeout). 0 (default) means no timeout is imposed. WARNING: when set, any single query/read running longer than this is aborted - use a value large enough for your longest-running SQL. Unsupported drivers are ignored."
+    },
+    {
+      "name" : "HOP_DATABASE_BATCH_RECOVERY",
+      "value" : "",
+      "description" : "Set to LEGACY to handle a failed batch of database writes the way Hop always did, on every connection, also where the database's behaviour with failed batches has been validated. Empty (the default) follows each connection's setting."
+    },
+    {
+      "name" : "HOP_DATABASE_MULTI_ROW_DML",
+      "value" : "",
+      "description" : "Set to DISABLED to write one row per statement on every connection, whatever rows per statement a transform asks for (Table output's INSERT), the way Hop always did. Empty (the default) follows each connection's setting."
+    },
+    {
+      "name" : "XML_ALLOW_DOCTYPE_DECL",
+      "value" : "N",
+      "description" : "A variable allow or disallow doctype declarations in XML"
+    },
+    {
+      "name" : "HOP_SERVER_DETECTION_TIMER",
+      "value" : "",
+      "description" : "The name of the variable that defines the timer used for detecting server nodes"
+    },
+    {
+      "name" : "HOP_AVRO_RECORD_STRING_WITH_SCHEMA",
+      "value" : "N",
+      "description" : "Set this variable to Y to write an Avro record as text with its schema and its data in Avro's JSON encoding, so the text converts back to the record without a schema. With N only the data is written"
+    },
+    {
+      "name" : "HOP_METRIC_DATA_VOLUME",
+      "value" : "N",
+      "description" : "Enable pipeline metric for data volume (bytes in) per transform. When Y or true, each transform tracks estimated bytes read on input."
+    },
+    {
+      "name" : "HOP_PIPELINE_ROWSET_SIZE",
+      "value" : "",
+      "description" : "Name of the environment variable that contains the size of the pipeline rowset size. This overwrites values that you set pipeline settings"
+    },
+    {
+      "name" : "HOP_AES_ENCODER_KEY",
+      "value" : "",
+      "description" : "Key used by the AES/AES2 password encoder plugins. Can also be set as a system property."
+    },
+    {
+      "name" : "HOP_AES_ENCODER_KEY_FILE",
+      "value" : "",
+      "description" : "Path to a file containing the AES/AES2 password encoder key. Used when HOP_AES_ENCODER_KEY is empty."
+    },
+    {
+      "name" : "HOP_IMPORT_ENVIRONMENT_VARIABLES",
+      "value" : "N",
+      "description" : "Set this variable to 'Y' to make operating system environment variables available as Hop variables, so that ${NAME} resolves an exported environment variable. They have the lowest precedence: anything set with -D or in hop-config.json wins."
+    },
+    {
+      "name" : "HOP_FORMAT_LOCALE",
+      "value" : "",
+      "description" : "The FORMAT locale in effect for number, currency and date conversion (for example en_US). Set automatically when a lifecycle environment with a format locale is enabled."
+    },
+    {
+      "name" : "HOP_TIMEZONE",
+      "value" : "",
+      "description" : "The default timezone in effect for date and timestamp conversion (IANA id, for example Europe/Brussels). Set automatically when a lifecycle environment with a timezone is enabled."
+    },
+    {
+      "name" : "HOP_LOG_MARK_MAPPINGS",
+      "value" : "N",
+      "description" : "Set this variable to 'Y' to precede transform/action name in log lines with the complete path to the transform/action. Useful to perfectly identify where a problem happened in our process."
+    },
+    {
+      "name" : "HOP_SERVER_CROSS_SITE_POLICY",
+      "value" : "",
+      "description" : "Which browser requests the Hop server accepts, based on the Sec-Fetch-Site header: 'same-site' (the default) rejects cross-site requests, 'same-origin' also rejects same-site ones, and 'off' disables the check. Clients that send no Sec-Fetch-* headers at all, such as hop-run or the Hop GUI, are never affected."
+    },
+    {
+      "name" : "HOP_SERVER_REFRESH_STATUS",
+      "value" : "",
+      "description" : "A variable to configure refresh for Hop server workflow/pipeline status page"
+    },
+    {
+      "name" : "HOP_MAX_TAB_LENGTH",
+      "value" : "",
+      "description" : "A variable to configure Tab size"
+    },
+    {
+      "name" : "HOP_ZIP_MIN_INFLATE_RATIO",
+      "value" : "",
+      "description" : "A variable to configure the minimum allowed ratio between de- and inflated bytes to detect a zipbomb"
+    },
+    {
+      "name" : "HOP_ZIP_MIN_INFLATE_RATIO_DEFAULT_STRING",
+      "value" : "",
+      "description" : ""
+    },
+    {
+      "name" : "HOP_ZIP_MAX_ENTRY_SIZE",
+      "value" : "4294967295",
+      "description" : "A variable to configure the maximum file size of a single zip entry"
+    },
+    {
+      "name" : "HOP_ZIP_MAX_TEXT_SIZE",
+      "value" : "",
+      "description" : "A variable to configure the maximum number of characters of text that are extracted before an exception is thrown during extracting text from documents"
+    },
+    {
+      "name" : "HOP_ZIP_MAX_TEXT_SIZE_DEFAULT_STRING",
+      "value" : "",
+      "description" : ""
+    },
+    {
+      "name" : "HOP_LICENSE_HEADER_FILE",
+      "value" : "",
+      "description" : "This is the name of the variable which when set should contains the path to a file which will be included in the serialization of pipelines and workflows"
+    },
+    {
+      "name" : "HOP_JSON_INPUT_INCLUDE_NULLS",
+      "value" : "Y",
+      "description" : "Name of the variable to set so that Nulls are considered while parsing JSON files. If HOP_JSON_INPUT_INCLUDE_NULLS is \"Y\" then nulls will be included (default behavior) otherwise they will not be included"
+    },
+    {
+      "name" : "HOP_DEFAULT_BUFFER_POLLING_WAITTIME",
+      "value" : "20",
+      "description" : "This is the default polling frequency for the transforms input buffer (in ms)"
+    },
+    {
+      "name" : "VARIABLE_DEFAULT_DATA_CATALOG",
+      "value" : "",
+      "description" : "The data catalog that the checks of transforms compare the fields they declare with, and that a transform such as Mask fields uses when its own data catalog is empty. A project sets it from its default data catalog. Empty: transforms are not compared with a catalog."
+    },
+    {
+      "name" : "HOP_SERVER_RETRIES",
+      "value" : "0",
+      "description" : "A variable to configure the number of retries for Hop server to send data"
+    },
+    {
+      "name" : "HOP_SERVER_RETRY_BACKOFF_INCREMENTS",
+      "value" : "1000",
+      "description" : "A variable to configure the time in milliseconds to wait before retrying to send data"
+    },
+    {
+      "name" : "HOP_LINEAGE_ENABLED",
+      "value" : "N",
+      "description" : "Set to Y to enable the lineage hub (async dispatch of lineage events to registered sinks)."
+    },
+    {
+      "name" : "HOP_LINEAGE_QUEUE_CAPACITY",
+      "value" : "10000",
+      "description" : "Maximum number of lineage events queued in memory before new events are dropped."
+    },
+    {
+      "name" : "HOP_LINEAGE_BATCH_MAX",
+      "value" : "100",
+      "description" : "Maximum lineage events per batch delivered to sinks."
+    },
+    {
+      "name" : "HOP_LINEAGE_BATCH_LINGER_MS",
+      "value" : "250",
+      "description" : "Maximum time in milliseconds to wait for more lineage events before dispatching a partial batch."
+    },
+    {
+      "name" : "HOP_LINEAGE_SINK_IDS",
+      "value" : "",
+      "description" : "Comma-separated lineage sink plugin ids to enable; leave empty to register all discovered sinks."
+    },
+    {
+      "name" : "HOP_S3_VFS_PART_SIZE",
+      "value" : "",
+      "description" : "Default part size for new files on S3, Acceptable are 5MB as a minimum and 5GB as a maximum value. (Default: 5MB)"
+    }
+  ],
+  "notification.sources" : "[{\"id\":\"github-apache-hop\",\"name\":\"Apache Hop Releases\",\"type\":\"GITHUB_RELEASES\",\"enabled\":true,\"color\":\"#FF5733\",\"properties\":{\"github.owner\":\"apache\",\"poll.intervalMinutes\":\"60\",\"version.minimum\":\"2.21.0-SNAPSHOT\",\"github.includePrereleases\":\"false\",\"github.repo\":\"hop\"}}]",
+  "hopAiConfig" : {
+    "aiEnabled" : false,
+    "defaultProviderName" : "",
+    "allowSendFullXml" : false,
+    "keepConversations" : true,
+    "requestOnClose" : "FINISH_IN_BACKGROUND",
+    "extraContext" : "",
+    "extraContextFiles" : "",
+    "maxToolCalls" : 10,
+    "maxToolResultChars" : 20000,
+    "approvedMcpServers" : [ ]
+  },
+  "LocaleDefault" : "en_BE",
+  "guiProperties" : {
+    "FontFixedSize" : "13",
+    "MaxUndo" : "100",
+    "DarkMode" : "Y",
+    "FontNoteSize" : "13",
+    "ShowOSLook" : "Y",
+    "FontFixedStyle" : "0",
+    "FontNoteName" : ".AppleSystemUIFont",
+    "FontFixedName" : "Monospaced",
+    "FontGraphStyle" : "0",
+    "FontDefaultSize" : "13",
+    "GraphColorR" : "255",
+    "FontGraphSize" : "13",
+    "IconSize" : "32",
+    "BackgroundColorB" : "255",
+    "FontNoteStyle" : "0",
+    "FontGraphName" : ".AppleSystemUIFont",
+    "FontDefaultName" : ".AppleSystemUIFont",
+    "GraphColorG" : "255",
+    "UseGlobalFileBookmarks" : "Y",
+    "FontDefaultStyle" : "0",
+    "GraphColorB" : "255",
+    "BackgroundColorR" : "255",
+    "BackgroundColorG" : "255",
+    "WorkflowDialogStyle" : "RESIZE,MAX,MIN",
+    "LineWidth" : "1",
+    "ContextDialogShowCategories" : "Y",
+    "GraphExtraViewVerticalOrientation" : "Y"
+  },
+  "projectsConfig" : {
+    "enabled" : true,
+    "projectMandatory" : true,
+    "environmentMandatory" : false,
+    "sortByNameLastUsedProjects" : false,
+    "clearingDbCacheWhenSwitching" : true,
+    "defaultProject" : "default",
+    "defaultEnvironment" : null,
+    "standardParentProject" : "default",
+    "standardProjectsFolder" : null,
+    "defaultProjectConfigFile" : "project-config.json",
+    "projectConfigurations" : [
+      {
+        "projectName" : "default",
+        "projectHome" : "${HOP_CONFIG_FOLDER}",
+        "configFilename" : "project-config.json",
+        "readOnly" : false,
+        "group" : null,
+        "tags" : [ ],
+        "tagsAsDisplayString" : ""
+      }
+    ],
+    "lifecycleEnvironments" : [
+      {
+        "name" : "dev",
+        "purpose" : "Testing",
+        "projectName" : "default",
+        "canvasText" : null,
+        "formatLocale" : null,
+        "timeZone" : null,
+        "configurationFiles" : [
+          "${PROJECT_HOME}/dev-env-config.json"
+        ],
+        "attributesMap" : { }
+      }
+    ],
+    "projectLifecycles" : [ ]
+  },
+  "explorer-perspective" : {
+    "lazyLoadingDepth" : "0",
+    "fileLoadingMaxSize" : "16",
+    "fileExplorerVisibleByDefault" : true,
+    "helpOpenMode" : "BROWSER",
+    "activeFileSelection" : true
+  },
+  "gitConfig" : {
+    "enabled" : true,
+    "searchingParentFolders" : false,
+    "fetchAutomatic" : false,
+    "ignoringPositionInDiff" : true
+  },
+  "doNotShowWelcomeDialog" : false
+}

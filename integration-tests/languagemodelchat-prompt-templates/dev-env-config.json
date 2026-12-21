@@ -1,0 +1,9 @@
+{
+  "variables": [
+    {
+      "name": "PROMPT_TEMPLATE_VARIABLE",
+      "value": "resolved-variable",
+      "description": "Used by the prompt template tests: ${PROMPT_TEMPLATE_VARIABLE} in the template text resolves to this value, inside an inserted field value it stays literal"
+    }
+  ]
+}
