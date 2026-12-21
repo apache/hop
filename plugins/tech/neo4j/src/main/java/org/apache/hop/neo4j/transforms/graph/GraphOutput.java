@@ -1801,7 +1801,11 @@ public class GraphOutput extends BaseNeoTransform<GraphOutputMeta, GraphOutputDa
         //
         boolean isNull = napd.sourceValueMeta.isNull(napd.sourceValueData);
 
-        if (!isNull) {
+        // Returned graph data keeps a null property, with a null value, so that every node of a
+        // property set has the same properties, as with Cypher output. Generate graph CSVs makes
+        // its columns from them. An upsert leaves it out, so that it keeps the stored value.
+        //
+        if (!isNull || meta.isReturningGraph()) {
           GraphPropertyData propertyData = new GraphPropertyData();
           propertyData.setId(napd.property.getName());
           GraphPropertyDataType type = GraphPropertyDataType.getTypeFromHop(napd.sourceValueMeta);

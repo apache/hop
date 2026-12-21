@@ -80,7 +80,9 @@ The local engine has the same issue when the transform runs in more than one cop
 |Graph model|the xref:metadata-types/graphs/graph-model.adoc[graph model] to use
 |Batch size (rows)|batch size to use for writing data to the graph database
 |Create indexes?|create indexes before running this transform, on the databases which have them
-|Return graph data?|return the graph data which was written
+|Return graph data?|return the graph data which was written.
+Every node has all its mapped properties: a property whose field is null has a null value.
+Before Hop 2.21 a node left such a property out.
 |Graph output field name|the name of the field to write the graph data to (if `Return graph data?` is enabled)
 |Validate against model?|validate the data against the model.
 This will check if indexes are created for a field that is flagged as primary/indexed, see if a property flagged as mandatory is available when a node is updated and so on.

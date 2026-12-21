@@ -1,0 +1,33 @@
+{
+  "database_replacements": [],
+  "autoOpening": true,
+  "description": "",
+  "persist_filename": "",
+  "test_type": "UNIT_TEST",
+  "variableValues": [],
+  "basePath": "${HOP_UNIT_TESTS_FOLDER}",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "file",
+          "data_set_field": "file"
+        },
+        {
+          "transform_field": "line",
+          "data_set_field": "line"
+        }
+      ],
+      "field_order": [
+        "file",
+        "line"
+      ],
+      "data_set_name": "neo4j-gencsv-graph-output-10075-golden",
+      "transform_name": "result"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "neo4j-gencsv-graph-output-10075-check UNIT",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./tests/neo4j-gencsv-graph-output-10075/neo4j-gencsv-graph-output-10075-check.hpl"
+}

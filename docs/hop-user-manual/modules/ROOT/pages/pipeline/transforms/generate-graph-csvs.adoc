@@ -32,6 +32,18 @@ The headers of the files are for one of these tools:
 * neo4j-admin import: the headers of Neo4j's bulk import tool, which the xref:pipeline/transforms/neo4j-import.adoc[Neo4j import] transform runs.
 * plain column names: just the names, for loading the files into other graph databases, for example with `LOAD CSV` on Memgraph or with the CSV load functions of Apache AGE.
 
+A file has a column for every property of its nodes or relationships.
+A node or relationship that doesn't have one of these properties, or has a null value for it, gets an empty field in that column: neo4j-admin import then sets no property.
+An empty string is written as `""`, which neo4j-admin import sets as an empty string.
+
+NOTE: Before Hop 2.21 a null String value was written as `""`, so neo4j-admin import set an empty string instead of no property.
+The ID column has not changed: a null String ID is still written as `""`.
+
+With the uniqueness strategy None, the transform writes the files as the rows come in: the header of a file has the properties of the first row with nodes or relationships for that file.
+That is enough for the graphs of xref:pipeline/transforms/graph-output.adoc[Graph output] and xref:pipeline/transforms/cypher-output.adoc[Cypher output], which list every mapped property, also when its value is null.
+Graphs read from a database only have the properties that have a value: choose First or Last, so that the headers are built from all the rows.
+A property that isn't in the header of its file stops the transform with an error that names the property and the file.
+
 == Options
 
 [options="header"]
