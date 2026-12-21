@@ -29,18 +29,14 @@ public class HopRow implements Serializable {
     this(null, -1);
   }
 
-  @SuppressWarnings(
-      "javabugs:S2259") // the assertion only runs with assertions enabled and a row is always
-  // supplied
   public HopRow(Object[] row) {
     this(row, -1);
   }
 
-  @SuppressWarnings(
-      "javabugs:S2259") // the assertion only runs with assertions enabled and a row is always
-  // supplied
+  /** A row without values (null) only takes optionalSize -1. */
   public HopRow(Object[] row, int optionalSize) {
-    assert optionalSize <= row.length : "optionalSize needs to be <= row length";
+    assert row == null ? optionalSize < 0 : optionalSize <= row.length
+        : "optionalSize needs to be <= row length";
     this.row = row;
     this.optionalSize = optionalSize;
   }

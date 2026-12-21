@@ -19,15 +19,19 @@ package org.apache.hop.beam.core.coder;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.io.OutputStream;
+import java.io.SequenceInputStream;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.net.InetAddress;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.util.Date;
@@ -36,196 +40,289 @@ import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericRecord;
 import org.apache.beam.sdk.coders.AtomicCoder;
 import org.apache.beam.sdk.coders.CoderException;
+import org.apache.beam.sdk.util.VarInt;
 import org.apache.hop.beam.core.HopRow;
+import org.apache.hop.core.exception.HopFileException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaAvroRecord;
 
+/**
+ * Encodes a Hop row for Beam: every row a runner shuffles, groups, keeps as a side input or holds
+ * in state goes through this coder, so its size is what Dataflow bills as shuffle.
+ *
+ * <p>A row is a format byte, the number of values plus one as a variable-length integer (0 for a
+ * row without values), then each value: a tag byte (0 for null) and the value. Integers, dates and
+ * lengths are variable-length, a boolean is its tag.
+ *
+ * <p>Rows that start with the stream header of {@link java.io.ObjectOutputStream} were written by
+ * earlier Hop versions, which wrote a Java object stream per row. They are still read, so a
+ * streaming job that is updated in place keeps the rows it has in flight.
+ */
 public class HopRowCoder extends AtomicCoder<HopRow> {
+
+  /** The first byte of a row in this format. */
+  private static final int FORMAT_COMPACT = 1;
+
+  /** The first byte of {@link java.io.ObjectOutputStream}'s stream header, the old format. */
+  private static final int FORMAT_LEGACY_OBJECT_STREAM = 0xAC;
+
   /** Distinct from {@link IValueMeta#TYPE_INTEGER}, which is a Hop Long. */
   private static final int INDEX_INTEGER = 1001;
+
+  private static final int TAG_NULL = 0;
+  private static final int TAG_STRING = 1;
+  private static final int TAG_LONG = 2;
+  private static final int TAG_TIMESTAMP = 3;
+  private static final int TAG_DATE = 4;
+  private static final int TAG_TRUE = 5;
+  private static final int TAG_FALSE = 6;
+  private static final int TAG_DOUBLE = 7;
+  private static final int TAG_BIGDECIMAL = 8;
+  private static final int TAG_BINARY = 9;
+  private static final int TAG_INDEX_INTEGER = 10;
+  private static final int TAG_INET = 11;
+  private static final int TAG_AVRO = 12;
+  private static final int TAG_JSON = 13;
+  private static final int TAG_UUID = 14;
+  private static final int TAG_VECTOR = 15;
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
   @Override
-  public void encode(HopRow hopRow, OutputStream outStream) throws IOException {
-
+  public void encode(HopRow hopRow, OutputStream out) throws IOException {
+    out.write(FORMAT_COMPACT);
     Object[] row = hopRow.getRow();
-    ObjectOutputStream out = new ObjectOutputStream(outStream);
-
-    // Length
-    //
     if (row == null) {
-      out.writeInt(-1);
-      return; // all done
-    } else {
-      out.writeInt(hopRow.length());
+      VarInt.encode(0, out);
+      return;
     }
+    int length = hopRow.length();
+    VarInt.encode(length + 1, out);
+    for (int i = 0; i < length; i++) {
+      write(out, row[i]);
+    }
+  }
 
-    // The values
-    //
-    for (int i = 0; i < hopRow.length(); i++) {
-      Object object = row[i];
-      // Null?
-      //
-      out.writeBoolean(object == null);
-
-      if (object != null) {
-        // Type?
-        //
-        int objectType = getObjectType(object);
-        out.writeInt(objectType);
-
-        // The object itself
-        //
-        write(out, objectType, object);
+  private static void write(OutputStream out, Object object) throws IOException {
+    if (object == null) {
+      out.write(TAG_NULL);
+    } else if (object instanceof String string) {
+      out.write(TAG_STRING);
+      writeBytes(out, string.getBytes(StandardCharsets.UTF_8));
+    } else if (object instanceof Long lng) {
+      out.write(TAG_LONG);
+      writeZigZag(out, lng);
+    } else if (object instanceof Timestamp timestamp) {
+      // Before Date: a Timestamp is a Date
+      out.write(TAG_TIMESTAMP);
+      writeZigZag(out, timestamp.getTime());
+      VarInt.encode(timestamp.getNanos(), out);
+    } else if (object instanceof Date date) {
+      out.write(TAG_DATE);
+      writeZigZag(out, date.getTime());
+    } else if (object instanceof Boolean bool) {
+      out.write(bool ? TAG_TRUE : TAG_FALSE);
+    } else if (object instanceof Double dbl) {
+      out.write(TAG_DOUBLE);
+      writeLong(out, Double.doubleToLongBits(dbl));
+    } else if (object instanceof BigDecimal bigDecimal) {
+      out.write(TAG_BIGDECIMAL);
+      writeZigZag(out, bigDecimal.scale());
+      writeBytes(out, bigDecimal.unscaledValue().toByteArray());
+    } else if (object instanceof byte[] bytes) {
+      out.write(TAG_BINARY);
+      writeBytes(out, bytes);
+    } else if (object instanceof Integer integer) {
+      // Indexed Hop values store a java.lang.Integer index, not a Hop Long
+      out.write(TAG_INDEX_INTEGER);
+      writeZigZag(out, integer);
+    } else if (object instanceof InetAddress inetAddress) {
+      out.write(TAG_INET);
+      writeBytes(out, inetAddress.getHostName().getBytes(StandardCharsets.UTF_8));
+      writeBytes(out, inetAddress.getAddress());
+    } else if (object instanceof GenericRecord genericRecord) {
+      out.write(TAG_AVRO);
+      // The schema and the datum, each with its length
+      DataOutputStream dataOutputStream = new DataOutputStream(out);
+      try {
+        new ValueMetaAvroRecord("avro").writeData(dataOutputStream, genericRecord);
+      } catch (HopFileException e) {
+        throw new IOException("Error serializing an Avro record", e);
       }
+      dataOutputStream.flush();
+    } else if (object instanceof JsonNode jsonNode) {
+      out.write(TAG_JSON);
+      writeBytes(out, JSON.writeValueAsBytes(jsonNode));
+    } else if (object instanceof UUID uuid) {
+      out.write(TAG_UUID);
+      writeLong(out, uuid.getMostSignificantBits());
+      writeLong(out, uuid.getLeastSignificantBits());
+    } else if (object instanceof float[] vector) {
+      out.write(TAG_VECTOR);
+      VarInt.encode(vector.length, out);
+      ByteBuffer buffer = ByteBuffer.allocate(vector.length * Float.BYTES);
+      buffer.asFloatBuffer().put(vector);
+      out.write(buffer.array());
+    } else {
+      throw new CoderException(
+          "Data type for object class " + object.getClass().getName() + " isn't supported yet");
     }
-    out.flush();
   }
 
   @Override
-  public HopRow decode(InputStream inStream) throws IOException {
+  public HopRow decode(InputStream in) throws IOException {
+    int format = in.read();
+    switch (format) {
+      case FORMAT_COMPACT:
+        return decodeCompact(in);
+      case FORMAT_LEGACY_OBJECT_STREAM:
+        return decodeLegacy(
+            new SequenceInputStream(
+                new ByteArrayInputStream(new byte[] {(byte) FORMAT_LEGACY_OBJECT_STREAM}), in));
+      case -1:
+        throw new EOFException("No Hop row left to decode");
+      default:
+        throw new CoderException("Unknown Hop row format " + format);
+    }
+  }
 
-    ObjectInputStream in = new ObjectInputStream(inStream);
-
-    Object[] row = null;
-    int length = in.readInt();
+  private static HopRow decodeCompact(InputStream in) throws IOException {
+    int length = VarInt.decodeInt(in) - 1;
     if (length < 0) {
-      return new HopRow(row);
+      return new HopRow();
     }
-    row = new Object[length];
+    Object[] row = new Object[length];
     for (int i = 0; i < length; i++) {
-      // Null?
-      boolean isNull = in.readBoolean();
-      if (!isNull) {
-        int objectType = in.readInt();
-        Object object = read(in, objectType);
-        row[i] = object;
-      }
+      row[i] = read(in);
     }
-
     return new HopRow(row, length);
   }
 
-  @Override
-  public void verifyDeterministic() {
-    // Sure
-  }
-
-  private void write(ObjectOutputStream out, int objectType, Object object) throws IOException {
-    switch (objectType) {
-      case IValueMeta.TYPE_STRING:
+  private static Object read(InputStream in) throws IOException {
+    int tag = in.read();
+    switch (tag) {
+      case TAG_NULL:
+        return null;
+      case TAG_STRING:
+        return new String(readBytes(in), StandardCharsets.UTF_8);
+      case TAG_LONG:
+        return readZigZag(in);
+      case TAG_TIMESTAMP:
         {
-          String string = (String) object;
-          byte[] data = string.getBytes(StandardCharsets.UTF_8);
-          out.writeInt(data.length);
-          out.write(data);
+          Timestamp timestamp = new Timestamp(readZigZag(in));
+          timestamp.setNanos(VarInt.decodeInt(in));
+          return timestamp;
         }
-        break;
-      case IValueMeta.TYPE_INTEGER:
+      case TAG_DATE:
+        return new Date(readZigZag(in));
+      case TAG_TRUE:
+        return Boolean.TRUE;
+      case TAG_FALSE:
+        return Boolean.FALSE;
+      case TAG_DOUBLE:
+        return Double.longBitsToDouble(readLong(in));
+      case TAG_BIGDECIMAL:
         {
-          Long lng = (Long) object;
-          out.writeLong(lng);
+          int scale = (int) readZigZag(in);
+          return new BigDecimal(new BigInteger(readBytes(in)), scale);
         }
-        break;
-      case INDEX_INTEGER:
-        out.writeInt((Integer) object);
-        break;
-      case IValueMeta.TYPE_TIMESTAMP:
+      case TAG_BINARY:
+        return readBytes(in);
+      case TAG_INDEX_INTEGER:
+        return (int) readZigZag(in);
+      case TAG_INET:
         {
-          out.writeLong(((Timestamp) object).getTime());
-          out.writeInt(((Timestamp) object).getNanos());
+          String hostname = new String(readBytes(in), StandardCharsets.UTF_8);
+          return InetAddress.getByAddress(hostname, readBytes(in));
         }
-        break;
-      case IValueMeta.TYPE_DATE:
+      case TAG_AVRO:
+        try {
+          return new ValueMetaAvroRecord("avro").readData(new DataInputStream(in));
+        } catch (HopFileException e) {
+          throw new IOException("Error de-serializing an Avro record", e);
+        }
+      case TAG_JSON:
+        return JSON.readTree(readBytes(in));
+      case TAG_UUID:
+        return new UUID(readLong(in), readLong(in));
+      case TAG_VECTOR:
         {
-          long lng = ((Date) object).getTime();
-          out.writeLong(lng);
+          float[] vector = new float[VarInt.decodeInt(in)];
+          ByteBuffer.wrap(readBytes(in, vector.length * Float.BYTES)).asFloatBuffer().get(vector);
+          return vector;
         }
-        break;
-      case IValueMeta.TYPE_BOOLEAN:
-        {
-          boolean b = (Boolean) object;
-          out.writeBoolean(b);
-        }
-        break;
-      case IValueMeta.TYPE_NUMBER:
-        {
-          Double dbl = (Double) object;
-          out.writeDouble(dbl);
-        }
-        break;
-      case IValueMeta.TYPE_BIGNUMBER:
-        {
-          BigDecimal bd = (BigDecimal) object;
-          out.writeUTF(bd.toString());
-        }
-        break;
-      case IValueMeta.TYPE_BINARY:
-        {
-          byte[] bytes = (byte[]) object;
-          out.writeInt(bytes.length);
-          out.write(bytes);
-        }
-        break;
-      case IValueMeta.TYPE_INET:
-        {
-          InetAddress inetAddress = (InetAddress) object;
-          write(out, IValueMeta.TYPE_STRING, inetAddress.getHostName());
-          out.writeInt(inetAddress.getAddress().length == 4 ? 1 : 2);
-          out.write(inetAddress.getAddress());
-        }
-        break;
-      case IValueMeta.TYPE_AVRO:
-        {
-          // Write the schema and record. This way we can continue to do interesting things later
-          // on.
-          //
-          GenericRecord genericRecord = (GenericRecord) object;
-
-          try {
-            // Write the schema as a JSON string...
-            //
-            out.writeUTF(genericRecord.getSchema().toString(false));
-
-            // Now we perform the binary serialization of the data
-            //
-            ValueMetaAvroRecord valueMeta =
-                new ValueMetaAvroRecord("write", genericRecord.getSchema());
-            DataOutputStream dataOutputStream = new DataOutputStream(out);
-            valueMeta.writeData(dataOutputStream, genericRecord);
-            dataOutputStream.flush();
-          } catch (Exception e) {
-            throw new IOException("Error serializing Avro generic schema and record to String", e);
-          }
-        }
-        break;
-      case IValueMeta.TYPE_JSON:
-        write(out, IValueMeta.TYPE_STRING, JSON.writeValueAsString(object));
-        break;
-      case IValueMeta.TYPE_UUID:
-        {
-          UUID uuid = (UUID) object;
-          out.writeLong(uuid.getMostSignificantBits());
-          out.writeLong(uuid.getLeastSignificantBits());
-        }
-        break;
-      case IValueMeta.TYPE_VECTOR:
-        {
-          float[] vector = (float[]) object;
-          out.writeInt(vector.length);
-          for (float element : vector) {
-            out.writeFloat(element);
-          }
-        }
-        break;
+      case -1:
+        throw new EOFException("A Hop row ended before its last value");
       default:
-        throw new IOException(
-            "Data type not supported yet: " + objectType + " - " + object.toString());
+        throw new CoderException("Unknown Hop value tag " + tag);
     }
   }
 
-  private Object read(ObjectInputStream in, int objectType) throws IOException {
+  private static void writeBytes(OutputStream out, byte[] bytes) throws IOException {
+    VarInt.encode(bytes.length, out);
+    out.write(bytes);
+  }
+
+  private static byte[] readBytes(InputStream in) throws IOException {
+    return readBytes(in, VarInt.decodeInt(in));
+  }
+
+  private static byte[] readBytes(InputStream in, int length) throws IOException {
+    byte[] bytes = in.readNBytes(length);
+    if (bytes.length != length) {
+      throw new EOFException("A Hop row ended inside a value");
+    }
+    return bytes;
+  }
+
+  /** The eight bytes of the value: for values that aren't small numbers. */
+  private static void writeLong(OutputStream out, long value) throws IOException {
+    for (int shift = 56; shift >= 0; shift -= 8) {
+      out.write((int) (value >>> shift));
+    }
+  }
+
+  private static long readLong(InputStream in) throws IOException {
+    long value = 0;
+    for (int i = 0; i < 8; i++) {
+      int b = in.read();
+      if (b < 0) {
+        throw new EOFException("A Hop row ended inside a value");
+      }
+      value = (value << 8) | b;
+    }
+    return value;
+  }
+
+  /** Small negative numbers stay small: -1 is 1, 1 is 2. */
+  private static void writeZigZag(OutputStream out, long value) throws IOException {
+    VarInt.encode((value << 1) ^ (value >> 63), out);
+  }
+
+  private static long readZigZag(InputStream in) throws IOException {
+    long zigZag = VarInt.decodeLong(in);
+    return (zigZag >>> 1) ^ -(zigZag & 1);
+  }
+
+  /** Reads a row of the old format: a Java object stream with int type tags. */
+  private static HopRow decodeLegacy(InputStream inStream) throws IOException {
+    ObjectInputStream in = new ObjectInputStream(inStream);
+    int length = in.readInt();
+    if (length < 0) {
+      return new HopRow();
+    }
+    Object[] row = new Object[length];
+    for (int i = 0; i < length; i++) {
+      boolean isNull = in.readBoolean();
+      if (!isNull) {
+        int objectType = in.readInt();
+        row[i] = readLegacy(in, objectType);
+      }
+    }
+    return new HopRow(row, length);
+  }
+
+  private static Object readLegacy(ObjectInputStream in, int objectType) throws IOException {
     switch (objectType) {
       case IValueMeta.TYPE_STRING:
         {
@@ -279,7 +376,7 @@ public class HopRowCoder extends AtomicCoder<HopRow> {
 
       case IValueMeta.TYPE_INET:
         {
-          String hostname = (String) read(in, IValueMeta.TYPE_STRING);
+          String hostname = (String) readLegacy(in, IValueMeta.TYPE_STRING);
           byte[] addr = new byte[in.readInt() == 1 ? 4 : 16];
           in.readFully(addr);
           return InetAddress.getByAddress(hostname, addr);
@@ -300,7 +397,7 @@ public class HopRowCoder extends AtomicCoder<HopRow> {
         }
 
       case IValueMeta.TYPE_JSON:
-        return JSON.readTree((String) read(in, IValueMeta.TYPE_STRING));
+        return JSON.readTree((String) readLegacy(in, IValueMeta.TYPE_STRING));
 
       case IValueMeta.TYPE_UUID:
         return new UUID(in.readLong(), in.readLong());
@@ -319,51 +416,8 @@ public class HopRowCoder extends AtomicCoder<HopRow> {
     }
   }
 
-  private int getObjectType(Object object) throws CoderException {
-    if (object instanceof String) {
-      return IValueMeta.TYPE_STRING;
-    }
-    if (object instanceof Integer) {
-      // Indexed Hop values store a java.lang.Integer index, not a Hop Long.
-      return INDEX_INTEGER;
-    }
-    if (object instanceof Long) {
-      return IValueMeta.TYPE_INTEGER;
-    }
-    if (object instanceof Timestamp) {
-      return IValueMeta.TYPE_TIMESTAMP;
-    }
-    if (object instanceof Date) {
-      return IValueMeta.TYPE_DATE;
-    }
-    if (object instanceof Boolean) {
-      return IValueMeta.TYPE_BOOLEAN;
-    }
-    if (object instanceof Double) {
-      return IValueMeta.TYPE_NUMBER;
-    }
-    if (object instanceof BigDecimal) {
-      return IValueMeta.TYPE_BIGNUMBER;
-    }
-    if (object instanceof byte[]) {
-      return IValueMeta.TYPE_BINARY;
-    }
-    if (object instanceof InetAddress) {
-      return IValueMeta.TYPE_INET;
-    }
-    if (object instanceof GenericRecord) {
-      return IValueMeta.TYPE_AVRO;
-    }
-    if (object instanceof JsonNode) {
-      return IValueMeta.TYPE_JSON;
-    }
-    if (object instanceof UUID) {
-      return IValueMeta.TYPE_UUID;
-    }
-    if (object instanceof float[]) {
-      return IValueMeta.TYPE_VECTOR;
-    }
-    throw new CoderException(
-        "Data type for object class " + object.getClass().getName() + " isn't supported yet");
+  @Override
+  public void verifyDeterministic() {
+    // The same row always gives the same bytes
   }
 }
