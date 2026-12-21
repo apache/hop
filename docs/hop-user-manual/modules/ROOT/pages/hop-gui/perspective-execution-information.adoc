@@ -81,8 +81,11 @@ Possible action:
 |Double-click on a listed execution
 |The information about the pipeline or workflow will be loaded into a new tab on the right-hand side of the perspective.
 
+|Double-click on *Load more executions*
+|A location lists its 100 newest executions. When it can have older ones, this row is the last one below the location. Every double-click reads 100 more. The filters still apply, so fewer new rows can show up, or none. Clearing the filters goes back to 100.
+
 |Click on the refresh icon
-|The tree is loaded again using the toolbar filters. The default time filter is the last hour. A location can still return only a page of rows for display. The selected executions and locations stay selected.
+|The tree is loaded again using the toolbar filters. The default time filter is the last hour. The selected executions and locations stay selected.
 
 |Click on the image:icons/select-target.svg[width="24px"] select opened execution icon, or press `ALT+F1`
 |The execution shown in the active tab on the right is selected in the tree. This also happens when you open or switch tabs. When a filter hides the execution, the tree selection does not change.

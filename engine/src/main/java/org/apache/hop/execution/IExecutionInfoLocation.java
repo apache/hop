@@ -252,6 +252,17 @@ public interface IExecutionInfoLocation extends Cloneable {
   }
 
   /**
+   * The rows of {@link #listExecutions(IExecutionSelector)}, up to {@link
+   * IExecutionSelector#limit()}, and whether there can be older executions. The default supposes
+   * there are when the list is full. A location that filters after its query has to override this.
+   */
+  default ExecutionListing listNewestExecutions(IExecutionSelector selector) throws HopException {
+    IExecutionSelector active = selector == null ? IExecutionSelector.ALL : selector;
+    List<ListedExecution> listed = listExecutions(active);
+    return new ExecutionListing(listed, listed.size() >= active.limit());
+  }
+
+  /**
    * Get execution data for transforms or an action. The parent ID would typically be a pipeline ID,
    * and you'd get data for all the transforms. You can also get the execution data for specific
    * actions in a workflow (when finished).

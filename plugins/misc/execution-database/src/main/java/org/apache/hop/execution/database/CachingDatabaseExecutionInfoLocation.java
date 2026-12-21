@@ -50,8 +50,10 @@ import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.DefaultExecutionSelector;
 import org.apache.hop.execution.Execution;
 import org.apache.hop.execution.ExecutionInfoLocation;
+import org.apache.hop.execution.ExecutionListing;
 import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.IExecutionInfoLocation;
@@ -771,15 +773,12 @@ public class CachingDatabaseExecutionInfoLocation extends BaseCachingExecutionIn
     }
   }
 
-  /** Same cap as {@link BaseCachingExecutionInfoLocation#findExecutionIDs}. */
-  private static final int LIST_LIMIT = 50;
-
   /**
    * One query of the summary columns. The {@code json} and {@code state_json} documents, which hold
    * the pipeline XML, metadata, and sample rows, are not read.
    */
   @Override
-  public List<ListedExecution> listExecutions(IExecutionSelector selector) throws HopException {
+  public ExecutionListing listNewestExecutions(IExecutionSelector selector) throws HopException {
     final IExecutionSelector active = selector == null ? IExecutionSelector.ALL : selector;
     try {
       StringBuilder sql = new StringBuilder();
@@ -815,15 +814,23 @@ public class CachingDatabaseExecutionInfoLocation extends BaseCachingExecutionIn
       sql.append(" ORDER BY ")
           .append(databaseMeta.quoteField(COL_EXECUTION_START_DATE))
           .append(" DESC");
-      sql.append(databaseMeta.getLimitClause(LIST_LIMIT));
+      // One more than the limit shows whether there are older executions
+      sql.append(databaseMeta.getLimitClause(active.limit() + 1));
 
       return callWithDatabase(
           () -> {
             List<ListedExecution> listed = new ArrayList<>();
+            boolean more = false;
+            int nrRows = 0;
             ResultSet rs = database.openQuery(sql.toString(), paramMeta, params.toArray());
             try {
               Object[] row = database.getRow(rs);
               while (row != null) {
+                if (++nrRows > active.limit()) {
+                  // Also stops here on a database without a limit clause
+                  more = true;
+                  break;
+                }
                 ListedExecution item = toListedExecution(row);
                 if (item != null
                     && active.isSelected(item.execution())
@@ -838,7 +845,7 @@ public class CachingDatabaseExecutionInfoLocation extends BaseCachingExecutionIn
             for (ListedExecution item : listed) {
               copyUpdateTimeWhenUnfinished(item);
             }
-            return listed;
+            return new ExecutionListing(listed, more);
           });
     } catch (Exception e) {
       throw new HopException(
@@ -1006,6 +1013,14 @@ public class CachingDatabaseExecutionInfoLocation extends BaseCachingExecutionIn
       return;
     }
 
+    // A full execution ID overrides the other filters, as in the other locations
+    if (selector.isSelectingByUuid()) {
+      where.add("LOWER(" + databaseMeta.quoteField(COL_ID) + ") = ?");
+      paramMeta.addValueMeta(new ValueMetaString(COL_ID, 100, -1));
+      params.add(selector.filterText().toLowerCase());
+      return;
+    }
+
     LastPeriod dateFilter = selector.startDateFilter();
     if (dateFilter != null && dateFilter != LastPeriod.NONE) {
       LocalDateTime start = dateFilter.calculateStartDate();
@@ -1057,7 +1072,8 @@ public class CachingDatabaseExecutionInfoLocation extends BaseCachingExecutionIn
     }
 
     String filterText = selector.filterText();
-    if (StringUtils.isNotEmpty(filterText) && !selector.isSelectingByUuid()) {
+    if (StringUtils.isNotEmpty(filterText)
+        && !DefaultExecutionSelector.canMatchStartDate(filterText)) {
       String like = "%" + filterText.toLowerCase() + "%";
       where.add(
           "(LOWER("

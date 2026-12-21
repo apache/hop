@@ -48,6 +48,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.databases.h2.H2DatabaseMeta;
 import org.apache.hop.execution.DefaultExecutionSelector;
 import org.apache.hop.execution.Execution;
+import org.apache.hop.execution.ExecutionListing;
 import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.IExecutionSelector;
@@ -967,5 +968,64 @@ class CachingDatabaseExecutionInfoLocationTest {
     entry.setExecutionState(state);
     entry.calculateSummary();
     return entry;
+  }
+
+  @Test
+  void listNewestExecutionsReportsOlderOnes() throws Exception {
+    persistStartedMinutesAgo(3);
+    persistStartedMinutesAgo(2);
+    String newest = persistStartedMinutesAgo(1);
+
+    ExecutionListing page = location.listNewestExecutions(listSelector("", 1));
+    assertEquals(1, page.executions().size());
+    assertEquals(newest, page.executions().getFirst().execution().getId());
+    assertTrue(page.more());
+
+    ExecutionListing all = location.listNewestExecutions(listSelector("", 3));
+    assertEquals(3, all.executions().size());
+    assertFalse(all.more());
+  }
+
+  @Test
+  void listFindsTheShownStartDate() throws Exception {
+    String id = persistStartedMinutesAgo(30);
+    String shown =
+        DefaultExecutionSelector.formatStartDate(
+            location.loadCacheEntry(id).getExecution().getExecutionStartDate());
+
+    ExecutionListing listing = location.listNewestExecutions(listSelector(shown, 10));
+
+    assertEquals(1, listing.executions().size());
+  }
+
+  @Test
+  void listFindsAFullIdOutsideTheTimeFilter() throws Exception {
+    String id = persistStartedMinutesAgo(3 * 24 * 60);
+    persistStartedMinutesAgo(1);
+
+    ExecutionListing listing =
+        location.listNewestExecutions(
+            new DefaultExecutionSelector(
+                true, false, false, false, false, false, id, LastPeriod.ONE_HOUR, 1));
+
+    assertEquals(1, listing.executions().size());
+    assertEquals(id, listing.executions().getFirst().execution().getId());
+    assertFalse(listing.more());
+  }
+
+  private String persistStartedMinutesAgo(int minutes) throws Exception {
+    String id = UUID.randomUUID().toString();
+    CacheEntry entry = sampleEntry(id, "Listed", ExecutionType.Pipeline, false, "Finished");
+    entry
+        .getExecution()
+        .setExecutionStartDate(new Date(System.currentTimeMillis() - minutes * 60_000L));
+    entry.calculateSummary();
+    location.persistCacheEntry(entry);
+    return id;
+  }
+
+  private static DefaultExecutionSelector listSelector(String filterText, int limit) {
+    return new DefaultExecutionSelector(
+        true, false, false, false, false, false, filterText, LastPeriod.NONE, limit);
   }
 }

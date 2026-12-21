@@ -38,11 +38,13 @@ import org.apache.hop.execution.DefaultExecutionSelector;
 import org.apache.hop.execution.Execution;
 import org.apache.hop.execution.ExecutionData;
 import org.apache.hop.execution.ExecutionInfoLocation;
+import org.apache.hop.execution.ExecutionListing;
 import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.IExecutionInfoLocation;
 import org.apache.hop.execution.IExecutionMatcher;
 import org.apache.hop.execution.IExecutionSelector;
+import org.apache.hop.execution.ListedExecution;
 import org.apache.hop.execution.plugin.ExecutionInfoLocationPlugin;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
@@ -254,6 +256,16 @@ public class RemoteExecutionInfoLocation implements IExecutionInfoLocation {
   @Override
   public List<String> findExecutionIDs(IExecutionSelector pruner) throws HopException {
     return DefaultExecutionSelector.findExecutionIDs(this, pruner);
+  }
+
+  @Override
+  public List<ListedExecution> listExecutions(IExecutionSelector selector) throws HopException {
+    return listNewestExecutions(selector).executions();
+  }
+
+  @Override
+  public ExecutionListing listNewestExecutions(IExecutionSelector selector) throws HopException {
+    return DefaultExecutionSelector.listNewestExecutions(this, selector);
   }
 
   @Override

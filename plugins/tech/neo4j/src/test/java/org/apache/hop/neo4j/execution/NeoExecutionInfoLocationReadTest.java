@@ -18,9 +18,11 @@
 package org.apache.hop.neo4j.execution;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
@@ -31,7 +33,11 @@ import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.row.value.ValueMetaDate;
+import org.apache.hop.execution.DefaultExecutionSelector;
+import org.apache.hop.execution.ExecutionListing;
 import org.apache.hop.execution.IExecutionSelector;
+import org.apache.hop.execution.LastPeriod;
+import org.apache.hop.neo4j.execution.builder.CypherQueryBuilder;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -90,14 +96,18 @@ class NeoExecutionInfoLocationReadTest {
 
     List<String> ids =
         new NeoExecutionInfoLocation()
-            .idsOfReadableExecutions(
-                List.of(
-                    execution("good", "Pipeline", LocalDateTime.of(2026, 10, 7, 16, 8, 52)),
-                    execution("bad-type", "PIPELINE", "2026/10/07T16:08:52"),
-                    execution("logging", "Pipeline", "2026/10/07T16:08:52"),
-                    badDetails,
-                    execution("later", "Workflow", "not a date")),
-                IExecutionSelector.ALL);
+                .readableExecutions(
+                    List.of(
+                        execution("good", "Pipeline", LocalDateTime.of(2026, 10, 7, 16, 8, 52)),
+                        execution("bad-type", "PIPELINE", "2026/10/07T16:08:52"),
+                        execution("logging", "Pipeline", "2026/10/07T16:08:52"),
+                        badDetails,
+                        execution("later", "Workflow", "not a date")),
+                    IExecutionSelector.ALL)
+                .executions()
+                .stream()
+                .map(listed -> listed.execution().getId())
+                .toList();
 
     assertEquals(List.of("good", "logging", "later"), ids);
   }
@@ -152,5 +162,44 @@ class NeoExecutionInfoLocationReadTest {
       record.put("n.registrationDate", registrationDate);
     }
     return record;
+  }
+
+  /** The reporter of issue #10126 saw 49 rows for 50 nodes, and no sign of the older ones. */
+  @Test
+  void skippedExecutionDoesNotHideThatThereAreMore() {
+    ExecutionListing listing =
+        new NeoExecutionInfoLocation()
+            .readableExecutions(
+                List.of(
+                    execution("good", "Pipeline", null),
+                    execution("bad-type", "PIPELINE", null),
+                    execution("older", "Pipeline", null)),
+                listSelector("", 2));
+
+    assertEquals(1, listing.executions().size());
+    assertTrue(listing.more());
+  }
+
+  @Test
+  void listQuerySearchesNameAndId() {
+    CypherQueryBuilder query = NeoExecutionInfoLocation.listQuery(listSelector("Load", 100));
+
+    assertTrue(query.cypher().contains("toLower(n.name) CONTAINS $pNameText"), query.cypher());
+    assertTrue(query.cypher().contains("n.id CONTAINS $pIdText"), query.cypher());
+    assertTrue(query.cypher().contains("LIMIT 101"), query.cypher());
+    assertEquals("load", query.parameters().get("pNameText"));
+    assertEquals("Load", query.parameters().get("pIdText"));
+  }
+
+  @Test
+  void listQueryLeavesAStartDateToTheSelector() {
+    CypherQueryBuilder query = NeoExecutionInfoLocation.listQuery(listSelector("2026/11/20", 100));
+
+    assertFalse(query.cypher().contains("CONTAINS"), query.cypher());
+  }
+
+  private static DefaultExecutionSelector listSelector(String filterText, int limit) {
+    return new DefaultExecutionSelector(
+        false, false, false, false, false, false, filterText, LastPeriod.NONE, limit);
   }
 }

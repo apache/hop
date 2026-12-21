@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -46,6 +47,7 @@ import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.DefaultExecutionSelector;
 import org.apache.hop.execution.ExecutionDeleter;
 import org.apache.hop.execution.ExecutionInfoLocation;
 import org.apache.hop.execution.IExecutionInfoLocation;
@@ -75,6 +77,10 @@ import org.json.simple.parser.JSONParser;
 public class OpenSearchExecutionInfoLocation extends BaseCachingExecutionInfoLocation
     implements IExecutionInfoLocation {
   public static final Class<?> PKG = OpenSearchExecutionInfoLocation.class;
+
+  /** OpenSearch refuses to return more documents than this for one search. */
+  private static final int MAX_RESULT_WINDOW = 10000;
+
   private static final String CONST_MAPPING = "/_mapping";
   public static final String STRICT_DATE_OPTIONAL_TIME_FORMAT = "yyyy-MM-dd HH:mm:ss.SSS";
 
@@ -482,11 +488,13 @@ public class OpenSearchExecutionInfoLocation extends BaseCachingExecutionInfoLoc
       String body =
           """
             {
-              "query": "SELECT id, creationDate __FROM_CLAUSE__ __WHERE_CLAUSE__ ORDER BY creationDate DESC LIMIT 50" }
+              "query": "SELECT id, creationDate __FROM_CLAUSE__ __WHERE_CLAUSE__ ORDER BY creationDate DESC LIMIT __LIMIT__" }
             }
           """;
 
       body = body.replace("__FROM_CLAUSE__", "FROM " + actualIndexName);
+      int listLimit = limit > 0 ? limit : IExecutionSelector.DEFAULT_LIMIT;
+      body = body.replace("__LIMIT__", Integer.toString(Math.min(listLimit, MAX_RESULT_WINDOW)));
 
       String whereClause = "";
       String projectClause = projectIdWhereClause(getActiveProjectId());
@@ -506,6 +514,11 @@ public class OpenSearchExecutionInfoLocation extends BaseCachingExecutionInfoLoc
         whereClause =
             addToWhereClause(
                 whereClause, "creationDate >= datetime('" + whereFormat.format(localStart) + "') ");
+      }
+
+      String searchClause = searchWhereClause(selector);
+      if (StringUtils.isNotEmpty(searchClause)) {
+        whereClause = addToWhereClause(whereClause, searchClause);
       }
 
       /*
@@ -780,6 +793,29 @@ public class OpenSearchExecutionInfoLocation extends BaseCachingExecutionInfoLoc
     }
     String escaped = activeProjectId.replace("'", "''");
     return "(projectId = '" + escaped + "' OR projectId IS NULL OR projectId = '')";
+  }
+
+  /**
+   * Search the name and the ID. Both are text fields, which OpenSearch only searches by word: LIKE
+   * on LOWER(name) is refused. The words are letters, digits and underscores: nothing to escape.
+   *
+   * @return the condition, or an empty string when the filter text is left to the selector
+   */
+  static String searchWhereClause(IExecutionSelector selector) {
+    List<String> words =
+        selector == null || selector.isSelectingByUuid()
+            ? List.of()
+            : DefaultExecutionSelector.searchWords(selector.filterText());
+    if (words.isEmpty()) {
+      return "";
+    }
+    return "(" + wordsCondition("name", words) + " OR " + wordsCondition("id", words) + ")";
+  }
+
+  private static String wordsCondition(String field, List<String> words) {
+    return words.stream()
+        .map(word -> "wildcard_query(" + field + ", '*" + word + "*')")
+        .collect(Collectors.joining(" AND ", "(", ")"));
   }
 
   static String createIndexBody() {
