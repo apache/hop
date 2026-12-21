@@ -157,8 +157,8 @@ public class HopPipelineMetaToBeamPipelineConverter {
 
   /**
    * Plugin ids Beam refuses to run, mapped to the user-facing reason. The runtime check in {@link
-   * #validateTransformBeamUsage} consults this map; {@code BeamPipelineEngine.supports} surfaces
-   * the same reason at design time.
+   * #validatePipeline} consults this map; {@code BeamPipelineEngine.supports} surfaces the same
+   * reason at design time.
    *
    * <p>Transforms are banned by plugin id, never by meta class: in an installed Hop a transform's
    * meta class comes from its own plugin class loader, so a class literal on the Beam plugin class
@@ -456,6 +456,9 @@ public class HopPipelineMetaToBeamPipelineConverter {
     try {
       ILogChannel log = LogChannel.GENERAL;
 
+      // Not every caller checked the pipeline before, as the engine does
+      validatePipeline();
+
       Pipeline pipeline = Pipeline.create(pipelineOptions);
 
       pipeline.getCoderRegistry().registerCoderForClass(HopRow.class, new HopRowCoder());
@@ -633,22 +636,10 @@ public class HopPipelineMetaToBeamPipelineConverter {
 
       // Input and output transforms are handled else where.
       //
-      IBeamPipelineTransformHandler transformHandler =
-          transformHandlers.get(transformMeta.getTransformPluginId());
-      if (transformHandler == null
-          && transformMeta.getTransform()
-              instanceof IBeamPipelineTransformHandler iBeamPipelineTransformHandler) {
-        // This metadata knows about Beam...
-        //
-        transformHandler = iBeamPipelineTransformHandler;
-      }
+      IBeamPipelineTransformHandler transformHandler = handlerFor(transformMeta);
 
       if (transformHandler == null
           || (!transformHandler.isInput() && !transformHandler.isOutput())) {
-
-        // Generic transform
-        //
-        validateTransformBeamUsage(transformMeta);
 
         // Lookup all the previous transforms for this one, excluding info transforms like
         // StreamLookup...
@@ -742,16 +733,6 @@ public class HopPipelineMetaToBeamPipelineConverter {
           }
         }
 
-        if (transformHandler != null && transformMeta.isDoingErrorHandling()) {
-          // A native handler has no rows with errors to hand on: the error transform would read
-          // the transform's output instead
-          throw new HopException(
-              "Transform '"
-                  + transformMeta.getName()
-                  + "' runs natively on Beam, which has no error hop: remove the error hop or run"
-                  + " the pipeline on the Local engine. plugin id="
-                  + transformMeta.getTransformPluginId());
-        }
         if (transformHandler == null) {
           transformHandler = genericTransformHandler;
         }
@@ -775,33 +756,78 @@ public class HopPipelineMetaToBeamPipelineConverter {
     }
   }
 
-  private void validateTransformBeamUsage(TransformMeta transformMeta) throws HopException {
-    if (transformMeta == null) {
-      return;
+  /** The handler of its own of a transform, or null when the generic handler runs it. */
+  private IBeamPipelineTransformHandler handlerFor(TransformMeta transformMeta) {
+    IBeamPipelineTransformHandler transformHandler =
+        transformHandlers.get(transformMeta.getTransformPluginId());
+    if (transformHandler == null
+        && transformMeta.getTransform()
+            instanceof IBeamPipelineTransformHandler iBeamPipelineTransformHandler) {
+      // This metadata knows about Beam
+      transformHandler = iBeamPipelineTransformHandler;
+    }
+    return transformHandler;
+  }
+
+  /**
+   * Refuses a pipeline the Beam engines can't run as the local engine does, with every reason at
+   * once. The engine asks this before the once-per-run work of the transforms: a pipeline that is
+   * refused must not truncate or recreate a table first.
+   */
+  public void validatePipeline() throws HopException {
+    List<String> refusals = new ArrayList<>();
+    for (TransformMeta transformMeta : pipelineMeta.getPipelineHopTransforms(false)) {
+      String refusal = refusal(transformMeta);
+      if (refusal != null) {
+        refusals.add(refusal);
+      }
+    }
+    if (!refusals.isEmpty()) {
+      throw new HopException(String.join(Const.CR, refusals));
+    }
+  }
+
+  /** Why Beam can't run the transform, or null when it can. */
+  private String refusal(TransformMeta transformMeta) throws HopException {
+    IBeamPipelineTransformHandler transformHandler = handlerFor(transformMeta);
+    if (transformHandler != null && (transformHandler.isInput() || transformHandler.isOutput())) {
+      return null;
     }
     String pluginId = transformMeta.getTransformPluginId();
-    if (pluginId != null) {
-      String pluginBan = HARD_BANNED_PLUGIN_IDS.get(pluginId);
-      if (pluginBan != null) {
-        throw new HopException(pluginBan);
-      }
-      if (BeamGenericTransformHandler.GROUP_BY_PLUGIN_ID.equals(pluginId)
-          && BeamGenericTransformHandler.hasGroupFields(transformMeta)) {
-        throw new HopException(GROUP_BY_WITH_GROUP_FIELDS);
-      }
-      if (BeamConst.STRING_SORT_ROWS_PLUGIN_ID.equals(pluginId)
-          && BeamSortRowsTransformHandler.isPassingUniqueRows(transformMeta)) {
-        throw new HopException(SORT_ROWS_UNIQUE_ROWS);
-      }
-      String setting = BeamSettingRefusals.refusal(pipelineMeta, transformMeta, variables);
-      if (setting != null) {
-        throw new HopException(setting);
-      }
-      String declared = declaredRefusal(transformMeta, enginePluginId());
-      if (declared != null) {
-        throw new HopException(declared);
-      }
+    if (pluginId == null) {
+      return null;
     }
+    String pluginBan = HARD_BANNED_PLUGIN_IDS.get(pluginId);
+    if (pluginBan != null) {
+      return pluginBan;
+    }
+    if (BeamGenericTransformHandler.GROUP_BY_PLUGIN_ID.equals(pluginId)
+        && BeamGenericTransformHandler.hasGroupFields(transformMeta)) {
+      return GROUP_BY_WITH_GROUP_FIELDS;
+    }
+    if (BeamConst.STRING_SORT_ROWS_PLUGIN_ID.equals(pluginId)
+        && BeamSortRowsTransformHandler.isPassingUniqueRows(transformMeta)) {
+      return SORT_ROWS_UNIQUE_ROWS;
+    }
+    String setting = BeamSettingRefusals.refusal(pipelineMeta, transformMeta, variables);
+    if (setting != null) {
+      return setting;
+    }
+    String declared = declaredRefusal(transformMeta, enginePluginId());
+    if (declared != null) {
+      return declared;
+    }
+    if (transformHandler != null && transformMeta.isDoingErrorHandling()) {
+      // A native handler has no rows with errors to hand on: the error transform would read the
+      // transform's output instead
+      return CONST_TRANSFORM
+          + "'"
+          + transformMeta.getName()
+          + "' runs natively on Beam, which has no error hop: remove the error hop or run the"
+          + " pipeline on the Local engine. plugin id="
+          + pluginId;
+    }
+    return null;
   }
 
   /** The id of the Beam engine plugin this pipeline runs on. */

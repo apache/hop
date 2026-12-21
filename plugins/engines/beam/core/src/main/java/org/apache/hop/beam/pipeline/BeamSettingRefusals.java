@@ -65,7 +65,6 @@ public final class BeamSettingRefusals {
           Map.entry("JsonOutput", BeamSettingRefusals::jsonBlocks),
           Map.entry("ScriptValueMod", BeamSettingRefusals::javascriptEndScript),
           Map.entry("SuperScript", BeamSettingRefusals::scriptEndScript),
-          Map.entry("WatchFiles", BeamSettingRefusals::watchForever),
           Map.entry("TypeExitExcelWriterTransform", BeamSettingRefusals::excelReuseFile));
 
   private BeamSettingRefusals() {}
@@ -249,15 +248,6 @@ public final class BeamSettingRefusals {
         + " its input, so the end script would never run, and every worker would run the start"
         + " script."
         + PER_WORKER;
-  }
-
-  static String watchForever(Node transform, IVariables variables, boolean hasInput) {
-    if (StringUtils.isNotEmpty(value(transform, "maximumRunTime", variables))) {
-      return null;
-    }
-    return "Watch files without a maximum run time is not supported on Beam: it would watch until"
-        + " stopped, and on Beam it passes its rows on only when it is done."
-        + " Set a maximum run time.";
   }
 
   static String excelReuseFile(Node transform, IVariables variables, boolean hasInput) {

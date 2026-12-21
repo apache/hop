@@ -212,15 +212,6 @@ class BeamSettingRefusalsTest {
   }
 
   @Test
-  void watchFilesWithoutAMaximumRunTime() throws Exception {
-    assertNotNull(
-        BeamSettingRefusals.watchForever(transform("<maximumRunTime/>"), variables, true));
-    assertNull(
-        BeamSettingRefusals.watchForever(
-            transform("<maximumRunTime>5</maximumRunTime>"), variables, true));
-  }
-
-  @Test
   void excelWriterThatAddsToAnExistingFile() throws Exception {
     assertNotNull(
         BeamSettingRefusals.excelReuseFile(
