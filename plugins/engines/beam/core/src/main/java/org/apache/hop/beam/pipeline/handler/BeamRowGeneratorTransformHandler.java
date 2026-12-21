@@ -17,7 +17,6 @@
 
 package org.apache.hop.beam.pipeline.handler;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -96,12 +95,8 @@ public class BeamRowGeneratorTransformHandler extends BeamBaseTransformHandler
     }
 
     String rowMetaJson = JsonRowMeta.toJson(rowMetaAndData.getRowMeta());
-    String rowDataXml;
-    try {
-      rowDataXml = rowMetaAndData.getRowMeta().getDataXml(rowMetaAndData.getData());
-    } catch (IOException e) {
-      throw new HopException("Error encoding row as XML", e);
-    }
+    String rowData =
+        StaticHopRowFn.encodeRow(rowMetaAndData.getRowMeta(), rowMetaAndData.getData());
 
     long intervalMs = Const.toLongExpanded(variables.resolve(meta.getIntervalInMs()), -1L);
     if (intervalMs < 0) {
@@ -148,7 +143,7 @@ public class BeamRowGeneratorTransformHandler extends BeamBaseTransformHandler
                   new StaticHopRowFn(
                       transformMeta.getName(),
                       rowMetaJson,
-                      rowDataXml,
+                      rowData,
                       true,
                       currentTimeFieldIndex,
                       previousTimeFieldIndex)));
@@ -189,7 +184,7 @@ public class BeamRowGeneratorTransformHandler extends BeamBaseTransformHandler
           sourceInput.apply(
               ParDo.of(
                   new StaticHopRowFn(
-                      transformMeta.getName(), rowMetaJson, rowDataXml, false, -1, -1)));
+                      transformMeta.getName(), rowMetaJson, rowData, false, -1, -1)));
     }
 
     transformCollectionMap.put(transformMeta.getName(), afterInput);

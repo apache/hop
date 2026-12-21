@@ -70,11 +70,9 @@ public class HopKeyValueFn extends DoFn<HopRow, KV<HopRow, HopRow>> {
       BeamHop.init();
       IRowMeta inputRowMeta = JsonRowMeta.fromJson(inputRowMetaJson);
 
-      // Calculate key indexes
+      // Calculate key indexes. Without key fields every row gets the same, empty key: Memory
+      // group by without group fields aggregates all rows, as on the local engine.
       //
-      if (keyFields.length == 0) {
-        throw new HopException("There are no group fields");
-      }
       keyIndexes = new int[keyFields.length];
       for (int i = 0; i < keyFields.length; i++) {
         keyIndexes[i] = inputRowMeta.indexOfValue(keyFields[i]);
