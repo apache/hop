@@ -23,6 +23,7 @@ import org.apache.beam.sdk.transforms.DoFn;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.beam.core.BeamHop;
 import org.apache.hop.beam.core.HopRow;
+import org.apache.hop.core.database.FastValueFormatter;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.row.IRowMeta;
@@ -40,6 +41,10 @@ public class HopToStringFn extends DoFn<HopRow, String> {
   private final String rowMetaJson;
 
   private transient IRowMeta rowMeta;
+
+  /** Per field: writes the usual values without the JDK formats, or null. */
+  private transient FastValueFormatter[] fastFormatters;
+
   private transient Counter readCounter;
   private transient Counter outputCounter;
   private transient Counter errorCounter;
@@ -72,6 +77,10 @@ public class HopToStringFn extends DoFn<HopRow, String> {
       //
       BeamHop.init();
       rowMeta = JsonRowMeta.fromJson(rowMetaJson);
+      fastFormatters = new FastValueFormatter[rowMeta.size()];
+      for (int i = 0; i < fastFormatters.length; i++) {
+        fastFormatters[i] = FastValueFormatter.forValueMeta(rowMeta.getValueMeta(i));
+      }
 
       initCounter.inc();
     } catch (Exception e) {
@@ -92,7 +101,8 @@ public class HopToStringFn extends DoFn<HopRow, String> {
       // Just a quick and dirty output for now...
       // TODO: refine with multiple output formats, Avro, Parquet, ...
       //
-      StringBuffer line = new StringBuffer();
+      StringBuilder line = new StringBuilder();
+      boolean encloseValues = StringUtils.isNotEmpty(enclosure);
 
       for (int i = 0; i < rowMeta.size(); i++) {
 
@@ -101,11 +111,21 @@ public class HopToStringFn extends DoFn<HopRow, String> {
         }
 
         try {
+          Object value = inputRow.getRow()[i];
+          int start = line.length();
+          FastValueFormatter fastFormatter = fastFormatters[i];
+          if (value != null && fastFormatter != null && fastFormatter.append(line, value)) {
+            if (encloseValues && line.indexOf(separator, start) >= 0) {
+              line.insert(start, enclosure);
+              line.append(enclosure);
+            }
+            continue;
+          }
           String valueString = rowMeta.getString(inputRow.getRow(), i);
 
           if (valueString != null) {
             boolean enclose = false;
-            if (StringUtils.isNotEmpty(enclosure)) {
+            if (encloseValues) {
               enclose = valueString.contains(separator);
             }
             if (enclose) {

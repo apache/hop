@@ -22,6 +22,7 @@ import org.apache.beam.sdk.metrics.Metrics;
 import org.apache.beam.sdk.transforms.DoFn;
 import org.apache.hop.beam.core.BeamHop;
 import org.apache.hop.beam.core.HopRow;
+import org.apache.hop.core.database.FastValueParser;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.exception.HopValueException;
@@ -47,6 +48,15 @@ public class StringToHopFn extends DoFn<String, HopRow> {
 
   private transient IRowMeta rowMeta;
 
+  /**
+   * The string value each field converts from, one per field: built once. Building a value meta per
+   * value and row took about 80% of the parse time.
+   */
+  private transient IValueMeta[] sourceMetas;
+
+  /** Per field: converts the usual text without the JDK formats, or null. */
+  private transient FastValueParser[] fastParsers;
+
   public StringToHopFn(String transformName, String rowMetaJson, String separator) {
     this.transformName = transformName;
     this.rowMetaJson = rowMetaJson;
@@ -63,6 +73,15 @@ public class StringToHopFn extends DoFn<String, HopRow> {
       //
       BeamHop.init();
       rowMeta = JsonRowMeta.fromJson(rowMetaJson);
+      sourceMetas = new IValueMeta[rowMeta.size()];
+      for (int i = 0; i < sourceMetas.length; i++) {
+        sourceMetas[i] = new ValueMetaString("SourceString");
+        sourceMetas[i].setConversionMask(rowMeta.getValueMeta(i).getConversionMask());
+      }
+      fastParsers = new FastValueParser[sourceMetas.length];
+      for (int i = 0; i < sourceMetas.length; i++) {
+        fastParsers[i] = FastValueParser.forConversion(rowMeta.getValueMeta(i), sourceMetas[i]);
+      }
 
       Metrics.counter(Pipeline.METRIC_NAME_INIT, transformName).inc();
     } catch (Exception e) {
@@ -89,13 +108,18 @@ public class StringToHopFn extends DoFn<String, HopRow> {
       int index = 0;
       while (index < rowMeta.size() && index < components.length) {
         String sourceString = components[index];
+        FastValueParser fastParser = fastParsers[index];
+        Object value = fastParser == null ? null : fastParser.parse(sourceString);
+        if (value != null) {
+          row[index] = value;
+          index++;
+          continue;
+        }
         IValueMeta valueMeta = rowMeta.getValueMeta(index);
-        IValueMeta stringMeta = new ValueMetaString("SourceString");
-        stringMeta.setConversionMask(valueMeta.getConversionMask());
         try {
           row[index] =
               valueMeta.convertDataFromString(
-                  sourceString, stringMeta, null, null, IValueMeta.TRIM_TYPE_NONE);
+                  sourceString, sourceMetas[index], null, null, IValueMeta.TRIM_TYPE_NONE);
         } catch (HopValueException ve) {
           throw new HopException(
               "Unable to convert value '"
