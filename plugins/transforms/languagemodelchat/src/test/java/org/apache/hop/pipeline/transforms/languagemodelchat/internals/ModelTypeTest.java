@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.languagemodelchat.internals;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.junit.jupiter.api.Test;
@@ -50,6 +51,48 @@ class ModelTypeTest {
     for (ModelType t : ModelType.values()) {
       assertNotNull(t.code());
       assertNotNull(t.description());
+    }
+  }
+
+  @Test
+  void fromCodeReadsBackEveryCode() {
+    for (ModelType type : ModelType.values()) {
+      assertEquals(type, ModelType.fromCode(type.code()));
+    }
+  }
+
+  @Test
+  void fromCodeOrDescriptionAcceptsBoth() {
+    for (ModelType type : ModelType.values()) {
+      assertEquals(type, ModelType.fromCodeOrDescription(type.code()));
+      assertEquals(type, ModelType.fromCodeOrDescription(type.description()));
+    }
+  }
+
+  @Test
+  void parseOrNullAcceptsBothAndRejectsUnknown() {
+    for (ModelType type : ModelType.values()) {
+      assertEquals(type, ModelType.parseOrNull(type.code()));
+      assertEquals(type, ModelType.parseOrNull(type.description()));
+    }
+    assertNull(ModelType.parseOrNull("NO_SUCH_TYPE"));
+    assertNull(ModelType.parseOrNull(null));
+    assertNull(ModelType.parseOrNull(""));
+  }
+
+  @Test
+  void unknownAndEmptyFallBackToOpenAi() {
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCode("NO_SUCH_TYPE"));
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCode(null));
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCodeOrDescription("NO_SUCH_TYPE"));
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCodeOrDescription(null));
+    assertEquals(ModelType.OPEN_AI, ModelType.fromCodeOrDescription(""));
+  }
+
+  @Test
+  void codesAreStableConstantNames() {
+    for (ModelType type : ModelType.values()) {
+      assertEquals(type.name(), type.code());
     }
   }
 }
