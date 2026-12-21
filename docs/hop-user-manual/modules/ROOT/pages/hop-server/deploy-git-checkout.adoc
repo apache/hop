@@ -69,6 +69,7 @@ Prefer keeping the server XML and the environment JSON *outside* the clone.
 
 A systemd unit is in the Hop repository at `docs/hop-user-manual/modules/ROOT/assets/files/hop-server/hop-server.service`.
 It sets `HOP_CONFIG_FOLDER`, starts with `-e prod`, and uses a stop timeout that matches `HOP_SERVER_SHUTDOWN_TIMEOUT`.
+On Windows, see xref:hop-server/index.adoc#_run_hop_server_as_a_windows_service[Run Hop Server as a Windows service].
 
 [#docker-mount]
 == Docker with a bind-mounted clone
