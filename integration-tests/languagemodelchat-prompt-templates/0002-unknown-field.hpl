@@ -114,6 +114,7 @@ limitations under the License.
     </partitioning>
     <inputField>prompt</inputField>
     <inputChatJson>false</inputChatJson>
+    <resolvePlaceholders>true</resolvePlaceholders>
     <outputChatJson>true</outputChatJson>
     <mock>true</mock>
     <mockOutputValue>mock answer</mockOutputValue>

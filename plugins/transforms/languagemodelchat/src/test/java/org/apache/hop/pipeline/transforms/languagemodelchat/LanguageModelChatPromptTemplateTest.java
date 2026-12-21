@@ -83,6 +83,12 @@ class LanguageModelChatPromptTemplateTest {
     return meta;
   }
 
+  private static LanguageModelChatMeta templateMeta() {
+    final var meta = mockMeta();
+    meta.setResolvePlaceholders(true);
+    return meta;
+  }
+
   private static RowMeta rowMeta() {
     final var rowMeta = new RowMeta();
     rowMeta.addValueMeta(new ValueMetaString("input"));
@@ -93,7 +99,7 @@ class LanguageModelChatPromptTemplateTest {
 
   @Test
   void fieldPlaceholdersAreResolvedInThePrompt() throws Exception {
-    final var meta = mockMeta();
+    final var meta = templateMeta();
     meta.setOutputChatJson(true);
     final var transform =
         transform(
@@ -112,9 +118,28 @@ class LanguageModelChatPromptTemplateTest {
   }
 
   @Test
+  void placeholdersAreOptIn() throws Exception {
+    // Default is off: the input field holds row data and must pass through unchanged unless the
+    // pipeline author enabled placeholder resolution.
+    final var meta = mockMeta();
+    meta.setOutputChatJson(true);
+    final var transform =
+        transform(meta, rowMeta(), new Object[] {"Summarize {{field:text1}}", "alpha", "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Summarize {{field:text1}}"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
   void unknownFieldFailsTheRow() throws Exception {
     final var transform =
-        transform(mockMeta(), rowMeta(), new Object[] {"Summarize {{field:nope}}", "a", "b"});
+        transform(templateMeta(), rowMeta(), new Object[] {"Summarize {{field:nope}}", "a", "b"});
 
     assertTrue(transform.processRow());
     assertFalse(transform.processRow());
@@ -125,10 +150,26 @@ class LanguageModelChatPromptTemplateTest {
   }
 
   @Test
+  void blankResolvedPromptSkipsTheRow() throws Exception {
+    // A prompt that is only a placeholder for a null field resolves to an empty string. It must
+    // be skipped like a blank input prompt, not fail in inputToChatMessages.
+    final var meta = templateMeta();
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"{{field:text1}}", null, "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    assertEquals(0, transform.getErrors());
+    assertEquals(0, transform.getOutputRowSets().getFirst().size());
+    transform.dispose();
+  }
+
+  @Test
   void chatJsonInputIsNeverTemplated() throws Exception {
-    // Pipelines that embed code or docs in chat json message contents must keep working byte for
-    // byte: the raw json is passed through untouched, placeholders and variables included.
-    final var meta = mockMeta();
+    // Even when placeholder resolution is enabled, chat JSON input passes through untouched, so
+    // pipelines embedding code or docs in message contents keep working byte for byte.
+    final var meta = templateMeta();
     meta.setInputChatJson(true);
     meta.setOutputChatJson(true);
     final var prompt =

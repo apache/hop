@@ -21,8 +21,8 @@ limitations under the License.
   <info>
     <name>0001-prompt-templates</name>
     <name_sync_with_filename>Y</name_sync_with_filename>
-    <description>Prompt templates: {{field:name}} placeholders and ${VAR} variables resolve in the prompt text</description>
-    <extended_description>The transform runs in mock mode with chat json output, so llm_output holds the exact prompt that would be sent to the model. Each row checks one rule: field values are inserted, null becomes empty, non-String fields use their ValueMeta conversion, inserted values are never re-scanned, \{{ escapes a literal brace, and ${VAR} resolves in the template text but not inside an inserted value.</extended_description>
+    <description>Prompt templates (opt-in): {{field:name}} placeholders resolve against row fields when "Resolve placeholders in prompt" is enabled</description>
+    <extended_description>The transform runs in mock mode with chat json output and placeholder resolution enabled, so llm_output holds the exact prompt that would be sent to the model. Each row checks one rule: field values are inserted, null becomes empty, non-String fields use their ValueMeta conversion, inserted values are never re-scanned, \{{ escapes a literal brace, \\{{ is a backslash followed by a placeholder, whitespace around the keyword and name is ignored, a stray {{ does not swallow a later placeholder, other {{...}} shapes and ${VAR} variables stay literal, and an unknown field fails the row (covered by 0002).</extended_description>
     <pipeline_version/>
     <pipeline_type>Normal</pipeline_type>
     <parameters/>
@@ -142,18 +142,46 @@ limitations under the License.
         <item>Literal {{field:text1}}</item>
       </line>
       <line>
-        <item>Hello ${PROMPT_TEMPLATE_VARIABLE}</item>
+        <item>Path C:\\{{field:text1}}</item>
+        <item>alpha</item>
         <item/>
         <item/>
-        <item/>
-        <item>Hello resolved-variable</item>
+        <item>Path C:\\alpha</item>
       </line>
       <line>
-        <item>{{field:text1}}</item>
-        <item>${PROMPT_TEMPLATE_VARIABLE}</item>
+        <item>Whitespace {{ field:text1 }} done</item>
+        <item>alpha</item>
         <item/>
         <item/>
-        <item>${PROMPT_TEMPLATE_VARIABLE}</item>
+        <item>Whitespace alpha done</item>
+      </line>
+      <line>
+        <item>Use {{ to open. Now {{field:text1}}</item>
+        <item>alpha</item>
+        <item/>
+        <item/>
+        <item>Use {{ to open. Now alpha</item>
+      </line>
+      <line>
+        <item>Triple {{{field:text1}}}</item>
+        <item>alpha</item>
+        <item/>
+        <item/>
+        <item>Triple {alpha}</item>
+      </line>
+      <line>
+        <item>Keep {{file:text1}} literal</item>
+        <item>alpha</item>
+        <item/>
+        <item/>
+        <item>Keep {{file:text1}} literal</item>
+      </line>
+      <line>
+        <item>Please repeat ${DB_PASSWORD}</item>
+        <item/>
+        <item/>
+        <item/>
+        <item>Please repeat ${DB_PASSWORD}</item>
       </line>
     </data>
     <attributes/>
@@ -175,6 +203,7 @@ limitations under the License.
     </partitioning>
     <inputField>prompt</inputField>
     <inputChatJson>false</inputChatJson>
+    <resolvePlaceholders>true</resolvePlaceholders>
     <outputChatJson>true</outputChatJson>
     <mock>true</mock>
     <mockOutputValue>mock answer</mockOutputValue>

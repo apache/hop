@@ -331,14 +331,20 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     LanguageModel model = new LanguageModel(modelMeta);
     LanguageModelFacade facade = facadeMap.get(model);
 
-    // Resolve {{field:...}} placeholders and ${VAR} variables in the prompt text. Inserted field
-    // values are never re-scanned. Failures flow into the error handling below. Chat json input is
-    // never scanned: the raw json is passed through untouched so existing pipelines that embed
-    // code or docs in message contents keep working byte for byte.
-    String resolvedMessage =
-        meta.isInputChatJson()
-            ? message
-            : PromptTemplate.parse(message).resolve(data.previousRowMeta, inputRow, variables);
+    // Resolve {{field:...}} placeholders in the prompt text, but only when the pipeline author
+    // opted in: the input field holds row data, and evaluating it as a template unconditionally
+    // would change existing pipelines. Chat JSON input is never scanned. Inserted field values are
+    // never re-scanned. Failures flow into the error handling below.
+    String resolvedMessage = message;
+    if (meta.isResolvePlaceholders() && !meta.isInputChatJson()) {
+      resolvedMessage = PromptTemplate.parse(message).resolve(data.previousRowMeta, inputRow);
+      if (isBlank(resolvedMessage)) {
+        // A placeholder that resolved to nothing must not reach inputToChatMessages, which rejects
+        // empty messages. Skip the row like process() skips a blank input prompt.
+        logDetailed(i18n("LanguageModelChat.PromptTemplate.BlankPrompt"));
+        return;
+      }
+    }
     List<ChatMessage> messageList = facade.inputToChatMessages(resolvedMessage);
 
     if (meta.isMock()) {

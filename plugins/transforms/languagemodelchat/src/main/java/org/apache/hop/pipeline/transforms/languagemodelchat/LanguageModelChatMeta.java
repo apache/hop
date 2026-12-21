@@ -191,6 +191,23 @@ public class LanguageModelChatMeta
       toolTip = "i18n::LanguageModelChatDialog.InputChatJson.Tooltip")
   private boolean inputChatJson = false;
 
+  /**
+   * Whether {{field:name}} placeholders in the prompt text are resolved against the row. Off by
+   * default: the input field holds row data, and evaluating it as a template unless the pipeline
+   * author opted in would change existing pipelines. Chat JSON input is never templated.
+   */
+  @HopMetadataProperty
+  @GuiWidgetElement(
+      order = "0300",
+      type = GuiElementType.CHECKBOX,
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = TAB_PROMPT,
+      groupOrder = TAB_PROMPT_ORDER,
+      label = "i18n::LanguageModelChatDialog.ResolvePlaceholders.Label",
+      toolTip = "i18n::LanguageModelChatDialog.ResolvePlaceholders.Tooltip")
+  private boolean resolvePlaceholders = false;
+
   @HopMetadataProperty
   @GuiWidgetElement(
       order = "0200",
@@ -753,6 +770,7 @@ public class LanguageModelChatMeta
     modelName = "";
     inputField = "input";
     inputChatJson = false;
+    resolvePlaceholders = false;
     outputChatJson = false;
     mock = false;
     outputFieldNamePrefix = "llm_";
