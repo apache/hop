@@ -68,7 +68,6 @@ public class BeamSubscribeMeta extends BaseTransformMeta<BeamSubscribe, BeamSubs
   private String messageField;
 
   public BeamSubscribeMeta() {
-    subscription = "Subscription";
     topic = "Topic";
     messageType = "String";
     messageField = "message";

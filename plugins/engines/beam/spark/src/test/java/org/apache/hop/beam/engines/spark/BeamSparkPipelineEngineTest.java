@@ -18,14 +18,20 @@
 package org.apache.hop.beam.engines.spark;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
+import java.util.List;
+import org.apache.beam.runners.spark.SparkPipelineOptions;
+import org.apache.beam.sdk.options.PipelineOptionsFactory;
 import org.apache.hop.beam.engines.BeamBasePipelineEngineTest;
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
 import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
+import org.apache.spark.SparkConf;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -39,9 +45,8 @@ class BeamSparkPipelineEngineTest extends BeamBasePipelineEngineTest {
 
   @Test
   void testSparkPipelineEngine() throws Exception {
-    // Spark UI pulls in a shaded Jetty + jersey stack that conflicts with Hop's servlet APIs
-    // on the unit-test classpath. The pipeline does not need the UI.
-    System.setProperty("spark.ui.enabled", "false");
+    // No spark.ui.enabled: the engine turns the web UI off when Hop's Jersey can't serve it
+    System.clearProperty(BeamSparkPipelineEngine.SPARK_UI_ENABLED);
     System.setProperty("spark.driver.host", "127.0.0.1");
     System.setProperty("spark.driver.bindAddress", "127.0.0.1");
 
@@ -71,5 +76,67 @@ class BeamSparkPipelineEngineTest extends BeamBasePipelineEngineTest {
     validateInputOutputEngineMetrics(engine);
 
     assertEquals("spark1", engine.getVariable("VAR1"));
+  }
+
+  @Test
+  void testSparkConf() {
+    System.clearProperty(BeamSparkPipelineEngine.SPARK_UI_ENABLED);
+    SparkPipelineOptions options = PipelineOptionsFactory.as(SparkPipelineOptions.class);
+    options.setSparkMaster("local[2]");
+    options.setAppName("hop-test");
+    options.setFilesToStage(List.of("/tmp/hop-fat.jar"));
+
+    SparkConf conf = BeamSparkPipelineEngine.createSparkConf(options);
+
+    assertEquals("local[2]", conf.get("spark.master"));
+    assertEquals("hop-test", conf.get("spark.app.name"));
+    assertEquals(
+        "org.apache.beam.runners.spark.coders.SparkRunnerKryoRegistrator",
+        conf.get("spark.kryo.registrator"));
+    // A local master runs the executors in this JVM: no jars to stage
+    assertFalse(conf.contains("spark.jars"));
+  }
+
+  /** The web UI starts only when the Jersey servlet Spark finds is a javax.servlet one. */
+  @Test
+  void testCanStartWebUi() {
+    assertTrue(BeamSparkPipelineEngine.canStartWebUi(jerseyServlet(JavaxServlet.class)));
+    assertFalse(BeamSparkPipelineEngine.canStartWebUi(jerseyServlet(Object.class)));
+    assertFalse(BeamSparkPipelineEngine.canStartWebUi(jerseyServlet(null)));
+  }
+
+  /** A classloader that finds the given class as the Jersey servlet, or none when it is null. */
+  private static ClassLoader jerseyServlet(Class<?> servlet) {
+    return new ClassLoader(BeamSparkPipelineEngineTest.class.getClassLoader()) {
+      @Override
+      public Class<?> loadClass(String name) throws ClassNotFoundException {
+        if (!"org.glassfish.jersey.servlet.ServletContainer".equals(name)) {
+          return super.loadClass(name);
+        }
+        if (servlet == null) {
+          throw new ClassNotFoundException(name);
+        }
+        return servlet;
+      }
+    };
+  }
+
+  private abstract static class JavaxServlet implements javax.servlet.Servlet {}
+
+  @Test
+  void testSparkConfKeepsWebUiSetting() {
+    System.setProperty(BeamSparkPipelineEngine.SPARK_UI_ENABLED, "true");
+    try {
+      SparkPipelineOptions options = PipelineOptionsFactory.as(SparkPipelineOptions.class);
+      options.setSparkMaster("spark://spark-master:7077");
+      options.setFilesToStage(List.of("/tmp/hop-fat.jar"));
+
+      SparkConf conf = BeamSparkPipelineEngine.createSparkConf(options);
+
+      assertEquals("true", conf.get(BeamSparkPipelineEngine.SPARK_UI_ENABLED));
+      assertEquals("/tmp/hop-fat.jar", conf.get("spark.jars"));
+    } finally {
+      System.clearProperty(BeamSparkPipelineEngine.SPARK_UI_ENABLED);
+    }
   }
 }

@@ -582,7 +582,6 @@ Use a xref:pipeline/pipeline-run-configurations/beam-spark-pipeline-engine.adoc[
 * xref:pipeline/transforms/beamfileoutput.adoc[Beam file output]
 * xref:pipeline/transforms/beamgcppublisher.adoc[Beam GCP Pub/Sub: publish]
 * xref:pipeline/transforms/beamgcpsubscriber.adoc[Beam GCP Pub/Sub: subscribe]
-* xref:pipeline/transforms/beamhivecataloginput.adoc[Beam Hive Catalog Input]
 * xref:pipeline/transforms/beamkafkaconsume.adoc[Beam Kafka consume]
 * xref:pipeline/transforms/beamkafkaproduce.adoc[Beam Kafka produce]
 * xref:pipeline/transforms/beamkinesisconsume.adoc[Beam Kinesis consume]

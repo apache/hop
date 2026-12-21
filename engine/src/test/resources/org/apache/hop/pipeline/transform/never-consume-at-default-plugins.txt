@@ -25,7 +25,6 @@
 AwsSqSreader
 AzureListener
 BeamBQInput
-BeamHiveCatalogInput
 BeamInput
 BeamKafkaConsume
 BeamKinesisConsume

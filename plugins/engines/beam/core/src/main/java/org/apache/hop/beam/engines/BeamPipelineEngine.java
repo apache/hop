@@ -639,10 +639,7 @@ public abstract class BeamPipelineEngine extends Variables
       return;
     }
 
-    // This seems to be the most reliable way of checking the state...
-    //
-    PipelineResult.State pipelineState =
-        safelyCall(() -> beamPipelineResults.waitUntilFinish(Duration.millis(1)));
+    PipelineResult.State pipelineState = waitBrieflyForState();
     if (pipelineState != null) {
       boolean cancelPipeline = false;
       boolean cancelRefreshTimer = false;
@@ -708,6 +705,30 @@ public abstract class BeamPipelineEngine extends Variables
       if (cancelRefreshTimer) {
         ExecutorUtil.cleanup(refreshTimer);
       }
+    }
+  }
+
+  /**
+   * The state of the run after a short wait, the most reliable way to read it. A runner can throw
+   * the failure of the run instead of returning FAILED: the Spark runner sets FAILED and then
+   * throws it. Report FAILED then, and log the failure the first time, or the run never ends.
+   *
+   * @return the state of the run, or null when the runner can't tell
+   */
+  private PipelineResult.State waitBrieflyForState() {
+    try {
+      return safelyCall(() -> beamPipelineResults.waitUntilFinish(Duration.millis(1)));
+    } catch (HopRuntimeException e) {
+      Throwable failure = e.getCause() == null ? e : e.getCause();
+      if (!(failure instanceof org.apache.beam.sdk.Pipeline.PipelineExecutionException)
+          && !PipelineResult.State.FAILED.equals(
+              safelyCall(() -> beamPipelineResults.getState()))) {
+        throw e;
+      }
+      if (!finished) {
+        logChannel.logError("The Beam pipeline failed", failure);
+      }
+      return PipelineResult.State.FAILED;
     }
   }
 
