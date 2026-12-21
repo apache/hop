@@ -45,10 +45,13 @@ import org.apache.hop.core.row.value.ValueMetaNumber;
  * value the usual way. A formatter is only handed out when the metadata uses:
  *
  * <ul>
- *   <li>Integer: the default mask {@code ####0;-####0} with ASCII digits and minus sign. Any long.
- *   <li>Number: the default mask {@code ####0.0#########;-####0.0#########} with ASCII symbols and
- *       half-even rounding. Values below 2<sup>18</sup> in magnitude whose shortest representation
- *       has at most 10 fraction digits; the others take the slow path.
+ *   <li>Integer: a plain mask (see below) without fraction digits, such as the default {@code
+ *       ####0;-####0} or {@code #}. Any long.
+ *   <li>Number: a plain mask with half-even rounding and at most 10 fraction digits, such as the
+ *       default {@code ####0.0#########;-####0.0#########} or {@code #.##}. Values whose shortest
+ *       representation has no more fraction digits than the mask keeps, below a magnitude that
+ *       depends on that number of digits: 2<sup>18</sup> for the default mask, 10<sup>7</sup> for
+ *       two digits. The others take the slow path.
  *   <li>BigNumber: the default mask with ASCII symbols. Values with at most 20 fraction digits.
  *   <li>Date: a mask built only from {@code y} (not {@code yy}), {@code M}/{@code MM}, {@code d},
  *       {@code H}, {@code m}, {@code s}, {@code S}, ASCII punctuation and quoted ASCII text, on a
@@ -56,18 +59,17 @@ import org.apache.hop.core.row.value.ValueMetaNumber;
  *       formatter's time zone.
  * </ul>
  *
+ * <p>A plain mask has ASCII digits, a period as decimal separator, no grouping, no exponent, no
+ * prefix or suffix other than a minus sign in front of negative values, and at most one minimum
+ * integer digit.
+ *
  * <p>The decision is made from the metadata as it is when the formatter is created. Create a new
  * one when the metadata changes. Instances are immutable and may be shared between threads.
  */
 public abstract class FastValueFormatter {
 
-  static final String DEFAULT_INTEGER_MASK = "####0;-####0";
-  static final String DEFAULT_NUMBER_MASK = "####0.0#########;-####0.0#########";
   static final String DEFAULT_BIG_NUMBER_MASK =
       "######0.0###################;-######0.0###################";
-
-  /** Below this magnitude a double's shortest digits survive the default number mask unchanged. */
-  private static final double NUMBER_FAST_LIMIT = 262_144.0; // 2^18
 
   private static final int NUMBER_MAX_FRACTION_DIGITS = 10;
   private static final int BIG_NUMBER_MAX_FRACTION_DIGITS = 20;
@@ -100,22 +102,21 @@ public abstract class FastValueFormatter {
       Class<?> clazz = valueMeta.getClass();
       if (clazz == ValueMetaInteger.class) {
         DecimalFormat format = valueMeta.getDecimalFormat(false);
-        return isDefault(format, DEFAULT_INTEGER_MASK, false) ? IntegerFormatter.INSTANCE : null;
+        return isPlain(format) && format.getMinimumFractionDigits() == 0
+            ? IntegerFormatter.INSTANCE
+            : null;
       }
       if (clazz == ValueMetaNumber.class) {
         // convertNumberToString raises the maximum fraction digits of the format in this case
         if (valueMeta.getConversionMask() != null && valueMeta.getStorageMetadata() != null) {
           return null;
         }
-        DecimalFormat format = valueMeta.getDecimalFormat(false);
-        return isDefault(format, DEFAULT_NUMBER_MASK, true) ? NumberFormatter.INSTANCE : null;
+        return NumberFormatter.forFormat(valueMeta.getDecimalFormat(false));
       }
       if (clazz == ValueMetaBigNumber.class) {
         DecimalFormat format =
             valueMeta.getDecimalFormat(((ValueMetaBase) valueMeta).isBigNumberFormatting());
-        return isDefault(format, DEFAULT_BIG_NUMBER_MASK, false)
-            ? BigNumberFormatter.INSTANCE
-            : null;
+        return isDefault(format, DEFAULT_BIG_NUMBER_MASK) ? BigNumberFormatter.INSTANCE : null;
       }
       if (clazz == ValueMetaDate.class) {
         return forDateFormat(valueMeta.getDateFormat());
@@ -169,10 +170,34 @@ public abstract class FastValueFormatter {
   }
 
   /**
+   * True when the format has ASCII digits, a period as decimal separator, no grouping, no exponent,
+   * no multiplier, no prefix or suffix except a plain minus sign for negative values, and at most
+   * one minimum integer digit.
+   */
+  private static boolean isPlain(DecimalFormat format) {
+    if (format == null) {
+      return false;
+    }
+    DecimalFormatSymbols symbols = format.getDecimalFormatSymbols();
+    return symbols.getZeroDigit() == '0'
+        && symbols.getDecimalSeparator() == '.'
+        && format.getPositivePrefix().isEmpty()
+        && format.getPositiveSuffix().isEmpty()
+        && "-".equals(format.getNegativePrefix())
+        && format.getNegativeSuffix().isEmpty()
+        && format.getMultiplier() == 1
+        && (!format.isGroupingUsed() || format.getGroupingSize() == 0)
+        && !format.isDecimalSeparatorAlwaysShown()
+        && format.getMinimumIntegerDigits() <= 1
+        && format.getMaximumIntegerDigits() >= 309
+        && format.toPattern().indexOf('E') < 0;
+  }
+
+  /**
    * True when the format renders like a format built from the mask with ASCII digits, a period as
    * decimal separator and a plain minus sign.
    */
-  private static boolean isDefault(DecimalFormat format, String mask, boolean halfEven) {
+  private static boolean isDefault(DecimalFormat format, String mask) {
     if (format == null) {
       return false;
     }
@@ -184,9 +209,6 @@ public abstract class FastValueFormatter {
     reference.setRoundingMode(format.getRoundingMode());
     reference.setParseBigDecimal(format.isParseBigDecimal());
     if (!reference.equals(format)) {
-      return false;
-    }
-    if (halfEven && format.getRoundingMode() != RoundingMode.HALF_EVEN) {
       return false;
     }
     return format.getPositivePrefix().isEmpty()
@@ -210,14 +232,45 @@ public abstract class FastValueFormatter {
   }
 
   /**
-   * Number, default mask. The mask keeps up to 10 fraction digits, rounding half-even, and at least
-   * one. Below 2<sup>18</sup> the spacing of doubles is under 3e-11, so any decimal that reads back
-   * as the double - the digits DecimalFormat starts from as much as the shortest ones {@link
-   * Double#toString(double)} prints - rounds to the same 10-digit value. When the shortest digits
-   * have no more than 10 fraction digits they are that value.
+   * Number, plain mask. The mask keeps up to {@code maxFraction} fraction digits, rounding
+   * half-even. Below {@link #limit} the spacing of doubles is less than half a unit of the last
+   * digit the mask keeps, so any decimal that reads back as the double - the digits DecimalFormat
+   * starts from as much as the shortest ones {@link Double#toString(double)} prints - rounds to the
+   * same value. When the shortest digits have no more fraction digits than the mask keeps they are
+   * that value. For the default mask (10 digits) the limit is 2<sup>18</sup>; it is never above
+   * 10<sup>7</sup>, where Double.toString starts to print an exponent.
    */
   private static final class NumberFormatter extends FastValueFormatter {
-    static final NumberFormatter INSTANCE = new NumberFormatter();
+    static final NumberFormatter INSTANCE = new NumberFormatter(1, NUMBER_MAX_FRACTION_DIGITS);
+
+    private final int minFraction;
+    private final int maxFraction;
+    private final double limit;
+
+    private NumberFormatter(int minFraction, int maxFraction) {
+      this.minFraction = minFraction;
+      this.maxFraction = maxFraction;
+      // Doubles below 2^k are at most 2^(k-53) apart: that must stay below half of 10^-maxFraction.
+      int k = (int) Math.ceil(52 - maxFraction * (Math.log(10) / Math.log(2))) - 1;
+      this.limit = Math.min(1e7, Math.scalb(1.0, k));
+    }
+
+    static NumberFormatter forFormat(DecimalFormat format) {
+      if (!isPlain(format) || format.getRoundingMode() != RoundingMode.HALF_EVEN) {
+        return null;
+      }
+      int minInteger = format.getMinimumIntegerDigits();
+      int minFraction = format.getMinimumFractionDigits();
+      int maxFraction = format.getMaximumFractionDigits();
+      // Without an integer digit a fraction prints as .5: leave that to the slow path.
+      if (maxFraction > NUMBER_MAX_FRACTION_DIGITS || (minInteger == 0 && maxFraction > 0)) {
+        return null;
+      }
+      if (minInteger == 1 && minFraction == 1 && maxFraction == NUMBER_MAX_FRACTION_DIGITS) {
+        return INSTANCE;
+      }
+      return new NumberFormatter(minFraction, maxFraction);
+    }
 
     @Override
     public boolean append(StringBuilder sb, Object value) {
@@ -227,7 +280,7 @@ public abstract class FastValueFormatter {
       double v = d;
       double abs = Math.abs(v);
       // Double.toString is plain (no exponent) from 1e-3 up to 1e7, and zero prints as 0.0.
-      if (!(abs < NUMBER_FAST_LIMIT) || (abs < 1e-3 && abs != 0.0)) {
+      if (!(abs < limit) || (abs < 1e-3 && abs != 0.0)) {
         return false;
       }
       int start = sb.length();
@@ -242,9 +295,27 @@ public abstract class FastValueFormatter {
           return false;
         }
       }
-      if (dot < 0 || sb.length() - dot - 1 > NUMBER_MAX_FRACTION_DIGITS) {
+      if (dot < 0) {
         sb.setLength(start);
         return false;
+      }
+      // Double.toString prints at least one fraction digit: 100.0
+      int end = sb.length();
+      while (end > dot + 1 && sb.charAt(end - 1) == '0') {
+        end--;
+      }
+      int fraction = end - dot - 1;
+      if (fraction > maxFraction) {
+        sb.setLength(start);
+        return false;
+      }
+      if (fraction == 0 && minFraction == 0) {
+        sb.setLength(dot);
+        return true;
+      }
+      sb.setLength(end);
+      for (int i = fraction; i < minFraction; i++) {
+        sb.append('0');
       }
       return true;
     }

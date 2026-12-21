@@ -204,6 +204,65 @@ class FastValueFormatterTest {
   }
 
   @Test
+  void numbersInPlainMasksMatchGetString() throws Exception {
+    Random random = new Random(19);
+    List<Double> values = doubles(random);
+    for (int i = 0; i < 20_000; i++) {
+      // amounts up to ten million, where Double.toString stops being plain
+      values.add(Math.round(random.nextDouble() * 2e9 - 1e9) / 100.0);
+    }
+    String[] masks = {"#", "#.##", "0.##", "0.00", "#.00", "0.0", "#.#####", "0.0000000000"};
+    for (Locale locale : LOCALES) {
+      Locale.setDefault(locale);
+      for (String mask : masks) {
+        for (String rounding : new String[] {null, "half_up", "floor"}) {
+          ValueMetaNumber meta = new ValueMetaNumber("n");
+          meta.setConversionMask(mask);
+          meta.setRoundingType(rounding);
+          FastValueFormatter fast = FastValueFormatter.forValueMeta(meta);
+          int done = 0;
+          for (Double value : values) {
+            if (check(fast, () -> getString(meta, value), value)) {
+              done++;
+            }
+          }
+          // masks that keep two digits or more: most values have no more than those
+          if (locale.equals(Locale.US)
+              && rounding == null
+              && List.of("#.##", "0.##", "0.00", "#.#####", "0.0000000000").contains(mask)) {
+            assertNotNull(fast, mask);
+            assertTrue(done > values.size() / 4, "fast path used for " + mask + ": " + done);
+          }
+        }
+      }
+    }
+  }
+
+  @Test
+  void integersInPlainMasksMatchGetString() throws Exception {
+    Random random = new Random(5);
+    List<Long> values = new ArrayList<>(List.of(0L, -1L, 1L, Long.MAX_VALUE, Long.MIN_VALUE));
+    for (int i = 0; i < 5_000; i++) {
+      values.add(random.nextLong() >> random.nextInt(64));
+    }
+    for (Locale locale : LOCALES) {
+      Locale.setDefault(locale);
+      for (String mask : new String[] {"#", "0", "#;-#", "0.00", "#,##0", "00000"}) {
+        ValueMetaInteger meta = new ValueMetaInteger("i");
+        meta.setConversionMask(mask);
+        FastValueFormatter fast = FastValueFormatter.forValueMeta(meta);
+        if (locale.equals(Locale.US)) {
+          // fraction digits, grouping and padding take the slow path
+          assertEquals(List.of("#", "0", "#;-#").contains(mask), fast != null, mask);
+        }
+        for (Long value : values) {
+          check(fast, () -> getString(meta, value), value);
+        }
+      }
+    }
+  }
+
+  @Test
   void integersMatchGetString() throws Exception {
     Random random = new Random(3);
     List<Long> values = new ArrayList<>(List.of(0L, -1L, 1L, Long.MAX_VALUE, Long.MIN_VALUE));

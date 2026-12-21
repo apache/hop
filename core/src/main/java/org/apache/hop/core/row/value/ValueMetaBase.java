@@ -4692,11 +4692,12 @@ public class ValueMetaBase implements IValueMeta {
     boolean isStringValue = outValueType == IValueMeta.TYPE_STRING;
     Object emptyValue = isStringValue ? Const.NULL_STRING : null;
 
-    boolean isEmptyAndNullDiffer =
-        convertStringToBoolean(
-            Const.NVL(System.getProperty(Const.HOP_EMPTY_STRING_DIFFERS_FROM_NULL, "N"), "N"));
-
-    if (pol == null && isStringValue && isEmptyAndNullDiffer) {
+    // The property is only needed for a null: reading it for every value was a tenth of the time
+    // to parse a text file.
+    if (pol == null
+        && isStringValue
+        && convertStringToBoolean(
+            Const.NVL(System.getProperty(Const.HOP_EMPTY_STRING_DIFFERS_FROM_NULL, "N"), "N"))) {
       pol = Const.NULL_STRING;
     }
 
