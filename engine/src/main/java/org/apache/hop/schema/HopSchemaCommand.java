@@ -82,7 +82,7 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
   private String xsd;
 
   @Option(
-      names = {"-V", "--validate"},
+      names = {"--validate"},
       paramLabel = "<file>",
       arity = "1..*",
       description =
@@ -155,7 +155,8 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
             + (validate != null ? 1 : 0)
             + (outputFolder == null && extensionPoints ? 1 : 0);
     if (actions != 1) {
-      err.println("Use one of -o <folder>, -t <key>, -l, -X <name>, --list-xsd, -V <file> or -x");
+      err.println(
+          "Use one of -o <folder>, -t <key>, -l, -X <name>, --list-xsd, --validate <file> or -x");
       if (cmd != null) {
         cmd.usage(err);
       }

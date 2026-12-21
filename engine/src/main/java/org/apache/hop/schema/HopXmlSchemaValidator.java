@@ -201,28 +201,52 @@ public class HopXmlSchemaValidator {
     } catch (SAXException | IOException e) {
       // A file the first pass could read, but this one can't: collected already
     }
-    return locateMissingNames(findings, parts.references);
+    return locateMissingNames(findings, parts.references, parts.names, pipeline);
   }
 
   /**
    * A name that a hop or error handling gives, but no transform or action has, is reported where
-   * its scope ends: at the end of the file. Report it at the element with the name instead.
+   * its scope ends: at the end of the file. Report it at the element with the name instead. A name
+   * that only differs in case from one that is there is a warning: Hop ignores case when it looks
+   * the name up, a schema can't.
    */
   private static List<Finding> locateMissingNames(
-      List<Finding> findings, Map<String, Deque<int[]>> references) {
+      List<Finding> findings,
+      Map<String, Deque<int[]>> references,
+      List<String> names,
+      boolean pipeline) {
     List<Finding> located = new ArrayList<>(findings.size());
     for (Finding finding : findings) {
       Matcher matcher = MISSING_NAME.matcher(finding.message());
+      boolean missingName = matcher.matches() && finding.part() == null;
       Deque<int[]> places =
-          matcher.matches() && finding.part() == null
-              ? references.get(matcher.group(1) + "/" + matcher.group(2))
-              : null;
+          missingName ? references.get(matcher.group(1) + "/" + matcher.group(2)) : null;
       int[] place = places == null ? null : places.poll();
+      int line = place == null ? finding.line() : place[0];
+      int column = place == null ? finding.column() : place[1];
+      String sameName =
+          missingName
+              ? names.stream()
+                  .filter(name -> name.equalsIgnoreCase(matcher.group(2)))
+                  .findFirst()
+                  .orElse(null)
+              : null;
       located.add(
-          place == null
-              ? finding
+          sameName == null
+              ? new Finding(finding.severity(), line, column, finding.part(), finding.message())
               : new Finding(
-                  finding.severity(), place[0], place[1], finding.part(), finding.message()));
+                  Severity.WARNING,
+                  line,
+                  column,
+                  finding.part(),
+                  "'"
+                      + matcher.group(2)
+                      + "' only differs in case from the name of "
+                      + (pipeline ? "transform" : "action")
+                      + " '"
+                      + sameName
+                      + "'. Hop ignores case and finds it, but other tools may not. Save the"
+                      + " file in Hop to write the name as it is."));
     }
     // In file order, a finding without a line first
     located.sort(Comparator.comparingInt(Finding::line));
@@ -369,6 +393,10 @@ public class HopXmlSchemaValidator {
     private final Map<String, Deque<int[]>> references = new HashMap<>();
 
     private final Map<String, String> referencePaths = new HashMap<>();
+
+    /** The names of the transforms or actions, in file order. */
+    private final List<String> names = new ArrayList<>();
+
     private final StringBuilder path = new StringBuilder();
     private final Deque<Integer> pathLengths = new ArrayDeque<>();
     private String reference;
@@ -451,6 +479,9 @@ public class HopXmlSchemaValidator {
         }
         if (depth == partDepth) {
           inPart = false;
+          if (partName != null) {
+            names.add(partName);
+          }
           validatePart();
         }
       }

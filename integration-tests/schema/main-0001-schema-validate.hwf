@@ -20,7 +20,7 @@ limitations under the License.
 <workflow>
   <name>main-0001-schema-validate</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
-  <description>Writes the XML Schemas with hop schema -o --xml, and checks with hop schema -V that files as Hop saves them have no errors and that each kind of mistake is an error at its line (issue #6744).</description>
+  <description>Writes the XML Schemas with hop schema -o --xml, and checks with hop schema --validate that files as Hop saves them have no errors and that each kind of mistake is an error at its line (issue #6744).</description>
   <extended_description/>
   <created_user>-</created_user>
   <modified_user>-</modified_user>
@@ -65,7 +65,7 @@ limitations under the License.
       <set_append_logfile>N</set_append_logfile>
       <insertScript>Y</insertScript>
       <script>#!/bin/bash
-# Issue #6744: XML Schemas for pipelines and workflows, and hop schema -V to check files with them.
+# Issue #6744: XML Schemas for pipelines and workflows, and hop schema --validate to check files with them.
 #
 # 1. hop schema -o --xml writes the schemas of pipelines, workflows and every transform and action.
 # 2. Files as Hop saves them have no errors: files/all-transforms.hpl and files/all-actions.hwf
@@ -99,11 +99,11 @@ fail() {
   failures=$((failures + 1))
 }
 
-# hop schema -V on one or more files: the report goes to $OUT/&lt;name>.txt, the exit code to rc
+# hop schema --validate on one or more files: the report goes to $OUT/&lt;name>.txt, the exit code to rc
 validate() {
   name="$1"
   shift
-  "$HOP_CLI" schema -V "$@" > "$OUT/$name.txt" 2> "$OUT/$name.err"
+  "$HOP_CLI" schema --validate "$@" > "$OUT/$name.txt" 2> "$OUT/$name.err"
   rc=$?
   echo "--- $name (exit code $rc)"
   cat "$OUT/$name.txt"
@@ -207,7 +207,7 @@ echo "All XML Schema checks passed."
 exit 0
 </script>
       <name>Validate with the XML Schemas</name>
-      <description>Runs hop schema -o --xml and hop schema -V on valid and broken files.</description>
+      <description>Runs hop schema -o --xml and hop schema --validate on valid and broken files.</description>
       <type>SHELL</type>
       <attributes/>
       <xloc>320</xloc>
@@ -216,7 +216,7 @@ exit 0
       <attributes_hac/>
     </action>
     <action>
-      <message>hop schema -V did not report what it should. See the log of the Shell action.</message>
+      <message>hop schema --validate did not report what it should. See the log of the Shell action.</message>
       <loglevel>Error</loglevel>
       <name>Abort</name>
       <description/>

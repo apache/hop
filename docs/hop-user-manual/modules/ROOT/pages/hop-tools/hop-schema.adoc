@@ -25,7 +25,7 @@ under the License.
 * an XML Schema for pipelines (`.hpl`), one for workflows (`.hwf`), and one for each transform and action plugin
 * the list of extension points, with the plugins that hook into each
 
-Editors, linters and AI assistants can use the schemas to check a file before Hop reads it, and `hop schema -V` checks pipelines and workflows with the XML Schemas.
+Editors, linters and AI assistants can use the schemas to check a file before Hop reads it, and `hop schema --validate` checks pipelines and workflows with the XML Schemas.
 The schemas describe the Hop installation that writes them: a plugin installed from the xref:hop-tools/hop-marketplace.adoc[marketplace] adds its own metadata types, transforms or actions, and a database connection lists the database types that are installed.
 
 == Usage
@@ -39,7 +39,7 @@ hop schema -l                           # list the keys of the metadata types
 hop schema -t rdbms                     # print the schema of database connections
 hop schema --list-xsd                   # list the names of the XML Schemas
 hop schema -X transform/TableInput      # print the XML Schema of the Table input transform
-hop schema -V load.hpl main.hwf         # check pipelines and workflows
+hop schema --validate load.hpl main.hwf # check pipelines and workflows
 hop schema -x                           # print the extension points
 ----
 
@@ -56,7 +56,7 @@ hop schema -x                           # print the extension points
 |`-l`, `--list-types`|List the keys of the metadata types.
 |`-X`, `--xsd`|Print an XML Schema: `pipeline`, `workflow`, `transform/<plugin id>` or `action/<plugin id>`, such as `transform/TableInput` or `action/SPECIAL` (the Start action).
 |`--list-xsd`|List the names of the XML Schemas.
-|`-V`, `--validate`|Check one or more pipeline or workflow files. See <<Validate>>.
+|`--validate`|Check one or more pipeline or workflow files. See <<Validate>>.
 |===
 
 With `-o`, `-m`, `--xml` and `-x` choose what is written, and they can be combined. With none of them, everything is written.
@@ -109,30 +109,33 @@ The XML Schemas follow how Hop writes and reads pipeline and workflow files:
 
 A transform or action names its plugin in its `type` element, and its settings depend on that plugin.
 An XML Schema can't make the content of an element depend on the text of a child, so `pipeline.xsd` and `workflow.xsd` leave the content of transforms and actions open, and each plugin has a schema of its own whose root is `transform` or `action`.
+A plugin that writes its own XML, instead of the annotated fields Hop writes for it, has an open schema: it takes any content, and its settings are not checked.
 
 `pipeline.xsd` also checks the names: every transform has a unique name, and hops and error handling name transforms that exist.
 `workflow.xsd` does the same for actions and hops.
+These checks compare names as they are written, while Hop ignores case when it looks a name up: see <<Validate>>.
 
 [[Validate]]
 == Validate
 
-`hop schema -V` checks each file with `pipeline.xsd` or `workflow.xsd`, told apart by its root element, and then each transform or action with the schema of its plugin:
+`hop schema --validate` checks each file with `pipeline.xsd` or `workflow.xsd`, told apart by its root element, and then each transform or action with the schema of its plugin:
 
 [source,bash]
 ----
-$ hop schema -V rejected-rows.hpl main.hwf
+$ hop schema --validate rejected-rows.hpl main.hwf
 rejected-rows.hpl: error at line 53, column 16 in transform 'Generate rows' (RowGenerator): cvc-complex-type.2.4.a: Invalid content was found starting with element 'nulif'. One of '{name, type, format, length, precision, currency, decimal, group, nullif, set_empty_string}' is expected.
 main.hwf: error at line 241, column 11: cvc-identity-constraint.4.3: Key 'hopTo' with value 'Nowhere' not found for identity constraint of element 'workflow'.
 2 files validated: 2 errors, 0 warnings
 ----
 
 Each line gives the file, the line and column, the transform or action, and what is wrong.
-`hop schema -V` exits with 1 when a file has an error and with 0 otherwise.
+`hop schema --validate` exits with 1 when a file has an error and with 0 otherwise.
 
 Some findings are warnings, not errors:
 
 * a transform or action whose plugin isn't installed: its settings are not checked
 * a schema error in a plugin that also reads the settings of older versions: Hop may still read the setting, and saving the file in Hop writes it in the current format
+* a hop or error handling that names a transform or action with a name that only differs in case, such as `WRITE` for `Write`: Hop finds it, other tools may not, and saving the file in Hop writes the name as it is
 
 A file Hop saved has no errors.
 Files written by older versions of Hop, by hand or by other tools may hold elements Hop no longer reads.

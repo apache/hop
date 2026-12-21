@@ -38,9 +38,11 @@ import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataSchema;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.action.ActionBase;
 import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.action.IAction;
 import org.w3c.dom.Document;
@@ -157,9 +159,11 @@ public final class HopXmlSchemas {
   public static Document transform(String pluginId) throws HopException {
     IPlugin plugin = plugin(TransformPluginType.class, pluginId);
     Class<?> metaClass = pluginClass(plugin, ITransformMeta.class);
-    return XmlMetadataSchema.create()
-        .substitute(ITransformMeta.class, metaClass)
-        .build(TransformMeta.class, TransformMeta.XML_TAG, documentation("Transform", plugin));
+    return plugin(metaClass, BaseTransformMeta.class, ITransformMeta.class)
+        .build(
+            TransformMeta.class,
+            TransformMeta.XML_TAG,
+            documentation("Transform", plugin, metaClass, BaseTransformMeta.class));
   }
 
   /**
@@ -171,9 +175,37 @@ public final class HopXmlSchemas {
   public static Document action(String pluginId) throws HopException {
     IPlugin plugin = plugin(ActionPluginType.class, pluginId);
     Class<?> actionClass = pluginClass(plugin, IAction.class);
-    return XmlMetadataSchema.create()
-        .substitute(IAction.class, actionClass)
-        .build(ActionMeta.class, ActionMeta.XML_TAG, documentation("Action", plugin));
+    return plugin(actionClass, ActionBase.class, IAction.class)
+        .build(
+            ActionMeta.class,
+            ActionMeta.XML_TAG,
+            documentation("Action", plugin, actionClass, ActionBase.class));
+  }
+
+  /**
+   * The schema of a plugin's element. A plugin class that writes its own XML, in a {@code getXml()}
+   * of its own, isn't described by its {@code HopMetadataProperty} fields: its element is left
+   * open.
+   */
+  private static XmlMetadataSchema plugin(Class<?> pluginClass, Class<?> base, Class<?> type)
+      throws HopException {
+    XmlMetadataSchema schema = XmlMetadataSchema.create();
+    if (!writesOwnXml(pluginClass, base)) {
+      schema.substitute(type, pluginClass);
+    }
+    return schema;
+  }
+
+  /**
+   * Whether a plugin class writes its own XML: its {@code getXml()} is not the one of the base
+   * class, which writes the {@code HopMetadataProperty} fields.
+   */
+  static boolean writesOwnXml(Class<?> pluginClass, Class<?> base) {
+    try {
+      return !pluginClass.getMethod("getXml").getDeclaringClass().isAssignableFrom(base);
+    } catch (NoSuchMethodException e) {
+      return false;
+    }
   }
 
   /**
@@ -287,6 +319,16 @@ public final class HopXmlSchemas {
       throw new HopException("Unable to load the class of plugin '" + plugin.getIds()[0] + "'");
     }
     return object.getClass();
+  }
+
+  private static String documentation(
+      String kind, IPlugin plugin, Class<?> pluginClass, Class<?> base) {
+    String text = documentation(kind, plugin);
+    return writesOwnXml(pluginClass, base)
+        ? text
+            + " This plugin writes its own XML, so this schema takes any content and checks none"
+            + " of its settings."
+        : text;
   }
 
   private static String documentation(String kind, IPlugin plugin) {

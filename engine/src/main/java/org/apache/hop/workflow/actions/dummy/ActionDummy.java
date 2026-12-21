@@ -57,11 +57,6 @@ public class ActionDummy extends ActionBase implements IAction {
   }
 
   @Override
-  public String getXml() {
-    return super.getXml();
-  }
-
-  @Override
   public void loadXml(Node actionNode, IHopMetadataProvider metadataProvider, IVariables variables)
       throws HopXmlException {
     super.loadXml(actionNode);

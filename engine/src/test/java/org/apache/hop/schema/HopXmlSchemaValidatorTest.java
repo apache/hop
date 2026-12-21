@@ -19,6 +19,7 @@ package org.apache.hop.schema;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -31,12 +32,17 @@ import javax.xml.XMLConstants;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.validation.SchemaFactory;
 import org.apache.hop.core.NotePadMeta;
+import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
@@ -44,6 +50,7 @@ import org.apache.hop.schema.HopXmlSchemaValidator.Finding;
 import org.apache.hop.schema.HopXmlSchemaValidator.Severity;
 import org.apache.hop.workflow.WorkflowHopMeta;
 import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.action.ActionBase;
 import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.actions.dummy.ActionDummy;
 import org.apache.hop.workflow.actions.start.ActionStart;
@@ -140,6 +147,66 @@ class HopXmlSchemaValidatorTest {
     assertEquals(lineOf(toNothing, "<to>missing"), hopErrors.get(0).line());
     assertEquals(
         lineOf(sourceNothing, "<source_transform>gone"), errorHandlingErrors.get(0).line());
+  }
+
+  @Test
+  void aNameThatOnlyDiffersInCaseIsAWarning() throws Exception {
+    String pipeline =
+        pipeline()
+            .replace("<to>out</to>", "<to>OUT</to>")
+            .replace(
+                "<target_transform>out</target_transform>",
+                "<target_transform>Out</target_transform>");
+    String workflow = workflow().replace("<to>Nothing</to>", "<to>NOTHING</to>");
+
+    List<Finding> pipelineFindings = validate(pipeline);
+    List<Finding> workflowFindings = validate(workflow);
+
+    assertEquals(List.of(), errors(pipelineFindings));
+    assertEquals(2, pipelineFindings.size(), pipelineFindings.toString());
+    Finding hop = pipelineFindings.get(0);
+    assertEquals(Severity.WARNING, hop.severity());
+    assertEquals(lineOf(pipeline, "<to>OUT"), hop.line());
+    assertTrue(
+        hop.message().startsWith("'OUT' only differs in case from the name of transform 'out'"),
+        hop.message());
+    assertEquals(lineOf(pipeline, "<target_transform>Out"), pipelineFindings.get(1).line());
+    assertEquals(List.of(), errors(workflowFindings));
+    assertEquals(1, workflowFindings.size(), workflowFindings.toString());
+    assertTrue(
+        workflowFindings.get(0).message().contains("name of action 'Nothing'"),
+        workflowFindings.toString());
+
+    // Hop finds the transform, and writes its name as it is
+    PipelineMeta read =
+        new PipelineMeta(
+            XmlHandler.getSubNode(XmlHandler.loadXmlString(pipeline), PipelineMeta.XML_TAG),
+            new MemoryMetadataProvider());
+    String saved = read.getXml(new Variables());
+    assertTrue(saved.contains("<to>out</to>"), saved);
+    assertTrue(saved.contains("<target_transform>out</target_transform>"), saved);
+  }
+
+  @Test
+  void aTransformThatWritesItsOwnXmlIsNotCheckedInside() throws Exception {
+    PluginRegistry.getInstance()
+        .registerPluginClass(
+            OwnXmlTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
+    OwnXmlTransformMeta own = new OwnXmlTransformMeta();
+    own.setUrl("https://hop.apache.org");
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("own");
+    pipelineMeta.addTransform(new TransformMeta(OwnXmlTransformMeta.ID, "fetch", own));
+    String xml = XmlHandler.getXmlHeader() + pipelineMeta.getXml(new Variables());
+    assertTrue(xml.contains("<url>https://hop.apache.org</url>"), xml);
+
+    assertEquals(List.of(), validate(xml));
+    String xsd = HopXmlSchemas.toXml(HopXmlSchemas.transform(OwnXmlTransformMeta.ID));
+    assertTrue(xsd.contains("writes its own XML"), xsd);
+    assertTrue(HopXmlSchemas.writesOwnXml(OwnXmlTransformMeta.class, BaseTransformMeta.class));
+    // Plugins written from their annotated fields keep their checks
+    assertFalse(HopXmlSchemas.writesOwnXml(DummyMeta.class, BaseTransformMeta.class));
+    assertFalse(HopXmlSchemas.writesOwnXml(ActionDummy.class, ActionBase.class));
   }
 
   @Test
