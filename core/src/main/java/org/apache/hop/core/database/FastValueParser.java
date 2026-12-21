@@ -293,8 +293,9 @@ public abstract class FastValueParser {
           widths[steps++] = width;
           length += width;
         } else {
-          // quoted text, letters and anything outside printable ASCII: slow path
-          if (c < 0x20 || c > 0x7e || c == '\'' || Character.isLetter(c)) {
+          // quoted text, letters and anything outside printable ASCII: slow path. Digits too: the
+          // format reads a digit after a field as part of that field
+          if (c < 0x20 || c > 0x7e || c == '\'' || Character.isLetterOrDigit(c)) {
             return null;
           }
           for (int k = 0; k < count; k++) {

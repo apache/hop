@@ -386,6 +386,10 @@ class FastValueParserTest {
     for (String mask : new String[] {"dd-MMM-yyyy", "yy-MM-dd", "y-M-d", "yyyy'T'", "HH:mm z"}) {
       assertNull(FastValueParser.forConversion(new ValueMetaDate("d"), source(mask)), mask);
     }
+    // digits: the format reads one after a field as part of the field, and then rejects the text
+    for (String mask : new String[] {"yyyyMMdd000000", "yyyyMMdd0", "yyyy0MM"}) {
+      assertNull(FastValueParser.forConversion(new ValueMetaDate("d"), source(mask)), mask);
+    }
     // Buddhist years
     assertNull(
         FastValueParser.forDateFormat(
