@@ -25,11 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
@@ -49,6 +52,8 @@ import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Shell;
+import org.eclipse.swt.widgets.Text;
+import org.eclipse.swtbot.swt.finder.SWTBot;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -64,6 +69,8 @@ class LanguageModelChatLayoutUiTest extends SwtBotTestBase {
 
   private static final String TRANSFORM_NAME = "chat";
   private static final String SHELL_TITLE = "Language model chat";
+  private static final String ERROR_TITLE =
+      BaseMessages.getString(LanguageModelChatMeta.class, "LanguageModelChatDialog.Error.Title");
 
   private final IVariables variables = new Variables();
   private final MemoryMetadataProvider metadata = new MemoryMetadataProvider();
@@ -111,6 +118,138 @@ class LanguageModelChatLayoutUiTest extends SwtBotTestBase {
         });
   }
 
+  @Test
+  void cancelLeavesNumericEditsAndModelTypeOutOfTheMeta() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    Double originalTemperature = meta.getOpenAiTemperature();
+    String originalModelType = meta.getModelType();
+    withChatDialog(
+        meta,
+        (bot, dialog) -> {
+          setNumericText(dialog, "OPEN_AI.Temperature", "0.1");
+          switchProvider(dialog, ModelType.MISTRAL);
+          bot.shell(SHELL_TITLE)
+              .activate()
+              .bot()
+              .button(buttonLabel("System.Button.Cancel"))
+              .click();
+          assertEquals(
+              originalTemperature,
+              meta.getOpenAiTemperature(),
+              "Cancel keeps the numeric edit out of the meta");
+          assertEquals(
+              originalModelType,
+              meta.getModelType(),
+              "Cancel keeps the model type out of the meta");
+        });
+  }
+
+  @Test
+  void okRefusesAnInvalidNumber() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    Double originalTemperature = meta.getOpenAiTemperature();
+    withChatDialog(
+        meta,
+        (bot, dialog) -> {
+          setNumericText(dialog, "OPEN_AI.Temperature", "abc");
+          bot.shell(SHELL_TITLE).activate().bot().button(buttonLabel("System.Button.OK")).click();
+          dismissError(bot);
+          assertEquals(
+              originalTemperature, meta.getOpenAiTemperature(), "OK refuses the invalid value");
+          bot.shell(SHELL_TITLE)
+              .activate()
+              .bot()
+              .button(buttonLabel("System.Button.Cancel"))
+              .click();
+        });
+  }
+
+  @Test
+  void okRefusesAnUnknownModelType() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    String originalModelType = meta.getModelType();
+    withChatDialog(
+        meta,
+        (bot, dialog) -> {
+          setModelTypeText(dialog, "bogus");
+          bot.shell(SHELL_TITLE).activate().bot().button(buttonLabel("System.Button.OK")).click();
+          dismissError(bot);
+          assertEquals(originalModelType, meta.getModelType(), "OK refuses the unknown provider");
+          bot.shell(SHELL_TITLE)
+              .activate()
+              .bot()
+              .button(buttonLabel("System.Button.Cancel"))
+              .click();
+        });
+  }
+
+  /** Open the dialog on {@code meta} and run {@code test} against it; the test closes it. */
+  private void withChatDialog(
+      LanguageModelChatMeta meta, BiConsumer<SWTBot, LanguageModelChatDialog> test) {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.addTransform(new TransformMeta("LanguageModelChat", TRANSFORM_NAME, meta));
+    AtomicReference<LanguageModelChatDialog> dialog = new AtomicReference<>();
+    withDialog(
+        (Shell parent) -> {
+          LanguageModelChatDialog chat =
+              new LanguageModelChatDialog(parent, variables, meta, pipelineMeta);
+          chat.setMetadataProvider(metadata);
+          dialog.set(chat);
+          chat.open();
+        },
+        bot -> {
+          bot.shell(SHELL_TITLE).activate();
+          test.accept(bot, dialog.get());
+        });
+  }
+
+  private static void setNumericText(LanguageModelChatDialog dialog, String key, String value) {
+    runOnUi(
+        () -> {
+          try {
+            numericControl(dialog, key).setText(value);
+          } catch (Exception e) {
+            throw new IllegalStateException(e);
+          }
+        });
+  }
+
+  private static Text numericControl(LanguageModelChatDialog dialog, String key) throws Exception {
+    for (Object field : (List<?>) field(dialog, "connectionNumerics")) {
+      Method keyMethod = field.getClass().getDeclaredMethod("key");
+      keyMethod.setAccessible(true);
+      if (key.equals(keyMethod.invoke(field))) {
+        Method controlMethod = field.getClass().getDeclaredMethod("control");
+        controlMethod.setAccessible(true);
+        return (Text) controlMethod.invoke(field);
+      }
+    }
+    throw new IllegalStateException("no numeric row " + key);
+  }
+
+  private static void setModelTypeText(LanguageModelChatDialog dialog, String text) {
+    runOnUi(
+        () -> {
+          try {
+            GuiCompositeWidgets widgets = widgetsOf(dialog);
+            ComboVar comboVar =
+                (ComboVar) widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_MODEL_TYPE);
+            comboVar.setText(text);
+            findAll(comboVar, CCombo.class).get(0).notifyListeners(SWT.Modify, new Event());
+          } catch (Exception e) {
+            throw new IllegalStateException(e);
+          }
+        });
+  }
+
+  /** Close the error box OK leaves open; fails when no error box appeared. */
+  private static void dismissError(SWTBot bot) {
+    bot.shell(ERROR_TITLE).activate().bot().button(buttonLabel("System.Button.OK")).click();
+  }
+
   private Shell findShell() {
     AtomicReference<Shell> ref = new AtomicReference<>();
     runOnUi(
@@ -147,18 +286,7 @@ class LanguageModelChatLayoutUiTest extends SwtBotTestBase {
   }
 
   private static void switchProvider(LanguageModelChatDialog dialog, ModelType type) {
-    runOnUi(
-        () -> {
-          try {
-            GuiCompositeWidgets widgets = widgetsOf(dialog);
-            ComboVar comboVar =
-                (ComboVar) widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_MODEL_TYPE);
-            comboVar.setText(type.description());
-            findAll(comboVar, CCombo.class).get(0).notifyListeners(SWT.Modify, new Event());
-          } catch (Exception e) {
-            throw new IllegalStateException(e);
-          }
-        });
+    setModelTypeText(dialog, type.description());
   }
 
   private static void assertNoOverlaps(Shell shell, String scenario) {

@@ -67,6 +67,20 @@ public enum ModelType {
     return OPEN_AI;
   }
 
+  /**
+   * The type matching this code or description, or null when the value is unknown. Unlike {@link
+   * #fromCodeOrDescription(String)} there is no fallback: the dialog uses this to refuse a Model
+   * API value that is not a provider.
+   */
+  public static ModelType parseOrNull(String value) {
+    for (ModelType type : values()) {
+      if (equalsIgnoreCase(type.code, value) || equalsIgnoreCase(type.description, value)) {
+        return type;
+      }
+    }
+    return null;
+  }
+
   public static String[] modelTypeDescriptions() {
     ModelType[] types = ModelType.values();
     String[] descriptions = new String[types.length];

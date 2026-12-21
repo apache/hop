@@ -24,6 +24,7 @@ import static org.apache.hop.ai.testing.ModelListUiSupport.ollama;
 import static org.apache.hop.ai.testing.ModelListUiSupport.onUi;
 import static org.apache.hop.ai.testing.ModelListUiSupport.registerAiProviderTypes;
 import static org.apache.hop.ai.testing.ModelListUiSupport.registerGuiWidgets;
+import static org.apache.hop.ai.testing.ModelListUiSupport.runOnUi;
 import static org.apache.hop.ai.testing.ModelListUiSupport.setText;
 import static org.apache.hop.ai.testing.ModelListUiSupport.textOf;
 import static org.apache.hop.ai.testing.ModelListUiSupport.waitFor;
@@ -48,13 +49,18 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.languagemodelchat.LanguageModelChatDialog;
 import org.apache.hop.pipeline.transforms.languagemodelchat.LanguageModelChatMeta;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
+import org.apache.hop.ui.core.widget.ComboVar;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.apache.hop.ui.testing.SwtBotTestBase;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.custom.CCombo;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Shell;
 import org.eclipse.swtbot.swt.finder.SWTBot;
 import org.junit.jupiter.api.AfterEach;
@@ -169,6 +175,39 @@ class LanguageModelChatModelUiTest extends SwtBotTestBase {
         });
   }
 
+  @Test
+  void switchingTheModelApiDoesNotStackModelListRequests() throws Exception {
+    try (StubOllama server = new StubOllama("qwen-a")) {
+      metadata.getSerializer(AiProvider.class).save(ollama("local", server.url(), ""));
+      LanguageModelChatMeta meta = chatMeta("local", "");
+      PipelineMeta pipelineMeta = new PipelineMeta();
+      pipelineMeta.addTransform(new TransformMeta("LanguageModelChat", TRANSFORM_NAME, meta));
+      AtomicReference<LanguageModelChatDialog> dialog = new AtomicReference<>();
+      withDialog(
+          (Shell parent) -> {
+            LanguageModelChatDialog chat =
+                new LanguageModelChatDialog(parent, variables, meta, pipelineMeta);
+            chat.setMetadataProvider(metadata);
+            dialog.set(chat);
+            chat.open();
+          },
+          bot -> {
+            SWTBot shell = bot.shell(SHELL_TITLE).activate().bot();
+            Control model = onUi(() -> modelField(dialog.get()));
+            assertNotNull(model, "the dialog has a Model field");
+            assertEquals(0, server.requests(), "opening the dialog asks the provider nothing");
+            for (int i = 0; i < 4; i++) {
+              switchModelType(dialog.get(), i % 2 == 0 ? ModelType.MISTRAL : ModelType.OPEN_AI);
+            }
+            assertEquals(0, server.requests(), "switching the Model API asks the provider nothing");
+            focus(model);
+            waitFor(() -> itemsOf(model).contains("qwen-a"), "the models are listed");
+            assertEquals(1, server.requests(), "one focus causes one request, not one per switch");
+            shell.button(buttonLabel("System.Button.Cancel")).click();
+          });
+    }
+  }
+
   // Helpers
 
   private static LanguageModelChatMeta chatMeta(String provider, String model) {
@@ -197,6 +236,23 @@ class LanguageModelChatModelUiTest extends SwtBotTestBase {
           Control model = onUi(() -> modelField(dialog.get()));
           assertNotNull(model, "the dialog has a Model field");
           test.accept(shell, model);
+        });
+  }
+
+  private static void switchModelType(LanguageModelChatDialog dialog, ModelType type) {
+    runOnUi(
+        () -> {
+          try {
+            Field field = LanguageModelChatDialog.class.getDeclaredField("widgets");
+            field.setAccessible(true);
+            GuiCompositeWidgets widgets = (GuiCompositeWidgets) field.get(dialog);
+            ComboVar comboVar =
+                (ComboVar) widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_MODEL_TYPE);
+            comboVar.setText(type.description());
+            findAll(comboVar, CCombo.class).get(0).notifyListeners(SWT.Modify, new Event());
+          } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+          }
         });
   }
 

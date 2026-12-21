@@ -92,6 +92,8 @@ public class LanguageModelChatMeta
   public static final String WIDGET_PREFIX_OLLAMA = "ollama.";
   public static final String WIDGET_PREFIX_MISTRAL = "mistral.";
   public static final String WIDGET_PREFIX_HUGGING_FACE = "huggingface.";
+  public static final String WIDGET_OPEN_AI_USE_PROXY = WIDGET_PREFIX_OPEN_AI + "useProxy";
+  public static final String WIDGET_OPEN_AI_PROXY_HOST = WIDGET_PREFIX_OPEN_AI + "proxyHost";
 
   /**
    * The environment variables the key fields default to. Pipelines written before the defaults
@@ -356,7 +358,7 @@ public class LanguageModelChatMeta
 
   @HopMetadataProperty
   @GuiWidgetElement(
-      id = WIDGET_PREFIX_OPEN_AI + "useProxy",
+      id = WIDGET_OPEN_AI_USE_PROXY,
       order = "1060",
       type = GuiElementType.CHECKBOX,
       parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
@@ -369,7 +371,7 @@ public class LanguageModelChatMeta
 
   @HopMetadataProperty
   @GuiWidgetElement(
-      id = WIDGET_PREFIX_OPEN_AI + "proxyHost",
+      id = WIDGET_OPEN_AI_PROXY_HOST,
       order = "1070",
       type = GuiElementType.TEXT,
       variables = true,

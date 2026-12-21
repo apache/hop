@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.languagemodelchat.internals;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,17 @@ class ModelTypeTest {
       assertEquals(type, ModelType.fromCodeOrDescription(type.code()));
       assertEquals(type, ModelType.fromCodeOrDescription(type.description()));
     }
+  }
+
+  @Test
+  void parseOrNullAcceptsBothAndRejectsUnknown() {
+    for (ModelType type : ModelType.values()) {
+      assertEquals(type, ModelType.parseOrNull(type.code()));
+      assertEquals(type, ModelType.parseOrNull(type.description()));
+    }
+    assertNull(ModelType.parseOrNull("NO_SUCH_TYPE"));
+    assertNull(ModelType.parseOrNull(null));
+    assertNull(ModelType.parseOrNull(""));
   }
 
   @Test

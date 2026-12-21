@@ -20,8 +20,10 @@ package org.apache.hop.pipeline.transforms.languagemodelchat;
 import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.i18nUtil.i18n;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -38,6 +40,7 @@ import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.OllamaThink;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.dialog.BaseDialog;
+import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgetsAdapter;
 import org.apache.hop.ui.core.widget.ComboVar;
@@ -47,6 +50,7 @@ import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.FormAttachment;
 import org.eclipse.swt.layout.FormData;
 import org.eclipse.swt.layout.FormLayout;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
@@ -58,9 +62,9 @@ import org.eclipse.swt.widgets.Text;
  * Dialog for the LanguageModelChat transform, built on annotated {@link GuiCompositeWidgets} with
  * Prompt / Connection / Output tabs. Numeric provider options cannot be annotated (the widgets
  * framework reads back Strings only), so they live in extra groups merged into the Connection and
- * Output tabs. The numeric rows are rebuilt on every provider switch — edits are persisted into the
- * meta first — and the container is re-anchored below the selected provider's last annotated
- * widget.
+ * Output tabs. The numeric rows are rebuilt on every provider switch — the edited texts stay in the
+ * dialog until OK, so Cancel leaves the meta untouched — and the container is re-anchored below the
+ * selected provider's last annotated widget.
  */
 public class LanguageModelChatDialog extends BaseTransformDialog {
 
@@ -78,8 +82,8 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
   private GuiCompositeWidgets widgets;
   private boolean loading;
 
-  /** One numeric option: its control, how to fill it from the meta, how to write it back. */
-  private record NumericField(Text control, Supplier<String> getter, Consumer<String> setter) {}
+  /** One numeric option row on screen: its key, control and label. */
+  private record NumericField(String key, Text control, String label) {}
 
   private Composite connectionTabContent;
   private Composite connectionNumericsContainer;
@@ -88,6 +92,18 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
   private Composite outputTabContent;
   private Composite outputNumericsContainer;
   private final List<NumericField> outputNumerics = new ArrayList<>();
+
+  /** How to write and validate each numeric option, keyed like {@link NumericField#key()}. */
+  private final Map<String, Consumer<String>> numericSetters = new HashMap<>();
+
+  private final Map<String, String> numericLabels = new HashMap<>();
+  private final Map<String, Boolean> numericInteger = new HashMap<>();
+
+  /**
+   * The edited numeric texts, keyed like {@link NumericField#key()}. They stay in the dialog until
+   * OK writes them to the meta, so Cancel and provider switches leave the meta untouched.
+   */
+  private final Map<String, String> numericTexts = new HashMap<>();
 
   public LanguageModelChatDialog(
       Shell parent,
@@ -143,11 +159,9 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
               return;
             }
             input.setChanged();
-            if (LanguageModelChatMeta.WIDGET_MODEL_TYPE.equals(widgetId)) {
+            if (LanguageModelChatMeta.WIDGET_MODEL_TYPE.equals(widgetId)
+                || LanguageModelChatMeta.WIDGET_OPEN_AI_USE_PROXY.equals(widgetId)) {
               updateProviderVisibility();
-              attachModelList();
-            } else if (LanguageModelChatMeta.WIDGET_AI_PROVIDER.equals(widgetId)) {
-              attachModelList();
             }
           }
         });
@@ -201,18 +215,32 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
         hidden.add(id);
       }
     }
+    // The proxy host and port only make sense with "Use proxy" ticked, as on main.
+    if (selected == ModelType.OPEN_AI && !useProxySelected()) {
+      hidden.add(LanguageModelChatMeta.WIDGET_OPEN_AI_PROXY_HOST);
+    }
     widgets.setWidgetsHidden(input, hidden);
     rebuildConnectionNumerics();
   }
 
-  private ModelType selectedModelType() {
+  private boolean useProxySelected() {
+    Control control = widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_OPEN_AI_USE_PROXY);
+    return control instanceof Button button && button.getSelection();
+  }
+
+  private String modelTypeText() {
     Control control = widgets.getWidgetsMap().get(LanguageModelChatMeta.WIDGET_MODEL_TYPE);
-    String text = null;
     if (control instanceof ComboVar comboVar) {
-      text = comboVar.getText();
-    } else if (control instanceof Combo combo) {
-      text = combo.getText();
+      return comboVar.getText();
     }
+    if (control instanceof Combo combo) {
+      return combo.getText();
+    }
+    return null;
+  }
+
+  private ModelType selectedModelType() {
+    String text = modelTypeText();
     // The meta still holds the previous value until OK writes the widgets back.
     return ModelType.fromCodeOrDescription(text != null ? text : input.getModelType());
   }
@@ -289,16 +317,33 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
   }
 
   /**
-   * Persist the rows currently on screen, then rebuild them for the selected provider and re-anchor
-   * the container below that provider's last visible annotated widget.
+   * Keep the edited texts of the rows on screen, then rebuild them for the selected provider and
+   * re-anchor the container below that provider's last annotated widget. The edits stay in the
+   * dialog until OK; the loading guard keeps the rebuild itself from marking the transform changed.
    */
   private void rebuildConnectionNumerics() {
     if (connectionNumericsContainer == null || connectionNumericsContainer.isDisposed()) {
       return;
     }
-    readConnectionNumerics();
-    buildConnectionRows(selectedModelType());
-    anchorConnectionNumerics();
+    boolean wasLoading = loading;
+    loading = true;
+    try {
+      stashCurrentNumerics();
+      buildConnectionRows(selectedModelType());
+      anchorConnectionNumerics();
+    } finally {
+      loading = wasLoading;
+    }
+  }
+
+  /** Save the texts of the rows on screen into {@link #numericTexts}. */
+  private void stashCurrentNumerics() {
+    for (NumericField field : connectionNumerics) {
+      numericTexts.put(field.key(), field.control().getText());
+    }
+    for (NumericField field : outputNumerics) {
+      numericTexts.put(field.key(), field.control().getText());
+    }
   }
 
   private void buildConnectionRows(ModelType type) {
@@ -337,6 +382,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
         null,
         "Parallelism",
         outputNumerics,
+        true,
         () -> String.valueOf(input.getParallelism()),
         v -> input.setParallelism(Const.toInt(v == null ? "" : v.trim(), 1)));
     FormData fd = new FormData();
@@ -390,6 +436,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Temperature",
                 fields,
+                false,
                 () -> text(input.getOpenAiTemperature()),
                 v -> input.setOpenAiTemperature(doubleOrNull(v)));
         last =
@@ -399,6 +446,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "TopP",
                 fields,
+                false,
                 () -> text(input.getOpenAiTopP()),
                 v -> input.setOpenAiTopP(doubleOrNull(v)));
         last =
@@ -408,6 +456,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "MaxTokens",
                 fields,
+                true,
                 () -> text(input.getOpenAiMaxTokens()),
                 v -> input.setOpenAiMaxTokens(integerOrNull(v)));
         last =
@@ -417,6 +466,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "PresencePenalty",
                 fields,
+                false,
                 () -> text(input.getOpenAiPresencePenalty()),
                 v -> input.setOpenAiPresencePenalty(doubleOrNull(v)));
         last =
@@ -426,6 +476,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "FrequencyPenalty",
                 fields,
+                false,
                 () -> text(input.getOpenAiFrequencyPenalty()),
                 v -> input.setOpenAiFrequencyPenalty(doubleOrNull(v)));
         last =
@@ -435,6 +486,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Seed",
                 fields,
+                true,
                 () -> text(input.getOpenAiSeed()),
                 v -> input.setOpenAiSeed(integerOrNull(v)));
         last =
@@ -444,6 +496,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Timeout",
                 fields,
+                true,
                 () -> text(input.getOpenAiTimeout()),
                 v -> input.setOpenAiTimeout(integerOrNull(v)));
         last =
@@ -453,17 +506,21 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "MaxRetries",
                 fields,
+                true,
                 () -> text(input.getOpenAiMaxRetries()),
                 v -> input.setOpenAiMaxRetries(integerOrNull(v)));
-        last =
-            addNumericRow(
-                section,
-                last,
-                type,
-                "ProxyPort",
-                fields,
-                () -> text(input.getOpenAiProxyPort()),
-                v -> input.setOpenAiProxyPort(integerOrNull(v)));
+        if (useProxySelected()) {
+          last =
+              addNumericRow(
+                  section,
+                  last,
+                  type,
+                  "ProxyPort",
+                  fields,
+                  true,
+                  () -> text(input.getOpenAiProxyPort()),
+                  v -> input.setOpenAiProxyPort(integerOrNull(v)));
+        }
       }
       case ANTHROPIC -> {
         last =
@@ -473,6 +530,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Temperature",
                 fields,
+                false,
                 () -> text(input.getAnthropicTemperature()),
                 v -> input.setAnthropicTemperature(doubleOrNull(v)));
         last =
@@ -482,6 +540,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "TopP",
                 fields,
+                false,
                 () -> text(input.getAnthropicTopP()),
                 v -> input.setAnthropicTopP(doubleOrNull(v)));
         last =
@@ -491,6 +550,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "TopK",
                 fields,
+                true,
                 () -> text(input.getAnthropicTopK()),
                 v -> input.setAnthropicTopK(integerOrNull(v)));
         last =
@@ -500,6 +560,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "MaxTokens",
                 fields,
+                true,
                 () -> text(input.getAnthropicMaxTokens()),
                 v -> input.setAnthropicMaxTokens(integerOrNull(v)));
         last =
@@ -509,6 +570,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Timeout",
                 fields,
+                true,
                 () -> text(input.getAnthropicTimeout()),
                 v -> input.setAnthropicTimeout(integerOrNull(v)));
         last =
@@ -518,6 +580,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "MaxRetries",
                 fields,
+                true,
                 () -> text(input.getAnthropicMaxRetries()),
                 v -> input.setAnthropicMaxRetries(integerOrNull(v)));
       }
@@ -529,6 +592,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Temperature",
                 fields,
+                false,
                 () -> text(input.getOllamaTemperature()),
                 v -> input.setOllamaTemperature(doubleOrNull(v)));
         last =
@@ -538,6 +602,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "TopK",
                 fields,
+                true,
                 () -> text(input.getOllamaTopK()),
                 v -> input.setOllamaTopK(integerOrNull(v)));
         last =
@@ -547,6 +612,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "TopP",
                 fields,
+                false,
                 () -> text(input.getOllamaTopP()),
                 v -> input.setOllamaTopP(doubleOrNull(v)));
         last =
@@ -556,6 +622,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "RepeatPenalty",
                 fields,
+                false,
                 () -> text(input.getOllamaRepeatPenalty()),
                 v -> input.setOllamaRepeatPenalty(doubleOrNull(v)));
         last =
@@ -565,6 +632,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Seed",
                 fields,
+                true,
                 () -> text(input.getOllamaSeed()),
                 v -> input.setOllamaSeed(integerOrNull(v)));
         last =
@@ -574,6 +642,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "NumPredict",
                 fields,
+                true,
                 () -> text(input.getOllamaNumPredict()),
                 v -> input.setOllamaNumPredict(integerOrNull(v)));
         last =
@@ -583,6 +652,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "NumCtx",
                 fields,
+                true,
                 () -> text(input.getOllamaNumCtx()),
                 v -> input.setOllamaNumCtx(integerOrNull(v)));
         last =
@@ -592,6 +662,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Timeout",
                 fields,
+                true,
                 () -> text(input.getOllamaTimeout()),
                 v -> input.setOllamaTimeout(integerOrNull(v)));
         last =
@@ -601,6 +672,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "MaxRetries",
                 fields,
+                true,
                 () -> text(input.getOllamaMaxRetries()),
                 v -> input.setOllamaMaxRetries(integerOrNull(v)));
       }
@@ -612,6 +684,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Temperature",
                 fields,
+                false,
                 () -> text(input.getMistralTemperature()),
                 v -> input.setMistralTemperature(doubleOrNull(v)));
         last =
@@ -621,6 +694,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "TopP",
                 fields,
+                false,
                 () -> text(input.getMistralTopP()),
                 v -> input.setMistralTopP(doubleOrNull(v)));
         last =
@@ -630,6 +704,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "MaxTokens",
                 fields,
+                true,
                 () -> text(input.getMistralMaxTokens()),
                 v -> input.setMistralMaxTokens(integerOrNull(v)));
         last =
@@ -639,6 +714,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Seed",
                 fields,
+                true,
                 () -> text(input.getMistralRandomSeed()),
                 v -> input.setMistralRandomSeed(integerOrNull(v)));
         last =
@@ -648,6 +724,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Timeout",
                 fields,
+                true,
                 () -> text(input.getMistralTimeout()),
                 v -> input.setMistralTimeout(integerOrNull(v)));
         last =
@@ -657,6 +734,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "MaxRetries",
                 fields,
+                true,
                 () -> text(input.getMistralMaxRetries()),
                 v -> input.setMistralMaxRetries(integerOrNull(v)));
       }
@@ -668,6 +746,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Temperature",
                 fields,
+                false,
                 () -> text(input.getHuggingFaceTemperature()),
                 v -> input.setHuggingFaceTemperature(doubleOrNull(v)));
         last =
@@ -677,6 +756,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "MaxNewTokens",
                 fields,
+                true,
                 () -> text(input.getHuggingFaceMaxNewTokens()),
                 v -> input.setHuggingFaceMaxNewTokens(integerOrNull(v)));
         last =
@@ -686,6 +766,7 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 type,
                 "Timeout",
                 fields,
+                true,
                 () -> text(input.getHuggingFaceTimeout()),
                 v -> input.setHuggingFaceTimeout(integerOrNull(v)));
       }
@@ -693,27 +774,37 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
     return fields;
   }
 
-  /** Adds one label + text row, filled from the meta; the label key follows the old composites. */
+  /**
+   * Adds one label + text row. The row shows the edited text when there is one, otherwise the meta
+   * value; OK writes the edited texts to the meta. {@code integer} tells OK how to validate.
+   */
   private Control addNumericRow(
       Composite parent,
       Control last,
       ModelType type,
       String suffix,
       List<NumericField> fields,
+      boolean integer,
       Supplier<String> getter,
       Consumer<String> setter) {
     PropsUi props = PropsUi.getInstance();
     int middle = props.getMiddlePct();
     int margin = PropsUi.getMargin();
 
-    Label label = new Label(parent, SWT.RIGHT);
-    PropsUi.setLook(label);
-    String key =
+    String fieldKey = (type == null ? "output" : type.name()) + "." + suffix;
+    String labelKey =
         type == null
             ? "LanguageModelChatDialog." + suffix + ".Label"
             : "LanguageModelChatDialog." + type.name() + "." + suffix + ".Label";
-    label.setText(i18n(key));
-    label.setToolTipText(i18n(key.replace(".Label", ".Tooltip")));
+    String labelText = i18n(labelKey);
+    numericSetters.putIfAbsent(fieldKey, setter);
+    numericLabels.putIfAbsent(fieldKey, labelText);
+    numericInteger.putIfAbsent(fieldKey, integer);
+
+    Label label = new Label(parent, SWT.RIGHT);
+    PropsUi.setLook(label);
+    label.setText(labelText);
+    label.setToolTipText(i18n(labelKey.replace(".Label", ".Tooltip")));
     FormData fdLabel = new FormData();
     fdLabel.top = last == null ? new FormAttachment(0, margin) : new FormAttachment(last, margin);
     fdLabel.left = new FormAttachment(0, 0);
@@ -733,23 +824,10 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
     fdText.left = new FormAttachment(middle, 0);
     fdText.right = new FormAttachment(100, 0);
     text.setLayoutData(fdText);
-    text.setText(getter.get());
+    text.setText(numericTexts.getOrDefault(fieldKey, getter.get()));
 
-    fields.add(new NumericField(text, getter, setter));
+    fields.add(new NumericField(fieldKey, text, labelText));
     return text;
-  }
-
-  private void readConnectionNumerics() {
-    for (NumericField field : connectionNumerics) {
-      field.setter().accept(field.control().getText());
-    }
-  }
-
-  private void readNumerics() {
-    readConnectionNumerics();
-    for (NumericField field : outputNumerics) {
-      field.setter().accept(field.control().getText());
-    }
   }
 
   private static String text(Object value) {
@@ -782,14 +860,63 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
 
   // -------------------------------------------------------------------------------------------
 
+  /** The invalid numeric texts, as "label = 'text'" lines; empty when every text parses. */
+  private List<String> invalidNumericTexts() {
+    List<String> invalid = new ArrayList<>();
+    for (Map.Entry<String, String> entry : numericTexts.entrySet()) {
+      String value = entry.getValue() == null ? "" : entry.getValue().trim();
+      if (value.isEmpty()) {
+        continue;
+      }
+      try {
+        if (numericInteger.getOrDefault(entry.getKey(), false)) {
+          Integer.parseInt(value);
+        } else {
+          Double.parseDouble(value);
+        }
+      } catch (NumberFormatException e) {
+        invalid.add(numericLabels.get(entry.getKey()) + " = '" + entry.getValue() + "'");
+      }
+    }
+    return invalid;
+  }
+
+  private void showError(String message) {
+    // Async: OK runs inside the button listener on the UI thread; opening the box synchronously
+    // would block that thread until the box is dismissed.
+    shell
+        .getDisplay()
+        .asyncExec(
+            () ->
+                new ErrorDialog(
+                    shell, i18n("LanguageModelChatDialog.Error.Title"), message, (Exception) null));
+  }
+
   private void ok() {
     if (Utils.isEmpty(wTransformName.getText())) {
       return;
     }
+    stashCurrentNumerics();
+    String modelTypeText = modelTypeText();
+    ModelType modelType = ModelType.parseOrNull(modelTypeText);
+    if (modelType == null) {
+      showError(i18n("LanguageModelChatDialog.Error.ModelType", String.valueOf(modelTypeText)));
+      return;
+    }
+    List<String> invalid = invalidNumericTexts();
+    if (!invalid.isEmpty()) {
+      showError(i18n("LanguageModelChatDialog.Error.Numeric", String.join(", ", invalid)));
+      return;
+    }
     widgets.getWidgetsContents(input, LanguageModelChatMeta.GUI_PLUGIN_ELEMENT_PARENT_ID);
     // The model type combo lists descriptions; store the code as before.
-    input.setModelType(ModelType.fromCodeOrDescription(input.getModelType()).code());
-    readNumerics();
+    input.setModelType(modelType.code());
+    for (Map.Entry<String, String> entry : numericTexts.entrySet()) {
+      Consumer<String> setter = numericSetters.get(entry.getKey());
+      if (setter != null) {
+        setter.accept(entry.getValue());
+      }
+    }
     transformName = wTransformName.getText();
     input.setChanged();
     dispose();
