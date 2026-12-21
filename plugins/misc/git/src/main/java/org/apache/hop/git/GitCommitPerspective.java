@@ -973,11 +973,6 @@ public class GitCommitPerspective implements IHopPerspective {
       GitGuiPlugin.getInstance().beforeRefresh();
       refresh();
 
-      // What is left was kept out of this commit: offer it for the next one.
-      //
-      checkChangedFiles();
-      updateGui();
-
       // Refresh file and git perspectives
       GitPerspective gitPerspective = GitPerspective.getInstance();
       if (gitPerspective != null && gitPerspective.isInitialized()) {

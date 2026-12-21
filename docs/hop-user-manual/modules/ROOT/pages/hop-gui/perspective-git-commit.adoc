@@ -40,7 +40,7 @@ Untracked:: files git doesn't know about yet, because they were never added.
 Add, Unstage, Restore, Delete and Add to .gitignore act on the files whose checkbox is ticked, not on the highlighted row.
 Show text diff and Show visual diff follow the first highlighted file instead.
 Staged and unstaged files are ticked for you, so a commit takes your work in progress along: untick a file to leave it out.
-The ticks you set are kept when the list is refreshed, also for a file that moves to another group with 'Add' or 'Unstage'. After a commit, the files that are left are ticked again for the next one.
+The ticks you set are kept when the list is refreshed, also for a file that moves to another group with 'Add' or 'Unstage'. The files left out of a commit stay unticked afterwards.
 Untracked files are listed but never ticked: committing a file for the first time is something you decide, tick it yourself to include it.
 
 [options="header", cols="1,2,5,1"]
