@@ -18,11 +18,10 @@
 package org.apache.hop.git;
 
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.Props;
@@ -377,33 +376,57 @@ public class GitCommitPerspective implements IHopPerspective {
     }
   }
 
-  /** A file git doesn't know about yet: added in the working tree, not in the index. */
-  private boolean isUntracked(UIFile file) {
-    return !file.isStaged() && file.getChangeType() == DiffEntry.ChangeType.ADD;
+  /**
+   * Remember which files are checked, so a refresh that follows an action on some of them doesn't
+   * check the others again. A file listed both as staged and as unstaged has a check box in each
+   * group, so the group is part of the key.
+   */
+  private Map<String, Boolean> getCheckStates() {
+    Map<String, Boolean> states = new HashMap<>();
+    for (TreeItem rootItem : wTree.getItems()) {
+      for (TreeItem item : rootItem.getItems()) {
+        if (item.getData() instanceof UIFile file) {
+          states.put(getCheckStateKey(file.isStaged(), file.getName()), item.getChecked());
+        }
+      }
+    }
+    return states;
+  }
+
+  private static String getCheckStateKey(boolean staged, String fileName) {
+    return (staged ? "staged:" : "unstaged:") + fileName;
   }
 
   /**
-   * Uncheck the given files wherever they ended up outside the index: they are no longer part of
-   * the commit. A file that was staged as new lands under "Untracked" once it is unstaged.
+   * Give the files that were already listed their check box back. A file that moved to another
+   * group, because it was staged or unstaged, takes its state along. Files that are new to the list
+   * keep the default.
    */
-  private void uncheckUnstagedFiles(Set<String> fileNames) {
-    if (fileNames.isEmpty()) {
+  private void restoreCheckStates(Map<String, Boolean> states) {
+    if (states.isEmpty()) {
       return;
     }
-
-    for (TreeItem rootItem : new TreeItem[] {unstagedRootItem, untrackedRootItem}) {
-      if (!isUsable(rootItem)) {
-        continue;
-      }
+    for (TreeItem rootItem : wTree.getItems()) {
       boolean allChecked = rootItem.getItemCount() > 0;
       for (TreeItem item : rootItem.getItems()) {
-        if (item.getData() instanceof UIFile file && fileNames.contains(file.getName())) {
-          item.setChecked(false);
+        if (item.getData() instanceof UIFile file) {
+          Boolean checked = states.get(getCheckStateKey(file.isStaged(), file.getName()));
+          if (checked == null) {
+            checked = states.get(getCheckStateKey(!file.isStaged(), file.getName()));
+          }
+          if (checked != null) {
+            item.setChecked(checked);
+          }
         }
         allChecked = allChecked && item.getChecked();
       }
       rootItem.setChecked(allChecked);
     }
+  }
+
+  /** A file git doesn't know about yet: added in the working tree, not in the index. */
+  private boolean isUntracked(UIFile file) {
+    return !file.isStaged() && file.getChangeType() == DiffEntry.ChangeType.ADD;
   }
 
   protected void retrieveState() {
@@ -556,20 +579,14 @@ public class GitCommitPerspective implements IHopPerspective {
       if (git == null) {
         return;
       }
-      Set<String> unstagedFileNames = new HashSet<>();
       for (UIFile file : files) {
         git.resetPath(file.getName());
-        unstagedFileNames.add(file.getName());
       }
 
+      // The files stay checked in the group they land in: refresh() keeps the check boxes.
+      //
       GitGuiPlugin.getInstance().beforeRefresh();
       refresh();
-
-      // Taking a file out of the commit is the point of unstaging it, so leave these unchecked
-      // even though refresh() offers every changed file by default.
-      //
-      uncheckUnstagedFiles(unstagedFileNames);
-      updateGui();
 
       // Refresh the tree, change colors...
       ExplorerPerspective.getInstance().refresh();
@@ -956,6 +973,11 @@ public class GitCommitPerspective implements IHopPerspective {
       GitGuiPlugin.getInstance().beforeRefresh();
       refresh();
 
+      // What is left was kept out of this commit: offer it for the next one.
+      //
+      checkChangedFiles();
+      updateGui();
+
       // Refresh file and git perspectives
       GitPerspective gitPerspective = GitPerspective.getInstance();
       if (gitPerspective != null && gitPerspective.isInitialized()) {
@@ -1191,6 +1213,7 @@ public class GitCommitPerspective implements IHopPerspective {
     }
     try {
       wTree.setRedraw(false);
+      Map<String, Boolean> checkStates = getCheckStates();
       wTree.removeAll();
 
       UIGit git = GitGuiPlugin.getInstance().getGit();
@@ -1237,9 +1260,11 @@ public class GitCommitPerspective implements IHopPerspective {
           FolderTreeIcons.setExpanded(rootItem, true);
         }
 
-        // Offer all the work in progress for the next commit
+        // Offer all the work in progress for the next commit, but leave the files that were
+        // already listed the way the user checked them.
         //
         checkChangedFiles();
+        restoreCheckStates(checkStates);
       }
       wTree.setRedraw(true);
 
