@@ -44,6 +44,7 @@ class SchemaExportDialogUiTest extends SwtBotTestBase {
   // options.
   private static final int METADATA = 0;
   private static final int EXTENSION_POINTS = 1;
+  private static final int XML_SCHEMAS = 2;
 
   @BeforeAll
   static void init() throws Exception {
@@ -64,6 +65,8 @@ class SchemaExportDialogUiTest extends SwtBotTestBase {
           assertTrue(dialog.bot().checkBox(METADATA).isChecked());
           display.syncExec(() -> folderField(dialog).setText("${java.io.tmpdir}/schemas"));
           dialog.bot().checkBox(EXTENSION_POINTS).click();
+          assertTrue(dialog.bot().checkBox(XML_SCHEMAS).isChecked());
+          dialog.bot().checkBox(XML_SCHEMAS).click();
           dialog.bot().button(buttonLabel("System.Button.OK")).click();
         });
 
@@ -71,6 +74,7 @@ class SchemaExportDialogUiTest extends SwtBotTestBase {
     assertEquals("${java.io.tmpdir}/schemas", options.getFolder());
     assertTrue(options.isMetadata());
     assertFalse(options.isExtensionPoints());
+    assertFalse(options.isXmlSchemas());
   }
 
   @Test

@@ -70,7 +70,7 @@ public class HopGuiSchemaPlugin {
     if (StringUtils.isBlank(options.getFolder())) {
       return BaseMessages.getString(PKG, "HopGuiSchemaPlugin.NoFolder.Message");
     }
-    if (!options.isMetadata() && !options.isExtensionPoints()) {
+    if (!options.isMetadata() && !options.isExtensionPoints() && !options.isXmlSchemas()) {
       return BaseMessages.getString(PKG, "HopGuiSchemaPlugin.NothingSelected.Message");
     }
     return null;
@@ -80,7 +80,8 @@ public class HopGuiSchemaPlugin {
     try {
       FileObject folder = HopVfs.getFileObject(variables.resolve(options.getFolder()));
       List<FileObject> written =
-          HopSchemaService.export(folder, options.isMetadata(), options.isExtensionPoints());
+          HopSchemaService.export(
+              folder, options.isMetadata(), options.isExtensionPoints(), options.isXmlSchemas());
       MessageBox box = new MessageBox(shell, SWT.OK | SWT.ICON_INFORMATION);
       box.setText(BaseMessages.getString(PKG, "HopGuiSchemaPlugin.Exported.Header"));
       box.setMessage(
