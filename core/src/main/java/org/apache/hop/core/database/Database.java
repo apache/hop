@@ -27,7 +27,6 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.Driver;
 import java.sql.DriverManager;
-import java.sql.ParameterMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -4080,12 +4079,16 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
   public IRowMeta getParameterMetaData(PreparedStatement ps) {
     IRowMeta par = new RowMeta();
     try {
-      ParameterMetaData pmd = ps.getParameterMetaData();
-      for (int i = 1; i <= pmd.getParameterCount(); i++) {
-        String name = "par" + i;
-        int sqlType = pmd.getParameterType(i);
-        int precision = pmd.getPrecision(i);
-        int scale = pmd.getScale(i);
+      final var dialect = databaseMeta.getIDatabase();
+      final var parameters =
+          PreparedStatementParameterTypes.getJdbcParameters(
+              ps, dialect != null && dialect.isCachePreparedStatementParameterTypes());
+      for (int i = 0; i < parameters.length; i++) {
+        final var parameter = parameters[i];
+        String name = "par" + (i + 1);
+        int sqlType = parameter.type();
+        int precision = parameter.precision();
+        int scale = parameter.scale();
         DatabaseColumn column = DatabaseColumn.of(name, sqlType, null, precision, scale, precision);
         IValueMeta val = DatabaseTypeMapper.getValueMeta(this, databaseMeta, column, false, false);
         if (val == null) {

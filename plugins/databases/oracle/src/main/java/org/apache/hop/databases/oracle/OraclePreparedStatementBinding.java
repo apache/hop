@@ -41,9 +41,9 @@ import org.apache.hop.core.row.IValueMeta;
  * is a string whether it is going into a VARCHAR2 or an NVARCHAR2 -- but the statement does. The
  * Oracle driver parses the SQL behind {@link PreparedStatement#getParameterMetaData()} and
  * describes the target columns, so the column type of every bind parameter is asked from the
- * statement itself and cached for its lifetime. A driver that cannot say (an old one, or a
- * statement it cannot parse) leaves the value written the way Hop always wrote it, with {@code
- * setString}.
+ * statement itself and cached for its lifetime when caching is enabled. A driver that cannot say
+ * (an old one, or a statement it cannot parse) leaves the value written the way Hop always wrote
+ * it, with {@code setString}.
  *
  * <p>Write only. {@link #read} throws, so reading a string off an Oracle result set stays exactly
  * what it was before this binding existed -- see {@link
@@ -57,7 +57,7 @@ final class OraclePreparedStatementBinding implements IValueBinding {
   /** What the statement could not tell us: bound the way Hop always bound a string. */
   private static final int UNKNOWN_COLUMN_TYPE = Types.OTHER;
 
-  private static final PreparedStatementParameterTypes.Resolver COLUMN_TYPE_RESOLVER =
+  private static final PreparedStatementParameterTypes.Resolver<int[]> COLUMN_TYPE_RESOLVER =
       OraclePreparedStatementBinding::describeColumns;
 
   /**
@@ -132,7 +132,7 @@ final class OraclePreparedStatementBinding implements IValueBinding {
   /**
    * Asks the statement for the column type of each of its parameters. Whatever the driver cannot
    * answer -- a driver too old to describe binds, a statement its parser does not understand, a
-   * parameter it has no type for -- is recorded as unknown and cached.
+   * parameter it has no type for -- is recorded as unknown.
    *
    * <p>The question is asked on a thread of its own with a large stack. The Oracle driver answers
    * it by parsing the SQL with a recursive parser whose depth grows with the number of columns: an

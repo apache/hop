@@ -43,18 +43,18 @@ import org.apache.hop.metadata.api.HopMetadataObject;
 public interface IDatabase extends Cloneable {
   /** Whether this connection reuses resolved JDBC bind types. */
   default boolean isCachePreparedStatementParameterTypes() {
-    return true;
+    return false;
   }
 
   /**
    * Looks up a JDBC type for a 1-based bind parameter. Call only from binders that need the target
-   * type. Reuse the same resolver instance for the same resolution policy. Types are cached by
-   * statement identity unless caching is disabled, and evicted when Hop closes the statement.
+   * type. Reuse the same resolver instance for the same resolution policy. When enabled, types are
+   * cached by statement identity and evicted when Hop closes the statement.
    */
   default int getPreparedStatementParameterType(
       final PreparedStatement statement,
       final int index,
-      final PreparedStatementParameterTypes.Resolver resolver)
+      final PreparedStatementParameterTypes.Resolver<int[]> resolver)
       throws SQLException {
     return isCachePreparedStatementParameterTypes()
         ? PreparedStatementParameterTypes.get(statement, index, resolver)

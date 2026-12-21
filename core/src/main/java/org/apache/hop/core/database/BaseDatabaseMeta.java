@@ -195,8 +195,7 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
   @HopMetadataProperty protected String pluginId;
   @HopMetadataProperty protected String pluginName;
 
-  @HopMetadataProperty(defaultBoolean = true)
-  private boolean cachePreparedStatementParameterTypes = true;
+  @HopMetadataProperty private boolean cachePreparedStatementParameterTypes;
 
   // SSH Tunnel fields
   @HopMetadataProperty protected boolean sshTunnelEnabled;

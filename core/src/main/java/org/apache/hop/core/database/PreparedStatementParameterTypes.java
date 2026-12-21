@@ -24,34 +24,53 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.util.concurrent.ConcurrentMap;
 
-/** Runtime cache for JDBC bind types, not metadata objects or Hop row layouts. */
+/** Runtime cache for JDBC parameter descriptions, not driver objects or Hop row layouts. */
 public final class PreparedStatementParameterTypes {
-  // Hop evicts at close. Weak identity keys cover statements closed outside Hop's lifecycle.
-  private static final ConcurrentMap<PreparedStatement, StatementTypes> ENTRIES =
-      new MapMaker().weakKeys().makeMap();
+  // Oracle bind types can use a different policy from the standard JDBC metadata lookup.
+  private static final StatementCache<int[]> BIND_TYPES = new StatementCache<>();
+  private static final StatementCache<JdbcParameter[]> JDBC_PARAMETERS = new StatementCache<>();
+  private static final Resolver<JdbcParameter[]> JDBC_RESOLVER =
+      PreparedStatementParameterTypes::describeJdbcParameters;
 
   private PreparedStatementParameterTypes() {}
 
   @FunctionalInterface
-  public interface Resolver {
-    /**
-     * Returns the JDBC types in parameter order, or an empty array if unknown. The cache takes
-     * ownership of the array. Exceptions leave the statement unresolved and can be retried.
-     */
-    int[] describe(PreparedStatement statement) throws SQLException;
+  public interface Resolver<T> {
+    /** Resolves a snapshot for the statement. Exceptions leave the statement unresolved. */
+    T describe(PreparedStatement statement) throws SQLException;
   }
 
-  static int get(final PreparedStatement statement, final int index, final Resolver resolver)
+  record JdbcParameter(int type, int precision, int scale) {}
+
+  static JdbcParameter[] getJdbcParameters(final PreparedStatement statement, final boolean cache)
       throws SQLException {
-    var entry = ENTRIES.get(statement);
-    if (entry == null) {
-      entry = ENTRIES.computeIfAbsent(statement, key -> new StatementTypes());
+    return cache
+        ? JDBC_PARAMETERS.get(statement, JDBC_RESOLVER)
+        : JDBC_RESOLVER.describe(statement);
+  }
+
+  private static JdbcParameter[] describeJdbcParameters(final PreparedStatement statement)
+      throws SQLException {
+    final var metadata = statement.getParameterMetaData();
+    final var parameters = new JdbcParameter[metadata.getParameterCount()];
+    for (int i = 0; i < parameters.length; i++) {
+      final int index = i + 1;
+      parameters[i] =
+          new JdbcParameter(
+              metadata.getParameterType(index),
+              metadata.getPrecision(index),
+              metadata.getScale(index));
     }
-    return typeAt(entry.get(statement, resolver), index);
+    return parameters;
+  }
+
+  static int get(final PreparedStatement statement, final int index, final Resolver<int[]> resolver)
+      throws SQLException {
+    return typeAt(BIND_TYPES.get(statement, resolver), index);
   }
 
   static int resolveUncached(
-      final PreparedStatement statement, final int index, final Resolver resolver)
+      final PreparedStatement statement, final int index, final Resolver<int[]> resolver)
       throws SQLException {
     checkInterrupted();
     return typeAt(resolver.describe(statement), index);
@@ -62,7 +81,8 @@ public final class PreparedStatementParameterTypes {
   }
 
   static void forget(final PreparedStatement statement) {
-    ENTRIES.remove(statement);
+    BIND_TYPES.entries.remove(statement);
+    JDBC_PARAMETERS.entries.remove(statement);
   }
 
   private static void checkInterrupted() throws SQLException {
@@ -71,31 +91,45 @@ public final class PreparedStatementParameterTypes {
     }
   }
 
-  private static final class StatementTypes {
-    private volatile Description description;
+  private static final class StatementCache<T> {
+    // Hop evicts at close. Weak identity keys cover statements closed outside Hop's lifecycle.
+    private final ConcurrentMap<PreparedStatement, StatementDescription<T>> entries =
+        new MapMaker().weakKeys().makeMap();
 
-    private int[] get(final PreparedStatement statement, final Resolver resolver)
+    private T get(final PreparedStatement statement, final Resolver<T> resolver)
+        throws SQLException {
+      var entry = entries.get(statement);
+      if (entry == null) {
+        entry = entries.computeIfAbsent(statement, key -> new StatementDescription<>());
+      }
+      return entry.get(statement, resolver);
+    }
+  }
+
+  private static final class StatementDescription<T> {
+    private volatile Description<T> description;
+
+    private T get(final PreparedStatement statement, final Resolver<T> resolver)
         throws SQLException {
       final var cached = description;
       if (cached != null && cached.resolver().refersTo(resolver)) {
-        return cached.types();
+        return cached.value();
       }
       // An already interrupted caller should not wait for an unresolved description.
       checkInterrupted();
       // Resolve outside the map's update operation so other statements do not wait on JDBC.
       synchronized (this) {
-        // A statement normally has one binding policy. If it changes, replace the description
-        // rather than keeping multiple descriptions alive for the same statement.
+        // If the binding policy changes, replace the description rather than keeping both.
         if (description == null || !description.resolver().refersTo(resolver)) {
           checkInterrupted();
           description =
-              new Description(new WeakReference<>(resolver), resolver.describe(statement));
+              new Description<>(new WeakReference<>(resolver), resolver.describe(statement));
         }
-        return description.types();
+        return description.value();
       }
     }
   }
 
   // Even a resolver that captures the statement or connection must not keep the key alive.
-  private record Description(WeakReference<Resolver> resolver, int[] types) {}
+  private record Description<T>(WeakReference<Resolver<T>> resolver, T value) {}
 }

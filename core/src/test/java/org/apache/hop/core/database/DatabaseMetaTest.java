@@ -106,16 +106,16 @@ class DatabaseMetaTest {
     final var json = parser.getJsonObject(connection);
     final var dialect = (JSONObject) ((JSONObject) json.get("rdbms")).get("NONE");
     assertFalse(dialect.containsKey("preparedStatementParameterTypes"));
-    assertEquals(Boolean.TRUE, dialect.get("cachePreparedStatementParameterTypes"));
+    assertEquals(Boolean.FALSE, dialect.get("cachePreparedStatementParameterTypes"));
 
-    ((BaseDatabaseMeta) connection.getIDatabase()).setCachePreparedStatementParameterTypes(false);
-    final var disabledJson = parser.getJsonObject(connection);
-    final var disabledDialect = (JSONObject) ((JSONObject) disabledJson.get("rdbms")).get("NONE");
-    assertEquals(Boolean.FALSE, disabledDialect.get("cachePreparedStatementParameterTypes"));
-    try (final var input = new JsonFactory().createParser(disabledJson.toJSONString())) {
+    ((BaseDatabaseMeta) connection.getIDatabase()).setCachePreparedStatementParameterTypes(true);
+    final var enabledJson = parser.getJsonObject(connection);
+    final var enabledDialect = (JSONObject) ((JSONObject) enabledJson.get("rdbms")).get("NONE");
+    assertEquals(Boolean.TRUE, enabledDialect.get("cachePreparedStatementParameterTypes"));
+    try (final var input = new JsonFactory().createParser(enabledJson.toJSONString())) {
       input.nextToken();
       final var loaded = parser.loadJsonObject(DatabaseMeta.class, input);
-      assertFalse(loaded.getIDatabase().isCachePreparedStatementParameterTypes());
+      assertTrue(loaded.getIDatabase().isCachePreparedStatementParameterTypes());
       assertEquals(connection.getHostname(), loaded.getHostname());
       assertEquals(connection.getPort(), loaded.getPort());
       assertEquals(connection.getDatabaseName(), loaded.getDatabaseName());
@@ -126,7 +126,7 @@ class DatabaseMetaTest {
     dialect.remove("cachePreparedStatementParameterTypes");
     try (final var input = new JsonFactory().createParser(json.toJSONString())) {
       input.nextToken();
-      assertTrue(
+      assertFalse(
           parser
               .loadJsonObject(DatabaseMeta.class, input)
               .getIDatabase()
@@ -139,18 +139,25 @@ class DatabaseMetaTest {
     final var dialect = mock(IDatabase.class, CALLS_REAL_METHODS);
     final var statement = mock(PreparedStatement.class);
     final var calls = new AtomicInteger();
-    final PreparedStatementParameterTypes.Resolver resolver =
+    final PreparedStatementParameterTypes.Resolver<int[]> resolver =
         unused -> new int[] {calls.incrementAndGet()};
     assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
-    assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
+    assertEquals(2, dialect.getPreparedStatementParameterType(statement, 1, resolver));
+
+    doReturn(true).when(dialect).isCachePreparedStatementParameterTypes();
+    assertEquals(3, dialect.getPreparedStatementParameterType(statement, 1, resolver));
+    assertEquals(3, dialect.getPreparedStatementParameterType(statement, 1, resolver));
   }
 
   @Test
   void differentResolversOnTheSameStatementDoNotShareTypes() throws Exception {
-    final var dialect = new DatabaseMeta().getIDatabase();
+    final var dialect = (BaseDatabaseMeta) new DatabaseMeta().getIDatabase();
+    dialect.setCachePreparedStatementParameterTypes(true);
     final var statement = mock(PreparedStatement.class);
-    final PreparedStatementParameterTypes.Resolver first = unused -> new int[] {Types.INTEGER};
-    final PreparedStatementParameterTypes.Resolver second = unused -> new int[] {Types.VARCHAR};
+    final PreparedStatementParameterTypes.Resolver<int[]> first =
+        unused -> new int[] {Types.INTEGER};
+    final PreparedStatementParameterTypes.Resolver<int[]> second =
+        unused -> new int[] {Types.VARCHAR};
     assertEquals(Types.INTEGER, dialect.getPreparedStatementParameterType(statement, 1, first));
     assertEquals(Types.VARCHAR, dialect.getPreparedStatementParameterType(statement, 1, second));
     assertEquals(Types.INTEGER, dialect.getPreparedStatementParameterType(statement, 1, first));
@@ -158,10 +165,11 @@ class DatabaseMetaTest {
 
   @Test
   void closingThroughAnotherDialectEvictsCachedTypes() throws Exception {
-    final var dialect = new DatabaseMeta().getIDatabase();
+    final var dialect = (BaseDatabaseMeta) new DatabaseMeta().getIDatabase();
+    dialect.setCachePreparedStatementParameterTypes(true);
     final var statement = mock(PreparedStatement.class);
     final var calls = new AtomicInteger();
-    final PreparedStatementParameterTypes.Resolver resolver =
+    final PreparedStatementParameterTypes.Resolver<int[]> resolver =
         unused -> new int[] {calls.incrementAndGet()};
     assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
     assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));

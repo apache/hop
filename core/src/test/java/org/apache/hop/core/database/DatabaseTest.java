@@ -198,6 +198,35 @@ class DatabaseTest {
   }
 
   @Test
+  void parameterDiscoveryOnlyCachesWhenEnabledAndEvictsOnClose() throws Exception {
+    final var dialect = new NoneDatabaseMeta();
+    when(meta.getIDatabase()).thenReturn(dialect);
+    final var metadata = mock(ParameterMetaData.class);
+    when(ps.getParameterMetaData()).thenReturn(metadata);
+    when(metadata.getParameterCount()).thenReturn(1);
+    when(metadata.getParameterType(1)).thenReturn(Types.NUMERIC);
+    when(metadata.getPrecision(1)).thenReturn(18);
+    when(metadata.getScale(1)).thenReturn(4, 5, 6, 7);
+
+    final var db = new Database(log, variables, meta);
+    assertEquals(4, db.getParameterMetaData(ps).getValueMeta(0).getPrecision());
+    assertEquals(5, db.getParameterMetaData(ps).getValueMeta(0).getPrecision());
+
+    dialect.setCachePreparedStatementParameterTypes(true);
+    final var first = db.getParameterMetaData(ps);
+    assertEquals(6, first.getValueMeta(0).getPrecision());
+    first.getValueMeta(0).setName("changed");
+    final var cached = db.getParameterMetaData(ps);
+    assertEquals("par1", cached.getValueMeta(0).getName());
+    assertEquals(6, cached.getValueMeta(0).getPrecision());
+    verify(ps, times(3)).getParameterMetaData();
+
+    db.closePreparedStatement(ps);
+    assertEquals(7, db.getParameterMetaData(ps).getValueMeta(0).getPrecision());
+    verify(ps, times(4)).getParameterMetaData();
+  }
+
+  @Test
   void getParameterMetaDataMapsUnsizedNumericToInteger() throws Exception {
     when(meta.getIDatabase()).thenReturn(new NoneDatabaseMeta());
     ParameterMetaData parameterMetaData = mock(ParameterMetaData.class);
