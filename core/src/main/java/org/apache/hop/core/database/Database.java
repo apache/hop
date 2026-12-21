@@ -27,7 +27,6 @@ import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.Driver;
 import java.sql.DriverManager;
-import java.sql.ParameterMetaData;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
@@ -726,8 +725,8 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
 
     if (pstmt != null) {
       try {
-        pstmt.close();
-      } catch (SQLException ex) {
+        closeJdbcPreparedStatement(pstmt);
+      } catch (Exception ex) {
         // cannot do anything about this but log it
         log.logError("Error closing statement:" + Const.CR + ex.getMessage());
         log.logError(Const.getStackTracker(ex));
@@ -736,8 +735,8 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     }
     if (prepStatementLookup != null) {
       try {
-        prepStatementLookup.close();
-      } catch (SQLException ex) {
+        closeJdbcPreparedStatement(prepStatementLookup);
+      } catch (Exception ex) {
         // cannot do anything about this but log it
         log.logError("Error closing lookup statement:" + Const.CR + ex.getMessage());
         log.logError(Const.getStackTracker(ex));
@@ -746,8 +745,8 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     }
     if (prepStatementInsert != null) {
       try {
-        prepStatementInsert.close();
-      } catch (SQLException ex) {
+        closeJdbcPreparedStatement(prepStatementInsert);
+      } catch (Exception ex) {
         // cannot do anything about this but log it
         log.logError("Error closing insert statement:" + Const.CR + ex.getMessage());
         log.logError(Const.getStackTracker(ex));
@@ -756,8 +755,8 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     }
     if (prepStatementUpdate != null) {
       try {
-        prepStatementUpdate.close();
-      } catch (SQLException ex) {
+        closeJdbcPreparedStatement(prepStatementUpdate);
+      } catch (Exception ex) {
         // cannot do anything about this but log it
         log.logError("Error closing update statement:" + Const.CR + ex.getMessage());
         log.logError(Const.getStackTracker(ex));
@@ -766,8 +765,8 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     }
     if (pstmtSeq != null) {
       try {
-        pstmtSeq.close();
-      } catch (SQLException ex) {
+        closeJdbcPreparedStatement(pstmtSeq);
+      } catch (Exception ex) {
         // cannot do anything about this but log it
         log.logError("Error closing seq statement:" + Const.CR + ex.getMessage());
         log.logError(Const.getStackTracker(ex));
@@ -1068,11 +1067,31 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     if (ps != null) {
       forgetOpenQueryRowMeta(ps);
       try {
-        ps.close();
+        closeJdbcPreparedStatement(ps);
       } catch (SQLException e) {
         throw new HopDatabaseException("Error closing prepared statement", e);
       }
     }
+  }
+
+  private void closeJdbcPreparedStatement(final PreparedStatement statement) throws SQLException {
+    closeJdbcPreparedStatement(statement, databaseMeta.getIDatabase());
+  }
+
+  /** Evicts shared bind types, notifies the dialect if present, then closes the statement. */
+  public static void closeJdbcPreparedStatement(
+      final PreparedStatement statement, final IDatabase dialect) throws SQLException {
+    PreparedStatementParameterTypes.forget(statement);
+    if (dialect != null) {
+      dialect.onPreparedStatementClosing(statement);
+    }
+    statement.close();
+  }
+
+  @FunctionalInterface
+  private interface JdbcStatementClose extends AutoCloseable {
+    @Override
+    void close() throws SQLException;
   }
 
   /**
@@ -1092,7 +1111,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     if (prepStatementInsert != null) {
       lookupRowMetas.forget(prepStatementInsert);
       try {
-        prepStatementInsert.close();
+        closeJdbcPreparedStatement(prepStatementInsert);
         prepStatementInsert = null;
       } catch (SQLException e) {
         throw new HopDatabaseException("Error closing insert prepared statement.", e);
@@ -1104,7 +1123,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     if (prepStatementUpdate != null) {
       lookupRowMetas.forget(prepStatementUpdate);
       try {
-        prepStatementUpdate.close();
+        closeJdbcPreparedStatement(prepStatementUpdate);
         prepStatementUpdate = null;
       } catch (SQLException e) {
         throw new HopDatabaseException("Error closing update prepared statement.", e);
@@ -1620,7 +1639,9 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
 
         // Close statement only if explicitly needed
         //
-        if (closeStatement) ps.close();
+        if (closeStatement) {
+          closeJdbcPreparedStatement(ps);
+        }
       }
     } catch (BatchUpdateException ex) {
       throw createHopDatabaseBatchException(CONST_ERROR_UPDATING_BATCH, ex);
@@ -1686,7 +1707,8 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
       boolean resultSet;
       int count;
       if (params != null) {
-        try (PreparedStatement prepStmt = connection.prepareStatement(databaseMeta.stripCR(sql))) {
+        final var prepStmt = connection.prepareStatement(databaseMeta.stripCR(sql));
+        try (JdbcStatementClose ignored = () -> closeJdbcPreparedStatement(prepStmt)) {
           setValues(params, data, prepStmt); // set the parameters!
           applyStatementQueryTimeout(prepStmt);
           runningStatement = prepStmt;
@@ -2086,7 +2108,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     keptQuery = null;
     if (kept != null && kept.statement() == pstmt && pstmt != null) {
       try {
-        pstmt.close();
+        closeJdbcPreparedStatement(pstmt);
       } catch (SQLException e) {
         log.logError("Unable to close the kept query statement", e);
       }
@@ -2941,7 +2963,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
             r.close();
           }
         } finally { // should always use a try/finally to avoid leaks
-          ps.close();
+          closeJdbcPreparedStatement(ps);
         }
       }
     } catch (Exception ex) {
@@ -2964,7 +2986,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
       }
       if (pstmt != null) {
         forgetOpenQueryRowMeta(pstmt);
-        pstmt.close();
+        closeJdbcPreparedStatement(pstmt);
         pstmt = null;
       }
     } catch (SQLException ex) {
@@ -3974,7 +3996,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
 
       if (pstmt != null) {
         try {
-          pstmt.close();
+          closeJdbcPreparedStatement(pstmt);
         } catch (Exception e) {
           throw new HopDatabaseException("Unable to close prepared statement pstmt", e);
         }
@@ -4032,7 +4054,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
 
         if (pstmt != null) {
           try {
-            pstmt.close();
+            closeJdbcPreparedStatement(pstmt);
           } catch (Exception e) {
             log.logError("Unable to close prepared statement pstmt", e);
           }
@@ -4057,12 +4079,16 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
   public IRowMeta getParameterMetaData(PreparedStatement ps) {
     IRowMeta par = new RowMeta();
     try {
-      ParameterMetaData pmd = ps.getParameterMetaData();
-      for (int i = 1; i <= pmd.getParameterCount(); i++) {
-        String name = "par" + i;
-        int sqlType = pmd.getParameterType(i);
-        int precision = pmd.getPrecision(i);
-        int scale = pmd.getScale(i);
+      final var dialect = databaseMeta.getIDatabase();
+      final var parameters =
+          PreparedStatementParameterTypes.getJdbcParameters(
+              ps, dialect != null && dialect.isCachePreparedStatementParameterTypes());
+      for (int i = 0; i < parameters.length; i++) {
+        final var parameter = parameters[i];
+        String name = "par" + (i + 1);
+        int sqlType = parameter.type();
+        int precision = parameter.precision();
+        int scale = parameter.scale();
         DatabaseColumn column = DatabaseColumn.of(name, sqlType, null, precision, scale, precision);
         IValueMeta val = DatabaseTypeMapper.getValueMeta(this, databaseMeta, column, false, false);
         if (val == null) {
@@ -5663,7 +5689,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
     try {
       closeRetainedProcedureResultSet();
       if (cstmt != null) {
-        cstmt.close();
+        closeJdbcPreparedStatement(cstmt);
         cstmt = null;
       }
     } catch (SQLException ex) {

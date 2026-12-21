@@ -62,7 +62,6 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
     classLoaderGroup = "oracle-db")
 @GuiPlugin(id = "GUI-OracleDatabaseMeta")
 public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
-
   /** RAW and LONG RAW arrive as variable length binary but are really strings. */
   private static final List<IDatabaseTypeRule> RAW_RULES =
       DatabaseTypes.rules()
@@ -1072,7 +1071,8 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
    */
   @Override
   public String getSqlListOfProcedures() {
-    return "SELECT OWNER||'.'||OBJECT_NAME||NVL2(PROCEDURE_NAME,'.'||PROCEDURE_NAME,NULL) FROM ALL_PROCEDURES ORDER BY 1";
+    return "SELECT OWNER||'.'||OBJECT_NAME||NVL2(PROCEDURE_NAME,'.'||PROCEDURE_NAME,NULL) FROM"
+        + " ALL_PROCEDURES ORDER BY 1";
   }
 
   @Override

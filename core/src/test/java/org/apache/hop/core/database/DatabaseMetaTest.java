@@ -18,11 +18,13 @@
 package org.apache.hop.core.database;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -30,6 +32,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import java.sql.PreparedStatement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -38,6 +43,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.RowMetaAndData;
 import org.apache.hop.core.exception.HopException;
@@ -50,6 +56,9 @@ import org.apache.hop.core.util.TestUtil;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEnvironmentExtension;
+import org.apache.hop.metadata.serializer.json.JsonMetadataParser;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.json.simple.JSONObject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -80,6 +89,94 @@ class DatabaseMetaTest {
     iDatabase = mock(IDatabase.class);
     databaseMeta.setIDatabase(iDatabase);
     variables = Variables.getADefaultVariableSpace();
+  }
+
+  @Test
+  void bindCacheSettingIsFlatAndRoundTrips() throws Exception {
+    final var connection = new DatabaseMeta();
+    connection.setDatabaseType("NONE");
+    connection.setHostname("db.example.com");
+    connection.setPort("1521");
+    connection.setDBName("testdb");
+    connection.setUsername("etl");
+    connection.setPassword("test-password");
+    connection.setConnectSql("SET SCHEMA test");
+
+    final var parser = new JsonMetadataParser<>(DatabaseMeta.class, new MemoryMetadataProvider());
+    final var json = parser.getJsonObject(connection);
+    final var dialect = (JSONObject) ((JSONObject) json.get("rdbms")).get("NONE");
+    assertFalse(dialect.containsKey("preparedStatementParameterTypes"));
+    assertEquals(Boolean.TRUE, dialect.get("cachePreparedStatementParameterTypes"));
+
+    ((BaseDatabaseMeta) connection.getIDatabase()).setCachePreparedStatementParameterTypes(false);
+    final var disabledJson = parser.getJsonObject(connection);
+    final var disabledDialect = (JSONObject) ((JSONObject) disabledJson.get("rdbms")).get("NONE");
+    assertEquals(Boolean.FALSE, disabledDialect.get("cachePreparedStatementParameterTypes"));
+    try (final var input = new JsonFactory().createParser(disabledJson.toJSONString())) {
+      input.nextToken();
+      final var loaded = parser.loadJsonObject(DatabaseMeta.class, input);
+      assertFalse(loaded.getIDatabase().isCachePreparedStatementParameterTypes());
+      assertEquals(connection.getHostname(), loaded.getHostname());
+      assertEquals(connection.getPort(), loaded.getPort());
+      assertEquals(connection.getDatabaseName(), loaded.getDatabaseName());
+      assertEquals(connection.getUsername(), loaded.getUsername());
+      assertEquals(connection.getPassword(), loaded.getPassword());
+      assertEquals(connection.getConnectSql(), loaded.getConnectSql());
+    }
+    dialect.remove("cachePreparedStatementParameterTypes");
+    try (final var input = new JsonFactory().createParser(json.toJSONString())) {
+      input.nextToken();
+      assertTrue(
+          parser
+              .loadJsonObject(DatabaseMeta.class, input)
+              .getIDatabase()
+              .isCachePreparedStatementParameterTypes());
+    }
+  }
+
+  @Test
+  void dialectCanCacheBindTypesWithoutExtendingBaseDatabaseMeta() throws Exception {
+    final var dialect = mock(IDatabase.class, CALLS_REAL_METHODS);
+    final var statement = mock(PreparedStatement.class);
+    final var calls = new AtomicInteger();
+    final PreparedStatementParameterTypes.Resolver<int[]> resolver =
+        unused -> new int[] {calls.incrementAndGet()};
+    assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
+    assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
+
+    doReturn(false).when(dialect).isCachePreparedStatementParameterTypes();
+    assertEquals(2, dialect.getPreparedStatementParameterType(statement, 1, resolver));
+    assertEquals(3, dialect.getPreparedStatementParameterType(statement, 1, resolver));
+  }
+
+  @Test
+  void differentResolversOnTheSameStatementDoNotShareTypes() throws Exception {
+    final var dialect = new DatabaseMeta().getIDatabase();
+    final var statement = mock(PreparedStatement.class);
+    final PreparedStatementParameterTypes.Resolver<int[]> first =
+        unused -> new int[] {Types.INTEGER};
+    final PreparedStatementParameterTypes.Resolver<int[]> second =
+        unused -> new int[] {Types.VARCHAR};
+    assertEquals(Types.INTEGER, dialect.getPreparedStatementParameterType(statement, 1, first));
+    assertEquals(Types.VARCHAR, dialect.getPreparedStatementParameterType(statement, 1, second));
+    assertEquals(Types.INTEGER, dialect.getPreparedStatementParameterType(statement, 1, first));
+  }
+
+  @Test
+  void closingThroughAnotherDialectEvictsCachedTypes() throws Exception {
+    final var dialect = new DatabaseMeta().getIDatabase();
+    final var statement = mock(PreparedStatement.class);
+    final var calls = new AtomicInteger();
+    final PreparedStatementParameterTypes.Resolver<int[]> resolver =
+        unused -> new int[] {calls.incrementAndGet()};
+    assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
+    assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
+
+    // The closing dialect did not bind the statement.
+    new Database(null, variables, databaseMeta).closePreparedStatement(statement);
+    verify(iDatabase).onPreparedStatementClosing(statement);
+    verify(statement).close();
+    assertEquals(2, dialect.getPreparedStatementParameterType(statement, 1, resolver));
   }
 
   @Test

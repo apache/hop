@@ -34,6 +34,7 @@ import org.apache.hop.core.gui.plugin.GuiRegistry;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.ui.core.PropsUi;
+import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.metadata.MetadataManager;
 import org.apache.hop.ui.core.widget.TextVar;
 import org.apache.hop.ui.hopgui.HopGui;
@@ -46,7 +47,6 @@ import org.eclipse.swt.layout.FormLayout;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
-import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Event;
 import org.eclipse.swt.widgets.Shell;
 import org.junit.jupiter.api.BeforeAll;
@@ -76,6 +76,32 @@ class DatabaseMetaEditorSshJumpHostUiTest extends SwtBotTestBase {
     if (MetadataPerspective.getInstance() == null) {
       new MetadataPerspective();
     }
+  }
+
+  @Test
+  void jdbcBindingCheckboxDefaultsToEnabledAndCanBeSavedUnchecked() {
+    withScene(
+        shell -> openEditor(shell, new DatabaseMeta()),
+        bot -> {
+          final var saved =
+              onUi(
+                  () -> {
+                    final var checkbox = jdbcBindingCheckbox();
+                    assertTrue(checkbox.getSelection());
+                    checkbox.setSelection(false);
+                    checkbox.notifyListeners(SWT.Selection, new Event());
+                    assertTrue(editor().hasChanged());
+                    final var meta = new DatabaseMeta();
+                    editor().getWidgetsContent(meta);
+                    return meta;
+                  });
+          assertFalse(saved.getIDatabase().isCachePreparedStatementParameterTypes());
+        });
+  }
+
+  private Button jdbcBindingCheckbox() {
+    final GuiCompositeWidgets widgets = widget("jdbcBindingWidgets");
+    return (Button) widgets.getWidgetsMap().get("cachePreparedStatementParameterTypes");
   }
 
   @Test
@@ -315,7 +341,7 @@ class DatabaseMetaEditorSshJumpHostUiTest extends SwtBotTestBase {
   }
 
   @SuppressWarnings("unchecked")
-  private <T extends Control> T widget(String name) {
+  private <T> T widget(String name) {
     try {
       Field field = DatabaseMetaEditor.class.getDeclaredField(name);
       field.setAccessible(true);

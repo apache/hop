@@ -329,6 +329,10 @@ public class DatabaseMeta extends HopMetadataBase implements Cloneable, IHopMeta
     setServername(oldInterface.getServername());
     setDataTablespace(oldInterface.getDataTablespace());
     setIndexTablespace(oldInterface.getIndexTablespace());
+    if (iDatabase instanceof BaseDatabaseMeta database) {
+      database.setCachePreparedStatementParameterTypes(
+          oldInterface.isCachePreparedStatementParameterTypes());
+    }
     setChanged(oldInterface.isChanged());
   }
 
