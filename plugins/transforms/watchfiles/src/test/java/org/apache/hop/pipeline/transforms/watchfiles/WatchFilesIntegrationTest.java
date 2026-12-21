@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -92,9 +93,9 @@ class WatchFilesIntegrationTest {
       LocalPipelineEngine pipeline =
           start("Names", strategy, "COMPARE_WITH_STATE", rows, input, configure);
       try {
-        for (String name : names) Files.writeString(nested.resolve(name), "created");
+        for (String name : names) writeAtOnce(nested.resolve(name), "created");
         awaitNames(rows, names, "CREATED");
-        for (String name : names) Files.writeString(nested.resolve(name), "modified content");
+        for (String name : names) writeAtOnce(nested.resolve(name), "modified content");
         awaitNames(rows, names, "MODIFIED");
         for (String name : names) Files.delete(nested.resolve(name));
         awaitNames(rows, names, "DELETED");
@@ -109,13 +110,24 @@ class WatchFilesIntegrationTest {
           start("Names again", strategy, "COMPARE_WITH_STATE", rows, input, configure);
       try {
         assertNull(rows.poll(150, TimeUnit.MILLISECONDS));
-        Files.writeString(nested.resolve(names.getFirst()), "after restart");
+        writeAtOnce(nested.resolve(names.getFirst()), "after restart");
         awaitNames(rows, java.util.List.of(names.getFirst()), "CREATED");
         assertTrue(restarted.isRunning());
       } finally {
         stop(restarted);
       }
     }
+  }
+
+  /**
+   * Writes the file complete in one step: the content goes to a file outside the watched folder,
+   * which is then moved into place. Writing it in place first creates or empties the file, and a
+   * watcher that looks in between reports that version too: CREATED or MODIFIED a second time.
+   */
+  private void writeAtOnce(Path file, String content) throws Exception {
+    Path staging = Files.createTempFile(temporary, "staging", ".tmp");
+    Files.writeString(staging, content);
+    Files.move(staging, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
   }
 
   private void awaitAcknowledged(String watchId, long expected) throws Exception {
