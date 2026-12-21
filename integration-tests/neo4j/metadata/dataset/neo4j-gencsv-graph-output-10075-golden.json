@@ -1,0 +1,24 @@
+{
+  "base_filename": "neo4j-gencsv-graph-output-10075-golden.csv",
+  "name": "neo4j-gencsv-graph-output-10075-golden",
+  "description": "",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "file",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "line",
+      "field_format": ""
+    }
+  ],
+  "folder_name": ""
+}

@@ -22,11 +22,11 @@ import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
@@ -234,24 +234,16 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
               "Unable to create nodes CSV file '" + csvFile.getFilename() + "'", e);
         }
 
-        // Calculate the unique list of node properties
+        // The columns are the properties of every node of this property set in the graph data,
+        // not only those of the first node: a node can leave out a property without a value.
         //
-        List<GraphPropertyData> properties = nodeData.getProperties();
-        for (GraphPropertyData graphPropertyData : properties) {
-          csvFile
-              .getPropsList()
-              .add(new IdType(graphPropertyData.getId(), graphPropertyData.getType()));
-        }
-        for (int i = 0; i < properties.size(); i++) {
-          csvFile.getPropsIndexes().put(properties.get(i).getId(), i);
-        }
-        csvFile.setIdFieldName("id");
-        for (GraphPropertyData property : properties) {
-          if (property.isPrimary()) {
-            csvFile.setIdFieldName(property.getId());
-            break; // First ID found
-          }
-        }
+        setCsvFileColumns(
+            csvFile,
+            graphData.getNodes().stream()
+                .filter(
+                    node -> Objects.equals(node.getPropertySetId(), nodeData.getPropertySetId()))
+                .map(GraphNodeData::getProperties)
+                .toList());
 
         try {
           writeNodeCsvHeader(
@@ -264,18 +256,71 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
 
       // Write a node data row to the CSV file...
       //
+      GraphPropertyData[] columnProperties =
+          getColumnProperties(csvFile, nodeData.getProperties(), "Node");
       try {
-        writeNodeCsvRows(
+        writeNodeCsvRow(
             csvFile.getOutputStream(),
-            Arrays.asList(nodeData),
+            nodeData,
+            columnProperties,
             csvFile.getPropsList(),
-            csvFile.getPropsIndexes(),
             csvFile.getIdFieldName());
       } catch (Exception e) {
-        throw new HopException(
-            "Unable to write node header to file '" + csvFile.getFilename() + "'", e);
+        throw new HopException("Unable to write a node to file '" + csvFile.getFilename() + "'", e);
       }
     }
+  }
+
+  /**
+   * Set the columns of a CSV file: every property of the given nodes or relationships, in the order
+   * they first appear, with the first data type found for each. The ID column is the first primary
+   * property, or {@code id} without one.
+   *
+   * @param propertyLists the properties of each node or relationship of the file
+   */
+  private static void setCsvFileColumns(
+      CsvFile csvFile, List<List<GraphPropertyData>> propertyLists) {
+    Map<String, GraphPropertyDataType> types = new LinkedHashMap<>();
+    String idFieldName = null;
+    for (List<GraphPropertyData> properties : propertyLists) {
+      for (GraphPropertyData property : properties) {
+        if (types.get(property.getId()) == null) {
+          types.put(property.getId(), property.getType());
+        }
+        if (idFieldName == null && property.isPrimary()) {
+          idFieldName = property.getId();
+        }
+      }
+    }
+    for (Map.Entry<String, GraphPropertyDataType> entry : types.entrySet()) {
+      csvFile.getPropsIndexes().put(entry.getKey(), csvFile.getPropsList().size());
+      csvFile.getPropsList().add(new IdType(entry.getKey(), entry.getValue()));
+    }
+    csvFile.setIdFieldName(idFieldName == null ? "id" : idFieldName);
+  }
+
+  /**
+   * Put the properties of a node or relationship in the order of the columns of its CSV file. A
+   * column the node or relationship has no property for stays null and gets an empty value.
+   */
+  private static GraphPropertyData[] getColumnProperties(
+      CsvFile csvFile, List<GraphPropertyData> properties, String kind) throws HopException {
+    GraphPropertyData[] columnProperties = new GraphPropertyData[csvFile.getPropsList().size()];
+    for (GraphPropertyData property : properties) {
+      Integer index = csvFile.getPropsIndexes().get(property.getId());
+      if (index == null) {
+        throw new HopException(
+            kind
+                + " property '"
+                + property.getId()
+                + "' is not a column of file '"
+                + csvFile.getFilename()
+                + "': its header was written from the graph data that came before it. Choose a"
+                + " uniqueness strategy to build the header from all the graph data.");
+      }
+      columnProperties[index] = property;
+    }
+    return columnProperties;
   }
 
   protected void writeRelationshipsToCsvFiles(GraphData graphData) throws HopException {
@@ -311,24 +356,18 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
               "Unable to create relationships CSV file '" + csvFile.getFilename() + "'", e);
         }
 
-        // Calculate the unique list of node properties
+        // The columns are the properties of every relationship of this property set in the graph
+        // data, not only those of the first relationship.
         //
-        List<GraphPropertyData> properties = relationshipData.getProperties();
-        for (GraphPropertyData graphPropertyData : properties) {
-          csvFile
-              .getPropsList()
-              .add(new IdType(graphPropertyData.getId(), graphPropertyData.getType()));
-        }
-        for (int i = 0; i < properties.size(); i++) {
-          csvFile.getPropsIndexes().put(properties.get(i).getId(), i);
-        }
-        csvFile.setIdFieldName("id");
-        for (GraphPropertyData property : properties) {
-          if (property.isPrimary()) {
-            csvFile.setIdFieldName(property.getId());
-            break; // First ID found
-          }
-        }
+        setCsvFileColumns(
+            csvFile,
+            graphData.getRelationships().stream()
+                .filter(
+                    relationship ->
+                        Objects.equals(
+                            relationship.getPropertySetId(), relationshipData.getPropertySetId()))
+                .map(GraphRelationshipData::getProperties)
+                .toList());
 
         try {
           writeRelsCsvHeader(
@@ -341,15 +380,13 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
 
       // Write a relationships data row to the CSV file...
       //
+      GraphPropertyData[] columnProperties =
+          getColumnProperties(csvFile, relationshipData.getProperties(), "Relationship");
       try {
-        writeRelsCsvRows(
-            csvFile.getOutputStream(),
-            Arrays.asList(relationshipData),
-            csvFile.getPropsList(),
-            csvFile.getPropsIndexes());
+        writeRelsCsvRow(csvFile.getOutputStream(), relationshipData, columnProperties);
       } catch (Exception e) {
         throw new HopException(
-            "Unable to write relationships header to file '" + csvFile.getFilename() + "'", e);
+            "Unable to write a relationship to file '" + csvFile.getFilename() + "'", e);
       }
     }
   }
@@ -456,138 +493,125 @@ public class GenerateCsv extends BaseTransform<GenerateCsvMeta, GenerateCsvData>
     os.write(header.toString().getBytes(StandardCharsets.UTF_8));
   }
 
-  private void writeNodeCsvRows(
+  /**
+   * Write a node in the columns of the header written by {@link #writeNodeCsvHeader}: the ID, then
+   * every other property, then the labels.
+   *
+   * @param columnProperties the properties of the node in the order of the columns, null for a
+   *     column the node has no property for
+   */
+  private void writeNodeCsvRow(
       OutputStream os,
-      List<GraphNodeData> nodes,
+      GraphNodeData node,
+      GraphPropertyData[] columnProperties,
       List<IdType> props,
-      Map<String, Integer> propertyIndexes,
       String idFieldName)
       throws IOException {
-    // Now we serialize the data...
+
+    StringBuilder row = new StringBuilder();
+
+    // First write the ID: the primary property that names the ID column, or the node ID.
     //
-    for (GraphNodeData node : nodes) {
-
-      StringBuffer row = new StringBuffer();
-
-      // Get the properties in the right order of list props...
-      //
-      GraphPropertyData[] sortedProperties = new GraphPropertyData[props.size()];
-      for (GraphPropertyData prop : node.getProperties()) {
-        int index = propertyIndexes.get(prop.getId());
-        sortedProperties[index] = prop;
+    GraphPropertyData idProperty = null;
+    for (GraphPropertyData prop : columnProperties) {
+      if (prop != null && prop.isPrimary() && prop.getId().equals(idFieldName)) {
+        idProperty = prop;
+        break;
       }
+    }
+    if (idProperty != null) {
+      appendValue(row, idProperty);
+    } else {
+      row.append('"').append(GraphPropertyData.escapeString(node.getId())).append('"');
+    }
 
-      // First write the index field...
-      //
-      boolean indexFound = false;
-      for (GraphPropertyData prop : sortedProperties) {
-        if (prop.isPrimary()) {
-          if (prop.getType() == GraphPropertyDataType.String) {
-            row.append('"').append(prop.toString()).append('"');
-          } else {
-            row.append(prop.toString());
-          }
-          indexFound = true;
-          break;
-        }
+    // Now write the other properties, an empty value for a property the node doesn't have
+    //
+    for (int i = 0; i < props.size(); i++) {
+      if (!props.get(i).getId().equals(idFieldName)) {
+        row.append(",");
+        appendPropertyValue(row, columnProperties[i]);
       }
-      // No index field? Take the node index
-      //
-      if (!indexFound) {
-        row.append('"').append(GraphPropertyData.escapeString(node.getId())).append('"');
-      }
+    }
 
-      // Now write the other properties to the file
-      //
-      for (GraphPropertyData prop : sortedProperties) {
-        if (!prop.isPrimary()) {
-          row.append(",");
-          if (prop != null) {
-            if (prop.getType() == GraphPropertyDataType.String) {
-              row.append('"').append(prop.toString()).append('"');
-            } else {
-              row.append(prop.toString());
-            }
-          }
-        }
+    // Now write the labels for this node
+    //
+    for (int i = 0; i < node.getLabels().size(); i++) {
+      if (i == 0) {
+        row.append(",");
+      } else {
+        row.append(";");
       }
+      String label = node.getLabels().get(i);
+      row.append(label);
+    }
+    row.append(Const.CR);
 
-      // Now write the labels for this node
-      //
-      for (int i = 0; i < node.getLabels().size(); i++) {
-        if (i == 0) {
-          row.append(",");
-        } else {
-          row.append(";");
-        }
-        String label = node.getLabels().get(i);
-        row.append(label);
-      }
-      row.append(Const.CR);
+    // Write it out
+    //
+    os.write(row.toString().getBytes(StandardCharsets.UTF_8));
+  }
 
-      // Write it out
-      //
-      os.write(row.toString().getBytes(StandardCharsets.UTF_8));
+  /**
+   * Append the value of a property to a CSV row. A missing property or a null value gets an empty
+   * field, which neo4j-admin import reads as no property. A quoted empty string would set an empty
+   * string.
+   */
+  private static void appendPropertyValue(StringBuilder row, GraphPropertyData prop) {
+    if (prop != null && prop.getValue() != null) {
+      appendValue(row, prop);
     }
   }
 
-  private void writeRelsCsvRows(
-      OutputStream os,
-      List<GraphRelationshipData> relationships,
-      List<IdType> props,
-      Map<String, Integer> propertyIndexes)
+  /** Append the value of a property to a CSV row, a String in quotes, also when it is null. */
+  private static void appendValue(StringBuilder row, GraphPropertyData prop) {
+    if (prop.getType() == GraphPropertyDataType.String) {
+      row.append('"').append(prop.toString()).append('"');
+    } else {
+      row.append(prop.toString());
+    }
+  }
+
+  /**
+   * Write a relationship in the columns of the header written by {@link #writeRelsCsvHeader}.
+   *
+   * @param columnProperties the properties of the relationship in the order of the columns, null
+   *     for a column the relationship has no property for
+   */
+  private void writeRelsCsvRow(
+      OutputStream os, GraphRelationshipData relationship, GraphPropertyData[] columnProperties)
       throws IOException, HopException {
 
-    // Now write the actual rows of data...
+    StringBuilder row = new StringBuilder();
+    row.append('"')
+        .append(GraphPropertyData.escapeString(relationship.getSourceNodeId()))
+        .append('"');
+
+    // Now write the list of properties to the file, an empty value for a missing property.
     //
-    for (GraphRelationshipData relationship : relationships) {
-
-      StringBuffer row = new StringBuffer();
-      row.append('"')
-          .append(GraphPropertyData.escapeString(relationship.getSourceNodeId()))
-          .append('"');
-
-      // Get the properties in the right order of list props...
-      //
-      GraphPropertyData[] sortedProperties = new GraphPropertyData[props.size()];
-      for (GraphPropertyData prop : relationship.getProperties()) {
-        int index = propertyIndexes.get(prop.getId());
-        sortedProperties[index] = prop;
-      }
-
-      // Now write the list of properties to the file starting with the ID.
-      //
-      for (GraphPropertyData prop : sortedProperties) {
-        row.append(",");
-        if (prop != null) {
-
-          if (prop.getType() == GraphPropertyDataType.String) {
-            row.append('"').append(prop.toString()).append('"');
-          } else {
-            row.append(prop.toString());
-          }
-        }
-      }
-
-      row.append(",")
-          .append('"')
-          .append(GraphPropertyData.escapeString(relationship.getTargetNodeId()))
-          .append('"');
-
-      // Now write the relationship type/label
-      // Neo4j import requires a valid relationship type - cannot be null
-      String relationshipLabel = relationship.getLabel();
-      if (StringUtils.isEmpty(relationshipLabel)) {
-        throw new HopException(
-            "Relationship label/type cannot be null or empty. All relationships must have a type specified.");
-      }
-      row.append(",").append(relationshipLabel);
-      row.append(Const.CR);
-
-      // Write it out
-      //
-      os.write(row.toString().getBytes(StandardCharsets.UTF_8));
+    for (GraphPropertyData prop : columnProperties) {
+      row.append(",");
+      appendPropertyValue(row, prop);
     }
+
+    row.append(",")
+        .append('"')
+        .append(GraphPropertyData.escapeString(relationship.getTargetNodeId()))
+        .append('"');
+
+    // Now write the relationship type/label
+    // Neo4j import requires a valid relationship type - cannot be null
+    String relationshipLabel = relationship.getLabel();
+    if (StringUtils.isEmpty(relationshipLabel)) {
+      throw new HopException(
+          "Relationship label/type cannot be null or empty. All relationships must have a type specified.");
+    }
+    row.append(",").append(relationshipLabel);
+    row.append(Const.CR);
+
+    // Write it out
+    //
+    os.write(row.toString().getBytes(StandardCharsets.UTF_8));
   }
 
   void writeRelsCsvHeader(OutputStream os, List<IdType> props, Map<String, Integer> propertyIndexes)
