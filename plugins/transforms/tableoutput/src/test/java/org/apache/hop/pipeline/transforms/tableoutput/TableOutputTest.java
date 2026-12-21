@@ -42,6 +42,7 @@ import org.apache.hop.core.database.Database;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.IDatabase;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
@@ -102,6 +103,7 @@ class TableOutputTest {
 
   @Test
   void disposeContinuesAfterUncheckedStatementCloseFailure() throws Exception {
+    HopLogStore.init();
     final var first = mock(PreparedStatement.class);
     final var second = mock(PreparedStatement.class);
     tableOutputData.preparedStatements = new LinkedHashMap<>();

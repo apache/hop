@@ -329,21 +329,15 @@ public class DatabaseMeta extends HopMetadataBase implements Cloneable, IHopMeta
     setServername(oldInterface.getServername());
     setDataTablespace(oldInterface.getDataTablespace());
     setIndexTablespace(oldInterface.getIndexTablespace());
-    final var oldBindingOptions = oldInterface.getPreparedStatementParameterTypes();
-    final var newBindingOptions = getPreparedStatementParameterTypes();
-    if (oldBindingOptions != null && newBindingOptions != null) {
-      newBindingOptions.setCacheEnabled(oldBindingOptions.isCacheEnabled());
+    if (iDatabase instanceof BaseDatabaseMeta database) {
+      database.setCachePreparedStatementParameterTypes(
+          oldInterface.isCachePreparedStatementParameterTypes());
     }
     setChanged(oldInterface.isChanged());
   }
 
   public void setValues(DatabaseMeta info) {
     iDatabase = (IDatabase) info.iDatabase.clone();
-  }
-
-  /** Returns the bind-type cache settings, or {@code null} if the dialect does not expose them. */
-  public PreparedStatementParameterTypes getPreparedStatementParameterTypes() {
-    return iDatabase.getPreparedStatementParameterTypes();
   }
 
   /**

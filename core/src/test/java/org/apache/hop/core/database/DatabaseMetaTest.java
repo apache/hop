@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -93,59 +92,57 @@ class DatabaseMetaTest {
   }
 
   @Test
-  void preparedStatementParameterTypeCacheSettingRoundTripsAndDefaultsToEnabled() throws Exception {
+  void bindCacheSettingIsFlatAndRoundTrips() throws Exception {
     final var connection = new DatabaseMeta();
-    assertTrue(connection.getPreparedStatementParameterTypes().isCacheEnabled());
-    connection.getPreparedStatementParameterTypes().setCacheEnabled(false);
     connection.setDatabaseType("NONE");
-    assertFalse(connection.getPreparedStatementParameterTypes().isCacheEnabled());
+    connection.setHostname("db.example.com");
+    connection.setPort("1521");
+    connection.setDBName("testdb");
+    connection.setUsername("etl");
+    connection.setPassword("test-password");
+    connection.setConnectSql("SET SCHEMA test");
 
     final var parser = new JsonMetadataParser<>(DatabaseMeta.class, new MemoryMetadataProvider());
     final var json = parser.getJsonObject(connection);
-    assertFalse(loadBindingCacheSetting(parser, json));
-
     final var dialect = (JSONObject) ((JSONObject) json.get("rdbms")).get("NONE");
-    dialect.remove("preparedStatementParameterTypes");
-    assertTrue(loadBindingCacheSetting(parser, json));
-    dialect.put("preparedStatementParameterTypes", new JSONObject());
-    assertTrue(loadBindingCacheSetting(parser, json));
-  }
+    assertFalse(dialect.containsKey("preparedStatementParameterTypes"));
+    assertEquals(Boolean.TRUE, dialect.get("cachePreparedStatementParameterTypes"));
 
-  private static boolean loadBindingCacheSetting(
-      final JsonMetadataParser<DatabaseMeta> parser, final JSONObject json) throws Exception {
+    ((BaseDatabaseMeta) connection.getIDatabase()).setCachePreparedStatementParameterTypes(false);
+    final var disabledJson = parser.getJsonObject(connection);
+    final var disabledDialect = (JSONObject) ((JSONObject) disabledJson.get("rdbms")).get("NONE");
+    assertEquals(Boolean.FALSE, disabledDialect.get("cachePreparedStatementParameterTypes"));
+    try (final var input = new JsonFactory().createParser(disabledJson.toJSONString())) {
+      input.nextToken();
+      final var loaded = parser.loadJsonObject(DatabaseMeta.class, input);
+      assertFalse(loaded.getIDatabase().isCachePreparedStatementParameterTypes());
+      assertEquals(connection.getHostname(), loaded.getHostname());
+      assertEquals(connection.getPort(), loaded.getPort());
+      assertEquals(connection.getDatabaseName(), loaded.getDatabaseName());
+      assertEquals(connection.getUsername(), loaded.getUsername());
+      assertEquals(connection.getPassword(), loaded.getPassword());
+      assertEquals(connection.getConnectSql(), loaded.getConnectSql());
+    }
+    dialect.remove("cachePreparedStatementParameterTypes");
     try (final var input = new JsonFactory().createParser(json.toJSONString())) {
       input.nextToken();
-      return parser
-          .loadJsonObject(DatabaseMeta.class, input)
-          .getPreparedStatementParameterTypes()
-          .isCacheEnabled();
+      assertTrue(
+          parser
+              .loadJsonObject(DatabaseMeta.class, input)
+              .getIDatabase()
+              .isCachePreparedStatementParameterTypes());
     }
   }
 
   @Test
-  void clonedConnectionCopiesItsBindingCacheSettingIndependently() {
-    final var original = new DatabaseMeta();
-    final var clone = (DatabaseMeta) original.clone();
-    clone.getPreparedStatementParameterTypes().setCacheEnabled(false);
-    assertTrue(original.getPreparedStatementParameterTypes().isCacheEnabled());
-    final var disabledClone = (DatabaseMeta) clone.clone();
-    assertFalse(disabledClone.getPreparedStatementParameterTypes().isCacheEnabled());
-  }
-
-  @Test
-  void dialectWithoutCacheSettingsResolvesOnEveryLookup() throws Exception {
+  void dialectCanCacheBindTypesWithoutExtendingBaseDatabaseMeta() throws Exception {
     final var dialect = mock(IDatabase.class, CALLS_REAL_METHODS);
     final var statement = mock(PreparedStatement.class);
     final var calls = new AtomicInteger();
     final PreparedStatementParameterTypes.Resolver resolver =
         unused -> new int[] {calls.incrementAndGet()};
-    assertNull(dialect.getPreparedStatementParameterTypes());
     assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
-    assertEquals(2, dialect.getPreparedStatementParameterType(statement, 1, resolver));
-
-    databaseMeta.setIDatabase(dialect);
-    databaseMeta.setDatabaseType("NONE");
-    assertTrue(databaseMeta.getPreparedStatementParameterTypes().isCacheEnabled());
+    assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
   }
 
   @Test
@@ -169,25 +166,10 @@ class DatabaseMetaTest {
     assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
     assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
 
-    // The closing dialect has no cache settings and did not bind the statement.
+    // The closing dialect did not bind the statement.
     new Database(null, variables, databaseMeta).closePreparedStatement(statement);
     verify(iDatabase).onPreparedStatementClosing(statement);
     verify(statement).close();
-    assertEquals(2, dialect.getPreparedStatementParameterType(statement, 1, resolver));
-  }
-
-  @Test
-  void reEnablingCacheStartsFreshEvenWithoutABindWhileDisabled() throws Exception {
-    final var connection = new DatabaseMeta();
-    final var dialect = connection.getIDatabase();
-    final var statement = mock(PreparedStatement.class);
-    final var calls = new AtomicInteger();
-    final PreparedStatementParameterTypes.Resolver resolver =
-        unused -> new int[] {calls.incrementAndGet()};
-    assertEquals(1, dialect.getPreparedStatementParameterType(statement, 1, resolver));
-    connection.getPreparedStatementParameterTypes().setCacheEnabled(false);
-    connection.getPreparedStatementParameterTypes().setCacheEnabled(true);
-    assertEquals(2, dialect.getPreparedStatementParameterType(statement, 1, resolver));
     assertEquals(2, dialect.getPreparedStatementParameterType(statement, 1, resolver));
   }
 

@@ -23,44 +23,14 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.concurrent.ConcurrentMap;
-import lombok.Getter;
-import org.apache.hop.core.gui.plugin.GuiElementType;
-import org.apache.hop.core.gui.plugin.GuiPlugin;
-import org.apache.hop.core.gui.plugin.GuiWidgetElement;
-import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
-import org.apache.hop.metadata.api.HopMetadataProperty;
 
-/** A connection's setting for caching JDBC bind types, not metadata objects or Hop row layouts. */
-@GuiPlugin(id = "GUI-PreparedStatementParameterTypes")
+/** Runtime cache for JDBC bind types, not metadata objects or Hop row layouts. */
 public final class PreparedStatementParameterTypes {
-  public static final String GUI_PARENT_ID = "DatabaseMeta-JdbcBinding";
+  // Hop evicts at close. Weak identity keys cover statements closed outside Hop's lifecycle.
+  private static final ConcurrentMap<PreparedStatement, StatementTypes> ENTRIES =
+      new MapMaker().weakKeys().makeMap();
 
-  // The cache follows the statement lifecycle, not the dialect instance used to close it.
-  private static final StatementCache CACHE = new StatementCache();
-
-  @Getter
-  @HopMetadataProperty(defaultBoolean = true)
-  @GuiWidgetElement(
-      id = "cacheEnabled",
-      order = "01",
-      label = "i18n:org.apache.hop.ui.core.database:DatabaseDialog.label.CacheParameterTypes",
-      toolTip = "i18n:org.apache.hop.ui.core.database:DatabaseDialog.tooltip.CacheParameterTypes",
-      type = GuiElementType.CHECKBOX,
-      parentId = GUI_PARENT_ID,
-      groupType = GuiWidgetGroupType.BOXES,
-      group = "i18n:org.apache.hop.ui.core.database:DatabaseDialog.group.ParameterTypes")
-  private boolean cacheEnabled = true;
-
-  // Each enabled period gets a new identity, even if nothing was bound while disabled.
-  // A lookup takes one snapshot of this policy.
-  private volatile Object cacheGeneration = new Object();
-
-  public void setCacheEnabled(final boolean enabled) {
-    if (cacheEnabled != enabled) {
-      cacheEnabled = enabled;
-      cacheGeneration = enabled ? new Object() : null;
-    }
-  }
+  private PreparedStatementParameterTypes() {}
 
   @FunctionalInterface
   public interface Resolver {
@@ -71,13 +41,13 @@ public final class PreparedStatementParameterTypes {
     int[] describe(PreparedStatement statement) throws SQLException;
   }
 
-  int get(final PreparedStatement statement, final int index, final Resolver resolver)
+  static int get(final PreparedStatement statement, final int index, final Resolver resolver)
       throws SQLException {
-    final var generation = cacheGeneration;
-    if (generation == null) {
-      return resolveUncached(statement, index, resolver);
+    var entry = ENTRIES.get(statement);
+    if (entry == null) {
+      entry = ENTRIES.computeIfAbsent(statement, key -> new StatementTypes());
     }
-    return typeAt(CACHE.get(statement, generation, resolver), index);
+    return typeAt(entry.get(statement, resolver), index);
   }
 
   static int resolveUncached(
@@ -87,12 +57,12 @@ public final class PreparedStatementParameterTypes {
     return typeAt(resolver.describe(statement), index);
   }
 
-  static void forget(final PreparedStatement statement) {
-    CACHE.forget(statement);
-  }
-
   private static int typeAt(final int[] types, final int index) {
     return index >= 1 && index <= types.length ? types[index - 1] : Types.OTHER;
+  }
+
+  static void forget(final PreparedStatement statement) {
+    ENTRIES.remove(statement);
   }
 
   private static void checkInterrupted() throws SQLException {
@@ -101,34 +71,13 @@ public final class PreparedStatementParameterTypes {
     }
   }
 
-  private static final class StatementCache {
-    // Hop evicts at close. Weak identity keys cover statements closed outside Hop's lifecycle.
-    private final ConcurrentMap<PreparedStatement, StatementTypes> entries =
-        new MapMaker().weakKeys().makeMap();
-
-    private int[] get(
-        final PreparedStatement statement, final Object generation, final Resolver resolver)
-        throws SQLException {
-      var entry = entries.get(statement);
-      if (entry == null) {
-        entry = entries.computeIfAbsent(statement, key -> new StatementTypes());
-      }
-      return entry.get(statement, generation, resolver);
-    }
-
-    private void forget(final PreparedStatement statement) {
-      entries.remove(statement);
-    }
-  }
-
   private static final class StatementTypes {
     private volatile Description description;
 
-    private int[] get(
-        final PreparedStatement statement, final Object generation, final Resolver resolver)
+    private int[] get(final PreparedStatement statement, final Resolver resolver)
         throws SQLException {
       final var cached = description;
-      if (cached != null && cached.matches(generation, resolver)) {
+      if (cached != null && cached.resolver().refersTo(resolver)) {
         return cached.types();
       }
       // An already interrupted caller should not wait for an unresolved description.
@@ -137,11 +86,10 @@ public final class PreparedStatementParameterTypes {
       synchronized (this) {
         // A statement normally has one binding policy. If it changes, replace the description
         // rather than keeping multiple descriptions alive for the same statement.
-        if (description == null || !description.matches(generation, resolver)) {
+        if (description == null || !description.resolver().refersTo(resolver)) {
           checkInterrupted();
           description =
-              new Description(
-                  generation, new WeakReference<>(resolver), resolver.describe(statement));
+              new Description(new WeakReference<>(resolver), resolver.describe(statement));
         }
         return description.types();
       }
@@ -149,9 +97,5 @@ public final class PreparedStatementParameterTypes {
   }
 
   // Even a resolver that captures the statement or connection must not keep the key alive.
-  private record Description(Object generation, WeakReference<Resolver> resolver, int[] types) {
-    private boolean matches(final Object generation, final Resolver resolver) {
-      return this.generation == generation && this.resolver.refersTo(resolver);
-    }
-  }
+  private record Description(WeakReference<Resolver> resolver, int[] types) {}
 }

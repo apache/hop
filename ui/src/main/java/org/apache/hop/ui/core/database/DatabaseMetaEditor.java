@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.Getter;
+import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
@@ -38,11 +40,13 @@ import org.apache.hop.core.database.DatabasePluginType;
 import org.apache.hop.core.database.DatabaseTestResults;
 import org.apache.hop.core.database.DriverDownload;
 import org.apache.hop.core.database.IDatabase;
-import org.apache.hop.core.database.PreparedStatementParameterTypes;
 import org.apache.hop.core.database.SshAuthenticationMethod;
 import org.apache.hop.core.database.SshJumpHost;
 import org.apache.hop.core.database.batch.BatchFailureContract;
+import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
+import org.apache.hop.core.gui.plugin.GuiWidgetElement;
+import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.util.Utils;
@@ -794,10 +798,9 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
     target.setServername(entered.getServername());
     target.setDataTablespace(entered.getDataTablespace());
     target.setIndexTablespace(entered.getIndexTablespace());
-    final var enteredBindingOptions = entered.getPreparedStatementParameterTypes();
-    final var targetBindingOptions = target.getPreparedStatementParameterTypes();
-    if (enteredBindingOptions != null && targetBindingOptions != null) {
-      targetBindingOptions.setCacheEnabled(enteredBindingOptions.isCacheEnabled());
+    if (target instanceof BaseDatabaseMeta database) {
+      database.setCachePreparedStatementParameterTypes(
+          entered.isCachePreparedStatementParameterTypes());
     }
   }
 
@@ -815,7 +818,25 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
     }
   }
 
-  private void updateJdbcBindingTab(final PreparedStatementParameterTypes options) {
+  @Getter
+  @Setter
+  @GuiPlugin(id = "GUI-JdbcBindingOptions")
+  public static final class JdbcBindingOptions {
+    private static final String GUI_JDBC_BINDING_PARENT_ID = "DatabaseMeta-JdbcBinding";
+
+    @GuiWidgetElement(
+        id = "cachePreparedStatementParameterTypes",
+        order = "01",
+        label = "i18n:org.apache.hop.ui.core.database:DatabaseDialog.label.CacheParameterTypes",
+        toolTip = "i18n:org.apache.hop.ui.core.database:DatabaseDialog.tooltip.CacheParameterTypes",
+        type = GuiElementType.CHECKBOX,
+        parentId = GUI_JDBC_BINDING_PARENT_ID,
+        groupType = GuiWidgetGroupType.BOXES,
+        group = "i18n:org.apache.hop.ui.core.database:DatabaseDialog.group.ParameterTypes")
+    private boolean cachePreparedStatementParameterTypes = true;
+  }
+
+  private void updateJdbcBindingTab(final BaseDatabaseMeta options) {
     if (options == null) {
       if (jdbcBindingTab != null) {
         jdbcBindingTab.getControl().dispose();
@@ -825,14 +846,17 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
       }
       return;
     }
+    final var widgetsData = new JdbcBindingOptions();
+    widgetsData.setCachePreparedStatementParameterTypes(
+        options.isCachePreparedStatementParameterTypes());
     if (jdbcBindingTab == null) {
-      addJdbcBindingTab(options);
+      addJdbcBindingTab(widgetsData);
     }
     jdbcBindingWidgets.setWidgetsContents(
-        options, null, PreparedStatementParameterTypes.GUI_PARENT_ID);
+        widgetsData, null, JdbcBindingOptions.GUI_JDBC_BINDING_PARENT_ID);
   }
 
-  private void addJdbcBindingTab(final PreparedStatementParameterTypes options) {
+  private void addJdbcBindingTab(final JdbcBindingOptions options) {
     // Insert after General and Advanced, also when switching from a dialect without this option.
     jdbcBindingTab = new CTabItem(wTabFolder, SWT.NONE, 2);
     jdbcBindingTab.setFont(GuiResource.getInstance().getFontDefault());
@@ -847,7 +871,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
             manager.getVariables(),
             null,
             null,
-            PreparedStatementParameterTypes.GUI_PARENT_ID,
+            JdbcBindingOptions.GUI_JDBC_BINDING_PARENT_ID,
             options);
     jdbcBindingWidgets.setWidgetsListener(
         new GuiCompositeWidgetsAdapter() {
@@ -1852,7 +1876,8 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
       wBatchFailureContract.select(0);
     }
     wMultiRowDmlDisabled.setSelection(databaseMeta.isMultiRowDmlDisabled());
-    updateJdbcBindingTab(databaseMeta.getPreparedStatementParameterTypes());
+    updateJdbcBindingTab(
+        databaseMeta.getIDatabase() instanceof BaseDatabaseMeta database ? database : null);
     wSqlStatements.setText(Const.NVL(databaseMeta.getConnectSql(), ""));
 
     populateConnectionProperties(wOptions, databaseMeta.getExtraOptionsMap());
@@ -1967,10 +1992,15 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
       meta.setBatchFailureContractOverride(contractText);
     }
     meta.setMultiRowDmlDisabled(wMultiRowDmlDisabled.getSelection());
-    final var bindingOptions = meta.getPreparedStatementParameterTypes();
-    if (jdbcBindingWidgets != null && bindingOptions != null) {
+    if (jdbcBindingWidgets != null
+        && meta.getIDatabase() instanceof BaseDatabaseMeta bindingOptions) {
+      final var widgetsData = new JdbcBindingOptions();
+      widgetsData.setCachePreparedStatementParameterTypes(
+          bindingOptions.isCachePreparedStatementParameterTypes());
       jdbcBindingWidgets.getWidgetsContents(
-          bindingOptions, PreparedStatementParameterTypes.GUI_PARENT_ID);
+          widgetsData, JdbcBindingOptions.GUI_JDBC_BINDING_PARENT_ID);
+      bindingOptions.setCachePreparedStatementParameterTypes(
+          widgetsData.isCachePreparedStatementParameterTypes());
     }
     meta.setConnectSql(wSqlStatements.getText());
 

@@ -20,7 +20,6 @@ package org.apache.hop.ui.core.database;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
@@ -29,8 +28,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.apache.hop.core.database.BaseDatabaseMeta;
 import org.apache.hop.core.database.DatabaseMeta;
-import org.apache.hop.core.database.NoneDatabaseMeta;
-import org.apache.hop.core.database.PreparedStatementParameterTypes;
 import org.apache.hop.core.database.SshAuthenticationMethod;
 import org.apache.hop.core.database.SshJumpHost;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
@@ -98,42 +95,13 @@ class DatabaseMetaEditorSshJumpHostUiTest extends SwtBotTestBase {
                     editor().getWidgetsContent(meta);
                     return meta;
                   });
-          assertFalse(saved.getPreparedStatementParameterTypes().isCacheEnabled());
+          assertFalse(saved.getIDatabase().isCachePreparedStatementParameterTypes());
         });
-  }
-
-  @Test
-  void jdbcBindingOptionIsHiddenWhenTheDialectDoesNotExposeIt() {
-    final var connection = new DatabaseMeta();
-    final var supported = connection.getIDatabase();
-    final var unsupported =
-        new NoneDatabaseMeta() {
-          @Override
-          public PreparedStatementParameterTypes getPreparedStatementParameterTypes() {
-            return null;
-          }
-        };
-    unsupported.setPluginId(supported.getPluginId());
-    unsupported.setPluginName(supported.getPluginName());
-
-    withScene(
-        shell -> openEditor(shell, connection),
-        bot ->
-            onUi(
-                () -> {
-                  connection.setIDatabase(unsupported);
-                  editor().setWidgetsContent();
-                  assertNull(widget("jdbcBindingTab"));
-                  connection.setIDatabase(supported);
-                  editor().setWidgetsContent();
-                  assertTrue(jdbcBindingCheckbox().getSelection());
-                  return null;
-                }));
   }
 
   private Button jdbcBindingCheckbox() {
     final GuiCompositeWidgets widgets = widget("jdbcBindingWidgets");
-    return (Button) widgets.getWidgetsMap().get("cacheEnabled");
+    return (Button) widgets.getWidgetsMap().get("cachePreparedStatementParameterTypes");
   }
 
   @Test

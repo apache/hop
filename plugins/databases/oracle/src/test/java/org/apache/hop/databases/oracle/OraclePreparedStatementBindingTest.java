@@ -118,13 +118,13 @@ class OraclePreparedStatementBindingTest {
   }
 
   @Test
-  void disablingCacheStillUsesTheResolvedTypeAndBypassesCachedResults() throws Exception {
+  void disabledCacheStillResolvesBindTypes() throws Exception {
     final var valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
     column(Types.VARCHAR, "VARCHAR2");
     write(valueMeta, "ordinary");
 
-    oracleDatabaseMeta.getPreparedStatementParameterTypes().setCacheEnabled(false);
-    column(Types.VARCHAR, "NVARCHAR2");
+    oracleDatabaseMeta.setCachePreparedStatementParameterTypes(false);
+    column(Types.NVARCHAR, "NVARCHAR2");
     write(valueMeta, "national one");
     write(valueMeta, "national two");
 
