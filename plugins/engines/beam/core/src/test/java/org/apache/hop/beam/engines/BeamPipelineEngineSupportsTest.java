@@ -80,6 +80,53 @@ class BeamPipelineEngineSupportsTest {
   }
 
   /**
+   * Transforms that can't work on Beam, whatever their settings: they need the Hop engine (the
+   * previous result, a parent pipeline, other transforms of the pipeline), listen until stopped,
+   * write one local file, or load only at the end of their input.
+   */
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "FilesFromResult",
+        "RowsFromResult",
+        "RecordsFromStream",
+        "FilesToResult",
+        "RowsToResult",
+        "SetVariable",
+        "MetaInject",
+        "MultiMapping",
+        "BlockUntilTransformsFinish",
+        "TransformsMetrics",
+        "StepsMetrics",
+        "Injector",
+        "PipelineDataProbe",
+        "PipelineLogging",
+        "WorkflowLogging",
+        "SortedSchemaMerge",
+        "KafkaConsumer",
+        "MQTTSubscriberMeta",
+        "AzureListener",
+        "AccessOutput",
+        "SSTableOutput",
+        "PGBulkLoader",
+        "DuckDbBulkLoader",
+        "SnowflakeBulkLoader",
+        "RedshiftBulkLoader",
+        "CrateDBBulkLoader",
+        "TeraFast",
+        "OraBulkLoader",
+        "MonetDBBulkLoader",
+        "MsSqlServerBulkLoader",
+        "VerticaBulkLoader",
+        "MySqlBulkLoader"
+      })
+  void transformsThatCannotWorkOnBeamAreHardBanned(String pluginId) {
+    EngineCompatibility verdict = engine.supports(pluginWithIdAndMainType(pluginId, Object.class));
+    assertTrue(verdict.isUnsupported(), pluginId + " should be UNSUPPORTED");
+    assertTrue(verdict.getReason().contains("not supported on Beam"), verdict.getReason());
+  }
+
+  /**
    * Transforms that need all their rows at once run on Beam, with the whole stream. So does Group
    * by without group fields: with group fields the converter refuses it, which depends on the
    * transform's settings, not on its plugin.
