@@ -87,6 +87,7 @@ public final class HopMetadataJsonParser implements DocumentParser {
     if (value == null || value.isNull()) {
       return;
     }
+    value = listFromJsonText(value);
     if ("rdbms".equals(key) && value.isObject()) {
       value
           .fields()
@@ -206,6 +207,13 @@ public final class HopMetadataJsonParser implements DocumentParser {
           continue;
         }
         boolean entryValue = secretEntry && SecretRedaction.isEntryValueKey(field);
+        if (!entryValue) {
+          JsonNode list = listFromJsonText(value);
+          if (list != value) {
+            object.set(field, list);
+            value = list;
+          }
+        }
         if (value.isValueNode()) {
           String text = value.asText();
           String redacted =
@@ -224,6 +232,23 @@ public final class HopMetadataJsonParser implements DocumentParser {
       node.forEach(HopMetadataJsonParser::redactSecrets);
     }
     return node;
+  }
+
+  /**
+   * A list that Hop saves as JSON text, such as the headers of a REST connection or the variables
+   * of a workflow run configuration, parsed back into a list so that its entries are redacted like
+   * those of a list (issue #10127). Any other value is returned as it is.
+   */
+  private static JsonNode listFromJsonText(JsonNode value) {
+    if (!value.isTextual() || !value.asText().strip().startsWith("[")) {
+      return value;
+    }
+    try {
+      JsonNode list = JsonUtil.parse(value.asText());
+      return list != null && list.isArray() ? list : value;
+    } catch (Exception e) {
+      return value;
+    }
   }
 
   /**

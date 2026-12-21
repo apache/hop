@@ -290,6 +290,51 @@ class HopMetadataJsonParserTest {
     assertFalse(all.contains("q83vEjRWeJCrze8SNFZ4kA=="), all);
   }
 
+  /** Hop saves the REST connection headers as JSON text (issue #10127). */
+  @Test
+  void restConnectionHeadersSavedAsTextAreRedacted() {
+    String json =
+        """
+        {
+          "name": "openai",
+          "baseUrl": "https://api.example.com",
+          "headers": "[{\\"name\\":\\"Authorization\\",\\"value\\":\\"Bearer abc\\"},\
+        {\\"name\\":\\"X-Custom\\",\\"value\\":\\"Encrypted 2be98afc86aa7f2e4cb79ce10df91a2df\\"},\
+        {\\"name\\":\\"Accept\\",\\"value\\":\\"application/json\\"}]"
+        }
+        """;
+    String all = allSections(json);
+
+    assertFalse(all.contains("Bearer abc"), all);
+    assertFalse(all.contains("2be98afc86aa7f2e4cb79ce10df91a2df"), all);
+    assertTrue(all.contains("application/json"), all);
+  }
+
+  /** A workflow run configuration saves its variables as JSON text. */
+  @Test
+  void runConfigurationVariablesSavedAsTextAreRedacted() {
+    String json =
+        """
+        {
+          "name": "local",
+          "engineRunConfiguration": { "Local": { "safe_mode": false } },
+          "configurationVariables": "[{\\"name\\":\\"API_TOKEN\\",\\"value\\":\\"tok-123\\"},\
+        {\\"name\\":\\"TARGET_SCHEMA\\",\\"value\\":\\"staging\\"}]"
+        }
+        """;
+    String all = allSections(json);
+
+    assertFalse(all.contains("tok-123"), all);
+    assertTrue(all.contains("staging"), all);
+  }
+
+  @Test
+  void textThatOnlyLooksLikeAListIsKept() {
+    String all = allSections("{ \"name\": \"x\", \"filter\": \"[0-9]+ items\" }");
+
+    assertTrue(all.contains("[0-9]+ items"), all);
+  }
+
   private static String allSections(String json) {
     return new HopMetadataJsonParser()
         .parse(json).flattenSections().stream()
