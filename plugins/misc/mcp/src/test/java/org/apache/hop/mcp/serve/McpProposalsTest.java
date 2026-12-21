@@ -126,6 +126,22 @@ class McpProposalsTest {
   }
 
   @Test
+  void onlyTheOwnerRemovesAProposal() {
+    TestClock clock = new TestClock();
+    McpProposals proposals = new McpProposals(Duration.ofMinutes(10), clock);
+    McpProposal alice = add(proposals, "alice", "a.hpl");
+    McpProposal expired = add(proposals, "alice", "b.hpl");
+
+    assertNull(proposals.remove("bob", alice.id()));
+    assertNull(proposals.remove(null, alice.id()));
+    assertEquals(alice, proposals.remove("alice", alice.id()));
+    assertNull(proposals.remove("alice", alice.id()));
+    assertEquals(List.of(expired), proposals.list("alice"));
+    clock.now = clock.now.plus(Duration.ofMinutes(11));
+    assertNull(proposals.remove("alice", expired.id()));
+  }
+
+  @Test
   void anOwnerAtItsLimitOnlyPushesOutItsOwnProposals() {
     McpProposals proposals = new McpProposals(Duration.ofMinutes(10), new TestClock());
     McpProposal bob = add(proposals, "bob", "b.hpl");

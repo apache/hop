@@ -1,0 +1,9 @@
+{
+  "description": "Allows the apply scope without the propose scope: hop mcp serve offers only the read tools and says why",
+  "knowledgeStore": "knowledge",
+  "harvestingRuntime": true,
+  "harvestingProject": true,
+  "readScope": true,
+  "applyScope": true,
+  "name": "apply-only"
+}

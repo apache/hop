@@ -21,12 +21,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.encryption.Encr;
+import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.encryption.ITwoWayPasswordEncoder;
 import org.apache.hop.mcp.store.HarvestNode;
 
@@ -50,6 +52,15 @@ import org.apache.hop.mcp.store.HarvestNode;
  */
 public final class McpRedactor {
   public static final String REDACTED = "[redacted]";
+
+  /** What a diff shows for a redacted value that the change replaces by another one. */
+  public static final String REDACTED_CHANGED = "[redacted, changed]";
+
+  /** How every text this server shows in place of a value starts. */
+  public static final String PLACEHOLDER_START = "[redacted";
+
+  /** Encodes the same password to the same text, so that two encoded passwords can be compared. */
+  private static final HopTwoWayPasswordEncoder COMPARABLE_ENCODER = new HopTwoWayPasswordEncoder();
 
   /** An element with text and no child elements, on one line: name, attributes, text. */
   private static final Pattern ELEMENT =
@@ -119,6 +130,117 @@ public final class McpRedactor {
     }
     matcher.appendTail(redacted);
     return encodedPassword.matcher(redacted).replaceAll(REDACTED);
+  }
+
+  /**
+   * A unified diff of a pipeline or workflow as it may be served, redacted as {@link
+   * #redactXml(String)} does. An added line that only differs from a removed line of the same
+   * change in redacted text shows {@link #REDACTED_CHANGED}, so that a changed secret doesn't look
+   * unchanged.
+   */
+  public String redactDiff(String diff) {
+    if (diff == null) {
+      return null;
+    }
+    List<String> lines = diff.lines().toList();
+    List<String> served = new ArrayList<>(lines.size());
+    boolean inHunk = false;
+    int i = 0;
+    while (i < lines.size()) {
+      String line = lines.get(i);
+      if (line.startsWith("@@")) {
+        inHunk = true;
+      }
+      if (!inHunk || !(line.startsWith("-") || line.startsWith("+"))) {
+        served.add(redactXml(line));
+        i++;
+        continue;
+      }
+      // A change: the removed and added lines between two context lines
+      List<String> removed = new ArrayList<>();
+      int end = i;
+      while (end < lines.size()
+          && (lines.get(end).startsWith("-") || lines.get(end).startsWith("+"))) {
+        if (lines.get(end).startsWith("-")) {
+          removed.add(lines.get(end).substring(1));
+        }
+        end++;
+      }
+      Set<String> removedRedacted = new LinkedHashSet<>();
+      for (String text : removed) {
+        removedRedacted.add(redactXml(text));
+      }
+      for (int j = i; j < end; j++) {
+        String text = lines.get(j).substring(1);
+        String redacted = redactXml(text);
+        if (lines.get(j).startsWith("+")
+            && redacted.contains(REDACTED)
+            && !removed.contains(text)
+            && removedRedacted.contains(redacted)) {
+          redacted = redacted.replace(REDACTED, REDACTED_CHANGED);
+        }
+        served.add(lines.get(j).charAt(0) + redacted);
+      }
+      i = end;
+    }
+    return String.join("\n", served) + (diff.endsWith("\n") ? "\n" : "");
+  }
+
+  /**
+   * Whether a text holds what this server shows in place of a value: {@link #REDACTED}, {@link
+   * #REDACTED_CHANGED}, in any case.
+   */
+  public static boolean holdsPlaceholder(String text) {
+    return StringUtils.containsIgnoreCase(text, PLACEHOLDER_START);
+  }
+
+  /**
+   * How often the XML of a pipeline or workflow holds what this server shows in place of a value,
+   * in any case, encoded passwords included: Hop encodes a password property when it writes it, so
+   * a placeholder written into one only shows once it is decoded.
+   */
+  public int placeholders(String xml) {
+    String decoded =
+        encodedPassword
+            .matcher(xml)
+            .replaceAll(
+                m ->
+                    Matcher.quoteReplacement(
+                        StringUtils.defaultIfEmpty(decode(m.group()), m.group())));
+    return StringUtils.countMatches(decoded.toLowerCase(Locale.ROOT), PLACEHOLDER_START);
+  }
+
+  /**
+   * The XML with each encoded password encoded again by Hop's own encoder, which encodes the same
+   * password to the same text. An encoder such as AES2 encodes a password differently on each save:
+   * compared this way, only a password that changed differs. Not to be served unredacted.
+   */
+  public String comparable(String xml) {
+    return encodedPassword
+        .matcher(xml)
+        .replaceAll(
+            m -> {
+              String decoded = decode(m.group());
+              return Matcher.quoteReplacement(
+                  decoded == null
+                      ? m.group()
+                      : Encr.PASSWORD_ENCRYPTED_PREFIX + COMPARABLE_ENCODER.encode(decoded, false));
+            });
+  }
+
+  /**
+   * An encoded password decoded by the encoder in use; {@code null} when it is other text that
+   * starts the same way, such as "Encrypted data" in a description, which Hop's encoder decodes to
+   * an empty text.
+   */
+  private static String decode(String encoded) {
+    try {
+      String decoded = Encr.decryptPasswordOptionallyEncrypted(encoded);
+      return StringUtils.isEmpty(decoded) || decoded.equals(encoded) ? null : decoded;
+    } catch (RuntimeException e) {
+      // Not something the encoder in use wrote
+      return null;
+    }
   }
 
   /** A node as it may be served. */

@@ -22,7 +22,7 @@ under the License.
 = hop mcp
 
 `hop mcp` fills a knowledge store with what an AI assistant needs to know about Hop and about a project: the transform, action and metadata types of the Hop installation, and the pipelines, workflows, metadata and variable names of the project, with how they refer to each other.
-`hop mcp serve` is an MCP (Model Context Protocol) server that reads that store to answer an assistant's questions, over stdin and stdout or over HTTP with OAuth access tokens, and can let the assistant propose changes to the project's pipelines and workflows for a person to review.
+`hop mcp serve` is an MCP (Model Context Protocol) server that reads that store to answer an assistant's questions, over stdin and stdout or over HTTP with OAuth access tokens, and can let the assistant propose changes to the project's pipelines and workflows for a person to review, and apply the ones the person agrees to.
 
 The MCP plugin is not part of the standard Hop client, so `hop mcp` only exists once the plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].
 
@@ -129,10 +129,12 @@ The scopes of the token decide which tools the caller sees and may call, within 
 |Scope in the MCP configuration|Scope in the access token
 |Read tools|`hop.read`
 |Propose tools|`hop.propose`
+|Apply tools|`hop.apply`
 |===
 
-Over HTTP every caller has its own proposals: `get_proposal` and `list_proposals` only return the proposals the caller made, by the subject of its access token (`sub`, or `client_id` or `azp` when there is none).
-A token that names neither can't propose.
+Over HTTP every caller has its own proposals: `get_proposal` and `list_proposals` only return the proposals the caller made, and `apply_proposal` and `reject_proposal` only take those, by the subject of its access token (`sub`, or `client_id` or `azp` when there is none).
+A token that names neither can't propose or apply.
+To apply its own proposals, a caller needs both `hop.propose` and `hop.apply`.
 A caller keeps at most 100 proposals and the server at most 1000; the oldest goes first.
 
 Hop reads the scopes from the `scope` claim, separated by spaces, or from `scp`, as a text or a list.
@@ -182,16 +184,19 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`propose_workflow_change`|The same for a workflow.
 |Propose tools|`get_proposal`|Returns a proposal by id, with the whole file as it will be.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
+|Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
+|Apply tools|`reject_proposal`|Drops a proposal by id, without writing anything.
 |===
 
-*Read tools* is on by default, *Propose tools* is off.
-The read tools and `get_proposal` and `list_proposals` are read-only.
+*Read tools* is on by default, *Propose tools* and *Apply tools* are off.
+The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
+The read tools and `get_proposal` and `list_proposals` are read-only; `apply_proposal` is the only tool that writes to the project.
 
 === Proposals
 
 A propose tool takes the path of a pipeline (`.hpl`) or workflow (`.hwf`), relative to the project home, and a list of edits.
 The server checks the edits, applies them to a copy of the file, runs the static checks on the copy and keeps the result as a proposal.
-Nothing is written to the project.
+Nothing is written to the project until the proposal is applied, see <<_applying_a_proposal>>.
 
 [options="header"]
 |===
@@ -221,6 +226,23 @@ A proposal of a change to a file that the edits don't change is refused, and so 
 The server keeps proposals in memory for the *Proposal expiry* of the MCP configuration, 60 minutes by default, and no more than 100 (for each caller over HTTP): the oldest goes first.
 They are gone once the server stops.
 
+=== Applying a proposal
+
+With *Apply tools* on, a client can write a proposal to the project with `apply_proposal`, or drop it with `reject_proposal`.
+The server tells clients to apply a proposal only once the person agreed to it.
+Leave *Apply tools* off to keep every change for a person to make, for example in Hop GUI.
+
+`apply_proposal` writes the file as Hop GUI saves it: with the XML header and the license header of the project (`HOP_LICENSE_HEADER_FILE`), and with the time and Hop version of the change recorded in it.
+Apart from those, the file is the one `get_proposal` returns, without the redaction: a password the proposal doesn't change stays as it is in the project.
+The pipeline and workflow save extension points of Hop GUI don't run.
+
+A proposal is only applied when the file is still the one it was made from: when it changed since, `apply_proposal` refuses and leaves both the file and the proposal alone.
+Propose the change again to build on the file as it is now.
+For a new file, `apply_proposal` refuses when the file exists by now, and creates the folders it needs otherwise.
+One proposal is applied at a time, and the file is checked right before it is written.
+
+An applied or rejected proposal is forgotten, and Hop logs its id, the caller over HTTP, and the file.
+
 === Redaction
 
 A harvest stores no values, and the server redacts what it serves on top of that:
@@ -230,4 +252,11 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
 * In the diff and file of a proposal, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
 Proposals do serve the other settings of the pipelines and workflows they change, such as SQL; leave *Propose tools* off when an MCP client may not see those.
+A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
+It compares encoded passwords by what they decode to, so an unchanged password doesn't show as changed with a password encoder that encodes it differently on each save, such as AES2.
+* What the server shows in place of a secret is never written back over it.
+Edits that hold `[redacted]`, `[redacted, changed]` or other text that starts with `[redacted`, in any case, are refused before they are read.
+A proposal that would still put more of them in the file than it holds now, in encoded passwords too, is refused, and `apply_proposal` makes the same check.
+To change other settings of a transform or action that has a secret, use `configure_transform` or `configure_action` without the secret: they change only the properties they name.
+`replace_transform` and `replace_action` write every property.
 * A search doesn't return a node that only matched in redacted text.

@@ -30,7 +30,10 @@ public enum McpScope {
   READ("hop.read"),
 
   /** Propose changes to pipelines and workflows, kept by the server for a person to review. */
-  PROPOSE("hop.propose");
+  PROPOSE("hop.propose"),
+
+  /** Apply or reject the proposals of the propose scope: applying writes them to the project. */
+  APPLY("hop.apply");
 
   private final String tokenScope;
 

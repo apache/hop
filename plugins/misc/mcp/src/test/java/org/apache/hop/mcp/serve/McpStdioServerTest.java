@@ -82,6 +82,7 @@ class McpStdioServerTest {
   private IMcpKnowledgeStoreConnection connection;
   private McpConfiguration configuration;
   private McpProposeTools proposeTools;
+  private McpApplyTools applyTools;
 
   @BeforeAll
   static void beforeAll() throws HopException {
@@ -265,6 +266,83 @@ class McpStdioServerTest {
   }
 
   @Test
+  void theApplyScopeWritesAProposal() throws Exception {
+    Path home = tempDir.resolve("project");
+    Files.createDirectories(home);
+    IVariables variables = new Variables();
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("load");
+    pipelineMeta.addTransform(new TransformMeta("Dummy", "Read", new DummyMeta()));
+    Files.writeString(home.resolve("load.hpl"), pipelineMeta.getXml(variables));
+    configuration.setProposeScope(true);
+    configuration.setApplyScope(true);
+    proposeTools =
+        new McpProposeTools(
+            home.toString(),
+            null,
+            variables,
+            new MemoryMetadataProvider(),
+            new McpRedactor(configuration.getRedactPatterns()),
+            new McpProposals(null));
+    applyTools = new McpApplyTools(proposeTools, LogChannel.GENERAL);
+
+    try (Client client = new Client("sales")) {
+      JsonNode tools = client.request("tools/list", JSON.createObjectNode()).path("tools");
+      Map<String, Boolean> destructive = new LinkedHashMap<>();
+      tools.forEach(
+          tool ->
+              destructive.put(
+                  tool.path("name").asText(),
+                  tool.path("annotations").path("destructiveHint").asBoolean()));
+      assertEquals(true, destructive.get(McpApplyTools.APPLY_PROPOSAL), destructive::toString);
+      assertEquals(false, destructive.get(McpApplyTools.REJECT_PROPOSAL), destructive::toString);
+      assertEquals(false, destructive.get(McpProposeTools.PROPOSE_PIPELINE_CHANGE));
+
+      JsonNode proposal =
+          client.callTool(
+              McpProposeTools.PROPOSE_PIPELINE_CHANGE,
+              Map.of(
+                  "path",
+                  "load.hpl",
+                  "edits",
+                  List.of(
+                      Map.of(
+                          "op",
+                          "add_transform",
+                          "name",
+                          "Write",
+                          "pluginId",
+                          "Dummy",
+                          "x",
+                          300,
+                          "y",
+                          100))));
+      JsonNode applied =
+          client.callTool(McpApplyTools.APPLY_PROPOSAL, Map.of("id", proposal.path("id").asText()));
+      assertTrue(applied.path("applied").asBoolean(), applied::toString);
+      assertTrue(Files.readString(home.resolve("load.hpl")).contains("<name>Write</name>"));
+    }
+  }
+
+  @Test
+  void noApplyToolsWithoutTheApplyScope() throws Exception {
+    configuration.setProposeScope(true);
+    proposeTools =
+        new McpProposeTools(
+            tempDir.toString(),
+            null,
+            new Variables(),
+            new MemoryMetadataProvider(),
+            new McpRedactor(configuration.getRedactPatterns()),
+            new McpProposals(null));
+    // Offered, but the configuration doesn't allow the apply scope
+    applyTools = new McpApplyTools(proposeTools, LogChannel.GENERAL);
+    try (Client client = new Client("sales")) {
+      assertEquals(7, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
+    }
+  }
+
+  @Test
   void noProposeToolsWithoutAProject() throws Exception {
     configuration.setProposeScope(true);
     try (Client client = new Client(null)) {
@@ -380,7 +458,8 @@ class McpStdioServerTest {
               configuration,
               new McpReadTools(
                   connection, project, new McpRedactor(configuration.getRedactPatterns())),
-              proposeTools);
+              proposeTools,
+              applyTools);
       serverThread =
           new Thread(
               () -> {
