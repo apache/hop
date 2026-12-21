@@ -17,28 +17,34 @@
 
 package org.apache.hop.execution.elastic;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Date;
+import org.apache.hop.core.json.HopJson;
+import org.apache.hop.execution.DefaultExecutionSelector;
+import org.apache.hop.execution.IExecutionSelector;
+import org.apache.hop.execution.LastPeriod;
 import org.junit.jupiter.api.Test;
 
 class ElasticExecutionInfoLocationProjectIdTest {
 
   @Test
   void listQueryIsMatchAllWhenProjectIdIsEmpty() {
-    String query = ElasticExecutionInfoLocation.listQuery(null, 50);
+    String query = ElasticExecutionInfoLocation.listQuery(null, 50, IExecutionSelector.ALL);
     assertTrue(query.contains("match_all"));
     assertFalse(query.contains("projectId"));
 
-    String unlimited = ElasticExecutionInfoLocation.listQuery("", 0);
+    String unlimited = ElasticExecutionInfoLocation.listQuery("", 0, IExecutionSelector.ALL);
     assertTrue(unlimited.contains("match_all"));
     assertFalse(unlimited.contains("\"size\""));
   }
 
   @Test
   void listQueryFiltersByProjectIdAndKeepsLegacyDocuments() {
-    String query = ElasticExecutionInfoLocation.listQuery("sales", 50);
+    String query = ElasticExecutionInfoLocation.listQuery("sales", 50, IExecutionSelector.ALL);
     assertTrue(query.contains("\"term\""));
     assertTrue(query.contains("\"projectId\": \"sales\""));
     assertTrue(query.contains("must_not"));
@@ -48,7 +54,7 @@ class ElasticExecutionInfoLocationProjectIdTest {
 
   @Test
   void listQueryEscapesQuotesInTheProjectId() {
-    String query = ElasticExecutionInfoLocation.listQuery("sa\"les", 10);
+    String query = ElasticExecutionInfoLocation.listQuery("sa\"les", 10, IExecutionSelector.ALL);
     assertTrue(query.contains("sa\\\"les"));
   }
 
@@ -90,5 +96,42 @@ class ElasticExecutionInfoLocationProjectIdTest {
     assertFalse(
         ElasticExecutionInfoLocation.isIndexAlreadyExists(
             200, "resource_already_exists_exception"));
+  }
+
+  @Test
+  void listQueryHasTheSelectorFilters() throws Exception {
+    JsonNode query =
+        HopJson.newMapper()
+            .readTree(
+                ElasticExecutionInfoLocation.listQuery(
+                    "sales",
+                    101,
+                    new DefaultExecutionSelector(
+                        true, true, false, true, false, true, "Load-Me", LastPeriod.ONE_DAY)));
+
+    assertEquals(101, query.get("size").asInt());
+    JsonNode filters = query.at("/query/bool/filter");
+    assertEquals(7, filters.size(), filters.toString());
+    String text = filters.toString();
+    assertTrue(text.contains("\"projectId\":\"sales\""), text);
+    assertTrue(text.contains("\"exists\":{\"field\":\"executionState.parentId\"}"), text);
+    assertTrue(text.contains("\"executionState.failed\":true"), text);
+    assertTrue(text.contains("\"executionState.statusDescription\":\"finished\""), text);
+    assertTrue(text.contains("\"execution.executionType\":\"Pipeline\""), text);
+    assertTrue(text.contains("\"gte\":"), text);
+    assertTrue(text.contains("*load*") && text.contains("*me*"), text);
+  }
+
+  @Test
+  void listQueryLeavesAmbiguousTextToTheSelector() {
+    for (String text : new String[] {"2026/11/20", "caf\u00e9", "---"}) {
+      String query =
+          ElasticExecutionInfoLocation.listQuery(
+              null,
+              100,
+              new DefaultExecutionSelector(
+                  false, false, false, false, false, false, text, LastPeriod.NONE));
+      assertFalse(query.contains("wildcard"), query);
+    }
   }
 }

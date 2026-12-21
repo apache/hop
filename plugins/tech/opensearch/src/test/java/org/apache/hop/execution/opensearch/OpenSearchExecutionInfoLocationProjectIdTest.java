@@ -20,6 +20,8 @@ package org.apache.hop.execution.opensearch;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.apache.hop.execution.DefaultExecutionSelector;
+import org.apache.hop.execution.LastPeriod;
 import org.junit.jupiter.api.Test;
 
 class OpenSearchExecutionInfoLocationProjectIdTest {
@@ -49,5 +51,25 @@ class OpenSearchExecutionInfoLocationProjectIdTest {
     String body = OpenSearchExecutionInfoLocation.createIndexBody();
     assertTrue(body.contains("\"projectId\": { \"type\": \"keyword\" }"));
     assertTrue(OpenSearchExecutionInfoLocation.projectIdMappingBody().contains("keyword"));
+  }
+
+  @Test
+  void searchLooksForEveryWordInTheNameOrTheId() {
+    assertEquals(
+        "((wildcard_query(name, '*old_load*') AND wildcard_query(name, '*me*'))"
+            + " OR (wildcard_query(id, '*old_load*') AND wildcard_query(id, '*me*')))",
+        OpenSearchExecutionInfoLocation.searchWhereClause(filter("Old_Load-Me")));
+  }
+
+  @Test
+  void searchIsLeftToTheSelectorForADateOrNoText() {
+    assertEquals("", OpenSearchExecutionInfoLocation.searchWhereClause(filter("")));
+    assertEquals("", OpenSearchExecutionInfoLocation.searchWhereClause(filter("2026/11/20")));
+    assertEquals("", OpenSearchExecutionInfoLocation.searchWhereClause(null));
+  }
+
+  private static DefaultExecutionSelector filter(String text) {
+    return new DefaultExecutionSelector(
+        true, false, false, false, false, false, text, LastPeriod.NONE);
   }
 }

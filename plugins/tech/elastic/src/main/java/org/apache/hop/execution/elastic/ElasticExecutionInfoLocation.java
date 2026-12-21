@@ -27,9 +27,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -42,9 +47,12 @@ import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.DefaultExecutionSelector;
 import org.apache.hop.execution.ExecutionInfoLocation;
+import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.IExecutionInfoLocation;
 import org.apache.hop.execution.IExecutionSelector;
+import org.apache.hop.execution.LastPeriod;
 import org.apache.hop.execution.caching.BaseCachingExecutionInfoLocation;
 import org.apache.hop.execution.caching.CacheEntry;
 import org.apache.hop.execution.caching.DatedId;
@@ -70,6 +78,10 @@ import org.json.simple.parser.JSONParser;
 public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocation
     implements IExecutionInfoLocation {
   public static final Class<?> PKG = ElasticExecutionInfoLocation.class;
+
+  /** Elastic refuses to return more documents than this for one search. */
+  private static final int MAX_RESULT_WINDOW = 10000;
+
   private static final String CONST_THE_FAILURE_MAPPING_WAS_NOT_ADDED_TO_INDEX =
       "The failure mapping was not added to index ";
   private static final String CONST_NON_FATAL = " (non-fatal): ";
@@ -373,7 +385,7 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
       URI uri = URI.create(actualUrl);
       URI postUri = uri.resolve(actualIndexName + CONST_SEARCH);
 
-      String body = listQuery(getActiveProjectId(), limit);
+      String body = listQuery(getActiveProjectId(), limit, selector);
 
       HttpRequest request =
           HttpRequest.newBuilder()
@@ -417,6 +429,7 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
       // The element fields.id[0] contains the result
       //
       SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'");
+      sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
       for (Object hit : jHits) {
         JSONObject jHit = (JSONObject) hit;
         JSONObject jHitsFields = (JSONObject) jHit.get("fields");
@@ -544,10 +557,10 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
   }
 
   /** List query. An empty project id keeps {@code match_all}, the 2.19.0 query. */
-  static String listQuery(String activeProjectId, int limit) {
+  static String listQuery(String activeProjectId, int limit, IExecutionSelector selector) {
     String limitClause = "";
     if (limit > 0) {
-      limitClause = "\"size\": " + limit + ",";
+      limitClause = "\"size\": " + Math.min(limit, MAX_RESULT_WINDOW) + ",";
     }
     return """
         {
@@ -559,7 +572,71 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
           "_source": false
         }
         """
-        .formatted(limitClause, listQueryClause(activeProjectId));
+        .formatted(limitClause, listQueryClause(activeProjectId, selector));
+  }
+
+  /**
+   * The project and the filters of the selector. The result is filtered again after reading, so a
+   * clause may match too much, but never too little.
+   */
+  static String listQueryClause(String activeProjectId, IExecutionSelector selector) {
+    List<String> clauses = new ArrayList<>();
+    clauses.add(listQueryClause(activeProjectId));
+    if (selector != null) {
+      addSelectorClauses(selector, clauses);
+    }
+    if (clauses.size() == 1) {
+      return clauses.getFirst();
+    }
+    return "{ \"bool\": { \"filter\": [ " + String.join(", ", clauses) + " ] } }";
+  }
+
+  private static void addSelectorClauses(IExecutionSelector selector, List<String> clauses) {
+    if (selector.isSelectingParents()) {
+      clauses.add(
+          "{ \"bool\": { \"must_not\": { \"exists\": { \"field\": \"executionState.parentId\" } } } }");
+    }
+    if (selector.isSelectingFailed()) {
+      clauses.add("{ \"term\": { \"executionState.failed\": true } }");
+    }
+    if (selector.isSelectingRunning()) {
+      clauses.add(matchClause("executionState.statusDescription", "running"));
+    }
+    if (selector.isSelectingFinished()) {
+      clauses.add(matchClause("executionState.statusDescription", "finished"));
+    }
+    if (selector.isSelectingWorkflows()) {
+      clauses.add(matchClause("execution.executionType", ExecutionType.Workflow.name()));
+    }
+    if (selector.isSelectingPipelines()) {
+      clauses.add(matchClause("execution.executionType", ExecutionType.Pipeline.name()));
+    }
+    LastPeriod period = selector.startDateFilter();
+    if (period != null && period != LastPeriod.NONE) {
+      long from =
+          period.calculateStartDate().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+      clauses.add("{ \"range\": { \"execution.executionStartDate\": { \"gte\": " + from + " } } }");
+    }
+    List<String> words = DefaultExecutionSelector.searchWords(selector.filterText());
+    if (!words.isEmpty()) {
+      clauses.add(
+          "{ \"bool\": { \"minimum_should_match\": 1, \"should\": [ "
+              + wordsClause("execution.name", words)
+              + ", "
+              + wordsClause("execution.id", words)
+              + " ] } }");
+    }
+  }
+
+  private static String matchClause(String field, String value) {
+    return "{ \"match\": { \"" + field + "\": \"" + value + "\" } }";
+  }
+
+  /** Every word is part of a word in the field. */
+  private static String wordsClause(String field, List<String> words) {
+    return words.stream()
+        .map(word -> "{ \"wildcard\": { \"" + field + "\": { \"value\": \"*" + word + "*\" } } }")
+        .collect(Collectors.joining(", ", "{ \"bool\": { \"filter\": [ ", " ] } }"));
   }
 
   /**

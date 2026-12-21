@@ -20,6 +20,11 @@ package org.apache.hop.execution;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -32,6 +37,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class DefaultExecutionSelectorTest {
@@ -213,5 +219,88 @@ class DefaultExecutionSelectorTest {
         LocalDateTime.of(year, month, day, hour, minute)
             .atZone(ZoneId.systemDefault())
             .toInstant());
+  }
+
+  @Test
+  void listStopsAtTheLimitAndReportsMore() throws Exception {
+    IExecutionInfoLocation location = locationWith(5);
+
+    ExecutionListing page = DefaultExecutionSelector.listNewestExecutions(location, limited(3, ""));
+    assertEquals(List.of("run-0", "run-1", "run-2"), ids(page));
+    assertTrue(page.more());
+
+    ExecutionListing all = DefaultExecutionSelector.listNewestExecutions(location, limited(5, ""));
+    assertEquals(5, all.executions().size());
+    assertFalse(all.more());
+  }
+
+  /** The filters run after reading here: nothing was found yet, but older runs were not read. */
+  @Test
+  void listWithoutMatchesReportsMoreWhenOlderRunsWereNotRead() throws Exception {
+    IExecutionInfoLocation location = locationWith(25);
+
+    ExecutionListing page =
+        DefaultExecutionSelector.listNewestExecutions(location, limited(2, "run-24"));
+    assertTrue(page.executions().isEmpty());
+    assertTrue(page.more());
+
+    ExecutionListing next =
+        DefaultExecutionSelector.listNewestExecutions(location, limited(3, "run-24"));
+    assertEquals(List.of("run-24"), ids(next));
+    assertFalse(next.more());
+  }
+
+  @Test
+  void limitFallsBackToTheDefault() {
+    assertEquals(IExecutionSelector.DEFAULT_LIMIT, anyPeriodWithFilter("").limit());
+    assertEquals(IExecutionSelector.DEFAULT_LIMIT, limited(0, "").limit());
+    assertEquals(IExecutionSelector.DEFAULT_LIMIT, IExecutionSelector.ALL.limit());
+  }
+
+  @Test
+  void onlyDigitsAndDateSeparatorsCanMatchTheStartDate() {
+    assertTrue(DefaultExecutionSelector.canMatchStartDate("2026/11"));
+    assertTrue(DefaultExecutionSelector.canMatchStartDate("20 14:14"));
+    assertFalse(DefaultExecutionSelector.canMatchStartDate("load 2026"));
+    assertFalse(DefaultExecutionSelector.canMatchStartDate(""));
+    assertFalse(DefaultExecutionSelector.canMatchStartDate(null));
+  }
+
+  private static DefaultExecutionSelector limited(int limit, String filterText) {
+    return new DefaultExecutionSelector(
+        false, false, false, false, false, false, filterText, LastPeriod.NONE, limit);
+  }
+
+  private static List<String> ids(ExecutionListing listing) {
+    return listing.executions().stream().map(listed -> listed.execution().getId()).toList();
+  }
+
+  /** A location with executions run-0 (the newest) and up. */
+  private static IExecutionInfoLocation locationWith(int count) throws Exception {
+    IExecutionInfoLocation location = mock(IExecutionInfoLocation.class);
+    when(location.getExecutionIds(anyBoolean(), anyInt()))
+        .thenAnswer(
+            call ->
+                IntStream.range(0, Math.min(count, call.<Integer>getArgument(1)))
+                    .mapToObj(i -> "run-" + i)
+                    .toList());
+    when(location.getExecution(anyString()))
+        .thenAnswer(call -> execution(call.getArgument(0), null, new Date()));
+    when(location.getExecutionState(anyString()))
+        .thenAnswer(call -> state(call.getArgument(0), null));
+    return location;
+  }
+
+  @Test
+  void searchWordsAreLowerCaseWords() {
+    assertEquals(List.of("old_load", "me"), DefaultExecutionSelector.searchWords("Old_Load-Me"));
+    assertEquals(List.of("it", "s", "100"), DefaultExecutionSelector.searchWords("it's 100%"));
+  }
+
+  @Test
+  void searchWordsAreEmptyWhenTheTextIsLeftToTheSelector() {
+    for (String text : new String[] {null, "", "2026/11/20", "caf\u00e9", "---"}) {
+      assertTrue(DefaultExecutionSelector.searchWords(text).isEmpty(), text);
+    }
   }
 }

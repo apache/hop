@@ -62,6 +62,7 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaAvroRecord;
 import org.apache.hop.core.row.value.ValueMetaJson;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.execution.DefaultExecutionSelector;
 import org.apache.hop.execution.Execution;
 import org.apache.hop.execution.ExecutionBuilder;
 import org.apache.hop.execution.ExecutionData;
@@ -69,6 +70,7 @@ import org.apache.hop.execution.ExecutionDataBuilder;
 import org.apache.hop.execution.ExecutionDataSetMeta;
 import org.apache.hop.execution.ExecutionDeleter;
 import org.apache.hop.execution.ExecutionInfoLocation;
+import org.apache.hop.execution.ExecutionListing;
 import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionStateBuilder;
 import org.apache.hop.execution.ExecutionStateComponentMetrics;
@@ -1090,17 +1092,17 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
 
   @Override
   public List<String> findExecutionIDs(IExecutionSelector selector) throws HopException {
-    synchronized (this) {
-      try {
-        return connection.executeRead(transaction -> findNeo4jExecutionIDs(transaction, selector));
-      } catch (Exception e) {
-        throw new HopException(CONST_ERROR_GETTING_EXECUTION_FROM_NEO_4_J, e);
-      }
-    }
+    return listExecutions(selector).stream().map(listed -> listed.execution().getId()).toList();
   }
 
-  public List<String> findNeo4jExecutionIDs(
+  /** One query lists the executions: the rows have everything the execution tree shows. */
+  private ExecutionListing listNeo4jExecutions(
       IGraphTransaction transaction, IExecutionSelector selector) {
+    CypherQueryBuilder builder = listQuery(selector);
+    return readableExecutions(run(transaction, builder.cypher(), builder.parameters()), selector);
+  }
+
+  static CypherQueryBuilder listQuery(IExecutionSelector selector) {
     CypherQueryBuilder builder =
         CypherQueryBuilder.of().withLabelAndKeys("n", EL_EXECUTION, Map.of());
 
@@ -1152,6 +1154,18 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
         builder.withExtraClause(" AND n." + EP_EXECUTION_START_DATE + " >= $fromStartDate ");
         builder.parameters().put("fromStartDate", dateFilter.calculateStartDate());
       }
+      String filterText = selector.filterText();
+      if (StringUtils.isNotEmpty(filterText)
+          && !DefaultExecutionSelector.canMatchStartDate(filterText)) {
+        builder.withExtraClause(
+            " AND (toLower(n."
+                + EP_NAME
+                + ") CONTAINS $pNameText OR n."
+                + EP_ID
+                + " CONTAINS $pIdText) ");
+        builder.parameters().put("pNameText", filterText.toLowerCase());
+        builder.parameters().put("pIdText", filterText);
+      }
     }
 
     // The properties to return
@@ -1180,73 +1194,49 @@ public class NeoExecutionInfoLocation implements IExecutionInfoLocation {
 
     // ORDER BY executionStartDate DESC
     builder.withOrderBy("n", EP_EXECUTION_START_DATE, false);
-    builder.withLimit(50);
-
-    List<Map<String, Object>> result = run(transaction, builder.cypher(), builder.parameters());
-    return idsOfReadableExecutions(result, selector);
+    // One more than the limit shows whether there are older executions
+    builder.withLimit(selector.limit() + 1);
+    return builder;
   }
 
   /**
-   * Ids of the executions in one list result that can be read. A node that cannot be read is
-   * skipped, so the other executions still show (issue #9039).
+   * The executions of one list result that can be read. A node that cannot be read is skipped, so
+   * the other executions still show (issue #9039).
    */
-  List<String> idsOfReadableExecutions(
+  ExecutionListing readableExecutions(
       List<Map<String, Object>> records, IExecutionSelector selector) {
-    List<String> ids = new ArrayList<>();
-    for (Map<String, Object> record : records) {
+    boolean more = records.size() > selector.limit();
+    List<ListedExecution> listed = new ArrayList<>();
+    for (Map<String, Object> record : more ? records.subList(0, selector.limit()) : records) {
       String executionId = getString(record, EP_ID);
       try {
         Execution execution = buildExecution(executionId, record);
         ExecutionState state = buildExecutionState(executionId, record, "");
         if (selector.isSelected(execution) && selector.isSelected(state)) {
-          ids.add(executionId);
+          listed.add(new ListedExecution(execution, state));
         }
       } catch (Exception e) {
         logReadError(executionId, e);
       }
     }
-    return ids;
+    return new ExecutionListing(listed, more);
   }
 
-  /**
-   * One execution that cannot be read is skipped. A failure reading the location itself still fails
-   * the list (issue #9039).
-   */
   @Override
   public List<ListedExecution> listExecutions(IExecutionSelector selector) throws HopException {
+    return listNewestExecutions(selector).executions();
+  }
+
+  @Override
+  public ExecutionListing listNewestExecutions(IExecutionSelector selector) throws HopException {
     IExecutionSelector active = selector == null ? IExecutionSelector.ALL : selector;
-    List<String> ids = findExecutionIDs(active);
-    List<ListedExecution> listed = new ArrayList<>();
-    Exception firstFailure = null;
-    int failures = 0;
-    for (String id : ids) {
+    synchronized (this) {
       try {
-        Execution execution = getExecution(id);
-        if (execution == null || !active.isSelected(execution)) {
-          continue;
-        }
-        ExecutionState state = getExecutionState(id);
-        if (!active.isSelected(state)) {
-          continue;
-        }
-        listed.add(new ListedExecution(execution, state));
+        return connection.executeRead(transaction -> listNeo4jExecutions(transaction, active));
       } catch (Exception e) {
-        failures++;
-        if (firstFailure == null) {
-          firstFailure = e;
-        }
-        logReadError(id, e);
+        throw new HopException(CONST_ERROR_GETTING_EXECUTION_FROM_NEO_4_J, e);
       }
     }
-    // Every id failed, for example because the connection dropped. Keep the location error.
-    //
-    if (listed.isEmpty() && failures > 0) {
-      if (firstFailure instanceof HopException hopException) {
-        throw hopException;
-      }
-      throw new HopException(CONST_ERROR_GETTING_EXECUTION_FROM_NEO_4_J, firstFailure);
-    }
-    return listed;
   }
 
   private void logReadError(String executionId, Exception e) {

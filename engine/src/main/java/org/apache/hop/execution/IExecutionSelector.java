@@ -18,6 +18,9 @@
 package org.apache.hop.execution;
 
 public interface IExecutionSelector {
+  /** How many executions a location lists when nothing else is asked for. */
+  int DEFAULT_LIMIT = 100;
+
   boolean isSelectingParents();
 
   boolean isSelectingFailed();
@@ -33,6 +36,13 @@ public interface IExecutionSelector {
   String filterText();
 
   LastPeriod startDateFilter();
+
+  /**
+   * @return how many of the newest executions a location reads for a list, always more than zero.
+   */
+  default int limit() {
+    return DEFAULT_LIMIT;
+  }
 
   /**
    * We can filter on the level of the Execution here, for example on name and type.

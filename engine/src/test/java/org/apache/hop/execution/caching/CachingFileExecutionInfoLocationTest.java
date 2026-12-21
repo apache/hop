@@ -42,13 +42,16 @@ import org.apache.hop.core.row.RowBuffer;
 import org.apache.hop.core.row.RowMetaBuilder;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.execution.DefaultExecutionSelector;
 import org.apache.hop.execution.Execution;
 import org.apache.hop.execution.ExecutionData;
 import org.apache.hop.execution.ExecutionDataBuilder;
 import org.apache.hop.execution.ExecutionDataSetMeta;
+import org.apache.hop.execution.ExecutionListing;
 import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.IExecutionSelector;
+import org.apache.hop.execution.LastPeriod;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -687,5 +690,39 @@ class CachingFileExecutionInfoLocationTest {
     Execution execution = execution(id, null);
     execution.setExecutionStartDate(start);
     return execution;
+  }
+
+  @Test
+  void listNewestExecutionsHonorsTheLimit() throws Exception {
+    CachingFileExecutionInfoLocation location = new CachingFileExecutionInfoLocation();
+    location.setRootFolder(tempDir.resolve("limit").toAbsolutePath().toString());
+    location.initialize(new Variables(), null);
+    try {
+      for (int i = 0; i < 3; i++) {
+        String id = "run-" + i;
+        location.registerExecution(execution(id, null));
+        ExecutionState state = new ExecutionState();
+        state.setId(id);
+        state.setExecutionType(ExecutionType.Pipeline);
+        state.setStatusDescription("Finished");
+        location.updateExecutionState(state);
+      }
+
+      ExecutionListing page = location.listNewestExecutions(limited(2));
+      assertEquals(2, page.executions().size());
+      assertTrue(page.more());
+      assertEquals(2, location.findExecutionIDs(limited(2)).size());
+
+      ExecutionListing all = location.listNewestExecutions(limited(3));
+      assertEquals(3, all.executions().size());
+      assertFalse(all.more());
+    } finally {
+      location.close();
+    }
+  }
+
+  private static DefaultExecutionSelector limited(int limit) {
+    return new DefaultExecutionSelector(
+        true, false, false, false, false, false, "", LastPeriod.NONE, limit);
   }
 }

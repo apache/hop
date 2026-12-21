@@ -48,6 +48,7 @@ import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.execution.DefaultExecutionSelector;
 import org.apache.hop.execution.Execution;
 import org.apache.hop.execution.ExecutionInfoLocation;
+import org.apache.hop.execution.ExecutionListing;
 import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.IExecutionInfoLocation;
@@ -177,6 +178,9 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
   /** Tree item data key for the empty-state "configure locations" placeholder. */
   public static final String CONFIGURE_LOCATIONS = "configure-locations";
 
+  /** Tree item data key for the last row of a location which has older executions. */
+  static final String LOAD_MORE = "load-more";
+
   private static final String EXECUTION_AUDIT_TYPE = "execution-perspective-gui";
   private static final String EXECUTION_TABS_AUDIT_TYPE = "execution-perspective-tabs";
   private static final String AUDIT_EXECUTION_TOOLBAR = "toolbar";
@@ -202,6 +206,9 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
   private boolean onlyShowingPipelines;
   private String filterText;
   private LastPeriod timeFilter = LastPeriod.ONE_HOUR;
+
+  /** How many executions to list, for the locations where more were loaded. Key: location name. */
+  private final Map<String, Integer> listLimits = new HashMap<>();
 
   private HopGui hopGui;
   private SashForm sash;
@@ -838,6 +845,8 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       if (treeItem != null) {
         if (Boolean.TRUE.equals(treeItem.getData(CONFIGURE_LOCATIONS))) {
           createNewExecutionInfoLocation();
+        } else if (Boolean.TRUE.equals(treeItem.getData(LOAD_MORE))) {
+          loadMore(treeItem);
         } else if (treeItem.getData() instanceof Execution execution) {
           ExecutionInfoLocation location =
               (ExecutionInfoLocation) treeItem.getParentItem().getData();
@@ -857,6 +866,45 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
       getShell().setCursor(null);
       new ErrorDialog(getShell(), CONST_ERROR1, "Error showing viewer for execution", e);
     }
+  }
+
+  private int listLimit(String locationName) {
+    return listLimits.getOrDefault(locationName, IExecutionSelector.DEFAULT_LIMIT);
+  }
+
+  static TreeItem addLoadMoreItem(TreeItem locationItem) {
+    TreeItem item = new TreeItem(locationItem, SWT.NONE);
+    item.setText(BaseMessages.getString(PKG, "ExecutionPerspective.Tree.LoadMore"));
+    item.setData(LOAD_MORE, true);
+    return item;
+  }
+
+  /** List more executions of the location and continue at the first one that was added. */
+  private void loadMore(TreeItem loadMoreItem) {
+    TreeItem locationItem = loadMoreItem.getParentItem();
+    if (!(locationItem.getData() instanceof ExecutionInfoLocation location)) {
+      return;
+    }
+    String locationName = location.getName();
+    int index = locationItem.indexOf(loadMoreItem);
+    listLimits.put(locationName, listLimit(locationName) + IExecutionSelector.DEFAULT_LIMIT);
+    refresh();
+    selectChild(locationName, index);
+  }
+
+  /**
+   * Select a row below a location. The filters can hide everything that was loaded: the row is then
+   * the one to load more with again.
+   */
+  void selectChild(String locationName, int index) {
+    TreeItem locationItem = findLocationItem(locationName);
+    if (locationItem == null || locationItem.getItemCount() == 0) {
+      return;
+    }
+    TreeItem item = locationItem.getItem(Math.min(index, locationItem.getItemCount() - 1));
+    tree.setSelection(item);
+    tree.showItem(item);
+    updateSelection();
   }
 
   /**
@@ -1191,12 +1239,13 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
                       onlyShowingWorkflows,
                       onlyShowingPipelines,
                       filterText,
-                      timeFilter);
+                      timeFilter,
+                      listLimit(location.getName()));
               // Name, dates, and status only. The stored document is loaded when the row is opened.
               //
-              List<ListedExecution> listed = iLocation.listExecutions(executionSelector);
+              ExecutionListing listing = iLocation.listNewestExecutions(executionSelector);
 
-              for (ListedExecution listedExecution : listed) {
+              for (ListedExecution listedExecution : listing.executions()) {
                 Execution execution = listedExecution.execution();
                 String id = execution == null ? "" : Const.NVL(execution.getId(), "");
                 try {
@@ -1223,6 +1272,9 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
                   errorItem.setData(CONST_ERROR, e);
                   errorItem.setImage(GuiResource.getInstance().getImageError());
                 }
+              }
+              if (listing.more()) {
+                addLoadMoreItem(locationItem);
               }
             } catch (Exception e) {
               // Error contacting location
@@ -1408,6 +1460,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
     this.onlyShowingRunning = false;
     this.onlyShowingFailed = false;
     this.filterText = "";
+    listLimits.clear();
 
     // Clear the search box
     setSearchText("");
@@ -2163,6 +2216,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
     if (!isInitialized()) {
       return;
     }
+    listLimits.clear();
     try {
       String namespace = HopNamespace.getNamespace();
       AuditStateMap stateMap =

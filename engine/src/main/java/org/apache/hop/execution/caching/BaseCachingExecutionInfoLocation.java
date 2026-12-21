@@ -46,11 +46,13 @@ import org.apache.hop.execution.Execution;
 import org.apache.hop.execution.ExecutionData;
 import org.apache.hop.execution.ExecutionDataBuilder;
 import org.apache.hop.execution.ExecutionInfoLocation;
+import org.apache.hop.execution.ExecutionListing;
 import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.IExecutionInfoLocation;
 import org.apache.hop.execution.IExecutionMatcher;
 import org.apache.hop.execution.IExecutionSelector;
+import org.apache.hop.execution.ListedExecution;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 
@@ -604,7 +606,38 @@ public abstract class BaseCachingExecutionInfoLocation implements IExecutionInfo
 
   @Override
   public List<String> findExecutionIDs(IExecutionSelector selector) throws HopException {
-    final IExecutionSelector activeSelector = selector == null ? IExecutionSelector.ALL : selector;
+    IExecutionSelector active = selector == null ? IExecutionSelector.ALL : selector;
+    return findExecutionIDs(active, active.limit());
+  }
+
+  @Override
+  public List<ListedExecution> listExecutions(IExecutionSelector selector) throws HopException {
+    return listNewestExecutions(selector).executions();
+  }
+
+  @Override
+  public ExecutionListing listNewestExecutions(IExecutionSelector selector) throws HopException {
+    IExecutionSelector active = selector == null ? IExecutionSelector.ALL : selector;
+    // One more than the limit shows whether there are older executions
+    List<String> ids = findExecutionIDs(active, active.limit() + 1);
+    boolean more = ids.size() > active.limit();
+    List<ListedExecution> listed = new ArrayList<>();
+    for (String id : more ? ids.subList(0, active.limit()) : ids) {
+      Execution execution = getExecution(id);
+      if (execution == null || !active.isSelected(execution)) {
+        continue;
+      }
+      ExecutionState state = getExecutionState(id);
+      if (!active.isSelected(state)) {
+        continue;
+      }
+      listed.add(new ListedExecution(execution, state));
+    }
+    return new ExecutionListing(listed, more);
+  }
+
+  private List<String> findExecutionIDs(IExecutionSelector activeSelector, int limit)
+      throws HopException {
     Set<DatedId> dateIds = new HashSet<>();
 
     if (activeSelector.isSelectingByUuid()) {
@@ -622,7 +655,7 @@ public abstract class BaseCachingExecutionInfoLocation implements IExecutionInfo
 
     // Get all the IDs from disk if we don't have it in the cache.
     //
-    retrieveIds(!activeSelector.isSelectingParents(), dateIds, 50, activeSelector);
+    retrieveIds(!activeSelector.isSelectingParents(), dateIds, limit, activeSelector);
 
     // Reverse sort the IDs by date
     //
@@ -632,11 +665,7 @@ public abstract class BaseCachingExecutionInfoLocation implements IExecutionInfo
 
     // Take only the first from the list
     //
-    List<String> list = new ArrayList<>();
-    for (DatedId datedId : datedIds) {
-      list.add(datedId.getId());
-    }
-    return list;
+    return datedIds.stream().limit(limit).map(DatedId::getId).toList();
   }
 
   /**
@@ -951,6 +980,11 @@ public abstract class BaseCachingExecutionInfoLocation implements IExecutionInfo
       Execution childExecution = entry.getChildExecution(childId);
       // Data-only owners (no Execution) are not selectable as top-level children.
       if (childExecution == null) {
+        continue;
+      }
+      // Transforms and actions are not listed, so they must not count for the limit either.
+      if (childExecution.getExecutionType() != ExecutionType.Pipeline
+          && childExecution.getExecutionType() != ExecutionType.Workflow) {
         continue;
       }
       if (!selector.isSelected(childExecution)) {
