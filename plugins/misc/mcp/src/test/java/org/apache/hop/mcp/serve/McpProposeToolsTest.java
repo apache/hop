@@ -264,6 +264,29 @@ class McpProposeToolsTest {
     assertTrue(proposals.list().isEmpty());
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"[redacted]", "[redacted, changed]", "[REDACTED]", "was [Redacted]"})
+  void editsThatHoldWhatTheServerShowsForASecretAreRefused(String value) {
+    List<Object> edits =
+        List.of(
+            Map.of("op", "add_note", "text", "redacted, but not a placeholder"),
+            Map.of(
+                "op",
+                "configure_transform",
+                "name",
+                "read",
+                "properties",
+                Map.of("options", List.of(Map.of("value", value)))));
+
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class, () -> McpProposeTools.refusePlaceholders(edits));
+
+    assertTrue(
+        e.getMessage().startsWith("No proposal was made: Edit 2 (configure_transform) holds"),
+        e.getMessage());
+  }
+
   @Test
   void passwordsAreRedacted() throws Exception {
     Map<String, Object> result =

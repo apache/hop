@@ -132,13 +132,16 @@ public final class McpApplyTools {
               + proposal.path()
               + "' changed since the proposal was made. Propose the change again.");
     }
+    // Encoded passwords decoded: a placeholder in a password property only shows that way
     String current = proposal.create() ? "" : McpProposeTools.read(file);
-    if (McpRedactor.placeholders(proposal.xml()) > McpRedactor.placeholders(current)) {
+    McpRedactor redactor = proposeTools.redactor();
+    if (redactor.placeholders(proposal.xml()) > redactor.placeholders(current)) {
       throw new IllegalArgumentException(
           notApplied(id)
               + "it writes "
               + McpRedactor.REDACTED
-              + " in place of a secret. Propose the change again without that property.");
+              + " in place of a secret. Propose the change again. "
+              + McpProposeTools.KEEP_SECRETS);
     }
     write(file, proposal.xml(), pipeline, proposal.create());
     proposeTools.proposals().remove(owner, id);

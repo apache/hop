@@ -25,6 +25,7 @@ import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -71,6 +72,12 @@ public final class McpProposeTools {
   private static final String PATH = "path";
   private static final String CREATE = "create";
   private static final String EDITS = "edits";
+
+  /** How to change a transform or action that has a secret, without writing over the secret. */
+  static final String KEEP_SECRETS =
+      "Leave that property out to keep the secret: configure_transform and configure_action"
+          + " change only the properties they name, while replace_transform and replace_action"
+          + " write every property.";
 
   private final String projectHome;
   private final Pattern excludedFiles;
@@ -125,6 +132,10 @@ public final class McpProposeTools {
    */
   public McpProposeTools forOwner(String owner) {
     return new McpProposeTools(this, owner);
+  }
+
+  McpRedactor redactor() {
+    return redactor;
   }
 
   McpProposals proposals() {
@@ -203,8 +214,10 @@ public final class McpProposeTools {
             + " is made and the error lists each such edit. Edits name a %s by its name, a hop by"
             + " the %ss it connects; get_node on a %s type shows the property keys. The path is"
             + " relative to the"
-            + " project home and ends in %s, as the 'path' property of a %s node. A secret this"
-            + " server shows as [redacted] can't be written back: leave it out of the edits.")
+            + " project home and ends in %s, as the 'path' property of a %s node. Edits that hold"
+            + " [redacted] or [redacted, changed], as this server shows a secret, are refused:"
+            + " leave such a property out of a configure edit, which changes only the properties"
+            + " it names.")
         .formatted(type, type, part, part, part, extension, type);
   }
 
@@ -225,6 +238,7 @@ public final class McpProposeTools {
   }
 
   Map<String, Object> proposePipelineChange(Map<String, Object> arguments) throws HopException {
+    refusePlaceholders(arguments.get(EDITS));
     boolean create = McpTools.bool(arguments, CREATE, false);
     List<PipelineEdit> edits = McpEdits.pipelineEdits(arguments.get(EDITS));
     ProjectFile file = projectFile(McpTools.text(arguments, PATH), PIPELINE_EXTENSION, create);
@@ -263,6 +277,7 @@ public final class McpProposeTools {
   }
 
   Map<String, Object> proposeWorkflowChange(Map<String, Object> arguments) throws HopException {
+    refusePlaceholders(arguments.get(EDITS));
     boolean create = McpTools.bool(arguments, CREATE, false);
     List<WorkflowEdit> edits = McpEdits.workflowEdits(arguments.get(EDITS));
     ProjectFile file = projectFile(McpTools.text(arguments, PATH), WORKFLOW_EXTENSION, create);
@@ -338,10 +353,15 @@ public final class McpProposeTools {
       List<String> warnings,
       List<McpProposal.Finding> findings)
       throws HopException {
-    if (!create && before.equals(after)) {
+    // Passwords compared as Hop's own encoder writes them: some encoders write them anew each time
+    String comparableBefore = redactor.comparable(before);
+    String comparableAfter = redactor.comparable(after);
+    if (!create && comparableBefore.equals(comparableAfter)) {
       throw new HopException("The edits don't change " + type + " '" + file.path() + "'");
     }
-    if (McpRedactor.placeholders(after) > McpRedactor.placeholders(before)) {
+    // The edits were checked before they were read; this also sees a placeholder they spell in
+    // another way, such as with XML character references
+    if (redactor.placeholders(after) > redactor.placeholders(before)) {
       throw new IllegalArgumentException(
           "No proposal was made: the edits write "
               + McpRedactor.REDACTED
@@ -349,10 +369,10 @@ public final class McpProposeTools {
               + type
               + " '"
               + file.path()
-              + "'. Leave that property out of the edits to keep the secret: configure_transform"
-              + " and configure_action change only the properties they name.");
+              + "'. "
+              + KEEP_SECRETS);
     }
-    String diff = diff(file.path(), create, before, after);
+    String diff = diff(file.path(), create, comparableBefore, comparableAfter);
     McpProposal proposal =
         proposals.add(
             owner,
@@ -478,6 +498,53 @@ public final class McpProposeTools {
         UnifiedDiffUtils.generateUnifiedDiff(
             create ? "/dev/null" : "a/" + path, "b/" + path, original, patch, DIFF_CONTEXT);
     return String.join("\n", lines) + "\n";
+  }
+
+  /**
+   * Refuses edits that hold what this server shows in place of a value, before they are read. A
+   * check of the changed file comes too late for a password property: Hop encodes it once it is
+   * set, and the placeholder no longer shows.
+   */
+  static void refusePlaceholders(Object edits) {
+    if (!(edits instanceof List<?> list)) {
+      // Reading the edits reports this
+      return;
+    }
+    for (int i = 0; i < list.size(); i++) {
+      Object edit = list.get(i);
+      if (holdsPlaceholder(edit)) {
+        throw new IllegalArgumentException(
+            "No proposal was made: "
+                + McpEdits.describe(i, edit instanceof Map<?, ?> map ? map.get(McpEdits.OP) : null)
+                + " holds "
+                + McpRedactor.REDACTED
+                + " or "
+                + McpRedactor.REDACTED_CHANGED
+                + ", which this server shows in place of a secret. "
+                + KEEP_SECRETS);
+      }
+    }
+  }
+
+  private static boolean holdsPlaceholder(Object value) {
+    if (value instanceof String text) {
+      return McpRedactor.holdsPlaceholder(text);
+    }
+    if (value instanceof Map<?, ?> map) {
+      for (Map.Entry<?, ?> entry : map.entrySet()) {
+        if (holdsPlaceholder(entry.getKey()) || holdsPlaceholder(entry.getValue())) {
+          return true;
+        }
+      }
+    }
+    if (value instanceof Collection<?> values) {
+      for (Object element : values) {
+        if (holdsPlaceholder(element)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** The file as it is now, as text. */

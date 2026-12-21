@@ -21,12 +21,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.encryption.Encr;
+import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.encryption.ITwoWayPasswordEncoder;
 import org.apache.hop.mcp.store.HarvestNode;
 
@@ -53,6 +55,12 @@ public final class McpRedactor {
 
   /** What a diff shows for a redacted value that the change replaces by another one. */
   public static final String REDACTED_CHANGED = "[redacted, changed]";
+
+  /** How every text this server shows in place of a value starts. */
+  public static final String PLACEHOLDER_START = "[redacted";
+
+  /** Encodes the same password to the same text, so that two encoded passwords can be compared. */
+  private static final HopTwoWayPasswordEncoder COMPARABLE_ENCODER = new HopTwoWayPasswordEncoder();
 
   /** An element with text and no child elements, on one line: name, attributes, text. */
   private static final Pattern ELEMENT =
@@ -178,9 +186,61 @@ public final class McpRedactor {
     return String.join("\n", served) + (diff.endsWith("\n") ? "\n" : "");
   }
 
-  /** How often a text holds {@link #REDACTED}. */
-  public static int placeholders(String text) {
-    return StringUtils.countMatches(text, REDACTED);
+  /**
+   * Whether a text holds what this server shows in place of a value: {@link #REDACTED}, {@link
+   * #REDACTED_CHANGED}, in any case.
+   */
+  public static boolean holdsPlaceholder(String text) {
+    return StringUtils.containsIgnoreCase(text, PLACEHOLDER_START);
+  }
+
+  /**
+   * How often the XML of a pipeline or workflow holds what this server shows in place of a value,
+   * in any case, encoded passwords included: Hop encodes a password property when it writes it, so
+   * a placeholder written into one only shows once it is decoded.
+   */
+  public int placeholders(String xml) {
+    String decoded =
+        encodedPassword
+            .matcher(xml)
+            .replaceAll(
+                m ->
+                    Matcher.quoteReplacement(
+                        StringUtils.defaultIfEmpty(decode(m.group()), m.group())));
+    return StringUtils.countMatches(decoded.toLowerCase(Locale.ROOT), PLACEHOLDER_START);
+  }
+
+  /**
+   * The XML with each encoded password encoded again by Hop's own encoder, which encodes the same
+   * password to the same text. An encoder such as AES2 encodes a password differently on each save:
+   * compared this way, only a password that changed differs. Not to be served unredacted.
+   */
+  public String comparable(String xml) {
+    return encodedPassword
+        .matcher(xml)
+        .replaceAll(
+            m -> {
+              String decoded = decode(m.group());
+              return Matcher.quoteReplacement(
+                  decoded == null
+                      ? m.group()
+                      : Encr.PASSWORD_ENCRYPTED_PREFIX + COMPARABLE_ENCODER.encode(decoded, false));
+            });
+  }
+
+  /**
+   * An encoded password decoded by the encoder in use; {@code null} when it is other text that
+   * starts the same way, such as "Encrypted data" in a description, which Hop's encoder decodes to
+   * an empty text.
+   */
+  private static String decode(String encoded) {
+    try {
+      String decoded = Encr.decryptPasswordOptionallyEncrypted(encoded);
+      return StringUtils.isEmpty(decoded) || decoded.equals(encoded) ? null : decoded;
+    } catch (RuntimeException e) {
+      // Not something the encoder in use wrote
+      return null;
+    }
   }
 
   /** A node as it may be served. */

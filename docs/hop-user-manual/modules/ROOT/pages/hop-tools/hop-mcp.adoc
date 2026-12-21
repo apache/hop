@@ -253,6 +253,10 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * In the diff and file of a proposal, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
 Proposals do serve the other settings of the pipelines and workflows they change, such as SQL; leave *Propose tools* off when an MCP client may not see those.
 A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
-* `[redacted]` is never written back over a secret: a proposal whose edits put more `[redacted]` in the file than it holds now is refused, and `apply_proposal` makes the same check.
+It compares encoded passwords by what they decode to, so an unchanged password doesn't show as changed with a password encoder that encodes it differently on each save, such as AES2.
+* What the server shows in place of a secret is never written back over it.
+Edits that hold `[redacted]`, `[redacted, changed]` or other text that starts with `[redacted`, in any case, are refused before they are read.
+A proposal that would still put more of them in the file than it holds now, in encoded passwords too, is refused, and `apply_proposal` makes the same check.
 To change other settings of a transform or action that has a secret, use `configure_transform` or `configure_action` without the secret: they change only the properties they name.
+`replace_transform` and `replace_action` write every property.
 * A search doesn't return a node that only matched in redacted text.

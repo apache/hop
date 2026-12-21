@@ -19,6 +19,7 @@ package org.apache.hop.mcp.serve;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -38,6 +39,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.encryption.Encr;
@@ -46,6 +48,8 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.McpTestEnvironment;
+import org.apache.hop.mcp.McpTestSaltedPasswordEncoder;
+import org.apache.hop.mcp.McpTestTransformMeta;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.harvest.McpHarvester;
 import org.apache.hop.metadata.serializer.json.JsonMetadataProvider;
@@ -62,6 +66,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class McpApplyToolsTest {
   private static final String HEADER = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
@@ -316,6 +322,245 @@ class McpApplyToolsTest {
     assertFalse(diff.contains(old) || diff.contains(encoded), diff);
     applyTools.applyProposal(id((String) proposed.get("id")));
     assertEquals(encoded, readPipeline("load.hpl").findTransform("read").getDescription());
+  }
+
+  /**
+   * Makes transform read of load.hpl a test transform with SQL and a password property, written as
+   * Hop writes it: the password encoded by the encoder in use.
+   */
+  private void giveReadAPassword(String password) throws Exception {
+    giveReadAPassword(password, "select 1");
+  }
+
+  private void giveReadAPassword(String password, String sql) throws Exception {
+    PipelineMeta pipelineMeta = readPipeline("load.hpl");
+    McpTestTransformMeta meta = new McpTestTransformMeta();
+    meta.setSql(sql);
+    meta.setPassword(password);
+    TransformMeta read = pipelineMeta.findTransform("read");
+    read.setTransformPluginId("McpTestTransform");
+    read.setTransform(meta);
+    Files.writeString(
+        home.resolve("load.hpl"),
+        HEADER + Const.CR + pipelineMeta.getXml(variables),
+        StandardCharsets.UTF_8);
+  }
+
+  private String readPassword() throws Exception {
+    return ((McpTestTransformMeta) readPipeline("load.hpl").findTransform("read").getTransform())
+        .getPassword();
+  }
+
+  private static Map<String, Object> configureRead(Map<String, Object> properties) {
+    return Map.of("op", "configure_transform", "name", "read", "properties", properties);
+  }
+
+  private void assertNotProposed(Map<String, Object> arguments) throws Exception {
+    String before = Files.readString(home.resolve("load.hpl"));
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class, () -> proposeTools.proposePipelineChange(arguments));
+    assertTrue(e.getMessage().startsWith("No proposal was made"), e.getMessage());
+    assertTrue(proposals.list(null).isEmpty());
+    assertEquals(before, Files.readString(home.resolve("load.hpl")));
+  }
+
+  @Test
+  void aServedPasswordIsNeverProposedOverTheRealOne() throws Exception {
+    giveReadAPassword("hunter2");
+    McpRedactor redactor = new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS);
+    // The transform as the assistant sees it, with another query
+    String served =
+        redactor
+            .redactXml(readPipeline("load.hpl").findTransform("read").getXml())
+            .replace("select 1", "select 2");
+    assertTrue(served.contains("<password>" + McpRedactor.REDACTED + "</password>"), served);
+
+    assertNotProposed(arguments("load.hpl", false, replaceRead(served)));
+    // Spelled with character references, the placeholder only shows once the XML is read
+    assertNotProposed(
+        arguments(
+            "load.hpl",
+            false,
+            replaceRead(served.replace(McpRedactor.REDACTED, "&#91;redacted&#93;"))));
+    assertEquals("hunter2", readPassword());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        McpRedactor.REDACTED,
+        McpRedactor.REDACTED_CHANGED,
+        "[REDACTED]",
+        "was [redacted]"
+      })
+  void aPasswordSetToWhatTheServerShowsIsNotProposed(String value) throws Exception {
+    giveReadAPassword("hunter2");
+
+    assertNotProposed(
+        arguments("load.hpl", false, configureRead(Map.of("sql", "select 2", "password", value))));
+    assertEquals("hunter2", readPassword());
+  }
+
+  @Test
+  void aPlaceholderTheFileHoldsLetsNoOtherIn() throws Exception {
+    // The file says [redacted] once, and so would the changed one: only the edits show the swap
+    giveReadAPassword("hunter2", "-- " + McpRedactor.REDACTED);
+
+    assertNotProposed(
+        arguments(
+            "load.hpl",
+            false,
+            configureRead(Map.of("sql", "select 2", "password", McpRedactor.REDACTED))));
+    assertEquals("hunter2", readPassword());
+  }
+
+  @Test
+  void editsWithWhatTheServerShowsAreRefusedBeforeTheFileIsRead() {
+    Map<String, Object> configure =
+        Map.of(
+            "op",
+            "configure_action",
+            "name",
+            "Nothing",
+            "properties",
+            Map.of("password", McpRedactor.REDACTED_CHANGED));
+    Map<String, Object> configureTransform = configureRead(Map.of("password", "[REDACTED]"));
+
+    // Neither file exists: the edits are refused first
+    IllegalArgumentException workflow =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> proposeTools.proposeWorkflowChange(arguments("gone.hwf", false, configure)));
+    IllegalArgumentException pipeline =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                proposeTools.proposePipelineChange(
+                    arguments("gone.hpl", false, configureTransform)));
+
+    assertTrue(
+        workflow.getMessage().startsWith("No proposal was made: Edit 1 (configure_action) holds"),
+        workflow.getMessage());
+    assertTrue(
+        pipeline
+            .getMessage()
+            .startsWith("No proposal was made: Edit 1 (configure_transform) holds"),
+        pipeline.getMessage());
+    assertTrue(proposals.list(null).isEmpty());
+  }
+
+  @Test
+  void aProposalThatWritesAServedPasswordIsNotApplied() throws Exception {
+    giveReadAPassword("hunter2");
+    String before = Files.readString(home.resolve("load.hpl"));
+    String id =
+        (String)
+            proposeTools
+                .proposePipelineChange(
+                    arguments("load.hpl", false, configureRead(Map.of("sql", "select 2"))))
+                .get("id");
+    McpProposal proposed = proposals.get(id);
+    proposals.remove(null, id);
+    // As if the placeholder had got past the propose tools, encoded as Hop writes a password
+    String xml =
+        proposed
+            .xml()
+            .replaceFirst(
+                "<password>[^<]*</password>",
+                Matcher.quoteReplacement(
+                    "<password>"
+                        + Encr.encryptPasswordIfNotUsingVariables(McpRedactor.REDACTED)
+                        + "</password>"));
+    assertNotEquals(proposed.xml(), xml);
+    McpProposal slipped =
+        proposals.add(
+            null,
+            stamp ->
+                new McpProposal(
+                    stamp.id(),
+                    proposed.type(),
+                    proposed.path(),
+                    false,
+                    proposed.baseHash(),
+                    xml,
+                    proposed.diff(),
+                    List.of(),
+                    List.of(),
+                    stamp.created(),
+                    stamp.expires()));
+
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class, () -> applyTools.applyProposal(id(slipped.id())));
+
+    assertTrue(e.getMessage().contains("was not applied"), e.getMessage());
+    assertEquals(before, Files.readString(home.resolve("load.hpl")));
+  }
+
+  @Test
+  void aChangedPasswordShowsAsChangedAndIsWritten() throws Exception {
+    giveReadAPassword("hunter2");
+
+    Map<String, Object> proposed =
+        proposeTools.proposePipelineChange(
+            arguments(
+                "load.hpl",
+                false,
+                configureRead(Map.of("sql", "select 2", "password", "correct horse"))));
+    String diff = (String) proposed.get("diff");
+
+    assertTrue(diff.contains("-    <password>" + McpRedactor.REDACTED + "</password>"), diff);
+    assertTrue(
+        diff.contains("+    <password>" + McpRedactor.REDACTED_CHANGED + "</password>"), diff);
+    assertFalse(
+        diff.contains("hunter2")
+            || diff.contains("correct horse")
+            || diff.contains(Encr.PASSWORD_ENCRYPTED_PREFIX),
+        diff);
+    applyTools.applyProposal(id((String) proposed.get("id")));
+    assertEquals("correct horse", readPassword());
+  }
+
+  @Test
+  void aPasswordEncodedAnewOnEachSaveOnlyShowsWhenItChanges() throws Exception {
+    Encr.init(McpTestSaltedPasswordEncoder.ID);
+    try {
+      // Made after the switch: the redactor knows the prefix of the encoder in use
+      McpProposeTools tools = proposeTools(variables);
+      giveReadAPassword("hunter2");
+      assertTrue(
+          Files.readString(home.resolve("load.hpl")).contains(McpTestSaltedPasswordEncoder.PREFIX));
+
+      Map<String, Object> proposed =
+          tools.proposePipelineChange(
+              arguments("load.hpl", false, configureRead(Map.of("sql", "select 2"))));
+      String diff = (String) proposed.get("diff");
+
+      assertTrue(diff.contains("+    <sql>select 2</sql>"), diff);
+      assertTrue(diff.contains("\n     <password>" + McpRedactor.REDACTED + "</password>"), diff);
+      assertFalse(diff.contains("-    <password>") || diff.contains("+    <password>"), diff);
+      HopException e =
+          assertThrows(
+              HopException.class,
+              () ->
+                  tools.proposePipelineChange(
+                      arguments("load.hpl", false, configureRead(Map.of("sql", "select 1")))));
+      assertTrue(e.getMessage().contains("don't change"), e.getMessage());
+
+      Map<String, Object> changed =
+          tools.proposePipelineChange(
+              arguments("load.hpl", false, configureRead(Map.of("password", "correct horse"))));
+      assertTrue(
+          ((String) changed.get("diff"))
+              .contains("+    <password>" + McpRedactor.REDACTED_CHANGED + "</password>"),
+          (String) changed.get("diff"));
+
+      new McpApplyTools(tools, log).applyProposal(id((String) proposed.get("id")));
+      assertEquals("hunter2", readPassword());
+    } finally {
+      Encr.init("Hop");
+    }
   }
 
   @Test

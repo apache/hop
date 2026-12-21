@@ -20,6 +20,7 @@ package org.apache.hop.mcp;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.database.DatabasePluginType;
+import org.apache.hop.core.encryption.TwoWayPasswordEncoderPluginType;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.databases.sqlite.SqliteDatabaseMeta;
@@ -43,6 +44,8 @@ public final class McpTestEnvironment {
     HopEnvironment.init();
     DatabasePluginType.getInstance().registerClassPathPlugin(SqliteDatabaseMeta.class);
     TransformPluginType.getInstance().registerClassPathPlugin(McpTestTransformMeta.class);
+    TwoWayPasswordEncoderPluginType.getInstance()
+        .registerClassPathPlugin(McpTestSaltedPasswordEncoder.class);
     MetadataPluginType metadataPluginType = MetadataPluginType.getInstance();
     metadataPluginType.registerClassPathPlugin(DatabaseMeta.class);
     metadataPluginType.registerClassPathPlugin(WebService.class);

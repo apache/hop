@@ -181,4 +181,42 @@ class McpRedactorTest {
     assertFalse(redacted.contains("hunter2") || redacted.contains("plain"), redacted);
     assertNull(DEFAULT.redactXml(null));
   }
+
+  @Test
+  void placeholdersAreCountedInAnyCaseAndInEncodedPasswords() {
+    String xml =
+        "<transform><sql>-- [REDACTED]</sql><password>"
+            + Encr.encryptPasswordIfNotUsingVariables(McpRedactor.REDACTED_CHANGED)
+            + "</password><token>"
+            + Encr.encryptPasswordIfNotUsingVariables("hunter2")
+            + "</token></transform>";
+
+    assertEquals(2, DEFAULT.placeholders(xml));
+    assertEquals(0, DEFAULT.placeholders("<sql>select 'redacted'</sql>"));
+  }
+
+  @Test
+  void comparablePasswordsDifferOnlyWhenThePasswordsDo() {
+    String hunter2 = Encr.encryptPasswordIfNotUsingVariables("hunter2");
+    String xml = "<password>" + hunter2 + "</password>";
+
+    assertEquals(xml, DEFAULT.comparable(xml));
+    assertFalse(
+        DEFAULT
+            .comparable(xml)
+            .equals(
+                DEFAULT.comparable(
+                    "<password>"
+                        + Encr.encryptPasswordIfNotUsingVariables("hunter3")
+                        + "</password>")));
+    assertEquals("<sql>select 1</sql>", DEFAULT.comparable("<sql>select 1</sql>"));
+    // Text that only starts like an encoded password stays as it is
+    String data = "<description>Encrypted data</description>";
+    assertEquals(data, DEFAULT.comparable(data));
+    assertFalse(
+        DEFAULT
+            .comparable(data)
+            .equals(DEFAULT.comparable("<description>Encrypted text</description>")));
+    assertEquals(1, DEFAULT.placeholders("<description>Encrypted data, " + McpRedactor.REDACTED));
+  }
 }
