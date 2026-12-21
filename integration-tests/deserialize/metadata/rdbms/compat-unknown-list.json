@@ -1,0 +1,22 @@
+{
+  "rdbms": {
+    "POSTGRESQL": {
+      "futureJumpHosts": [
+        {
+          "host": "bastion9.example.com",
+          "port": "2222",
+          "username": "jumpuser",
+          "password": "jump-secret"
+        }
+      ],
+      "databaseName": "sales",
+      "pluginId": "POSTGRESQL",
+      "accessType": 0,
+      "hostname": "db.example.com",
+      "pluginName": "PostgreSQL",
+      "port": "5432",
+      "username": "etl"
+    }
+  },
+  "name": "compat-unknown-list"
+}

@@ -1,0 +1,17 @@
+{
+  "rdbms": {
+    "POSTGRESQL": {
+      "futureSettings": {
+        "cacheEnabled": true
+      },
+      "databaseName": "sales",
+      "pluginId": "POSTGRESQL",
+      "accessType": 0,
+      "hostname": "db.example.com",
+      "pluginName": "PostgreSQL",
+      "port": "5432",
+      "username": "etl"
+    }
+  },
+  "name": "compat-unknown-object"
+}

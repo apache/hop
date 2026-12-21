@@ -1,0 +1,6 @@
+typeKey,name,host,port,databaseName,username
+rdbms,compat-jump-host,db.example.com,5432,sales,etl
+rdbms,compat-unknown-list,db.example.com,5432,sales,etl
+rdbms,compat-unknown-object,db.example.com,5432,sales,etl
+rest-connection,compat-header,https://api.example.com,,,apiuser
+rest-connection,compat-unknown-list,https://api.example.com,,,apiuser

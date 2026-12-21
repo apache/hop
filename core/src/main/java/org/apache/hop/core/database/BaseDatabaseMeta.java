@@ -212,9 +212,11 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
 
   /**
    * The SSH jump hosts to pass, in order, before the SSH server above. Empty for a direct tunnel to
-   * that server.
+   * that server. Saved as JSON text: Hop 2.20 and older garble a connection with a list they do not
+   * know, and skip a text value (issue #10127).
    */
-  @HopMetadataProperty protected List<SshJumpHost> sshTunnelJumpHosts;
+  @HopMetadataProperty(storeListAsJsonString = true)
+  protected List<SshJumpHost> sshTunnelJumpHosts;
 
   public BaseDatabaseMeta() {
     attributes = Collections.synchronizedMap(new HashMap<>());

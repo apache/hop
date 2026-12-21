@@ -1,0 +1,27 @@
+{
+  "rdbms": {
+    "POSTGRESQL": {
+      "sshTunnelJumpHosts": [
+        {
+          "host": "bastion1.example.com",
+          "port": "2222",
+          "username": "jumpuser",
+          "authenticationMethod": "PASSWORD",
+          "password": "jump-secret"
+        }
+      ],
+      "sshTunnelEnabled": true,
+      "sshTunnelHost": "ssh.example.com",
+      "sshTunnelPort": "22",
+      "sshTunnelUsername": "tunnel",
+      "databaseName": "sales",
+      "pluginId": "POSTGRESQL",
+      "accessType": 0,
+      "hostname": "db.example.com",
+      "pluginName": "PostgreSQL",
+      "port": "5432",
+      "username": "etl"
+    }
+  },
+  "name": "compat-jump-host"
+}

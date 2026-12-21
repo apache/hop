@@ -101,22 +101,28 @@ public class JsonMetadataParser<T extends IHopMetadata> {
     List<Consumer<UnknownProperty>> unknownPropertyCallbacks =
         ReflectionUtil.onUnknownDeserializationPropertyCallbacks(object);
     try {
-      while (jsonParser.nextToken() != JsonToken.END_OBJECT) {
+      JsonToken token;
+      while ((token = jsonParser.nextToken()) != JsonToken.END_OBJECT) {
+        if (token == null) {
+          throw new HopException("Unexpected end of the JSON input");
+        }
+        if (token != JsonToken.FIELD_NAME) {
+          // The opening { of this object: a @HopMetadataObject is loaded from its key, as in
+          // "rdbms": { "POSTGRESQL": { ... } }, so the caller is positioned before the {.
+          //
+          continue;
+        }
         String key = jsonParser.getCurrentName();
         Field field = keyFieldMap.get(key);
         if (field != null) {
           // This is a recognized piece of data. We can load this...
           //
           loadProperty(object, jsonParser, key, field);
-        } else if (!unknownPropertyCallbacks.isEmpty()) {
-          // A key that does not map to any annotated field. Read its raw value and fire the
-          // callbacks so they can translate a legacy/renamed property into a current field.
-          //
-          // Advance to the value token. For an unknown structured value (object or array) we
-          // cannot meaningfully hand it to a scalar legacy callback, so consume the whole
-          // subtree with skipChildren() and pass null. Scalar values are passed through
-          // unchanged (a string that literally reads "null" stays "null"); only a real JSON
-          // null becomes a Java null.
+        } else {
+          // A key that does not map to any annotated field: a legacy/renamed property, or one
+          // written by a newer version of Hop. Advance to its value and consume an object or array
+          // as a whole with skipChildren(), so that the keys inside it are not read as keys of
+          // this object (issue #10127).
           //
           JsonToken valueToken = jsonParser.nextToken();
           String rawValue;
@@ -126,6 +132,14 @@ public class JsonMetadataParser<T extends IHopMetadata> {
           } else {
             rawValue = valueToken == JsonToken.VALUE_NULL ? null : jsonParser.getText();
           }
+          if (unknownPropertyCallbacks.isEmpty()) {
+            continue;
+          }
+          // Fire the callbacks so they can translate a legacy/renamed property into a current
+          // field. A structured value cannot be handed to a scalar legacy callback, so it is passed
+          // as null. Scalar values are passed through unchanged (a string that literally reads
+          // "null" stays "null"); only a real JSON null becomes a Java null.
+          //
           UnknownProperty unknownProperty = new UnknownProperty(key, rawValue);
           try {
             unknownPropertyCallbacks.forEach(callback -> callback.accept(unknownProperty));

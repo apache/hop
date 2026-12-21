@@ -146,6 +146,8 @@ The **Headers** tab lists headers that go out on every request made through the 
 
 A header with the same name set on the transform or action, or by an input row, wins. A default the transform only adds when nothing else set the header does not: a static `Accept` replaces the REST client's default `Accept`, and a static `Content-Type` replaces HTTP POST's default `text/xml` (a content type picked on the transform still wins). So does the header of the authentication type: a static `Authorization` header is not sent when the connection already authenticates. Like the credentials, the headers are only sent to the host of the base URL when one is set, so a request to another host, for example a URL taken from an input field, goes out without them.
 
+Hop 2.20 and older do not know these headers: they open such a connection without them, and saving the connection there removes them.
+
 The headers are sent by the REST client, HTTP client and HTTP POST transforms and by the HTTP action when they use the connection.
 
 == Advanced
