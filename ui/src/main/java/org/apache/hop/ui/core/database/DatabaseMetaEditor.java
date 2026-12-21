@@ -833,7 +833,7 @@ public class DatabaseMetaEditor extends MetadataEditor<DatabaseMeta> {
         parentId = GUI_JDBC_BINDING_PARENT_ID,
         groupType = GuiWidgetGroupType.BOXES,
         group = "i18n:org.apache.hop.ui.core.database:DatabaseDialog.group.ParameterTypes")
-    private boolean cachePreparedStatementParameterTypes;
+    private boolean cachePreparedStatementParameterTypes = true;
   }
 
   private void updateJdbcBindingTab(final BaseDatabaseMeta options) {

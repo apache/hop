@@ -198,7 +198,7 @@ class DatabaseTest {
   }
 
   @Test
-  void parameterDiscoveryOnlyCachesWhenEnabledAndEvictsOnClose() throws Exception {
+  void parameterDiscoveryCachesByDefaultAndEvictsOnClose() throws Exception {
     final var dialect = new NoneDatabaseMeta();
     when(meta.getIDatabase()).thenReturn(dialect);
     final var metadata = mock(ParameterMetaData.class);
@@ -209,19 +209,19 @@ class DatabaseTest {
     when(metadata.getScale(1)).thenReturn(4, 5, 6, 7);
 
     final var db = new Database(log, variables, meta);
-    assertEquals(4, db.getParameterMetaData(ps).getValueMeta(0).getPrecision());
-    assertEquals(5, db.getParameterMetaData(ps).getValueMeta(0).getPrecision());
-
-    dialect.setCachePreparedStatementParameterTypes(true);
     final var first = db.getParameterMetaData(ps);
-    assertEquals(6, first.getValueMeta(0).getPrecision());
+    assertEquals(4, first.getValueMeta(0).getPrecision());
     first.getValueMeta(0).setName("changed");
     final var cached = db.getParameterMetaData(ps);
     assertEquals("par1", cached.getValueMeta(0).getName());
-    assertEquals(6, cached.getValueMeta(0).getPrecision());
-    verify(ps, times(3)).getParameterMetaData();
+    assertEquals(4, cached.getValueMeta(0).getPrecision());
+    verify(ps).getParameterMetaData();
 
     db.closePreparedStatement(ps);
+    assertEquals(5, db.getParameterMetaData(ps).getValueMeta(0).getPrecision());
+
+    dialect.setCachePreparedStatementParameterTypes(false);
+    assertEquals(6, db.getParameterMetaData(ps).getValueMeta(0).getPrecision());
     assertEquals(7, db.getParameterMetaData(ps).getValueMeta(0).getPrecision());
     verify(ps, times(4)).getParameterMetaData();
   }

@@ -108,7 +108,7 @@ There shouldn't be a need to specify if your select a specific database engine.
 |===
 
 === JDBC Binding
-On dialects that expose this option, *Cache prepared statement parameter types* is off by default, including for existing connections that do not specify a value. Select the checkbox to opt in.
+On dialects that expose this option, *Cache prepared statement parameter types* is enabled by default, including for existing connections that do not specify a value. Clear the checkbox to disable caching.
 It applies to JDBC parameter metadata discovery across dialects and to binders that request JDBC target types, such as Oracle's string binder for national character and LOB values.
 With caching enabled, Hop reuses the resolved types for the same prepared statement and binding policy; it does not reuse types between statements with the same SQL.
 When caching is disabled, each type lookup asks the driver, which can be considerably slower. Disabling the cache does not turn off type-aware binding, change direct binders, or change the row layout produced by SQL parameter metadata discovery.

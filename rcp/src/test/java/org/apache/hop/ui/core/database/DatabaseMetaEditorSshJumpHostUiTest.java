@@ -79,7 +79,7 @@ class DatabaseMetaEditorSshJumpHostUiTest extends SwtBotTestBase {
   }
 
   @Test
-  void jdbcBindingCheckboxDefaultsToDisabledAndCanBeSavedChecked() {
+  void jdbcBindingCheckboxDefaultsToEnabledAndCanBeSavedUnchecked() {
     withScene(
         shell -> openEditor(shell, new DatabaseMeta()),
         bot -> {
@@ -87,15 +87,15 @@ class DatabaseMetaEditorSshJumpHostUiTest extends SwtBotTestBase {
               onUi(
                   () -> {
                     final var checkbox = jdbcBindingCheckbox();
-                    assertFalse(checkbox.getSelection());
-                    checkbox.setSelection(true);
+                    assertTrue(checkbox.getSelection());
+                    checkbox.setSelection(false);
                     checkbox.notifyListeners(SWT.Selection, new Event());
                     assertTrue(editor().hasChanged());
                     final var meta = new DatabaseMeta();
                     editor().getWidgetsContent(meta);
                     return meta;
                   });
-          assertTrue(saved.getIDatabase().isCachePreparedStatementParameterTypes());
+          assertFalse(saved.getIDatabase().isCachePreparedStatementParameterTypes());
         });
   }
 

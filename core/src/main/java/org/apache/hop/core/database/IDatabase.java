@@ -43,7 +43,7 @@ import org.apache.hop.metadata.api.HopMetadataObject;
 public interface IDatabase extends Cloneable {
   /** Whether this connection reuses resolved JDBC bind types. */
   default boolean isCachePreparedStatementParameterTypes() {
-    return false;
+    return true;
   }
 
   /**

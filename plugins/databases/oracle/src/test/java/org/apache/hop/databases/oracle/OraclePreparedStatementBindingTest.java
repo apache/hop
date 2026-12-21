@@ -118,11 +118,12 @@ class OraclePreparedStatementBindingTest {
   }
 
   @Test
-  void defaultDoesNotCacheBindTypes() throws Exception {
+  void disabledCacheStillResolvesBindTypes() throws Exception {
     final var valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
     column(Types.VARCHAR, "VARCHAR2");
     write(valueMeta, "ordinary");
 
+    oracleDatabaseMeta.setCachePreparedStatementParameterTypes(false);
     column(Types.NVARCHAR, "NVARCHAR2");
     write(valueMeta, "national one");
     write(valueMeta, "national two");
@@ -135,7 +136,6 @@ class OraclePreparedStatementBindingTest {
 
   @Test
   void testDatabaseCloseEvictsOnlyTheClosedStatement() throws Exception {
-    oracleDatabaseMeta.setCachePreparedStatementParameterTypes(true);
     column(Types.NVARCHAR, "NVARCHAR2");
     final var db = database();
     final var other = mock(PreparedStatement.class);
@@ -164,7 +164,6 @@ class OraclePreparedStatementBindingTest {
 
   @Test
   void testDatabaseCloseFailureStillEvictsAndPreservesCause() throws Exception {
-    oracleDatabaseMeta.setCachePreparedStatementParameterTypes(true);
     column(Types.NVARCHAR, "NVARCHAR2");
     final var db = database();
     final var valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
@@ -312,7 +311,6 @@ class OraclePreparedStatementBindingTest {
   /** The statement is described once, however many rows go through it. */
   @Test
   void testColumnTypesAreAskedOncePerStatement() throws Exception {
-    oracleDatabaseMeta.setCachePreparedStatementParameterTypes(true);
     column(Types.NVARCHAR, "NVARCHAR2");
     IValueMeta valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
     write(valueMeta, "one");
@@ -326,7 +324,6 @@ class OraclePreparedStatementBindingTest {
 
   @Test
   void testEqualStatementWrappersKeepTheirOwnBindings() throws Exception {
-    oracleDatabaseMeta.setCachePreparedStatementParameterTypes(true);
     column(Types.NVARCHAR, "NVARCHAR2");
     final var otherDelegate = mock(PreparedStatement.class);
     final var otherMetadata = mock(ParameterMetaData.class);
@@ -387,7 +384,6 @@ class OraclePreparedStatementBindingTest {
 
   @Test
   void testInterruptedDescribeDoesNotBlockAnotherStatementOrLoseItsType() throws Exception {
-    oracleDatabaseMeta.setCachePreparedStatementParameterTypes(true);
     final var describePending = new CountDownLatch(1);
     final var releaseDescribe = new CountDownLatch(1);
     when(parameterMetaData.getParameterType(1)).thenReturn(Types.VARCHAR);
@@ -455,7 +451,6 @@ class OraclePreparedStatementBindingTest {
   /** So is a failed description: an old driver is not asked again for every row. */
   @Test
   void testAFailedDescriptionIsNotRetriedPerRow() throws Exception {
-    oracleDatabaseMeta.setCachePreparedStatementParameterTypes(true);
     when(preparedStatementMock.getParameterMetaData())
         .thenThrow(new SQLException("Unsupported feature"));
     IValueMeta valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
@@ -474,7 +469,6 @@ class OraclePreparedStatementBindingTest {
    */
   @Test
   void testAStackOverflowWhileDescribingFallsBackToSetString() throws Exception {
-    oracleDatabaseMeta.setCachePreparedStatementParameterTypes(true);
     when(preparedStatementMock.getParameterMetaData()).thenThrow(new StackOverflowError());
     IValueMeta valueMeta = new ValueMetaString(LOG_FIELD, 20, 0);
     write(valueMeta, "one");
