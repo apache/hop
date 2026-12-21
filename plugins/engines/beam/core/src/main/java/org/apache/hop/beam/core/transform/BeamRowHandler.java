@@ -85,8 +85,10 @@ public class BeamRowHandler implements IRowHandler {
 
     if (outputRowSet != null) {
       outputRowSet.putRow(rowMeta, row);
-      transform.incrementLinesWritten();
     }
+    // Also without a row set, as on the local engine: the rows of the transform then go to Beam
+    // through a row listener. Text file input numbers its rows with this count.
+    transform.incrementLinesWritten();
   }
 
   @Override
