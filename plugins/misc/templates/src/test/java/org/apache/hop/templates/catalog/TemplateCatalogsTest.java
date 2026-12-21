@@ -34,6 +34,7 @@ import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.templates.TemplateFixtures;
 import org.apache.hop.templates.config.TemplateCatalogSource;
 import org.apache.hop.templates.engine.TemplatePackage;
@@ -200,5 +201,60 @@ class TemplateCatalogsTest {
     assertEquals(
         Set.of("pipelines/load.hpl", "metadata/rdbms/warehouse.json"),
         Set.copyOf(fetched.getFiles()));
+  }
+
+  @Test
+  void aSampleTakesEveryFileButThoseItExcludes() throws Exception {
+    Path samples = temp.resolve("samples");
+    TemplateFixtures.write(
+        samples,
+        Map.of(
+            ".templates/all.template.yaml",
+            TemplateFixtures.itemsDescriptor("all", "1.0.0")
+                + "files: [.]\n"
+                + "exclude:\n  - needs-setup/\n  - pipelines/other.hpl\n  - not-installed/\n",
+            "pipelines/load.hpl",
+            TemplateFixtures.PIPELINE,
+            "pipelines/other.hpl",
+            "<pipeline/>",
+            "needs-setup/mail.hwf",
+            "<workflow/>",
+            "needs-setup-too/kept.hwf",
+            "<workflow/>",
+            "metadata/rdbms/warehouse.json",
+            TemplateFixtures.CONNECTION));
+    variables.setVariable(TemplateCatalogs.VARIABLE_SAMPLES_FOLDER, samples.toString());
+
+    CatalogListing listing = catalogs.loadSamples();
+    AvailableTemplate sample =
+        TemplateCatalogs.find(List.of(listing), "all", "samples", null, null);
+    TemplatePackage fetched = catalogs.fetch(sample, temp.resolve("work"));
+
+    // Hidden files, such as the descriptors themselves, are never part of a template
+    assertEquals(
+        Set.of("pipelines/load.hpl", "needs-setup-too/kept.hwf", "metadata/rdbms/warehouse.json"),
+        Set.copyOf(fetched.getFiles()));
+  }
+
+  @Test
+  void anExcludedPathMayNotLeaveTheTemplate() throws Exception {
+    Path samples = temp.resolve("samples");
+    TemplateFixtures.write(
+        samples,
+        Map.of(
+            ".templates/all.template.yaml",
+            TemplateFixtures.itemsDescriptor("all", "1.0.0")
+                + "files: [.]\nexclude:\n  - ../elsewhere\n",
+            "pipelines/load.hpl",
+            TemplateFixtures.PIPELINE));
+    HopException e =
+        assertThrows(
+            HopException.class,
+            () ->
+                TemplatePackage.fromDescriptor(
+                    HopVfs.getFileObject(
+                        samples.resolve(".templates/all.template.yaml").toString()),
+                    HopVfs.getFileObject(samples.toString())));
+    assertTrue(e.getMessage().contains("Unsafe"), e.getMessage());
   }
 }

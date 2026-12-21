@@ -1,0 +1,92 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The samples project as a project template: a copy of the samples of this Hop installation,
+# those of installed plugins included, in a project of your own.
+# Left out: the samples that hold a secret (a password, an API key), those that use a variable
+# nothing sets, and the samples and metadata that only work with them. They stay in the samples
+# project. Samples that need a service, such as a mail server or MongoDB, stay in the template:
+# they run once that service is set up.
+# SampleTemplatesTest in the templates plugin validates this list in every build; hop template
+# validate on this file shows the same when a sample is added or changed.
+schemaVersion: "1.0"
+kind: hop-template
+id: hop-samples
+version: "1.0.0"
+type: project
+title: Apache Hop samples
+description: >-
+  A project of your own with the samples of this Hop installation and its plugins:
+  pipelines and workflows for the transforms and actions, loops, metadata injection and more.
+  Samples that hold a password or an API key, or need a variable of your own, are left out; they
+  stay in the samples project. Samples that need a service, such as a mail server or MongoDB,
+  run once that service is set up.
+licence: Apache-2.0
+tags: [samples, getting-started]
+hop:
+  min: "2.21.0"
+files: [.]
+exclude:
+  # Secrets, and what only those samples use
+  - actions/requires-setup/
+  - graph-databases/
+  - metadata/graph-database-connection/
+  - metadata/neo4j-connection/
+  - metadata/neo4j-graph-model/Belgian Beers.json
+  - metadata/neo4j-graph-model/graphrag.json
+  - metadata/neo4j-graph-model/knowledge-graph.json
+  - metadata/neo4j-graph-model/vector-docs.json
+  - metadata/rest-connection/github-releases.json
+  - metadata/rest-connection/slack-conversations.json
+  - metadata/server/local-hop-server.json
+  - metadata/sftp-connection/samples-sftp.json
+  - metadata/splunk/splunk.json
+  - neo4j/
+  - metadata/variable-resolver/sampleResolver.json
+  - transforms/cratedb-bulk-loader.hpl
+  - transforms/extract-graph-to-database.hpl
+  - transforms/extract-graph-to-database.hwf
+  - transforms/get-server-status.hpl
+  - transforms/graphrag-ask-hybrid.hpl
+  - transforms/graphrag-ask.hpl
+  - transforms/graphrag-index-hybrid.hpl
+  - transforms/graphrag-index.hpl
+  - transforms/graphrag-index.hwf
+  - transforms/kafka-consumer-read-pokemon-data.hpl
+  - transforms/kafka-consumer-read-pokemon-data-child.hpl
+  - transforms/kafka-producer-create-pokemon-data.hpl
+  - transforms/languagemodelchat/
+  - transforms/ldap-output.hpl
+  - transforms/oracle-bulk-loader.hpl
+  - transforms/pgp-decrypt-stream.hpl
+  - transforms/pgp-encrypt-stream.hpl
+  - transforms/redshift-bulk-loader.hpl
+  - transforms/rest-client-github-releases-loop.hpl
+  - transforms/rest-client-slack-conversations-loop.hpl
+  - transforms/sas-input.hpl
+  - transforms/sftp-put.hpl
+  - transforms/snowflake-bulk-loader.hpl
+  - transforms/splunk-input.hpl
+  - transforms/ssh-password.hpl
+  - transforms/ssh-pri-key.hpl
+  - transforms/teradata-fastload-bulk-loader.hpl
+  # Variables that the sample expects to be set elsewhere
+  - actions/variable-substitution.hwf
+  - pipelines/pipeline-with-parameter.hpl
+  - transforms/javafilter-row-object.hpl
+  - transforms/token-replacement.hpl
+  - variable_resolvers/
+  - workflows/javascript-parse-action-logs.hwf
