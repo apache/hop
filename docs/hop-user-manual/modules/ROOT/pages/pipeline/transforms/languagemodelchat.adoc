@@ -55,6 +55,9 @@ The following parameters are applicable to all language model selections.
 | Input field name
 | The name of the field holding the input text/prompt
 
+| Resolve placeholders in prompt
+| Off by default. When enabled, `{{field:name}}` placeholders in the prompt text are replaced with the value of the row field `name` before the prompt is sent to the model. See <<prompt-templates>>. Not applied to chat JSON input.
+
 | Output field name prefix
 | A prefix applied to all output field names.
 
@@ -247,6 +250,17 @@ in its `output` field.
 
 === Token
 A token represents a unit of text, such as a word, subword, or character, depending on the tokenisation method used during model development. The size of a token varies across models, but a common estimate for English is approximately 4 tokens per 3 words. For more precise calculations, it is important to consider the specific tokenisation method employed by the model, such as Byte Pair Encoding (BPE) or WordPiece. There are online tools that provide convenient calculators to determine token counts based on specific tokenisers and input text. Additionally, frameworks like Hugging Face allow users to download tokenisers that can be used locally to calculate token counts.
+
+[[prompt-templates]]
+=== Prompt templates
+
+When *Resolve placeholders in prompt* is enabled, the prompt text can contain `{{field:name}}` placeholders that are replaced with the value of the row field `name` before the prompt is sent to the model. A null field value becomes an empty string; other types use their ValueMeta string conversion. Whitespace around the keyword and the field name is ignored, so `{{ field: name }}` works too.
+
+Resolution is a single pass: inserted values are never re-scanned, so a field value that itself contains `{{field:...}}` stays literal. `\{{` escapes a literal `{{`, and `\\{{` is a literal backslash followed by a placeholder, so a Windows path like `C:\\{{field:dir}}` resolves the placeholder after the backslash. Every other `{{...}}` shape stays literal text.
+
+A placeholder naming a field that is not in the row fails the row with an error that names the field; with error handling enabled the row is routed to the error hop instead. A prompt that resolves to an empty string is skipped, like a blank input prompt.
+
+Placeholder resolution is off by default because the input field holds row data (tickets, emails, documents, code), and evaluating row data as a template unless the pipeline author opted in would change existing pipelines. Hop variables such as `${VAR}` are not resolved in the prompt text. Chat JSON input is never templated: the raw JSON passes through untouched.
 
 === Chat Completion / Prompting
 Chat completion refers to the JSON structure used to design and control the flow of interactions in a conversational AI system (the model) via an API. This structure defines role-based communication (e.g., "system," "user," "assistant") and shapes the assistant's behaviour, enabling it to capture user intent, extend text in response to prompts, and generate relevant content even for tasks the model hasn’t been specifically fine-tuned for.

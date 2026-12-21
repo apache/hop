@@ -1,0 +1,188 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.hop.pipeline.transforms.languagemodelchat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import org.apache.hop.core.HopEnvironment;
+import org.apache.hop.core.QueueRowSet;
+import org.apache.hop.core.logging.ILoggingObject;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
+@Timeout(15)
+class LanguageModelChatPromptTemplateTest {
+  @RegisterExtension
+  static RestoreHopEngineEnvironmentExtension env = new RestoreHopEngineEnvironmentExtension();
+
+  private TransformMockHelper<LanguageModelChatMeta, LanguageModelChatData> helper;
+
+  @BeforeEach
+  void setUp() throws Exception {
+    helper =
+        new TransformMockHelper<>("chat", LanguageModelChatMeta.class, LanguageModelChatData.class);
+    when(helper.logChannelFactory.create(any(), any(ILoggingObject.class)))
+        .thenReturn(helper.iLogChannel);
+    when(helper.pipeline.isRunning()).thenReturn(true);
+    HopEnvironment.init();
+  }
+
+  @AfterEach
+  void cleanUp() {
+    helper.cleanUp();
+  }
+
+  private LanguageModelChat transform(LanguageModelChatMeta meta, RowMeta rowMeta, Object[] row) {
+    final var transform =
+        new LanguageModelChat(
+            helper.transformMeta,
+            meta,
+            new LanguageModelChatData(),
+            0,
+            helper.pipelineMeta,
+            helper.pipeline);
+    transform.setInputRowMeta(rowMeta);
+    final var input = helper.getMockInputRowSet(row);
+    when(input.getRowMeta()).thenReturn(rowMeta);
+    transform.addRowSetToInputRowSets(input);
+    transform.addRowSetToOutputRowSets(new QueueRowSet());
+    return transform;
+  }
+
+  private static LanguageModelChatMeta mockMeta() {
+    final var meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setMock(true);
+    meta.setMockOutputValue("answer");
+    meta.setParallelism(1);
+    return meta;
+  }
+
+  private static LanguageModelChatMeta templateMeta() {
+    final var meta = mockMeta();
+    meta.setResolvePlaceholders(true);
+    return meta;
+  }
+
+  private static RowMeta rowMeta() {
+    final var rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("input"));
+    rowMeta.addValueMeta(new ValueMetaString("text1"));
+    rowMeta.addValueMeta(new ValueMetaString("text2"));
+    return rowMeta;
+  }
+
+  @Test
+  void fieldPlaceholdersAreResolvedInThePrompt() throws Exception {
+    final var meta = templateMeta();
+    meta.setOutputChatJson(true);
+    final var transform =
+        transform(
+            meta,
+            rowMeta(),
+            new Object[] {"Summarize {{field:text1}} and {{field:text2}}", "alpha", "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Summarize alpha and beta"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void placeholdersAreOptIn() throws Exception {
+    // Default is off: the input field holds row data and must pass through unchanged unless the
+    // pipeline author enabled placeholder resolution.
+    final var meta = mockMeta();
+    meta.setOutputChatJson(true);
+    final var transform =
+        transform(meta, rowMeta(), new Object[] {"Summarize {{field:text1}}", "alpha", "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Summarize {{field:text1}}"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void unknownFieldFailsTheRow() throws Exception {
+    final var transform =
+        transform(templateMeta(), rowMeta(), new Object[] {"Summarize {{field:nope}}", "a", "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    assertEquals(1, transform.getErrors());
+    assertEquals(0, transform.getOutputRowSets().getFirst().size());
+    transform.dispose();
+  }
+
+  @Test
+  void blankResolvedPromptSkipsTheRow() throws Exception {
+    // A prompt that is only a placeholder for a null field resolves to an empty string. It must
+    // be skipped like a blank input prompt, not fail in inputToChatMessages.
+    final var meta = templateMeta();
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"{{field:text1}}", null, "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    assertEquals(0, transform.getErrors());
+    assertEquals(0, transform.getOutputRowSets().getFirst().size());
+    transform.dispose();
+  }
+
+  @Test
+  void chatJsonInputIsNeverTemplated() throws Exception {
+    // Even when placeholder resolution is enabled, chat JSON input passes through untouched, so
+    // pipelines embedding code or docs in message contents keep working byte for byte.
+    final var meta = templateMeta();
+    meta.setInputChatJson(true);
+    meta.setOutputChatJson(true);
+    final var prompt =
+        "[{\"role\":\"user\",\"content\":\"Audit {{field:text1}} and keep ${SOME_VAR} literal\"}]";
+    final var transform = transform(meta, rowMeta(), new Object[] {prompt, "alpha", "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Audit {{field:text1}} and keep ${SOME_VAR} literal"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+}

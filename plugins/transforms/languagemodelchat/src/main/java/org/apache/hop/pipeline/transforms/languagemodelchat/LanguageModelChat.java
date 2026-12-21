@@ -40,7 +40,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.exception.HopTransformException;
-import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
@@ -51,6 +50,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModel;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelFacade;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelNotFound;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate;
 
 public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, LanguageModelChatData> {
   public static final int OVER_ALLOCATE_SIZE = 10;
@@ -319,8 +319,7 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     super.dispose();
   }
 
-  private void processSync(Object[] inputRow, String message)
-      throws HopTransformException, HopValueException {
+  private void processSync(Object[] inputRow, String message) throws HopException {
 
     Long inputTokenCount = null;
     Long outputTokenCount = null;
@@ -332,7 +331,21 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     LanguageModel model = new LanguageModel(modelMeta);
     LanguageModelFacade facade = facadeMap.get(model);
 
-    List<ChatMessage> messageList = facade.inputToChatMessages(message);
+    // Resolve {{field:...}} placeholders in the prompt text, but only when the pipeline author
+    // opted in: the input field holds row data, and evaluating it as a template unconditionally
+    // would change existing pipelines. Chat JSON input is never scanned. Inserted field values are
+    // never re-scanned. Failures flow into the error handling below.
+    String resolvedMessage = message;
+    if (meta.isResolvePlaceholders() && !meta.isInputChatJson()) {
+      resolvedMessage = PromptTemplate.parse(message).resolve(data.previousRowMeta, inputRow);
+      if (isBlank(resolvedMessage)) {
+        // A placeholder that resolved to nothing must not reach inputToChatMessages, which rejects
+        // empty messages. Skip the row like process() skips a blank input prompt.
+        logDetailed(i18n("LanguageModelChat.PromptTemplate.BlankPrompt"));
+        return;
+      }
+    }
+    List<ChatMessage> messageList = facade.inputToChatMessages(resolvedMessage);
 
     if (meta.isMock()) {
       inputTokenCount = -1L;
