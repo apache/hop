@@ -514,4 +514,3 @@ public class SortRowsDialog extends BaseTransformDialog {
     }
   }
 }
-
