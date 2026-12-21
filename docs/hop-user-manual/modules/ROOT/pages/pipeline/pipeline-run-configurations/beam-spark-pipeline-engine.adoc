@@ -168,6 +168,9 @@ It's primarily used for testing locally.
 The number 4 in the example is the desired number of threads to use when executing.
 You can also specify `*` to automatically figure that out for your system.
 
+The Spark web UI is not available when Hop itself starts the Spark driver, embedded or on a cluster: Hop ships a version of Jersey that the UI can't use.
+With `spark-submit` the UI is available as usual.
+
 Please note that you can get an error like the following:
 
 [source]

@@ -226,6 +226,30 @@ class BeamPipelineEngineExtensionPointsTest extends PipelineTestBase {
     }
   }
 
+  /**
+   * The Spark runner does not return FAILED when the run fails: it sets FAILED and throws the
+   * failure. The run ends all the same, once, with one error, and waitUntilFinished() returns.
+   */
+  @Test
+  void anAsyncRunWhoseRunnerThrowsTheFailureEndsOnce() throws Exception {
+    AtomicInteger finished = new AtomicInteger();
+    BeamPipelineEngine engine = asyncEngineEndingIn(PipelineResult.State.FAILED);
+    when(engine.beamPipelineResults.waitUntilFinish(any(Duration.class)))
+        .thenThrow(
+            new org.apache.beam.sdk.Pipeline.PipelineExecutionException(
+                new ClassCastException("task failed")));
+    engine.addExecutionFinishedListener(e -> finished.incrementAndGet());
+
+    engine.evaluatePipelineStatus(); // the refresh timer
+    engine.evaluatePipelineStatus();
+    engine.waitUntilFinished();
+
+    assertEquals(1, finished.get());
+    assertEquals(List.of("PipelineFinish", "PipelineCompleted"), FIRED);
+    assertEquals(1, engine.getErrors(), "one failure is one error");
+    assertEquals(Pipeline.STRING_FINISHED_WITH_ERRORS, engine.getStatusDescription());
+  }
+
   private BeamPipelineEngine asyncEngineEndingIn(PipelineResult.State state) {
     BeamPipelineEngine engine = new BeamDirectPipelineEngine();
     PipelineMeta pipelineMeta = new PipelineMeta();

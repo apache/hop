@@ -32,8 +32,10 @@ The Beam GCP Pub/Sub: subscribe transform gets messages from a link:https://clou
 |===
 |Option|Description
 |Transform name|Name of the transform, this name has to be unique in a single pipeline.
-|Subscription name|Name of the Google Cloud Pub/Sub subscription.
-|Topic to subscribe to|The Google Cloud Pub/Sub topic.
+|Subscription name|The Google Cloud Pub/Sub subscription to read from: `projects/<project>/subscriptions/<subscription>`.
+Leave it empty to read from the topic.
+|Topic to subscribe to|The Google Cloud Pub/Sub topic: `projects/<project>/topics/<topic>`.
+It is always required, but only read from when no subscription is set.
 |The type of message to read a|
 
 * String
