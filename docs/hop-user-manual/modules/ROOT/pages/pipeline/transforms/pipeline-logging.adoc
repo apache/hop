@@ -41,6 +41,12 @@ The transform requires very little configuration, but provides a lot of informat
 
 * checked: the transform outputs both pipeline and transform logging and metrics. In this case, the logging will contain one line per transform. For each transform, the pipeline logging and metrics information is repeated.
 * unchecked: the transform only outputs pipeline logging and metrics.
+|Include parameters|Output the parameters of the logged pipeline and the values it runs with, as a JSON object in field `pipelineParameters`. These are the parameters the pipeline declares and the ones its caller passes to it without declaring them.
+|Variables to include (regular expression)|Output the variables of the logged pipeline whose names match this regular expression, as a JSON object in field `pipelineVariables`. The whole name has to match: `PROJECT_.*` includes `PROJECT_HOME`, `.*` includes all variables. Leave it empty to leave out the field.
+
+The expression is resolved against the logged pipeline, so one logging pipeline can include different variables for each pipeline it logs: use a variable such as `+${LOG_VARIABLES}+` and set that variable in the pipeline, the project or the environment. For a pipeline that does not set the variable, the field is empty.
+
+Verify (check) the logging pipeline to find a pattern that is not a valid regular expression. A pattern that uses a variable only the logged pipeline sets can only be checked when that pipeline runs: an invalid one then makes the logging pipeline fail.
 |===
 
 == Output Fields
@@ -60,6 +66,8 @@ The transform requires very little configuration, but provides a lot of informat
 |pipelineLogging|String|full logging text for the logged pipeline
 |pipelineErrorCount|Integer|number of errors that occurred in the logged pipeline execution
 |pipelineStatusDescription|String|status description for the logged pipeline (e.g. 'Finished')
+|pipelineParameters|JSON|only with 'Include parameters': the parameters of the logged pipeline and their values, e.g. `{"DATE_FROM":"2026-01-01","REGION":"EU"}`
+|pipelineVariables|JSON|only with 'Variables to include': the variables of the logged pipeline whose names match, and their values
 3+|**Transform Logging Fields**
 |transformName|String|the name of the transform in the logged pipeline
 |transformCopyNr|Integer|the copy number of the current transform
@@ -78,18 +86,26 @@ The transform requires very little configuration, but provides a lot of informat
 |transformDuration|Integer|total duration for the current transform
 |===
 
-== Variables and parameters of the logged pipeline
+== Parameters and variables
 
 The logging pipeline runs with the variables of the pipeline it logs, each time it runs.
-To log parameter and variable values, add a xref:pipeline/transforms/getvariable.adoc[Get variables] transform after the Pipeline logging transform and list the variables there, for example `+${PRM_DATE}+`.
-One logging pipeline then gets the values of each pipeline it logs. It sees:
+A xref:pipeline/transforms/getvariable.adoc[Get variables] transform after the Pipeline logging transform therefore returns the values of the logged pipeline at the moment of logging. It sees:
 
 * the parameters of the logged pipeline, with the values it runs with;
 * the variables it gets from the workflow or pipeline that runs it, also the values passed in without a parameter of that name in the pipeline;
 * in the `end` phase, also the values set while the pipeline ran, for example with a Set variables transform.
 
-Get variables only gets the variables you name. There is no field with all the parameters or variables of the logged pipeline.
+Use Get variables when you know the names of the variables you want, for example `+${PRM_DATE}+`.
 A variable that the logged pipeline doesn't have comes out as its name, such as `+${PRM_DATE}+`, and not as an empty value.
+
+Use 'Include parameters' and 'Variables to include' when you don't know the names in advance, or want all of them: the values come out as one JSON object per field, sorted by name.
+
+[WARNING]
+====
+Values are output as they are: passwords, tokens and other secrets in parameters or variables are not masked. Include only the variables you need, and keep the log where its readers may see these values.
+====
+
+Text File Output does not put JSON fields between enclosures. When you write these fields to a CSV file, use a separator that does not appear in the values.
 
 == Samples
 

@@ -42,6 +42,12 @@ The transform requires very little configuration, but provides a lot of informat
 
 * checked: the transform outputs both workflow and action logging and metrics. In this case, the logging will contain one line per action. For each action, the workflow logging and metrics information is repeated.
 * unchecked: the transform only outputs workflow logging and metrics.
+|Include parameters|Output the parameters of the logged workflow and the values it runs with, as a JSON object in field `workflowParameters`. These are the parameters the workflow declares and the ones its caller passes to it without declaring them.
+|Variables to include (regular expression)|Output the variables of the logged workflow whose names match this regular expression, as a JSON object in field `workflowVariables`. The whole name has to match: `PROJECT_.*` includes `PROJECT_HOME`, `.*` includes all variables. Leave it empty to leave out the field.
+
+The expression is resolved against the logged workflow, so one logging pipeline can include different variables for each workflow it logs: use a variable such as `+${LOG_VARIABLES}+` and set that variable in the workflow, the project or the environment. For a workflow that does not set the variable, the field is empty.
+
+Verify (check) the logging pipeline to find a pattern that is not a valid regular expression. A pattern that uses a variable only the logged workflow sets can only be checked when that workflow runs: an invalid one then makes the logging pipeline fail.
 |===
 
 == Output Fields
@@ -61,6 +67,8 @@ The transform requires very little configuration, but provides a lot of informat
 |workflowLogging|String|full logging text for the logged workflow
 |workflowErrorCount|Integer|number of errors that occurred in the logged workflow execution
 |workflowStatusDescription|String|status description for the logged workflow (e.g. 'Finished')
+|workflowParameters|JSON|only with 'Include parameters': the parameters of the logged workflow and their values, e.g. `{"DATE_FROM":"2026-01-01","REGION":"EU"}`
+|workflowVariables|JSON|only with 'Variables to include': the variables of the logged workflow whose names match, and their values
 3+|**Action Logging Fields**
 |actionName|String|the name of the action in the logged pipeline
 |actionNr|Integer|the number of the current action
@@ -77,18 +85,26 @@ The transform requires very little configuration, but provides a lot of informat
 |actionReason|String|an optional reason provided by the current action
 |===
 
-== Variables and parameters of the logged workflow
+== Parameters and variables
 
 The logging pipeline runs with the variables of the workflow it logs, each time it runs.
-To log parameter and variable values, add a xref:pipeline/transforms/getvariable.adoc[Get variables] transform after the Workflow logging transform and list the variables there, for example `+${PRM_DATE}+`.
-One logging pipeline then gets the values of each workflow it logs. It sees:
+A xref:pipeline/transforms/getvariable.adoc[Get variables] transform after the Workflow logging transform therefore returns the values of the logged workflow at the moment of logging. It sees:
 
 * the parameters of the logged workflow, with the values it runs with;
 * the variables it gets from the parent workflow, also the values a Workflow action passes in without a parameter of that name in the workflow;
 * in the `end` phase, also the values set while the workflow ran, for example with a Set variables action.
 
-Get variables only gets the variables you name. There is no field with all the parameters or variables of the logged workflow.
+Use Get variables when you know the names of the variables you want, for example `+${PRM_DATE}+`.
 A variable that the logged workflow doesn't have comes out as its name, such as `+${PRM_DATE}+`, and not as an empty value.
+
+Use 'Include parameters' and 'Variables to include' when you don't know the names in advance, or want all of them: the values come out as one JSON object per field, sorted by name.
+
+[WARNING]
+====
+Values are output as they are: passwords, tokens and other secrets in parameters or variables are not masked. Include only the variables you need, and keep the log where its readers may see these values.
+====
+
+Text File Output does not put JSON fields between enclosures. When you write these fields to a CSV file, use a separator that does not appear in the values.
 
 == Samples
 

@@ -1,0 +1,5 @@
+pipelineName,loggingPhase,pipelineParameters,pipelineVariables
+004-child,end,"{""IT004_LEGACY"":""legacy-from-wf"",""IT004_PARAM"":""param-from-wf"",""IT004_PATTERN"":""IT004_.*""}","{""IT004_LEGACY"":""legacy-from-wf"",""IT004_PARAM"":""param-from-wf"",""IT004_PATTERN"":""IT004_.*"",""IT004_SET"":""set-in-run"",""IT004_WF_PARAM"":""wf-default""}"
+004-child,start,"{""IT004_LEGACY"":""legacy-from-wf"",""IT004_PARAM"":""param-from-wf"",""IT004_PATTERN"":""IT004_.*""}","{""IT004_LEGACY"":""legacy-from-wf"",""IT004_PARAM"":""param-from-wf"",""IT004_PATTERN"":""IT004_.*"",""IT004_WF_PARAM"":""wf-default""}"
+004-other,end,"{}",
+004-other,start,"{}",

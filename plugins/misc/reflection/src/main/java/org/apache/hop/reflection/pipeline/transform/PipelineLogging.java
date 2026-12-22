@@ -31,6 +31,7 @@ import org.apache.hop.pipeline.engine.IEngineComponent;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.reflection.LoggedValues;
 
 public class PipelineLogging extends BaseTransform<PipelineLoggingMeta, PipelineLoggingData> {
   private IPipelineEngine<PipelineMeta> loggingPipeline;
@@ -105,6 +106,20 @@ public class PipelineLogging extends BaseTransform<PipelineLoggingMeta, Pipeline
     // Pipeline status description
     pipelineRow[index++] = loggingPipeline.getStatusDescription();
 
+    int jsonStart = index;
+
+    // Parameters of the pipeline
+    if (meta.isIncludingParameters()) {
+      pipelineRow[index++] = LoggedValues.parameters(loggingPipeline);
+    }
+
+    // Variables of the pipeline whose names match the pattern, resolved against the pipeline
+    if (meta.isIncludingVariables()) {
+      pipelineRow[index++] =
+          LoggedValues.variables(
+              loggingPipeline, loggingPipeline.resolve(meta.getVariablesPattern()));
+    }
+
     int startIndex = index;
 
     List<IEngineComponent> components = loggingPipeline.getComponents();
@@ -120,6 +135,11 @@ public class PipelineLogging extends BaseTransform<PipelineLoggingMeta, Pipeline
       for (IEngineComponent component : components) {
         index = startIndex;
         Object[] transformRow = RowDataUtil.createResizedCopy(pipelineRow, outputRowMeta.size());
+
+        // Each row gets its own parameters and variables
+        for (int i = jsonStart; i < startIndex; i++) {
+          transformRow[i] = LoggedValues.copy(transformRow[i]);
+        }
 
         // Name of the transform
         transformRow[index++] = component.getName();

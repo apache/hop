@@ -21,16 +21,9 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.PipelineMeta;
-import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.dialog.BaseDialog;
+import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.pipeline.transform.BaseTransformDialog;
-import org.eclipse.swt.SWT;
-import org.eclipse.swt.events.ModifyListener;
-import org.eclipse.swt.layout.FormAttachment;
-import org.eclipse.swt.layout.FormData;
-import org.eclipse.swt.widgets.Button;
-import org.eclipse.swt.widgets.Control;
-import org.eclipse.swt.widgets.Label;
 import org.eclipse.swt.widgets.Shell;
 
 public class PipelineLoggingDialog extends BaseTransformDialog {
@@ -38,7 +31,7 @@ public class PipelineLoggingDialog extends BaseTransformDialog {
   private static final Class<?> PKG = PipelineLoggingDialog.class;
 
   private final PipelineLoggingMeta input;
-  private Button wLoggingTransforms;
+  private GuiCompositeWidgets widgets;
 
   public PipelineLoggingDialog(
       Shell parent,
@@ -55,39 +48,21 @@ public class PipelineLoggingDialog extends BaseTransformDialog {
 
     buildButtonBar().ok(e -> ok()).cancel(e -> cancel()).build();
 
-    ModifyListener lsMod = e -> input.setChanged();
     changed = input.hasChanged();
 
-    Control lastControl = wSpacer;
+    widgets =
+        GuiCompositeWidgets.addScrolledComposite(
+            shell,
+            variables,
+            wTransformName,
+            wOk,
+            PipelineLoggingMeta.GUI_PLUGIN_ELEMENT_PARENT_ID,
+            input);
 
-    // LoggingTransforms line
-    Label wlLoggingTransforms = new Label(shell, SWT.RIGHT);
-    wlLoggingTransforms.setText(
-        BaseMessages.getString(PKG, "PipelineLoggingDialog.LoggingTransforms.Label"));
-    PropsUi.setLook(wlLoggingTransforms);
-    FormData fdlLoggingTransforms = new FormData();
-    fdlLoggingTransforms.left = new FormAttachment(0, 0);
-    fdlLoggingTransforms.right = new FormAttachment(middle, -margin);
-    fdlLoggingTransforms.top = new FormAttachment(lastControl, margin);
-    wlLoggingTransforms.setLayoutData(fdlLoggingTransforms);
-    wLoggingTransforms = new Button(shell, SWT.CHECK | SWT.LEFT);
-    PropsUi.setLook(wLoggingTransforms);
-    FormData fdLoggingTransforms = new FormData();
-    fdLoggingTransforms.left = new FormAttachment(middle, 0);
-    fdLoggingTransforms.top = new FormAttachment(wlLoggingTransforms, 0, SWT.CENTER);
-    fdLoggingTransforms.right = new FormAttachment(100, 0);
-    wLoggingTransforms.setLayoutData(fdLoggingTransforms);
-
-    getData();
     focusTransformName();
     BaseDialog.defaultShellHandling(shell, c -> ok(), c -> cancel());
 
     return transformName;
-  }
-
-  /** Copy information from the meta-data input to the dialog fields. */
-  public void getData() {
-    wLoggingTransforms.setSelection(input.isLoggingTransforms());
   }
 
   private void cancel() {
@@ -101,10 +76,9 @@ public class PipelineLoggingDialog extends BaseTransformDialog {
       return;
     }
 
-    transformName = wTransformName.getText(); // return value
-
-    input.setLoggingTransforms(wLoggingTransforms.getSelection());
-
+    widgets.getWidgetsContents(input, PipelineLoggingMeta.GUI_PLUGIN_ELEMENT_PARENT_ID);
+    transformName = wTransformName.getText();
+    input.setChanged();
     dispose();
   }
 }

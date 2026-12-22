@@ -1,0 +1,20 @@
+{
+  "name": "004-parameters-variables",
+  "enabled": true,
+  "loggingParentsOnly": false,
+  "pipelineFilename": "${PROJECT_HOME}/004-pipeline-log.hpl",
+  "executingAtStart": true,
+  "executingPeriodically": false,
+  "intervalInSeconds": "30",
+  "executingAtEnd": true,
+  "logLevel": "BASIC",
+  "pipelinesToLog": [
+    {
+      "pipelineToLogFilename": "${PROJECT_HOME}/004-child.hpl"
+    },
+    {
+      "pipelineToLogFilename": "${PROJECT_HOME}/004-other.hpl"
+    }
+  ],
+  "failParentOnLoggingFailure": true
+}
