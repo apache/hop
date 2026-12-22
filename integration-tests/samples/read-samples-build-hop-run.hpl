@@ -692,10 +692,6 @@ var hop_run_cmd = './hop-run.sh -j samples -r ' + run_config + ' -f ' + filename
         <item>requires reachable Cassandra cluster</item>
       </line>
       <line>
-        <item>cassandra-sstable-output.hpl</item>
-        <item>requires Cassandra connection settings</item>
-      </line>
-      <line>
         <item>google-sheets-input.hpl</item>
         <item>requires Google credentials</item>
       </line>

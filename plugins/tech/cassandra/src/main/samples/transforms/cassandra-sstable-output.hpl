@@ -37,11 +37,14 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Write rows as Cassandra SSTable files that can be loaded into a cluster offline.</note>
+      <note>Write rows as Cassandra SSTable files that can be loaded into a cluster offline.
+The files go to ${java.io.tmpdir}/hop-samples/sstable/hop/customers, for the table customers of the keyspace hop.
+To load them, create the table first: CREATE TABLE hop.customers (id bigint PRIMARY KEY, name varchar);
+Then run: sstableloader -d &lt;cassandra-host&gt; &lt;that folder&gt;</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>640</width>
+      <heigth>90</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -102,7 +105,7 @@ limitations under the License.
     <attributes/>
     <GUI>
       <xloc>128</xloc>
-      <yloc>160</yloc>
+      <yloc>208</yloc>
     </GUI>
   </transform>
 <transform>
@@ -116,12 +119,16 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <key_field>id</key_field>
+    <yaml_path>${PROJECT_HOME}/files/cassandra.yaml</yaml_path>
+    <output_directory>${java.io.tmpdir}/hop-samples/sstable/hop/customers</output_directory>
+    <cassandra_keyspace>hop</cassandra_keyspace>
     <table>customers</table>
+    <key_field>id</key_field>
+    <buffer_size_mb>16</buffer_size_mb>
     <attributes/>
     <GUI>
       <xloc>400</xloc>
-      <yloc>128</yloc>
+      <yloc>208</yloc>
     </GUI>
   </transform>
   <transform_error_handling>
