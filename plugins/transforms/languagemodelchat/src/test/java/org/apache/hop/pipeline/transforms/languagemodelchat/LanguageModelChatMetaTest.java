@@ -213,6 +213,93 @@ class LanguageModelChatMetaTest {
                         && r.getText().startsWith(prefix)));
   }
 
+  @Test
+  void theFileSettingsSurviveASave() throws Exception {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setMaxFileSizeBytes("2097152");
+    meta.setFileEncoding("ISO-8859-1");
+    meta.setCacheFileContent(true);
+
+    LanguageModelChatMeta copy = fromXml(meta.getXml());
+
+    assertEquals("2097152", copy.getMaxFileSizeBytes());
+    assertEquals("ISO-8859-1", copy.getFileEncoding());
+    assertTrue(copy.isCacheFileContent());
+  }
+
+  @Test
+  void theFileSettingsHaveDefaults() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+
+    assertEquals(
+        Long.toString(LanguageModelChatMeta.DEFAULT_MAX_FILE_SIZE_BYTES),
+        meta.getMaxFileSizeBytes());
+    assertEquals("UTF-8", meta.getFileEncoding());
+    assertFalse(meta.isCacheFileContent());
+  }
+
+  @Test
+  void anInvalidMaxFileSizeIsAnError() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setPromptTemplate("Summarize {{file:doc.txt}}");
+    meta.setMaxFileSizeBytes("abc");
+
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.MaxFileSizeInvalid",
+            ICheckResult.TYPE_RESULT_ERROR,
+            "abc"));
+
+    meta.setMaxFileSizeBytes("-5");
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.MaxFileSizeInvalid",
+            ICheckResult.TYPE_RESULT_ERROR,
+            "-5"));
+
+    meta.setMaxFileSizeBytes("1024");
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.PromptTemplateOK",
+            ICheckResult.TYPE_RESULT_OK));
+  }
+
+  @Test
+  void anInvalidFileEncodingIsAnError() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setPromptTemplate("Summarize {{file:doc.txt}}");
+    meta.setFileEncoding("NOPE");
+
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.FileEncodingInvalid",
+            ICheckResult.TYPE_RESULT_ERROR,
+            "NOPE"));
+  }
+
+  @Test
+  void fileSettingsAreOnlyValidatedWithFileReferences() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setPromptTemplate("Summarize {{field:text1}}");
+    meta.setMaxFileSizeBytes("abc");
+    meta.setFileEncoding("NOPE");
+
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.PromptTemplateOK",
+            ICheckResult.TYPE_RESULT_OK));
+  }
+
   private static List<ICheckResult> check(LanguageModelChatMeta meta) {
     return check(meta, new RowMeta());
   }

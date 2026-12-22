@@ -17,10 +17,12 @@
 package org.apache.hop.pipeline.transforms.languagemodelchat.internals;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
@@ -168,5 +170,114 @@ class PromptTemplateTest {
         PromptTemplate.parse("{{field:text}} and {{ field : other }} plus {{field:text}}");
     assertEquals(List.of("text", "other", "text"), template.fieldReferences());
     assertEquals(List.of(), PromptTemplate.parse("no placeholders {{file:x}}").fieldReferences());
+  }
+
+  @Test
+  void fileReferencesPassThroughLiterallyInStringResolution() throws Exception {
+    // Row data never resolves file references: the string path keeps them byte for byte, so
+    // existing prompts and opted-in row text can never trigger a file read.
+    assertEquals(
+        "Summarize {{file:text}} please",
+        resolve("Summarize {{file:text}} please", new Object[] {"a", "b", 1L}));
+    assertEquals(
+        "Look {{ image : text }} here",
+        resolve("Look {{ image : text }} here", new Object[] {"a", "b", 1L}));
+  }
+
+  @Test
+  void hasFileReferencesDetectsFileAndImageKinds() throws Exception {
+    assertFalse(PromptTemplate.parse("{{field:text}} only").hasFileReferences());
+    assertFalse(PromptTemplate.parse("no placeholders").hasFileReferences());
+    assertTrue(PromptTemplate.parse("{{file:text}}").hasFileReferences());
+    assertTrue(PromptTemplate.parse("{{image:text}}").hasFileReferences());
+  }
+
+  @Test
+  void fieldReferencesExcludesFileReferences() throws Exception {
+    PromptTemplate template = PromptTemplate.parse("{{field:text}} {{file:other}} {{image:text}}");
+    assertEquals(List.of("text"), template.fieldReferences());
+  }
+
+  @Test
+  void resolvePartsMapsSegmentsToTextAndFileParts() throws Exception {
+    PromptTemplate template =
+        PromptTemplate.parse("Summarize {{field:text}} and {{file:other}} plus {{image:lit.png}}");
+    List<PromptTemplate.Part> parts =
+        template.resolveParts(
+            rowMeta(), new Object[] {"alpha", "/tmp/b.txt", 1L}, UnaryOperator.identity());
+    assertEquals(
+        List.of(
+            new PromptTemplate.TextPart("Summarize "),
+            new PromptTemplate.TextPart("alpha"),
+            new PromptTemplate.TextPart(" and "),
+            new PromptTemplate.FilePart(PromptTemplate.Kind.FILE, "/tmp/b.txt"),
+            new PromptTemplate.TextPart(" plus "),
+            new PromptTemplate.FilePart(PromptTemplate.Kind.IMAGE, "lit.png")),
+        parts);
+  }
+
+  @Test
+  void resolvePartsNullFieldValueYieldsNullPath() throws Exception {
+    List<PromptTemplate.Part> parts =
+        PromptTemplate.parse("Look {{file:text}}")
+            .resolveParts(rowMeta(), new Object[] {null, "b", 1L}, UnaryOperator.identity());
+    assertEquals(
+        List.of(
+            new PromptTemplate.TextPart("Look "),
+            new PromptTemplate.FilePart(PromptTemplate.Kind.FILE, null)),
+        parts);
+  }
+
+  @Test
+  void resolvePartsLiteralPathResolvesVariables() throws Exception {
+    List<PromptTemplate.Part> parts =
+        PromptTemplate.parse("{{file:${DIR}/a.txt}}")
+            .resolveParts(
+                rowMeta(), new Object[] {"a", "b", 1L}, text -> text.replace("${DIR}", "/data"));
+    assertEquals(
+        List.of(new PromptTemplate.FilePart(PromptTemplate.Kind.FILE, "/data/a.txt")), parts);
+  }
+
+  @Test
+  void resolvePartsBlankLiteralPathThrows() throws Exception {
+    // A literal reference that resolves to blank is an authoring error, not a skipped row.
+    PromptTemplate template = PromptTemplate.parse("{{file:somepath}}");
+    assertThrows(
+        HopException.class,
+        () -> template.resolveParts(rowMeta(), new Object[] {"a", "b", 1L}, text -> ""));
+  }
+
+  @Test
+  void resolvePartsFieldValueIsNotEvaluated() throws Exception {
+    // A field value holding a variable is not resolved: row data is never evaluated, so it
+    // cannot read a file beyond what the row itself names.
+    List<PromptTemplate.Part> parts =
+        PromptTemplate.parse("{{file:text}}")
+            .resolveParts(
+                rowMeta(),
+                new Object[] {"${SECRET}/a.txt", "b", 1L},
+                text -> text.replace("${SECRET}", "/data"));
+    assertEquals(
+        List.of(new PromptTemplate.FilePart(PromptTemplate.Kind.FILE, "${SECRET}/a.txt")), parts);
+  }
+
+  @Test
+  void emptyFileReferenceThrows() {
+    assertThrows(HopException.class, () -> PromptTemplate.parse("{{file:}}"));
+    assertThrows(HopException.class, () -> PromptTemplate.parse("{{image:   }}"));
+  }
+
+  @Test
+  void variableAtTheEndOfAReferenceParsesWhole() throws Exception {
+    // The closing brace of a ${VAR} variable is not mistaken for the placeholder close, so the
+    // natural way to write a file reference with a variable parses with the whole variable.
+    PromptTemplate template = PromptTemplate.parse("{{file:${DOC_FILE}}}");
+    List<PromptTemplate.Part> parts =
+        template.resolveParts(
+            rowMeta(),
+            new Object[] {"a", "b", 1L},
+            text -> text.replace("${DOC_FILE}", "/data/doc.txt"));
+    assertEquals(
+        List.of(new PromptTemplate.FilePart(PromptTemplate.Kind.FILE, "/data/doc.txt")), parts);
   }
 }

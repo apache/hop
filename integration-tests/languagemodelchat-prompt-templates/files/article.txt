@@ -1,0 +1,1 @@
+Apache Hop is an open source data orchestration platform. It lets you design pipelines and workflows visually, and run them on any engine. This document exists so the file reference integration test has real text to summarize.

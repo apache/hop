@@ -22,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.logging.ILoggingObject;
@@ -34,11 +36,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.io.TempDir;
 
 @Timeout(15)
 class LanguageModelChatPromptTemplateTest {
   @RegisterExtension
   static RestoreHopEngineEnvironmentExtension env = new RestoreHopEngineEnvironmentExtension();
+
+  @TempDir Path dir;
 
   private TransformMockHelper<LanguageModelChatMeta, LanguageModelChatData> helper;
 
@@ -296,6 +301,97 @@ class LanguageModelChatPromptTemplateTest {
     assertTrue(output.contains("\"role\":\"system\""), output);
     assertTrue(output.indexOf("Be brief") < output.indexOf("hello"), output);
     assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void promptTemplateFileReferenceIsReadInMockMode() throws Exception {
+    // The dialog template is author-written: a literal file reference reads the file through VFS
+    // and its text joins the prompt.
+    Path doc = Files.writeString(dir.resolve("doc.txt"), "the full document text");
+    final var meta = mockMeta();
+    meta.setPromptTemplate("Summarize {{file:" + doc + "}} please");
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"ignored", "alpha", "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("the full document text"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void promptTemplateFileReferenceFromRowField() throws Exception {
+    // A reference naming a row field reads the VFS path that field holds.
+    Path doc = Files.writeString(dir.resolve("doc.txt"), "row field document");
+    final var meta = mockMeta();
+    meta.setPromptTemplate("Summarize {{file:text1}}");
+    meta.setOutputChatJson(true);
+    final var transform =
+        transform(meta, rowMeta(), new Object[] {"ignored", doc.toString(), "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("row field document"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void rowDataFileReferenceStaysLiteral() throws Exception {
+    // Even with placeholder resolution opted in, row data never triggers a file read: the
+    // reference passes through byte for byte.
+    final var meta = templateMeta();
+    meta.setOutputChatJson(true);
+    final var transform =
+        transform(meta, rowMeta(), new Object[] {"Summarize {{file:text1}}", "alpha", "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Summarize {{file:text1}}"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void blankFileFieldAttachesNothing() throws Exception {
+    final var meta = mockMeta();
+    meta.setPromptTemplate("Look {{file:text1}} here");
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"x", null, "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Look"), output);
+    assertTrue(output.contains("here"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void missingFileFailsTheRow() throws Exception {
+    final var meta = mockMeta();
+    meta.setPromptTemplate("Summarize {{file:" + dir.resolve("nope.txt") + "}}");
+    final var transform = transform(meta, rowMeta(), new Object[] {"x", "a", "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    assertEquals(1, transform.getErrors());
+    assertEquals(0, transform.getOutputRowSets().getFirst().size());
     transform.dispose();
   }
 }

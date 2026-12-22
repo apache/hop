@@ -64,6 +64,15 @@ The following parameters are applicable to all language model selections.
 | System prompt (optional)
 | Static text sent as a system message before the prompt of every row. `${VAR}` variables are resolved; `{{field:...}}` placeholders are not.
 
+| Maximum file size (bytes)
+| Maximum size of a file read for a `{{file:...}}` or `{{image:...}}` reference in the prompt template. Larger files fail the row. Leave empty for the default of 10485760 (10 MiB). See <<prompt-templates>>.
+
+| File encoding
+| Character set used to decode the text of `{{file:...}}` references, for example `UTF-8`. Leave empty for `UTF-8`.
+
+| Cache file content
+| Cache files read for `{{file:...}}` and `{{image:...}}` references by path and last-modified time, up to 100 entries, so repeated rows do not re-read the same file.
+
 | Output field name prefix
 | A prefix applied to all output field names.
 
@@ -271,6 +280,14 @@ Placeholder resolution in the input field is off by default because the input fi
 A dialog-level *Prompt template* is different: it is author-written text, so it always resolves. When set, it is the prompt for every row, resolved against that row's fields, and the input field becomes optional. `${VAR}` variables resolve in the template text; inserted values, whether from variables or from fields, are never re-scanned. A template cannot be combined with chat JSON input. The field names it references are validated when the pipeline is verified, and an unknown name still fails the row at runtime.
 
 A *System prompt* is static author-written text sent as a system message before the prompt of every row, ahead of a chat JSON conversation too. `${VAR}` variables resolve in it; `{{field:...}}` placeholders do not.
+
+==== File references
+
+The author-written *Prompt template* can also contain `{{file:ref}}` and `{{image:ref}}` placeholders. `{{file:ref}}` reads the file through Hop VFS and appends its text to the prompt; `{{image:ref}}` attaches it as an image content part for vision models. The reference is either the name of a row field holding a VFS path or URL, or a literal VFS path in which `${VAR}` variables resolve. A reference naming a row field takes that field's value as-is: row data is never evaluated for variables. A null or blank field value attaches nothing.
+
+Files are read inside the transform's async worker, capped at *Maximum file size (bytes)* (larger files fail the row), decoded with *File encoding* for text, and optionally held in a bounded cache (*Cache file content*, keyed by path and last-modified time) so repeated rows do not re-read the same file. For images the MIME type comes from the VFS content info or the file extension (.png, .jpg, .gif, .webp, .bmp, .svg). File references resolve only in the author-written prompt template, never in row data or chat JSON.
+
+WARNING: File references can read any VFS scheme Hop supports — local files, FTP, cloud storage, and so on — the same risk class as the dynamic filename field of the *Load File Input* transform. Only pipeline authors you trust should write prompt templates, and templates must never be built from untrusted input.
 
 === Chat Completion / Prompting
 Chat completion refers to the JSON structure used to design and control the flow of interactions in a conversational AI system (the model) via an API. This structure defines role-based communication (e.g., "system," "user," "assistant") and shapes the assistant's behaviour, enabling it to capture user intent, extend text in response to prompts, and generate relevant content even for tasks the model hasn’t been specifically fine-tuned for.
