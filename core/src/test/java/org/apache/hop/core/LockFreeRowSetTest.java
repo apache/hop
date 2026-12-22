@@ -213,7 +213,8 @@ class LockFreeRowSetTest {
     withRow.putRow(new RowMeta(), new Object[] {1});
     LockSupport.parkNanos(1); // use up a wake-up an earlier test may have left on this thread
 
-    assertTrue(LockFreeRowSet.awaitAny(List.of(empty), TimeUnit.MILLISECONDS.toNanos(5)));
+    // long enough that a park Windows ends a timer tick (up to 15.6 ms) early still counts (#10124)
+    assertTrue(LockFreeRowSet.awaitAny(List.of(empty), TimeUnit.MILLISECONDS.toNanos(50)));
     assertFalse(LockFreeRowSet.awaitAny(List.of(empty, withRow), TimeUnit.SECONDS.toNanos(10)));
     // a wake-up left over from earlier ends the park at once: that is no reason to wait longer
     LockSupport.unpark(Thread.currentThread());
