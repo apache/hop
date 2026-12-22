@@ -86,14 +86,24 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
 
   /**
    * Whether the transform runs on all rows of its input at once, see {@link
-   * #WHOLE_STREAM_PLUGIN_IDS}.
+   * #WHOLE_STREAM_PLUGIN_IDS}, and a reader fed by a field that numbers or limits its rows, see
+   * {@link BeamFieldFedReaders}.
    */
   public static boolean needsWholeStream(TransformMeta transformMeta) throws HopException {
     String pluginId = transformMeta.getTransformPluginId();
     if (GROUP_BY_PLUGIN_ID.equals(pluginId)) {
       return !hasGroupFields(transformMeta);
     }
-    return WHOLE_STREAM_PLUGIN_IDS.contains(pluginId);
+    return WHOLE_STREAM_PLUGIN_IDS.contains(pluginId)
+        || BeamFieldFedReaders.mode(transformMeta) == BeamFieldFedReaders.Mode.WHOLE_STREAM;
+  }
+
+  /**
+   * Whether the transform runs once per bundle: a reader fed by a field, see {@link
+   * BeamFieldFedReaders}.
+   */
+  public static boolean runsPerBundle(TransformMeta transformMeta) throws HopException {
+    return BeamFieldFedReaders.mode(transformMeta) == BeamFieldFedReaders.Mode.PER_BUNDLE;
   }
 
   /** The plugin id of Group by. */
@@ -147,6 +157,9 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
         XmlHandler.openTag(TransformMeta.XML_TAG)
             + transformMeta.getTransform().getXml()
             + XmlHandler.closeTag(TransformMeta.XML_TAG);
+    if (!inputTransform) {
+      transformMetaInterfaceXml = BeamFieldFedReaders.acceptFromInjector(transformMetaInterfaceXml);
+    }
 
     // See if the transform has Info transforms
     //
@@ -253,6 +266,8 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
               dataSamplersJson,
               parentLogChannelId);
       ((TransformTransform) transformTransform).setWholeStream(wholeStream);
+      ((TransformTransform) transformTransform)
+          .setPerBundle(!inputTransform && !wholeStream && runsPerBundle(transformMeta));
     }
 
     ((TransformTransform) transformTransform).setErrorHandlingXml(errorHandlingXml);

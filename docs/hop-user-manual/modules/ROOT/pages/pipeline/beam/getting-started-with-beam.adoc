@@ -297,6 +297,29 @@ Because the rows are in no particular order, the row Identify last row flags, or
 Keep in mind that the worker holds all these rows in memory.
 These transforms are not available in a streaming (unbounded) pipeline: it has no end of input.
 
+[#_readers_fed_by_a_field]
+=== Readers fed by a field
+
+Some readers take their source from an input field: a file name, a document, a folder, or a query per row.
+They write several rows per input row, or read every file name before they open the first file.
+The Beam engines run such a reader once per bundle of rows: it gets all the rows of the bundle, sees the end of its input, and writes every row it owes before the bundle ends.
+The next bundle starts the reader again.
+This applies to these transforms when they get their source from a field:
+
+* xref:pipeline/transforms/getdatafromxml.adoc[Get Data From XML], xref:pipeline/transforms/xmlinputstream.adoc[XML Input Stream (StAX)]
+* xref:pipeline/transforms/jsoninput.adoc[JSON Input], xref:pipeline/transforms/jsonnormalizeinput.adoc[JSON Normalize Input], xref:pipeline/transforms/yamlinput.adoc[YAML Input]
+* xref:pipeline/transforms/textfileinput.adoc[Text File Input], xref:pipeline/transforms/excelinput.adoc[Microsoft Excel input] and xref:pipeline/transforms/vcardinput.adoc[vCard Input] when they accept file names from a previous transform
+* xref:pipeline/transforms/loadfileinput.adoc[Load file content in memory], xref:pipeline/transforms/propertyinput.adoc[Read data (key, value) from properties files], xref:pipeline/transforms/serialize-de-from-file.adoc[De-Serialized From File], xref:pipeline/transforms/apache-tika.adoc[Apache Tika]
+* xref:pipeline/transforms/getfilenames.adoc[Get filenames], xref:pipeline/transforms/getsubfolders.adoc[Get SubFolder names], xref:pipeline/transforms/getfilesrowcount.adoc[Get files Row Count]
+* xref:pipeline/transforms/ldapinput.adoc[LDAP Input] with a dynamic search base or filter, xref:pipeline/transforms/emailinput.adoc[Email Messages Input] with a dynamic folder
+* xref:pipeline/transforms/cassandra-input.adoc[Cassandra Input] and xref:pipeline/transforms/mongodbinput.adoc[MongoDB Input] when they run a query for each input row
+* xref:pipeline/transforms/exectests.adoc[Execute unit tests] with the test names in an input field
+
+A reader that numbers its rows or has a row limit counts all its rows once, as on the Hop engine: the Beam engines then give it all the rows of its input at once, as the transforms above that need the whole stream.
+
+A transform that asks for its next row before it arrived, and takes that for the end of its input, would lose the rows that come later.
+The Beam engines stop the pipeline with an error instead.
+
 The xref:pipeline/transforms/rowdenormaliser.adoc[Denormaliser] transform works technically correct on Apache Beam in release 1.1.0 and later.
 Even so you need to consider that the aggregation of the key-value pairs in that transform (in the general case) only happens on a sub-set of the rows.
 That is because in a Beam pipeline the order in which rows arrive is lost because they are continuously re-shuffled to maximize parallelism.

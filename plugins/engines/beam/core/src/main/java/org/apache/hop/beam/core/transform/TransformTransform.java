@@ -61,6 +61,12 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
    */
   @Getter @Setter protected boolean wholeStream;
 
+  /**
+   * Run the transform once per bundle: it gets all rows of the bundle, then the end of its input,
+   * and writes what it owes before the bundle ends. For the readers fed by a field.
+   */
+  @Getter @Setter protected boolean perBundle;
+
   // Execution information vectors
   protected String runConfigName;
   protected String dataSamplersJson;
@@ -184,6 +190,7 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
       // The actual transform functionality
       //
       transformFn.setErrorHandlingXml(errorHandlingXml);
+      transformFn.setPerBundle(perBundle);
 
       ParDo.SingleOutput<HopRow, HopRow> parDoTransformFn = ParDo.of(transformFn);
 

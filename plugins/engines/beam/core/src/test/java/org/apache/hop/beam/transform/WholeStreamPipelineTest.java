@@ -32,10 +32,12 @@ import org.apache.hop.beam.transforms.io.BeamOutputMeta;
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.groupby.Aggregation;
@@ -73,6 +75,12 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
         GroupByMeta.class.getName(), TransformPluginType.class, Transform.class);
     registry.registerPluginClass(
         SortRowsMeta.class.getName(), TransformPluginType.class, Transform.class);
+    registry.registerPluginClass(
+        ThreeRowsPerRowTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
+    registry.registerPluginClass(
+        ReadAheadTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
+    registry.registerPluginClass(
+        ReadAheadRowByRowTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
     BatchCountingTransform.ROWS.set(0);
     BatchCountingTransform.BATCHES.set(0);
     LastRowOnlyTransform.ROWS_AT_END.clear();
@@ -201,6 +209,76 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
     assertTrue(
         causes(refused).contains(HopPipelineMetaToBeamPipelineConverter.SORT_ROWS_UNIQUE_ROWS),
         causes(refused));
+  }
+
+  /**
+   * A reader fed by a field writes several rows per input row, one per call. Row by row it fell
+   * behind its input, and lost the rows it still owed at the end of the last bundle. Once per
+   * bundle it writes them all.
+   */
+  @Test
+  void aReaderFedByAFieldWritesEveryRowItOwes() throws Exception {
+    List<String> lines =
+        runAndGetOutputLines(
+            pipeline(
+                "three-rows-per-row",
+                INPUT_CUSTOMERS_FILE,
+                new ThreeRowsPerRowTransformMeta(),
+                ThreeRowsPerRowTransformMeta.ID));
+
+    assertEquals(300, lines.size());
+  }
+
+  /** A reader that fails at the end of a bundle, without throwing, fails the pipeline. */
+  @Test
+  void aReaderThatFailsAtTheEndOfABundleFailsThePipeline() throws Exception {
+    ThreeRowsPerRowTransformMeta meta = new ThreeRowsPerRowTransformMeta();
+    meta.setFailingAtBundleEnd(true);
+    PipelineMeta pipelineMeta =
+        pipeline("fail-at-bundle-end", INPUT_CUSTOMERS_FILE, meta, ThreeRowsPerRowTransformMeta.ID);
+
+    IPipelineEngine<PipelineMeta> engine = createRunPipeline(variables, pipelineMeta);
+
+    assertEquals(1, engine.getErrors());
+    String log = HopLogStore.getAppender().getBuffer(engine.getLogChannelId(), false).toString();
+    assertTrue(log.contains("Transform 'transform' failed"), log);
+  }
+
+  /**
+   * A reader that reads every file name before it opens the first file took the empty queue after
+   * the first row for the end of its input. Once per bundle it reads all rows of the bundle.
+   */
+  @Test
+  void aReaderThatReadsAheadGetsEveryRow() throws Exception {
+    List<String> lines =
+        runAndGetOutputLines(
+            pipeline(
+                "read-ahead",
+                INPUT_CUSTOMERS_FILE,
+                new ReadAheadTransformMeta(),
+                ReadAheadTransformMeta.ID));
+
+    assertEquals(100, lines.size());
+  }
+
+  /**
+   * Row by row, a transform that asks for a row before the next one arrived and then stops would
+   * lose the rows that come later: Beam fails instead.
+   */
+  @Test
+  void aTransformThatStopsBeforeItsRowsArriveFails() throws Exception {
+    PipelineMeta pipelineMeta =
+        pipeline(
+            "read-ahead-row-by-row",
+            INPUT_CUSTOMERS_FILE,
+            new ReadAheadRowByRowTransformMeta(),
+            ReadAheadRowByRowTransformMeta.ID);
+
+    IPipelineEngine<PipelineMeta> engine = createRunPipeline(variables, pipelineMeta);
+
+    assertEquals(1, engine.getErrors());
+    String log = HopLogStore.getAppender().getBuffer(engine.getLogChannelId(), false).toString();
+    assertTrue(log.contains("not supported on Beam with these settings"), log);
   }
 
   private static SortRowsMeta sortOnState() {

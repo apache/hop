@@ -28,6 +28,7 @@ import org.apache.hop.core.failure.FailurePhase;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.execution.context.ExecutionScope;
+import org.apache.hop.pipeline.transform.ITransform;
 import org.apache.hop.pipeline.transform.TransformMetaDataCombi;
 import org.apache.hop.pipeline.transform.stream.IStream;
 
@@ -396,6 +397,21 @@ public class SingleThreadedPipelineExecutor {
         throw e;
       }
     }
+  }
+
+  /**
+   * Whether a transform finished: its processRow() returned false.
+   *
+   * @param transform a transform of the pipeline
+   * @return true when the transform is done, false when it runs or is not in the pipeline
+   */
+  public boolean isDone(ITransform transform) {
+    for (int i = 0; i < transforms.size(); i++) {
+      if (transforms.get(i).transform == transform) {
+        return done[i];
+      }
+    }
+    return false;
   }
 
   /**

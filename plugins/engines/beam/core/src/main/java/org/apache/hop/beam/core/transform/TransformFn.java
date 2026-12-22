@@ -22,6 +22,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.Setter;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
 import org.apache.beam.sdk.options.PipelineOptions;
@@ -88,6 +89,14 @@ public class TransformFn extends TransformBaseFn {
   protected boolean inputTransform;
   protected boolean initialize;
 
+  /**
+   * Run the transform once per bundle: the rows of a bundle wait in its input, and at the end of
+   * the bundle the transform sees the end of its input, writes what it owes and is disposed. The
+   * next bundle starts a new one. For the readers fed by a field, which write several rows per
+   * input row or read every input row before they start.
+   */
+  @Setter protected boolean perBundle;
+
   protected List<PCollectionView<List<HopRow>>> infoCollectionViews;
   protected List<PCollection<HopRow>> infoCollections;
 
@@ -108,6 +117,9 @@ public class TransformFn extends TransformBaseFn {
 
   private transient Counter readCounter;
   private transient Counter writtenCounter;
+
+  /** The row handler of the transform, which notes when it read past the waiting rows. */
+  private transient BeamRowHandler mainRowHandler;
 
   /** The window of the last row of the bundle: rows written at its end go to the same window. */
   private transient BoundedWindow lastWindow;
@@ -206,6 +218,11 @@ public class TransformFn extends TransformBaseFn {
       HopRow inputRow = HopBeamUtil.copyHopRow(originalInputRow, inputRowMeta);
       readCounter.inc();
 
+      if (perBundle) {
+        // The transform runs at the end of the bundle, on all its rows
+        rowProducer.putRow(inputRowMeta, inputRow.getRow(), false);
+        return;
+      }
       emptyRowBuffer(new TransformProcessContext(context), inputRow);
     } catch (Exception e) {
       numErrors.inc();
@@ -239,13 +256,19 @@ public class TransformFn extends TransformBaseFn {
       }
     }
     // No more rows: the transform sees the end of its input once, and writes what it held back
+    finishInput(output);
+  }
+
+  /**
+   * Marks the input of the transform done and runs the transform until it is finished: it reads the
+   * rows still waiting and writes what it held back. The rows go to the output as they come.
+   */
+  private void finishInput(TupleOutputContext<HopRow> output) throws HopException {
     rowProducer.finished();
     boolean more = true;
     while (more) {
       more = executor.oneIteration();
-      if (executor.getErrors() > 0) {
-        throw new HopException("Transform '" + transformName + "' failed");
-      }
+      checkForErrors();
       outputResults(output);
     }
   }
@@ -260,6 +283,15 @@ public class TransformFn extends TransformBaseFn {
   private void checkForErrors() throws HopException {
     if (executor.getErrors() > 0) {
       throw new HopException("Transform '" + transformName + "' failed");
+    }
+    if (mainRowHandler.isReadPastWaitingRows()
+        && executor.isDone(executor.getPipeline().getTransform(transformName, 0))) {
+      throw new HopException(
+          "Transform '"
+              + transformName
+              + "' asked for a row before the next one arrived, and took that for the end of its"
+              + " input. Beam runs it row by row, so the rows that come later would be lost: it is"
+              + " not supported on Beam with these settings.");
     }
   }
 
@@ -501,7 +533,11 @@ public class TransformFn extends TransformBaseFn {
     // Change the row handler
     //
     for (TransformMetaDataCombi c : pipeline.getTransforms()) {
-      ((BaseTransform) c.transform).setRowHandler(new BeamRowHandler((BaseTransform) c.transform));
+      BeamRowHandler rowHandler = new BeamRowHandler((BaseTransform) c.transform);
+      ((BaseTransform) c.transform).setRowHandler(rowHandler);
+      if (c == transformCombi) {
+        mainRowHandler = rowHandler;
+      }
     }
 
     executor = new SingleThreadedPipelineExecutor(pipeline);
@@ -721,7 +757,20 @@ public class TransformFn extends TransformBaseFn {
       // writes its last block), and pass on everything written: rows left behind would be
       // cleared by the next element
       //
-      if (executor != null) {
+      if (executor != null && perBundle) {
+        // The transform ends with the bundle: it reads the rows of the bundle, writes what it owes
+        // and is disposed, so that it closes what it opened. The next bundle starts a new one.
+        TupleOutputContext<HopRow> output =
+            new TransformFinishBundleContext(
+                context, lastWindow != null ? lastWindow : GlobalWindow.INSTANCE);
+        finishInput(output);
+        executor.finishBundle();
+        // A transform can fail at the end of the bundle without throwing: it only sets its errors
+        checkForErrors();
+        outputResults(output);
+        disposeTransformPipeline();
+        initialize = true;
+      } else if (executor != null) {
         executor.batchComplete();
         checkForErrors();
         executor.finishBundle();
@@ -740,6 +789,11 @@ public class TransformFn extends TransformBaseFn {
 
   @Teardown
   public void tearDown() {
+    disposeTransformPipeline();
+  }
+
+  /** Disposes the transforms of the mini-pipeline and sends the last execution information. */
+  private void disposeTransformPipeline() {
     try {
       if (executor != null) {
         executor.dispose();
@@ -763,6 +817,9 @@ public class TransformFn extends TransformBaseFn {
               + transformName
               + " (non-fatal)",
           e);
+    } finally {
+      executor = null;
+      executionInfoLocation = null;
     }
   }
 }
