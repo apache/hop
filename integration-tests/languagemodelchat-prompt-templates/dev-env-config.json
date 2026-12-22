@@ -1,3 +1,14 @@
 {
-  "variables": []
+  "variables": [
+    {
+      "name": "LMC_GREETING",
+      "value": "world",
+      "description": "Resolved as ${LMC_GREETING} in the dialog-level prompt template of 0004-dialog-template"
+    },
+    {
+      "name": "LMC_STYLE",
+      "value": "pirate",
+      "description": "Resolved as ${LMC_STYLE} in the system prompt of 0004-dialog-template"
+    }
+  ]
 }

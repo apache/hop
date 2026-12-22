@@ -17,12 +17,14 @@
 
 package org.apache.hop.pipeline.transforms.languagemodelchat;
 
+import static org.apache.commons.lang3.StringUtils.isNotBlank;
 import static org.apache.hop.core.ICheckResult.TYPE_RESULT_ERROR;
 import static org.apache.hop.core.ICheckResult.TYPE_RESULT_OK;
 import static org.apache.hop.core.util.Utils.isEmpty;
 import static org.apache.hop.i18n.BaseMessages.getString;
 import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType.OPEN_AI;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import lombok.Getter;
@@ -30,6 +32,7 @@ import lombok.Setter;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
@@ -50,6 +53,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModel;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.OllamaThink;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate;
 
 @Transform(
     id = "LanguageModelChat",
@@ -72,6 +76,16 @@ public class LanguageModelChatMeta
   public static final String WIDGET_MODEL_NAME = "0110-model-name";
   public static final String WIDGET_MODEL_TYPE = "0120-model-type";
   public static final String WIDGET_INPUT_FIELD = "0100-input-field";
+
+  /**
+   * Widget ids of the Prompt tab annotations without an explicit id: the widgets framework keys
+   * those by field name.
+   */
+  public static final String WIDGET_INPUT_CHAT_JSON = "inputChatJson";
+
+  public static final String WIDGET_RESOLVE_PLACEHOLDERS = "resolvePlaceholders";
+  public static final String WIDGET_PROMPT_TEMPLATE = "promptTemplate";
+  public static final String WIDGET_SYSTEM_PROMPT = "systemPrompt";
 
   /**
    * Dialog tabs. Numeric fields are not annotated: the widgets framework writes back String values
@@ -207,6 +221,42 @@ public class LanguageModelChatMeta
       label = "i18n::LanguageModelChatDialog.ResolvePlaceholders.Label",
       toolTip = "i18n::LanguageModelChatDialog.ResolvePlaceholders.Tooltip")
   private boolean resolvePlaceholders = false;
+
+  /**
+   * The prompt template, resolved for every row. When set it replaces the input field as the prompt
+   * source and the input field becomes optional. The text is author-written, so {@code
+   * {{field:name}}} placeholders and ${VAR} variables resolve without the opt-in above; file
+   * references will only ever be allowed in this author-written text, never in row data.
+   */
+  @HopMetadataProperty
+  @GuiWidgetElement(
+      order = "0400",
+      type = GuiElementType.MULTI_LINE_TEXT,
+      multiLineTextHeight = 4,
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = TAB_PROMPT,
+      groupOrder = TAB_PROMPT_ORDER,
+      label = "i18n::LanguageModelChatDialog.PromptTemplate.Label",
+      toolTip = "i18n::LanguageModelChatDialog.PromptTemplate.Tooltip")
+  private String promptTemplate = "";
+
+  /**
+   * Static text sent as a system message before the prompt. Variables resolve, field placeholders
+   * do not.
+   */
+  @HopMetadataProperty
+  @GuiWidgetElement(
+      order = "0500",
+      type = GuiElementType.MULTI_LINE_TEXT,
+      multiLineTextHeight = 3,
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = TAB_PROMPT,
+      groupOrder = TAB_PROMPT_ORDER,
+      label = "i18n::LanguageModelChatDialog.SystemPrompt.Label",
+      toolTip = "i18n::LanguageModelChatDialog.SystemPrompt.Tooltip")
+  private String systemPrompt = "";
 
   @HopMetadataProperty
   @GuiWidgetElement(
@@ -771,6 +821,8 @@ public class LanguageModelChatMeta
     inputField = "input";
     inputChatJson = false;
     resolvePlaceholders = false;
+    promptTemplate = "";
+    systemPrompt = "";
     outputChatJson = false;
     mock = false;
     outputFieldNamePrefix = "llm_";
@@ -873,20 +925,23 @@ public class LanguageModelChatMeta
       IHopMetadataProvider metadataProvider) {
     CheckResult cr;
 
-    if (isEmpty(inputField)) {
+    if (isNotBlank(promptTemplate)) {
+      checkPromptTemplate(remarks, transformMeta, prev);
+    } else if (isEmpty(inputField)) {
       cr =
           new CheckResult(
               TYPE_RESULT_ERROR,
               getString(PKG, "LanguageModelChatMeta.CheckResult.InputFieldMissing"),
               transformMeta);
+      remarks.add(cr);
     } else {
       cr =
           new CheckResult(
               TYPE_RESULT_OK,
               getString(PKG, "LanguageModelChatMeta.CheckResult.InputFieldOK"),
               transformMeta);
+      remarks.add(cr);
     }
-    remarks.add(cr);
 
     if (isEmpty(outputFieldNamePrefix)) {
       cr =
@@ -962,6 +1017,57 @@ public class LanguageModelChatMeta
               transformMeta);
     }
     remarks.add(cr);
+  }
+
+  /**
+   * Design-time validation of the prompt template: it cannot be combined with chat JSON input, it
+   * must parse, and every {{field:...}} reference must exist in the input row meta. The runtime
+   * backstop for an unknown field is the row error path in the transform.
+   */
+  private void checkPromptTemplate(
+      List<ICheckResult> remarks, TransformMeta transformMeta, IRowMeta prev) {
+    List<ICheckResult> errors = new ArrayList<>();
+    if (inputChatJson) {
+      errors.add(
+          new CheckResult(
+              TYPE_RESULT_ERROR,
+              getString(PKG, "LanguageModelChatMeta.CheckResult.PromptTemplateWithChatJson"),
+              transformMeta));
+    }
+    PromptTemplate template = null;
+    try {
+      template = PromptTemplate.parse(promptTemplate);
+    } catch (HopException e) {
+      errors.add(
+          new CheckResult(
+              TYPE_RESULT_ERROR,
+              getString(
+                  PKG, "LanguageModelChatMeta.CheckResult.PromptTemplateMalformed", e.getMessage()),
+              transformMeta));
+    }
+    if (template != null && prev != null && prev.size() > 0) {
+      for (String reference : template.fieldReferences()) {
+        if (prev.indexOfValue(reference) < 0) {
+          errors.add(
+              new CheckResult(
+                  TYPE_RESULT_ERROR,
+                  getString(
+                      PKG,
+                      "LanguageModelChatMeta.CheckResult.PromptTemplateUnknownField",
+                      reference),
+                  transformMeta));
+        }
+      }
+    }
+    if (errors.isEmpty()) {
+      remarks.add(
+          new CheckResult(
+              TYPE_RESULT_OK,
+              getString(PKG, "LanguageModelChatMeta.CheckResult.PromptTemplateOK"),
+              transformMeta));
+    } else {
+      remarks.addAll(errors);
+    }
   }
 
   /** Whether this configuration names no model for its model type. */

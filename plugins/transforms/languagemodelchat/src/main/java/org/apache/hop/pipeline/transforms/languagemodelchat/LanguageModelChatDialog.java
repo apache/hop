@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.languagemodelchat;
 
+import static org.apache.commons.lang3.StringUtils.isNotBlank;
 import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.i18nUtil.i18n;
 
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgetsAdapter;
 import org.apache.hop.ui.core.widget.ComboVar;
 import org.apache.hop.ui.core.widget.MetaSelectionLine;
+import org.apache.hop.ui.core.widget.TextVar;
 import org.apache.hop.ui.pipeline.transform.BaseTransformDialog;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.layout.FormAttachment;
@@ -163,11 +165,16 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
                 || LanguageModelChatMeta.WIDGET_OPEN_AI_USE_PROXY.equals(widgetId)) {
               updateProviderVisibility();
             }
+            if (LanguageModelChatMeta.WIDGET_PROMPT_TEMPLATE.equals(widgetId)
+                || LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON.equals(widgetId)) {
+              updatePromptWidgetStates();
+            }
           }
         });
 
     populateCombos();
     updateProviderVisibility();
+    updatePromptWidgetStates();
     anchorOutputNumerics();
     attachModelList();
     loading = false;
@@ -202,6 +209,47 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
       comboVar.setText(description);
     } else if (modelTypeControl instanceof Combo combo) {
       combo.setText(description);
+    }
+  }
+
+  /**
+   * The prompt template replaces the input field as the prompt source, so a non-blank template
+   * disables the input field widgets. Chat JSON input and a template conflict, so a ticked chat
+   * JSON box disables the template while it is empty. Disabled widgets keep their values: OK writes
+   * back every widget, enabled or not.
+   */
+  private void updatePromptWidgetStates() {
+    Map<String, Control> map = widgets.getWidgetsMap();
+    Control template = map.get(LanguageModelChatMeta.WIDGET_PROMPT_TEMPLATE);
+    boolean templateSet = isNotBlank(textOf(template));
+    Control chatJson = map.get(LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON);
+    boolean chatJsonSet = chatJson instanceof Button button && button.getSelection();
+    setEnabledRecursively(map.get(LanguageModelChatMeta.WIDGET_INPUT_FIELD), !templateSet);
+    setEnabledRecursively(chatJson, !templateSet);
+    setEnabledRecursively(map.get(LanguageModelChatMeta.WIDGET_RESOLVE_PLACEHOLDERS), !templateSet);
+    setEnabledRecursively(template, templateSet || !chatJsonSet);
+  }
+
+  private static String textOf(Control control) {
+    if (control instanceof TextVar textVar) {
+      return textVar.getText();
+    }
+    if (control instanceof Text text) {
+      return text.getText();
+    }
+    return null;
+  }
+
+  /** SWT does not propagate enablement to children, so walk the tree. */
+  private static void setEnabledRecursively(Control control, boolean enabled) {
+    if (control == null || control.isDisposed()) {
+      return;
+    }
+    control.setEnabled(enabled);
+    if (control instanceof Composite composite) {
+      for (Control child : composite.getChildren()) {
+        setEnabledRecursively(child, enabled);
+      }
     }
   }
 

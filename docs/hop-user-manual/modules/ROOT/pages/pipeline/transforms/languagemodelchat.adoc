@@ -53,10 +53,16 @@ The following parameters are applicable to all language model selections.
 | When enabled, returns the response in chat completion JSON format. When disabled, returns the response as plain text.  See "Chat Completion" section for more details.
 
 | Input field name
-| The name of the field holding the input text/prompt
+| The name of the field holding the input text/prompt. Not used when a prompt template is set.
 
 | Resolve placeholders in prompt
-| Off by default. When enabled, `{{field:name}}` placeholders in the prompt text are replaced with the value of the row field `name` before the prompt is sent to the model. See <<prompt-templates>>. Not applied to chat JSON input.
+| Off by default. When enabled, `{{field:name}}` placeholders in the prompt text are replaced with the value of the row field `name` before the prompt is sent to the model. See <<prompt-templates>>. Not applied to chat JSON input. Not used when a prompt template is set: the template is author-written and always resolves.
+
+| Prompt template (optional)
+| When set, this template is the prompt for every row and the input field becomes optional. The text is author-written, so `{{field:name}}` placeholders and `${VAR}` variables resolve without the opt-in above. See <<prompt-templates>>. Cannot be combined with chat JSON input.
+
+| System prompt (optional)
+| Static text sent as a system message before the prompt of every row. `${VAR}` variables are resolved; `{{field:...}}` placeholders are not.
 
 | Output field name prefix
 | A prefix applied to all output field names.
@@ -260,7 +266,11 @@ Resolution is a single pass: inserted values are never re-scanned, so a field va
 
 A placeholder naming a field that is not in the row fails the row with an error that names the field; with error handling enabled the row is routed to the error hop instead. A prompt that resolves to an empty string is skipped, like a blank input prompt.
 
-Placeholder resolution is off by default because the input field holds row data (tickets, emails, documents, code), and evaluating row data as a template unless the pipeline author opted in would change existing pipelines. Hop variables such as `${VAR}` are not resolved in the prompt text. Chat JSON input is never templated: the raw JSON passes through untouched.
+Placeholder resolution in the input field is off by default because the input field holds row data (tickets, emails, documents, code), and evaluating row data as a template unless the pipeline author opted in would change existing pipelines. Hop variables such as `${VAR}` are not resolved in row data. Chat JSON input is never templated: the raw JSON passes through untouched.
+
+A dialog-level *Prompt template* is different: it is author-written text, so it always resolves. When set, it is the prompt for every row, resolved against that row's fields, and the input field becomes optional. `${VAR}` variables resolve in the template text; inserted values, whether from variables or from fields, are never re-scanned. A template cannot be combined with chat JSON input. The field names it references are validated when the pipeline is verified, and an unknown name still fails the row at runtime.
+
+A *System prompt* is static author-written text sent as a system message before the prompt of every row, ahead of a chat JSON conversation too. `${VAR}` variables resolve in it; `{{field:...}}` placeholders do not.
 
 === Chat Completion / Prompting
 Chat completion refers to the JSON structure used to design and control the flow of interactions in a conversational AI system (the model) via an API. This structure defines role-based communication (e.g., "system," "user," "assistant") and shapes the assistant's behaviour, enabling it to capture user intent, extend text in response to prompts, and generate relevant content even for tasks the model hasn’t been specifically fine-tuned for.

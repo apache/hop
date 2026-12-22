@@ -187,9 +187,13 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
               ? newWorkStealingPool(meta.getParallelism() < 0 ? cores : meta.getParallelism())
               : commonPool();
 
-      if (isEmpty(meta.getInputField())) {
+      if (isEmpty(meta.getInputField()) && !usesPromptTemplate()) {
         throw new HopException(
             BaseMessages.getString(PKG, "LanguageModelChat.Error.InputFieldMissing"));
+      }
+      if (usesPromptTemplate()) {
+        // Author-written text: parse once, resolve variables and field placeholders per row.
+        data.promptTemplate = PromptTemplate.parse(meta.getPromptTemplate());
       }
       // cache the position of the field
       cacheIndexPositions();
@@ -223,10 +227,18 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     return true;
   }
 
+  /** Whether the dialog-level prompt template replaces the input field as the prompt source. */
+  private boolean usesPromptTemplate() {
+    return isNotBlank(meta.getPromptTemplate());
+  }
+
   private void process(Object[] inputRow) {
-    String message = trim((String) inputRow[data.indexOfInputField]);
-    if (isBlank(message)) {
-      return;
+    String message = null;
+    if (!usesPromptTemplate()) {
+      message = trim((String) inputRow[data.indexOfInputField]);
+      if (isBlank(message)) {
+        return;
+      }
     }
 
     synchronized (lock) {
@@ -243,12 +255,14 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     if (isStopped()) {
       return;
     }
+    // Final for the worker lambda: in template mode the message is resolved there from the row.
+    final String promptMessage = message;
     jobs.incrementAndGet();
     try {
       executor.submit(
           () -> {
             try {
-              processSync(inputRow, message);
+              processSync(inputRow, promptMessage);
             } catch (Exception e) {
               try {
                 if (getTransformMeta().isDoingErrorHandling()) {
@@ -331,12 +345,23 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     LanguageModel model = new LanguageModel(modelMeta);
     LanguageModelFacade facade = facadeMap.get(model);
 
-    // Resolve {{field:...}} placeholders in the prompt text, but only when the pipeline author
-    // opted in: the input field holds row data, and evaluating it as a template unconditionally
-    // would change existing pipelines. Chat JSON input is never scanned. Inserted field values are
-    // never re-scanned. Failures flow into the error handling below.
+    // Resolve the prompt text. The dialog-level template is author-written, so its {{field:...}}
+    // placeholders and ${VAR} variables resolve unconditionally. Row data only resolves when the
+    // pipeline author opted in: evaluating it as a template unconditionally would change existing
+    // pipelines. Chat JSON input is never scanned. Inserted values are never re-scanned. Failures
+    // flow into the error handling below.
     String resolvedMessage = message;
-    if (meta.isResolvePlaceholders() && !meta.isInputChatJson()) {
+    if (usesPromptTemplate()) {
+      resolvedMessage =
+          data.promptTemplate.resolve(
+              data.previousRowMeta, inputRow, text -> variables.resolve(text));
+      if (isBlank(resolvedMessage)) {
+        // A template that resolved to nothing must not reach inputToChatMessages, which rejects
+        // empty messages. Skip the row like process() skips a blank input prompt.
+        logDetailed(i18n("LanguageModelChat.PromptTemplate.BlankPrompt"));
+        return;
+      }
+    } else if (meta.isResolvePlaceholders() && !meta.isInputChatJson()) {
       resolvedMessage = PromptTemplate.parse(message).resolve(data.previousRowMeta, inputRow);
       if (isBlank(resolvedMessage)) {
         // A placeholder that resolved to nothing must not reach inputToChatMessages, which rejects
@@ -413,7 +438,7 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
   }
 
   private void cacheIndexPositions() throws HopException {
-    if (data.indexOfInputField < 0) {
+    if (!usesPromptTemplate() && data.indexOfInputField < 0) {
       data.indexOfInputField = data.previousRowMeta.indexOfValue(meta.getInputField());
       if (data.indexOfInputField < 0) {
         throw new HopException(

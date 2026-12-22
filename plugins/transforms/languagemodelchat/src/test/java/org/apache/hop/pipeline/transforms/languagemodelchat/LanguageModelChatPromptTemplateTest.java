@@ -185,4 +185,117 @@ class LanguageModelChatPromptTemplateTest {
     assertEquals(0, transform.getErrors());
     transform.dispose();
   }
+
+  @Test
+  void promptTemplateIsThePromptForEveryRow() throws Exception {
+    // The template is author-written: placeholders resolve without the opt-in checkbox, and the
+    // input field is not read — a null input value would skip the row without a template.
+    final var meta = mockMeta();
+    meta.setPromptTemplate("Summarize {{field:text1}} and {{field:text2}}");
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {null, "alpha", "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Summarize alpha and beta"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void promptTemplateResolvesVariables() throws Exception {
+    final var meta = mockMeta();
+    meta.setPromptTemplate("Hello ${GREETING}, {{field:text1}}");
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"ignored", "alpha", "beta"});
+    transform.setVariable("GREETING", "world");
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Hello world, alpha"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void promptTemplateMakesTheInputFieldOptional() throws Exception {
+    final var meta = mockMeta();
+    meta.setInputField("");
+    meta.setPromptTemplate("Static prompt");
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"x", "alpha", "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Static prompt"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void blankResolvedTemplateSkipsTheRow() throws Exception {
+    final var meta = mockMeta();
+    meta.setPromptTemplate("{{field:text1}}");
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"x", null, "beta"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    assertEquals(0, transform.getErrors());
+    assertEquals(0, transform.getOutputRowSets().getFirst().size());
+    transform.dispose();
+  }
+
+  @Test
+  void systemPromptGoesOutBeforeThePrompt() throws Exception {
+    final var meta = mockMeta();
+    meta.setSystemPrompt("Answer in ${STYLE} style");
+    meta.setOutputChatJson(true);
+    // Placeholder resolution stays off: row data keeps {{field:text1}} literal.
+    final var transform =
+        transform(meta, rowMeta(), new Object[] {"Summarize {{field:text1}}", "alpha", "beta"});
+    transform.setVariable("STYLE", "pirate");
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("\"role\":\"system\""), output);
+    assertTrue(output.contains("Answer in pirate style"), output);
+    assertTrue(output.contains("Summarize {{field:text1}}"), output);
+    assertTrue(output.indexOf("pirate") < output.indexOf("Summarize"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void systemPromptPrependsToChatJsonInput() throws Exception {
+    final var meta = mockMeta();
+    meta.setInputChatJson(true);
+    meta.setSystemPrompt("Be brief");
+    meta.setOutputChatJson(true);
+    final var prompt = "[{\"role\":\"user\",\"content\":\"hello\"}]";
+    final var transform = transform(meta, rowMeta(), new Object[] {prompt, "a", "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("\"role\":\"system\""), output);
+    assertTrue(output.indexOf("Be brief") < output.indexOf("hello"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
 }
