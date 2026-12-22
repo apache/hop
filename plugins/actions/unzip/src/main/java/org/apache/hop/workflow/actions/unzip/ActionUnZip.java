@@ -1052,8 +1052,9 @@ public class ActionUnZip extends ActionBase implements Cloneable, IAction {
       return true;
     }
 
-    Long entrySize = sourceFile.getContent().getSize();
-    Long destinationSize = destination.length();
+    // Compared as values: two Long objects of more than 127 are never ==
+    long entrySize = sourceFile.getContent().getSize();
+    long destinationSize = destination.length();
 
     if (ifFileExist == FileExistsEnum.OVERWRITE_DIFF_SIZE) {
       if (entrySize != destinationSize) {

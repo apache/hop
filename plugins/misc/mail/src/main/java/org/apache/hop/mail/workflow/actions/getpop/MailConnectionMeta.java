@@ -37,7 +37,7 @@ public class MailConnectionMeta {
   public static final String[] protocolCodes = {"POP3", "IMAP", "MBOX"};
   public static final String PROTOCOL_STRING_MBOX = protocolCodes[PROTOCOL_MBOX];
 
-  public static final int DEFAULT_IMAP_PORT = 110;
+  public static final int DEFAULT_IMAP_PORT = 143;
   public static final int DEFAULT_POP3_PORT = 110;
   public static final int DEFAULT_SSL_POP3_PORT = 995;
   public static final int DEFAULT_SSL_IMAP_PORT = 993;

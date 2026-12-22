@@ -17,6 +17,7 @@
 
 package org.apache.hop.core.row;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -27,11 +28,19 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HexFormat;
+import java.util.Random;
+import java.util.zip.GZIPOutputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.text.WordUtils;
 import org.apache.hop.core.exception.HopFileNotFoundException;
@@ -43,6 +52,7 @@ import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.stubbing.Answer;
 
 /** Unit test for {@link ValueDataUtil} */
@@ -63,6 +73,16 @@ class ValueDataUtilTest {
     String path = getClass().getResource("txt-sample.txt").getPath();
     String checksum = ValueDataUtil.createChecksum(path, "MD5", false);
     assertEquals("098f6bcd4621d373cade4e832627b4f6", checksum);
+  }
+
+  @Test
+  void checksumReadsTheWholeCompressedFile(@TempDir Path folder) throws Exception {
+    // A gzip stream reports 1 available byte until the end: the checksum covers every byte
+    byte[] content = sampleContent();
+    String path = gzipFile(folder, content);
+    String checksum = ValueDataUtil.createChecksum(path, "MD5", true);
+    assertEquals(
+        HexFormat.of().formatHex(MessageDigest.getInstance("MD5").digest(content)), checksum);
   }
 
   @Test
@@ -243,6 +263,32 @@ class ValueDataUtilTest {
   }
 
   @Test
+  void loadFileContentInBinaryReadsTheWholeCompressedFile(@TempDir Path folder) throws Exception {
+    byte[] content = sampleContent();
+    String path = gzipFile(folder, content);
+    assertArrayEquals(content, ValueDataUtil.loadFileContentInBinary(path, true));
+  }
+
+  /** 1 MB of text that does not compress to nothing. */
+  private static byte[] sampleContent() {
+    StringBuilder text = new StringBuilder();
+    Random random = new Random(42);
+    while (text.length() < 1_000_000) {
+      text.append(random.nextLong()).append('\n');
+    }
+    return text.toString().getBytes(StandardCharsets.US_ASCII);
+  }
+
+  /** Writes the content gzipped and returns the VFS path of the file inside. */
+  private static String gzipFile(Path folder, byte[] content) throws Exception {
+    Path gz = folder.resolve("sample.txt.gz");
+    try (OutputStream out = new GZIPOutputStream(Files.newOutputStream(gz))) {
+      out.write(content);
+    }
+    return "gz:" + gz.toUri() + "!/sample.txt";
+  }
+
+  @Test
   void loadFileContentInBinaryNoFailIfNoFileTest() throws Exception {
     String nonExistingPath = "nonExistingPath";
     assertNull(ValueDataUtil.loadFileContentInBinary(nonExistingPath, false));
@@ -280,6 +326,14 @@ class ValueDataUtilTest {
     String path = getClass().getResource("txt-sample.txt").getPath();
     String encoding = ValueDataUtil.getFileEncoding(new ValueMetaString(), path, false);
     assertEquals("US-ASCII", encoding);
+  }
+
+  @Test
+  void getFileEncodingReadsThroughVfs(@TempDir Path folder) throws Exception {
+    // A file inside a gzip file has no local path of its own
+    String path = gzipFile(folder, "Grüße aus Köln\n".repeat(100).getBytes(StandardCharsets.UTF_8));
+    String encoding = ValueDataUtil.getFileEncoding(new ValueMetaString(), path, true);
+    assertEquals("UTF-8", encoding);
   }
 
   @Test
@@ -929,6 +983,23 @@ class ValueDataUtilTest {
     Object result =
         ValueDataUtil.combination2(new ValueMetaNumber(), 3.0, new ValueMetaNumber(), 4.0);
     assertEquals(5.0, (Double) result, 0.001);
+  }
+
+  @Test
+  void testCombination2Integer() throws HopValueException {
+    // SQRT(3 * 3 + 4 * 4) is 5, not SQRT(3 * 3 + 4 / 4)
+    Object result =
+        ValueDataUtil.combination2(new ValueMetaInteger(), 3L, new ValueMetaInteger(), 4L);
+    assertEquals(5L, result);
+  }
+
+  @Test
+  void testCombination2IntegerDoesNotOverflow() throws HopValueException {
+    // 4,000,000,000 squared does not fit a long: square in double, as the Number case does
+    Object result =
+        ValueDataUtil.combination2(
+            new ValueMetaInteger(), 3_000_000_000L, new ValueMetaInteger(), 4_000_000_000L);
+    assertEquals(5_000_000_000L, result);
   }
 
   // Additional date operations tests

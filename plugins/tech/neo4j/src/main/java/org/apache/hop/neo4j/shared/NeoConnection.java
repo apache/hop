@@ -134,6 +134,7 @@ public class NeoConnection extends HopMetadataBase
   public NeoConnection(NeoConnection source) {
     this.name = source.name;
     this.server = source.server;
+    this.databaseName = source.databaseName;
     this.boltPort = source.boltPort;
     this.browserPort = source.browserPort;
     this.routing = source.routing;

@@ -25,6 +25,7 @@ import java.math.RoundingMode;
 import java.security.MessageDigest;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HexFormat;
 import java.util.Locale;
 import java.util.zip.Adler32;
 import java.util.zip.CRC32;
@@ -366,19 +367,17 @@ public class ValueDataUtil {
     try (FileObject file = HopVfs.getFileObject(dataA.toString())) {
       // verify file exists before opening the stream
       throwsErrorOnFileNotFound(file);
+      MessageDigest digest = MessageDigest.getInstance(type);
       try (InputStream in = HopVfs.getInputStream(file)) {
-        int bytes = in.available();
-        byte[] buffer = new byte[bytes];
-        in.read(buffer);
-
-        StringBuffer md5HashBuff = new StringBuffer(32);
-        byte[] b = MessageDigest.getInstance(type).digest(buffer);
-        for (byte value : b) {
-          md5HashBuff.append(String.format("%02x", value));
+        // available() is only what can be read without blocking: on a remote or compressed
+        // stream that is part of the file, or nothing at all. Read up to the end.
+        byte[] buffer = new byte[8192];
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+          digest.update(buffer, 0, read);
         }
-
-        md5Hash = md5HashBuff.toString();
       }
+      md5Hash = HexFormat.of().formatHex(digest.digest());
     } catch (HopFileNotFoundException e) {
       if (failIfNoFile) {
         throw e;
@@ -592,9 +591,8 @@ public class ValueDataUtil {
     try (FileObject file = HopVfs.getFileObject(dataA.toString())) {
       throwsErrorOnFileNotFound(file);
       try (InputStream is = HopVfs.getInputStream(file)) {
-        int fileSize = (int) file.getContent().getSize();
-        content = new byte[fileSize];
-        is.read(content, 0, fileSize);
+        // One read() call can return less than the whole file
+        content = is.readAllBytes();
       }
     } catch (HopFileNotFoundException e) {
       if (failIfNoFile) {
@@ -921,8 +919,8 @@ public class ValueDataUtil {
       case IValueMeta.TYPE_INTEGER ->
           Math.round(
               Math.sqrt(
-                  metaA.getInteger(dataA) * metaA.getInteger(dataA)
-                      + metaB.getInteger(dataB) / metaB.getInteger(dataB)));
+                  (double) metaA.getInteger(dataA) * metaA.getInteger(dataA)
+                      + (double) metaB.getInteger(dataB) * metaB.getInteger(dataB)));
       case IValueMeta.TYPE_BIGNUMBER ->
           BigDecimal.valueOf(
               Math.sqrt(

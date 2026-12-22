@@ -47,7 +47,7 @@ public class BOMDetector {
     in.mark(16);
     readBOM();
     in.reset();
-    in.skip(bomSize);
+    in.skipNBytes(bomSize);
   }
 
   void readBOM() throws IOException {

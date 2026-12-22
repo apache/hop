@@ -71,6 +71,7 @@ public class ReturnValue implements Cloneable {
     this.alias = v.alias;
     this.property = v.property;
     this.expression = v.expression;
+    this.parameter = v.parameter;
     this.rename = v.rename;
     this.neoType = v.neoType;
     this.hopType = v.hopType;

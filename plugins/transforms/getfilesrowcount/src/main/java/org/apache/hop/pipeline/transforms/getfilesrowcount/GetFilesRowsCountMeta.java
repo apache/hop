@@ -30,6 +30,7 @@ import org.apache.hop.core.fileinput.FileInputList;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.i18n.BaseMessages;
@@ -237,7 +238,7 @@ public class GetFilesRowsCountMeta
       remarks.add(cr);
     }
 
-    if ((rowSeparatorFormat.equals("CUSTOM")) && (rowSeparator == null)) {
+    if (rowSeparatorFormat == SeparatorFormat.CUSTOM && Utils.isEmpty(rowSeparator)) {
       cr =
           new CheckResult(
               ICheckResult.TYPE_RESULT_ERROR,

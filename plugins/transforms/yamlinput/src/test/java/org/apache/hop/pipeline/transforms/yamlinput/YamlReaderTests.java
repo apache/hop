@@ -459,6 +459,26 @@ class YamlReaderTests {
   }
 
   @Test
+  void testGetDiscoveredPaths_keysNeedingBrackets() {
+    String yaml =
+        """
+				my field: Alice
+				server:
+				  host.name: db1
+				""";
+
+    reader.loadString(yaml);
+
+    RowMeta rowMeta = reader.getFields();
+    assertEquals(List.of("$['my field']", "$.server['host.name']"), reader.getDiscoveredPaths());
+
+    Object[] row = reader.getRow(rowMeta);
+
+    assertEquals("Alice", row[0]);
+    assertEquals("db1", row[1]);
+  }
+
+  @Test
   void testFieldNameFromPath() {
     assertEquals("name", YamlReader.fieldNameFromPath("$.table.name"));
     assertEquals("name", YamlReader.fieldNameFromPath("$.tables[0].name"));

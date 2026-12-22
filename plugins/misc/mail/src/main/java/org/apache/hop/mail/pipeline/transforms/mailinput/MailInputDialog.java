@@ -1565,7 +1565,7 @@ public class MailInputDialog extends BaseTransformDialog {
           }
         } else {
           if (Utils.isEmpty(wPort.getText())
-              || wPort.getText().equals(MailConnectionMeta.DEFAULT_IMAP_PORT)) {
+              || wPort.getText().equals("" + MailConnectionMeta.DEFAULT_IMAP_PORT)) {
             wPort.setText("" + MailConnectionMeta.DEFAULT_POP3_PORT);
           }
         }
@@ -1577,7 +1577,7 @@ public class MailInputDialog extends BaseTransformDialog {
           }
         } else {
           if (Utils.isEmpty(wPort.getText())
-              || wPort.getText().equals(MailConnectionMeta.DEFAULT_POP3_PORT)) {
+              || wPort.getText().equals("" + MailConnectionMeta.DEFAULT_POP3_PORT)) {
             wPort.setText("" + MailConnectionMeta.DEFAULT_IMAP_PORT);
           }
         }

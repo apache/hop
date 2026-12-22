@@ -125,7 +125,7 @@ public class ValueMetaConverter implements Serializable, IValueMetaConverter {
         case IValueMeta.TYPE_NUMBER:
           Double doubleValue = Double.parseDouble(stringValue);
           if (getPrecision() > 0) {
-            BigDecimal bigDecimal = new BigDecimal(doubleValue);
+            BigDecimal bigDecimal = BigDecimal.valueOf(doubleValue);
             bigDecimal = bigDecimal.setScale(getPrecision(), RoundingMode.HALF_UP);
             doubleValue = bigDecimal.doubleValue();
           }
@@ -208,7 +208,7 @@ public class ValueMetaConverter implements Serializable, IValueMetaConverter {
         case IValueMeta.TYPE_NUMBER:
           Double doubleValue = (Double) value;
           if (getPrecision() > 0) {
-            BigDecimal bigDecimal = new BigDecimal(doubleValue);
+            BigDecimal bigDecimal = BigDecimal.valueOf(doubleValue);
             bigDecimal = bigDecimal.setScale(getPrecision(), RoundingMode.HALF_UP);
             doubleValue = bigDecimal.doubleValue();
           }
@@ -216,7 +216,7 @@ public class ValueMetaConverter implements Serializable, IValueMetaConverter {
         case IValueMeta.TYPE_INTEGER:
           return ((Double) value).longValue();
         case IValueMeta.TYPE_BIGNUMBER:
-          return new BigDecimal((Double) value);
+          return BigDecimal.valueOf((Double) value);
         default:
           throwBadConversionCombination(IValueMeta.TYPE_NUMBER, targetValueMetaType, value);
       }
@@ -283,7 +283,7 @@ public class ValueMetaConverter implements Serializable, IValueMetaConverter {
         case IValueMeta.TYPE_NUMBER:
           Double doubleValue = ((Long) value).doubleValue();
           if (getPrecision() > 0) {
-            BigDecimal bigDecimal = new BigDecimal(doubleValue);
+            BigDecimal bigDecimal = BigDecimal.valueOf(doubleValue);
             bigDecimal = bigDecimal.setScale(getPrecision(), RoundingMode.HALF_UP);
             doubleValue = bigDecimal.doubleValue();
           }
@@ -327,7 +327,7 @@ public class ValueMetaConverter implements Serializable, IValueMetaConverter {
         case IValueMeta.TYPE_NUMBER:
           Double doubleValue = ((BigDecimal) value).doubleValue();
           if (getPrecision() > 0) {
-            BigDecimal bigDecimal = new BigDecimal(doubleValue);
+            BigDecimal bigDecimal = BigDecimal.valueOf(doubleValue);
             bigDecimal = bigDecimal.setScale(getPrecision(), RoundingMode.HALF_UP);
             doubleValue = bigDecimal.doubleValue();
           }

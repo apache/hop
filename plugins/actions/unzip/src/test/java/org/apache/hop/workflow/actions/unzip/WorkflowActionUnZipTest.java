@@ -476,6 +476,44 @@ class WorkflowActionUnZipTest extends WorkflowActionLoadSaveTestSupport<ActionUn
     return action.execute(new Result(), 0);
   }
 
+  /**
+   * "Overwrite if size is different" compared the two sizes as Long objects, so files of more than
+   * 127 bytes always had a different size and were always overwritten.
+   */
+  @Test
+  void overwriteIfSizeIsDifferentKeepsAFileOfTheSameSize() throws Exception {
+    File existing = unzipOverExistingFileOfTheSameSize(FileExistsEnum.OVERWRITE_DIFF_SIZE);
+    assertEquals("b".repeat(200), readFile(existing), "Same size: the existing file stays");
+  }
+
+  /** "Overwrite if size is equal" never overwrote files of more than 127 bytes, for that reason. */
+  @Test
+  void overwriteIfSizeIsEqualReplacesAFileOfTheSameSize() throws Exception {
+    File existing = unzipOverExistingFileOfTheSameSize(FileExistsEnum.OVERWRITE_EQUAL_SIZE);
+    assertEquals("a".repeat(200), readFile(existing), "Same size: the entry replaces the file");
+  }
+
+  /**
+   * Unzips an entry of 200 bytes over an existing file of 200 bytes with other content.
+   *
+   * @return the file in the target folder
+   */
+  private static File unzipOverExistingFileOfTheSameSize(FileExistsEnum ifFileExist)
+      throws java.io.IOException {
+    File workDir = Files.createTempDirectory("unzip-same-size").toFile();
+    workDir.deleteOnExit();
+    File zipFile = new File(workDir, "sized.zip");
+    createZipWithEntries(zipFile, new String[] {"data.txt"}, new String[] {"a".repeat(200)});
+    File targetDir = new File(workDir, "dst");
+    Files.createDirectories(targetDir.toPath());
+    File existing = new File(targetDir, "data.txt");
+    Files.writeString(existing.toPath(), "b".repeat(200), StandardCharsets.UTF_8);
+
+    Result result = runUnzipSingleFile(zipFile, targetDir, ifFileExist);
+    assertEquals(0, result.getNrErrors(), "The action should not report errors");
+    return existing;
+  }
+
   /** Configures and runs the unzip action on a single archive file. */
   private static Result runUnzipSingleFile(
       File zipFile, File targetDir, FileExistsEnum ifFileExist) {

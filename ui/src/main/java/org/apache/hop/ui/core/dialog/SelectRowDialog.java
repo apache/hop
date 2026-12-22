@@ -167,11 +167,7 @@ public class SelectRowDialog extends Dialog {
         String show;
 
         try {
-          if (v.isNumeric()) {
-            show = v.getString(rowData[c]);
-          } else {
-            show = v.getString(rowData[c]);
-          }
+          show = v.getString(rowData[c]);
         } catch (HopValueException e) {
           show = "<conversion error>";
         }

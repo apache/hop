@@ -326,7 +326,7 @@ final class FastFormulaEvaluator {
       if (leftBoolean != rightBoolean) {
         return false;
       }
-      return (Boolean) left == (Boolean) right;
+      return left.equals(right);
     }
     boolean leftNumber = left instanceof Number;
     boolean rightNumber = right instanceof Number;

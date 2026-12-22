@@ -55,6 +55,8 @@ public class SasInputField implements Cloneable {
     this.name = field.name;
     this.rename = field.rename;
     this.type = field.type;
+    this.length = field.length;
+    this.precision = field.precision;
     this.conversionMask = field.conversionMask;
     this.decimalSymbol = field.decimalSymbol;
     this.groupingSymbol = field.groupingSymbol;
