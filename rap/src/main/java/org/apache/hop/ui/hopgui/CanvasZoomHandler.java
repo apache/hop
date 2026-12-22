@@ -18,6 +18,7 @@
 package org.apache.hop.ui.hopgui;
 
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.hopgui.canvas.CanvasGraphRegistry;
 import org.eclipse.rap.json.JsonObject;
 import org.eclipse.rap.rwt.RWT;
@@ -75,7 +76,7 @@ public class CanvasZoomHandler extends Widget {
             @Override
             public void handleNotify(String event, JsonObject properties) {
               if ("zoom".equals(event)) {
-                handleZoom(properties);
+                handleZoom(canvas, zoomable, properties);
               }
             }
           });
@@ -98,8 +99,11 @@ public class CanvasZoomHandler extends Widget {
     }
   }
 
-  private void handleZoom(JsonObject properties) {
+  static void handleZoom(Canvas canvas, IZoomable zoomable, JsonObject properties) {
     if (canvas == null || canvas.isDisposed() || zoomable == null) {
+      return;
+    }
+    if (PropsUi.getInstance().isZoomScrollingDisabled()) {
       return;
     }
 
