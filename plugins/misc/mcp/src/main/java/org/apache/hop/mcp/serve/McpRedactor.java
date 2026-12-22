@@ -18,6 +18,7 @@
 package org.apache.hop.mcp.serve;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -31,6 +32,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.encryption.ITwoWayPasswordEncoder;
+import org.apache.hop.core.util.StringUtil;
+import org.apache.hop.core.util.Utils;
+import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.store.HarvestNode;
 
 /**
@@ -296,6 +301,42 @@ public final class McpRedactor {
     } catch (RuntimeException e) {
       // Not something the encoder in use wrote
       return null;
+    }
+  }
+
+  /**
+   * A copy of the variables for the checks whose findings this server serves, such as the reference
+   * checks, which quote a connection name after resolving it. The copy leaves out the variables
+   * whose names match a redact pattern, and leaves variable resolvers such as {@code
+   * #{vault:db:password}} as they are written. A name such as {@code ${DB_PASSWORD}} then stays as
+   * it is written, and the checks skip it, as they skip every name they can't resolve.
+   *
+   * @param variables the variables of the project
+   */
+  public IVariables checkVariables(IVariables variables) {
+    IVariables copy = new CheckVariables();
+    if (variables != null) {
+      for (String name : variables.getVariableNames()) {
+        if (!matches(name)) {
+          copy.setVariable(name, variables.getVariable(name));
+        }
+      }
+    }
+    return copy;
+  }
+
+  /** Variables that resolve {@code ${NAME}}, {@code %%NAME%%} and hex, not variable resolvers. */
+  private static final class CheckVariables extends Variables {
+    @Override
+    public synchronized String resolve(String text) {
+      if (Utils.isEmpty(text)) {
+        return text;
+      }
+      Map<String, String> values = new HashMap<>();
+      for (String name : getVariableNames()) {
+        values.put(name, getVariable(name));
+      }
+      return StringUtil.environmentSubstitute(text, values);
     }
   }
 

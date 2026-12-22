@@ -543,12 +543,17 @@ final class McpMetadataTools {
     List<ICheckResult> remarks =
         new ArrayList<>(
             ReferencedMetadataChecker.checkObject(
-                object, kind, object.getName(), null, tools.variables(), tools.metadataProvider()));
+                object,
+                kind,
+                object.getName(),
+                null,
+                tools.checkVariables(),
+                tools.metadataProvider()));
     // The checker leaves database connections to the checks of transforms and actions
     for (StringProperty property :
         HopMetadataPropertyWalker.collectStrings(
             object, HopMetadataPropertyType.RDBMS_CONNECTION)) {
-      String connection = tools.variables().resolve(property.value());
+      String connection = tools.checkVariables().resolve(property.value());
       if (StringUtils.isEmpty(connection) || StringUtil.containsVariableToken(connection)) {
         continue;
       }

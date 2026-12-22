@@ -84,6 +84,10 @@ public final class McpProposeTools {
   private final String projectHome;
   private final Pattern excludedFiles;
   private final IVariables variables;
+
+  /** The variables the checks run with: without secrets, see {@link McpRedactor#checkVariables}. */
+  private final IVariables checkVariables;
+
   private final IHopMetadataProvider metadataProvider;
   private final McpRedactor redactor;
   private final McpProposals proposals;
@@ -110,6 +114,7 @@ public final class McpProposeTools {
     this.projectHome = projectHome;
     this.excludedFiles = excludedFiles;
     this.variables = variables;
+    this.checkVariables = redactor.checkVariables(variables);
     this.metadataProvider = metadataProvider;
     this.redactor = redactor;
     this.proposals = proposals;
@@ -120,6 +125,7 @@ public final class McpProposeTools {
     this.projectHome = tools.projectHome;
     this.excludedFiles = tools.excludedFiles;
     this.variables = tools.variables;
+    this.checkVariables = tools.checkVariables;
     this.metadataProvider = tools.metadataProvider;
     this.redactor = tools.redactor;
     this.proposals = tools.proposals;
@@ -150,6 +156,11 @@ public final class McpProposeTools {
 
   IVariables variables() {
     return variables;
+  }
+
+  /** The variables to run checks with, see {@link McpRedactor#checkVariables}. */
+  IVariables checkVariables() {
+    return checkVariables;
   }
 
   IHopMetadataProvider metadataProvider() {
@@ -281,8 +292,11 @@ public final class McpProposeTools {
       throw new HopException("Unable to read the changed pipeline back", e);
     }
     List<ICheckResult> now =
-        create ? List.of() : StaticChecker.checkPipeline(pipelineMeta, variables, metadataProvider);
-    List<ICheckResult> then = StaticChecker.checkPipeline(changed, variables, metadataProvider);
+        create
+            ? List.of()
+            : StaticChecker.checkPipeline(pipelineMeta, checkVariables, metadataProvider);
+    List<ICheckResult> then =
+        StaticChecker.checkPipeline(changed, checkVariables, metadataProvider);
     return propose(
         TYPE_PIPELINE, file, create, baseHash, before, after, warnings, findings(now, then));
   }
@@ -321,8 +335,11 @@ public final class McpProposeTools {
       throw new HopException("Unable to read the changed workflow back", e);
     }
     List<ICheckResult> now =
-        create ? List.of() : StaticChecker.checkWorkflow(workflowMeta, variables, metadataProvider);
-    List<ICheckResult> then = StaticChecker.checkWorkflow(changed, variables, metadataProvider);
+        create
+            ? List.of()
+            : StaticChecker.checkWorkflow(workflowMeta, checkVariables, metadataProvider);
+    List<ICheckResult> then =
+        StaticChecker.checkWorkflow(changed, checkVariables, metadataProvider);
     return propose(
         TYPE_WORKFLOW, file, create, baseHash, before, after, warnings, findings(now, then));
   }
@@ -595,6 +612,44 @@ public final class McpProposeTools {
    * may not leave the project home, name a hidden file or folder, or name an excluded file.
    */
   ProjectFile projectFile(String path, String extension, boolean create) throws HopException {
+    ProjectFile file = projectFile(projectHome, excludedFiles, variables, path, extension);
+    boolean exists;
+    try {
+      exists = create ? file.file().exists() : file.file().isFile();
+    } catch (Exception e) {
+      throw new HopException("Unable to find '" + file.path() + "' in the project home", e);
+    }
+    if (create && exists) {
+      throw new IllegalArgumentException(
+          "'" + file.path() + "' already exists: propose a change to it without 'create'");
+    }
+    if (!create && !exists) {
+      throw new IllegalArgumentException(
+          "'" + file.path() + "' doesn't exist: to propose a new file, pass 'create' true");
+    }
+    return file;
+  }
+
+  /**
+   * A pipeline or workflow file of a project, by its path relative to the project home, whether it
+   * exists or not. The path may not leave the project home, name a hidden file or folder, or name
+   * an excluded file: one that the excluded files match, ignoring case.
+   *
+   * @param projectHome the home folder of the project
+   * @param excludedFiles the files, relative to the project home, that can't be named; null for
+   *     none
+   * @param variables to find the project home with
+   * @param path the path, relative to the project home
+   * @param extension what the path ends in: {@link #PIPELINE_EXTENSION} or {@link
+   *     #WORKFLOW_EXTENSION}
+   */
+  static ProjectFile projectFile(
+      String projectHome,
+      Pattern excludedFiles,
+      IVariables variables,
+      String path,
+      String extension)
+      throws HopException {
     String relative = path.trim().replace('\\', '/');
     if (relative.startsWith("/")
         || relative.contains(":")
@@ -619,23 +674,18 @@ public final class McpProposeTools {
               + " ends in "
               + extension);
     }
-    if (excludedFiles != null && excludedFiles.matcher(relative).matches()) {
+    // Ignoring case: on macOS and Windows, Archive/old.hpl is the file archive/.* leaves out
+    if (excludedFiles != null
+        && Pattern.compile(
+                excludedFiles.pattern(),
+                excludedFiles.flags() | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
+            .matcher(relative)
+            .matches()) {
       throw new IllegalArgumentException("'" + relative + "' is excluded by the MCP configuration");
     }
     try {
       FileObject home = HopVfs.getFileObject(projectHome, variables);
-      FileObject file = home.resolveFile(relative, NameScope.DESCENDENT);
-      if (create && file.exists()) {
-        throw new IllegalArgumentException(
-            "'" + relative + "' already exists: propose a change to it without 'create'");
-      }
-      if (!create && !file.isFile()) {
-        throw new IllegalArgumentException(
-            "'" + relative + "' doesn't exist: to propose a new file, pass 'create' true");
-      }
-      return new ProjectFile(relative, file);
-    } catch (IllegalArgumentException e) {
-      throw e;
+      return new ProjectFile(relative, home.resolveFile(relative, NameScope.DESCENDENT));
     } catch (Exception e) {
       throw new HopException("Unable to find '" + relative + "' in the project home", e);
     }

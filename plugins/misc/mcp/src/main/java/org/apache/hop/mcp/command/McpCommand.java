@@ -54,6 +54,7 @@ import org.apache.hop.mcp.serve.McpScope;
 import org.apache.hop.mcp.serve.McpStdioServer;
 import org.apache.hop.mcp.serve.McpStdout;
 import org.apache.hop.mcp.serve.McpTokenVerifier;
+import org.apache.hop.mcp.serve.McpValidateTools;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
@@ -183,10 +184,10 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
         configuration.connectKnowledgeStore(log, variables, metadataProvider)) {
       connection.initialize();
       McpRedactor redactor = new McpRedactor(variables.resolve(configuration.getRedactPatterns()));
+      String projectHome =
+          StringUtils.trimToNull(variables.getVariable(McpHarvester.VARIABLE_PROJECT_HOME));
       McpProposeTools proposeTools = null;
       if (configuration.isProposeScope()) {
-        String projectHome =
-            StringUtils.trimToNull(variables.getVariable(McpHarvester.VARIABLE_PROJECT_HOME));
         if (project == null || projectHome == null) {
           log.logError(
               "MCP configuration '"
@@ -205,7 +206,18 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
         }
       }
       McpApplyTools applyTools = applyTools(log, configuration, proposeTools);
-      McpReadTools readTools = new McpReadTools(connection, project, redactor, metadataProvider);
+      // Files are validated only in a project: their paths are relative to its home
+      McpValidateTools validateTools =
+          !configuration.isReadScope() || project == null || projectHome == null
+              ? null
+              : new McpValidateTools(
+                  projectHome,
+                  configuration.excludedFilesPattern(variables),
+                  variables,
+                  metadataProvider,
+                  redactor);
+      McpReadTools readTools =
+          new McpReadTools(connection, project, redactor, metadataProvider, validateTools);
       String served =
           "knowledge store '"
               + configuration.getKnowledgeStore()
