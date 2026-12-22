@@ -40,6 +40,9 @@ import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.schema.HopXmlSchemaValidator.Check;
 import org.apache.hop.schema.HopXmlSchemaValidator.Finding;
 import org.apache.hop.schema.HopXmlSchemaValidator.Severity;
+import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.action.ActionMeta;
+import org.apache.hop.workflow.actions.start.ActionStart;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -241,6 +244,64 @@ class SchemaLintRuleTest {
     assertEquals(1, findings.size(), findings.toString());
     assertEquals(LintSourceRef.Kind.TRANSFORM, findings.get(0).getSource().getKind());
     assertEquals("write", findings.get(0).getSource().getName());
+  }
+
+  /**
+   * The editor lint runs last after a file opens and replaces what the file lint found. While the
+   * editor has no unsaved changes, it reports the saved file's findings as well.
+   */
+  @Test
+  void anOpenPipelineKeepsItsFindingsUntilItIsChanged() throws Exception {
+    Files.writeString(project.resolve("hop-lint.yml"), ENABLED);
+    Files.writeString(project.resolve("twice.hpl"), twice());
+    String file = project.resolve("twice.hpl").toString();
+
+    // The editor's XML is what Hop writes: the setting given twice is gone from it.
+    List<LintResult> unchanged = editorFindings(file, clean, true, false);
+    assertEquals(1, unchanged.size(), unchanged.toString());
+    assertEquals(LintSourceRef.Kind.TRANSFORM, unchanged.get(0).getSource().getKind());
+    assertEquals("write", unchanged.get(0).getSource().getName());
+
+    assertEquals(List.of(), editorFindings(file, clean, true, true));
+  }
+
+  @Test
+  void anOpenWorkflowKeepsItsFindingsUntilItIsChanged() throws Exception {
+    Files.writeString(project.resolve("hop-lint.yml"), ENABLED);
+    WorkflowMeta workflowMeta = new WorkflowMeta();
+    workflowMeta.setName("main");
+    ActionMeta start = new ActionMeta(new ActionStart("start"));
+    start.setLocation(100, 100);
+    workflowMeta.addAction(start);
+    String written = workflowMeta.getXml(Variables.getADefaultVariableSpace());
+    String parallel = "<parallel>N</parallel>";
+    int at = written.indexOf(parallel) + parallel.length();
+    Files.writeString(
+        project.resolve("twice.hwf"),
+        written.substring(0, at) + "\n<parallel>Y</parallel>" + written.substring(at));
+    String file = project.resolve("twice.hwf").toString();
+
+    List<LintResult> unchanged = editorFindings(file, written, false, false);
+    assertEquals(1, unchanged.size(), unchanged.toString());
+    assertEquals(LintSourceRef.Kind.ACTION, unchanged.get(0).getSource().getKind());
+    assertEquals("start", unchanged.get(0).getSource().getName());
+
+    assertEquals(List.of(), editorFindings(file, written, false, true));
+  }
+
+  /** The SCHEMA-001 findings of the editor lint of {@code file}, showing {@code xml}. */
+  private static List<LintResult> editorFindings(
+      String file, String xml, boolean pipeline, boolean changed) throws Exception {
+    return BackgroundLintService.getInstance()
+        .lintSnapshot(
+            new BackgroundLintService.EditorSnapshot(xml, pipeline, null, file, changed),
+            file,
+            LintPathUtils.normalizePath(file),
+            new MemoryMetadataProvider(),
+            Variables.getADefaultVariableSpace())
+        .stream()
+        .filter(result -> HopSchemaCheckRunner.RULE_ID.equals(result.getRuleId()))
+        .toList();
   }
 
   /** A file that loaded but can't be validated is reported, and the other findings still count. */

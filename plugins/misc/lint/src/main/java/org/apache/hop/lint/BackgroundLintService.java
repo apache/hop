@@ -448,7 +448,7 @@ public class BackgroundLintService {
             String normalizedPath = LintPathUtils.normalizePath(filename);
 
             List<LintResult> results =
-                lintSnapshot(snapshot, normalizedPath, metadataProvider, variables);
+                lintSnapshot(snapshot, filename, normalizedPath, metadataProvider, variables);
             if (!publishChecked(filename, results, passGeneration, refreshGenerationAtCheck)) {
               return;
             }
@@ -466,8 +466,13 @@ public class BackgroundLintService {
         });
   }
 
-  /** The editor's unsaved content, captured as XML so a worker thread can parse its own copy. */
-  private record EditorSnapshot(String xml, boolean pipeline, String name, String filename) {}
+  /**
+   * The editor's unsaved content, captured as XML so a worker thread can parse its own copy.
+   *
+   * @param changed whether the editor had unsaved changes: without them it shows the saved file
+   */
+  record EditorSnapshot(
+      String xml, boolean pipeline, String name, String filename, boolean changed) {}
 
   /**
    * Capture the editor's current content. Must be called on the UI thread.
@@ -484,13 +489,14 @@ public class BackgroundLintService {
       if (graph instanceof HopGuiPipelineGraph pipelineGraph
           && pipelineGraph.getPipelineMeta() != null) {
         PipelineMeta meta = pipelineGraph.getPipelineMeta();
-        return new EditorSnapshot(meta.getXml(variables), true, meta.getName(), meta.getFilename());
+        return new EditorSnapshot(
+            meta.getXml(variables), true, meta.getName(), meta.getFilename(), meta.hasChanged());
       }
       if (graph instanceof HopGuiWorkflowGraph workflowGraph
           && workflowGraph.getWorkflowMeta() != null) {
         WorkflowMeta meta = workflowGraph.getWorkflowMeta();
         return new EditorSnapshot(
-            meta.getXml(variables), false, meta.getName(), meta.getFilename());
+            meta.getXml(variables), false, meta.getName(), meta.getFilename(), meta.hasChanged());
       }
     } catch (Exception e) {
       // Serialising a half-built model mid-edit can fail. Linting the saved file is a worse
@@ -500,8 +506,14 @@ public class BackgroundLintService {
     return null;
   }
 
-  private List<LintResult> lintSnapshot(
+  /**
+   * Lint the editor's content. Package-private for the tests.
+   *
+   * @param filename the editor's file, as it names it
+   */
+  List<LintResult> lintSnapshot(
       EditorSnapshot snapshot,
+      String filename,
       String normalizedPath,
       IHopMetadataProvider metadataProvider,
       IVariables variables)
@@ -509,18 +521,26 @@ public class BackgroundLintService {
     if (snapshot != null) {
       try {
         byte[] xml = snapshot.xml().getBytes(StandardCharsets.UTF_8);
+        AbstractMeta meta;
+        List<LintResult> results;
         if (snapshot.pipeline()) {
           PipelineMeta pipelineMeta =
               new PipelineMeta(new ByteArrayInputStream(xml), metadataProvider, variables);
           restoreIdentity(pipelineMeta, snapshot);
-          return PipelineLintResultsBuilder.build(
-              pipelineMeta, normalizedPath, metadataProvider, variables);
+          meta = pipelineMeta;
+          results =
+              PipelineLintResultsBuilder.build(
+                  pipelineMeta, normalizedPath, metadataProvider, variables);
+        } else {
+          WorkflowMeta workflowMeta =
+              new WorkflowMeta(new ByteArrayInputStream(xml), metadataProvider, variables);
+          restoreIdentity(workflowMeta, snapshot);
+          meta = workflowMeta;
+          results =
+              WorkflowLintResultsBuilder.lintWorkflowLikeVerify(
+                  workflowMeta, normalizedPath, metadataProvider, variables);
         }
-        WorkflowMeta workflowMeta =
-            new WorkflowMeta(new ByteArrayInputStream(xml), metadataProvider, variables);
-        restoreIdentity(workflowMeta, snapshot);
-        return WorkflowLintResultsBuilder.lintWorkflowLikeVerify(
-            workflowMeta, normalizedPath, metadataProvider, variables);
+        return withSavedFileSchema(results, snapshot, filename, meta, metadataProvider, variables);
       } catch (Exception e) {
         log.logDetailed(
             "Could not parse the editor snapshot, linting the saved file instead: " + e);
@@ -529,6 +549,37 @@ public class BackgroundLintService {
 
     HopLinter linter = new HopLinter();
     return lintFileForGui(normalizedPath, linter, metadataProvider, variables);
+  }
+
+  /**
+   * Add the {@link HopSchemaCheckRunner#RULE_ID} findings of the saved file while the editor has no
+   * unsaved changes. They are read from the file: the editor's XML is what Hop writes, which leaves
+   * out what the rule reports. Without this, the editor lint, which runs last after a file opens,
+   * would replace the findings the file lint just published. With unsaved changes they are left
+   * out: saving writes the file without what they report, and the save lints the file again.
+   */
+  private List<LintResult> withSavedFileSchema(
+      List<LintResult> results,
+      EditorSnapshot snapshot,
+      String filename,
+      AbstractMeta meta,
+      IHopMetadataProvider metadataProvider,
+      IVariables variables) {
+    if (snapshot.changed() || Utils.isEmpty(filename)) {
+      return results;
+    }
+    File file = new File(filename);
+    if (!file.isFile()) {
+      return results;
+    }
+    List<LintResult> schema =
+        new HopLinter().lintSavedFileSchema(file, meta, metadataProvider, variables);
+    if (schema.isEmpty()) {
+      return results;
+    }
+    List<LintResult> all = new ArrayList<>(results);
+    all.addAll(schema);
+    return all;
   }
 
   /**

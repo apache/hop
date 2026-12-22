@@ -603,6 +603,7 @@ A finding the validator only warns about, such as a transform whose plugin isn't
 Missing connections and other metadata objects are left to `HOP-CHECK`, which reports them already.
 
 It reads the file as it is written, so it checks what `hop lint`, the project lint and the pre-commit check read, and not the unsaved changes in an editor: Hop writes those itself.
+In Hop GUI, an open file shows these findings until you change it, and saving the file checks it again.
 
 The rule ships disabled: many older files, the Hop samples among them, still hold settings Hop no longer reads, such as `<pipeline_type>`, because they were never saved again.
 Saving such a file in Hop GUI writes it without them.
