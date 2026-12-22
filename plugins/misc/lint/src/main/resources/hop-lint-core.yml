@@ -204,6 +204,30 @@ rules:
     name: "Unreadable Metadata"
     description: "A metadata file, such as a connection, could not be read, so no rule was checked against it"
 
+  # ------------------------------------------------------------------
+  # What hop schema --validate finds, shipped disabled.
+  #
+  # Also a `system` rule: the linter validates each pipeline and workflow
+  # file against Hop's XML Schemas, loads it and compares what Hop writes
+  # back, and the rule says whether that is reported and at what severity.
+  # A finding the validator only warns about, such as a transform whose
+  # plugin isn't installed, stays a warning. It fails the first test above:
+  # most of the samples still hold settings Hop no longer reads, such as
+  # <pipeline_type>, because they were never saved again. Switch it on for
+  # files written by hand, by a script or by an AI assistant.
+  # ------------------------------------------------------------------
+
+  SCHEMA-001:
+    type: system
+    enabled: false
+    severity: ERROR
+    name: "Hop XML Validation"
+    description: >
+      What hop schema --validate finds in a pipeline or workflow file: what Hop's XML Schemas
+      reject, such as a misspelt setting, and what Hop doesn't read or leaves out when it saves
+      the file, such as a setting given twice. Only files are checked, not unsaved changes in an
+      editor; missing connections are left to HOP-CHECK
+
   # No narrowed rule ships enabled or disabled here. A check that is simply wrong is fixed in the
   # transform, which is what #8294 did for the two in Select Values; silencing it from a rule pack
   # would have left it firing for everyone who presses Verify. `appliesTo` and `messageKey` are

@@ -114,8 +114,9 @@ public class CustomLintRule {
   public static final String TYPE_NATIVE = "native";
 
   /**
-   * A finding the linter raises about the run itself, such as a file it could not read. The rule
-   * only says whether that is reported and at what severity.
+   * A finding the linter raises itself rather than by a condition: about the run, such as a file it
+   * could not read, or what {@code hop schema --validate} finds in a file. The rule only says
+   * whether that is reported and at what severity.
    */
   public static final String TYPE_SYSTEM = "system";
 
