@@ -86,14 +86,48 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
 
   /**
    * Whether the transform runs on all rows of its input at once, see {@link
-   * #WHOLE_STREAM_PLUGIN_IDS}.
+   * #WHOLE_STREAM_PLUGIN_IDS}, and a reader fed by a field that numbers or limits its rows, see
+   * {@link BeamFieldFedReaders}.
    */
   public static boolean needsWholeStream(TransformMeta transformMeta) throws HopException {
+    return needsWholeStream(transformMeta, true);
+  }
+
+  /**
+   * Whether the transform runs on all rows of its input at once.
+   *
+   * @param transformMeta the transform
+   * @param bounded false when its input is a stream (unbounded): a reader fed by a field that
+   *     numbers or limits its rows then runs once per bundle
+   */
+  public static boolean needsWholeStream(TransformMeta transformMeta, boolean bounded)
+      throws HopException {
     String pluginId = transformMeta.getTransformPluginId();
     if (GROUP_BY_PLUGIN_ID.equals(pluginId)) {
       return !hasGroupFields(transformMeta);
     }
-    return WHOLE_STREAM_PLUGIN_IDS.contains(pluginId);
+    return WHOLE_STREAM_PLUGIN_IDS.contains(pluginId)
+        || BeamFieldFedReaders.mode(transformMeta, bounded)
+            == BeamFieldFedReaders.Mode.WHOLE_STREAM;
+  }
+
+  /**
+   * Whether the transform runs once per bundle: a reader fed by a field, see {@link
+   * BeamFieldFedReaders}.
+   */
+  public static boolean runsPerBundle(TransformMeta transformMeta) throws HopException {
+    return runsPerBundle(transformMeta, true);
+  }
+
+  /**
+   * Whether the transform runs once per bundle.
+   *
+   * @param transformMeta the transform
+   * @param bounded false when its input is a stream (unbounded)
+   */
+  public static boolean runsPerBundle(TransformMeta transformMeta, boolean bounded)
+      throws HopException {
+    return BeamFieldFedReaders.mode(transformMeta, bounded) == BeamFieldFedReaders.Mode.PER_BUNDLE;
   }
 
   /** The plugin id of Group by. */
@@ -147,6 +181,9 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
         XmlHandler.openTag(TransformMeta.XML_TAG)
             + transformMeta.getTransform().getXml()
             + XmlHandler.closeTag(TransformMeta.XML_TAG);
+    if (!inputTransform) {
+      transformMetaInterfaceXml = BeamFieldFedReaders.acceptFromInjector(transformMetaInterfaceXml);
+    }
 
     // See if the transform has Info transforms
     //
@@ -204,8 +241,9 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
 
     // Send all the information on their way to the right nodes
     //
-    boolean wholeStream = !inputTransform && needsWholeStream(transformMeta);
-    if (wholeStream && input.isBounded() != PCollection.IsBounded.BOUNDED) {
+    boolean bounded = input == null || input.isBounded() == PCollection.IsBounded.BOUNDED;
+    boolean wholeStream = !inputTransform && needsWholeStream(transformMeta, bounded);
+    if (wholeStream && !bounded) {
       throw new HopException(
           "Transform '"
               + transformMeta.getName()
@@ -213,8 +251,12 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
               + " pipeline does not have.");
     }
 
+    boolean perBundle = !inputTransform && !wholeStream && runsPerBundle(transformMeta, bounded);
+
     PTransform<PCollection<HopRow>, PCollectionTuple> transformTransform;
-    if (!wholeStream && needsBatching(variables, transformMeta)) {
+    // A reader fed by a field runs once per bundle: batches would feed it row by row again, and
+    // it would lose the rows it still owes at the end
+    if (!wholeStream && !perBundle && needsBatching(variables, transformMeta)) {
       transformTransform =
           new TransformBatchTransform(
               variableValues,
@@ -253,6 +295,9 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
               dataSamplersJson,
               parentLogChannelId);
       ((TransformTransform) transformTransform).setWholeStream(wholeStream);
+      ((TransformTransform) transformTransform).setPerBundle(perBundle);
+      ((TransformTransform) transformTransform)
+          .setReadingAhead(!inputTransform && BeamFieldFedReaders.readsAhead(transformMeta));
     }
 
     ((TransformTransform) transformTransform).setErrorHandlingXml(errorHandlingXml);

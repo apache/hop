@@ -27,6 +27,7 @@ import org.apache.beam.sdk.metrics.Metrics;
 import org.apache.beam.sdk.transforms.Combine;
 import org.apache.beam.sdk.transforms.PTransform;
 import org.apache.beam.sdk.transforms.ParDo;
+import org.apache.beam.sdk.transforms.windowing.GlobalWindows;
 import org.apache.beam.sdk.values.PCollection;
 import org.apache.beam.sdk.values.PCollectionTuple;
 import org.apache.beam.sdk.values.PCollectionView;
@@ -60,6 +61,19 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
    * input once: for transforms that need the whole stream. Only for a bounded input.
    */
   @Getter @Setter protected boolean wholeStream;
+
+  /**
+   * Run the transform once per bundle: it gets all rows of the bundle, then the end of its input,
+   * and writes what it owes before the bundle ends. For the readers fed by a field.
+   */
+  @Getter @Setter protected boolean perBundle;
+
+  /**
+   * The transform reads all its input rows before it writes a row, as Text file input reads every
+   * file name first: once per bundle it gets the rows of the bundle at its end, on the whole stream
+   * all rows at once.
+   */
+  @Getter @Setter protected boolean readingAhead;
 
   // Execution information vectors
   protected String runConfigName;
@@ -167,6 +181,10 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
               parentLogChannelId,
               infoCollectionViews);
 
+      transformFn.setReadingAhead(readingAhead);
+      // Rows with errors go to the error hop, also on the whole stream
+      transformFn.setErrorHandlingXml(errorHandlingXml);
+
       if (wholeStream) {
         // Every row in one list, on one worker: the transform sees the end of its input once
         //
@@ -175,15 +193,20 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
         if (!infoCollectionViews.isEmpty()) {
           wholeStreamFn = wholeStreamFn.withSideInputs(infoCollectionViews);
         }
+        Combine.Globally<HopRow, List<HopRow>> allRows = Combine.globally(new AllRowsFn());
+        if (!(input.getWindowingStrategy().getWindowFn() instanceof GlobalWindows)) {
+          // In windows the whole stream is that of every window: an empty window gives nothing
+          allRows = allRows.withoutDefaults();
+        }
         return input
-            .apply(transformName + " (all rows)", Combine.globally(new AllRowsFn()))
+            .apply(transformName + " (all rows)", allRows)
             .setCoder(ListCoder.of(input.getCoder()))
             .apply(wholeStreamFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
       }
 
       // The actual transform functionality
       //
-      transformFn.setErrorHandlingXml(errorHandlingXml);
+      transformFn.setPerBundle(perBundle);
 
       ParDo.SingleOutput<HopRow, HopRow> parDoTransformFn = ParDo.of(transformFn);
 

@@ -19,6 +19,7 @@
 package org.apache.hop.beam.core.transform;
 
 import java.util.List;
+import lombok.Getter;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -38,6 +39,13 @@ public class BeamRowHandler implements IRowHandler {
 
   private final IRowSet outputRowSet;
   private final IRowSet inputRowSet;
+
+  /**
+   * Whether the transform asked for a row while none was waiting and more could still come. It then
+   * got null, which a transform takes for the end of its input. Row by row, as Beam runs it, the
+   * rows that come later would be lost.
+   */
+  @Getter private boolean readPastWaitingRows;
 
   public BeamRowHandler(BaseTransform transform) {
     this.transform = transform;
@@ -62,6 +70,9 @@ public class BeamRowHandler implements IRowHandler {
       return null;
     } else {
       Object[] row = inputRowSet.getRow();
+      if (row == null && !inputRowSet.isDone()) {
+        readPastWaitingRows = true;
+      }
       if (row != null) {
         transform.incrementLinesRead();
         transform.setInputRowMeta(inputRowSet.getRowMeta());
@@ -120,6 +131,9 @@ public class BeamRowHandler implements IRowHandler {
   @Override
   public Object[] getRowFrom(IRowSet rowSet) throws HopTransformException {
     Object[] row = rowSet.getRow();
+    if (row == null && !rowSet.isDone()) {
+      readPastWaitingRows = true;
+    }
     transform.incrementLinesRead();
 
     // call all row listeners...
