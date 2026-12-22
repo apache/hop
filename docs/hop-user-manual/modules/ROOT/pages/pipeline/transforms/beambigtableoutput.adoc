@@ -44,3 +44,11 @@ The Beam Bigtable output transform can be used to write data to a link:https://c
 * source field: the pipeline field to use for the column's values
 
 |===
+
+== Samples
+
+The samples project has `beam/pipelines/write-to-bigtable.hpl`, which writes two customers to the table `customers` of the instance `hop-bigtable` in the project `apachehop`.
+The row key is `id`, `First name` goes to the column `firstName` in the column family `f1`, and `Last name` to `lastName` in `f2`.
+Change the project and instance to your own, create the table with the column families `f1` and `f2`, set up Google Cloud application default credentials, and run it with a Beam run configuration.
+
+To try it without a Google Cloud project, use the link:https://cloud.google.com/bigtable/docs/emulator[Bigtable emulator]. Start the emulator, set the environment variable `BIGTABLE_EMULATOR_HOST` to its host and port, for example `localhost:8086`, before you start Hop, and create the table in the emulator. With the Direct run configuration the transform then writes to the emulator, without credentials, whatever the project and instance ID.
