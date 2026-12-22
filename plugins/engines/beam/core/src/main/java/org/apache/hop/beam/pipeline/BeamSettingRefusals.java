@@ -53,6 +53,7 @@ public final class BeamSettingRefusals {
           Map.entry("PipelineExecutor", BeamSettingRefusals::executorGroups),
           Map.entry("WorkflowExecutor", BeamSettingRefusals::executorGroups),
           Map.entry("DimensionLookup", BeamSettingRefusals::dimensionUpdate),
+          Map.entry("CombinationLookup", BeamSettingRefusals::combinationKeysFromTableMax),
           Map.entry("RandomValue", BeamSettingRefusals::randomSeed),
           Map.entry("SnsNotify", BeamSettingRefusals::snsOnce),
           Map.entry("TableOutput", BeamSettingRefusals::truncateWhenRows),
@@ -140,6 +141,19 @@ public final class BeamSettingRefusals {
         + " key depend on the order of its rows, and workers would insert the same key at once."
         + PER_WORKER
         + " Only look up the dimension on Beam.";
+  }
+
+  static String combinationKeysFromTableMax(
+      Node transform, IVariables variables, boolean hasInput) {
+    // Any other value, or none, makes the transform count up from the table maximum
+    if (anyTagWithValue(transform, "creation_method", "autoinc")
+        || anyTagWithValue(transform, "creation_method", "sequence")) {
+      return null;
+    }
+    return "Combination lookup/update that creates its keys from the table maximum is not supported"
+        + " on Beam: every worker would count up from the same maximum and give out the same keys."
+        + PER_WORKER
+        + " Create the keys with an auto increment field or a sequence instead.";
   }
 
   static String randomSeed(Node transform, IVariables variables, boolean hasInput) {

@@ -336,6 +336,17 @@ public class CassandraOutput extends BaseTransform<CassandraOutputMeta, Cassandr
     return true;
   }
 
+  /**
+   * Writes the rows of the current batch when a batch of rows is complete, such as at the end of a
+   * Beam bundle: the next rows may never come.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    if (batch != null && rowsSeen > 0 && !isStopped()) {
+      doBatch();
+    }
+  }
+
   protected void doBatch() throws HopException {
 
     try {

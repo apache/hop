@@ -402,6 +402,17 @@ public class DBProc extends BaseTransform<DBProcMeta, DBProcData> {
     return false;
   }
 
+  /**
+   * Commits what the procedures did when a batch of rows is complete, such as at the end of a Beam
+   * bundle: a Beam worker may never dispose the transform.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    if (data.db != null && !meta.isAutoCommit() && getErrors() == 0) {
+      data.db.commit();
+    }
+  }
+
   @Override
   public void dispose() {
 

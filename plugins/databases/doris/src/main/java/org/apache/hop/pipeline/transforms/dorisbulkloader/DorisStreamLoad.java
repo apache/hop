@@ -123,6 +123,13 @@ public class DorisStreamLoad {
   }
 
   /**
+   * @return true when a record was written into the buffer since it was started
+   */
+  public boolean hasRecords() {
+    return !loadBatchFirstRecord;
+  }
+
+  /**
    * if true then could write into buffer successfully
    *
    * @param writeLength

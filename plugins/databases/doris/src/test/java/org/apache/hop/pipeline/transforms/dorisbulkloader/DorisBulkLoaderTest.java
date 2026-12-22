@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.anyLong;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -63,6 +64,8 @@ class DorisBulkLoaderTest {
 
     data = new DorisBulkLoaderData();
     streamLoad = mock(DorisStreamLoad.class);
+    // The rows written into the buffer wait there until a load
+    doReturn(true).when(streamLoad).hasRecords();
     data.dorisStreamLoad = streamLoad;
 
     // Build a real (minimal) PipelineMeta / Pipeline so BaseTransform.<init> can call
@@ -107,5 +110,66 @@ class DorisBulkLoaderTest {
     transform.processStreamLoad(null, false);
 
     verify(streamLoad, times(2)).executeDorisStreamLoad();
+  }
+
+  /** A completed batch, such as the end of a Beam bundle, loads the records in the buffer. */
+  @Test
+  void aCompletedBatchLoadsTheRecordsInTheBuffer() throws Exception {
+    when(streamLoad.canWrite(anyLong())).thenReturn(true);
+    transform.processStreamLoad("{\"no\":1, \"name\":\"tom\", \"sex\":\"m\"}", false);
+
+    transform.batchComplete();
+
+    verify(streamLoad, times(1)).endWritingIntoBuffer();
+    verify(streamLoad, times(1)).executeDorisStreamLoad();
+    // The buffer is open again for the next batch
+    verify(streamLoad, times(1)).startWritingIntoBuffer();
+  }
+
+  @Test
+  void aCompletedBatchWithoutRecordsLoadsNothing() throws Exception {
+    doReturn(false).when(streamLoad).hasRecords();
+
+    transform.batchComplete();
+
+    verify(streamLoad, never()).endWritingIntoBuffer();
+    verify(streamLoad, never()).executeDorisStreamLoad();
+  }
+
+  @Test
+  void aCompletedBatchWithoutAStreamLoadLoadsNothing() throws Exception {
+    data.dorisStreamLoad = null;
+
+    transform.batchComplete();
+
+    verify(streamLoad, never()).executeDorisStreamLoad();
+  }
+
+  /**
+   * Native Spark completes the batch once more after the end of the input. The end of the input
+   * loaded the buffer and closed the HTTP client already: loading again would fail on the closed
+   * client, and load the rows twice on a retry.
+   */
+  @Test
+  void aCompletedBatchAfterTheEndOfTheInputLoadsNothingMore() throws Exception {
+    when(streamLoad.canWrite(anyLong())).thenReturn(true);
+    transform.processStreamLoad("{\"no\":1, \"name\":\"tom\", \"sex\":\"m\"}", false);
+    transform.processStreamLoad(null, false);
+
+    transform.batchComplete();
+
+    verify(streamLoad, times(1)).executeDorisStreamLoad();
+    verify(streamLoad, times(1)).close();
+  }
+
+  /** The end of the input after a completed batch has nothing left to load: no empty load. */
+  @Test
+  void theEndOfTheInputSkipsAnEmptyLoad() throws Exception {
+    doReturn(false).when(streamLoad).hasRecords();
+
+    transform.processStreamLoad(null, false);
+
+    verify(streamLoad, never()).executeDorisStreamLoad();
+    verify(streamLoad, times(1)).close();
   }
 }

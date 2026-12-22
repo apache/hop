@@ -30,6 +30,8 @@ import static org.mockito.Mockito.when;
 
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.chat.response.ChatResponse;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -49,6 +51,7 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.RowAdapter;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelFacade;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
@@ -81,6 +84,10 @@ class LanguageModelChatLifecycleTest {
   }
 
   private LanguageModelChat transform(final int parallelism) {
+    return transform(parallelism, new Object[] {"question"});
+  }
+
+  private LanguageModelChat transform(final int parallelism, final Object[]... rows) {
     final var meta = new LanguageModelChatMeta();
     meta.setDefault();
     meta.setMock(true);
@@ -97,7 +104,7 @@ class LanguageModelChatLifecycleTest {
     final var rowMeta = new RowMeta();
     rowMeta.addValueMeta(new ValueMetaString("input"));
     transform.setInputRowMeta(rowMeta);
-    final var input = helper.getMockInputRowSet(new Object[] {"question"});
+    final var input = helper.getMockInputRowSet(rows);
     when(input.getRowMeta()).thenReturn(rowMeta);
     transform.addRowSetToInputRowSets(input);
     transform.addRowSetToOutputRowSets(new QueueRowSet());
@@ -350,5 +357,62 @@ class LanguageModelChatLifecycleTest {
         eof.shutdownNow();
       }
     }
+  }
+
+  /**
+   * A single-threaded pipeline, as a Beam or Spark worker runs, reads its row sets from one thread:
+   * the pool's rows wait for the transform's own thread and all of them are written when the batch
+   * is complete.
+   */
+  @Test
+  void singleThreadedPipelineWritesThePoolRowsOnItsOwnThreadWhenTheBatchIsComplete()
+      throws Exception {
+    when(helper.pipeline.getPipelineType()).thenReturn(PipelineMeta.PipelineType.SingleThreaded);
+    final var transform =
+        transform(2, new Object[] {"one"}, new Object[] {"two"}, new Object[] {"three"});
+    assertTrue(transform.init());
+    final var writers = Collections.synchronizedList(new ArrayList<Thread>());
+    transform.addRowListener(
+        new RowAdapter() {
+          @Override
+          public void rowWrittenEvent(final IRowMeta rowMeta, final Object[] row) {
+            writers.add(Thread.currentThread());
+          }
+        });
+
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    // The third row's answer cannot have been written yet: no call on this thread followed it.
+    assertTrue(writers.size() < 3, "rows written before the batch completed: " + writers.size());
+
+    transform.batchComplete();
+
+    assertEquals(3, writers.size());
+    for (final Thread writer : writers) {
+      assertEquals(Thread.currentThread(), writer, "a row was written by another thread");
+    }
+    final var output = transform.getOutputRowSets().getFirst();
+    assertEquals(3, output.size());
+    assertEquals("answer", output.getRow()[transform.getData().indexOfOutput]);
+
+    assertFalse(transform.processRow());
+    assertTrue(output.isDone());
+    assertEquals(3, writers.size());
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void aCompletedBatchWithoutRowsWritesNothing() throws Exception {
+    when(helper.pipeline.getPipelineType()).thenReturn(PipelineMeta.PipelineType.SingleThreaded);
+    final var transform = transform(2, new Object[] {"one"});
+    assertTrue(transform.init());
+
+    transform.batchComplete();
+
+    assertEquals(0, transform.getOutputRowSets().getFirst().size());
+    assertEquals(0, transform.getLinesWritten());
+    transform.dispose();
   }
 }

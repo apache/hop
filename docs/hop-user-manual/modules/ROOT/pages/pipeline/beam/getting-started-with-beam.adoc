@@ -262,6 +262,7 @@ The Beam engines refuse these settings:
 * xref:pipeline/transforms/abort.adoc[Abort] with a row threshold: every worker counts its own rows.
 * xref:pipeline/transforms/pipeline-executor.adoc[Pipeline executor] and xref:pipeline/transforms/workflow-executor.adoc[Workflow executor] that group rows: set the number of rows to send to 1, without a group field or time.
 * xref:pipeline/transforms/dimensionlookup.adoc[Dimension lookup/update] that updates the dimension: only look it up on Beam.
+* xref:pipeline/transforms/combinationlookup.adoc[Combination lookup/update] that creates its keys from the table maximum: every worker would give out the same keys. Use an auto increment field or a sequence.
 * xref:pipeline/transforms/generaterandomvalue.adoc[Generate random value] with a seed: every worker repeats the same numbers.
 * xref:pipeline/transforms/aws-sns-notify.adoc[Amazon SNS notify] that sends once with the first row: send for each row instead.
 * xref:pipeline/transforms/tableoutput.adoc[Table output] that truncates only when there are rows. Without that option the table is truncated once, before the rows come.

@@ -109,6 +109,15 @@ public class EmbedText extends BaseTransform<EmbedTextMeta, EmbedTextData> {
   }
 
   /**
+   * Embeds the pending rows when a batch of rows is complete, such as at the end of a Beam bundle:
+   * the next rows may never come.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    flushBatch();
+  }
+
+  /**
    * Embeds the pending rows that have text, in one call, and releases every pending row in input
    * order.
    *

@@ -382,6 +382,21 @@ public class MongoDbOutput extends BaseTransform<MongoDbOutputMeta, MongoDbOutpu
     return new ArrayList<>(list.subList(amount, list.size()));
   }
 
+  /**
+   * Writes the documents of the current batch when a batch of rows is complete, such as at the end
+   * of a Beam bundle: the next rows may never come.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    if (!Utils.isEmpty(batch)) {
+      try {
+        doBatch();
+      } catch (MongoDbException e) {
+        throw new HopException(e);
+      }
+    }
+  }
+
   protected void doBatch() throws HopException, MongoDbException {
     int retries = 0;
     MongoException lastEx = null;

@@ -46,6 +46,8 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.RowAdapter;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -178,6 +180,43 @@ class DetectLanguageTest {
       languageById.put(row[0], row[2]);
     }
     assertEquals(Map.of(1L, "ENGLISH", 2L, "FRENCH", 3L, "GERMAN"), languageById);
+  }
+
+  /**
+   * A single-threaded pipeline, as a Beam or Spark worker runs, reads its row sets from one thread:
+   * the rows of the parallel jobs wait for the transform's own thread, and all of them are written
+   * when the batch is complete, such as at the end of a Beam bundle.
+   */
+  @Test
+  void aSingleThreadedPipelineGetsTheParallelRowsOnItsOwnThreadWhenTheBatchIsComplete()
+      throws Exception {
+    when(mockHelper.pipeline.getPipelineType())
+        .thenReturn(PipelineMeta.PipelineType.SingleThreaded);
+    DetectLanguage transform = createTransform(meta(true, false));
+    assertTrue(transform.init());
+    BlockingRowSet output =
+        connect(transform, row(1L, ENGLISH_TEXT), row(2L, FRENCH_TEXT), row(3L, GERMAN_TEXT));
+    List<Thread> writers = Collections.synchronizedList(new ArrayList<>());
+    transform.addRowListener(
+        new RowAdapter() {
+          @Override
+          public void rowWrittenEvent(IRowMeta rowMeta, Object[] row) {
+            writers.add(Thread.currentThread());
+          }
+        });
+
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    transform.batchComplete();
+
+    assertEquals(3, writers.size());
+    for (Thread writer : writers) {
+      assertEquals(Thread.currentThread(), writer, "a row was written by another thread");
+    }
+    assertEquals(3, output.size());
+    assertFalse(transform.processRow());
+    assertEquals(3, writers.size());
   }
 
   /** A failing parallel job used to leave the transform waiting forever at the end. */
