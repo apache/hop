@@ -20,7 +20,7 @@ limitations under the License.
 <workflow>
   <name>main-0001-schema-validate</name>
   <name_sync_with_filename>Y</name_sync_with_filename>
-  <description>Writes the XML Schemas with hop schema -o --xml, and checks with hop schema --validate that files as Hop saves them have no errors and that each kind of mistake is an error at its line (issue #6744).</description>
+  <description>Writes the XML Schemas with hop schema -o --xml, and checks with hop schema --validate that files as Hop saves them have no errors, that each kind of mistake is an error at its line, including a setting given twice that only the round trip finds, and that --json gives the same findings (issue #6744).</description>
   <extended_description/>
   <created_user>-</created_user>
   <modified_user>-</modified_user>
@@ -70,9 +70,12 @@ limitations under the License.
 # 1. hop schema -o --xml writes the schemas of pipelines, workflows and every transform and action.
 # 2. Files as Hop saves them have no errors: files/all-transforms.hpl and files/all-actions.hwf
 #    (every transform and action of the deserialize project, saved by this version of Hop),
-#    files/rejected-rows.hpl and this workflow.
+#    files/rejected-rows.hpl and this workflow. That includes the round trip: Hop writes back
+#    every element of them. A connection the project doesn't have is a warning.
 # 3. Each kind of mistake is an error at its line, made here from those files so that the broken
-#    copies always match the valid ones.
+#    copies always match the valid ones: schema errors, and a setting given twice, which only the
+#    round trip finds.
+# 4. --json gives the same findings as JSON.
 #
 # Note on braces below: Hop resolves its own variables in this script before running it, so only
 # Hop variables are written with braces. Shell variables are written without them.
@@ -147,6 +150,9 @@ echo "=== Files as Hop saves them"
 validate valid "$FILES/all-transforms.hpl" "$FILES/all-actions.hwf" "$PIPELINE" "$WORKFLOW"
 expect_exit valid 0
 expect_summary valid "4 files validated: 0 errors"
+# Database join names connection DW, which this project doesn't have: a warning at its transform
+dw_line=$(grep -n -m1 -F "&lt;name>Database join&lt;/name>" "$FILES/all-transforms.hpl" | cut -d: -f1)
+grep -F -- "$FILES/all-transforms.hpl: warning at line $((dw_line - 2)) in transform 'Database join' (DBJoin)" "$OUT/valid.txt" | grep -q -F "DW" || fail "valid: no warning for connection DW at the Database join transform"
 
 echo "=== Mistakes"
 B="$OUT/broken"
@@ -184,6 +190,27 @@ sed 's|&lt;to>Abort&lt;/to>|&lt;to>Nowhere&lt;/to>|' "$WORKFLOW" > "$B/missing-a
 validate missing-action "$B/missing-action.hwf"
 expect_exit missing-action 1
 expect_at missing-action "$B/missing-action.hwf" "&lt;to>Nowhere&lt;/to>" "'Nowhere' not found"
+
+# A setting given twice: the schema allows it, as Hop reads elements in any order, but Hop keeps
+# one of them. Only the round trip finds it, at the one Hop leaves out.
+sed 's|&lt;nullif>abc&lt;/nullif>|&lt;nullif>abc&lt;/nullif>\
+        &lt;nullif>xyz&lt;/nullif>|' "$PIPELINE" > "$B/twice.hpl"
+validate twice "$B/twice.hpl"
+expect_exit twice 1
+# A round trip finding has a line but no column
+twice_line=$(grep -n -m1 -F "&lt;nullif>xyz&lt;/nullif>" "$B/twice.hpl" | cut -d: -f1)
+grep -F -- "$B/twice.hpl: error at line $twice_line in transform 'Generate rows' (RowGenerator)" "$OUT/twice.txt" | grep -q -F "more than once in this transform" || fail "twice: no error at line $twice_line that the setting is given more than once"
+expect_summary twice "1 file validated: 1 error, 0 warnings"
+
+# The same findings as JSON
+"$HOP_CLI" schema --validate "$B/twice.hpl" --json > "$OUT/twice.json" 2> "$OUT/twice-json.err"
+rc=$?
+echo "--- twice as JSON (exit code $rc)"
+cat "$OUT/twice.json"
+expect_exit twice-json 1
+for expected in '"errors" : 1' '"warnings" : 0' '"severity" : "ERROR"' '"check" : "ROUND_TRIP"' "\"line\" : $twice_line" '"part" : "transform '"'"'Generate rows'"'"' (RowGenerator)"'; do
+  grep -q -F -- "$expected" "$OUT/twice.json" || fail "twice-json: no $expected"
+done
 
 # A transform whose plugin isn't installed: a warning, not an error
 sed 's|&lt;type>RowGenerator&lt;/type>|&lt;type>NoSuchPlugin&lt;/type>|' "$PIPELINE" > "$B/unknown-plugin.hpl"

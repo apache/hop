@@ -25,7 +25,7 @@ under the License.
 * an XML Schema for pipelines (`.hpl`), one for workflows (`.hwf`), and one for each transform and action plugin
 * the list of extension points, with the plugins that hook into each
 
-Editors, linters and AI assistants can use the schemas to check a file before Hop reads it, and `hop schema --validate` checks pipelines and workflows with the XML Schemas.
+Editors, linters and AI assistants can use the schemas to check a file before Hop reads it. `hop schema --validate` checks pipelines and workflows with the XML Schemas, and also finds what the schemas can't: what Hop leaves out when it saves a file, and connections that don't exist.
 The schemas describe the Hop installation that writes them: a plugin installed from the xref:hop-tools/hop-marketplace.adoc[marketplace] adds its own metadata types, transforms or actions, and a database connection lists the database types that are installed.
 
 == Usage
@@ -40,6 +40,7 @@ hop schema -t rdbms                     # print the schema of database connectio
 hop schema --list-xsd                   # list the names of the XML Schemas
 hop schema -X transform/TableInput      # print the XML Schema of the Table input transform
 hop schema --validate load.hpl main.hwf # check pipelines and workflows
+hop -j my-project schema --validate --json load.hpl # check with the project's connections, as JSON
 hop schema -x                           # print the extension points
 ----
 
@@ -57,6 +58,7 @@ hop schema -x                           # print the extension points
 |`-X`, `--xsd`|Print an XML Schema: `pipeline`, `workflow`, `transform/<plugin id>` or `action/<plugin id>`, such as `transform/TableInput` or `action/SPECIAL` (the Start action).
 |`--list-xsd`|List the names of the XML Schemas.
 |`--validate`|Check one or more pipeline or workflow files. See <<Validate>>.
+|`--json`|With `--validate`: write the findings as JSON. See <<Validate>>.
 |===
 
 With `-o`, `-m`, `--xml` and `-x` choose what is written, and they can be combined. With none of them, everything is written.
@@ -118,25 +120,70 @@ These checks compare names as they are written, while Hop ignores case when it l
 [[Validate]]
 == Validate
 
-`hop schema --validate` checks each file with `pipeline.xsd` or `workflow.xsd`, told apart by its root element, and then each transform or action with the schema of its plugin:
+`hop schema --validate` checks each pipeline or workflow file in three steps:
+
+. *Schema*: the file with `pipeline.xsd` or `workflow.xsd`, told apart by its root element, and each transform or action with the schema of its plugin.
+. *Round trip*: Hop loads the file and writes it again, as it does when you open and save it in Hop GUI. Each element of the file that Hop doesn't write back is reported, since saving the file in Hop would lose it. This finds what the schemas let through: a setting given twice (Hop reads one), a list item Hop drops, a setting of a plugin that writes its own XML, or a reference to a metadata object that doesn't exist.
+. *References*: the database connections and other metadata objects the file names, looked up the way Hop's own checks do. Nothing connects to a database.
 
 [source,bash]
 ----
 $ hop schema --validate rejected-rows.hpl main.hwf
 rejected-rows.hpl: error at line 53, column 16 in transform 'Generate rows' (RowGenerator): cvc-complex-type.2.4.a: Invalid content was found starting with element 'nulif'. One of '{name, type, format, length, precision, currency, decimal, group, nullif, set_empty_string}' is expected.
-main.hwf: error at line 241, column 11: cvc-identity-constraint.4.3: Key 'hopTo' with value 'Nowhere' not found for identity constraint of element 'workflow'.
-2 files validated: 2 errors, 0 warnings
+rejected-rows.hpl: error at line 79 in transform 'Convert' (SelectValues): <type> is given more than once in this transform (fields/meta/type): Hop reads one and leaves this one out when it saves the file
+main.hwf: error at line 267, column 11: cvc-identity-constraint.4.3: Key 'hopTo' with value 'Nowhere' not found for identity constraint of element 'workflow'.
+2 files validated: 3 errors, 0 warnings
 ----
 
 Each line gives the file, the line and column, the transform or action, and what is wrong.
+A relative file name is relative to the folder you run `hop` from.
+A mistake the schema already reports, such as a misspelled setting, is not reported a second time by the round trip.
 `hop schema --validate` exits with 1 when a file has an error and with 0 otherwise.
+
+The connections and metadata objects a file names are looked up in the metadata `hop schema` runs with.
+Give the project with `hop -j <project> schema --validate ...` (or an environment with `-e`) to check them against that project.
 
 Some findings are warnings, not errors:
 
 * a transform or action whose plugin isn't installed: its settings are not checked
-* a schema error in a plugin that also reads the settings of older versions: Hop may still read the setting, and saving the file in Hop writes it in the current format
+* a schema error, or a setting Hop leaves out, in a plugin that also reads the settings of older versions: Hop may still read the setting, and saving the file in Hop writes it in the current format
+* an element whose name only differs in case from the one Hop writes, such as `<xmlfilename>` for `<xmlFilename>`: Hop ignores case and reads it, other tools may not, and saving the file in Hop writes it as Hop names it
 * a hop or error handling that names a transform or action with a name that only differs in case, such as `WRITE` for `Write`: Hop finds it, other tools may not, and saving the file in Hop writes the name as it is
+* a connection or metadata object that doesn't exist, or a transform without the connection it needs: it may be defined where the file runs
 
 A file Hop saved has no errors.
 Files written by older versions of Hop, by hand or by other tools may hold elements Hop no longer reads.
 Hop ignores them when it opens the file and leaves them out when it saves it: open the file in Hop and save it to remove them.
+
+=== JSON
+
+With `--json`, `hop schema --validate` writes one JSON document instead, for tools and AI assistants that fix the files:
+
+[source,json]
+----
+{
+  "files" : [ {
+    "file" : "rejected-rows.hpl",
+    "findings" : [ {
+      "severity" : "ERROR",
+      "check" : "SCHEMA",
+      "line" : 53,
+      "column" : 16,
+      "part" : "transform 'Generate rows' (RowGenerator)",
+      "message" : "cvc-complex-type.2.4.a: Invalid content was found starting with element 'nulif'. One of '{name, type, format, length, precision, currency, decimal, group, nullif, set_empty_string}' is expected."
+    }, {
+      "severity" : "ERROR",
+      "check" : "ROUND_TRIP",
+      "line" : 79,
+      "part" : "transform 'Convert' (SelectValues)",
+      "message" : "<type> is given more than once in this transform (fields/meta/type): Hop reads one and leaves this one out when it saves the file"
+    } ]
+  } ],
+  "errors" : 2,
+  "warnings" : 0
+}
+----
+
+`severity` is `ERROR` or `WARNING`, and `check` is `SCHEMA`, `ROUND_TRIP` or `REFERENCES`.
+`line`, `column` and `part` are left out when they are not known.
+The exit code is the same as without `--json`.

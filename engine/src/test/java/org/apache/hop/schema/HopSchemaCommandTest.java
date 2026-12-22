@@ -17,14 +17,135 @@
 
 package org.apache.hop.schema;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import org.apache.hop.core.variables.Variables;
+import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
+@ExtendWith(RestoreHopEngineEnvironmentExtension.class)
 class HopSchemaCommandTest {
+
+  @TempDir Path folder;
+
+  /** Run hop schema with these arguments: the exit code, and what it printed. */
+  private static Object[] run(String... args) throws Exception {
+    HopSchemaCommand command = new HopSchemaCommand();
+    CommandLine commandLine = new CommandLine(command);
+    command.initialize(commandLine, new Variables(), null);
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    ByteArrayOutputStream err = new ByteArrayOutputStream();
+    command.setOut(new PrintStream(out, true, UTF_8));
+    command.setErr(new PrintStream(err, true, UTF_8));
+    commandLine.parseArgs(args);
+    int exitCode = command.call();
+    return new Object[] {exitCode, out.toString(UTF_8), err.toString(UTF_8)};
+  }
+
+  /** A pipeline with one Dummy whose distribute setting is given twice. */
+  private Path pipelineWithASettingTwice() throws Exception {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("twice");
+    pipelineMeta.addTransform(new TransformMeta("Dummy", "read", new DummyMeta()));
+    String xml =
+        (XmlHandler.getXmlHeader() + pipelineMeta.getXml(new Variables()))
+            .replaceFirst(
+                "<distribute>(\\w)</distribute>",
+                "<distribute>$1</distribute>\n<distribute>N</distribute>");
+    Path file = folder.resolve("twice.hpl");
+    Files.writeString(file, xml, UTF_8);
+    return file;
+  }
+
+  @Test
+  void validateReportsWhatHopLeavesOut() throws Exception {
+    Path file = pipelineWithASettingTwice();
+
+    Object[] result = run("--validate", file.toString());
+
+    assertEquals(1, result[0], result[2].toString());
+    String text = result[1].toString();
+    assertTrue(text.contains(file + ": error at line "), text);
+    assertTrue(
+        text.contains("in transform 'read' (Dummy): <distribute> is given more than once"), text);
+    assertTrue(text.contains("1 file validated: 1 error, 0 warnings"), text);
+  }
+
+  @Test
+  void validateWritesTheFindingsAsJson() throws Exception {
+    Path file = pipelineWithASettingTwice();
+
+    Object[] result = run("--validate", file.toString(), "--json");
+
+    assertEquals(1, result[0], result[2].toString());
+    JsonNode document = new ObjectMapper().readTree(result[1].toString());
+    assertEquals(1, document.get("errors").asInt());
+    assertEquals(0, document.get("warnings").asInt());
+    JsonNode fileNode = document.get("files").get(0);
+    assertEquals(file.toString(), fileNode.get("file").asText());
+    JsonNode finding = fileNode.get("findings").get(0);
+    assertEquals("ERROR", finding.get("severity").asText());
+    assertEquals("ROUND_TRIP", finding.get("check").asText());
+    assertEquals("transform 'read' (Dummy)", finding.get("part").asText());
+    int line =
+        (int)
+                Files.readString(file)
+                    .substring(0, Files.readString(file).lastIndexOf("<distribute>"))
+                    .chars()
+                    .filter(c -> c == '\n')
+                    .count()
+            + 1;
+    assertEquals(line, finding.get("line").asInt());
+    assertTrue(finding.get("message").asText().contains("more than once"));
+  }
+
+  @Test
+  void aRelativePathIsRelativeToWhereHopWasRun() {
+    String before = System.getProperty("hop.origin.dir");
+    try {
+      Path origin = folder.toAbsolutePath();
+      System.setProperty("hop.origin.dir", origin.toString());
+      assertEquals(
+          origin.resolve("pipelines").resolve("load.hpl").toString(),
+          HopSchemaCommand.fromOrigin(Path.of("pipelines", "load.hpl").toString()));
+      String absolute = origin.resolve("load.hpl").toString();
+      assertEquals(absolute, HopSchemaCommand.fromOrigin(absolute));
+      assertEquals("s3://bucket/load.hpl", HopSchemaCommand.fromOrigin("s3://bucket/load.hpl"));
+      System.clearProperty("hop.origin.dir");
+      assertEquals("load.hpl", HopSchemaCommand.fromOrigin("load.hpl"));
+    } finally {
+      if (before == null) {
+        System.clearProperty("hop.origin.dir");
+      } else {
+        System.setProperty("hop.origin.dir", before);
+      }
+    }
+  }
+
+  @Test
+  void jsonOnlyGoesWithValidate() throws Exception {
+    Object[] result = run("--list-xsd", "--json");
+
+    assertEquals(1, result[0]);
+    assertTrue(
+        result[2].toString().contains("--json only goes with --validate"), result[2].toString());
+  }
 
   @Test
   void theStandardHelpAndVersionOptionsStillWork() {

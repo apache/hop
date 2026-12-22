@@ -80,18 +80,36 @@ public class HopXmlSchemaValidator {
     WARNING
   }
 
+  /** Which check found a problem. */
+  public enum Check {
+    /** The file against the XML Schemas. */
+    SCHEMA,
+    /** What Hop reads and writes back: the settings it drops when it saves the file. */
+    ROUND_TRIP,
+    /** The database connections and other metadata objects the file names. */
+    REFERENCES
+  }
+
   /**
    * One problem in a file.
    *
    * @param severity an error when the file breaks a schema; a warning when part of it can't be
    *     checked, such as a transform whose plugin isn't installed
+   * @param check the check that found it
    * @param line the line, from 1, or -1 when it isn't known
    * @param column the column, from 1, or -1 when it isn't known
    * @param part the transform or action it is in, as {@code transform 'name' (plugin id)}, or null
    *     for the file itself
    * @param message what is wrong
    */
-  public record Finding(Severity severity, int line, int column, String part, String message) {
+  public record Finding(
+      Severity severity, Check check, int line, int column, String part, String message) {
+
+    /** A finding of the schema check. */
+    public Finding(Severity severity, int line, int column, String part, String message) {
+      this(severity, Check.SCHEMA, line, column, part, message);
+    }
+
     @Override
     public String toString() {
       StringBuilder text = new StringBuilder();
@@ -113,6 +131,12 @@ public class HopXmlSchemaValidator {
   static final String OLDER_XML =
       " This plugin also reads older settings: Hop may still read this one. Save the file in Hop"
           + " to write it in the current format.";
+
+  /** An element that isn't one of those the schema expects there, and the ones it expects. */
+  private static final Pattern UNEXPECTED_ELEMENT =
+      Pattern.compile(
+          "cvc-complex-type\\.2\\.4\\.a: Invalid content was found starting with element"
+              + " '([^']*)'\\. One of '\\{([^}]*)}' is expected\\.?");
 
   /** A hop or error handling that names a transform or action that isn't there. */
   private static final Pattern MISSING_NAME =
@@ -323,6 +347,24 @@ public class HopXmlSchemaValidator {
         if (isFollowUp(e)) {
           return;
         }
+        String expected = caseOnly(e.getMessage());
+        if (expected != null) {
+          findings.add(
+              new Finding(
+                  Severity.WARNING,
+                  e.getLineNumber(),
+                  e.getColumnNumber(),
+                  part,
+                  "<"
+                      + unexpectedName(e.getMessage())
+                      + "> only differs in case from <"
+                      + expected
+                      + ">. Hop ignores case and reads it, but other tools may not. Save the file"
+                      + " in Hop to write it as <"
+                      + expected
+                      + ">."));
+          return;
+        }
         findings.add(
             olderXml
                 ? finding(Severity.WARNING, e, part, OLDER_XML)
@@ -334,6 +376,30 @@ public class HopXmlSchemaValidator {
         findings.add(finding(Severity.ERROR, e, part, ""));
       }
     };
+  }
+
+  /**
+   * The element the schema expects, when the one it found only differs from it in case: Hop reads
+   * element names ignoring case. Null for any other error.
+   */
+  static String caseOnly(String message) {
+    Matcher matcher = UNEXPECTED_ELEMENT.matcher(StringUtils.defaultString(message));
+    if (!matcher.matches()) {
+      return null;
+    }
+    String found = matcher.group(1);
+    for (String expected : matcher.group(2).split(",")) {
+      String name = expected.strip();
+      if (!name.equals(found) && name.equalsIgnoreCase(found)) {
+        return name;
+      }
+    }
+    return null;
+  }
+
+  private static String unexpectedName(String message) {
+    Matcher matcher = UNEXPECTED_ELEMENT.matcher(message);
+    return matcher.matches() ? matcher.group(1) : "";
   }
 
   /**
@@ -355,7 +421,7 @@ public class HopXmlSchemaValidator {
    * method of its own, below {@code BaseTransformMeta}, or a method annotated with {@link
    * OnUnknownDeserializationProperty}.
    */
-  private boolean readsOlderXml(IPlugin plugin, Class<?> mainType) {
+  boolean readsOlderXml(IPlugin plugin, Class<?> mainType) {
     return readsOlderXml.computeIfAbsent(
         mainType.getName() + "/" + plugin.getIds()[0],
         key -> {
