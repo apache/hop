@@ -20,7 +20,9 @@ package org.apache.hop.workflow.actions.copymoveresultfilenames;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -167,19 +169,15 @@ public class ActionCopyMoveResultFilenames extends ActionBase implements Cloneab
   @Override
   public Result execute(Result result, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.operation", getAction() == null ? null : getAction().getCode());
-            put("hop.files.filter.enabled", isSpecifyWildcard());
-            put("hop.files.overwrite", isOverwriteFile());
-            put("hop.files.destination.create_folder", isCreateDestinationFolder());
-            put("hop.files.result.remove_source", isRemovedSourceFilename());
-            put("hop.files.result.add_destination", isAddDestinationFilename());
-            put("hop.files.success.condition", getSuccessCondition());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.operation", getAction() == null ? null : getAction().getCode());
+    attributes.put("hop.files.filter.enabled", isSpecifyWildcard());
+    attributes.put("hop.files.overwrite", isOverwriteFile());
+    attributes.put("hop.files.destination.create_folder", isCreateDestinationFolder());
+    attributes.put("hop.files.result.remove_source", isRemovedSourceFilename());
+    attributes.put("hop.files.result.add_destination", isAddDestinationFilename());
+    attributes.put("hop.files.success.condition", getSuccessCondition());
+    ExecutionAttributes.merge(this, attributes);
     result.setNrErrors(1);
     result.setResult(false);
 

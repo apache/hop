@@ -177,6 +177,9 @@ public class DorisBulkLoader extends BaseTransform<DorisBulkLoaderMeta, DorisBul
               BaseMessages.getString(PKG, "DorisBulkLoader.Log.ExceedBufferLimit", streamLoadRow));
         }
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new DorisStreamLoadException(e);
     } catch (Exception e) {
       if (e instanceof DorisStreamLoadException dorisStreamLoadException) {
         throw dorisStreamLoadException;

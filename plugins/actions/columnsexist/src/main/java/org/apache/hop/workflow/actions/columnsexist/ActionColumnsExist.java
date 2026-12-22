@@ -117,13 +117,8 @@ public class ActionColumnsExist extends ActionBase implements Cloneable, IAction
 
     ExecutionAttributes.merge(
         this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.db.columns.configured.count",
-                (long) (getColumns() == null ? 0 : getColumns().size()));
-          }
-        });
+        "hop.db.columns.configured.count",
+        (long) (getColumns() == null ? 0 : getColumns().size()));
     result.setResult(false);
     result.setNrErrors(1);
 

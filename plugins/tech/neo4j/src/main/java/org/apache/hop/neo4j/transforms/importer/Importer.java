@@ -18,9 +18,11 @@
 
 package org.apache.hop.neo4j.transforms.importer;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
@@ -255,16 +257,9 @@ public class Importer extends BaseTransform<ImporterMeta, ImporterData> {
       int exitCode = process.waitFor();
 
       // Wait for stream consumers to finish reading output
-      try {
-        errorConsumer.join(5000); // Wait up to 5 seconds for error stream
-      } catch (InterruptedException e) {
-        // Ignore interruption
-      }
-      try {
-        outputConsumer.join(5000); // Wait up to 5 seconds for output stream
-      } catch (InterruptedException e) {
-        // Ignore interruption
-      }
+      // Wait up to 5 seconds for each of the error and output streams
+      Uninterruptibles.joinUninterruptibly(errorConsumer, 5, TimeUnit.SECONDS);
+      Uninterruptibles.joinUninterruptibly(outputConsumer, 5, TimeUnit.SECONDS);
 
       // Check exit code and throw exception if import failed
       if (exitCode != 0) {
@@ -279,6 +274,9 @@ public class Importer extends BaseTransform<ImporterMeta, ImporterData> {
         throw new HopException(
             "Neo4j import failed with exit code " + exitCode + ". See error log for details.");
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Error running command: " + arguments, e);
     } catch (Exception e) {
       throw new HopException("Error running command: " + arguments, e);
     }

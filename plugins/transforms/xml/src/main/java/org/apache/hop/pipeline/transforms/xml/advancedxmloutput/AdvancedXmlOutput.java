@@ -549,8 +549,7 @@ public class AdvancedXmlOutput extends BaseTransform<AdvancedXmlOutputMeta, Adva
     }
     try {
       if (data.countingStream != null) {
-        dataVolumeOut =
-            (dataVolumeOut != null ? dataVolumeOut : 0L) + data.countingStream.getCount();
+        addDataVolumeOut(data.countingStream.getCount());
         data.countingStream.close();
       }
     } catch (Exception e) {

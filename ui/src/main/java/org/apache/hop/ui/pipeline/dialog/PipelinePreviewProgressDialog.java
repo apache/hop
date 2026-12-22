@@ -17,9 +17,11 @@
 
 package org.apache.hop.ui.pipeline.dialog;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.IProgressMonitor;
 import org.apache.hop.core.IRunnableWithProgress;
 import org.apache.hop.core.exception.HopException;
@@ -84,6 +86,7 @@ public class PipelinePreviewProgressDialog {
    *     be set to "false" to let the caller control error dialogs instead.
    * @return a {@link PipelineMeta}
    */
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public PipelineMeta open(final boolean showErrorDialogs) {
     final HopGui hopGui = HopGui.getInstance();
 
@@ -99,11 +102,7 @@ public class PipelinePreviewProgressDialog {
               IProgressMonitor monitor = pmd.getProgressMonitor();
               while (pmd.getShell() == null
                   || (!pmd.getShell().isDisposed() && !monitor.isCanceled())) {
-                try {
-                  Thread.sleep(100);
-                } catch (InterruptedException e) {
-                  // Ignore
-                }
+                Uninterruptibles.sleepUninterruptibly(100, TimeUnit.MILLISECONDS);
               }
 
               if (monitor.isCanceled()) { // Disconnect and see what happens!
@@ -259,11 +258,7 @@ public class PipelinePreviewProgressDialog {
       previousPct = pct;
 
       // Change the percentage...
-      try {
-        Thread.sleep(500);
-      } catch (InterruptedException e) {
-        // Ignore errors
-      }
+      Uninterruptibles.sleepUninterruptibly(500, TimeUnit.MILLISECONDS);
 
       if (progressMonitor != null && progressMonitor.isCanceled()) {
         cancelled = true;

@@ -64,6 +64,7 @@ public class DelayTimer implements Runnable {
       try {
         Thread.sleep(25);
       } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
         // Simply break out of the loop, nothing else
         //
         break;

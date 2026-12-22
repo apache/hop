@@ -272,6 +272,9 @@ public class HopEnvironment {
       // Block until environment is initialized
       try {
         current.get();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new HopException(e);
       } catch (Throwable t) {
         throw new HopException(t);
       }
@@ -300,6 +303,9 @@ public class HopEnvironment {
     Future<Boolean> future = initialized.get();
     try {
       return future != null && Boolean.TRUE.equals(future.get());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
     } catch (Throwable e) {
       return false;
     }

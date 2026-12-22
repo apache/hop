@@ -500,6 +500,11 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
         }
         checkExitVal(exitVal);
       }
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      // Don't throw the message upwards, the message contains the password.
+      throw new HopException(
+          "Error while executing sqlldr \'" + createCommandLine(meta, false) + "\'");
     } catch (Exception ex) {
       // Don't throw the message upwards, the message contains the password.
       throw new HopException(
@@ -552,6 +557,9 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
               } else if (!first) {
                 throw new HopException("Internal error: no sqlldr process running");
               }
+            } catch (InterruptedException ex) {
+              Thread.currentThread().interrupt();
+              throw new HopException("Error while executing sqlldr", ex);
             } catch (Exception ex) {
               throw new HopException("Error while executing sqlldr", ex);
             }
@@ -662,6 +670,7 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
                   PKG, CONST_ORA_BULK_LOADER_LOG_EXIT_VALUE_SQLLDR, "" + exitVal));
         }
       } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
         /* process should be destroyed */
         e.printStackTrace();
         if (sqlldrProcess != null) {

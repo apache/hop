@@ -19,6 +19,7 @@ package org.apache.hop.workflow.actions.deletefiles;
 
 import com.google.common.collect.ArrayListMultimap;
 import com.google.common.collect.Multimap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -91,17 +92,13 @@ public class ActionDeleteFiles extends ActionBase {
   @Override
   public Result execute(Result result, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.arguments.from_previous", isArgFromPrevious());
-            put("hop.files.recursive", isIncludeSubfolders());
-            put(
-                "hop.files.arguments.configured.count",
-                (long) (getFileItems() == null ? 0 : getFileItems().size()));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.arguments.from_previous", isArgFromPrevious());
+    attributes.put("hop.files.recursive", isIncludeSubfolders());
+    attributes.put(
+        "hop.files.arguments.configured.count",
+        (long) (getFileItems() == null ? 0 : getFileItems().size()));
+    ExecutionAttributes.merge(this, attributes);
     List<RowMetaAndData> resultRows = result.getRows();
 
     int numberOfErrFiles = 0;

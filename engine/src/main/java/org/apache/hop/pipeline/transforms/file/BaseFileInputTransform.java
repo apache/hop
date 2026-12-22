@@ -170,7 +170,7 @@ public abstract class BaseFileInputTransform<
   @Override
   public void addDataVolumeIn(long bytes) {
     if (bytes > 0) {
-      dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bytes;
+      super.addDataVolumeIn(bytes);
     }
   }
 

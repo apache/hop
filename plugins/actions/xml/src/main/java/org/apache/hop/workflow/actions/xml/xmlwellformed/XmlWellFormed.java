@@ -19,7 +19,9 @@ package org.apache.hop.workflow.actions.xml.xmlwellformed;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.Getter;
@@ -143,18 +145,14 @@ public class XmlWellFormed extends ActionBase implements Cloneable, IAction {
   @Override
   public Result execute(Result previousResult, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.xml.from_previous", argFromPrevious);
-            put("hop.action.xml.include_subfolders", includeSubfolders);
-            put(
-                "hop.action.xml.configured_entry_count",
-                (long) (sourceFileFolders == null ? 0 : sourceFileFolders.size()));
-            put("hop.action.xml.result_filename_mode", getResultFilenames());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.xml.from_previous", argFromPrevious);
+    attributes.put("hop.action.xml.include_subfolders", includeSubfolders);
+    attributes.put(
+        "hop.action.xml.configured_entry_count",
+        (long) (sourceFileFolders == null ? 0 : sourceFileFolders.size()));
+    attributes.put("hop.action.xml.result_filename_mode", getResultFilenames());
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
     result.setNrErrors(1);
     result.setResult(false);

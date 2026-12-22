@@ -1026,6 +1026,10 @@ public class DatabaseMeta extends HopMetadataBase implements Cloneable, IHopMeta
     }
     try {
       return allDatabaseInterfaces.get();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      clearDatabaseInterfacesMap();
+      throw new HopRuntimeException(e);
     } catch (Exception e) {
       clearDatabaseInterfacesMap();
       // doCreate() above doesn't declare any exceptions so anything that comes out SHOULD be a

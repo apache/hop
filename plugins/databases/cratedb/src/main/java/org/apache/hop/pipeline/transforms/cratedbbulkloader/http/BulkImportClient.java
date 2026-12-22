@@ -69,7 +69,10 @@ public class BulkImportClient {
     final HttpResponse<String> httpResponse;
     try {
       httpResponse = client.send(request, HttpResponse.BodyHandlers.ofString());
-    } catch (IOException | InterruptedException e) {
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Couldn't process the request", e);
+    } catch (IOException e) {
       throw new HopException("Couldn't process the request", e);
     }
     // For crateDB there's no difference between 401 and 403, it always returns 401, and

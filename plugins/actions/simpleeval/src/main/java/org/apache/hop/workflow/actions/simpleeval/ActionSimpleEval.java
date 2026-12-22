@@ -19,7 +19,9 @@ package org.apache.hop.workflow.actions.simpleeval;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.Result;
@@ -345,14 +347,10 @@ public class ActionSimpleEval extends ActionBase implements Cloneable, IAction {
   @Override
   public Result execute(Result previousResult, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.eval.value_type", valueType == null ? null : valueType.name());
-            put("hop.action.eval.field_type", fieldType == null ? null : fieldType.name());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.eval.value_type", valueType == null ? null : valueType.name());
+    attributes.put("hop.action.eval.field_type", fieldType == null ? null : fieldType.name());
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
 
     result.setNrErrors(1);

@@ -26,6 +26,7 @@ import static org.apache.hop.pipeline.Pipeline.BitMaskStatus.PREPARING;
 import static org.apache.hop.pipeline.Pipeline.BitMaskStatus.RUNNING;
 import static org.apache.hop.pipeline.Pipeline.BitMaskStatus.STOPPED;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -1312,18 +1313,18 @@ public abstract class Pipeline
       // An extension point or thread launch can fail after earlier copies have started init.
       // Wait for those initializers before disposing the resources they may be acquiring.
       boolean interrupted = false;
-      for (Thread thread : threads) {
-        if (thread != null) {
-          while (thread.isAlive()) {
-            try {
-              thread.join();
-            } catch (InterruptedException interruption) {
-              interrupted = true;
+      try {
+        for (Thread thread : threads) {
+          if (thread != null) {
+            while (thread.isAlive()) {
+              try {
+                thread.join();
+              } catch (InterruptedException interruption) {
+                interrupted = true;
+              }
             }
           }
         }
-      }
-      try {
         disposeInitializedTransforms();
       } catch (Throwable cleanupFailure) {
         if (cleanupFailure != e) {
@@ -1338,8 +1339,9 @@ public abstract class Pipeline
     }
 
     for (int i = 0; i < threads.length; i++) {
+      // Interrupted or not, the pipeline only goes on once every transform has initialized
+      Uninterruptibles.joinUninterruptibly(threads[i]);
       try {
-        threads[i].join();
         ExtensionPointHandler.callExtensionPoint(
             log, this, HopExtensionPoint.TransformAfterInitialize.id, initThreads[i]);
       } catch (Exception ex) {
@@ -2133,6 +2135,7 @@ public abstract class Pipeline
         }
       }
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       throw new HopRuntimeException("Waiting for pipeline to be finished interrupted!", e);
     }
   }

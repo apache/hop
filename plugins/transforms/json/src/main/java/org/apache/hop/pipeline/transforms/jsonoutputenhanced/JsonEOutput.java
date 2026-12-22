@@ -871,7 +871,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
       data.writer.flush();
       if (data.countingStream != null) {
         long written = data.countingStream.getCount();
-        dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+        addDataVolumeOut(written);
         if (!data.isBeamContext() && written > 0 && data.openedFilename != null) {
           try {
             FileObject outFile = HopVfs.getFileObject(data.openedFilename, this);

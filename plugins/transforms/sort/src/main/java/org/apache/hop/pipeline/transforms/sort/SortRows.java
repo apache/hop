@@ -209,7 +209,7 @@ public class SortRows extends BaseTransform<SortRowsMeta, SortRowsData> {
         gzos.close(); // close gzip stream
       }
       counting.close(); // close counting (and underlying file stream)
-      dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + counting.getCount();
+      addDataVolumeOut(counting.getCount());
 
       // How much memory do we have left?
       //
@@ -341,9 +341,7 @@ public class SortRows extends BaseTransform<SortRowsMeta, SortRowsData> {
           GZIPInputStream gzfi = (data.compressFiles) ? data.gzis.get(smallest) : null;
           try {
             if (smallest < data.countingInputStreams.size()) {
-              dataVolumeIn =
-                  (dataVolumeIn != null ? dataVolumeIn : 0L)
-                      + data.countingInputStreams.get(smallest).getCount();
+              addDataVolumeIn(data.countingInputStreams.get(smallest).getCount());
             }
             di.close();
             fi.close();

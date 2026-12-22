@@ -492,6 +492,9 @@ public final class RestDatabricksJobsClient implements DatabricksJobsClient {
       return body;
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Databricks API call failed: " + method + " " + path, e);
     } catch (Exception e) {
       throw new HopException("Databricks API call failed: " + method + " " + path, e);
     }

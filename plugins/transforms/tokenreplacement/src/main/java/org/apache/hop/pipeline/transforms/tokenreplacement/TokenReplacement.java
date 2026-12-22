@@ -273,7 +273,7 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
         try {
           if (data.currentCountingInputStream != null) {
             long bytesIn = data.currentCountingInputStream.getCount();
-            dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bytesIn;
+            addDataVolumeIn(bytesIn);
             if (!Utils.isEmpty(inputFilename) && bytesIn > 0) {
               try {
                 FileObject inFile = HopVfs.getFileObject(inputFilename, variables);
@@ -497,7 +497,7 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
         if (writer != null) {
           if (writer instanceof CountingOutputStream cos) {
             long written = cos.getCount();
-            dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+            addDataVolumeOut(written);
             if (!data.isBeamContext() && written > 0 && outIndex < outputNames.size()) {
               try {
                 FileObject outFile = HopVfs.getFileObject(outputNames.get(outIndex), variables);

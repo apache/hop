@@ -23,6 +23,7 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.Getter;
@@ -113,15 +114,11 @@ public class ActionSql extends ActionBase implements Cloneable, IAction {
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.sql.from_file", isSqlFromFile());
-            put("hop.action.sql.variable_substitution", isUseVariableSubstitution());
-            put("hop.action.sql.single_statement", isSendOneStatement());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.sql.from_file", isSqlFromFile());
+    attributes.put("hop.action.sql.variable_substitution", isUseVariableSubstitution());
+    attributes.put("hop.action.sql.single_statement", isSendOneStatement());
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
 
     DatabaseMeta databaseMeta = parentWorkflowMeta.findDatabase(connection, getVariables());

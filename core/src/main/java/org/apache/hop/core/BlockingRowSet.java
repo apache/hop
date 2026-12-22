@@ -69,9 +69,8 @@ public class BlockingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
   public boolean putRowWait(IRowMeta rowMeta, Object[] rowData, long time, TimeUnit tu) {
     this.rowMeta = rowMeta;
     try {
-
-      return queArray.offer(rowData, time, tu);
-    } catch (InterruptedException | NullPointerException e) {
+      return UninterruptibleQueues.offer(queArray, rowData, time, tu);
+    } catch (NullPointerException e) {
       return false;
     }
   }
@@ -107,11 +106,7 @@ public class BlockingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
   @Override
   public Object[] getRowWait(long timeout, TimeUnit tu) {
 
-    try {
-      return queArray.poll(timeout, tu);
-    } catch (InterruptedException e) {
-      return null;
-    }
+    return UninterruptibleQueues.poll(queArray, timeout, tu);
   }
 
   @Override

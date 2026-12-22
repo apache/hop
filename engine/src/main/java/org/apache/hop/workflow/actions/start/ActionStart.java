@@ -120,6 +120,7 @@ public class ActionStart extends ActionBase implements Cloneable, IAction {
         }
       }
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       throw new HopWorkflowException(e);
     }
     previousResult.setResult(true);

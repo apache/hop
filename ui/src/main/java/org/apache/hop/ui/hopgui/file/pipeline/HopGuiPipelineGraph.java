@@ -17,8 +17,7 @@
 
 package org.apache.hop.ui.hopgui.file.pipeline;
 
-import static java.lang.Thread.sleep;
-
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.io.OutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -37,6 +36,7 @@ import java.util.Set;
 import java.util.Timer;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.Getter;
 import lombok.Setter;
@@ -5309,6 +5309,7 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
    * @param before set to true if you want to have the fields going INTO the transform, false if you
    *     want to see all the fields that exit the transform.
    */
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   private void inputOutputFields(TransformMeta transformMeta, boolean before) {
     redraw();
 
@@ -5325,11 +5326,7 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
             IProgressMonitor monitor = pmd.getProgressMonitor();
             while (pmd.getShell() == null
                 || (!pmd.getShell().isDisposed() && !monitor.isCanceled())) {
-              try {
-                sleep(250);
-              } catch (InterruptedException e) {
-                // Ignore
-              }
+              Uninterruptibles.sleepUninterruptibly(250, TimeUnit.MILLISECONDS);
             }
 
             if (monitor.isCanceled()) { // Disconnect and see what happens!

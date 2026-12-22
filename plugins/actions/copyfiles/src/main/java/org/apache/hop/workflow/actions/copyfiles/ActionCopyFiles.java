@@ -23,7 +23,9 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
@@ -201,23 +203,19 @@ public class ActionCopyFiles extends ActionBase implements ILegacyXml {
   @Override
   public Result execute(Result previousResult, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.arguments.from_previous", isArgFromPrevious());
-            put(
-                "hop.files.arguments.configured.count",
-                (long) (getFileRows() == null ? 0 : getFileRows().size()));
-            put("hop.files.recursive", isIncludeSubFolders());
-            put("hop.files.empty_folders.copy", isCopyEmptyFolders());
-            put("hop.files.overwrite", isOverwriteFiles());
-            put("hop.files.source.remove", isRemoveSourceFiles());
-            put("hop.files.destination.is_file", isDestinationIsAFile());
-            put("hop.files.destination.create_folder", isCreateDestinationFolder());
-            put("hop.files.result.add", isAddResultFilenames());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.arguments.from_previous", isArgFromPrevious());
+    attributes.put(
+        "hop.files.arguments.configured.count",
+        (long) (getFileRows() == null ? 0 : getFileRows().size()));
+    attributes.put("hop.files.recursive", isIncludeSubFolders());
+    attributes.put("hop.files.empty_folders.copy", isCopyEmptyFolders());
+    attributes.put("hop.files.overwrite", isOverwriteFiles());
+    attributes.put("hop.files.source.remove", isRemoveSourceFiles());
+    attributes.put("hop.files.destination.is_file", isDestinationIsAFile());
+    attributes.put("hop.files.destination.create_folder", isCreateDestinationFolder());
+    attributes.put("hop.files.result.add", isAddResultFilenames());
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
 
     List<RowMetaAndData> rows = result.getRows();

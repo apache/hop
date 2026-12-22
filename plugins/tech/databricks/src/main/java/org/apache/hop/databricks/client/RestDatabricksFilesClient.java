@@ -140,6 +140,9 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       }
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to upload " + localFile + " to " + path + " via Files API", e);
     } catch (Exception e) {
       throw new HopException("Failed to upload " + localFile + " to " + path + " via Files API", e);
     }
@@ -197,6 +200,9 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       return WorkspaceFileMetadata.ofFile(size);
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to get metadata for " + path, e);
     } catch (Exception e) {
       throw new HopException("Failed to get metadata for " + path, e);
     }
@@ -252,6 +258,9 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       return WorkspaceFileMetadata.missing();
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to get metadata for " + absolutePath, e);
     } catch (Exception e) {
       throw new HopException("Failed to get metadata for " + absolutePath, e);
     }
@@ -292,6 +301,9 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       return Optional.of(new String(bytes, StandardCharsets.UTF_8));
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to download " + path, e);
     } catch (Exception e) {
       throw new HopException("Failed to download " + path, e);
     }
@@ -334,6 +346,9 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       return response.body();
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to open stream for " + path, e);
     } catch (Exception e) {
       throw new HopException("Failed to open stream for " + path, e);
     }
@@ -388,6 +403,9 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       return all;
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to list directory " + path, e);
     } catch (Exception e) {
       throw new HopException("Failed to list directory " + path, e);
     }
@@ -466,6 +484,9 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       }
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to create directory " + path, e);
     } catch (Exception e) {
       throw new HopException("Failed to create directory " + path, e);
     }
@@ -503,6 +524,9 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       }
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to delete file " + path, e);
     } catch (Exception e) {
       throw new HopException("Failed to delete file " + path, e);
     }
@@ -560,6 +584,9 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       }
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to delete directory " + path, e);
     } catch (Exception e) {
       throw new HopException("Failed to delete directory " + path, e);
     }

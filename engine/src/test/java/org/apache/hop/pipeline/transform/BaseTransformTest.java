@@ -43,6 +43,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -121,6 +125,49 @@ class BaseTransformTest {
                 mockHelper.pipeline)
             .getLogLevel();
     assertNull(logLevel);
+  }
+
+  /** Threads that add data volume at the same time lose none of the bytes. */
+  @Test
+  void testDataVolumeAddedFromSeveralThreadsLosesNothing() throws Exception {
+    BaseTransform<ITransformMeta, ITransformData> baseTransform =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    assertNull(baseTransform.dataVolumeIn, "Nothing is counted before a transform adds bytes");
+
+    int threads = 4;
+    int adds = 100_000;
+    ExecutorService pool = Executors.newFixedThreadPool(threads);
+    try {
+      CountDownLatch start = new CountDownLatch(1);
+      List<Future<?>> futures = new ArrayList<>();
+      for (int t = 0; t < threads; t++) {
+        futures.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  for (int i = 0; i < adds; i++) {
+                    baseTransform.addDataVolumeIn(1);
+                    baseTransform.addDataVolumeOut(2);
+                  }
+                  return null;
+                }));
+      }
+      start.countDown();
+      for (Future<?> future : futures) {
+        future.get(60, TimeUnit.SECONDS);
+      }
+    } finally {
+      pool.shutdownNow();
+    }
+
+    assertEquals((long) threads * adds, baseTransform.dataVolumeIn);
+    assertEquals(2L * threads * adds, baseTransform.dataVolumeOut);
   }
 
   /** The buffer sizes shown in the metrics are the rows waiting in every row set, not the first. */

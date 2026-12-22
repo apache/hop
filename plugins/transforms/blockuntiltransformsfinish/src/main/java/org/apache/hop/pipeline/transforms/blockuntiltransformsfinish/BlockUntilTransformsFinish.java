@@ -17,9 +17,11 @@
 
 package org.apache.hop.pipeline.transforms.blockuntiltransformsfinish;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.execution.context.ExecutionContexts;
@@ -144,11 +146,7 @@ public class BlockUntilTransformsFinish
       }
 
       if (data.continueLoop) {
-        try {
-          Thread.sleep(20);
-        } catch (Exception e) {
-          // ignore
-        }
+        Uninterruptibles.sleepUninterruptibly(20, TimeUnit.MILLISECONDS);
       }
     }
 

@@ -17,7 +17,9 @@
 
 package org.apache.hop.workflow.actions.deletefolders;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -134,19 +136,15 @@ public class ActionDeleteFolders extends ActionBase {
   @Override
   public Result execute(Result result, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.arguments.from_previous", isArgFromPrevious());
-            put(
-                "hop.files.arguments.configured.count",
-                (long) (getFileItems() == null ? 0 : getFileItems().size()));
-            put(
-                "hop.files.success.condition",
-                getSuccessCondition() == null ? null : getSuccessCondition().getCode());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.arguments.from_previous", isArgFromPrevious());
+    attributes.put(
+        "hop.files.arguments.configured.count",
+        (long) (getFileItems() == null ? 0 : getFileItems().size()));
+    attributes.put(
+        "hop.files.success.condition",
+        getSuccessCondition() == null ? null : getSuccessCondition().getCode());
+    ExecutionAttributes.merge(this, attributes);
     List<RowMetaAndData> rows = result.getRows();
 
     result.setNrErrors(1);

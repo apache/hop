@@ -100,13 +100,8 @@ public class ActionAbort extends ActionBase implements Cloneable, IAction, ILega
 
     ExecutionAttributes.merge(
         this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.abort.message.log_level",
-                getMessageLogLevel() == null ? LogLevel.ERROR.name() : getMessageLogLevel().name());
-          }
-        });
+        "hop.abort.message.log_level",
+        getMessageLogLevel() == null ? LogLevel.ERROR.name() : getMessageLogLevel().name());
     try {
       String msg = resolve(getMessageAbort());
 

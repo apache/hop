@@ -54,6 +54,7 @@ public class AnalyseImpactProgressDialog {
     this.impact = impact;
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public boolean open() {
     IRunnableWithProgress op =
         monitor -> {

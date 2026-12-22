@@ -207,7 +207,7 @@ public class JoinRows extends BaseTransform<JoinRowsMeta, JoinRowsData> {
         if (data.position[filenr] >= data.size[filenr]) {
           try {
             if (data.fileInputStream[filenr] instanceof CountingInputStream cis) {
-              dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + cis.getCount();
+              addDataVolumeIn(cis.getCount());
             }
             data.dataInputStream[filenr].close();
             data.fileInputStream[filenr].close();
@@ -465,7 +465,7 @@ public class JoinRows extends BaseTransform<JoinRowsMeta, JoinRowsData> {
       try {
         data.dataOutputStream[data.filenr].close();
         if (data.fileOutputStream[data.filenr] instanceof CountingOutputStream cos) {
-          dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + cos.getCount();
+          addDataVolumeOut(cos.getCount());
         }
         data.fileOutputStream[data.filenr].close();
         data.dataOutputStream[data.filenr] = null;

@@ -21,7 +21,9 @@ import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.Getter;
@@ -185,24 +187,20 @@ public class ActionMoveFiles extends ActionBase implements Cloneable, IAction {
   @Override
   public Result execute(Result result, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.arguments.from_previous", isArgFromPrevious());
-            put(
-                "hop.files.arguments.configured.count",
-                (long) (getFilesToMove() == null ? 0 : getFilesToMove().size()));
-            put("hop.files.recursive", isIncludeSubfolders());
-            put("hop.files.simulation", isSimulate());
-            put("hop.files.empty_folders.move", isMoveEmptyFolders());
-            put("hop.files.destination.is_file", isDestinationIsAFile());
-            put("hop.files.destination.create_folder", isCreateDestinationFolder());
-            put("hop.files.structure.flatten", isDoNotKeepFolderStructure());
-            put("hop.files.result.add", isAddResultFilenames());
-            put("hop.files.success.condition", getSuccessCondition());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.arguments.from_previous", isArgFromPrevious());
+    attributes.put(
+        "hop.files.arguments.configured.count",
+        (long) (getFilesToMove() == null ? 0 : getFilesToMove().size()));
+    attributes.put("hop.files.recursive", isIncludeSubfolders());
+    attributes.put("hop.files.simulation", isSimulate());
+    attributes.put("hop.files.empty_folders.move", isMoveEmptyFolders());
+    attributes.put("hop.files.destination.is_file", isDestinationIsAFile());
+    attributes.put("hop.files.destination.create_folder", isCreateDestinationFolder());
+    attributes.put("hop.files.structure.flatten", isDoNotKeepFolderStructure());
+    attributes.put("hop.files.result.add", isAddResultFilenames());
+    attributes.put("hop.files.success.condition", getSuccessCondition());
+    ExecutionAttributes.merge(this, attributes);
     List<RowMetaAndData> rows = result.getRows();
     RowMetaAndData resultRow = null;
     result.setNrErrors(1);

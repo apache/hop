@@ -17,6 +17,7 @@
 
 package org.apache.hop.workflow.actions.repeat;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -25,6 +26,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -236,11 +238,7 @@ public class Repeat extends ActionBase implements IAction, Cloneable {
         long startTime = System.currentTimeMillis();
         while (!parentWorkflow.isStopped()
             && (System.currentTimeMillis() - startTime < delayInMs)) {
-          try {
-            Thread.sleep(100);
-          } catch (Exception e) {
-            // Ignore
-          }
+          Uninterruptibles.sleepUninterruptibly(100, TimeUnit.MILLISECONDS);
         }
       }
     }

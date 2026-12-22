@@ -17,8 +17,10 @@
 
 package org.apache.hop.workflow.actions.checkdbconnection;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.CheckResult;
@@ -92,13 +94,8 @@ public class ActionCheckDbConnections extends ActionBase implements Cloneable, I
 
     ExecutionAttributes.merge(
         this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.db.connections.configured.count",
-                (long) (getConnections() == null ? 0 : getConnections().size()));
-          }
-        });
+        "hop.db.connections.configured.count",
+        (long) (getConnections() == null ? 0 : getConnections().size()));
     result.setResult(true);
     int nrErrors = 0;
     int nrSuccess = 0;
@@ -169,11 +166,7 @@ public class ActionCheckDbConnections extends ActionBase implements Cloneable, I
 
                   continueLoop = false;
                 } else {
-                  try {
-                    Thread.sleep(100);
-                  } catch (Exception e) {
-                    // Ignore sleep errors
-                  }
+                  Uninterruptibles.sleepUninterruptibly(100, TimeUnit.MILLISECONDS);
                 }
               }
             }

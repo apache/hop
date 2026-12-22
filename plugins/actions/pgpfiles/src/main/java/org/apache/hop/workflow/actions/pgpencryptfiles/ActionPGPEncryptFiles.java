@@ -21,7 +21,9 @@ import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.Getter;
@@ -234,18 +236,14 @@ public class ActionPGPEncryptFiles extends ActionBase implements Cloneable, IAct
   @Override
   public Result execute(Result result, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.pgp.from_previous", isArgFromPrevious());
-            put("hop.action.pgp.ascii_mode", isAsciiMode());
-            put("hop.action.pgp.include_subfolders", isIncludeSubFolders());
-            put(
-                "hop.action.pgp.configured_entry_count",
-                (long) (getPgpFiles() == null ? 0 : getPgpFiles().size()));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.pgp.from_previous", isArgFromPrevious());
+    attributes.put("hop.action.pgp.ascii_mode", isAsciiMode());
+    attributes.put("hop.action.pgp.include_subfolders", isIncludeSubFolders());
+    attributes.put(
+        "hop.action.pgp.configured_entry_count",
+        (long) (getPgpFiles() == null ? 0 : getPgpFiles().size()));
+    ExecutionAttributes.merge(this, attributes);
     result.setNrErrors(1);
     result.setResult(false);
 

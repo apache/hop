@@ -503,7 +503,7 @@ public class JsonInput extends BaseFileInputTransform<JsonInputMeta, JsonInputDa
               parseNextInputToRowSet(countingIn);
             } finally {
               long bytesRead = countingIn.getCount();
-              dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bytesRead;
+              addDataVolumeIn(bytesRead);
               if (data.file != null && bytesRead > 0) {
                 try {
                   LineageFileIoEmitter.emitTransformFileIo(

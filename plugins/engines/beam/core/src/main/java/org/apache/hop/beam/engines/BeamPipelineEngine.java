@@ -17,6 +17,7 @@
 
 package org.apache.hop.beam.engines;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
@@ -30,6 +31,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.beam.runners.core.metrics.DefaultMetricResults;
@@ -460,6 +462,9 @@ public abstract class BeamPipelineEngine extends Variables
                     if (refreshTimer != null) {
                       ExecutorUtil.cleanup(refreshTimer);
                     }
+                  } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new HopRuntimeException("Error post-processing a beam pipeline", e);
                   } catch (Exception e) {
                     throw new HopRuntimeException("Error post-processing a beam pipeline", e);
                   }
@@ -775,11 +780,7 @@ public abstract class BeamPipelineEngine extends Variables
   @Override
   public void waitUntilFinished() {
     while ((running || paused || readyToStart || completionPending) && !(stopped || finished)) {
-      try {
-        Thread.sleep(100);
-      } catch (Exception e) {
-        // ignore
-      }
+      Uninterruptibles.sleepUninterruptibly(100, TimeUnit.MILLISECONDS);
     }
   }
 

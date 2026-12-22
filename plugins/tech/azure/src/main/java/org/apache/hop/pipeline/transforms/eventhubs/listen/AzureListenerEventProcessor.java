@@ -243,6 +243,11 @@ public class AzureListenerEventProcessor implements IEventProcessor {
             context.checkpoint(data).get();
           }
         }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        azureTransform.logError("Processing failed for an event: " + e.toString(), e);
+        azureTransform.setErrors(1);
+        azureTransform.stopAll();
       } catch (Exception e) {
         azureTransform.logError("Processing failed for an event: " + e.toString(), e);
         azureTransform.setErrors(1);
@@ -287,6 +292,9 @@ public class AzureListenerEventProcessor implements IEventProcessor {
     //
     try {
       lastContext.checkpoint(lastData).get();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Failed to do checkpoint", e);
     } catch (Exception e) {
       throw new HopException("Failed to do checkpoint", e);
     }

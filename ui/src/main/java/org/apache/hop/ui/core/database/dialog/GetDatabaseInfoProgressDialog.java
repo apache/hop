@@ -55,6 +55,7 @@ public class GetDatabaseInfoProgressDialog {
     this.databaseMeta = databaseMeta;
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public DatabaseMetaInformation open() {
     final DatabaseMetaInformation dmi = new DatabaseMetaInformation(variables, databaseMeta);
 

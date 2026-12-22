@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.apache.commons.vfs2.FileObject;
@@ -172,7 +173,7 @@ public class PipelineDebugPanel {
   private long lastFindIndex = -1L;
   private String lastFindQuery = "";
   private boolean findingRow;
-  private volatile int findGeneration;
+  private final AtomicInteger findGeneration = new AtomicInteger();
   private final Table transforms;
   private final Table hops;
   private final Composite rowHost;
@@ -1852,7 +1853,7 @@ public class PipelineDebugPanel {
       toolTip = "i18n::PipelineDebugPanel.Rows.ClearFind.Tooltip",
       image = "ui/images/clear.svg")
   public void clearFind() {
-    findGeneration++;
+    findGeneration.incrementAndGet();
     findingRow = false;
     lastFindIndex = -1L;
     lastFindQuery = "";
@@ -1891,7 +1892,7 @@ public class PipelineDebugPanel {
     long stored = hop.storedCount();
     String hopKey = hopKey(hop);
     String needle = query.toLowerCase(Locale.ROOT);
-    int generation = ++findGeneration;
+    int generation = findGeneration.incrementAndGet();
     findingRow = true;
     pinStatus(text("PipelineDebugPanel.Rows.Searching"));
     refresh();
@@ -1906,7 +1907,9 @@ public class PipelineDebugPanel {
                 () -> findingRow = false,
                 foundIndex -> {
                   findingRow = false;
-                  if (generation != findGeneration || display.isDisposed() || status.isDisposed()) {
+                  if (generation != findGeneration.get()
+                      || display.isDisposed()
+                      || status.isDisposed()) {
                     return;
                   }
                   refresh();
@@ -1938,7 +1941,7 @@ public class PipelineDebugPanel {
       CursorRowSet hop, IRowMeta rowMeta, long stored, long start, String needle, int generation) {
     long limit = Math.min(stored, Integer.MAX_VALUE);
     for (long index = start; index < limit; index++) {
-      if (generation != findGeneration) {
+      if (generation != findGeneration.get()) {
         return -1L;
       }
       if (rowContains(rowMeta, hop.copyStoredRow((int) index), needle)) {

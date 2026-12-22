@@ -18,6 +18,8 @@
 package org.apache.hop.workflow.actions.snmptrap;
 
 import java.net.InetAddress;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.annotations.Action;
@@ -302,23 +304,15 @@ public class ActionSNMPTrap extends ActionBase implements Cloneable, IAction {
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.action.snmp.target_mode",
-                "community".equals(targettype)
-                    ? "community"
-                    : "user".equals(targettype) ? "user" : null);
-            put(
-                "hop.action.snmp.timeout_ms",
-                (long) Const.toInt(resolve(timeout), DEFAULT_TIME_OUT));
-            put(
-                "hop.action.snmp.retry_count",
-                (long) Const.toInt(resolve(nrretry), DEFAULT_RETRIES));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.action.snmp.target_mode",
+        "community".equals(targettype) ? "community" : "user".equals(targettype) ? "user" : null);
+    attributes.put(
+        "hop.action.snmp.timeout_ms", (long) Const.toInt(resolve(timeout), DEFAULT_TIME_OUT));
+    attributes.put(
+        "hop.action.snmp.retry_count", (long) Const.toInt(resolve(nrretry), DEFAULT_RETRIES));
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
     result.setNrErrors(1);
     result.setResult(false);

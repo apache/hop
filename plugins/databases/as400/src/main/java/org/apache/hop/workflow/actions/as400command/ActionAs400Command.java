@@ -257,6 +257,14 @@ public class ActionAs400Command extends ActionBase implements Cloneable, IAction
         result.setNrErrors(1);
         result.setResult(false);
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      logError(
+          BaseMessages.getString(
+              PKG, "ActionAs400Command.Log.CommandFailed", serverString, commandString),
+          e);
+      result.setNrErrors(1);
+      result.setResult(false);
     } catch (Exception e) {
       logError(
           BaseMessages.getString(

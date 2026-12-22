@@ -872,7 +872,7 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
       return;
     }
     long written = countingStream.getCount();
-    dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+    addDataVolumeOut(written);
     if (isDetailed() && writer.getFooter() != null) {
       logDetailed(
           BaseMessages.getString(

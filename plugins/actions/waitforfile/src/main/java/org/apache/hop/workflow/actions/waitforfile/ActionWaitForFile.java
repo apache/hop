@@ -234,6 +234,7 @@ public class ActionWaitForFile extends ActionBase implements Cloneable, IAction 
                 Thread.sleep(sleepTime * 1000);
               }
             } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
               // something strange happened
               result.setResult(false);
               continueLoop = false;
@@ -268,6 +269,7 @@ public class ActionWaitForFile extends ActionBase implements Cloneable, IAction 
               }
               Thread.sleep(iCycleTime * 1000);
             } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
               // something strange happened
               result.setResult(false);
               continueLoop = false;

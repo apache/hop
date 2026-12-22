@@ -17,11 +17,13 @@
 
 package org.apache.hop.ui.hopgui.file.pipeline.delegates;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import lombok.Getter;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.ICheckResultSource;
@@ -205,6 +207,7 @@ public class HopGuiPipelineCheckDelegate {
     wTree.setRedraw(true);
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public void checkPipeline() {
     try {
       final List<ICheckResult> remarks = new ArrayList<>();
@@ -225,11 +228,7 @@ public class HopGuiPipelineCheckDelegate {
             IProgressMonitor monitor = monitorDialog.getProgressMonitor();
             while (monitorDialog.getShell() == null
                 || (!monitorDialog.getShell().isDisposed() && !monitor.isCanceled())) {
-              try {
-                Thread.sleep(250);
-              } catch (InterruptedException e) {
-                // Ignore sleep interruption exception
-              }
+              Uninterruptibles.sleepUninterruptibly(250, TimeUnit.MILLISECONDS);
             }
 
             // Disconnect and see what happens!

@@ -163,6 +163,11 @@ public class TeraFast extends BaseTransform<TeraFastMeta, TeraFastData> {
           }
           logBasic(BaseMessages.getString(PKG, "TeraFast.Log.ExitValueFastloadPath", "" + exitVal));
         }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        logError(BaseMessages.getString(PKG, "TeraFast.Log.ErrorInTransform"), e);
+        this.setErrors(1);
+        stopAll();
       } catch (Exception e) {
         logError(BaseMessages.getString(PKG, "TeraFast.Log.ErrorInTransform"), e);
         this.setErrors(1);
@@ -463,6 +468,7 @@ public class TeraFast extends BaseTransform<TeraFastMeta, TeraFastData> {
         }
       }
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       setErrors(1);
       logError("Unexpected error encountered while finishing the fastload process", e);
     }

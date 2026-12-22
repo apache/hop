@@ -217,6 +217,7 @@ public class RowGenerator extends BaseTransform<RowGeneratorMeta, RowGeneratorDa
         try {
           Thread.sleep(data.delay);
         } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
           throw new HopException(e);
         }
       }

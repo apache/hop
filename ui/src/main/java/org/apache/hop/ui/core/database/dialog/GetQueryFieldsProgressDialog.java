@@ -56,6 +56,7 @@ public class GetQueryFieldsProgressDialog {
     this.sql = sql;
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public IRowMeta open() {
     IRunnableWithProgress op =
         monitor -> {

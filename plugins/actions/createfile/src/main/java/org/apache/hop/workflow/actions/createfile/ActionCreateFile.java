@@ -18,7 +18,9 @@
 package org.apache.hop.workflow.actions.createfile;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.vfs2.FileObject;
@@ -89,14 +91,10 @@ public class ActionCreateFile extends ActionBase implements Cloneable {
   @Override
   public Result execute(Result result, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.fail_if_exists", isFailIfFileExists());
-            put("hop.files.result.add", isAddFilenameToResult());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.fail_if_exists", isFailIfFileExists());
+    attributes.put("hop.files.result.add", isAddFilenameToResult());
+    ExecutionAttributes.merge(this, attributes);
     result.setResult(false);
 
     if (filename != null) {

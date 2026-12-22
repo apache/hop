@@ -188,12 +188,21 @@ public class ExecCql extends ActionBase implements IAction {
               }
             }
           }
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          log.logError("Error executing CQL statements...", e);
+          result.increaseErrors(1L);
+          result.setResult(false);
         } catch (Exception e) {
           log.logError("Error executing CQL statements...", e);
           result.increaseErrors(1L);
           result.setResult(false);
         }
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException(
+          "Error executing CQL on Cassandra connection " + cassandraConnection.getName(), e);
     } catch (Exception e) {
       throw new HopException(
           "Error executing CQL on Cassandra connection " + cassandraConnection.getName(), e);

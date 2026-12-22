@@ -23,7 +23,9 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.Getter;
 import lombok.Setter;
@@ -194,18 +196,14 @@ public class ActionUnZip extends ActionBase implements Cloneable, IAction {
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.unzip.from_previous", isFromPrevious());
-            put("hop.action.unzip.root_zip", isRootZip());
-            put(
-                "hop.action.unzip.file_exists_mode",
-                getIfFileExist() == null ? null : getIfFileExist().name());
-            put("hop.action.unzip.after_mode", (long) afterUnzip);
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.unzip.from_previous", isFromPrevious());
+    attributes.put("hop.action.unzip.root_zip", isRootZip());
+    attributes.put(
+        "hop.action.unzip.file_exists_mode",
+        getIfFileExist() == null ? null : getIfFileExist().name());
+    attributes.put("hop.action.unzip.after_mode", (long) afterUnzip);
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
     result.setResult(false);
     result.setNrErrors(1);

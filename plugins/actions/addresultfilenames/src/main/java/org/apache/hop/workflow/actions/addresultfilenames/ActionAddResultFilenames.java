@@ -19,7 +19,9 @@ package org.apache.hop.workflow.actions.addresultfilenames;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.vfs2.FileObject;
@@ -88,18 +90,14 @@ public class ActionAddResultFilenames extends ActionBase implements Cloneable, I
   @Override
   public Result execute(Result result, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.arguments.from_previous", isArgFromPrevious());
-            put("hop.files.result.clear_before", isDeleteAllBefore());
-            put("hop.files.recursive", isIncludeSubFolders());
-            put(
-                "hop.files.arguments.configured.count",
-                (long) (getArguments() == null ? 0 : getArguments().size()));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.arguments.from_previous", isArgFromPrevious());
+    attributes.put("hop.files.result.clear_before", isDeleteAllBefore());
+    attributes.put("hop.files.recursive", isIncludeSubFolders());
+    attributes.put(
+        "hop.files.arguments.configured.count",
+        (long) (getArguments() == null ? 0 : getArguments().size()));
+    ExecutionAttributes.merge(this, attributes);
     List<RowMetaAndData> rows = result.getRows();
     RowMetaAndData resultRow;
 

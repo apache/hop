@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transform;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.base.Preconditions;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.io.Closeable;
 import java.io.IOException;
 import java.lang.invoke.MethodHandles;
@@ -1039,7 +1040,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
       }
       Long size = RowMeta.getRowSizeEstimateFromRow(row);
       long add = (size != null ? size : 0L);
-      dataVolume = (dataVolume != null ? dataVolume : 0L) + add;
+      synchronized (statusCountersLock) {
+        dataVolume = (dataVolume != null ? dataVolume : 0L) + add;
+      }
     } catch (Exception e) {
       // Skip calculation only; never throw so byte counting cannot break transforms
       if (log != null) {
@@ -1078,6 +1081,32 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
       return null;
     }
     return dataVolumeOut;
+  }
+
+  /**
+   * Adds bytes read from an actual InputStream to {@link #getDataVolumeIn()}. Use this rather than
+   * updating the field: a read-modify-write of a volatile field loses updates when two threads add
+   * at the same time.
+   *
+   * @param bytes the number of bytes read
+   */
+  public void addDataVolumeIn(long bytes) {
+    synchronized (statusCountersLock) {
+      dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bytes;
+    }
+  }
+
+  /**
+   * Adds bytes written to an actual OutputStream to {@link #getDataVolumeOut()}. Use this rather
+   * than updating the field: a read-modify-write of a volatile field loses updates when two threads
+   * add at the same time.
+   *
+   * @param bytes the number of bytes written
+   */
+  public void addDataVolumeOut(long bytes) {
+    synchronized (statusCountersLock) {
+      dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + bytes;
+    }
   }
 
   /**
@@ -1277,6 +1306,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
       try {
         Thread.sleep(1);
       } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
         throw new HopTransformException(e);
       }
     }
@@ -1299,12 +1329,8 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     if (!this.checkPipelineRunning) {
       int counter = 0;
       while (!pipeline.isRunning() && !stopped.get()) {
-        try {
-          Thread.sleep(1000);
-          counter++;
-        } catch (InterruptedException e) {
-          // Ignore
-        }
+        Uninterruptibles.sleepUninterruptibly(1, TimeUnit.SECONDS);
+        counter++;
         // wait 3s max
         if (counter >= 3) {
           break;
@@ -1461,12 +1487,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
             && !rs.isDone()
             && rs.size() >= upperBufferBoundary
             && !isStopped()) {
-          try {
-            // A real 1 ms pause: sleep(0, 1) did that until JDK 21, which sleeps 1 ns (JDK-8305092)
-            Thread.sleep(1);
-          } catch (InterruptedException e) {
-            // Ignore sleep interruption exception
-          }
+          Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
         }
 
         // Loop until we find room in the target rowset
@@ -1501,12 +1522,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
             && !rs.isDone()
             && rs.size() >= upperBufferBoundary
             && !isStopped()) {
-          try {
-            // A real 1 ms pause: sleep(0, 1) did that until JDK 21, which sleeps 1 ns (JDK-8305092)
-            Thread.sleep(1);
-          } catch (InterruptedException e) {
-            // Ignore sleep interruption exception
-          }
+          Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
         }
 
         try {
@@ -1790,11 +1806,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     //
     if (!this.checkPipelineRunning) {
       while (!pipeline.isRunning() && !stopped.get()) {
-        try {
-          Thread.sleep(1);
-        } catch (InterruptedException e) {
-          // Ignore sleep interruption exception
-        }
+        Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
       }
       this.checkPipelineRunning = true;
     }
@@ -1823,6 +1835,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
       try {
         Thread.sleep(100);
       } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
         throw new HopTransformException(e);
       }
     }
@@ -1883,12 +1896,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
           && !inputRowSet.isDone()
           && inputRowSet.size() <= lowerBufferBoundary
           && !isStopped()) {
-        try {
-          // A real 1 ms pause: sleep(0, 1) did that until JDK 21, which sleeps 1 ns (JDK-8305092)
-          Thread.sleep(1);
-        } catch (InterruptedException e) {
-          // Ignore sleep interruption exception
-        }
+        Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
       }
 
       // See if this transform is receiving partitioned data...
@@ -2272,6 +2280,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
       try {
         Thread.sleep(10);
       } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
         throw new HopTransformException(e);
       }
     }
@@ -2281,11 +2290,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     // started.
     if (!this.checkPipelineRunning) {
       while (!pipeline.isRunning() && !stopped.get()) {
-        try {
-          Thread.sleep(1);
-        } catch (InterruptedException e) {
-          // Ignore sleep interruption exception
-        }
+        Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
       }
       this.checkPipelineRunning = true;
     }
@@ -2299,12 +2304,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         && !rowSet.isDone()
         && rowSet.size() <= lowerBufferBoundary
         && !isStopped()) {
-      try {
-        // A real 1 ms pause: sleep(0, 1) did that until JDK 21, which sleeps 1 ns (JDK-8305092)
-        Thread.sleep(1);
-      } catch (InterruptedException e) {
-        // Ignore sleep interruption exception
-      }
+      Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
     }
 
     // Grab a row... If nothing received after a timeout, try again.

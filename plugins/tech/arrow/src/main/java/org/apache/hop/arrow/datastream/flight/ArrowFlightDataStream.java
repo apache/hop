@@ -347,6 +347,8 @@ public class ArrowFlightDataStream extends ArrowBaseDataStream {
     if (flightClient != null) {
       try {
         flightClient.close();
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
       } catch (Exception e) {
         // Ignore
       }

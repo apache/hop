@@ -534,7 +534,7 @@ public class PropertyInput extends BaseTransform<PropertyInputMeta, PropertyInpu
       return false;
     } finally {
       if (inputStream instanceof CountingInputStream cis) {
-        dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + cis.getCount();
+        addDataVolumeIn(cis.getCount());
       }
       BaseTransform.closeQuietly(inputStream);
     }

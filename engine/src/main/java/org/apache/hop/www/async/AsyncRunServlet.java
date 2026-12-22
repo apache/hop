@@ -285,7 +285,10 @@ public class AsyncRunServlet extends BaseHttpServlet implements IHopServerPlugin
         log.logError(CONST_ERROR_RUNNING_ASYNCHRONOUS_WEB_SERVICE, e);
       }
       response.setStatus(HttpServletResponse.SC_OK);
-    } catch (IOException | HopException | InterruptedException e) {
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      log.logError(CONST_ERROR_RUNNING_ASYNCHRONOUS_WEB_SERVICE, e);
+    } catch (IOException | HopException e) {
       log.logError(CONST_ERROR_RUNNING_ASYNCHRONOUS_WEB_SERVICE, e);
     }
   }

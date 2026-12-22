@@ -455,6 +455,7 @@ public class PyHop {
     try {
       blockingQueue.take();
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       log.logError("Waiting interrupted on the PyHop gateway server", e);
     }
   }

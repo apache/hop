@@ -352,6 +352,13 @@ public class ActionDatabricksJobRun extends ActionBase implements Cloneable, IAc
           logError(msg);
         }
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      result.setNrErrors(1);
+      result.setResult(false);
+      setResultVariable(
+          resultVariableError, e.getMessage() != null ? e.getMessage() : e.toString());
+      logError(BaseMessages.getString(PKG, "ActionDatabricksJobRun.Error.Execute"), e);
     } catch (Exception e) {
       result.setNrErrors(1);
       result.setResult(false);

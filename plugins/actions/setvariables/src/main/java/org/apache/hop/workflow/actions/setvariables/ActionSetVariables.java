@@ -22,7 +22,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
@@ -168,16 +170,12 @@ public class ActionSetVariables extends ActionBase implements Cloneable, IAction
   @Override
   public Result execute(Result result, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.variables.replace_variables", isReplaceVars());
-            put(
-                "hop.action.variables.configured_definition_count",
-                (long) (variableDefinitions == null ? 0 : variableDefinitions.size()));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.variables.replace_variables", isReplaceVars());
+    attributes.put(
+        "hop.action.variables.configured_definition_count",
+        (long) (variableDefinitions == null ? 0 : variableDefinitions.size()));
+    ExecutionAttributes.merge(this, attributes);
     result.setResult(true);
     result.setNrErrors(0);
     try {

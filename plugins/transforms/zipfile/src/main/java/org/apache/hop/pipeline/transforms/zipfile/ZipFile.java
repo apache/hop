@@ -403,10 +403,10 @@ public class ZipFile extends BaseTransform<ZipFileMeta, ZipFileData> {
       throw new HopException(BaseMessages.getString(PKG, "ZipFile.ErrorCreatingZip"), e);
     } finally {
       if (countingIn != null) {
-        dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + countingIn.getCount();
+        addDataVolumeIn(countingIn.getCount());
       }
       if (countingOut != null) {
-        dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + countingOut.getCount();
+        addDataVolumeOut(countingOut.getCount());
       }
     }
   }

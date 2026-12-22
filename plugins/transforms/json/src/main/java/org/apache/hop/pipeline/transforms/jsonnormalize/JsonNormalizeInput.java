@@ -390,7 +390,7 @@ public class JsonNormalizeInput
             data.currentRecords =
                 JsonNormalizeRecords.extractRecordsFromStream(countingIn, recordPath);
           } finally {
-            dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + countingIn.getCount();
+            addDataVolumeIn(countingIn.getCount());
             BaseTransform.closeQuietly(countingIn);
           }
         } else {

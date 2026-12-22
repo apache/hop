@@ -19,7 +19,9 @@ package org.apache.hop.workflow.actions.evaluatetablecontent;
 
 import com.google.common.annotations.VisibleForTesting;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.Const;
@@ -221,16 +223,12 @@ public class ActionEvalTableContent extends ActionBase {
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.db.query.custom", isUseCustomSql());
-            put("hop.db.query.variables.enabled", isUseVars());
-            put("hop.db.result.add_rows", isAddRowsResult());
-            put("hop.db.result.clear_before", isClearResultList());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.db.query.custom", isUseCustomSql());
+    attributes.put("hop.db.query.variables.enabled", isUseVars());
+    attributes.put("hop.db.result.add_rows", isAddRowsResult());
+    attributes.put("hop.db.result.clear_before", isClearResultList());
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
     result.setResult(false);
 

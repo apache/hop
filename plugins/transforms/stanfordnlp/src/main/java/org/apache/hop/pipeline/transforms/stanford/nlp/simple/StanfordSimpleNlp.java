@@ -95,31 +95,35 @@ public class StanfordSimpleNlp extends BaseTransform<StanfordSimpleNlpMeta, Stan
   private void awaitJobs(final long timeoutMillis) {
     boolean interrupted = false;
     final long deadline = System.currentTimeMillis() + timeoutMillis;
-    synchronized (lock) {
-      long remaining = timeoutMillis;
-      while (jobs > 0 && remaining > 0) {
-        try {
-          lock.wait(remaining);
-        } catch (InterruptedException e) {
-          // Accepted work should finish before output is closed or resources are disposed, but an
-          // interrupted waiter must not hold up the transform or the pipeline.
-          interrupted = true;
+    try {
+      synchronized (lock) {
+        long remaining = timeoutMillis;
+        while (jobs > 0 && remaining > 0) {
+          try {
+            lock.wait(remaining);
+          } catch (InterruptedException e) {
+            // Accepted work should finish before output is closed or resources are disposed, but an
+            // interrupted waiter must not hold up the transform or the pipeline.
+            interrupted = true;
+          }
+          remaining = deadline - System.currentTimeMillis();
         }
-        remaining = deadline - System.currentTimeMillis();
+        if (jobs > 0) {
+          // A worker is stuck and no provider timeout applies. Do not block disposal forever: log
+          // and
+          // abandon the remaining jobs.
+          logBasic(
+              "Abandoning "
+                  + jobs
+                  + " asynchronous job(s) that did not finish within "
+                  + timeoutMillis
+                  + " ms");
+        }
       }
-      if (jobs > 0) {
-        // A worker is stuck and no provider timeout applies. Do not block disposal forever: log and
-        // abandon the remaining jobs.
-        logBasic(
-            "Abandoning "
-                + jobs
-                + " asynchronous job(s) that did not finish within "
-                + timeoutMillis
-                + " ms");
+    } finally {
+      if (interrupted) {
+        Thread.currentThread().interrupt();
       }
-    }
-    if (interrupted) {
-      Thread.currentThread().interrupt();
     }
   }
 
@@ -130,19 +134,22 @@ public class StanfordSimpleNlp extends BaseTransform<StanfordSimpleNlpMeta, Stan
    */
   private void awaitJobsUncapped() {
     boolean interrupted = false;
-    synchronized (lock) {
-      while (jobs > 0 && !isStopped()) {
-        try {
-          lock.wait(1_000L);
-        } catch (InterruptedException e) {
-          // Accepted work should finish before output is closed, but an interrupted waiter must
-          // not hold up the transform or the pipeline.
-          interrupted = true;
+    try {
+      synchronized (lock) {
+        while (jobs > 0 && !isStopped()) {
+          try {
+            lock.wait(1_000L);
+          } catch (InterruptedException e) {
+            // Accepted work should finish before output is closed, but an interrupted waiter must
+            // not hold up the transform or the pipeline.
+            interrupted = true;
+          }
         }
       }
-    }
-    if (interrupted) {
-      Thread.currentThread().interrupt();
+    } finally {
+      if (interrupted) {
+        Thread.currentThread().interrupt();
+      }
     }
   }
 

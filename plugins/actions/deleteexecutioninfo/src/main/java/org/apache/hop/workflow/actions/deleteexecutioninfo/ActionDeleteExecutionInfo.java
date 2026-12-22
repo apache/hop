@@ -131,23 +131,12 @@ public class ActionDeleteExecutionInfo extends ActionBase implements IAction {
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.execution_info.delete_all", deleteAll);
-          }
-        });
+    ExecutionAttributes.merge(this, "hop.execution_info.delete_all", deleteAll);
 
     ExecutionAttributes.merge(
         this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.execution_info.retention.unit",
-                unit == null ? ExecutionInfoAgeUnit.DAYS.name() : unit.name());
-          }
-        });
+        "hop.execution_info.retention.unit",
+        unit == null ? ExecutionInfoAgeUnit.DAYS.name() : unit.name());
 
     Result result = previousResult == null ? new Result() : previousResult;
     result.setResult(false);
