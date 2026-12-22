@@ -313,6 +313,19 @@ class McpMetadataToolsTest {
   }
 
   @Test
+  void aConnectionNameThatUsesASecretVariableIsNotResolvedInFindings() throws Exception {
+    variables.setVariable("WAREHOUSE_PASSWORD", "ItSup3rS3cretPassword");
+    proposeTools = proposeTools(null);
+
+    Map<String, Object> result =
+        propose(
+            "mcp-test-metadata",
+            Map.of("name", "secret", "connectionName", "${WAREHOUSE_PASSWORD}"));
+    assertFalse(result.toString().contains("ItSup3rS3cretPassword"), result.toString());
+    assertTrue(((List<?>) result.get("findings")).isEmpty(), result.toString());
+  }
+
+  @Test
   void anObjectTheProjectHasIsRefusedUnderItsKeyAndALegacyKey() throws Exception {
     saveConnection(projectProvider, "warehouse");
     IllegalArgumentException e = refused("rdbms", connection("warehouse", Map.of()));

@@ -61,6 +61,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class McpValidateToolsTest {
   private static final String DISTRIBUTE = "<distribute>Y</distribute>";
+  private static final String SECRET = "ItSup3rS3cretPassword";
 
   @TempDir Path tempDir;
 
@@ -81,6 +82,8 @@ class McpValidateToolsTest {
     Files.createDirectories(home);
     variables = new Variables();
     variables.setVariable(McpHarvester.VARIABLE_PROJECT_HOME, home.toString());
+    variables.setVariable("WAREHOUSE_PASSWORD", SECRET);
+    variables.setVariable("OTHER_CONNECTION", "elsewhere");
     JsonMetadataProvider metadataProvider =
         new JsonMetadataProvider(Encr.getEncoder(), home.resolve("metadata").toString(), variables);
     metadataProvider
@@ -235,6 +238,20 @@ class McpValidateToolsTest {
   }
 
   @Test
+  void aNameThatUsesASecretVariableIsNotResolved() throws Exception {
+    write("secret.hpl", pipelineXml("${WAREHOUSE_PASSWORD}"));
+    Map<String, Object> secret = validate("secret.hpl");
+    assertFalse(secret.toString().contains(SECRET), secret.toString());
+    assertEquals(List.of(), findings(secret));
+
+    // Other variables are resolved
+    write("other.hpl", pipelineXml("${OTHER_CONNECTION}"));
+    Map<String, Object> other = validate("other.hpl");
+    assertEquals(1, other.get("warnings"), other.toString());
+    assertTrue(findings(other).get(0).get("message").toString().contains("'elsewhere'"));
+  }
+
+  @Test
   void theFileIsReadAsItIsNow() throws Exception {
     assertEquals(0, validate("load.hpl").get("warnings"));
     write("load.hpl", pipelineXml("gone"));
@@ -251,11 +268,17 @@ class McpValidateToolsTest {
         "${PROJECT_HOME}/load.hpl",
         "file:///load.hpl",
         "archive/old.hpl",
-        "load.json",
-        "missing.hpl",
+        "Archive/old.hpl",
+        "ARCHIVE/OLD.HPL",
         "load.hpl/"
       })
   void aPathOutsideTheProjectOrExcludedIsRefused(String path) {
+    assertThrows(IllegalArgumentException.class, () -> validate(path));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"missing.hpl", "load.json", "load.hpl.bak"})
+  void aFileThatIsntThereOrIsntAPipelineOrWorkflowIsRefused(String path) {
     assertThrows(IllegalArgumentException.class, () -> validate(path));
   }
 

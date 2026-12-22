@@ -80,6 +80,7 @@ A project that is no longer registered, for example because it was removed or re
 
 Hidden folders, such as `.git`, are skipped.
 To leave more out, set *Excluded files* in the MCP configuration to a regular expression that the path relative to the project home must match, for example `archive/.*`.
+When an MCP client names a file, to validate it or propose a change to it, the expression is matched ignoring case: on macOS and Windows, `Archive/old.hpl` is the same file as `archive/old.hpl`.
 
 == Serving
 
@@ -231,7 +232,11 @@ For a file written by hand with two settings Hop doesn't have:
 ----
 
 `check` is `schema`, `round_trip` or `references`; `line`, `column` and `part` are left out when they aren't known.
-A message can quote a setting whose value isn't valid, such as a Y/N setting or a number; a text setting, such as SQL or a password, is never quoted, as any text is valid there.
+These are the findings of `hop schema --json --validate`, with `severity` and `check` in lower case, as in the findings of a proposal.
+
+A schema error can quote a setting whose value isn't valid, such as a Y/N setting or a number; it doesn't quote a text setting, such as SQL or a password, as any text is valid there.
+When Hop can't load the file at all, the finding holds the error Hop gives, which can quote any part of the file.
+Messages are redacted as the XML of a proposal is, see <<_redaction>>.
 
 === Proposals
 
@@ -341,3 +346,5 @@ A proposal that would still put more of them in the file than it holds now, in e
 To change other settings of a transform or action that has a secret, use `configure_transform` or `configure_action` without the secret: they change only the properties they name.
 `replace_transform` and `replace_action` write every property.
 * A search doesn't return a node that only matched in redacted text.
+* The checks of `validate_file` and of proposals run without the variables whose names match a pattern, and without variable resolvers such as `#{vault:db:password}`.
+A connection named `${DB_PASSWORD}` stays `${DB_PASSWORD}` in a finding: the checks skip a name they can't resolve, rather than report it as missing.

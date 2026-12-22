@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Map;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.McpTestEnvironment;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.store.HarvestNode;
@@ -262,5 +264,22 @@ class McpRedactorTest {
     assertFalse(McpRedactor.isOnlyVariables("${A} "));
     assertFalse(McpRedactor.isOnlyVariables("${}"));
     assertFalse(McpRedactor.isOnlyVariables("secret"));
+  }
+
+  @Test
+  void checksRunWithoutTheVariablesThatHoldSecrets() {
+    IVariables variables = new Variables();
+    variables.setVariable("WAREHOUSE_PASSWORD", "ItSup3rS3cretPassword");
+    variables.setVariable("API_Token", "t0ken");
+    variables.setVariable("WAREHOUSE", "dwh");
+
+    IVariables checked = DEFAULT.checkVariables(variables);
+    assertEquals("${WAREHOUSE_PASSWORD}", checked.resolve("${WAREHOUSE_PASSWORD}"));
+    assertEquals("%%API_Token%%", checked.resolve("%%API_Token%%"));
+    assertEquals("dwh", checked.resolve("${WAREHOUSE}"));
+    assertEquals("dwh/x", checked.resolve("%%WAREHOUSE%%/x"));
+    assertEquals("#{vault:db:password}", checked.resolve("#{vault:db:password}"));
+    // The project's own variables keep them
+    assertEquals("ItSup3rS3cretPassword", variables.getVariable("WAREHOUSE_PASSWORD"));
   }
 }

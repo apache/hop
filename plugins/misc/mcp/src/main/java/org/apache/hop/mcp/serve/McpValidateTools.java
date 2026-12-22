@@ -71,7 +71,8 @@ public final class McpValidateTools {
     this.excludedFiles = excludedFiles;
     this.variables = variables;
     this.redactor = redactor;
-    this.validator = new HopFileValidator(variables, metadataProvider);
+    // Without secrets: a reference finding quotes the name it looked up
+    this.validator = new HopFileValidator(redactor.checkVariables(variables), metadataProvider);
   }
 
   /** The tool. */

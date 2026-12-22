@@ -62,6 +62,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class McpProposeToolsTest {
+  private static final String SECRET = "ItSup3rS3cretPassword";
+
   @TempDir Path tempDir;
 
   private Path home;
@@ -79,6 +81,8 @@ class McpProposeToolsTest {
     Files.createDirectories(home);
     IVariables variables = new Variables();
     variables.setVariable(McpHarvester.VARIABLE_PROJECT_HOME, home.toString());
+    variables.setVariable("WAREHOUSE_PASSWORD", SECRET);
+    variables.setVariable("OTHER_CONNECTION", "elsewhere");
     JsonMetadataProvider metadataProvider =
         new JsonMetadataProvider(Encr.getEncoder(), home.resolve("metadata").toString(), variables);
     metadataProvider
@@ -252,6 +256,7 @@ class McpProposeToolsTest {
         ".git/load.hpl",
         "sub//load.hpl",
         "archive/old.hpl",
+        "Archive/old.hpl",
         "main.hwf",
         "load"
       })
@@ -337,6 +342,40 @@ class McpProposeToolsTest {
     assertEquals(true, missing.get("isNew"), findings::toString);
     assertTrue(((String) missing.get("message")).contains("missing"), findings::toString);
     assertEquals("warning", missing.get("severity"));
+  }
+
+  @Test
+  void aConnectionNameThatUsesASecretVariableIsNotResolvedInFindings() throws Exception {
+    Map<String, Object> result =
+        tools.proposePipelineChange(
+            arguments(
+                "load.hpl",
+                testTransform("secret", "${WAREHOUSE_PASSWORD}", 500),
+                testTransform("other", "${OTHER_CONNECTION}", 700)));
+
+    List<Map<String, Object>> findings = findings(result);
+    assertFalse(findings.toString().contains(SECRET), findings::toString);
+    assertTrue(
+        findings.stream().noneMatch(f -> "secret".equals(f.get("source"))), findings::toString);
+    assertTrue(
+        ((String) finding(findings, "other").get("message")).contains("'elsewhere'"),
+        findings::toString);
+  }
+
+  private static Map<String, Object> testTransform(String name, String connection, int x) {
+    return Map.of(
+        "op",
+        "add_transform",
+        "name",
+        name,
+        "pluginId",
+        "McpTestTransform",
+        "x",
+        x,
+        "y",
+        100,
+        "properties",
+        Map.of("connection", connection));
   }
 
   private static Map<String, Object> finding(List<Map<String, Object>> findings, String source) {
