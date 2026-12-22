@@ -30,6 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.IProgressMonitor;
 import org.apache.hop.core.exception.HopException;
@@ -93,6 +94,9 @@ public class HopLinter {
 
   /** Whether a folder run lints metadata files too; null follows the Linter configuration. */
   private Boolean includeMetadata;
+
+  /** What reports the findings of {@code hop schema --validate}, when the project asks for them. */
+  private final HopSchemaCheckRunner schemaChecks = new HopSchemaCheckRunner();
 
   /**
    * Rules are not registered in code: they are resolved on demand from the rule registry, which
@@ -592,8 +596,65 @@ public class HopLinter {
       return List.of();
     }
 
-    return finalizeResults(
-        runPolicyRules(hopObject, fileName), hopObject, fileName, variables, metadataProvider);
+    List<LintResult> results = new ArrayList<>(runPolicyRules(hopObject, fileName));
+    results.addAll(
+        runSchemaChecks(file, content, hopObject, fileName, metadataProvider, variables));
+    return finalizeResults(results, hopObject, fileName, variables, metadataProvider);
+  }
+
+  /**
+   * The {@link HopSchemaCheckRunner#RULE_ID} findings of a saved pipeline or workflow file, with
+   * the project's exclusions and suppressions applied. For Hop GUI, which lints a saved pipeline as
+   * Verify does, from the loaded object, rather than through {@link #processFile}.
+   *
+   * @param hopObject the pipeline or workflow loaded from the file
+   */
+  public List<LintResult> lintSavedFileSchema(
+      File file, Object hopObject, IHopMetadataProvider metadataProvider, IVariables variables) {
+    String fileName = LintPathUtils.normalizePath(file.getAbsolutePath());
+    loadConfigForFile(file);
+    ensureConfigLoaded();
+    List<LintResult> results =
+        runSchemaChecks(file, null, hopObject, fileName, metadataProvider, variables);
+    return results.isEmpty() ? results : applyPolicy(results, fileName);
+  }
+
+  /**
+   * What {@code hop schema --validate} finds in the file, when the project switches {@link
+   * HopSchemaCheckRunner#RULE_ID} on. The file is read again as it is written: the loaded pipeline
+   * or workflow no longer holds what Hop didn't read.
+   */
+  private List<LintResult> runSchemaChecks(
+      File file,
+      File content,
+      Object hopObject,
+      String fileName,
+      IHopMetadataProvider metadataProvider,
+      IVariables variables) {
+    CustomLintRule rule = getEffectiveRuleSet().findRule(HopSchemaCheckRunner.RULE_ID);
+    if (rule == null || !rule.isEnabled()) {
+      return List.of();
+    }
+    boolean pipeline = hopObject instanceof PipelineMeta;
+    String name =
+        pipeline ? ((PipelineMeta) hopObject).getName() : ((WorkflowMeta) hopObject).getName();
+    try {
+      byte[] xml = Files.readAllBytes((content != null ? content : file).toPath());
+      return schemaChecks.run(xml, fileName, name, pipeline, rule, variables, metadataProvider);
+    } catch (IOException | HopException | RuntimeException e) {
+      // Reported rather than thrown: the file loaded, and the other rules' findings still count.
+      log.logError("Could not validate " + fileName, e);
+      return List.of(
+          new LintResult(
+                  rule.getId(),
+                  rule.getName(),
+                  Utils.isEmpty(rule.getSeverity()) ? "ERROR" : rule.getSeverity(),
+                  "The file could not be validated: " + StringUtils.strip(e.getMessage()),
+                  fileName,
+                  pipeline ? LintSourceRef.pipeline(name) : LintSourceRef.workflow(name),
+                  LintResult.Origin.LINT)
+              .withRuleDetails(LintRuleDetails.of(rule)));
+    }
   }
 
   /** Lint an already-loaded pipeline or workflow (used for open editor tabs). */

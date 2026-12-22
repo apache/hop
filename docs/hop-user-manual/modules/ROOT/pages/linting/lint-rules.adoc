@@ -585,7 +585,37 @@ A further set ships *disabled*, as worked examples of the format. Switch one on 
 
 |`STRUCT-005`
 |A workflow nothing in the project calls
+
+|`SCHEMA-001`
+|What `hop schema --validate` finds in a pipeline or workflow file. See <<schema-rule>>
 |===
+
+[[schema-rule]]
+=== Checking files against Hop's XML Schemas
+
+`SCHEMA-001` reports what xref:hop-tools/hop-schema.adoc#Validate[`hop schema --validate`] finds in each pipeline and workflow file the linter reads:
+
+* what Hop's XML Schemas reject, such as a misspelt setting or a value that isn't a number;
+* what Hop doesn't read or leaves out when it saves the file, such as a setting given twice.
+
+Each finding is reported on its transform or action, so the canvas points at it, and the message starts with the line and column in the file.
+A finding the validator only warns about, such as a transform whose plugin isn't installed, stays a warning.
+Missing connections and other metadata objects are left to `HOP-CHECK`, which reports them already.
+
+It reads the file as it is written, so it checks what `hop lint`, the project lint and the pre-commit check read, and not the unsaved changes in an editor: Hop writes those itself.
+
+The rule ships disabled: many older files, the Hop samples among them, still hold settings Hop no longer reads, such as `<pipeline_type>`, because they were never saved again.
+Saving such a file in Hop GUI writes it without them.
+Switch it on for files that are written by hand, by a script or by an AI assistant:
+
+[source,yaml]
+----
+rules:
+  SCHEMA-001:
+    enabled: true
+----
+
+Like the `SYSTEM` rules it is of `type: system`: a project can change its severity, switch it on or off, or suppress it for some files.
 
 [[project-rules]]
 === Rules which need the whole project

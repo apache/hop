@@ -17,6 +17,7 @@
 package org.apache.hop.lint;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -581,7 +582,8 @@ public class BackgroundLintService {
     return true;
   }
 
-  private List<LintResult> lintFileForGui(
+  /** Package-private for the tests, which have no Hop GUI to take the metadata from. */
+  List<LintResult> lintFileForGui(
       String filePath,
       HopLinter linter,
       IHopMetadataProvider metadataProvider,
@@ -590,8 +592,16 @@ public class BackgroundLintService {
     String normalizedPath = LintPathUtils.normalizePath(filePath);
     if (normalizedPath.toLowerCase().endsWith(".hpl")) {
       PipelineMeta pipelineMeta = new PipelineMeta(filePath, metadataProvider, variables);
-      return PipelineLintResultsBuilder.build(
-          pipelineMeta, normalizedPath, metadataProvider, variables);
+      List<LintResult> results =
+          new ArrayList<>(
+              PipelineLintResultsBuilder.build(
+                  pipelineMeta, normalizedPath, metadataProvider, variables));
+      // Read from the saved file: the loaded pipeline no longer holds what Hop didn't read.
+      // Workflows get these through lintFile.
+      results.addAll(
+          linter.lintSavedFileSchema(
+              new File(filePath), pipelineMeta, metadataProvider, variables));
+      return results;
     }
     return linter.lintFile(filePath, metadataProvider, variables);
   }

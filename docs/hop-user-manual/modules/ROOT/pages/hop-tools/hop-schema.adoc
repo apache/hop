@@ -155,6 +155,8 @@ A file Hop saved has no errors.
 Files written by older versions of Hop, by hand or by other tools may hold elements Hop no longer reads.
 Hop ignores them when it opens the file and leaves them out when it saves it: open the file in Hop and save it to remove them.
 
+To get the schema and round trip findings from `hop lint`, and in the Problems tab and on the canvas of Hop GUI, switch on the lint rule xref:linting/lint-rules.adoc#schema-rule[`SCHEMA-001`].
+
 === JSON
 
 With `--json`, `hop schema --validate` writes one JSON document instead, for tools and AI assistants that fix the files:
