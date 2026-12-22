@@ -48,7 +48,9 @@ Finally, please note that Cassandra Connections are serialized as JSON in the Ho
 |Specify the password of the target keyspace and/or table authentication details
 
 |Socket Timeout
-|Set an optional connection timeout period, specified in milliseconds.
+|How long to wait, in milliseconds, to connect and for each query.
+When empty, the driver defaults apply: 5 seconds to connect and 2 seconds for each query.
+Raise it when a query or a schema change, such as Cassandra output creating a table, fails with `Query timed out after PT2S`.
 
 |Keyspace
 |Specify the keyspace (database) name.

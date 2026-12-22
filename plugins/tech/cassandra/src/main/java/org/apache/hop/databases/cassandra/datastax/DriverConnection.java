@@ -126,26 +126,41 @@ public class DriverConnection implements AutoCloseable {
       builder = builder.withLocalDatacenter(localDataCenter);
     }
 
-    ProgrammaticDriverConfigLoaderBuilder configLoaderBuilder =
-        DriverConfigLoader.programmaticBuilder();
-
     // Authentication
     //
     if (!StringUtils.isEmpty(username)) {
       builder = builder.withAuthCredentials(username, password);
     }
 
-    // Timeout
+    DefaultCodecRegistry codecRegistry = new DefaultCodecRegistry("Apache Hop");
+    registerCodecs(codecRegistry);
+    builder = builder.withCodecRegistry(codecRegistry);
+
+    // Use the configuration loader as well.
+    //
+    builder = builder.withConfigLoader(getConfigLoader());
+
+    return builder;
+  }
+
+  /** The driver settings of this connection: timeouts and compression. */
+  DriverConfigLoader getConfigLoader() {
+    ProgrammaticDriverConfigLoaderBuilder configLoaderBuilder =
+        DriverConfigLoader.programmaticBuilder();
+
+    // Timeout: the socket timeout limits connecting and each query. Without it the driver
+    // defaults apply: 5 seconds to connect, 2 seconds per query.
     //
     if (opts.containsKey(CassandraUtils.ConnectionOptions.SOCKET_TIMEOUT)) {
-      int timeoutMs =
-          Integer.parseUnsignedInt(
-              opts.get(CassandraUtils.ConnectionOptions.SOCKET_TIMEOUT).trim());
+      Duration timeout =
+          Duration.ofMillis(
+              Integer.parseUnsignedInt(
+                  opts.get(CassandraUtils.ConnectionOptions.SOCKET_TIMEOUT).trim()));
 
       configLoaderBuilder =
-          configLoaderBuilder.withDuration(
-              TypedDriverOption.CONNECTION_CONNECT_TIMEOUT.getRawOption(),
-              Duration.ofMillis(timeoutMs));
+          configLoaderBuilder
+              .withDuration(TypedDriverOption.CONNECTION_CONNECT_TIMEOUT.getRawOption(), timeout)
+              .withDuration(TypedDriverOption.REQUEST_TIMEOUT.getRawOption(), timeout);
     }
     // Compression
     //
@@ -155,15 +170,7 @@ public class DriverConnection implements AutoCloseable {
               TypedDriverOption.PROTOCOL_COMPRESSION.getRawOption(), "lz4");
     }
 
-    DefaultCodecRegistry codecRegistry = new DefaultCodecRegistry("Apache Hop");
-    registerCodecs(codecRegistry);
-    builder = builder.withCodecRegistry(codecRegistry);
-
-    // Use the configuration loader as well.
-    //
-    builder = builder.withConfigLoader(configLoaderBuilder.build());
-
-    return builder;
+    return configLoaderBuilder.build();
   }
 
   public CqlSession getSession(String keyspace) {
