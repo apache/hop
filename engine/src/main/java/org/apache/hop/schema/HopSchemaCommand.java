@@ -17,14 +17,22 @@
 
 package org.apache.hop.schema;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.HopVersionProvider;
 import org.apache.hop.core.exception.HopException;
@@ -32,7 +40,10 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.hop.plugin.HopCommand;
 import org.apache.hop.hop.plugin.IHopCommand;
+import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
+import org.apache.hop.schema.HopXmlSchemaValidator.Finding;
+import org.apache.hop.schema.HopXmlSchemaValidator.Severity;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -51,7 +62,7 @@ import picocli.CommandLine.Option;
     id = "schema",
     description = "Write the schemas of metadata types, pipelines, workflows and extension points")
 @SuppressWarnings("java:S106") // command line tool: the console is its user interface
-public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
+public class HopSchemaCommand implements Callable<Integer>, IHopCommand, IHasHopMetadataProvider {
 
   @Option(
       names = {"-o", "--output-folder"},
@@ -86,9 +97,15 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
       paramLabel = "<file>",
       arity = "1..*",
       description =
-          "Validate pipeline (.hpl) and workflow (.hwf) files with their XML Schemas: the file,"
-              + " and each transform or action with the schema of its plugin")
+          "Validate pipeline (.hpl) and workflow (.hwf) files: with their XML Schemas, by what"
+              + " Hop leaves out when it saves them, and by the connections and other metadata"
+              + " objects they name (with hop -j <project>, those of the project)")
   private List<String> validate;
+
+  @Option(
+      names = {"--json"},
+      description = "With --validate: write the findings as JSON")
+  private boolean json;
 
   @Option(
       names = {"--list-xsd"},
@@ -116,6 +133,9 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
   private CommandLine cmd;
   private IVariables variables;
 
+  /** The metadata files are validated with: that of the project hop -j enables, if any. */
+  private MultiMetadataProvider metadataProvider;
+
   /** Where the output goes; null for stdout. */
   private PrintStream out;
 
@@ -127,6 +147,7 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
       throws HopException {
     this.cmd = cmd;
     this.variables = variables;
+    this.metadataProvider = metadataProvider;
   }
 
   /**
@@ -162,10 +183,14 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
       }
       return 1;
     }
+    if (json && validate == null) {
+      err.println("--json only goes with --validate");
+      return 1;
+    }
     PrintStream out = output();
     try {
       if (outputFolder != null) {
-        FileObject folder = HopVfs.getFileObject(variables.resolve(outputFolder));
+        FileObject folder = HopVfs.getFileObject(fromOrigin(variables.resolve(outputFolder)));
         // Without -m, --xml or -x: all of them
         boolean all = !metadata && !xmlSchemas && !extensionPoints;
         List<FileObject> written =
@@ -193,41 +218,82 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand {
   }
 
   /**
-   * Validate the files: one line per finding, prefixed with the file, then a summary.
+   * Validate the files: one line per finding, prefixed with the file, then a summary; or, with
+   * {@code --json}, one JSON document with the findings of each file.
    *
    * @return 0 when no file has an error, 1 otherwise
    */
   private int validate(PrintStream out) throws HopException {
-    HopXmlSchemaValidator validator = new HopXmlSchemaValidator();
+    HopFileValidator validator = new HopFileValidator(variables, metadataProvider);
     int errors = 0;
     int warnings = 0;
+    List<FileFindings> results = new ArrayList<>();
     for (String filename : validate) {
-      List<HopXmlSchemaValidator.Finding> findings;
+      List<Finding> findings;
       try {
-        findings = validator.validate(HopVfs.getFileObject(variables.resolve(filename)));
+        findings =
+            validator.validate(HopVfs.getFileObject(fromOrigin(variables.resolve(filename))));
       } catch (HopException e) {
         // A file that can't be read: the others are still validated
-        findings =
-            List.of(
-                new HopXmlSchemaValidator.Finding(
-                    HopXmlSchemaValidator.Severity.ERROR, -1, -1, null, e.getMessage().strip()));
+        findings = List.of(new Finding(Severity.ERROR, -1, -1, null, e.getMessage().strip()));
       }
-      for (HopXmlSchemaValidator.Finding finding : findings) {
-        out.println(filename + ": " + finding);
-        if (finding.severity() == HopXmlSchemaValidator.Severity.ERROR) {
+      results.add(new FileFindings(filename, findings));
+      for (Finding finding : findings) {
+        if (finding.severity() == Severity.ERROR) {
           errors++;
         } else {
           warnings++;
         }
+        if (!json) {
+          out.println(filename + ": " + finding);
+        }
       }
     }
-    out.println(
-        count(validate.size(), "file")
-            + " validated: "
-            + count(errors, "error")
-            + ", "
-            + count(warnings, "warning"));
+    if (json) {
+      ObjectNode document = JsonNodeFactory.instance.objectNode();
+      ArrayNode files = document.putArray("files");
+      for (FileFindings result : results) {
+        ObjectNode file = files.addObject();
+        file.put("file", result.file());
+        file.set("findings", HopFileValidator.toJson(result.findings()));
+      }
+      document.put("errors", errors);
+      document.put("warnings", warnings);
+      out.println(HopSchemaService.toJson(document));
+    } else {
+      out.println(
+          count(validate.size(), "file")
+              + " validated: "
+              + count(errors, "error")
+              + ", "
+              + count(warnings, "warning"));
+    }
     return errors == 0 ? 0 : 1;
+  }
+
+  /** The findings of one file. */
+  private record FileFindings(String file, List<Finding> findings) {}
+
+  /**
+   * A local path relative to the folder hop was run from. The {@code hop} launcher runs Java from
+   * the Hop installation and passes the folder it was run from in {@code hop.origin.dir}: without
+   * this, {@code hop schema --validate load.hpl} would look for the file in the installation. A
+   * path with a VFS scheme, or an absolute one, is left as it is.
+   */
+  static String fromOrigin(String path) {
+    String origin = System.getProperty("hop.origin.dir");
+    if (StringUtils.isEmpty(path)
+        || StringUtils.isEmpty(origin)
+        || path.contains("://")
+        || path.startsWith("file:")) {
+      return path;
+    }
+    try {
+      Path local = Paths.get(path);
+      return local.isAbsolute() ? path : Paths.get(origin).resolve(local).toString();
+    } catch (InvalidPathException e) {
+      return path;
+    }
   }
 
   private static String count(int count, String noun) {
