@@ -1,0 +1,59 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The samples of this plugin as an items template: they are added to a folder of a project, and the
+# values of the variables they use are asked for. List every sample file of the plugin under files.
+schemaVersion: "1.0"
+kind: hop-template
+id: mail-samples
+version: "1.0.0"
+type: items
+title: Mail samples
+description: "Send and read email, read messages with Email messages input and validate addresses."
+licence: Apache-2.0
+tags: [samples, mail]
+hop:
+  min: "2.21.0"
+requires:
+  plugins:
+    - artifactId: hop-misc-mail
+variables:
+  - name: MAIL_SMTP_SERVER
+    description: "The SMTP server that sends the mail"
+    example: "smtp.example.com"
+  - name: MAIL_SMTP_PORT
+    description: "The port of the SMTP server"
+    default: "587"
+  - name: MAIL_IMAP_SERVER
+    description: "The IMAP server to read the mail from"
+    example: "imap.example.com"
+  - name: MAIL_USER
+    description: "The mail user"
+  - name: MAIL_PASSWORD
+    description: "The password of the mail user"
+    secret: true
+  - name: MAIL_TO
+    description: "The address the sample sends the mail to"
+    example: "me@example.com"
+install:
+  folder: samples/mail
+  open:
+    - actions/requires-setup/mail-send-and-receive.hwf
+files:
+  - actions/requires-setup/mail-send-and-receive.hwf
+  - actions/mail-validator.hwf
+  - transforms/email-messages-input.hpl
+  - transforms/mail.hpl

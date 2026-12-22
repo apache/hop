@@ -52,8 +52,8 @@ limitations under the License.
     </action>
     <action>
       <xsdSource>filename</xsdSource>
-      <xmlFilename>${PROJECT_HOME}/files/xml-actions/orders.xml</xmlFilename>
-      <xsdFilename>${PROJECT_HOME}/files/xml-actions/orders.xsd</xsdFilename>
+      <xmlFilename>${Internal.Entry.Current.Folder}/../files/xml-actions/orders.xml</xmlFilename>
+      <xsdFilename>${Internal.Entry.Current.Folder}/../files/xml-actions/orders.xsd</xsdFilename>
       <allowExternalEntities>N</allowExternalEntities>
       <name>Validate against XSD</name>
       <description/>
@@ -119,7 +119,7 @@ limitations under the License.
       <note>The XSD validator action validates an XML file against an XML schema definition (XSD).
 The schema can be specified as a file, or be taken from the schema location in the XML document.
 
-This sample validates ${PROJECT_HOME}/files/xml-actions/orders.xml against ${PROJECT_HOME}/files/xml-actions/orders.xsd.</note>
+This sample validates files/xml-actions/orders.xml against files/xml-actions/orders.xsd.</note>
       <markdown>N</markdown>
       <notetype>GENERAL</notetype>
       <fontname>Segoe UI</fontname>

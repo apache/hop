@@ -51,8 +51,8 @@ limitations under the License.
       <attributes_hac/>
     </action>
     <action>
-      <xmlfilename>${PROJECT_HOME}/files/xml-actions/orders.xml</xmlfilename>
-      <dtdfilename>${PROJECT_HOME}/files/xml-actions/orders.dtd</dtdfilename>
+      <xmlfilename>${Internal.Entry.Current.Folder}/../../files/xml-actions/orders.xml</xmlfilename>
+      <dtdfilename>${Internal.Entry.Current.Folder}/../../files/xml-actions/orders.dtd</dtdfilename>
       <dtdintern>N</dtdintern>
       <name>Validate against DTD</name>
       <description/>
@@ -118,7 +118,7 @@ limitations under the License.
       <note>The DTD validator action validates an XML file against a Document Type Definition (DTD).
 The DTD can be a separate file, like in this sample, or be included in the XML file itself (the "Intern DTD" option).
 
-This sample validates ${PROJECT_HOME}/files/xml-actions/orders.xml against ${PROJECT_HOME}/files/xml-actions/orders.dtd.</note>
+This sample validates files/xml-actions/orders.xml against files/xml-actions/orders.dtd.</note>
       <markdown>N</markdown>
       <notetype>GENERAL</notetype>
       <fontname>Segoe UI</fontname>

@@ -89,7 +89,7 @@ Please set the following variables in your environment configuration file(s):
     </partitioning>
     <topic>${KAFKA_TOPIC}</topic>
     <consumerGroup/>
-    <pipelinePath>${PROJECT_HOME}/transforms/kafka-consumer-read-pokemon-data-child.hpl</pipelinePath>
+    <pipelinePath>${Internal.Entry.Current.Folder}/kafka-consumer-read-pokemon-data-child.hpl</pipelinePath>
     <subTransform>OUTPUT</subTransform>
     <batchSize>1000</batchSize>
     <batchDuration>1000</batchDuration>

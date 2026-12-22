@@ -70,6 +70,16 @@ The samples catalog holds `hop-samples`: the samples project as a project templa
 ----
 hop template apply hop-samples --new-project my-samples --home /path/to/my-samples
 ----
++
+Plugins with samples that need a server, credentials or another setting of your own also offer their samples as an items template, one per plugin: `kafka-samples`, `splunk-samples`, `sftp-samples`, `ssh-samples`, `ftp-samples`, `ldap-samples`, `pgp-samples`, `pgp-files-samples`, `rest-samples`, `mail-samples`, `http-samples`, `telnet-samples`, `snmp-samples`, `nagios-samples`, `webservice-available-samples` and `xml-samples`.
+Each adds all the samples of its plugin to the folder `samples/<area>` of a project and asks for the values they use, such as the server, the user and the password.
+Values with a default go into the project; the others, and passwords, go into the environment:
++
+[source,bash]
+----
+hop template apply kafka-samples --project my-project --environment my-project-dev \
+  --set KAFKA_SERVER=localhost:9092
+----
 * every catalog you add: a `catalog.yaml` file on a web server (`https://`), or in a local folder.
 
 [source,bash]
@@ -321,6 +331,35 @@ files: [.]
 exclude:
   - transforms/splunk-input.hpl
   - metadata/splunk/
+----
+
+An items template of a plugin's samples lists the files it adds, relative to the samples folder, and `install.folder` sets where they go in the project.
+The SFTP samples, for example, are in `plugins/tech/sftp/src/main/samples/.templates/sftp-samples.template.yaml`, shortened here:
+
+[source,yaml]
+----
+schemaVersion: "1.0"
+kind: hop-template
+id: sftp-samples
+version: "1.0.0"
+type: items
+title: SFTP samples
+requires:
+  plugins:
+    - artifactId: hop-tech-sftp
+variables:
+  - name: SFTP_SERVER
+    description: "The SFTP server"
+    example: "sftp.example.com"
+  - name: SFTP_PASSWORD
+    description: "The password of the SFTP user"
+    secret: true
+install:
+  folder: samples/sftp
+files:
+  - actions/requires-setup/sftp-put-get.hwf
+  - transforms/sftp-put.hpl
+  - metadata/sftp-connection/samples-sftp.json
 ----
 
 `validate`, `test` and `package` take the descriptor in place of a template folder:
