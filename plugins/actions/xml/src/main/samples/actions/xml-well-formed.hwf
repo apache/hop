@@ -55,7 +55,7 @@ limitations under the License.
       <include_subfolders>N</include_subfolders>
       <fields>
         <field>
-          <source_filefolder>${PROJECT_HOME}/files/xml-actions</source_filefolder>
+          <source_filefolder>${Internal.Entry.Current.Folder}/../files/xml-actions</source_filefolder>
           <wildcard>.*\.xml</wildcard>
         </field>
       </fields>
@@ -126,7 +126,7 @@ limitations under the License.
       <note>The Check if XML file is well formed action checks that files are syntactically correct XML: one root element, properly nested and closed tags, quoted attributes, ...
 It does not check the content against a schema, use the XSD or DTD validator actions for that.
 
-This sample checks all .xml files in ${PROJECT_HOME}/files/xml-actions.</note>
+This sample checks all .xml files in files/xml-actions.</note>
       <markdown>N</markdown>
       <notetype>GENERAL</notetype>
       <fontname>Segoe UI</fontname>

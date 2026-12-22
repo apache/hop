@@ -1,0 +1,39 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The samples of this plugin as an items template: they are added to a folder of a project, and the
+# values of the variables they use are asked for. List every sample file of the plugin under files.
+schemaVersion: "1.0"
+kind: hop-template
+id: xml-samples
+version: "1.0.0"
+type: items
+title: XML action samples
+description: "Check that XML is well formed, validate it against an XSD or a DTD, and transform it with XSL."
+licence: Apache-2.0
+tags: [samples, xml]
+hop:
+  min: "2.21.0"
+install:
+  folder: samples/xml
+  open:
+    - actions/xml-well-formed.hwf
+files:
+  - actions/xml-well-formed.hwf
+  - actions/xsd-validator.hwf
+  - actions/xsl-transformation.hwf
+  - actions/requires-setup/dtd-validator.hwf
+  - files/xml-actions/

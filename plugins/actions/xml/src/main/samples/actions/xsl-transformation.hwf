@@ -81,8 +81,8 @@ limitations under the License.
       <attributes_hac/>
     </action>
     <action>
-      <xmlfilename>${PROJECT_HOME}/files/xml-actions/orders.xml</xmlfilename>
-      <xslfilename>${PROJECT_HOME}/files/xml-actions/orders-to-csv.xsl</xslfilename>
+      <xmlfilename>${Internal.Entry.Current.Folder}/../files/xml-actions/orders.xml</xmlfilename>
+      <xslfilename>${Internal.Entry.Current.Folder}/../files/xml-actions/orders-to-csv.xsl</xslfilename>
       <outputfilename>${java.io.tmpdir}/hop-samples/xslt/orders.csv</outputfilename>
       <ifFileExists>1</ifFileExists>
       <name>Orders to CSV</name>
@@ -179,7 +179,7 @@ limitations under the License.
     <notepad>
       <note>The XSL transformation action transforms an XML file with an XSL stylesheet and writes the result to a file.
 
-This sample transforms ${PROJECT_HOME}/files/xml-actions/orders.xml into the CSV file ${java.io.tmpdir}/hop-samples/xslt/orders.csv with the orders-to-csv.xsl stylesheet.</note>
+This sample transforms files/xml-actions/orders.xml into the CSV file ${java.io.tmpdir}/hop-samples/xslt/orders.csv with the orders-to-csv.xsl stylesheet.</note>
       <markdown>N</markdown>
       <notetype>GENERAL</notetype>
       <fontname>Segoe UI</fontname>

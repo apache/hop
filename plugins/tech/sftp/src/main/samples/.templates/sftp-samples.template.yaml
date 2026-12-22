@@ -1,0 +1,52 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# The samples of this plugin as an items template: they are added to a folder of a project, and the
+# values of the variables they use are asked for. List every sample file of the plugin under files.
+schemaVersion: "1.0"
+kind: hop-template
+id: sftp-samples
+version: "1.0.0"
+type: items
+title: SFTP samples
+description: "Upload and download files over SFTP with the SFTP actions and the SFTP put transform."
+licence: Apache-2.0
+tags: [samples, sftp, files]
+hop:
+  min: "2.21.0"
+requires:
+  plugins:
+    - artifactId: hop-tech-sftp
+variables:
+  - name: SFTP_SERVER
+    description: "The SFTP server"
+    example: "sftp.example.com"
+  - name: SFTP_PORT
+    description: "The port of the SFTP server"
+    default: "22"
+  - name: SFTP_USER
+    description: "The SFTP user"
+  - name: SFTP_PASSWORD
+    description: "The password of the SFTP user"
+    secret: true
+install:
+  folder: samples/sftp
+  open:
+    - actions/requires-setup/sftp-put-get.hwf
+files:
+  - actions/requires-setup/sftp-put-get.hwf
+  - transforms/sftp-put.hpl
+  - metadata/sftp-connection/samples-sftp.json
