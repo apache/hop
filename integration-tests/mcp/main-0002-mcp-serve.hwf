@@ -117,9 +117,15 @@ if [ -e "$PROJECT_DIR/subject/new-pipeline.hpl" ]; then
   rm -f "$PROJECT_DIR/subject/new-pipeline.hpl"
   failures=$((failures + 1))
 fi
+if [ -e "$PROJECT_DIR/metadata/rdbms/mcp-proposed-connection.json" ]; then
+  echo "FAIL: a proposed new connection was written to the project"
+  rm -f "$PROJECT_DIR/metadata/rdbms/mcp-proposed-connection.json"
+  failures=$((failures + 1))
+fi
 
 echo "=== serve with the apply tools ==="
 rm -rf "$PROJECT_DIR/output/applied"
+rm -f "$PROJECT_DIR/metadata/rdbms/mcp-applied-connection.json"
 before=$(cat "$PROJECT_DIR/subject/load-orders.hpl" "$PROJECT_DIR/subject/run-load.hwf" | sha256sum)
 if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" apply "$PROJECT_DIR" -- "$HOP_CLI" mcp serve -n apply -j default; then
   failures=$((failures + 1))
@@ -130,6 +136,7 @@ if [ "$before" != "$after" ]; then
   failures=$((failures + 1))
 fi
 rm -rf "$PROJECT_DIR/output/applied"
+rm -f "$PROJECT_DIR/metadata/rdbms/mcp-applied-connection.json"
 
 echo "=== serve with the apply scope but without the propose scope ==="
 if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" apply-only -- "$HOP_CLI" mcp serve -n apply-only -j default; then

@@ -33,7 +33,12 @@ import sys
 import threading
 
 TIMEOUT = 120
-SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue"]
+# The last one is a password the propose run gives as a value, which the server refuses
+SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretValue"]
+READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_metadata_schema"]
+PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
+                 "get_proposal", "list_proposals"]
+APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
 
@@ -117,9 +122,7 @@ class Client:
 
 
 def propose(client, tools):
-    check(tools == ["list_nodes", "get_node", "search_nodes", "propose_pipeline_change",
-                    "propose_workflow_change", "get_proposal", "list_proposals"],
-          "the read and propose tools: %s" % tools)
+    check(tools == READ_TOOLS + PROPOSE_TOOLS, "the read and propose tools: %s" % tools)
 
     # The path comes from the harvested pipeline node, as an assistant would find it
     _, pipeline = client.call("get_node", {"id": "pipeline:default:subject/load-orders.hpl"})
@@ -173,11 +176,30 @@ def propose(client, tools):
     check(not error and "+      <name>Success</name>" in workflow["diff"],
           "propose_workflow_change makes a proposal: %s" % workflow)
 
+    # A new database connection, from the JSON schema of rdbms
+    error, message = client.call("propose_metadata_object", {
+        "type": "rdbms", "object": connection("mcp-proposed-connection", "ItPr0posedS3cretValue")})
+    check(error and "/rdbms/POSTGRESQL/password: a password only takes a variable expression" in message,
+          "a password given as a value is refused: %s" % message)
+    error, metadata = client.call("propose_metadata_object", {
+        "type": "rdbms", "object": connection("mcp-proposed-connection", "${WAREHOUSE_PASSWORD}")})
+    check(not error and metadata["path"] == "metadata/rdbms/mcp-proposed-connection.json"
+          and metadata["diff"].startswith("--- /dev/null\n+++ b/metadata/rdbms/mcp-proposed-connection.json"),
+          "propose_metadata_object makes a proposal: %s" % metadata)
+    error, message = client.call("propose_metadata_object", {
+        "type": "rdbms", "object": connection("warehouse", "${WAREHOUSE_PASSWORD}")})
+    check(error and "already has a rdbms object named 'warehouse'" in message,
+          "an existing connection is not proposed again: %s" % message)
+
+
+def connection(name, password):
+    return {"name": name, "rdbms": {"POSTGRESQL": {
+        "hostname": "${WAREHOUSE_HOST}", "port": "5432", "databaseName": "warehouse",
+        "username": "loader", "password": password}}}
+
 
 def apply(client, tools, home):
-    check(tools == ["list_nodes", "get_node", "search_nodes", "propose_pipeline_change",
-                    "propose_workflow_change", "get_proposal", "list_proposals", "apply_proposal",
-                    "reject_proposal"],
+    check(tools == READ_TOOLS + PROPOSE_TOOLS + ["apply_proposal", "reject_proposal"],
           "the read, propose and apply tools: %s" % tools)
     path = "output/applied/new-load.hpl"
     file = os.path.join(home, path)
@@ -230,6 +252,24 @@ def apply(client, tools, home):
     error, message = client.call("reject_proposal", {"id": "no-such-id"})
     check(error and "no proposal with id 'no-such-id'" in message, "an unknown id is refused: %s" % message)
 
+    # A new database connection is saved as Hop GUI saves it, in the metadata folder of the project
+    file = os.path.join(home, "metadata", "rdbms", APPLIED_CONNECTION + ".json")
+    error, metadata = client.call("propose_metadata_object", {
+        "type": "rdbms", "object": connection(APPLIED_CONNECTION, "${WAREHOUSE_PASSWORD}")})
+    check(not error, "a new connection is proposed: %s" % metadata)
+    check(not os.path.exists(file), "proposing a connection writes nothing")
+    error, applied = client.call("apply_proposal", {"id": metadata.get("id")})
+    check(not error and applied.get("metadataType") == "rdbms", "apply_proposal saves it: %s" % applied)
+    saved = json.load(open(file, encoding="utf-8")) if os.path.exists(file) else {}
+    postgres = saved.get("rdbms", {}).get("POSTGRESQL", {})
+    check(saved.get("name") == APPLIED_CONNECTION and postgres.get("password") == "${WAREHOUSE_PASSWORD}"
+          and postgres.get("hostname") == "${WAREHOUSE_HOST}",
+          "the connection is saved with the variable as its password: %s" % saved)
+    error, message = client.call("propose_metadata_object", {
+        "type": "rdbms", "object": connection(APPLIED_CONNECTION, "${WAREHOUSE_PASSWORD}")})
+    check(error and "already has a rdbms object named" in message,
+          "once saved, the connection is not proposed again: %s" % message)
+
 
 def main():
     mode = sys.argv[1]
@@ -251,10 +291,22 @@ def main():
         elif mode == "apply":
             apply(client, tools, sys.argv[2])
         elif mode == "apply-only":
-            check(tools == ["list_nodes", "get_node", "search_nodes"],
+            check(tools == READ_TOOLS,
                   "the apply scope without the propose scope offers no apply tools: %s" % tools)
         else:
-            check(tools == ["list_nodes", "get_node", "search_nodes"], "the read tools: %s" % tools)
+            check(tools == READ_TOOLS, "the read tools: %s" % tools)
+
+            _, types = client.call("get_metadata_schema", {})
+            keys = [t["key"] for t in types["types"]]
+            check("rdbms" in keys and "mcp-configuration" in keys,
+                  "get_metadata_schema lists the metadata types: %s" % keys)
+            _, schema = client.call("get_metadata_schema", {"type": "rdbms"})
+            print("The schema of rdbms is %d characters" % len(json.dumps(schema)), flush=True)
+            options = [list(option["properties"])[0]
+                       for option in schema["properties"]["rdbms"]["anyOf"][0]["oneOf"]]
+            check(schema["x-hop-metadata"]["key"] == "rdbms" and "POSTGRESQL" in options,
+                  "get_metadata_schema gives the schema of rdbms, database types included: %s"
+                  % options[:10])
 
             _, pipelines = client.call("list_nodes", {"label": "pipeline"})
             ids = [node["id"] for node in pipelines["nodes"]]

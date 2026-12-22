@@ -205,7 +205,7 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
         }
       }
       McpApplyTools applyTools = applyTools(log, configuration, proposeTools);
-      McpReadTools readTools = new McpReadTools(connection, project, redactor);
+      McpReadTools readTools = new McpReadTools(connection, project, redactor, metadataProvider);
       String served =
           "knowledge store '"
               + configuration.getKnowledgeStore()

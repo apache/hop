@@ -65,6 +65,7 @@ public final class McpProposeTools {
 
   static final String TYPE_PIPELINE = "pipeline";
   static final String TYPE_WORKFLOW = "workflow";
+  static final String TYPE_METADATA = "metadata";
   static final String PIPELINE_EXTENSION = ".hpl";
   static final String WORKFLOW_EXTENSION = ".hwf";
 
@@ -72,6 +73,7 @@ public final class McpProposeTools {
   private static final String PATH = "path";
   private static final String CREATE = "create";
   private static final String EDITS = "edits";
+  private static final String METADATA_TYPE = "metadataType";
 
   /** How to change a transform or action that has a secret, without writing over the secret. */
   static final String KEEP_SECRETS =
@@ -154,6 +156,14 @@ public final class McpProposeTools {
     return metadataProvider;
   }
 
+  String projectHome() {
+    return projectHome;
+  }
+
+  Pattern excludedFiles() {
+    return excludedFiles;
+  }
+
   /** The tools. */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
@@ -175,12 +185,13 @@ public final class McpProposeTools {
             McpTools.KEEPS_STATE,
             null,
             this::proposeWorkflowChange));
+    tools.add(McpMetadataTools.proposeTool(jsonMapper, this));
     tools.add(
         McpTools.specification(
             jsonMapper,
             GET_PROPOSAL,
-            "Get a proposal by id: what propose_pipeline_change or propose_workflow_change"
-                + " returned, and the whole file as it will be.",
+            "Get a proposal by id: what propose_pipeline_change, propose_workflow_change or"
+                + " propose_metadata_object returned, and the whole file as it will be.",
             """
             {"type": "object",
              "properties": {"id": {"type": "string", "description": "The id of the proposal"}},
@@ -331,6 +342,9 @@ public final class McpProposeTools {
       Map<String, Object> summary = new LinkedHashMap<>();
       summary.put("id", proposal.id());
       summary.put("type", proposal.type());
+      if (proposal.metadataType() != null) {
+        summary.put(METADATA_TYPE, proposal.metadataType());
+      }
       summary.put(PATH, proposal.path());
       summary.put(CREATE, proposal.create());
       summary.put("expires", proposal.expires().toString());
@@ -392,10 +406,15 @@ public final class McpProposeTools {
     return served(proposal, false);
   }
 
-  private Map<String, Object> served(McpProposal proposal, boolean withFile) {
+  /** A proposal as this server shows it: redacted, with or without the whole file. */
+  Map<String, Object> served(McpProposal proposal, boolean withFile) {
+    boolean metadata = TYPE_METADATA.equals(proposal.type());
     Map<String, Object> result = new LinkedHashMap<>();
     result.put("id", proposal.id());
     result.put("type", proposal.type());
+    if (metadata) {
+      result.put(METADATA_TYPE, proposal.metadataType());
+    }
     result.put(PATH, proposal.path());
     result.put(CREATE, proposal.create());
     result.put("expires", proposal.expires().toString());
@@ -417,9 +436,15 @@ public final class McpProposeTools {
       findings.add(served);
     }
     result.put("findings", findings);
-    result.put("diff", redactor.redactDiff(proposal.diff()));
+    result.put(
+        "diff",
+        metadata ? redactor.redactJsonDiff(proposal.diff()) : redactor.redactDiff(proposal.diff()));
     if (withFile) {
-      result.put("file", redactor.redactXml(proposal.xml()));
+      result.put(
+          "file",
+          metadata
+              ? redactor.redactJson(proposal.content())
+              : redactor.redactXml(proposal.content()));
     }
     return result;
   }
@@ -449,7 +474,7 @@ public final class McpProposeTools {
   }
 
   /** The warnings and errors of the changed file, each marked new when the file now lacks it. */
-  private List<McpProposal.Finding> findings(List<ICheckResult> now, List<ICheckResult> then) {
+  List<McpProposal.Finding> findings(List<ICheckResult> now, List<ICheckResult> then) {
     Set<McpProposal.Finding> existing = new HashSet<>();
     for (ICheckResult remark : now) {
       McpProposal.Finding finding = finding(remark, false);
@@ -526,7 +551,8 @@ public final class McpProposeTools {
     }
   }
 
-  private static boolean holdsPlaceholder(Object value) {
+  /** Whether a value, or any text in it, holds what this server shows in place of a secret. */
+  static boolean holdsPlaceholder(Object value) {
     if (value instanceof String text) {
       return McpRedactor.holdsPlaceholder(text);
     }

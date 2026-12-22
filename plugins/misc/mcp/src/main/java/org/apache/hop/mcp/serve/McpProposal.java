@@ -21,17 +21,19 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * A change to one pipeline or workflow that the propose tools worked out and validated, without
- * writing it to the project.
+ * A change to one pipeline or workflow, or a new metadata object, that the propose tools worked out
+ * and validated, without writing it to the project.
  *
  * @param id what a client names the proposal by
- * @param type {@code pipeline} or {@code workflow}
+ * @param type {@code pipeline}, {@code workflow} or {@code metadata}
+ * @param metadataType the key of the metadata type of a metadata object, such as {@code rdbms};
+ *     null for a pipeline or workflow
  * @param path the file, relative to the project home
  * @param create true for a new file
  * @param baseHash the SHA-256 of the file as it was read, so that applying the proposal can tell
  *     the file changed since; null for a new file
- * @param xml the file as it will be
- * @param diff a unified diff of the file as Hop saves it, before and after the edits
+ * @param content the file as it will be: XML for a pipeline or workflow, JSON for a metadata object
+ * @param diff a unified diff of the file as Hop saves it, before and after the change
  * @param warnings what checking the edits had to say, by edit
  * @param findings what the static checks find in the file as it will be
  * @param created when the proposal was made
@@ -40,15 +42,34 @@ import java.util.List;
 public record McpProposal(
     String id,
     String type,
+    String metadataType,
     String path,
     boolean create,
     String baseHash,
-    String xml,
+    String content,
     String diff,
     List<String> warnings,
     List<Finding> findings,
     Instant created,
     Instant expires) {
+
+  /** A change to a pipeline or workflow, or a new one. */
+  public McpProposal(
+      String id,
+      String type,
+      String path,
+      boolean create,
+      String baseHash,
+      String content,
+      String diff,
+      List<String> warnings,
+      List<Finding> findings,
+      Instant created,
+      Instant expires) {
+    this(
+        id, type, null, path, create, baseHash, content, diff, warnings, findings, created,
+        expires);
+  }
 
   /**
    * A problem a static check finds.

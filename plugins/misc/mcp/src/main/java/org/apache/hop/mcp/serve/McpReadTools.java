@@ -30,6 +30,7 @@ import org.apache.hop.mcp.store.HarvestEdge;
 import org.apache.hop.mcp.store.HarvestNode;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
 import org.apache.hop.mcp.store.McpStoreCapability;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
 
 /**
  * The tools of the {@code read} scope: list, get and search the nodes a harvest wrote. They serve
@@ -53,6 +54,7 @@ public final class McpReadTools {
   private final IMcpKnowledgeStoreConnection connection;
   private final String project;
   private final McpRedactor redactor;
+  private final IHopMetadataProvider metadataProvider;
 
   /**
    * @param connection the store, used by one tool call at a time
@@ -61,12 +63,31 @@ public final class McpReadTools {
    */
   public McpReadTools(
       IMcpKnowledgeStoreConnection connection, String project, McpRedactor redactor) {
+    this(connection, project, redactor, null);
+  }
+
+  /**
+   * @param connection the store, used by one tool call at a time
+   * @param project the project to serve, or null to serve only the Hop installation
+   * @param redactor what keeps secrets out
+   * @param metadataProvider the metadata whose types get_metadata_schema describes, or null to
+   *     leave that tool out
+   */
+  public McpReadTools(
+      IMcpKnowledgeStoreConnection connection,
+      String project,
+      McpRedactor redactor,
+      IHopMetadataProvider metadataProvider) {
     this.connection = connection;
     this.project = project;
     this.redactor = redactor;
+    this.metadataProvider = metadataProvider;
   }
 
-  /** The tools, as far as the store can answer them: search only for a store that can search. */
+  /**
+   * The tools, as far as the store can answer them: search only for a store that can search, and
+   * the metadata schemas when there is metadata to describe.
+   */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
     tools.add(
@@ -130,6 +151,9 @@ public final class McpReadTools {
               McpTools.READ_ONLY,
               connection,
               this::searchNodes));
+    }
+    if (metadataProvider != null) {
+      tools.add(McpMetadataTools.schemaTool(jsonMapper, metadataProvider));
     }
     return tools;
   }

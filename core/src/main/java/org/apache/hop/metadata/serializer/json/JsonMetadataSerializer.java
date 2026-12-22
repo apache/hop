@@ -236,14 +236,9 @@ public class JsonMetadataSerializer<T extends IHopMetadata> implements IHopMetad
     String filename = calculateFilename(t.getName());
     try {
 
-      JSONObject jObject = parser.getJsonObject(t);
+      String formattedJson = toJson(t);
 
       try (OutputStream outputStream = HopVfs.getOutputStream(filename, false)) {
-        String jsonString = jObject.toJSONString();
-        Gson gson = (new GsonBuilder()).setPrettyPrinting().create();
-        JsonElement je = JsonParser.parseString(jsonString);
-
-        String formattedJson = gson.toJson(je);
         outputStream.write(formattedJson.getBytes(StandardCharsets.UTF_8));
         outputStream.flush();
 
@@ -261,6 +256,20 @@ public class JsonMetadataSerializer<T extends IHopMetadata> implements IHopMetad
     // The object now lives in the base folder: a copy in a legacy folder is outdated.
     //
     removeLegacyCopies(t.getName());
+  }
+
+  /**
+   * The JSON that {@link #save(IHopMetadata)} writes for an object, pretty-printed.
+   *
+   * @param t the object
+   * @return the content of its file
+   * @throws HopException when the object can't be serialized
+   */
+  public String toJson(T t) throws HopException {
+    JSONObject jObject = parser.getJsonObject(t);
+    Gson gson = (new GsonBuilder()).setPrettyPrinting().create();
+    JsonElement je = JsonParser.parseString(jObject.toJSONString());
+    return gson.toJson(je);
   }
 
   /** Removes the files of an object from the legacy folders, moving it to the base folder. */
