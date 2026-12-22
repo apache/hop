@@ -23,10 +23,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.apache.hop.databases.cassandra.datastax.DriverCqlRowHandler;
 import org.apache.hop.databases.cassandra.util.CassandraUtils;
@@ -182,5 +185,49 @@ class CassandraOutputTest {
     co.setTTLIfSpecified();
 
     verify(co.options, times(1)).put(CassandraUtils.BatchOptions.TTL, "" + expectedValue);
+  }
+
+  /** A completed batch, such as the end of a Beam bundle, writes the rows of the current batch. */
+  @Test
+  void aCompletedBatchWritesTheWaitingRows() throws Exception {
+    doCallRealMethod().when(co).batchComplete();
+    co.batch = new ArrayList<>(List.<Object[]>of(new Object[] {"a"}));
+    co.rowsSeen = 1;
+
+    co.batchComplete();
+
+    verify(co, times(1)).doBatch();
+  }
+
+  @Test
+  void aCompletedBatchWithoutRowsWritesNothing() throws Exception {
+    doCallRealMethod().when(co).batchComplete();
+    co.batch = new ArrayList<>();
+    co.rowsSeen = 0;
+
+    co.batchComplete();
+
+    verify(co, never()).doBatch();
+  }
+
+  @Test
+  void aCompletedBatchBeforeTheFirstRowWritesNothing() throws Exception {
+    doCallRealMethod().when(co).batchComplete();
+
+    co.batchComplete();
+
+    verify(co, never()).doBatch();
+  }
+
+  @Test
+  void aStoppedTransformWritesNothingWhenABatchCompletes() throws Exception {
+    doCallRealMethod().when(co).batchComplete();
+    when(co.isStopped()).thenReturn(true);
+    co.batch = new ArrayList<>(List.<Object[]>of(new Object[] {"a"}));
+    co.rowsSeen = 1;
+
+    co.batchComplete();
+
+    verify(co, never()).doBatch();
   }
 }

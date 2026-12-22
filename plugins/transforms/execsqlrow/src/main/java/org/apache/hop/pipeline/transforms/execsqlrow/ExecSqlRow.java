@@ -286,6 +286,17 @@ public class ExecSqlRow extends BaseTransform<ExecSqlRowMeta, ExecSqlRowData> {
     return all.toString();
   }
 
+  /**
+   * Commits the statements when a batch of rows is complete, such as at the end of a Beam bundle: a
+   * Beam worker may never dispose the transform.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    if (data.db != null && !data.db.isAutoCommit() && getErrors() == 0) {
+      data.db.commit();
+    }
+  }
+
   @Override
   public void dispose() {
 

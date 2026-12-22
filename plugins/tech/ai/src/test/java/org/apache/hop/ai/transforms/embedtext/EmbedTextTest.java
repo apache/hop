@@ -356,6 +356,34 @@ class EmbedTextTest {
     assertTrue(e.getMessage().contains("output field"), e.getMessage());
   }
 
+  /**
+   * A completed batch, such as the end of a Beam bundle, embeds the rows that wait for a full
+   * batch: the next rows may never come.
+   */
+  @Test
+  void aCompletedBatchEmbedsTheWaitingRows() throws Exception {
+    EmbedText transform = prepare(Arrays.asList(new Object[] {"first"}, new Object[] {"second"}));
+    transform.processRow();
+    transform.processRow();
+    assertEquals(0, passed.size(), "the rows wait for a full batch of 16");
+
+    transform.batchComplete();
+
+    assertEquals(2, passed.size());
+    assertEquals("[1.0,2.0]", passed.get(1)[1]);
+    assertEquals(1, calls, "one call for the two rows");
+  }
+
+  @Test
+  void aCompletedBatchWithoutWaitingRowsCallsNothing() throws Exception {
+    EmbedText transform = prepare(List.of());
+
+    transform.batchComplete();
+
+    assertEquals(0, calls);
+    assertEquals(0, passed.size());
+  }
+
   private void failWith(RuntimeException exception, int times) {
     failure = exception;
     failuresLeft = times;
@@ -377,6 +405,14 @@ class EmbedTextTest {
   }
 
   private void run(List<Object[]> rows) throws Exception {
+    EmbedText transform = prepare(rows);
+    while (transform.processRow()) {
+      // drain
+    }
+  }
+
+  /** The transform, ready to read the rows and to embed them with a mock model. */
+  private EmbedText prepare(List<Object[]> rows) throws Exception {
     EmbedTextMeta meta = new EmbedTextMeta();
     meta.setDefault();
     meta.setAiProvider("ollama");
@@ -452,9 +488,6 @@ class EmbedTextTest {
     if (stopAfterFirstCall) {
       doAnswer(invocation -> calls > 0).when(transform).isStopped();
     }
-
-    while (transform.processRow()) {
-      // drain
-    }
+    return transform;
   }
 }

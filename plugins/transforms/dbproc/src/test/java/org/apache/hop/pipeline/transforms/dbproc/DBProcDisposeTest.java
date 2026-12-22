@@ -30,7 +30,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** What {@link DBProc#dispose()} does with the work of the stored procedures it called. */
+/**
+ * What {@link DBProc#dispose()} and {@link DBProc#batchComplete()} do with the work of the stored
+ * procedures it called.
+ */
 class DBProcDisposeTest {
 
   private TransformMockHelper<DBProcMeta, DBProcData> helper;
@@ -112,5 +115,42 @@ class DBProcDisposeTest {
 
     verify(db, never()).commit();
     verify(db, never()).rollback();
+  }
+
+  /** A Beam worker may never dispose the transform: the end of a bundle commits what ran. */
+  @Test
+  void aCompletedBatchCommits() throws Exception {
+    transform.batchComplete();
+
+    verify(db).commit();
+    verify(db, never()).rollback();
+    verify(db, never()).disconnect();
+  }
+
+  @Test
+  void aCompletedBatchAfterAnErrorCommitsNothing() throws Exception {
+    transform.setErrors(1);
+
+    transform.batchComplete();
+
+    verify(db, never()).commit();
+  }
+
+  @Test
+  void aCompletedBatchInAutoCommitCommitsNothing() throws Exception {
+    meta.setAutoCommit(true);
+
+    transform.batchComplete();
+
+    verify(db, never()).commit();
+  }
+
+  @Test
+  void aCompletedBatchWithoutAConnectionDoesNothing() throws Exception {
+    data.db = null;
+
+    transform.batchComplete();
+
+    verify(db, never()).commit();
   }
 }

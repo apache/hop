@@ -131,6 +131,17 @@ public class SalesforceDelete
     }
   }
 
+  /**
+   * Sends the rows that wait in the buffer when a batch of rows is complete, such as at the end of
+   * a Beam bundle: the next batch may never come.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    if (data.iBufferPos > 0) {
+      flushBuffers();
+    }
+  }
+
   private void flushBuffers() throws HopException {
 
     try {

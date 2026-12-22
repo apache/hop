@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
@@ -32,6 +33,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.CountDownLatch;
@@ -43,7 +46,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.transform.IRowHandler;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -83,6 +88,43 @@ class StanfordSimpleNlpAsyncTest {
     doReturn(row, (Object[]) null).when(transform).getRow();
     doNothing().when(transform).setOutputDone();
     doNothing().when(transform).putRow(any(), any());
+  }
+
+  /**
+   * A single-threaded pipeline, as a Beam or Spark worker runs, reads its row sets from one thread:
+   * the rows of the parallel jobs wait for the transform's own thread, and all of them are written
+   * when the batch is complete, such as at the end of a Beam bundle.
+   */
+  @Test
+  void aSingleThreadedPipelineGetsTheParallelRowsOnItsOwnThreadWhenTheBatchIsComplete()
+      throws Exception {
+    ExecutorService pool = Executors.newFixedThreadPool(2);
+    try {
+      setField("executor", pool);
+      Pipeline pipeline = mock(Pipeline.class);
+      when(pipeline.getPipelineType()).thenReturn(PipelineMeta.PipelineType.SingleThreaded);
+      doReturn(pipeline).when(transform).getPipeline();
+      doCallRealMethod().when(transform).putRow(any(), any());
+      List<Thread> writers = Collections.synchronizedList(new ArrayList<>());
+      IRowHandler rowHandler = mock(IRowHandler.class);
+      doAnswer(invocation -> writers.add(Thread.currentThread()))
+          .when(rowHandler)
+          .putRow(any(), any());
+      transform.setRowHandler(rowHandler);
+      doReturn(row, row, row, null).when(transform).getRow();
+
+      assertTrue(transform.processRow());
+      assertTrue(transform.processRow());
+      assertTrue(transform.processRow());
+      transform.batchComplete();
+
+      assertEquals(3, writers.size());
+      for (Thread writer : writers) {
+        assertEquals(Thread.currentThread(), writer, "a row was written by another thread");
+      }
+    } finally {
+      pool.shutdownNow();
+    }
   }
 
   @Test

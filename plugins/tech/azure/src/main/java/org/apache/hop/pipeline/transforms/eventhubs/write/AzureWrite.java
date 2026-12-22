@@ -66,6 +66,22 @@ public class AzureWrite extends BaseTransform<AzureWriterMeta, AzureWriterData> 
     super.dispose();
   }
 
+  /**
+   * Sends the messages that wait in the buffer when a batch of rows is complete, such as at the end
+   * of a Beam bundle: the next rows may never come.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    if (data.batchSize > 1 && data.list != null && !data.list.isEmpty()) {
+      try {
+        data.eventHubClient.sendSync(data.list);
+      } catch (EventHubException e) {
+        throw new HopTransformException("Unable to send messages", e);
+      }
+      data.list.clear();
+    }
+  }
+
   @Override
   public boolean processRow() throws HopException {
 

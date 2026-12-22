@@ -141,16 +141,11 @@ public class DorisBulkLoader extends BaseTransform<DorisBulkLoaderMeta, DorisBul
     try {
       if (streamLoadRow == null) {
         if (!first) {
-          // stop to load buffer data into doris by http api
-          data.dorisStreamLoad.endWritingIntoBuffer();
-          ResponseContent responseContent = data.dorisStreamLoad.executeDorisStreamLoad();
-          if (isDetailed()) {
-            logDetailed(
-                BaseMessages.getString(
-                    PKG, "DorisBulkLoader.Log.StreamLoadResult", responseContent.toString()));
+          // stop to load buffer data into doris by http api. A completed batch may have loaded
+          // them all already.
+          if (data.dorisStreamLoad.hasRecords()) {
+            loadBuffer();
           }
-          // Set Real Rows Loaded and Rejected
-          updateLoadedRows(responseContent);
           // close doris http client
           data.dorisStreamLoad.close();
         }
@@ -171,15 +166,7 @@ public class DorisBulkLoader extends BaseTransform<DorisBulkLoaderMeta, DorisBul
         data.dorisStreamLoad.writeRecord(record);
       } else {
         // stream load current buffer data into doris, and then write data into buffer again
-        data.dorisStreamLoad.endWritingIntoBuffer();
-        ResponseContent responseContent = data.dorisStreamLoad.executeDorisStreamLoad();
-        if (isDetailed()) {
-          logDetailed(
-              BaseMessages.getString(
-                  PKG, "DorisBulkLoader.Log.StreamLoadResult", responseContent.toString()));
-        }
-        // Set Real Rows Loaded and Rejected
-        updateLoadedRows(responseContent);
+        loadBuffer();
         data.dorisStreamLoad.startWritingIntoBuffer();
         if (data.dorisStreamLoad.canWrite(record.length)) {
           data.dorisStreamLoad.writeRecord(record);
@@ -195,6 +182,37 @@ public class DorisBulkLoader extends BaseTransform<DorisBulkLoaderMeta, DorisBul
         throw new DorisStreamLoadException(e);
       }
     }
+  }
+
+  /**
+   * Loads the records that wait in the buffer when a batch of rows is complete, such as at the end
+   * of a Beam bundle: the next rows may never come.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    if (data.dorisStreamLoad == null || !data.dorisStreamLoad.hasRecords()) {
+      return;
+    }
+    try {
+      loadBuffer();
+      data.dorisStreamLoad.startWritingIntoBuffer();
+    } catch (Exception e) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "DorisBulkLoader.ErrorInTransformRunning"), e);
+    }
+  }
+
+  /** Ends the buffer, loads its records into Doris in one stream load and counts them. */
+  private void loadBuffer() throws Exception {
+    data.dorisStreamLoad.endWritingIntoBuffer();
+    ResponseContent responseContent = data.dorisStreamLoad.executeDorisStreamLoad();
+    if (isDetailed()) {
+      logDetailed(
+          BaseMessages.getString(
+              PKG, "DorisBulkLoader.Log.StreamLoadResult", responseContent.toString()));
+    }
+    // Set Real Rows Loaded and Rejected
+    updateLoadedRows(responseContent);
   }
 
   /**

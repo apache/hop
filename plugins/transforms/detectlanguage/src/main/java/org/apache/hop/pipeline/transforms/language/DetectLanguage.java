@@ -32,7 +32,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.SortedMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -64,6 +66,25 @@ public class DetectLanguage extends BaseTransform<DetectLanguageMeta, DetectLang
   private final int cores = Runtime.getRuntime().availableProcessors();
   private final int maxJobs = cores * 100;
   private final ExecutorService executor = commonPool();
+
+  /**
+   * Whether the pipeline drives its transforms from one thread, as a Beam or Spark worker does. Its
+   * row sets are not made for other threads, so the parallel jobs do not write rows themselves:
+   * they queue them for the transform's own thread.
+   */
+  private boolean singleThreaded;
+
+  /** Marks the threads that run the parallel jobs. */
+  private static final ThreadLocal<Boolean> IN_WORKER = ThreadLocal.withInitial(() -> false);
+
+  /** A row or an error row that a parallel job wrote in a single-threaded pipeline. */
+  @FunctionalInterface
+  private interface IPendingOutput {
+    void write() throws HopTransformException;
+  }
+
+  /** The rows that parallel jobs wrote in a single-threaded pipeline, waiting for the transform. */
+  private final Queue<IPendingOutput> pendingOutput = new ConcurrentLinkedQueue<>();
 
   /** How long draining waits for accepted asynchronous work before abandoning it. */
   private static final long DRAIN_TIMEOUT_MILLIS = 30_000L;
@@ -194,8 +215,58 @@ public class DetectLanguage extends BaseTransform<DetectLanguageMeta, DetectLang
 
   private void finish() throws HopException {
     awaitJobsUncapped();
+    writePendingOutput();
     checkFailure();
     setOutputDone();
+  }
+
+  /**
+   * Waits for the rows of the parallel jobs when a batch of rows is complete, such as at the end of
+   * a Beam bundle: they belong to that batch, and the next batch may never come.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    awaitJobsUncapped();
+    writePendingOutput();
+    checkFailure();
+  }
+
+  /** Writes the rows that parallel jobs queued in a single-threaded pipeline, on this thread. */
+  private void writePendingOutput() throws HopTransformException {
+    for (IPendingOutput output = pendingOutput.poll();
+        output != null;
+        output = pendingOutput.poll()) {
+      output.write();
+    }
+  }
+
+  @Override
+  public void putRow(IRowMeta rowMeta, Object[] row) throws HopTransformException {
+    if (singleThreaded && IN_WORKER.get()) {
+      pendingOutput.add(() -> super.putRow(rowMeta, row));
+      return;
+    }
+    // The parallel jobs of a multi-threaded pipeline write one at a time
+    synchronized (this) {
+      super.putRow(rowMeta, row);
+    }
+  }
+
+  @Override
+  public void putError(
+      IRowMeta rowMeta,
+      Object[] row,
+      long nrErrors,
+      String errorDescriptions,
+      String fieldNames,
+      String errorCodes)
+      throws HopTransformException {
+    if (singleThreaded && IN_WORKER.get()) {
+      pendingOutput.add(
+          () -> super.putError(rowMeta, row, nrErrors, errorDescriptions, fieldNames, errorCodes));
+      return;
+    }
+    super.putError(rowMeta, row, nrErrors, errorDescriptions, fieldNames, errorCodes);
   }
 
   @Override
@@ -232,6 +303,10 @@ public class DetectLanguage extends BaseTransform<DetectLanguageMeta, DetectLang
 
   @Override
   public boolean processRow() throws HopException {
+    singleThreaded =
+        getPipeline() != null
+            && getPipeline().getPipelineType() == PipelineMeta.PipelineType.SingleThreaded;
+    writePendingOutput();
     checkFailure();
     Object[] r = getRow(); // Get row from input rowset & set row busy!
     if (r == null) { // no more input to be expected...
@@ -320,6 +395,7 @@ public class DetectLanguage extends BaseTransform<DetectLanguageMeta, DetectLang
     try {
       executor.submit(
           () -> {
+            IN_WORKER.set(true);
             try {
               try {
                 // Stopped: nobody wants the row anymore, and dispose() waits for the queue to
@@ -340,6 +416,7 @@ public class DetectLanguage extends BaseTransform<DetectLanguageMeta, DetectLang
                 }
               }
             } finally {
+              IN_WORKER.remove();
               synchronized (lock) {
                 jobs--;
                 lock.notifyAll();
@@ -436,12 +513,5 @@ public class DetectLanguage extends BaseTransform<DetectLanguageMeta, DetectLang
     outputRow[data.indexOfDetectedLanguage] = detection.language();
     outputRow[data.indexOfDetectedLanguageConfidence] = detection.confidence();
     putRow(data.outputRowMeta, outputRow);
-  }
-
-  @Override
-  public void putRow(IRowMeta rowMeta, Object[] row) throws HopTransformException {
-    synchronized (this) {
-      super.putRow(rowMeta, row);
-    }
   }
 }

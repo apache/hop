@@ -91,6 +91,31 @@ class BeamSettingRefusalsTest {
   }
 
   @Test
+  void combinationLookupWithKeysFromTheTableMaximum() throws Exception {
+    assertNotNull(
+        BeamSettingRefusals.combinationKeysFromTableMax(
+            transform(
+                "<fields><return><creation_method>tablemax</creation_method></return></fields>"),
+            variables,
+            true));
+    assertNotNull(
+        BeamSettingRefusals.combinationKeysFromTableMax(
+            transform("<fields><return><creation_method/></return></fields>"), variables, true));
+    assertNull(
+        BeamSettingRefusals.combinationKeysFromTableMax(
+            transform(
+                "<fields><return><creation_method>sequence</creation_method></return></fields>"),
+            variables,
+            true));
+    assertNull(
+        BeamSettingRefusals.combinationKeysFromTableMax(
+            transform(
+                "<fields><return><creation_method>autoinc</creation_method></return></fields>"),
+            variables,
+            true));
+  }
+
+  @Test
   void randomValueWithASeed() throws Exception {
     assertNotNull(BeamSettingRefusals.randomSeed(transform("<seed>42</seed>"), variables, true));
     assertNull(BeamSettingRefusals.randomSeed(transform("<seed/>"), variables, true));

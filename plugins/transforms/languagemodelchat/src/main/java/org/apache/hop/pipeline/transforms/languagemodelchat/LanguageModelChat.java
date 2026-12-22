@@ -33,7 +33,9 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -73,6 +75,25 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
 
   private final Object lock = new Object();
 
+  /**
+   * Whether the pipeline drives its transforms from one thread, as a Beam or Spark worker does. Its
+   * row sets are not made for other threads, so the workers do not write rows themselves: they
+   * queue them for the transform's own thread.
+   */
+  private boolean singleThreaded;
+
+  /** Marks the threads that call the model. */
+  private static final ThreadLocal<Boolean> IN_WORKER = ThreadLocal.withInitial(() -> false);
+
+  /** A row or an error row that a worker wrote in a single-threaded pipeline. */
+  @FunctionalInterface
+  private interface IPendingOutput {
+    void write() throws HopTransformException;
+  }
+
+  /** The rows that workers wrote in a single-threaded pipeline, waiting for the transform. */
+  private final Queue<IPendingOutput> pendingOutput = new ConcurrentLinkedQueue<>();
+
   public LanguageModelChat(
       TransformMeta transformMeta,
       LanguageModelChatMeta meta,
@@ -83,8 +104,9 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
   }
 
-  private void finish() {
+  private void finish() throws HopTransformException {
     awaitJobsUncapped();
+    writePendingOutput();
     shutdownOwnedExecutor();
 
     setOutputDone();
@@ -148,8 +170,30 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     }
   }
 
+  /**
+   * Waits for the rows of the accepted jobs when a batch of rows is complete, such as at the end of
+   * a Beam bundle: they belong to that batch, and the next batch may never come.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    awaitJobsUncapped();
+    writePendingOutput();
+  }
+
+  /** Writes the rows that workers queued in a single-threaded pipeline, on this thread. */
+  private void writePendingOutput() throws HopTransformException {
+    for (IPendingOutput output = pendingOutput.poll();
+        output != null;
+        output = pendingOutput.poll()) {
+      output.write();
+    }
+  }
+
   @Override
   public boolean init() {
+    singleThreaded =
+        getPipeline() != null
+            && getPipeline().getPipelineType() == PipelineMeta.PipelineType.SingleThreaded;
     getExtensionDataMap()
         .put(
             ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY,
@@ -161,6 +205,7 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
 
   @Override
   public boolean processRow() throws HopException {
+    writePendingOutput();
     Object[] r = getRow(); // Get row from input rowset & set row busy!
     if (r == null) { // no more input to be expected...
       finish();
@@ -261,6 +306,7 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     try {
       executor.submit(
           () -> {
+            IN_WORKER.set(true);
             try {
               processSync(inputRow, promptMessage);
             } catch (Exception e) {
@@ -288,6 +334,7 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
                 }
               }
             } finally {
+              IN_WORKER.remove();
               jobFinished();
             }
           });
@@ -517,6 +564,10 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
 
   @Override
   public void putRow(IRowMeta rowMeta, Object[] row) throws HopTransformException {
+    if (singleThreaded && IN_WORKER.get()) {
+      pendingOutput.add(() -> super.putRow(rowMeta, row));
+      return;
+    }
     synchronized (this) {
       super.putRow(rowMeta, row);
     }
@@ -531,6 +582,11 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
       String fieldNames,
       String errorCodes)
       throws HopTransformException {
+    if (singleThreaded && IN_WORKER.get()) {
+      pendingOutput.add(
+          () -> super.putError(rowMeta, row, nrErrors, errorDescriptions, fieldNames, errorCodes));
+      return;
+    }
     synchronized (this) {
       super.putError(rowMeta, row, nrErrors, errorDescriptions, fieldNames, errorCodes);
     }
