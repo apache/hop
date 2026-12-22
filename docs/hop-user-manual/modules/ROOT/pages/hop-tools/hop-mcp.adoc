@@ -180,8 +180,10 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Read tools|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
 |Read tools|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes.
 |Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. Only offered when the store can search; the SQLite store can.
+|Read tools|`get_metadata_schema`|Lists the metadata types of the Hop installation, or with `type`, such as `rdbms`, returns the JSON schema of that type's objects, as `hop schema` writes it. See <<_new_metadata_objects>>.
 |Propose tools|`propose_pipeline_change`|Proposes a change to a pipeline of the project, or a new one with `create`, as a list of edit operations. See <<Proposals>>.
 |Propose tools|`propose_workflow_change`|The same for a workflow.
+|Propose tools|`propose_metadata_object`|Proposes a new metadata object of the project, such as a database connection, from `type` and the `object` as JSON. See <<_new_metadata_objects>>.
 |Propose tools|`get_proposal`|Returns a proposal by id, with the whole file as it will be.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
@@ -226,6 +228,45 @@ A proposal of a change to a file that the edits don't change is refused, and so 
 The server keeps proposals in memory for the *Proposal expiry* of the MCP configuration, 60 minutes by default, and no more than 100 (for each caller over HTTP): the oldest goes first.
 They are gone once the server stops.
 
+=== New metadata objects
+
+`propose_metadata_object` proposes a new metadata object, of any type the Hop installation has, from JSON as `get_metadata_schema` describes it, for example:
+
+[source,json]
+----
+{
+  "type": "rdbms",
+  "object": {
+    "name": "warehouse",
+    "rdbms": {
+      "POSTGRESQL": {
+        "hostname": "${WAREHOUSE_HOST}",
+        "port": "5432",
+        "databaseName": "warehouse",
+        "username": "loader",
+        "password": "${WAREHOUSE_PASSWORD}"
+      }
+    }
+  }
+}
+----
+
+The type is given by its key, or by one of its legacy keys.
+The proposal is for the file the object is saved to, `metadata/rdbms/warehouse.json` here: the metadata folder of the project, under the type's key, which is where Hop GUI saves a new object.
+
+The server refuses the object, without making a proposal, when:
+
+* it doesn't match the JSON schema of its type, or has a property the type doesn't have: Hop would leave that out;
+* a password holds anything but variable expressions, such as `${WAREHOUSE_PASSWORD}`, `%%WAREHOUSE_PASSWORD%%` or a variable resolver expression such as `#{vault:warehouse:password}`, also in a list such as the SSH jump hosts of a connection: no secret passes through the MCP client;
+* it names, in a property stored by name, a metadata object that doesn't exist: Hop would drop the property;
+* its name has a slash, a variable, a leading dot or leading or trailing spaces;
+* the project already has an object of that type with that name, in the folder of the type's key or of a legacy key: `propose_metadata_object` only proposes new objects;
+* the type is deprecated, the metadata folder of the project is outside the project home, or the file matches the *Excluded files* of the MCP configuration.
+
+A metadata object it names in a text property, such as a database connection, that doesn't exist is a finding.
+When a parent project or the shared metadata has an object of that type and name, the proposal warns that the new one takes its place in this project.
+Applying the proposal saves the object as Hop GUI does, and is refused when the project has an object of that name by now.
+
 === Applying a proposal
 
 With *Apply tools* on, a client can write a proposal to the project with `apply_proposal`, or drop it with `reject_proposal`.
@@ -251,6 +292,7 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A property or description whose name or value matches a pattern is replaced by `[redacted]`.
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
 * In the diff and file of a proposal, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
+In those of a new metadata object, the text value of a key that matches a pattern is, unless it only refers to variables: the person who reviews the proposal sees which variable holds the password.
 Proposals do serve the other settings of the pipelines and workflows they change, such as SQL; leave *Propose tools* off when an MCP client may not see those.
 A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
 It compares encoded passwords by what they decode to, so an unchanged password doesn't show as changed with a password encoder that encodes it differently on each save, such as AES2.

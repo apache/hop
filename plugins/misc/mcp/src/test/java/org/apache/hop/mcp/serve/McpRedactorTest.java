@@ -219,4 +219,48 @@ class McpRedactorTest {
             .equals(DEFAULT.comparable("<description>Encrypted text</description>")));
     assertEquals(1, DEFAULT.placeholders("<description>Encrypted data, " + McpRedactor.REDACTED));
   }
+
+  @Test
+  void jsonValuesAreRedactedByKeyUnlessTheyOnlyReferToVariables() {
+    McpRedactor redactor = new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS);
+    String json =
+        """
+        {
+          "name": "warehouse",
+          "password": "secret",
+          "sshTunnelPassword": "${SSH_PASSWORD}",
+          "accessToken": "#{vault:db:token}",
+          "secretKey": "abc\\"def",
+          "username": "Encrypted 2be98afc86aa7f2e4cb79ce10df90acde",
+          "port": 5432
+        }""";
+    String redacted = redactor.redactJson(json);
+    assertTrue(redacted.contains("\"name\": \"warehouse\""), redacted);
+    assertTrue(redacted.contains("\"password\": \"[redacted]\""), redacted);
+    assertTrue(redacted.contains("\"sshTunnelPassword\": \"${SSH_PASSWORD}\""), redacted);
+    assertTrue(redacted.contains("\"accessToken\": \"#{vault:db:token}\""), redacted);
+    assertTrue(redacted.contains("\"secretKey\": \"[redacted]\","), redacted);
+    assertTrue(redacted.contains("\"username\": \"[redacted]\""), redacted);
+    assertTrue(redacted.contains("\"port\": 5432"), redacted);
+    assertFalse(redacted.contains("secret\""), redacted);
+
+    String diff = "--- /dev/null\n+++ b/x.json\n@@ -0,0 +1,2 @@\n+{\n+  \"password\": \"secret\"\n";
+    assertEquals(
+        "--- /dev/null\n+++ b/x.json\n@@ -0,0 +1,2 @@\n+{\n+  \"password\": \"[redacted]\"\n",
+        redactor.redactJsonDiff(diff));
+  }
+
+  @Test
+  void onlyVariablesMeansNoTextOfItsOwn() {
+    assertTrue(McpRedactor.isOnlyVariables("${A}"));
+    assertTrue(McpRedactor.isOnlyVariables("${A}${B}"));
+    assertTrue(McpRedactor.isOnlyVariables("%%A%%"));
+    assertTrue(McpRedactor.isOnlyVariables("#{vault:path/${ENV}:key}"));
+    assertFalse(McpRedactor.isOnlyVariables(""));
+    assertFalse(McpRedactor.isOnlyVariables(null));
+    assertFalse(McpRedactor.isOnlyVariables("x${A}"));
+    assertFalse(McpRedactor.isOnlyVariables("${A} "));
+    assertFalse(McpRedactor.isOnlyVariables("${}"));
+    assertFalse(McpRedactor.isOnlyVariables("secret"));
+  }
 }

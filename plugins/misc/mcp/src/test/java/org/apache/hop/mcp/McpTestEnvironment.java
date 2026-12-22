@@ -51,6 +51,8 @@ public final class McpTestEnvironment {
     metadataPluginType.registerClassPathPlugin(WebService.class);
     metadataPluginType.registerClassPathPlugin(McpKnowledgeStoreMeta.class);
     metadataPluginType.registerClassPathPlugin(McpConfiguration.class);
+    metadataPluginType.registerClassPathPlugin(McpTestMetadata.class);
+    metadataPluginType.registerClassPathPlugin(McpTestDeprecatedMetadata.class);
     McpKnowledgeStorePluginType.registerWithHop();
     McpKnowledgeStorePluginType.getInstance()
         .registerClassPathPlugin(SqliteMcpKnowledgeStore.class);

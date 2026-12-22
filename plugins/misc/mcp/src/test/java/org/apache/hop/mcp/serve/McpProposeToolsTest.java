@@ -168,7 +168,7 @@ class McpProposeToolsTest {
     String id = (String) result.get("id");
     McpProposal proposal = proposals.get(id);
     assertEquals(DigestUtils.sha256Hex(before), proposal.baseHash());
-    assertTrue(proposal.xml().contains("<name>copy</name>"));
+    assertTrue(proposal.content().contains("<name>copy</name>"));
     Map<String, Object> got = tools.getProposal(Map.of("id", id));
     assertTrue(((String) got.get("file")).contains("<name>copy</name>"));
     assertEquals(diff, got.get("diff"));
@@ -307,7 +307,7 @@ class McpProposeToolsTest {
     assertFalse(served.contains(Encr.PASSWORD_ENCRYPTED_PREFIX), served);
     assertTrue(served.contains("+    <password>" + McpRedactor.REDACTED + "</password>"), served);
     // What is kept is what will be written
-    assertTrue(proposals.get(id).xml().contains(Encr.PASSWORD_ENCRYPTED_PREFIX));
+    assertTrue(proposals.get(id).content().contains(Encr.PASSWORD_ENCRYPTED_PREFIX));
   }
 
   @Test

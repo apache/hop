@@ -95,11 +95,20 @@ public final class McpStdioServer {
                 + ". Start with list_nodes or search_nodes, then get_node with an id to follow"
                 + " the edges. Values such as passwords, connection settings and variable values"
                 + " are never served.");
+    if (offers(tools, McpMetadataTools.GET_METADATA_SCHEMA)) {
+      instructions.append(
+          " get_metadata_schema lists the metadata types and gives the JSON schema of one.");
+    }
     if (offers(tools, McpProposeTools.PROPOSE_PIPELINE_CHANGE)) {
       instructions.append(
           " propose_pipeline_change and propose_workflow_change work out a change to the"
               + " project and keep it as a proposal for a person to review; they never write to"
               + " the project.");
+    }
+    if (offers(tools, McpMetadataTools.PROPOSE_METADATA_OBJECT)) {
+      instructions.append(
+          " propose_metadata_object does the same for a new metadata object, such as a database"
+              + " connection: give passwords as variable expressions, never as values.");
     }
     if (offers(tools, McpApplyTools.APPLY_PROPOSAL)) {
       instructions.append(

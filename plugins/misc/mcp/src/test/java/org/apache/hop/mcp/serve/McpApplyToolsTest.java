@@ -286,7 +286,7 @@ class McpApplyToolsTest {
                     false,
                     proposed.baseHash(),
                     proposed
-                        .xml()
+                        .content()
                         .replaceFirst(
                             "<description>[^<]*</description>",
                             "<description>" + McpRedactor.REDACTED + "</description>"),
@@ -465,14 +465,14 @@ class McpApplyToolsTest {
     // As if the placeholder had got past the propose tools, encoded as Hop writes a password
     String xml =
         proposed
-            .xml()
+            .content()
             .replaceFirst(
                 "<password>[^<]*</password>",
                 Matcher.quoteReplacement(
                     "<password>"
                         + Encr.encryptPasswordIfNotUsingVariables(McpRedactor.REDACTED)
                         + "</password>"));
-    assertNotEquals(proposed.xml(), xml);
+    assertNotEquals(proposed.content(), xml);
     McpProposal slipped =
         proposals.add(
             null,

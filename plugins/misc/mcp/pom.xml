@@ -47,6 +47,15 @@
 
     <dependencies>
         <!--
+          Checks a proposed metadata object against the JSON schema of its type. The MCP SDK ships
+          this version too.
+        -->
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>${json-schema-validator.version}</version>
+        </dependency>
+        <!--
           hop mcp serve: the MCP Java SDK (MIT) with its Jackson 2 binding. Reactor, jspecify and
           SnakeYAML are in lib/core already; Jackson and SLF4J come from Hop as well.
         -->

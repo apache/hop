@@ -236,7 +236,7 @@ def main():
 
         status, _, body = send("tools/list", bearer=reader, request_id=2)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
-        check(tools == ["list_nodes", "get_node", "search_nodes"],
+        check(tools == ["list_nodes", "get_node", "search_nodes", "get_metadata_schema"],
               "a token with hop.read only gets the read tools: %s" % tools)
 
         def call(tool, arguments):
@@ -249,6 +249,9 @@ def main():
         pipelines = call("list_nodes", {"label": "pipeline"})
         ids = [node["id"] for node in pipelines["nodes"]]
         check("pipeline:default:subject/load-orders.hpl" in ids, "list_nodes pipeline: %s" % ids)
+
+        schema = call("get_metadata_schema", {"type": "rdbms"})
+        check(schema["x-hop-metadata"]["key"] == "rdbms", "a reader gets the schema of rdbms")
 
         variable = call("get_node", {"id": "variable:default:WAREHOUSE_PASSWORD"})
         check(variable.get("description") == "[redacted]",
@@ -266,8 +269,9 @@ def main():
         bob = token(key, scope="hop.propose", sub="bob")
         status, _, body = send("tools/list", bearer=alice, request_id=5)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
-        check(tools == ["list_nodes", "get_node", "search_nodes", "propose_pipeline_change",
-                        "propose_workflow_change", "get_proposal", "list_proposals"],
+        check(tools == ["list_nodes", "get_node", "search_nodes", "get_metadata_schema",
+                        "propose_pipeline_change", "propose_workflow_change",
+                        "propose_metadata_object", "get_proposal", "list_proposals"],
               "a token with hop.read and hop.propose gets the read and propose tools: %s" % tools)
 
         error, text = call_as(reader, "list_proposals", {})
@@ -295,8 +299,9 @@ def main():
         carol = token(key, scope="hop.propose hop.apply", sub="carol")
         status, _, body = send("tools/list", bearer=carol, request_id=6)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
-        check(tools == ["propose_pipeline_change", "propose_workflow_change", "get_proposal",
-                        "list_proposals", "apply_proposal", "reject_proposal"],
+        check(tools == ["propose_pipeline_change", "propose_workflow_change",
+                        "propose_metadata_object", "get_proposal", "list_proposals",
+                        "apply_proposal", "reject_proposal"],
               "a token with hop.propose and hop.apply gets the propose and apply tools: %s" % tools)
         error, text = call_as(alice, "apply_proposal", {"id": proposal.get("id")})
         check(error and "scope 'hop.apply'" in text,

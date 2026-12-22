@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -45,6 +46,9 @@ import org.apache.hop.mcp.store.HarvestNode;
  *       redacted wherever it appears.
  *   <li>In the XML of a pipeline or workflow, the text of an element whose name matches a pattern,
  *       such as {@code <password>}, is redacted.
+ *   <li>In the JSON of a metadata object, the text value of a key that matches a pattern is
+ *       redacted, unless it only refers to variables, such as {@code ${DB_PASSWORD}}: a variable
+ *       name is no secret, and the person who reviews a proposal needs to see it.
  * </ul>
  *
  * <p>A pattern matches a whole name or value, ignoring case: {@code *} matches any text and {@code
@@ -65,6 +69,17 @@ public final class McpRedactor {
   /** An element with text and no child elements, on one line: name, attributes, text. */
   private static final Pattern ELEMENT =
       Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^>]*)?>([^<\\r\\n]+)</\\1>");
+
+  /** A key with a text value, on one line of pretty-printed JSON: key, value. */
+  private static final Pattern JSON_TEXT =
+      Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"(\\s*:\\s*)\"((?:[^\"\\\\]|\\\\.)*)\"");
+
+  /**
+   * A text that only refers to variables: {@code ${NAME}}, {@code %%NAME%%} or a variable resolver
+   * such as {@code #{vault:path:key}}, one or more of them and nothing else.
+   */
+  private static final Pattern ONLY_VARIABLES =
+      Pattern.compile("(?:\\$\\{[^{}]+}|%%[^%]+%%|#\\{(?:[^{}]|\\$\\{[^{}]+})+})+");
 
   private final List<Pattern> patterns;
   private final Pattern encodedPassword;
@@ -139,6 +154,18 @@ public final class McpRedactor {
    * unchanged.
    */
   public String redactDiff(String diff) {
+    return redactDiff(diff, this::redactXml);
+  }
+
+  /**
+   * A unified diff of the JSON of a metadata object as it may be served, redacted as {@link
+   * #redactJson(String)} does.
+   */
+  public String redactJsonDiff(String diff) {
+    return redactDiff(diff, this::redactJson);
+  }
+
+  private String redactDiff(String diff, UnaryOperator<String> redactLine) {
     if (diff == null) {
       return null;
     }
@@ -152,7 +179,7 @@ public final class McpRedactor {
         inHunk = true;
       }
       if (!inHunk || !(line.startsWith("-") || line.startsWith("+"))) {
-        served.add(redactXml(line));
+        served.add(redactLine.apply(line));
         i++;
         continue;
       }
@@ -168,11 +195,11 @@ public final class McpRedactor {
       }
       Set<String> removedRedacted = new LinkedHashSet<>();
       for (String text : removed) {
-        removedRedacted.add(redactXml(text));
+        removedRedacted.add(redactLine.apply(text));
       }
       for (int j = i; j < end; j++) {
         String text = lines.get(j).substring(1);
-        String redacted = redactXml(text);
+        String redacted = redactLine.apply(text);
         if (lines.get(j).startsWith("+")
             && redacted.contains(REDACTED)
             && !removed.contains(text)
@@ -184,6 +211,35 @@ public final class McpRedactor {
       i = end;
     }
     return String.join("\n", served) + (diff.endsWith("\n") ? "\n" : "");
+  }
+
+  /**
+   * The JSON of a metadata object as it may be served: the text value of each key that matches a
+   * pattern is redacted unless it only refers to variables, and encoded passwords are.
+   */
+  public String redactJson(String json) {
+    if (json == null) {
+      return null;
+    }
+    Matcher matcher = JSON_TEXT.matcher(json);
+    StringBuilder redacted = new StringBuilder();
+    while (matcher.find()) {
+      String replacement =
+          matches(matcher.group(1)) && !isOnlyVariables(matcher.group(3))
+              ? "\"" + matcher.group(1) + "\"" + matcher.group(2) + "\"" + REDACTED + "\""
+              : matcher.group();
+      matcher.appendReplacement(redacted, Matcher.quoteReplacement(replacement));
+    }
+    matcher.appendTail(redacted);
+    return encodedPassword.matcher(redacted).replaceAll(REDACTED);
+  }
+
+  /**
+   * Whether a text only refers to variables, such as {@code ${DB_PASSWORD}} or {@code
+   * #{vault:db:password}}, and holds no value of its own.
+   */
+  public static boolean isOnlyVariables(String text) {
+    return text != null && ONLY_VARIABLES.matcher(text).matches();
   }
 
   /**

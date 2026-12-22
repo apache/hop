@@ -84,10 +84,10 @@ public final class McpApplyTools {
             jsonMapper,
             APPLY_PROPOSAL,
             "Apply a proposal: write the file get_proposal shows to the active Hop project, as Hop"
-                + " GUI saves it. Call it only once the person agreed to the change. It is refused"
-                + " when the file changed since the proposal was made, or, for a new file, when"
-                + " the file exists by now: propose the change again then. An applied proposal is"
-                + " forgotten.",
+                + " GUI saves it: a pipeline, a workflow or a new metadata object. Call it only"
+                + " once the person agreed to the change. It is refused when the file changed since"
+                + " the proposal was made, or, for a new file or metadata object, when it exists by"
+                + " now: propose the change again then. An applied proposal is forgotten.",
             ID_SCHEMA,
             McpTools.WRITES_PROJECT,
             // One apply at a time, so a proposal is written once and the file is checked right
@@ -114,6 +114,9 @@ public final class McpApplyTools {
     if (proposal == null) {
       throw new HopException(noProposal(id));
     }
+    if (McpProposeTools.TYPE_METADATA.equals(proposal.type())) {
+      return applyMetadataObject(owner, proposal);
+    }
     boolean pipeline = McpProposeTools.TYPE_PIPELINE.equals(proposal.type());
     McpProposeTools.ProjectFile file;
     try {
@@ -135,7 +138,7 @@ public final class McpApplyTools {
     // Encoded passwords decoded: a placeholder in a password property only shows that way
     String current = proposal.create() ? "" : McpProposeTools.read(file);
     McpRedactor redactor = proposeTools.redactor();
-    if (redactor.placeholders(proposal.xml()) > redactor.placeholders(current)) {
+    if (redactor.placeholders(proposal.content()) > redactor.placeholders(current)) {
       throw new IllegalArgumentException(
           notApplied(id)
               + "it writes "
@@ -143,7 +146,7 @@ public final class McpApplyTools {
               + " in place of a secret. Propose the change again. "
               + McpProposeTools.KEEP_SECRETS);
     }
-    write(file, proposal.xml(), pipeline, proposal.create());
+    write(file, proposal.content(), pipeline, proposal.create());
     proposeTools.proposals().remove(owner, id);
     log.logBasic(
         "Applied proposal "
@@ -152,6 +155,30 @@ public final class McpApplyTools {
             + (proposal.create() ? ": created " : ": changed ")
             + proposal.type()
             + " '"
+            + proposal.path()
+            + "'");
+    return answer(proposal, "applied");
+  }
+
+  /** Save a new metadata object, once no object of that name exists. */
+  private Map<String, Object> applyMetadataObject(String owner, McpProposal proposal)
+      throws HopException {
+    if (proposeTools.redactor().placeholders(proposal.content()) > 0) {
+      throw new IllegalArgumentException(
+          notApplied(proposal.id())
+              + "it writes "
+              + McpRedactor.REDACTED
+              + " in place of a secret. Propose the object again.");
+    }
+    McpMetadataTools.apply(proposal, proposeTools);
+    proposeTools.proposals().remove(owner, proposal.id());
+    log.logBasic(
+        "Applied proposal "
+            + proposal.id()
+            + by(owner)
+            + ": created "
+            + proposal.metadataType()
+            + " object '"
             + proposal.path()
             + "'");
     return answer(proposal, "applied");
@@ -239,6 +266,9 @@ public final class McpApplyTools {
     result.put(ID, proposal.id());
     result.put(what, true);
     result.put("type", proposal.type());
+    if (proposal.metadataType() != null) {
+      result.put("metadataType", proposal.metadataType());
+    }
     result.put("path", proposal.path());
     result.put("create", proposal.create());
     return result;
@@ -255,7 +285,7 @@ public final class McpApplyTools {
         + " rejected";
   }
 
-  private static String notApplied(String id) {
+  static String notApplied(String id) {
     return "Proposal '" + id + "' was not applied: ";
   }
 }
