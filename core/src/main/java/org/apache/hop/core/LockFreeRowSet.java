@@ -386,13 +386,18 @@ public class LockFreeRowSet extends LockFreeRowSetPad5 implements Comparable<IRo
   /**
    * Parks at most {@code nanos}.
    *
-   * @return true if the park ran its full time: nothing woke the thread, not even a wake-up left
-   *     over from earlier
+   * <p>A timed park on Windows can end up to one timer tick before its time is up, so a park that
+   * ran at least half its time counts as one that ran its full time. A thread woken in the second
+   * half then backs off one step too many, which costs nothing: it finds rows or free slots right
+   * away, and that resets the back-off.
+   *
+   * @return true if the park ran (about) its full time: nothing woke the thread early, not even a
+   *     wake-up left over from earlier
    */
   private static boolean parkTimedOut(Object blocker, long nanos) {
     long start = System.nanoTime();
     LockSupport.parkNanos(blocker, nanos);
-    return System.nanoTime() - start >= nanos;
+    return System.nanoTime() - start >= nanos / 2;
   }
 
   private static boolean anyReady(List<IRowSet> rowSets) {
