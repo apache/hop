@@ -52,3 +52,16 @@ sstableloader -d <cassandra-host> /tmp/sstables/hop/customers
 == Java options
 
 The SSTable writer needs the Java option `--add-exports java.base/jdk.internal.ref=ALL-UNNAMED`. The Hop scripts (`hop-gui`, `hop-run`, `hop-server` and the others) pass it. Add it yourself when you start Hop another way, for example when you embed Hop in your own application.
+
+== Samples
+
+The samples project has `transforms/cassandra-sstable-output.hpl`, which writes one row, `id` 1 and `name` alice, as SSTables for the table `customers` of the keyspace `hop`.
+It reads the partitioner from `files/cassandra.yaml` and writes to `${java.io.tmpdir}/hop-samples/sstable/hop/customers`. Every run adds a new set of files to that folder.
+To load them, create the table in your cluster first, with the types the transform writes:
+
+[source,sql]
+----
+CREATE TABLE hop.customers (id bigint PRIMARY KEY, name varchar);
+----
+
+Then run `sstableloader -d <cassandra-host>` on the folder.
