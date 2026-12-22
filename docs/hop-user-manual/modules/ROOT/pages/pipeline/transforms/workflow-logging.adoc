@@ -77,6 +77,19 @@ The transform requires very little configuration, but provides a lot of informat
 |actionReason|String|an optional reason provided by the current action
 |===
 
+== Variables and parameters of the logged workflow
+
+The logging pipeline runs with the variables of the workflow it logs, each time it runs.
+To log parameter and variable values, add a xref:pipeline/transforms/getvariable.adoc[Get variables] transform after the Workflow logging transform and list the variables there, for example `+${PRM_DATE}+`.
+One logging pipeline then gets the values of each workflow it logs. It sees:
+
+* the parameters of the logged workflow, with the values it runs with;
+* the variables it gets from the parent workflow, also the values a Workflow action passes in without a parameter of that name in the workflow;
+* in the `end` phase, also the values set while the workflow ran, for example with a Set variables action.
+
+Get variables only gets the variables you name. There is no field with all the parameters or variables of the logged workflow.
+A variable that the logged workflow doesn't have comes out as its name, such as `+${PRM_DATE}+`, and not as an empty value.
+
 == Samples
 
 The samples project has `reflection/workflow-log-example.hpl`, which the workflow log `workflow-log-example` runs at the start and at the end of `reflection/generate-fake-books.hwf`: it writes the workflow and the action log data to `reflection/output/workflow-log.csv` and `reflection/output/workflow-log-action.csv`.
