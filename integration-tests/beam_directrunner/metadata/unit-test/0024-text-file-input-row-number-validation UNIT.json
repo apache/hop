@@ -1,0 +1,36 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "state",
+          "data_set_field": "state"
+        },
+        {
+          "transform_field": "population",
+          "data_set_field": "population"
+        },
+        {
+          "transform_field": "rownr",
+          "data_set_field": "rownr"
+        }
+      ],
+      "field_order": [
+        "state"
+      ],
+      "transform_name": "Validate row-numbers",
+      "data_set_name": "0024-text-file-input-row-number-golden"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0024-text-file-input-row-number-validation UNIT",
+  "description": "",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0024-text-file-input-row-number-validation.hpl",
+  "test_type": "UNIT_TEST"
+}
