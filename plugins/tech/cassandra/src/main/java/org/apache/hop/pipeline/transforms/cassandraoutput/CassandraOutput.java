@@ -285,7 +285,8 @@ public class CassandraOutput extends BaseTransform<CassandraOutputMeta, Cassandr
       openConnection(false);
 
     } catch (Exception ex) {
-      logError(
+      // Stop here: without a batch the first row would fail with a NullPointerException
+      throw new HopException(
           BaseMessages.getString(
               CassandraOutputMeta.PKG, "CassandraOutput.Error.InitializationProblem"),
           ex);

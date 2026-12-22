@@ -17,7 +17,10 @@
  */
 package org.apache.hop.pipeline.transforms.cassandraoutput;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doCallRealMethod;
@@ -31,8 +34,16 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.databases.cassandra.datastax.DriverCqlRowHandler;
+import org.apache.hop.databases.cassandra.metadata.CassandraConnection;
 import org.apache.hop.databases.cassandra.util.CassandraUtils;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -217,6 +228,38 @@ class CassandraOutputTest {
     co.batchComplete();
 
     verify(co, never()).doBatch();
+  }
+
+  /**
+   * A setup error, such as a timeout creating the table, stops the transform with that error.
+   * Before #10164 it was only logged, and the first row failed with a NullPointerException.
+   */
+  @Test
+  void aSetupErrorStopsTheTransform() throws Exception {
+    doCallRealMethod().when(co).initialize();
+    doCallRealMethod().when(co).setMetadataProvider(any());
+    when(co.resolve(anyString())).thenAnswer(invocation -> invocation.getArgument(0));
+    when(meta.getConnectionName()).thenReturn("local");
+    when(meta.getTableName()).thenReturn("customers");
+    when(meta.getKeyField()).thenReturn("id");
+    IRowMeta inputRowMeta = new RowMeta();
+    inputRowMeta.addValueMeta(new ValueMetaInteger("id"));
+    inputRowMeta.addValueMeta(new ValueMetaString("name"));
+    when(co.getInputRowMeta()).thenReturn(inputRowMeta);
+
+    CassandraConnection cassandraConnection = mock(CassandraConnection.class);
+    when(cassandraConnection.getKeyspace()).thenReturn("hop");
+    when(cassandraConnection.createConnection(any(), anyBoolean()))
+        .thenThrow(new IllegalStateException("Query timed out after PT2S"));
+    IHopMetadataSerializer<CassandraConnection> serializer = mock(IHopMetadataSerializer.class);
+    when(serializer.load("local")).thenReturn(cassandraConnection);
+    IHopMetadataProvider metadataProvider = mock(IHopMetadataProvider.class);
+    when(metadataProvider.getSerializer(CassandraConnection.class)).thenReturn(serializer);
+    co.setMetadataProvider(metadataProvider);
+
+    HopException e = assertThrows(HopException.class, () -> co.initialize());
+
+    assertEquals("Query timed out after PT2S", e.getCause().getMessage());
   }
 
   @Test
