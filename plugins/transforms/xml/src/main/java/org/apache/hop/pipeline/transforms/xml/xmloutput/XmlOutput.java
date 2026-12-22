@@ -373,14 +373,14 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
           data.zip.finish();
           if (data.countingStream != null) {
             long written = data.countingStream.getCount();
-            dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+            addDataVolumeOut(written);
             emitXmlOutputLineage(written);
           }
           data.zip.close();
         } else {
           if (data.countingStream != null) {
             long written = data.countingStream.getCount();
-            dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+            addDataVolumeOut(written);
             emitXmlOutputLineage(written);
           }
         }

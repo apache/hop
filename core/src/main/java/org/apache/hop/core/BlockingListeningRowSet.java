@@ -68,12 +68,11 @@ public class BlockingListeningRowSet extends BaseRowSet implements Comparable<IR
     this.rowMeta = rowMeta;
     try {
       blocking.set(true);
-      boolean b = queArray.offer(rowData, time, tu);
-      blocking.set(false);
-      return b;
-    } catch (InterruptedException | NullPointerException e) {
-      blocking.set(false);
+      return UninterruptibleQueues.offer(queArray, rowData, time, tu);
+    } catch (NullPointerException e) {
       return false;
+    } finally {
+      blocking.set(false);
     }
   }
 
@@ -116,12 +115,9 @@ public class BlockingListeningRowSet extends BaseRowSet implements Comparable<IR
 
     try {
       blocking.set(true);
-      Object[] row = queArray.poll(timeout, tu);
+      return UninterruptibleQueues.poll(queArray, timeout, tu);
+    } finally {
       blocking.set(false);
-      return row;
-    } catch (InterruptedException e) {
-      blocking.set(false);
-      return null;
     }
   }
 

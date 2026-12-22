@@ -50,6 +50,7 @@ public class GetWorkflowSqlProgressDialog {
     this.workflowMeta = workflowMeta;
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public List<SqlStatement> open() {
     IRunnableWithProgress op =
         monitor -> {

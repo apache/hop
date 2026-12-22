@@ -51,6 +51,7 @@ public final class SparkConfigurationTestDialog {
    * @param metadataProvider the project metadata, for the connections the checks use
    * @param testJob whether to run the test job after the checks
    */
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public static void open(
       Shell shell,
       SparkPipelineRunConfiguration configuration,

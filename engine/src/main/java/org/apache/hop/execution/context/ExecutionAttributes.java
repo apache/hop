@@ -20,6 +20,7 @@ package org.apache.hop.execution.context;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.apache.hop.core.IExtensionData;
@@ -112,6 +113,14 @@ public final class ExecutionAttributes {
       }
     }
     target.getExtensionDataMap().put(ExecutionContexts.ATTRIBUTES_EXTENSION_DATA_KEY, merged);
+  }
+
+  /**
+   * Merges one attribute into the target's flat execution attribute map. A null value omits the
+   * attribute, removing any previous value for that key.
+   */
+  public static void merge(IExtensionData target, String key, Object value) {
+    merge(target, Collections.singletonMap(key, value));
   }
 
   /**

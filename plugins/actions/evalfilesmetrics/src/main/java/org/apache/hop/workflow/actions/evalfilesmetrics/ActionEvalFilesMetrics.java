@@ -21,7 +21,9 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -144,24 +146,19 @@ public class ActionEvalFilesMetrics extends ActionBase implements Cloneable, IAc
   @Override
   public Result execute(Result result, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.files.metric",
-                getEvaluationType() == null ? null : getEvaluationType().getCode());
-            put(
-                "hop.files.source.mode",
-                getSourceFilesType() == null ? null : getSourceFilesType().getCode());
-            put(
-                "hop.files.metric.comparison",
-                getSuccessConditionType() == null ? null : getSuccessConditionType().getCode());
-            put(
-                "hop.files.arguments.configured.count",
-                (long) (getSourceFiles() == null ? 0 : getSourceFiles().size()));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put(
+        "hop.files.metric", getEvaluationType() == null ? null : getEvaluationType().getCode());
+    attributes.put(
+        "hop.files.source.mode",
+        getSourceFilesType() == null ? null : getSourceFilesType().getCode());
+    attributes.put(
+        "hop.files.metric.comparison",
+        getSuccessConditionType() == null ? null : getSuccessConditionType().getCode());
+    attributes.put(
+        "hop.files.arguments.configured.count",
+        (long) (getSourceFiles() == null ? 0 : getSourceFiles().size()));
+    ExecutionAttributes.merge(this, attributes);
     result.setNrErrors(1);
     result.setResult(false);
 
@@ -363,20 +360,15 @@ public class ActionEvalFilesMetrics extends ActionBase implements Cloneable, IAc
     result.setResult(isSuccess());
     result.setNrErrors(getNrErrors());
     displayResults();
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.files.visited.count",
-                realFilesCount == null ? null : realFilesCount.longValueExact());
-            put(
-                "hop.files.size.total_bytes",
-                evaluationType == EvaluationType.SIZE && realEvaluationValue != null
-                    ? realEvaluationValue.longValueExact()
-                    : null);
-          }
-        });
+    Map<String, Object> outcomeAttributes = new LinkedHashMap<>();
+    outcomeAttributes.put(
+        "hop.files.visited.count", realFilesCount == null ? null : realFilesCount.longValueExact());
+    outcomeAttributes.put(
+        "hop.files.size.total_bytes",
+        evaluationType == EvaluationType.SIZE && realEvaluationValue != null
+            ? realEvaluationValue.longValueExact()
+            : null);
+    ExecutionAttributes.merge(this, outcomeAttributes);
 
     return result;
   }

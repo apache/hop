@@ -319,7 +319,7 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
           data.lineageEmitPending = false;
         }
         if (data.totalBytesRead > 0) {
-          dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + data.totalBytesRead;
+          addDataVolumeIn(data.totalBytesRead);
         }
         data.fis.close();
       }
@@ -340,7 +340,7 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
         data.lineageEmitPending = false;
       }
       if (data.totalBytesRead > 0) {
-        dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + data.totalBytesRead;
+        addDataVolumeIn(data.totalBytesRead);
       }
       data.closeFile();
 

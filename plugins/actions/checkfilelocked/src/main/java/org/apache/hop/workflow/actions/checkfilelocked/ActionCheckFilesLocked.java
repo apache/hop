@@ -18,7 +18,9 @@
 package org.apache.hop.workflow.actions.checkfilelocked;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -94,17 +96,13 @@ public class ActionCheckFilesLocked extends ActionBase implements Cloneable, IAc
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.arguments.from_previous", isArgFromPrevious());
-            put("hop.files.recursive", isIncludeSubfolders());
-            put(
-                "hop.files.arguments.configured.count",
-                (long) (getCheckedFiles() == null ? 0 : getCheckedFiles().size()));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.arguments.from_previous", isArgFromPrevious());
+    attributes.put("hop.files.recursive", isIncludeSubfolders());
+    attributes.put(
+        "hop.files.arguments.configured.count",
+        (long) (getCheckedFiles() == null ? 0 : getCheckedFiles().size()));
+    ExecutionAttributes.merge(this, attributes);
     List<RowMetaAndData> rows = previousResult.getRows();
     boolean oneFileLocked = false;
     previousResult.setResult(true);

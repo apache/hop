@@ -87,13 +87,7 @@ public class ActionPGPVerify extends ActionBase implements Cloneable, IAction {
   @Override
   public Result execute(Result result, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.pgp.detached_signature", isUseDetachedSignature());
-          }
-        });
+    ExecutionAttributes.merge(this, "hop.action.pgp.detached_signature", isUseDetachedSignature());
     result.setResult(false);
     result.setNrErrors(1);
 

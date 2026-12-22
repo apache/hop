@@ -229,6 +229,7 @@ public class GPG {
       psrStdOut.join();
       psrStdErr.join();
     } catch (InterruptedException i) {
+      Thread.currentThread().interrupt();
       throw new HopException(BaseMessages.getString(PKG, "GPG.ExceptionWait"), i);
     }
 

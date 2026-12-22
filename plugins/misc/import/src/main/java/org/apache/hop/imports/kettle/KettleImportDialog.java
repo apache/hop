@@ -584,6 +584,7 @@ public class KettleImportDialog extends Dialog {
     return checkbox;
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   private void doImport() {
 
     try {

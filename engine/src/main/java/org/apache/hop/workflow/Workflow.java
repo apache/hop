@@ -1341,6 +1341,7 @@ public abstract class Workflow extends Variables
         try {
           thread.join();
         } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
           log.logError(
               workflowMeta.toString(),
               BaseMessages.getString(

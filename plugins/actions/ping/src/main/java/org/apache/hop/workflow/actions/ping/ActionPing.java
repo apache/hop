@@ -234,6 +234,7 @@ public class ActionPing extends ActionBase implements Cloneable, IAction {
       try {
         processPing.waitFor();
       } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
         logDetailed(BaseMessages.getString(PKG, "ActionPing.ClassicPingInterrupted"));
       }
       if (isDetailed()) {

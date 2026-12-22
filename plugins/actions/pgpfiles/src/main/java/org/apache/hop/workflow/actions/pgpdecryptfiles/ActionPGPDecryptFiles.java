@@ -21,7 +21,9 @@ import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.Getter;
@@ -184,17 +186,13 @@ public class ActionPGPDecryptFiles extends ActionBase implements Cloneable, IAct
   @Override
   public Result execute(Result result, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.pgp.from_previous", argFromPrevious);
-            put("hop.action.pgp.include_subfolders", includeSubFolders);
-            put(
-                "hop.action.pgp.configured_entry_count",
-                (long) (filesToDecrypt == null ? 0 : filesToDecrypt.size()));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.pgp.from_previous", argFromPrevious);
+    attributes.put("hop.action.pgp.include_subfolders", includeSubFolders);
+    attributes.put(
+        "hop.action.pgp.configured_entry_count",
+        (long) (filesToDecrypt == null ? 0 : filesToDecrypt.size()));
+    ExecutionAttributes.merge(this, attributes);
     List<RowMetaAndData> rows = result.getRows();
     RowMetaAndData resultRow;
     result.setNrErrors(1);

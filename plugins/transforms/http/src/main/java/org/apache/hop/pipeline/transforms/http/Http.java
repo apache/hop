@@ -285,7 +285,7 @@ public class Http extends BaseTransform<HttpMeta, HttpData> {
   private String readResponseBody(HttpEntity entity) throws IOException {
     byte[] bodyBytes = EntityUtils.toByteArray(entity);
     data.lastHttpResponseBodyBytes = bodyBytes.length;
-    dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bodyBytes.length;
+    addDataVolumeIn(bodyBytes.length);
 
     ByteArrayEntity countedEntity =
         new ByteArrayEntity(

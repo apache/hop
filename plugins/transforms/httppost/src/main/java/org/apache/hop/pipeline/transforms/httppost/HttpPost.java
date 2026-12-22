@@ -322,13 +322,13 @@ public class HttpPost extends BaseTransform<HttpPostMeta, HttpPostData> {
     }
 
     if (contentLength > 0) {
-      dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + contentLength;
+      addDataVolumeOut(contentLength);
     }
   }
 
   private String readResponseBody(HttpEntity entity) throws Exception {
     byte[] bodyBytes = EntityUtils.toByteArray(entity);
-    dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bodyBytes.length;
+    addDataVolumeIn(bodyBytes.length);
 
     ByteArrayEntity countedEntity =
         new ByteArrayEntity(bodyBytes, ContentType.APPLICATION_OCTET_STREAM);

@@ -296,7 +296,7 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
         }
         if (data.fos instanceof CountingOutputStream cos) {
           long written = cos.getCount();
-          dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+          addDataVolumeOut(written);
           if (!data.isBeamContext() && written > 0 && data.currentOutputFilename != null) {
             try {
               FileObject outFile = HopVfs.getFileObject(data.currentOutputFilename, variables);

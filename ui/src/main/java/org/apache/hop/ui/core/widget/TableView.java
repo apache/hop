@@ -17,6 +17,7 @@
 
 package org.apache.hop.ui.core.widget;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.ArrayUtils;
@@ -1562,11 +1564,7 @@ public class TableView extends Composite {
         }
 
         if (columns[colNr - 1].getType() == ColumnInfo.COLUMN_TYPE_TEXT_BUTTON) {
-          try {
-            Thread.sleep(500);
-          } catch (InterruptedException ignored) {
-            // ignored
-          }
+          Uninterruptibles.sleepUninterruptibly(500, TimeUnit.MILLISECONDS);
           Runnable r = () -> d.asyncExec(worker);
           Thread t = new Thread(r);
           t.start();

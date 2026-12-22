@@ -84,35 +84,35 @@ public class MailInputField implements Cloneable {
     BaseMessages.getString(PKG, "MailInputField.Column.BodyContentType"),
   };
 
-  public static final Map<String, String> columns =
-      new HashMap<>() {
-        {
-          put("messagenumber", BaseMessages.getString(PKG, "MailInputField.Column.MessageNumber"));
-          put("subject", BaseMessages.getString(PKG, "MailInputField.Column.Subject"));
-          put("sender", BaseMessages.getString(PKG, "MailInputField.Column.Sender"));
-          put("replyto", BaseMessages.getString(PKG, "MailInputField.Column.ReplyTo"));
-          put("recipients", BaseMessages.getString(PKG, "MailInputField.Column.Recipients"));
-          put("description", BaseMessages.getString(PKG, "MailInputField.Column.Description"));
-          put("body", BaseMessages.getString(PKG, "MailInputField.Column.Body"));
-          put("receiveddate", BaseMessages.getString(PKG, "MailInputField.Column.ReceivedDate"));
-          put("sentdate", BaseMessages.getString(PKG, "MailInputField.Column.SentDate"));
-          put("contenttype", BaseMessages.getString(PKG, "MailInputField.Column.ContentType"));
-          put("folder", BaseMessages.getString(PKG, "MailInputField.Column.Folder"));
-          put("size", BaseMessages.getString(PKG, "MailInputField.Column.Size"));
-          put("flag_new", BaseMessages.getString(PKG, "MailInputField.Column.FlagNew"));
-          put("flag_read", BaseMessages.getString(PKG, "MailInputField.Column.FlagRead"));
-          put("flag_flagged", BaseMessages.getString(PKG, "MailInputField.Column.FlagFlagged"));
-          put("flag_draft", BaseMessages.getString(PKG, "MailInputField.Column.FlagDraft"));
-          put("flag_deleted", BaseMessages.getString(PKG, "MailInputField.Column.FlagDeleted"));
-          put(
-              "attached_files_count",
-              BaseMessages.getString(PKG, "MailInputField.Column.AttachedFilesCount"));
-          put("header", BaseMessages.getString(PKG, "MailInputField.Column.Header"));
-          put(
-              "body_contenttype",
-              BaseMessages.getString(PKG, "MailInputField.Column.BodyContentType"));
-        }
-      };
+  public static final Map<String, String> columns = new HashMap<>();
+
+  static {
+    columns.put(
+        "messagenumber", BaseMessages.getString(PKG, "MailInputField.Column.MessageNumber"));
+    columns.put("subject", BaseMessages.getString(PKG, "MailInputField.Column.Subject"));
+    columns.put("sender", BaseMessages.getString(PKG, "MailInputField.Column.Sender"));
+    columns.put("replyto", BaseMessages.getString(PKG, "MailInputField.Column.ReplyTo"));
+    columns.put("recipients", BaseMessages.getString(PKG, "MailInputField.Column.Recipients"));
+    columns.put("description", BaseMessages.getString(PKG, "MailInputField.Column.Description"));
+    columns.put("body", BaseMessages.getString(PKG, "MailInputField.Column.Body"));
+    columns.put("receiveddate", BaseMessages.getString(PKG, "MailInputField.Column.ReceivedDate"));
+    columns.put("sentdate", BaseMessages.getString(PKG, "MailInputField.Column.SentDate"));
+    columns.put("contenttype", BaseMessages.getString(PKG, "MailInputField.Column.ContentType"));
+    columns.put("folder", BaseMessages.getString(PKG, "MailInputField.Column.Folder"));
+    columns.put("size", BaseMessages.getString(PKG, "MailInputField.Column.Size"));
+    columns.put("flag_new", BaseMessages.getString(PKG, "MailInputField.Column.FlagNew"));
+    columns.put("flag_read", BaseMessages.getString(PKG, "MailInputField.Column.FlagRead"));
+    columns.put("flag_flagged", BaseMessages.getString(PKG, "MailInputField.Column.FlagFlagged"));
+    columns.put("flag_draft", BaseMessages.getString(PKG, "MailInputField.Column.FlagDraft"));
+    columns.put("flag_deleted", BaseMessages.getString(PKG, "MailInputField.Column.FlagDeleted"));
+    columns.put(
+        "attached_files_count",
+        BaseMessages.getString(PKG, "MailInputField.Column.AttachedFilesCount"));
+    columns.put("header", BaseMessages.getString(PKG, "MailInputField.Column.Header"));
+    columns.put(
+        "body_contenttype", BaseMessages.getString(PKG, "MailInputField.Column.BodyContentType"));
+  }
+
   List<String> columnDescs = Arrays.asList(ColumnDesc);
 
   @HopMetadataProperty private String name;

@@ -26,7 +26,9 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import lombok.Getter;
 import lombok.Setter;
@@ -182,19 +184,15 @@ public class ActionDosToUnix extends ActionBase {
   @Override
   public Result execute(Result previousResult, int nr) throws HopException {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.arguments.from_previous", isArgFromPrevious());
-            put(
-                "hop.files.arguments.configured.count",
-                (long) (getFields() == null ? 0 : getFields().size()));
-            put("hop.files.recursive", isIncludeSubFolders());
-            put("hop.files.success.condition", getSuccessCondition());
-            put("hop.files.result.selection", getResultFilenames());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.arguments.from_previous", isArgFromPrevious());
+    attributes.put(
+        "hop.files.arguments.configured.count",
+        (long) (getFields() == null ? 0 : getFields().size()));
+    attributes.put("hop.files.recursive", isIncludeSubFolders());
+    attributes.put("hop.files.success.condition", getSuccessCondition());
+    attributes.put("hop.files.result.selection", getResultFilenames());
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
     result.setNrErrors(1);
     result.setResult(false);

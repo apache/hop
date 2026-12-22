@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.vertica.bulkloader;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.util.concurrent.Uninterruptibles;
 import com.vertica.jdbc.VerticaConnection;
 import com.vertica.jdbc.VerticaCopyStream;
 import java.io.FileNotFoundException;
@@ -657,12 +658,8 @@ public class VerticaBulkLoader extends BaseTransform<VerticaBulkLoaderMeta, Vert
     if (data.workerThread != null) {
       synchronized (data.workerThread) {
         if (data.workerThread.isAlive() && !data.workerThread.isInterrupted()) {
-          try {
-            data.workerThread.interrupt();
-            data.workerThread.join();
-          } catch (InterruptedException e) {
-            // ignore this and continue processing rows
-          }
+          data.workerThread.interrupt();
+          Uninterruptibles.joinUninterruptibly(data.workerThread);
         }
       }
     }
@@ -694,11 +691,7 @@ public class VerticaBulkLoader extends BaseTransform<VerticaBulkLoaderMeta, Vert
     }
 
     if (data.workerThread != null) {
-      try {
-        data.workerThread.join();
-      } catch (InterruptedException e) {
-        // ignore this and continue processing rows
-      }
+      Uninterruptibles.joinUninterruptibly(data.workerThread);
     }
 
     if (data.db != null) {

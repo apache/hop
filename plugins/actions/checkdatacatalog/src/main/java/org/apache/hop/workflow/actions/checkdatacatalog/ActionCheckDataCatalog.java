@@ -236,20 +236,16 @@ public class ActionCheckDataCatalog extends ActionBase implements IAction {
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.catalog.check.deprecation", isCheckDeprecation());
-            put("hop.catalog.check.assertions", isCheckAssertions());
-            put(
-                "hop.catalog.unknown_answer",
-                getUnknownAnswer() == null ? null : getUnknownAnswer().getCode());
-            put(
-                "hop.catalog.datasets.configured.count",
-                (long) (getDatasets() == null ? 0 : getDatasets().size()));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.catalog.check.deprecation", isCheckDeprecation());
+    attributes.put("hop.catalog.check.assertions", isCheckAssertions());
+    attributes.put(
+        "hop.catalog.unknown_answer",
+        getUnknownAnswer() == null ? null : getUnknownAnswer().getCode());
+    attributes.put(
+        "hop.catalog.datasets.configured.count",
+        (long) (getDatasets() == null ? 0 : getDatasets().size()));
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult == null ? new Result() : previousResult;
     result.setResult(false);
     try {

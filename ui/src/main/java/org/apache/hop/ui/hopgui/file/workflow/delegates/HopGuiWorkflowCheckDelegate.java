@@ -206,6 +206,7 @@ public class HopGuiWorkflowCheckDelegate {
     wTree.setRedraw(true);
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public void checkWorkflow() {
     try {
       final List<ICheckResult> remarks = new ArrayList<>();

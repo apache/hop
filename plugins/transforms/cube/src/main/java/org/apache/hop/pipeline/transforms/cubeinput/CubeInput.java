@@ -260,7 +260,7 @@ public class CubeInput extends BaseTransform<CubeInputMeta, CubeInputData> {
 
   private void closeFile() {
     if (data.fis instanceof CountingInputStream cis) {
-      dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + cis.getCount();
+      addDataVolumeIn(cis.getCount());
     }
     try {
       if (data.dis != null) {

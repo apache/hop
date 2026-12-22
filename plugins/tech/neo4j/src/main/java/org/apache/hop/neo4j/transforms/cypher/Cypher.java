@@ -17,10 +17,12 @@
 
 package org.apache.hop.neo4j.transforms.cypher;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopConfigException;
@@ -213,11 +215,7 @@ public class Cypher extends BaseTransform<CypherMeta, CypherData> {
 
     // Wait for 30 seconds before reconnecting.
     // Let's give the server a breath of fresh air.
-    try {
-      Thread.sleep(30000);
-    } catch (InterruptedException e) {
-      // ignore sleep interrupted.
-    }
+    Uninterruptibles.sleepUninterruptibly(30, TimeUnit.SECONDS);
 
     createDriverSession();
   }

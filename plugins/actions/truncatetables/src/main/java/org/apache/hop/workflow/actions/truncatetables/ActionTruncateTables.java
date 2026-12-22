@@ -18,7 +18,9 @@
 package org.apache.hop.workflow.actions.truncatetables;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -128,16 +130,12 @@ public class ActionTruncateTables extends ActionBase implements Cloneable, IActi
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.truncate.from_previous", isArgFromPrevious());
-            put(
-                "hop.action.truncate.configured_entry_count",
-                (long) (getItems() == null ? 0 : getItems().size()));
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.truncate.from_previous", isArgFromPrevious());
+    attributes.put(
+        "hop.action.truncate.configured_entry_count",
+        (long) (getItems() == null ? 0 : getItems().size()));
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
     List<RowMetaAndData> rows = result.getRows();
     RowMetaAndData resultRow = null;

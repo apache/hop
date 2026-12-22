@@ -1836,6 +1836,7 @@ public class ProjectsGuiPlugin {
     exportProject(zipFilename, true);
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public void exportProject(String zipFilename, boolean showConfirmation) {
     HopGui hopGui = HopGui.getInstance();
     Shell shell = hopGui.getShell();

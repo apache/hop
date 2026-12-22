@@ -27,7 +27,9 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -828,17 +830,13 @@ public class ActionZipFile extends ActionBase implements Cloneable, IAction {
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.zip.from_previous", isFromPrevious());
-            put("hop.action.zip.include_subfolders", isIncludingSubFolders());
-            put("hop.action.zip.compression_mode", (long) getCompressionRate());
-            put("hop.action.zip.file_exists_mode", (long) getIfZipFileExists());
-            put("hop.action.zip.after_mode", (long) getAfterZip());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.zip.from_previous", isFromPrevious());
+    attributes.put("hop.action.zip.include_subfolders", isIncludingSubFolders());
+    attributes.put("hop.action.zip.compression_mode", (long) getCompressionRate());
+    attributes.put("hop.action.zip.file_exists_mode", (long) getIfZipFileExists());
+    attributes.put("hop.action.zip.after_mode", (long) getAfterZip());
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
     List<RowMetaAndData> rows = result.getRows();
 

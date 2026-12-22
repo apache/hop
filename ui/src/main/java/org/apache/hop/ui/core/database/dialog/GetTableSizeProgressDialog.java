@@ -63,6 +63,7 @@ public class GetTableSizeProgressDialog {
     this.tableName = databaseMeta.getQuotedSchemaTableCombination(variables, schemaName, tableName);
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public Long open() {
     IRunnableWithProgress op =
         monitor -> {

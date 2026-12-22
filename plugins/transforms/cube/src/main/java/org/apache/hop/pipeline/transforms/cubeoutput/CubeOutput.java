@@ -290,8 +290,7 @@ public class CubeOutput extends BaseTransform<CubeOutputMeta, CubeOutputData> {
           data.dos = null;
         }
         if (data.countingOutputStream != null) {
-          dataVolumeOut =
-              (dataVolumeOut != null ? dataVolumeOut : 0L) + data.countingOutputStream.getCount();
+          addDataVolumeOut(data.countingOutputStream.getCount());
           data.countingOutputStream = null;
         }
         if (data.zip != null) {

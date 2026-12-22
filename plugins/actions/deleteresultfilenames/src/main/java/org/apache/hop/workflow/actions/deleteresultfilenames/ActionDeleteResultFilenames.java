@@ -78,13 +78,7 @@ public class ActionDeleteResultFilenames extends ActionBase implements Cloneable
   @Override
   public Result execute(Result result, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.filter.enabled", isSpecifyWildcard());
-          }
-        });
+    ExecutionAttributes.merge(this, "hop.files.filter.enabled", isSpecifyWildcard());
     result.setResult(false);
     try {
       int size = result.getResultFiles().size();

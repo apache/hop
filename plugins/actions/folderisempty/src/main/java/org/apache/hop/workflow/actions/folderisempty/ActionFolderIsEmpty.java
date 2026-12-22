@@ -19,7 +19,9 @@ package org.apache.hop.workflow.actions.folderisempty;
 
 import java.io.IOException;
 import java.io.Serial;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -129,14 +131,10 @@ public class ActionFolderIsEmpty extends ActionBase implements Cloneable, IActio
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.recursive", isIncludeSubFolders());
-            put("hop.files.filter.enabled", isSpecifyWildcard());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.recursive", isIncludeSubFolders());
+    attributes.put("hop.files.filter.enabled", isSpecifyWildcard());
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
     result.setResult(false);
     result.setNrErrors(0);

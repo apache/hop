@@ -120,6 +120,7 @@ public class TextFileCSVImportProgressDialog<T extends ITextFileInputField>
    *     mis-configured and causes a parsing error for the values of that field.
    */
   @Override
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public String open(final boolean failOnParseError) {
     IRunnableWithProgress op =
         monitor -> {

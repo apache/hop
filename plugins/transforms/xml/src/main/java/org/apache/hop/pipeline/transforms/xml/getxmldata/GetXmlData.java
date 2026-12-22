@@ -195,7 +195,7 @@ public class GetXmlData extends BaseTransform<GetXmlDataMeta, GetXmlDataData> {
         try {
           data.document = reader.read(countingIs);
           long bytesRead = countingIs.getCount();
-          dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bytesRead;
+          addDataVolumeIn(bytesRead);
           if (bytesRead > 0) {
             try {
               FileObject src = HopVfs.getFileObject(stringXML, variables);
@@ -282,7 +282,7 @@ public class GetXmlData extends BaseTransform<GetXmlDataMeta, GetXmlDataData> {
           reader.setEncoding(encoding);
           data.document = reader.read(countingIs);
           long bytesRead = countingIs.getCount();
-          dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bytesRead;
+          addDataVolumeIn(bytesRead);
           if (file != null && bytesRead > 0) {
             try {
               LineageFileIoEmitter.emitTransformFileIo(

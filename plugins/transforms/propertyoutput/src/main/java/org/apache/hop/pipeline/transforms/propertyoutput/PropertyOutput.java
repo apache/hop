@@ -266,7 +266,7 @@ public class PropertyOutput extends BaseTransform<PropertyOutputMeta, PropertyOu
       data.properties.store(propsFile, resolve(meta.getComment()));
 
       long written = propsFile.getCount();
-      dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+      addDataVolumeOut(written);
       if (!data.isBeamContext() && written > 0 && data.file != null) {
         try {
           LineageFileIoEmitter.emitTransformFileIo(

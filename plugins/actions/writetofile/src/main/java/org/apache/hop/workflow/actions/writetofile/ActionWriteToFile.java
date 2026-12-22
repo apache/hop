@@ -19,7 +19,9 @@ package org.apache.hop.workflow.actions.writetofile;
 
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.Result;
@@ -121,14 +123,10 @@ public class ActionWriteToFile extends ActionBase implements Cloneable, IAction 
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.action.write_file.append", isAppendFile());
-            put("hop.action.write_file.create_parent_folder", isCreateParentFolder());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.action.write_file.append", isAppendFile());
+    attributes.put("hop.action.write_file.create_parent_folder", isCreateParentFolder());
+    ExecutionAttributes.merge(this, attributes);
     Result result = previousResult;
     result.setResult(false);
     result.setNrErrors(1);

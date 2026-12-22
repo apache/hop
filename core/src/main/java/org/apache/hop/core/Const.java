@@ -2243,7 +2243,10 @@ public class Const {
           }
           pr.waitFor();
           br.close();
-        } catch (IOException | InterruptedException e) {
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          return getHostname();
+        } catch (IOException e) {
           return getHostname();
         }
       }

@@ -65,6 +65,7 @@ public class HopGuiFatJarPlugin {
       label = "i18n::HopGuiFatJarPlugin.Menu.GenerateFatJar.Text",
       parentId = HopGui.ID_MAIN_MENU_TOOLS_PARENT_ID,
       separator = true)
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public void menuToolsFatJar() {
     HopGui hopGui = HopGui.getInstance();
     Shell shell = hopGui.getShell();

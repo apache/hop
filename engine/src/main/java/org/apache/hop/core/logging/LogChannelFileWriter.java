@@ -110,6 +110,10 @@ public class LogChannelFileWriter {
                 // When done, save the last bit as well...
                 flush();
 
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                exception =
+                    new HopException("There was an error logging to file '" + logFile + "'", e);
               } catch (Exception e) {
                 exception =
                     new HopException("There was an error logging to file '" + logFile + "'", e);

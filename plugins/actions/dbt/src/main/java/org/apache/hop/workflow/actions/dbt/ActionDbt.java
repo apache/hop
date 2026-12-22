@@ -349,68 +349,26 @@ public class ActionDbt extends ActionBase implements IAction {
 
     DbtRunResult runResult = parseAndLogResults(runResultsFile);
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.dbt.operation", op == null ? null : op.getCode());
-          }
-        });
+    ExecutionAttributes.merge(this, "hop.dbt.operation", op == null ? null : op.getCode());
+
+    ExecutionAttributes.merge(this, "hop.dbt.full_refresh.requested", fullRefresh);
+
+    ExecutionAttributes.merge(this, "hop.dbt.openlineage.enabled", lineage);
+
+    ExecutionAttributes.merge(this, "hop.dbt.timeout_ms", timeoutMs);
 
     ExecutionAttributes.merge(
         this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.dbt.full_refresh.requested", fullRefresh);
-          }
-        });
+        "hop.dbt.nodes.count",
+        (long)
+            (runResult == null || runResult.getNodes() == null ? 0 : runResult.getNodes().size()));
 
     ExecutionAttributes.merge(
         this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.dbt.openlineage.enabled", lineage);
-          }
-        });
+        "hop.dbt.nodes.failed.count",
+        runResult == null ? null : (long) runResult.countFailures());
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.dbt.timeout_ms", timeoutMs);
-          }
-        });
-
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.dbt.nodes.count",
-                (long)
-                    (runResult == null || runResult.getNodes() == null
-                        ? 0
-                        : runResult.getNodes().size()));
-          }
-        });
-
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.dbt.nodes.failed.count",
-                runResult == null ? null : (long) runResult.countFailures());
-          }
-        });
-
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.dbt.process.exit_code", (long) outcome.exitCode());
-          }
-        });
+    ExecutionAttributes.merge(this, "hop.dbt.process.exit_code", (long) outcome.exitCode());
 
     boolean failed =
         outcome.abortReason() != null

@@ -91,10 +91,14 @@ public enum GzipCompressionLevel implements IEnumHasCodeAndDescription {
    * @throws IOException when the GZIP header cannot be written
    */
   public GZIPOutputStream newOutputStream(OutputStream out) throws IOException {
-    return new GZIPOutputStream(out) {
-      {
-        def.setLevel(level);
-      }
-    };
+    return new LeveledGzipOutputStream(out, level);
+  }
+
+  /** The deflater of a GZIP stream, and so its level, is only reachable from a subclass. */
+  private static final class LeveledGzipOutputStream extends GZIPOutputStream {
+    LeveledGzipOutputStream(OutputStream out, int level) throws IOException {
+      super(out);
+      def.setLevel(level);
+    }
   }
 }

@@ -54,6 +54,7 @@ import org.apache.hop.ui.hopgui.HopGui;
 public class HopImportMigratedFiles implements IExtensionPoint<Object[]> {
 
   @Override
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   public void callExtensionPoint(
       ILogChannel iLogChannel, IVariables variables, Object[] migrationObject) throws HopException {
     String projectName = (String) migrationObject[0];

@@ -234,7 +234,7 @@ public class XmlInputStream extends BaseTransform<XmlInputStreamMeta, XmlInputSt
       try {
         if (data.inputStream instanceof CountingInputStream cis) {
           long bytesRead = cis.getCount();
-          dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bytesRead;
+          addDataVolumeIn(bytesRead);
           FileObject fo = data.fileObject;
           if (fo != null && bytesRead > 0) {
             try {

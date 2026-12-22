@@ -18,6 +18,7 @@
 
 package org.apache.hop.pipeline.transforms.eventhubs.listen;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import com.microsoft.azure.eventhubs.ConnectionStringBuilder;
 import com.microsoft.azure.eventhubs.EventHubClient;
 import com.microsoft.azure.eventprocessorhost.EventProcessorHost;
@@ -26,6 +27,7 @@ import java.util.LinkedList;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
@@ -324,13 +326,7 @@ public class AzureListener extends BaseTransform<AzureListenerMeta, AzureListene
                 // block until we need to stop...
                 //
                 while (!AzureListener.this.isStopped() && !AzureListener.this.outputIsDone()) {
-                  try {
-                    // A real 1 ms pause: sleep(0, 100) did that until JDK 21, which sleeps
-                    // 100 ns (JDK-8305092)
-                    Thread.sleep(1);
-                  } catch (InterruptedException e) {
-                    // Ignore
-                  }
+                  Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
                 }
               })
           .thenCompose(
@@ -354,6 +350,9 @@ public class AzureListener extends BaseTransform<AzureListenerMeta, AzureListene
               })
           .get(); // Wait for everything to finish before exiting main!
 
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Error in event processor", e);
     } catch (Exception e) {
       throw new HopException("Error in event processor", e);
     }

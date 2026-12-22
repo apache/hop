@@ -141,8 +141,7 @@ public class YamlInput extends BaseTransform<YamlInputMeta, YamlInputData> {
       if (meta.isSourceFile()) {
         FileObject yamlFile = HopVfs.getFileObject(fieldValue, variables);
         data.yaml.loadFile(yamlFile);
-        dataVolumeIn =
-            (dataVolumeIn != null ? dataVolumeIn : 0L) + data.yaml.getBytesReadFromFile();
+        addDataVolumeIn(data.yaml.getBytesReadFromFile());
         emitYamlFileReadLineage(yamlFile, data.yaml.getBytesReadFromFile());
 
         addFileToResultFilesName(data.yaml.getFile());
@@ -234,8 +233,7 @@ public class YamlInput extends BaseTransform<YamlInputMeta, YamlInputData> {
         data.yaml = new YamlReader();
         data.yaml.setFieldPaths(data.fieldPaths);
         data.yaml.loadFile(data.file);
-        dataVolumeIn =
-            (dataVolumeIn != null ? dataVolumeIn : 0L) + data.yaml.getBytesReadFromFile();
+        addDataVolumeIn(data.yaml.getBytesReadFromFile());
         emitYamlFileReadLineage(data.file, data.yaml.getBytesReadFromFile());
 
         addFileToResultFilesName(data.file);

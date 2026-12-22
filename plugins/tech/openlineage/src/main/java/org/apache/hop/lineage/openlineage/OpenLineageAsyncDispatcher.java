@@ -419,6 +419,7 @@ final class OpenLineageAsyncDispatcher implements AutoCloseable {
         }
       }
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       // close() gave up waiting; what is on disk stays there for the next start.
     } catch (RuntimeException e) {
       log.logError("The lineage delivery worker stopped unexpectedly: " + e.getMessage(), e);
@@ -443,6 +444,7 @@ final class OpenLineageAsyncDispatcher implements AutoCloseable {
         }
       }
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       // close() gave up waiting for the disk.
     } catch (RuntimeException e) {
       log.logError("The lineage spool writer stopped unexpectedly: " + e.getMessage(), e);

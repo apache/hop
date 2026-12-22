@@ -310,7 +310,7 @@ public class Tika extends BaseTransform<TikaMeta, TikaData> {
     } finally {
       if (countingStream != null) {
         long bytesRead = countingStream.getCount();
-        dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bytesRead;
+        addDataVolumeIn(bytesRead);
         if (bytesRead > 0) {
           try {
             FileObject src = HopVfs.getFileObject(vfsFilename, variables);

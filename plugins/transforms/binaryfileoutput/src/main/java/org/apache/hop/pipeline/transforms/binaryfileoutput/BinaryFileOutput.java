@@ -149,7 +149,7 @@ public class BinaryFileOutput extends BaseTransform<BinaryFileOutputMeta, Binary
       }
 
       long written = content.length;
-      dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+      addDataVolumeOut(written);
 
       if (!data.isBeamContext() && written > 0) {
         try {

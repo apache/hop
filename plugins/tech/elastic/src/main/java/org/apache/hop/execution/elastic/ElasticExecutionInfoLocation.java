@@ -219,6 +219,9 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
       cacheEntry.setInternalId(elasticId);
 
       cacheEntry.setLastWritten(new Date());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Error writing caching file entry to Elastic", e);
     } catch (Exception e) {
       throw new HopException("Error writing caching file entry to Elastic", e);
     }
@@ -302,6 +305,9 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
                   + deleteResponse.statusCode());
         }
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Error deleting caching file entry from Elastic", e);
     } catch (Exception e) {
       throw new HopException("Error deleting caching file entry from Elastic", e);
     }
@@ -365,6 +371,13 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
       // Convert this source object to CacheEntry
       //
       return cacheEntryFromJson(jSource.toJSONString());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException(
+          "Error loading execution information location from Elastic using executionId '"
+              + executionId
+              + "'",
+          e);
     } catch (Exception e) {
       throw new HopException(
           "Error loading execution information location from Elastic using executionId '"
@@ -447,6 +460,9 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
           ids.add(new DatedId(id, sdf.parse(startDate)));
         }
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Error finding execution ids from Elastic", e);
     } catch (Exception e) {
       throw new HopException("Error finding execution ids from Elastic", e);
     }
@@ -550,6 +566,10 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
               location.actualIndexName));
 
       box.open();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      new ErrorDialog(
+          hopGui.getShell(), "Error", "Error creating Elastic index " + location.indexName, e);
     } catch (Exception e) {
       new ErrorDialog(
           hopGui.getShell(), "Error", "Error creating Elastic index " + location.indexName, e);
@@ -715,6 +735,9 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
       return 0;
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Error deleting executions from Elastic", e);
     } catch (Exception e) {
       throw new HopException("Error deleting executions from Elastic", e);
     }
@@ -753,6 +776,13 @@ public class ElasticExecutionInfoLocation extends BaseCachingExecutionInfoLocati
                 + CONST_NON_FATAL
                 + response.body());
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      LogChannel.GENERAL.logBasic(
+          CONST_THE_FAILURE_MAPPING_WAS_NOT_ADDED_TO_INDEX
+              + actualIndexName
+              + CONST_NON_FATAL
+              + e.getMessage());
     } catch (Exception e) {
       LogChannel.GENERAL.logBasic(
           CONST_THE_FAILURE_MAPPING_WAS_NOT_ADDED_TO_INDEX

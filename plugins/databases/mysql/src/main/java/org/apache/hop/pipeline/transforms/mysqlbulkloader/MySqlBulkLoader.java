@@ -21,6 +21,7 @@ import static org.apache.hop.pipeline.transforms.mysqlbulkloader.MySqlBulkLoader
 import static org.apache.hop.pipeline.transforms.mysqlbulkloader.MySqlBulkLoaderMeta.FieldFormatType;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -33,6 +34,7 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.codec.binary.Hex;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.Database;
@@ -154,6 +156,9 @@ public class MySqlBulkLoader extends BaseTransform<MySqlBulkLoaderMeta, MySqlBul
       // 3) Now we are ready to run the load command...
       //
       executeLoadCommand();
+    } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
+      throw new HopException(ex);
     } catch (Exception ex) {
       throw new HopException(ex);
     }
@@ -523,11 +528,8 @@ public class MySqlBulkLoader extends BaseTransform<MySqlBulkLoaderMeta, MySqlBul
       try {
         logError(
             BaseMessages.getString(PKG, "MySqlBulkLoader.Message.IOERROR", THREAD_WAIT_TIME_TEXT));
-        try {
-          data.sqlRunner.join(THREAD_WAIT_TIME);
-        } catch (InterruptedException ex) {
-          // Ignore errors
-        }
+        Uninterruptibles.joinUninterruptibly(
+            data.sqlRunner, THREAD_WAIT_TIME, TimeUnit.MILLISECONDS);
         data.sqlRunner.checkExcn();
       } catch (Exception loadEx) {
         throw new HopException(BaseMessages.getString(PKG, MESSAGE_ERRORSERIALIZING), loadEx);
@@ -698,6 +700,10 @@ public class MySqlBulkLoader extends BaseTransform<MySqlBulkLoaderMeta, MySqlBul
                 PKG, "MySqlBulkLoader.Message.UNABLETODELETE", data.fifoFilename),
             e);
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      setErrors(1L);
+      logError(BaseMessages.getString(PKG, "MySqlBulkLoader.Message.UNEXPECTEDERRORCLOSING"), e);
     } catch (Exception e) {
       setErrors(1L);
       logError(BaseMessages.getString(PKG, "MySqlBulkLoader.Message.UNEXPECTEDERRORCLOSING"), e);

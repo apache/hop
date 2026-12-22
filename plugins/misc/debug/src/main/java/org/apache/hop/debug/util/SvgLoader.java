@@ -74,6 +74,7 @@ public class SvgLoader {
     try {
       tracker.waitForID(0);
     } catch (InterruptedException ex) {
+      Thread.currentThread().interrupt();
       throw new HopException("Interrupted", ex);
     }
 

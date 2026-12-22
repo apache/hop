@@ -130,13 +130,7 @@ public class ActionFileCompare extends ActionBase implements Cloneable, IAction 
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.result.add", isAddFilenameToResult());
-          }
-        });
+    ExecutionAttributes.merge(this, "hop.files.result.add", isAddFilenameToResult());
     Result result = previousResult;
     result.setResult(false);
 

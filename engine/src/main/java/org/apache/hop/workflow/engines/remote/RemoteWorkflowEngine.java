@@ -358,6 +358,10 @@ public class RemoteWorkflowEngine extends Variables implements IWorkflowEngine<W
         Thread.sleep(serverPollInterval);
       }
 
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      logChannel.logError("Error monitoring remote workflow", e);
+      result.setNrErrors(1);
     } catch (Exception e) {
       logChannel.logError("Error monitoring remote workflow", e);
       result.setNrErrors(1);

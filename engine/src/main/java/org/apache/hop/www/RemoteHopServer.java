@@ -20,6 +20,7 @@ package org.apache.hop.www;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -29,6 +30,7 @@ import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.net.ssl.SSLContext;
@@ -450,11 +452,8 @@ public class RemoteHopServer {
         if (tries >= maxRetries) {
           throw e;
         } else {
-          try {
-            Thread.sleep(getDelay(tries, retryBackoffIncrements));
-          } catch (InterruptedException e2) {
-            // ignore
-          }
+          Uninterruptibles.sleepUninterruptibly(
+              getDelay(tries, retryBackoffIncrements), TimeUnit.MILLISECONDS);
         }
       }
       tries++;
@@ -845,11 +844,7 @@ public class RemoteHopServer {
           log.logDetailed(
               pipelineName, "The remote pipeline is still running, waiting a few seconds...");
         }
-        try {
-          Thread.sleep(sleepTimeSeconds * 1000L);
-        } catch (Exception e) {
-          // Ignore errors
-        }
+        Uninterruptibles.sleepUninterruptibly(sleepTimeSeconds, TimeUnit.SECONDS);
       }
     }
 
@@ -926,11 +921,7 @@ public class RemoteHopServer {
           log.logDetailed(
               workflowName, "The remote workflow is still running, waiting a few seconds...");
         }
-        try {
-          Thread.sleep(sleepTimeSeconds * 1000L);
-        } catch (Exception e) {
-          // Ignore errors
-        }
+        Uninterruptibles.sleepUninterruptibly(sleepTimeSeconds, TimeUnit.SECONDS);
       }
     }
 

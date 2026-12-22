@@ -2164,7 +2164,7 @@ public class Rest extends BaseTransform<RestMeta, RestData> {
   private void trackRequestBytes(Object entity, Charset charset) {
     if (entity instanceof byte[] bytes) {
       if (bytes.length > 0) {
-        dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + bytes.length;
+        addDataVolumeOut(bytes.length);
       }
       return;
     }
@@ -2178,14 +2178,14 @@ public class Rest extends BaseTransform<RestMeta, RestData> {
 
     byte[] requestBytes = entityString.getBytes(charset);
     if (requestBytes.length > 0) {
-      dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + requestBytes.length;
+      addDataVolumeOut(requestBytes.length);
     }
   }
 
   private void trackResponseBytes(HttpExchange response) {
     long responseBytes = response.body().length;
     if (responseBytes > 0) {
-      dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + responseBytes;
+      addDataVolumeIn(responseBytes);
     }
   }
 

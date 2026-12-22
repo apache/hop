@@ -313,6 +313,17 @@ class ExecutionAttributesTest {
   }
 
   @Test
+  void mergeOfOneAttributeAddsItOrRemovesItWhenNull() {
+    Target target = new Target();
+    ExecutionAttributes.merge(target, Map.of("optional", "previous value", "keep", true));
+
+    ExecutionAttributes.merge(target, "count", 3L);
+    ExecutionAttributes.merge(target, "optional", null);
+
+    assertEquals(Map.of("keep", true, "count", 3L), ExecutionAttributes.snapshot(target));
+  }
+
+  @Test
   void mergeIgnoresNullAndEmptyMaps() {
     Target target = new Target();
     ExecutionAttributes.merge(target, null);

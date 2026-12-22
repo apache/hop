@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.engines.remote;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
@@ -773,11 +775,7 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
   @Override
   public void waitUntilFinished() {
     while ((running || paused || readyToStart) && !(stopped || finished)) {
-      try {
-        Thread.sleep(1000);
-      } catch (Exception e) {
-        // ignore
-      }
+      Uninterruptibles.sleepUninterruptibly(1, TimeUnit.SECONDS);
     }
   }
 

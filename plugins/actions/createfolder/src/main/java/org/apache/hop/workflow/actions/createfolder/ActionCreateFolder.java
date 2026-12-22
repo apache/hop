@@ -75,13 +75,7 @@ public class ActionCreateFolder extends ActionBase implements Cloneable, IAction
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.fail_if_exists", isFailIfFolderExists());
-          }
-        });
+    ExecutionAttributes.merge(this, "hop.files.fail_if_exists", isFailIfFolderExists());
     Result result = previousResult;
     result.setResult(false);
 

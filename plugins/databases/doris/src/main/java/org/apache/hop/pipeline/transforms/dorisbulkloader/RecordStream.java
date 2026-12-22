@@ -61,6 +61,7 @@ public class RecordStream extends InputStream {
     try {
       recordBuffer.write(buff);
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       throw new IOException(e);
     }
   }
@@ -88,6 +89,7 @@ public class RecordStream extends InputStream {
     try {
       return recordBuffer.read(buff, start, length);
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       throw new IOException(e);
     }
   }
@@ -102,6 +104,7 @@ public class RecordStream extends InputStream {
     try {
       return recordBuffer.read(buff, 0, buff.length);
     } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
       throw new IOException(e);
     }
   }

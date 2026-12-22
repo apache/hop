@@ -920,7 +920,7 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
       logDebug("Flush before reading data volume out: " + e.getMessage());
     }
     if (fs.getFileOutputStream() instanceof CountingOutputStream cos) {
-      dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + cos.getCount();
+      addDataVolumeOut(cos.getCount());
     }
   }
 

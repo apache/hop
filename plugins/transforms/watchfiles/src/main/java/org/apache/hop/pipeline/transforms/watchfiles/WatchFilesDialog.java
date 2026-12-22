@@ -300,6 +300,7 @@ public class WatchFilesDialog extends BaseTransformDialog {
     refreshStatePanel(status);
   }
 
+  @SuppressWarnings("java:S2142") // a cancelled dialog task, this thread was not interrupted
   private void stateAction(String action, Text status) {
     try {
       WatchFilesMeta options = (WatchFilesMeta) input.clone();

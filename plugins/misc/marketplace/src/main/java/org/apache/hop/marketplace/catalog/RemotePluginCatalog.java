@@ -118,6 +118,9 @@ public final class RemotePluginCatalog {
       }
     } catch (HopException e) {
       throw e;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("Unable to download catalog from " + url, e);
     } catch (Exception e) {
       throw new HopException("Unable to download catalog from " + url, e);
     }

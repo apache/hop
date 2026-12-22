@@ -120,7 +120,7 @@ public class AvroFileInput extends BaseTransform<AvroFileInputMeta, AvroFileInpu
           }
         }
         long bytesRead = countingStream.getCount();
-        dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + bytesRead;
+        addDataVolumeIn(bytesRead);
         if (bytesRead > 0) {
           try {
             FileObject src = HopVfs.getFileObject(filename, variables);

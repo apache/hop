@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transforms.mongodboutput;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import com.mongodb.MongoException;
 import com.mongodb.MongoExecutionTimeoutException;
 import com.mongodb.client.result.InsertManyResult;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
@@ -305,12 +307,7 @@ public class MongoDbOutput extends BaseTransform<MongoDbOutputMeta, MongoDbOutpu
                 BaseMessages.getString(
                     PKG, "MongoDbOutput.Messages.Message.Retry", writeRetryDelay));
           }
-          try {
-            Thread.sleep(writeRetryDelay * 1000);
-
-          } catch (InterruptedException e) {
-            // Do nothing
-          }
+          Uninterruptibles.sleepUninterruptibly(writeRetryDelay, TimeUnit.SECONDS);
         }
       }
 
@@ -438,12 +435,7 @@ public class MongoDbOutput extends BaseTransform<MongoDbOutputMeta, MongoDbOutpu
                       PKG, "MongoDbOutput.Messages.Message.Retry", writeRetryDelay));
             }
           }
-          try {
-            Thread.sleep(writeRetryDelay * 1000);
-
-          } catch (InterruptedException e) {
-            // Do nothing
-          }
+          Uninterruptibles.sleepUninterruptibly(writeRetryDelay, TimeUnit.SECONDS);
         }
       }
 

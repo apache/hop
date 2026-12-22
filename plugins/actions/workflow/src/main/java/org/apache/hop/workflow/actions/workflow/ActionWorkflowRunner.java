@@ -17,6 +17,8 @@
 
 package org.apache.hop.workflow.actions.workflow;
 
+import com.google.common.util.concurrent.Uninterruptibles;
+import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.workflow.WorkflowMeta;
@@ -130,12 +132,7 @@ public class ActionWorkflowRunner implements Runnable {
 
   public void waitUntilFinished() {
     while (!isFinished() && !workflow.isStopped()) {
-      try {
-        // A real 1 ms pause: sleep(0, 1) did that until JDK 21, which sleeps 1 ns (JDK-8305092)
-        Thread.sleep(1);
-      } catch (InterruptedException e) {
-        // Ignore errors
-      }
+      Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
     }
   }
 }

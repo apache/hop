@@ -1075,7 +1075,7 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
       }
       if (data.fosToTempFile != null) {
         if (data.fosToTempFile instanceof CountingOutputStream cos) {
-          dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + cos.getCount();
+          addDataVolumeOut(cos.getCount());
         }
         data.fosToTempFile.close();
         data.fosToTempFile = null;
@@ -1093,7 +1093,7 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
     try {
       if (data.fisToTmpFile != null) {
         if (data.fisToTmpFile instanceof CountingInputStream cis) {
-          dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + cis.getCount();
+          addDataVolumeIn(cis.getCount());
         }
         data.fisToTmpFile.close();
         data.fisToTmpFile = null;

@@ -494,8 +494,8 @@ public class ProcessFiles extends BaseTransform<ProcessFilesMeta, ProcessFilesDa
       }
       HopVfs.moveFile(data.sourceFile, HopVfs.getFileObject(targetFilename, variables));
       if (movedBytes > 0) {
-        dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + movedBytes;
-        dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + movedBytes;
+        addDataVolumeIn(movedBytes);
+        addDataVolumeOut(movedBytes);
       }
       data.filesProcessed++;
       logFileProcessed("ProcessFiles.Log.Basic.FileMoved", sourceFilename, targetFilename);
@@ -621,8 +621,8 @@ public class ProcessFiles extends BaseTransform<ProcessFilesMeta, ProcessFilesDa
       read = in.getCount();
       written = out.getCount();
     }
-    dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + read;
-    dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+    addDataVolumeIn(read);
+    addDataVolumeOut(written);
   }
 
   private static long safeContentSize(FileObject file) {

@@ -286,7 +286,7 @@ public class LoadFileInput extends BaseTransform<LoadFileInputMeta, LoadFileInpu
       // The file is resolved already: read it, do not look it up again by its name
       data.filecontent = readContent(data.file);
       if (data.filecontent != null) {
-        dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + data.filecontent.length;
+        addDataVolumeIn(data.filecontent.length);
       }
     } catch (OutOfMemoryError o) {
       logError(

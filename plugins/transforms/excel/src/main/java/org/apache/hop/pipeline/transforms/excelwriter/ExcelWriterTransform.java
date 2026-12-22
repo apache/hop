@@ -391,7 +391,7 @@ public class ExcelWriterTransform
           out.flush();
           if (countingOut != null) {
             long written = countingOut.getCount();
-            dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+            addDataVolumeOut(written);
             if (!data.isBeamContext() && written > 0 && file.getFile() != null) {
               try {
                 LineageFileIoEmitter.emitTransformFileIo(
@@ -1283,7 +1283,7 @@ public class ExcelWriterTransform
   }
 
   public void recordBytesWritten(long written, FileObject file) {
-    dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+    addDataVolumeOut(written);
     if (!data.isBeamContext() && written > 0 && file != null) {
       try {
         LineageFileIoEmitter.emitTransformFileIo(

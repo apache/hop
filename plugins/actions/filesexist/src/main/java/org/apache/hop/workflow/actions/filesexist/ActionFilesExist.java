@@ -72,13 +72,8 @@ public class ActionFilesExist extends ActionBase implements Cloneable, IAction {
 
     ExecutionAttributes.merge(
         this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.files.arguments.configured.count",
-                (long) (getFileItems() == null ? 0 : getFileItems().size()));
-          }
-        });
+        "hop.files.arguments.configured.count",
+        (long) (getFileItems() == null ? 0 : getFileItems().size()));
     result.setResult(false);
     result.setNrErrors(0);
     int missingFiles = 0;

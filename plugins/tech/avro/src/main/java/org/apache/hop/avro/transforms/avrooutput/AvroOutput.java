@@ -351,7 +351,7 @@ public class AvroOutput extends BaseTransform<AvroOutputMeta, AvroOutputData> {
         schemaWriter.write(data.avroSchema.toString(true).getBytes());
         schemaWriter.close();
         long schemaWritten = countingStream.getCount();
-        dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + schemaWritten;
+        addDataVolumeOut(schemaWritten);
         if (!data.isBeamContext() && schemaWritten > 0) {
           try {
             FileObject schemaFile = HopVfs.getFileObject(schemaFileName, variables);
@@ -663,7 +663,7 @@ public class AvroOutput extends BaseTransform<AvroOutputMeta, AvroOutputData> {
 
         if (data.countingOutputStream != null) {
           long written = data.countingOutputStream.getCount();
-          dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + written;
+          addDataVolumeOut(written);
           if (!data.isBeamContext() && written > 0 && data.outputDataFilename != null) {
             try {
               FileObject outFile = HopVfs.getFileObject(data.outputDataFilename, variables);

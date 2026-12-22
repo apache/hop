@@ -28,167 +28,189 @@ public class DateDetector {
   private static final String DEFAULT_DATE_FORMAT = "dd/MM/yy";
   private static final String DEFAULT_DATE_FORMAT_2 = "dd/MM/yyyy";
 
-  static final BidiMap<String, String> DATE_FORMAT_TO_REGEXPS_US =
-      new DualHashBidiMap<>() {
-        {
-          put("MM-dd-yyyy", "^[0-1]?[0-9]-[0-3]?[0-9]-\\d{4}$");
-          put(DEFAULT_DATE_FORMAT_2, "^[0-3]?[0-9]/[0-1]?[0-9]/\\d{4}$");
-          put("MM-dd-yy", "^[0-1]?[0-9]-[0-3]?[0-9]-\\d{2}$");
-          put(DEFAULT_DATE_FORMAT, "^[0-3]?[0-9]/[0-1]?[0-9]/\\d{2}$");
-          put("yyyyMMdd", "^\\d{8}$");
-          put("dd-MM-yy", "^\\d{1,2}-\\d{1,2}-\\d{2}$");
-          put("dd-MM-yyyy", "^\\d{1,2}-\\d{1,2}-\\d{4}$");
-          put("dd.MM.yy", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}$");
-          put("dd.MM.yyyy", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}$");
-          put("MM/dd/yy", "^\\d{1,2}/\\d{1,2}/\\d{2}$");
-          put("MM/dd/yyyy", "^\\d{1,2}/\\d{1,2}/\\d{4}$");
-          put("yyyy-MM-dd", "^\\d{4}-\\d{1,2}-\\d{1,2}$");
-          put("yyyy.MM.dd", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}$");
-          put("yyyy/MM/dd", "^\\d{4}/\\d{1,2}/\\d{1,2}$");
-          put("dd MMM yyyy", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}$");
-          put("dd MMMM yyyy", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}$");
-          put("yyyyMMddHHmm", "^\\d{12}$");
-          put("yyyyMMdd HHmm", "^\\d{8}\\s\\d{4}$");
-          put("dd-MM-yy HH:mm", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}$");
-          put("dd-MM-yyyy HH:mm", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("dd.MM.yy HH:mm", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}$");
-          put("dd.MM.yyyy HH:mm", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("MM/dd/yy HH:mm", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}$");
-          put("MM/dd/yyyy HH:mm", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("yyyy-MM-dd HH:mm", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}$");
-          put("yyyy.MM.dd HH:mm", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}$");
-          put("yyyy/MM/dd HH:mm", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}$");
-          put("dd MMM yyyy HH:mm", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("dd MMMM yyyy HH:mm", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("yyyyMMddHHmmss", "^\\d{14}$");
-          put("yyyyMMdd HHmmss", "^\\d{8}\\s\\d{6}$");
-          put("dd-MM-yy HH:mm:ss", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd-MM-yyyy HH:mm:ss", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd.MM.yy HH:mm:ss", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd.MM.yyyy HH:mm:ss", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("MM/dd/yy HH:mm:ss", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("MM/dd/yyyy HH:mm:ss", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("yyyy-MM-dd HH:mm:ss", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("yyyy.MM.dd HH:mm:ss", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("yyyy/MM/dd HH:mm:ss", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd MMM yyyy HH:mm:ss", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd MMMM yyyy HH:mm:ss", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put(
-              "dd-MM-yy HH:mm:ss.SSS",
-              "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd-MM-yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd.MM.yy HH:mm:ss.SSS",
-              "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd.MM.yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "MM/dd/yy HH:mm:ss.SSS",
-              "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "MM/dd/yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "yyyy-MM-dd HH:mm:ss.SSS",
-              "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "yyyy.MM.dd HH:mm:ss.SSS",
-              "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "yyyy/MM/dd HH:mm:ss.SSS",
-              "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd MMM yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd MMMM yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-        }
-      };
+  static final BidiMap<String, String> DATE_FORMAT_TO_REGEXPS_US = new DualHashBidiMap<>();
 
-  static final BidiMap DATE_FORMAT_TO_REGEXPS =
-      new DualHashBidiMap() {
-        {
-          put("MM-dd-yyyy", "^[0-1]?[0-9]-[0-3]?[0-9]-\\d{4}$");
-          put(DEFAULT_DATE_FORMAT_2, "^[0-3]?[0-9]/[0-1]?[0-9]/\\d{4}$");
-          put("MM-dd-yy", "^[0-1]?[0-9]-[0-3]?[0-9]-\\d{2}$");
-          put(DEFAULT_DATE_FORMAT, "^[0-3]?[0-9]/[0-1]?[0-9]/\\d{2}$");
-          put("yyyyMMdd", "^\\d{8}$");
-          put("dd-MM-yy", "^\\d{1,2}-\\d{1,2}-\\d{2}$");
-          put("dd-MM-yyyy", "^\\d{1,2}-\\d{1,2}-\\d{4}$");
-          put("dd.MM.yy", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}$");
-          put("dd.MM.yyyy", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}$");
-          put(DEFAULT_DATE_FORMAT, "^\\d{1,2}/\\d{1,2}/\\d{2}$");
-          put(DEFAULT_DATE_FORMAT_2, "^\\d{1,2}/\\d{1,2}/\\d{4}$");
-          put("yyyy-MM-dd", "^\\d{4}-\\d{1,2}-\\d{1,2}$");
-          put("yyyy.MM.dd", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}$");
-          put("yyyy/MM/dd", "^\\d{4}/\\d{1,2}/\\d{1,2}$");
-          put("dd MMM yyyy", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}$");
-          put("dd MMMM yyyy", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}$");
-          put("yyyyMMddHHmm", "^\\d{12}$");
-          put("yyyyMMdd HHmm", "^\\d{8}\\s\\d{4}$");
-          put("dd-MM-yy HH:mm", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}$");
-          put("dd-MM-yyyy HH:mm", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("dd.MM.yy HH:mm", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}$");
-          put("dd.MM.yyyy HH:mm", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("dd/MM/yy HH:mm", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}$");
-          put("dd/MM/yyyy HH:mm", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("yyyy-MM-dd HH:mm", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}$");
-          put("yyyy.MM.dd HH:mm", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}$");
-          put("yyyy/MM/dd HH:mm", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}$");
-          put("dd MMM yyyy HH:mm", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("dd MMMM yyyy HH:mm", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}$");
-          put("yyyyMMddHHmmss", "^\\d{14}$");
-          put("yyyyMMdd HHmmss", "^\\d{8}\\s\\d{6}$");
-          put("dd-MM-yy HH:mm:ss", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd-MM-yyyy HH:mm:ss", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd.MM.yy HH:mm:ss", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd.MM.yyyy HH:mm:ss", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd/MM/yy HH:mm:ss", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd/MM/yyyy HH:mm:ss", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("yyyy-MM-dd HH:mm:ss", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("yyyy.MM.dd HH:mm:ss", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("yyyy/MM/dd HH:mm:ss", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd MMM yyyy HH:mm:ss", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put("dd MMMM yyyy HH:mm:ss", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
-          put(
-              "dd-MM-yy HH:mm:ss.SSS",
-              "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd-MM-yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd.MM.yy HH:mm:ss.SSS",
-              "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd.MM.yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd/MM/yy HH:mm:ss.SSS",
-              "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd/MM/yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "yyyy-MM-dd HH:mm:ss.SSS",
-              "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "yyyy.MM.dd HH:mm:ss.SSS",
-              "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "yyyy/MM/dd HH:mm:ss.SSS",
-              "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd MMM yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-          put(
-              "dd MMMM yyyy HH:mm:ss.SSS",
-              "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
-        }
-      };
+  static {
+    DATE_FORMAT_TO_REGEXPS_US.put("MM-dd-yyyy", "^[0-1]?[0-9]-[0-3]?[0-9]-\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(DEFAULT_DATE_FORMAT_2, "^[0-3]?[0-9]/[0-1]?[0-9]/\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("MM-dd-yy", "^[0-1]?[0-9]-[0-3]?[0-9]-\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(DEFAULT_DATE_FORMAT, "^[0-3]?[0-9]/[0-1]?[0-9]/\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("yyyyMMdd", "^\\d{8}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("dd-MM-yy", "^\\d{1,2}-\\d{1,2}-\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("dd-MM-yyyy", "^\\d{1,2}-\\d{1,2}-\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("dd.MM.yy", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("dd.MM.yyyy", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("MM/dd/yy", "^\\d{1,2}/\\d{1,2}/\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("MM/dd/yyyy", "^\\d{1,2}/\\d{1,2}/\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("yyyy-MM-dd", "^\\d{4}-\\d{1,2}-\\d{1,2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("yyyy.MM.dd", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("yyyy/MM/dd", "^\\d{4}/\\d{1,2}/\\d{1,2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("dd MMM yyyy", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("dd MMMM yyyy", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("yyyyMMddHHmm", "^\\d{12}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("yyyyMMdd HHmm", "^\\d{8}\\s\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("dd-MM-yy HH:mm", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd-MM-yyyy HH:mm", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd.MM.yy HH:mm", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd.MM.yyyy HH:mm", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("MM/dd/yy HH:mm", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "MM/dd/yyyy HH:mm", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "yyyy-MM-dd HH:mm", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "yyyy.MM.dd HH:mm", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "yyyy/MM/dd HH:mm", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd MMM yyyy HH:mm", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd MMMM yyyy HH:mm", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("yyyyMMddHHmmss", "^\\d{14}$");
+    DATE_FORMAT_TO_REGEXPS_US.put("yyyyMMdd HHmmss", "^\\d{8}\\s\\d{6}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd-MM-yy HH:mm:ss", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd-MM-yyyy HH:mm:ss", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd.MM.yy HH:mm:ss", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd.MM.yyyy HH:mm:ss", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "MM/dd/yy HH:mm:ss", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "MM/dd/yyyy HH:mm:ss", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "yyyy-MM-dd HH:mm:ss", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "yyyy.MM.dd HH:mm:ss", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "yyyy/MM/dd HH:mm:ss", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd MMM yyyy HH:mm:ss", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd MMMM yyyy HH:mm:ss", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd-MM-yy HH:mm:ss.SSS", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd-MM-yyyy HH:mm:ss.SSS", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd.MM.yy HH:mm:ss.SSS",
+        "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd.MM.yyyy HH:mm:ss.SSS",
+        "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "MM/dd/yy HH:mm:ss.SSS", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "MM/dd/yyyy HH:mm:ss.SSS", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "yyyy-MM-dd HH:mm:ss.SSS", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "yyyy.MM.dd HH:mm:ss.SSS",
+        "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "yyyy/MM/dd HH:mm:ss.SSS", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd MMM yyyy HH:mm:ss.SSS",
+        "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS_US.put(
+        "dd MMMM yyyy HH:mm:ss.SSS",
+        "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+  }
+
+  static final BidiMap DATE_FORMAT_TO_REGEXPS = new DualHashBidiMap();
+
+  static {
+    DATE_FORMAT_TO_REGEXPS.put("MM-dd-yyyy", "^[0-1]?[0-9]-[0-3]?[0-9]-\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS.put(DEFAULT_DATE_FORMAT_2, "^[0-3]?[0-9]/[0-1]?[0-9]/\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS.put("MM-dd-yy", "^[0-1]?[0-9]-[0-3]?[0-9]-\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(DEFAULT_DATE_FORMAT, "^[0-3]?[0-9]/[0-1]?[0-9]/\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyyMMdd", "^\\d{8}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd-MM-yy", "^\\d{1,2}-\\d{1,2}-\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd-MM-yyyy", "^\\d{1,2}-\\d{1,2}-\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd.MM.yy", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd.MM.yyyy", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS.put(DEFAULT_DATE_FORMAT, "^\\d{1,2}/\\d{1,2}/\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(DEFAULT_DATE_FORMAT_2, "^\\d{1,2}/\\d{1,2}/\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyy-MM-dd", "^\\d{4}-\\d{1,2}-\\d{1,2}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyy.MM.dd", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyy/MM/dd", "^\\d{4}/\\d{1,2}/\\d{1,2}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd MMM yyyy", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd MMMM yyyy", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyyMMddHHmm", "^\\d{12}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyyMMdd HHmm", "^\\d{8}\\s\\d{4}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd-MM-yy HH:mm", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd-MM-yyyy HH:mm", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd.MM.yy HH:mm", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd.MM.yyyy HH:mm", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd/MM/yy HH:mm", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put("dd/MM/yyyy HH:mm", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyy-MM-dd HH:mm", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "yyyy.MM.dd HH:mm", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyy/MM/dd HH:mm", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd MMM yyyy HH:mm", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd MMMM yyyy HH:mm", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyyMMddHHmmss", "^\\d{14}$");
+    DATE_FORMAT_TO_REGEXPS.put("yyyyMMdd HHmmss", "^\\d{8}\\s\\d{6}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd-MM-yy HH:mm:ss", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd-MM-yyyy HH:mm:ss", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd.MM.yy HH:mm:ss", "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd.MM.yyyy HH:mm:ss", "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd/MM/yy HH:mm:ss", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd/MM/yyyy HH:mm:ss", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "yyyy-MM-dd HH:mm:ss", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "yyyy.MM.dd HH:mm:ss", "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "yyyy/MM/dd HH:mm:ss", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd MMM yyyy HH:mm:ss", "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd MMMM yyyy HH:mm:ss", "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd-MM-yy HH:mm:ss.SSS", "^\\d{1,2}-\\d{1,2}-\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd-MM-yyyy HH:mm:ss.SSS", "^\\d{1,2}-\\d{1,2}-\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd.MM.yy HH:mm:ss.SSS",
+        "^\\d{1,2}\\.\\d{1,2}\\.\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd.MM.yyyy HH:mm:ss.SSS",
+        "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd/MM/yy HH:mm:ss.SSS", "^\\d{1,2}/\\d{1,2}/\\d{2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd/MM/yyyy HH:mm:ss.SSS", "^\\d{1,2}/\\d{1,2}/\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "yyyy-MM-dd HH:mm:ss.SSS", "^\\d{4}-\\d{1,2}-\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "yyyy.MM.dd HH:mm:ss.SSS",
+        "^\\d{4}\\.\\d{1,2}\\.\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "yyyy/MM/dd HH:mm:ss.SSS", "^\\d{4}/\\d{1,2}/\\d{1,2}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd MMM yyyy HH:mm:ss.SSS",
+        "^\\d{1,2}\\s[a-z]{3}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+    DATE_FORMAT_TO_REGEXPS.put(
+        "dd MMMM yyyy HH:mm:ss.SSS",
+        "^\\d{1,2}\\s[a-z]{4,}\\s\\d{4}\\s\\d{1,2}:\\d{2}:\\d{2}\\.\\d{3}$");
+  }
 
   // util class, hide constructor
   private DateDetector() {}

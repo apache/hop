@@ -206,13 +206,8 @@ public class ActionWriteToLog extends ActionBase implements Cloneable, IAction {
 
     ExecutionAttributes.merge(
         this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put(
-                "hop.action.write_log.level",
-                getActionLogLevel() == null ? null : getActionLogLevel().name());
-          }
-        });
+        "hop.action.write_log.level",
+        getActionLogLevel() == null ? null : getActionLogLevel().name());
     prevResult.setResult(evaluate(prevResult));
     return prevResult;
   }

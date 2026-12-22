@@ -91,7 +91,8 @@ public class LoopNodesImportProgressDialog {
   }
 
   // Safe: the stack trace goes to the local stderr only, never to a remote client
-  @SuppressWarnings("java:S4507")
+  // S2142: a cancelled dialog task, this thread was not interrupted
+  @SuppressWarnings({"java:S4507", "java:S2142"})
   public String[] open(IVariables variables) {
     IRunnableWithProgress op =
         monitor -> {

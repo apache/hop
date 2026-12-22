@@ -32,8 +32,10 @@ import java.text.SimpleDateFormat;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.Setter;
@@ -227,16 +229,12 @@ public class ActionHttp extends ActionBase implements ILegacyXml {
   @Override
   public Result execute(Result previousResult, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.http.input.per_row", isRunForEveryRow());
-            put("hop.files.output.append", isFileAppended());
-            put("hop.files.output.date_time_added", isDateTimeAdded());
-            put("hop.files.result.add", isAddFilenameResult());
-          }
-        });
+    Map<String, Object> executionAttributes = new LinkedHashMap<>();
+    executionAttributes.put("hop.http.input.per_row", isRunForEveryRow());
+    executionAttributes.put("hop.files.output.append", isFileAppended());
+    executionAttributes.put("hop.files.output.date_time_added", isDateTimeAdded());
+    executionAttributes.put("hop.files.result.add", isAddFilenameResult());
+    ExecutionAttributes.merge(this, executionAttributes);
     Result result = previousResult;
     result.setResult(false);
 

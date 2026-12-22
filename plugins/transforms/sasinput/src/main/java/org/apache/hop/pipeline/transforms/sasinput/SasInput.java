@@ -192,7 +192,7 @@ public class SasInput extends BaseTransform<SasInputMeta, SasInputData> {
           break;
         }
       }
-      dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + counting.getCount();
+      addDataVolumeIn(counting.getCount());
     } catch (Exception e) {
       throw new HopException("Error reading from file " + filename, e);
     }

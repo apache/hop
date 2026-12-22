@@ -118,7 +118,7 @@ public class BlockingTransform extends BaseTransform<BlockingTransformMeta, Bloc
           gzos.close(); // close gzip stream
         }
         counting.close(); // close counting (and underlying file stream)
-        dataVolumeOut = (dataVolumeOut != null ? dataVolumeOut : 0L) + counting.getCount();
+        addDataVolumeOut(counting.getCount());
       } catch (Exception e) {
         logError("Error processing tmp-file: " + e.toString());
         return false;
@@ -228,9 +228,7 @@ public class BlockingTransform extends BaseTransform<BlockingTransformMeta, Bloc
           // empty file or EOF mostly
           try {
             if (!data.countingInputStreams.isEmpty()) {
-              dataVolumeIn =
-                  (dataVolumeIn != null ? dataVolumeIn : 0L)
-                      + data.countingInputStreams.get(0).getCount();
+              addDataVolumeIn(data.countingInputStreams.get(0).getCount());
             }
             di.close();
             fi.close();

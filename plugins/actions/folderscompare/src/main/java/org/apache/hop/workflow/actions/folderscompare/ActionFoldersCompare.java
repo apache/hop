@@ -20,6 +20,7 @@ package org.apache.hop.workflow.actions.folderscompare;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -171,16 +172,12 @@ public class ActionFoldersCompare extends ActionBase implements Cloneable, IActi
   @Override
   public Result execute(Result result, int nr) {
 
-    ExecutionAttributes.merge(
-        this,
-        new java.util.LinkedHashMap<String, Object>() {
-          {
-            put("hop.files.recursive", isIncludeSubFolders());
-            put("hop.files.compare.content", isCompareFileContent());
-            put("hop.files.compare.size", isCompareFileSize());
-            put("hop.files.compare.selection", getCompareOnly());
-          }
-        });
+    Map<String, Object> attributes = new LinkedHashMap<>();
+    attributes.put("hop.files.recursive", isIncludeSubFolders());
+    attributes.put("hop.files.compare.content", isCompareFileContent());
+    attributes.put("hop.files.compare.size", isCompareFileSize());
+    attributes.put("hop.files.compare.selection", getCompareOnly());
+    ExecutionAttributes.merge(this, attributes);
     result.setResult(false);
     boolean ok = true;
 

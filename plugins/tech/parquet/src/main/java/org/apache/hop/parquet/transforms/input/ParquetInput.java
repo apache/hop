@@ -128,7 +128,7 @@ public class ParquetInput extends BaseTransform<ParquetInputMeta, ParquetInputDa
       }
 
       long size = fileObject.getContent().getSize();
-      dataVolumeIn = (dataVolumeIn != null ? dataVolumeIn : 0L) + size;
+      addDataVolumeIn(size);
       if (size > 0) {
         try {
           LineageFileIoEmitter.emitTransformFileIo(

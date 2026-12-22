@@ -569,6 +569,7 @@ public class ActionShell extends ActionBase implements ILegacyXml {
           ioe);
       result.setNrErrors(1);
     } catch (InterruptedException ie) {
+      Thread.currentThread().interrupt();
       logError(
           BaseMessages.getString(
               PKG, "ActionShell.Shellinterupted", resolve(getFilename()), ie.toString()),
@@ -635,6 +636,9 @@ public class ActionShell extends ActionBase implements ILegacyXml {
           proc.waitFor();
         }
 
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new Exception("Unable to create temporary file to execute script", e);
       } catch (Exception e) {
         throw new Exception("Unable to create temporary file to execute script", e);
       }
