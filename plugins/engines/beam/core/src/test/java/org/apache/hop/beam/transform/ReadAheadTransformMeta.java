@@ -40,4 +40,17 @@ public class ReadAheadTransformMeta
   /** File names come from an input, as Text file input stores it. */
   @HopMetadataProperty(key = "accept_filenames")
   private boolean acceptingFilenames = true;
+
+  /** Numbers its rows, as Text file input stores it: Beam then runs it on the whole stream. */
+  @HopMetadataProperty(key = "rownum")
+  private boolean numberingRows;
+
+  /** Sends the rows with an odd id to the error hop. */
+  @HopMetadataProperty(key = "error_odd_ids")
+  private boolean sendingOddIdsToErrors;
+
+  @Override
+  public boolean supportsErrorHandling() {
+    return true;
+  }
 }

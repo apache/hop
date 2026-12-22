@@ -24,11 +24,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import org.apache.beam.sdk.Pipeline;
+import org.apache.beam.sdk.runners.TransformHierarchy;
+import org.apache.hop.beam.core.BeamDefaults;
 import org.apache.hop.beam.metadata.FileDefinition;
 import org.apache.hop.beam.pipeline.HopPipelineMetaToBeamPipelineConverter;
 import org.apache.hop.beam.transforms.io.BeamInputMeta;
 import org.apache.hop.beam.transforms.io.BeamOutputMeta;
+import org.apache.hop.beam.transforms.mqtt.BeamMqttInputMeta;
+import org.apache.hop.beam.transforms.window.BeamTimestampMeta;
+import org.apache.hop.beam.transforms.window.BeamWindowMeta;
+import org.apache.hop.beam.transforms.window.WindowTriggerType;
+import org.apache.hop.beam.util.BeamConst;
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.annotations.Transform;
@@ -39,10 +48,14 @@ import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.transform.ITransformMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.groupby.Aggregation;
 import org.apache.hop.pipeline.transforms.groupby.GroupByMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupingField;
+import org.apache.hop.pipeline.transforms.memgroupby.GAggregate;
+import org.apache.hop.pipeline.transforms.memgroupby.GGroup;
+import org.apache.hop.pipeline.transforms.memgroupby.MemoryGroupByMeta;
 import org.apache.hop.pipeline.transforms.sort.SortRowsField;
 import org.apache.hop.pipeline.transforms.sort.SortRowsMeta;
 import org.junit.jupiter.api.BeforeAll;
@@ -81,6 +94,10 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
         ReadAheadTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
     registry.registerPluginClass(
         ReadAheadRowByRowTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
+    registry.registerPluginClass(
+        RowsPerRowRowByRowTransformMeta.class.getName(),
+        TransformPluginType.class,
+        Transform.class);
     BatchCountingTransform.ROWS.set(0);
     BatchCountingTransform.BATCHES.set(0);
     LastRowOnlyTransform.ROWS_AT_END.clear();
@@ -229,6 +246,217 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
     assertEquals(300, lines.size());
   }
 
+  /**
+   * A reader that writes one row per input row keeps the timestamp of every row, as row by row: a
+   * window further on puts the rows in the windows of their own timestamps.
+   */
+  @Test
+  void aReaderKeepsTheTimestampsOfItsRowsForAWindowFurtherOn() throws Exception {
+    List<String> perBundle =
+        sorted(
+            runAndGetOutputLines(
+                windowed("window-after", false, ThreeRowsPerRowTransformMeta.ID, oneRowPerRow())));
+    List<String> rowByRow =
+        sorted(
+            runAndGetOutputLines(
+                windowed(
+                    "window-after-row-by-row",
+                    false,
+                    RowsPerRowRowByRowTransformMeta.ID,
+                    oneRowPerRowRowByRow())));
+
+    assertEquals(rowByRow, perBundle);
+    // The rows are spread over several windows: several groups of one state
+    assertTrue(perBundle.size() > distinctStates(perBundle), perBundle.toString());
+  }
+
+  /**
+   * A reader in a window writes its rows in the window, with a timestamp in it, as row by row: the
+   * rows written at the end of a bundle got the time of day, outside the window, and a grouping in
+   * the window failed.
+   */
+  @Test
+  void aReaderInAWindowKeepsItsRowsInTheirWindow() throws Exception {
+    List<String> perBundle =
+        sorted(
+            runAndGetOutputLines(
+                windowed("window-before", true, ThreeRowsPerRowTransformMeta.ID, oneRowPerRow())));
+    List<String> rowByRow =
+        sorted(
+            runAndGetOutputLines(
+                windowed(
+                    "window-before-row-by-row",
+                    true,
+                    RowsPerRowRowByRowTransformMeta.ID,
+                    oneRowPerRowRowByRow())));
+
+    assertEquals(rowByRow, perBundle);
+    assertTrue(perBundle.size() > distinctStates(perBundle), perBundle.toString());
+  }
+
+  /**
+   * A reader in a window that still owes rows at the end of a bundle writes them in the window of
+   * the last row, with its timestamp: the grouping in the window counts every row.
+   */
+  @Test
+  void aReaderInAWindowWritesTheRowsItOwesInTheWindow() throws Exception {
+    List<String> lines =
+        runAndGetOutputLines(
+            windowed(
+                "window-before-owed", true, ThreeRowsPerRowTransformMeta.ID, threeRowsPerRow()));
+
+    long rows = lines.stream().mapToLong(line -> Long.parseLong(line.split(",", -1)[1])).sum();
+    assertEquals(300, rows, lines.toString());
+  }
+
+  /**
+   * A reader that reads ahead and numbers its rows runs on the whole stream. It got an iteration
+   * every 1,000 rows and took the empty queue after them for the end of its input: it gets all rows
+   * at once.
+   */
+  @Test
+  void aReaderThatReadsAheadOnTheWholeStreamGetsEveryRow() throws Exception {
+    String input = "/tmp/customers/io/customers-1500.txt";
+    List<String> customers = Files.readAllLines(new File(INPUT_CUSTOMERS_FILE).toPath());
+    List<String> lines = new ArrayList<>();
+    for (int i = 0; i < 15; i++) {
+      lines.addAll(customers);
+    }
+    Files.write(new File(input).toPath(), lines);
+    ReadAheadTransformMeta meta = new ReadAheadTransformMeta();
+    meta.setNumberingRows(true);
+
+    List<String> output =
+        runAndGetOutputLines(
+            pipeline("read-ahead-whole-stream", input, meta, ReadAheadTransformMeta.ID));
+
+    assertEquals(1500, output.size());
+  }
+
+  /**
+   * A reader that numbers its rows after a Beam window runs on the whole stream of every window:
+   * the whole stream of all rows took no windows, and the pipeline failed to start.
+   */
+  @Test
+  void aReaderThatNumbersItsRowsInAWindowRunsOnEveryWindow() throws Exception {
+    ReadAheadTransformMeta meta = new ReadAheadTransformMeta();
+    meta.setNumberingRows(true);
+
+    List<String> lines =
+        runAndGetOutputLines(windowed("window-numbered", true, ReadAheadTransformMeta.ID, meta));
+
+    long rows = lines.stream().mapToLong(line -> Long.parseLong(line.split(",", -1)[1])).sum();
+    assertEquals(100, rows, lines.toString());
+    // The rows are spread over several windows: several groups of one state
+    assertTrue(lines.size() > distinctStates(lines), lines.toString());
+  }
+
+  /**
+   * A stream never ends: a reader that numbers its rows runs once per bundle there, and numbers the
+   * rows of each bundle. It was refused, as the transforms that need the whole stream.
+   */
+  @Test
+  void aReaderThatNumbersItsRowsOnAStreamRunsPerBundle() throws Exception {
+    // MQTT input reads a stream: the pipeline is only built, it needs no broker
+    BeamMqttInputMeta streamMeta = new BeamMqttInputMeta();
+    streamMeta.setServerUri("tcp://127.0.0.1:1883");
+    streamMeta.setTopic("sensors/#");
+    TransformMeta stream = new TransformMeta("BeamMqttInput", "STREAM", streamMeta);
+    ReadAheadTransformMeta readerMeta = new ReadAheadTransformMeta();
+    readerMeta.setNumberingRows(true);
+    TransformMeta reader = new TransformMeta("transform", readerMeta);
+    reader.setTransformPluginId(ReadAheadTransformMeta.ID);
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName("stream-numbered");
+    pipelineMeta.setMetadataProvider(metadataProvider);
+    pipelineMeta.addTransform(stream);
+    pipelineMeta.addTransform(reader);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(stream, reader));
+
+    Pipeline pipeline =
+        new HopPipelineMetaToBeamPipelineConverter(
+                variables, pipelineMeta, metadataProvider, NAME_RUN_CONFIG, List.of(), null)
+            .createPipeline();
+
+    List<String> names = new ArrayList<>();
+    pipeline.traverseTopologically(
+        new Pipeline.PipelineVisitor.Defaults() {
+          @Override
+          public void visitPrimitiveTransform(TransformHierarchy.Node node) {
+            names.add(node.getFullName());
+          }
+        });
+    assertTrue(names.stream().anyMatch(name -> name.startsWith("transform")), names.toString());
+    assertTrue(names.stream().noneMatch(name -> name.contains("(all rows)")), names.toString());
+  }
+
+  /**
+   * The batch option fed a reader row by row again, and it lost the rows it still owed at the end:
+   * a reader fed by a field runs once per bundle, with or without it.
+   */
+  @Test
+  void aReaderWithTheBatchOptionStillWritesEveryRowItOwes() throws Exception {
+    PipelineMeta pipelineMeta =
+        pipeline(
+            "three-rows-per-row-batch",
+            INPUT_CUSTOMERS_FILE,
+            new ThreeRowsPerRowTransformMeta(),
+            ThreeRowsPerRowTransformMeta.ID);
+    pipelineMeta
+        .findTransform("transform")
+        .setAttribute(BeamConst.STRING_HOP_BEAM, BeamConst.STRING_TRANSFORM_FLAG_BATCH, "true");
+
+    List<String> lines = runAndGetOutputLines(pipelineMeta);
+
+    assertEquals(300, lines.size());
+  }
+
+  /**
+   * A reader on the whole stream sends its rows with errors to the error hop: they were not passed
+   * to it, and the rows with errors failed the pipeline.
+   */
+  @Test
+  void aReaderOnTheWholeStreamSendsItsErrorsToTheErrorHop() throws Exception {
+    ReadAheadTransformMeta meta = new ReadAheadTransformMeta();
+    meta.setNumberingRows(true);
+    meta.setSendingOddIdsToErrors(true);
+    PipelineMeta pipelineMeta =
+        pipeline("read-ahead-errors", INPUT_CUSTOMERS_FILE, meta, ReadAheadTransformMeta.ID);
+    TransformMeta reader = pipelineMeta.findTransform("transform");
+    BeamOutputMeta errorsMeta = new BeamOutputMeta();
+    errorsMeta.setOutputLocation(OUTPUT_FOLDER);
+    errorsMeta.setFileDefinitionName(null);
+    errorsMeta.setFilePrefix("errors");
+    errorsMeta.setFileSuffix(".csv");
+    errorsMeta.setWindowed(false);
+    TransformMeta errors = new TransformMeta("ERRORS", errorsMeta);
+    errors.setTransformPluginId("BeamOutput");
+    pipelineMeta.addTransform(errors);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(reader, errors));
+    TransformErrorMeta errorMeta =
+        new TransformErrorMeta(
+            reader, errors, "nr_errors", "error_description", "error_fields", "error_codes");
+    errorMeta.setEnabled(true);
+    reader.setTransformErrorMeta(errorMeta);
+
+    List<String> rows = new ArrayList<>();
+    List<String> errorRows = new ArrayList<>();
+    for (File file : runAndGetOutputFiles(pipelineMeta)) {
+      List<String> target = file.getName().startsWith("errors") ? errorRows : rows;
+      for (String line : Files.readAllLines(file.toPath())) {
+        if (!line.isBlank()) {
+          target.add(line);
+        }
+      }
+    }
+
+    assertEquals(50, rows.size(), "the rows with an even id");
+    assertEquals(50, errorRows.size(), "the rows with an odd id");
+    for (String line : errorRows) {
+      assertTrue(line.endsWith(",id,ODD"), line);
+    }
+  }
+
   /** A reader that fails at the end of a bundle, without throwing, fails the pipeline. */
   @Test
   void aReaderThatFailsAtTheEndOfABundleFailsThePipeline() throws Exception {
@@ -345,6 +573,97 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
     pipelineMeta.addTransform(output);
     pipelineMeta.addPipelineHop(new PipelineHopMeta(input, middle));
     pipelineMeta.addPipelineHop(new PipelineHopMeta(middle, output));
+    return pipelineMeta;
+  }
+
+  private static ThreeRowsPerRowTransformMeta oneRowPerRow() {
+    ThreeRowsPerRowTransformMeta meta = new ThreeRowsPerRowTransformMeta();
+    meta.setRowsPerRow(1);
+    return meta;
+  }
+
+  private static ThreeRowsPerRowTransformMeta oneRowPerRowRowByRow() {
+    ThreeRowsPerRowTransformMeta meta = new RowsPerRowRowByRowTransformMeta();
+    meta.setRowsPerRow(1);
+    return meta;
+  }
+
+  private static ThreeRowsPerRowTransformMeta threeRowsPerRow() {
+    return new ThreeRowsPerRowTransformMeta();
+  }
+
+  private static List<String> sorted(List<String> lines) {
+    List<String> copy = new ArrayList<>(lines);
+    Collections.sort(copy);
+    return copy;
+  }
+
+  private static long distinctStates(List<String> lines) {
+    return lines.stream().map(line -> line.split(",", -1)[0]).distinct().count();
+  }
+
+  /**
+   * The customers with their birth date as timestamp, a reader, ten-year windows and a count per
+   * state in every window. The window comes before or after the reader.
+   */
+  private PipelineMeta windowed(
+      String name, boolean windowBeforeReader, String readerPluginId, ITransformMeta reader)
+      throws Exception {
+    FileDefinition fileDefinition = BeamPipelineMetaUtil.createCustomersInputFileDefinition();
+    metadataProvider.getSerializer(FileDefinition.class).save(fileDefinition);
+
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    pipelineMeta.setName(name);
+    pipelineMeta.setMetadataProvider(metadataProvider);
+
+    BeamInputMeta inputMeta = new BeamInputMeta();
+    inputMeta.setInputLocation(INPUT_CUSTOMERS_FILE);
+    inputMeta.setFileDefinitionName(fileDefinition.getName());
+    TransformMeta input = new TransformMeta("INPUT", inputMeta);
+    input.setTransformPluginId("BeamInput");
+
+    BeamTimestampMeta timestampMeta = new BeamTimestampMeta();
+    timestampMeta.setFieldName("birthdate");
+    TransformMeta timestamp = new TransformMeta("TIMESTAMP", timestampMeta);
+    timestamp.setTransformPluginId("BeamTimestamp");
+
+    TransformMeta readerMeta = new TransformMeta("transform", reader);
+    readerMeta.setTransformPluginId(readerPluginId);
+
+    BeamWindowMeta windowMeta = new BeamWindowMeta();
+    windowMeta.setWindowType(BeamDefaults.WINDOW_TYPE_FIXED);
+    windowMeta.setDuration(Long.toString(10L * 365 * 24 * 60 * 60));
+    windowMeta.setAllowedLateness("0");
+    windowMeta.setTriggeringType(WindowTriggerType.None);
+    TransformMeta window = new TransformMeta("WINDOW", windowMeta);
+    window.setTransformPluginId("BeamWindow");
+
+    MemoryGroupByMeta groupByMeta = new MemoryGroupByMeta();
+    groupByMeta.setGroups(List.of(new GGroup("stateCode")));
+    groupByMeta.setAggregates(
+        List.of(new GAggregate("nrIds", "id", MemoryGroupByMeta.GroupType.CountAll, null)));
+    TransformMeta groupBy = new TransformMeta("GROUP", groupByMeta);
+    groupBy.setTransformPluginId("MemoryGroupBy");
+
+    BeamOutputMeta outputMeta = new BeamOutputMeta();
+    outputMeta.setOutputLocation(OUTPUT_FOLDER);
+    outputMeta.setFileDefinitionName(null);
+    outputMeta.setFilePrefix(name);
+    outputMeta.setFileSuffix(".csv");
+    outputMeta.setWindowed(false);
+    TransformMeta output = new TransformMeta("OUTPUT", outputMeta);
+    output.setTransformPluginId("BeamOutput");
+
+    List<TransformMeta> chain =
+        windowBeforeReader
+            ? List.of(input, timestamp, window, readerMeta, groupBy, output)
+            : List.of(input, timestamp, readerMeta, window, groupBy, output);
+    for (TransformMeta transformMeta : chain) {
+      pipelineMeta.addTransform(transformMeta);
+    }
+    for (int i = 1; i < chain.size(); i++) {
+      pipelineMeta.addPipelineHop(new PipelineHopMeta(chain.get(i - 1), chain.get(i)));
+    }
     return pipelineMeta;
   }
 }

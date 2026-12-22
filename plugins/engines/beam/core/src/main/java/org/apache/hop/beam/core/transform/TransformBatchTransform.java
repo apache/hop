@@ -698,6 +698,7 @@ public class TransformBatchTransform extends TransformTransform {
           checkTimerFlushFailure();
           rowBuffer.add(inputRow);
           batchWindow = window;
+          batchTimestamp = context.timestamp();
 
           synchronized (rowBuffer) {
             if (rowBuffer.size() >= batchSize) {
@@ -718,7 +719,7 @@ public class TransformBatchTransform extends TransformTransform {
         synchronized (rowBuffer) {
           checkTimerFlushFailure();
           if (!rowBuffer.isEmpty()) {
-            emptyRowBuffer(new TransformFinishBundleContext(context, batchWindow));
+            emptyRowBuffer(new TransformFinishBundleContext(context, batchWindow, batchTimestamp));
           }
         }
       } catch (Exception e) {

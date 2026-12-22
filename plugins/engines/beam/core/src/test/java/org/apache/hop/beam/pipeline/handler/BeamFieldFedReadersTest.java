@@ -17,6 +17,8 @@
 package org.apache.hop.beam.pipeline.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.hop.beam.pipeline.handler.BeamFieldFedReaders.Mode;
 import org.apache.hop.core.xml.XmlHandler;
@@ -66,6 +68,49 @@ class BeamFieldFedReadersTest {
     assertEquals(
         Mode.WHOLE_STREAM,
         mode("ExcelInput", "<accept_filenames>Y</accept_filenames><rownumfield>nr</rownumfield>"));
+  }
+
+  /** A stream never ends: there a reader that numbers or limits its rows runs once per bundle. */
+  @Test
+  void onAStreamAReaderThatNumbersOrLimitsItsRowsRunsPerBundle() throws Exception {
+    assertEquals(
+        Mode.PER_BUNDLE,
+        BeamFieldFedReaders.mode(
+            "getXMLData", transform("<IsInFields>Y</IsInFields><rownum>Y</rownum>"), false));
+    assertEquals(
+        Mode.PER_BUNDLE,
+        BeamFieldFedReaders.mode(
+            "JsonInput", transform("<IsInFields>Y</IsInFields><limit>10</limit>"), false));
+    assertEquals(
+        Mode.ROW_BY_ROW,
+        BeamFieldFedReaders.mode("getXMLData", transform("<IsInFields>N</IsInFields>"), false));
+  }
+
+  /**
+   * Text file input and Excel input read every file name before they open the first file, Execute
+   * unit tests every test name: they get all rows of a bundle at once. The other readers take one
+   * input row at a time.
+   */
+  @Test
+  void onlyTheReadersThatReadAllTheirInputFirstReadAhead() throws Exception {
+    assertTrue(
+        BeamFieldFedReaders.readsAhead(
+            "TextFileInput2", transform("<accept_filenames>Y</accept_filenames>")));
+    assertTrue(
+        BeamFieldFedReaders.readsAhead(
+            "ExcelInput", transform("<accept_filenames>Y</accept_filenames>")));
+    assertTrue(
+        BeamFieldFedReaders.readsAhead(
+            "ExecuteTests", transform("<test_name_input_field>test</test_name_input_field>")));
+    assertFalse(
+        BeamFieldFedReaders.readsAhead(
+            "TextFileInput2", transform("<accept_filenames>N</accept_filenames>")));
+    assertFalse(
+        BeamFieldFedReaders.readsAhead(
+            "VCardInput", transform("<accept_filenames>Y</accept_filenames>")));
+    assertFalse(
+        BeamFieldFedReaders.readsAhead("getXMLData", transform("<IsInFields>Y</IsInFields>")));
+    assertFalse(BeamFieldFedReaders.readsAhead("Dummy", transform("")));
   }
 
   @Test

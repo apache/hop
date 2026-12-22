@@ -27,7 +27,7 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 
 /**
  * Reads every input row before it writes them, as Text file input reads every file name before it
- * opens the first file.
+ * opens the first file. It can send the rows with an odd id to the error hop.
  */
 public class ReadAheadTransform
     extends BaseTransform<ReadAheadTransformMeta, ReadAheadTransformData> {
@@ -51,7 +51,12 @@ public class ReadAheadTransform
       rows.add(row);
     }
     for (Object[] row : rows) {
-      putRow(rowMeta, row);
+      Long id = meta.isSendingOddIdsToErrors() ? rowMeta.getInteger(row, 0) : null;
+      if (id != null && id % 2 != 0) {
+        putError(rowMeta, row, 1, "odd id: " + id, "id", "ODD");
+      } else {
+        putRow(rowMeta, row);
+      }
     }
     setOutputDone();
     return false;

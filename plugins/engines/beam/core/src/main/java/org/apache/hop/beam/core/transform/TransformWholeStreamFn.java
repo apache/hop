@@ -27,7 +27,8 @@ import org.apache.hop.core.exception.HopRuntimeException;
  * Runs a Hop transform on all the rows of its input at once, on one worker: the single element is
  * the list of every row (see {@link AllRowsFn}). The transform sees the end of its input once,
  * after the last row, as on the local engine. For transforms that need the whole stream, such as
- * Blocking transform, Identify last row or Unique rows (HashSet).
+ * Blocking transform, Identify last row or Unique rows (HashSet). After a Beam window there is one
+ * list per window, and the transform runs once on each.
  *
  * <p>The transform itself is set up and run by a {@link TransformFn}: only the way rows arrive
  * differs.

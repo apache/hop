@@ -44,4 +44,8 @@ public class ThreeRowsPerRowTransformMeta
   /** Sets an error at the end of a bundle, without throwing, as a transform that only logs it. */
   @HopMetadataProperty(key = "fail_at_bundle_end")
   private boolean failingAtBundleEnd;
+
+  /** How many times it writes every input row. */
+  @HopMetadataProperty(key = "rows_per_row")
+  private int rowsPerRow = 3;
 }

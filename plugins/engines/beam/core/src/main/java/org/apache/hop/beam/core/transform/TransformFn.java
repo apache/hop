@@ -90,12 +90,19 @@ public class TransformFn extends TransformBaseFn {
   protected boolean initialize;
 
   /**
-   * Run the transform once per bundle: the rows of a bundle wait in its input, and at the end of
-   * the bundle the transform sees the end of its input, writes what it owes and is disposed. The
-   * next bundle starts a new one. For the readers fed by a field, which write several rows per
-   * input row or read every input row before they start.
+   * Run the transform once per bundle: it reads the rows of the bundle one by one, and at the end
+   * of the bundle it sees the end of its input, writes what it still owes and is disposed. The next
+   * bundle starts a new one. For the readers fed by a field, which write several rows per input
+   * row.
    */
   @Setter protected boolean perBundle;
+
+  /**
+   * The transform reads all its input rows before it writes a row, as Text file input reads every
+   * file name first. Once per bundle the rows of the bundle wait in its input until the bundle
+   * ends; on the whole stream they all wait until the end of the input.
+   */
+  @Setter protected boolean readingAhead;
 
   protected List<PCollectionView<List<HopRow>>> infoCollectionViews;
   protected List<PCollection<HopRow>> infoCollections;
@@ -123,6 +130,9 @@ public class TransformFn extends TransformBaseFn {
 
   /** The window of the last row of the bundle: rows written at its end go to the same window. */
   private transient BoundedWindow lastWindow;
+
+  /** The timestamp of the last row of the bundle: rows written at its end get the same one. */
+  private transient Instant lastTimestamp;
 
   /** In {@link #processWholeStream}: run an iteration after this many rows, to bound the queue. */
   static final int WHOLE_STREAM_ITERATION_SIZE = 1000;
@@ -211,6 +221,7 @@ public class TransformFn extends TransformBaseFn {
         initializeTransformPipeline(new ProcessInitContext(context));
       }
       lastWindow = window;
+      lastTimestamp = context.timestamp();
 
       // Get one row from the context main input and make a copy, so we can change it.
       //
@@ -218,8 +229,8 @@ public class TransformFn extends TransformBaseFn {
       HopRow inputRow = HopBeamUtil.copyHopRow(originalInputRow, inputRowMeta);
       readCounter.inc();
 
-      if (perBundle) {
-        // The transform runs at the end of the bundle, on all its rows
+      if (perBundle && readingAhead) {
+        // The transform reads all rows of the bundle at its end
         rowProducer.putRow(inputRowMeta, inputRow.getRow(), false);
         return;
       }
@@ -250,13 +261,18 @@ public class TransformFn extends TransformBaseFn {
     for (HopRow row : rows) {
       rowProducer.putRow(inputRowMeta, HopBeamUtil.copyHopRow(row, inputRowMeta).getRow(), false);
       readCounter.inc();
-      if (++pending == WHOLE_STREAM_ITERATION_SIZE) {
+      // A transform that reads ahead would take the empty queue after these rows for the end of
+      // its input: it gets them all at once
+      if (!readingAhead && ++pending == WHOLE_STREAM_ITERATION_SIZE) {
         iterate(output);
         pending = 0;
       }
     }
     // No more rows: the transform sees the end of its input once, and writes what it held back
     finishInput(output);
+    // In windows the next element is the whole stream of another window: it gets a new transform
+    disposeTransformPipeline();
+    initialize = true;
   }
 
   /**
@@ -732,20 +748,32 @@ public class TransformFn extends TransformBaseFn {
     void output(TupleTag<T> tupleTag, T output);
   }
 
+  /**
+   * Passes on the rows written at the end of a bundle, with the window and timestamp of the last
+   * input row of the bundle. A timestamp outside that window would put a row in another window
+   * further on, or fail a grouping in that window.
+   */
   private class TransformFinishBundleContext implements TupleOutputContext<HopRow> {
 
     private final DoFn.FinishBundleContext context;
-    private final BoundedWindow batchWindow;
+    private final BoundedWindow window;
+    private final Instant timestamp;
 
-    public TransformFinishBundleContext(
-        DoFn.FinishBundleContext context, BoundedWindow batchWindow) {
+    /**
+     * @param context the finish bundle context
+     * @param window the window of the last input row, the global window without one
+     * @param timestamp the timestamp of the last input row, now without one
+     */
+    TransformFinishBundleContext(
+        DoFn.FinishBundleContext context, BoundedWindow window, Instant timestamp) {
       this.context = context;
-      this.batchWindow = batchWindow;
+      this.window = window != null ? window : GlobalWindow.INSTANCE;
+      this.timestamp = timestamp != null ? timestamp : Instant.now();
     }
 
     @Override
     public void output(TupleTag<HopRow> tupleTag, HopRow output) {
-      context.output(tupleTag, output, Instant.now(), batchWindow);
+      context.output(tupleTag, output, timestamp, window);
     }
   }
 
@@ -758,11 +786,10 @@ public class TransformFn extends TransformBaseFn {
       // cleared by the next element
       //
       if (executor != null && perBundle) {
-        // The transform ends with the bundle: it reads the rows of the bundle, writes what it owes
+        // The transform ends with the bundle: it reads the rows still waiting, writes what it owes
         // and is disposed, so that it closes what it opened. The next bundle starts a new one.
         TupleOutputContext<HopRow> output =
-            new TransformFinishBundleContext(
-                context, lastWindow != null ? lastWindow : GlobalWindow.INSTANCE);
+            new TransformFinishBundleContext(context, lastWindow, lastTimestamp);
         finishInput(output);
         executor.finishBundle();
         // A transform can fail at the end of the bundle without throwing: it only sets its errors
@@ -775,9 +802,7 @@ public class TransformFn extends TransformBaseFn {
         checkForErrors();
         executor.finishBundle();
         checkForErrors();
-        outputResults(
-            new TransformFinishBundleContext(
-                context, lastWindow != null ? lastWindow : GlobalWindow.INSTANCE));
+        outputResults(new TransformFinishBundleContext(context, lastWindow, lastTimestamp));
       }
     } catch (Exception e) {
       numErrors.inc();

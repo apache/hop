@@ -27,6 +27,7 @@ import java.util.Timer;
 import java.util.TimerTask;
 import org.apache.beam.sdk.transforms.DoFn;
 import org.apache.beam.sdk.transforms.windowing.BoundedWindow;
+import org.apache.beam.sdk.transforms.windowing.GlobalWindow;
 import org.apache.beam.sdk.values.TupleTag;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.beam.core.HopRow;
@@ -86,6 +87,9 @@ public abstract class TransformBaseFn extends DoFn<HopRow, HopRow> {
   protected transient List<IExecutionDataSamplerStore> dataSamplerStores;
   protected transient Timer executionInfoTimer;
   protected transient BoundedWindow batchWindow;
+
+  /** The timestamp of the last row of the batch: rows written at its end get the same one. */
+  protected transient Instant batchTimestamp;
 
   /**
    * The error handling of the transform ({@link TransformErrorMeta#getXml()}), null without an
@@ -345,20 +349,32 @@ public abstract class TransformBaseFn extends DoFn<HopRow, HopRow> {
     }
   }
 
-  protected class TransformFinishBundleContext implements TupleOutputContext<HopRow> {
+  /**
+   * Passes on the rows written at the end of a bundle, with the window and timestamp of the last
+   * input row of the bundle. A timestamp outside that window would put a row in another window
+   * further on, or fail a grouping in that window.
+   */
+  protected static class TransformFinishBundleContext implements TupleOutputContext<HopRow> {
 
     private final DoFn.FinishBundleContext context;
-    private final BoundedWindow batchWindow;
+    private final BoundedWindow window;
+    private final Instant timestamp;
 
+    /**
+     * @param context the finish bundle context
+     * @param window the window of the last input row, the global window without one
+     * @param timestamp the timestamp of the last input row, now without one
+     */
     public TransformFinishBundleContext(
-        DoFn.FinishBundleContext context, BoundedWindow batchWindow) {
+        DoFn.FinishBundleContext context, BoundedWindow window, Instant timestamp) {
       this.context = context;
-      this.batchWindow = batchWindow;
+      this.window = window != null ? window : GlobalWindow.INSTANCE;
+      this.timestamp = timestamp != null ? timestamp : Instant.now();
     }
 
     @Override
     public void output(TupleTag<HopRow> tupleTag, HopRow output) {
-      context.output(tupleTag, output, Instant.now(), batchWindow);
+      context.output(tupleTag, output, timestamp, window);
     }
   }
 }

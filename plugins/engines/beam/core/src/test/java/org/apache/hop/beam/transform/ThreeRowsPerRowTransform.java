@@ -49,7 +49,7 @@ public class ThreeRowsPerRowTransform
       }
       data.rowMeta = getInputRowMeta();
       data.row = row;
-      data.rowsLeft = 3;
+      data.rowsLeft = meta.getRowsPerRow();
     }
     putRow(data.rowMeta, data.row.clone());
     data.rowsLeft--;
