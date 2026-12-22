@@ -146,8 +146,10 @@ public class DorisBulkLoader extends BaseTransform<DorisBulkLoaderMeta, DorisBul
           if (data.dorisStreamLoad.hasRecords()) {
             loadBuffer();
           }
-          // close doris http client
+          // close doris http client. A batch completed after the end of the input, as native Spark
+          // does, then has nothing left to load.
           data.dorisStreamLoad.close();
+          data.dorisStreamLoad = null;
         }
 
         return;

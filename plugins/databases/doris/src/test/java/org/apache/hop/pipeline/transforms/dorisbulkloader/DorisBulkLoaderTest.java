@@ -145,6 +145,23 @@ class DorisBulkLoaderTest {
     verify(streamLoad, never()).executeDorisStreamLoad();
   }
 
+  /**
+   * Native Spark completes the batch once more after the end of the input. The end of the input
+   * loaded the buffer and closed the HTTP client already: loading again would fail on the closed
+   * client, and load the rows twice on a retry.
+   */
+  @Test
+  void aCompletedBatchAfterTheEndOfTheInputLoadsNothingMore() throws Exception {
+    when(streamLoad.canWrite(anyLong())).thenReturn(true);
+    transform.processStreamLoad("{\"no\":1, \"name\":\"tom\", \"sex\":\"m\"}", false);
+    transform.processStreamLoad(null, false);
+
+    transform.batchComplete();
+
+    verify(streamLoad, times(1)).executeDorisStreamLoad();
+    verify(streamLoad, times(1)).close();
+  }
+
   /** The end of the input after a completed batch has nothing left to load: no empty load. */
   @Test
   void theEndOfTheInputSkipsAnEmptyLoad() throws Exception {
