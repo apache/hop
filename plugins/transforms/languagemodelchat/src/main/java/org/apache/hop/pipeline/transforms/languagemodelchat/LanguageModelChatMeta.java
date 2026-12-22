@@ -24,6 +24,9 @@ import static org.apache.hop.core.util.Utils.isEmpty;
 import static org.apache.hop.i18n.BaseMessages.getString;
 import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType.OPEN_AI;
 
+import java.nio.charset.Charset;
+import java.nio.charset.IllegalCharsetNameException;
+import java.nio.charset.UnsupportedCharsetException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -86,6 +89,9 @@ public class LanguageModelChatMeta
   public static final String WIDGET_RESOLVE_PLACEHOLDERS = "resolvePlaceholders";
   public static final String WIDGET_PROMPT_TEMPLATE = "promptTemplate";
   public static final String WIDGET_SYSTEM_PROMPT = "systemPrompt";
+
+  /** The default maximum size of a file read for a prompt file reference: 10 MiB. */
+  public static final long DEFAULT_MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
 
   /**
    * Dialog tabs. Numeric fields are not annotated: the widgets framework writes back String values
@@ -257,6 +263,53 @@ public class LanguageModelChatMeta
       label = "i18n::LanguageModelChatDialog.SystemPrompt.Label",
       toolTip = "i18n::LanguageModelChatDialog.SystemPrompt.Tooltip")
   private String systemPrompt = "";
+
+  /**
+   * The maximum size of a file read for a {{file:...}} or {{image:...}} reference in the prompt
+   * template, in bytes; larger files fail the row. Blank means the default of 10 MiB. Stored as
+   * text: the widgets framework writes back String values only, so numeric fields cannot be
+   * annotated. Only applies to the author-written template.
+   */
+  @HopMetadataProperty
+  @GuiWidgetElement(
+      order = "0600",
+      type = GuiElementType.TEXT,
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = TAB_PROMPT,
+      groupOrder = TAB_PROMPT_ORDER,
+      label = "i18n::LanguageModelChatDialog.MaxFileSizeBytes.Label",
+      toolTip = "i18n::LanguageModelChatDialog.MaxFileSizeBytes.Tooltip")
+  private String maxFileSizeBytes = Long.toString(DEFAULT_MAX_FILE_SIZE_BYTES);
+
+  /** The charset used to decode the text of {{file:...}} references in the prompt template. */
+  @HopMetadataProperty
+  @GuiWidgetElement(
+      order = "0610",
+      type = GuiElementType.TEXT,
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = TAB_PROMPT,
+      groupOrder = TAB_PROMPT_ORDER,
+      label = "i18n::LanguageModelChatDialog.FileEncoding.Label",
+      toolTip = "i18n::LanguageModelChatDialog.FileEncoding.Tooltip")
+  private String fileEncoding = "UTF-8";
+
+  /**
+   * Whether file content read for {{file:...}} and {{image:...}} references is cached by path and
+   * last-modified time, so repeated rows do not re-read the same file.
+   */
+  @HopMetadataProperty
+  @GuiWidgetElement(
+      order = "0620",
+      type = GuiElementType.CHECKBOX,
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = TAB_PROMPT,
+      groupOrder = TAB_PROMPT_ORDER,
+      label = "i18n::LanguageModelChatDialog.CacheFileContent.Label",
+      toolTip = "i18n::LanguageModelChatDialog.CacheFileContent.Tooltip")
+  private boolean cacheFileContent = false;
 
   @HopMetadataProperty
   @GuiWidgetElement(
@@ -823,6 +876,9 @@ public class LanguageModelChatMeta
     resolvePlaceholders = false;
     promptTemplate = "";
     systemPrompt = "";
+    maxFileSizeBytes = Long.toString(DEFAULT_MAX_FILE_SIZE_BYTES);
+    fileEncoding = "UTF-8";
+    cacheFileContent = false;
     outputChatJson = false;
     mock = false;
     outputFieldNamePrefix = "llm_";
@@ -1055,6 +1111,36 @@ public class LanguageModelChatMeta
                       PKG,
                       "LanguageModelChatMeta.CheckResult.PromptTemplateUnknownField",
                       reference),
+                  transformMeta));
+        }
+      }
+    }
+    if (template != null && template.hasFileReferences()) {
+      if (isNotBlank(maxFileSizeBytes)) {
+        try {
+          if (Long.parseLong(maxFileSizeBytes.trim()) <= 0) {
+            throw new NumberFormatException("not positive");
+          }
+        } catch (NumberFormatException e) {
+          errors.add(
+              new CheckResult(
+                  TYPE_RESULT_ERROR,
+                  getString(
+                      PKG,
+                      "LanguageModelChatMeta.CheckResult.MaxFileSizeInvalid",
+                      maxFileSizeBytes),
+                  transformMeta));
+        }
+      }
+      if (isNotBlank(fileEncoding)) {
+        try {
+          Charset.forName(fileEncoding.trim());
+        } catch (IllegalCharsetNameException | UnsupportedCharsetException e) {
+          errors.add(
+              new CheckResult(
+                  TYPE_RESULT_ERROR,
+                  getString(
+                      PKG, "LanguageModelChatMeta.CheckResult.FileEncodingInvalid", fileEncoding),
                   transformMeta));
         }
       }

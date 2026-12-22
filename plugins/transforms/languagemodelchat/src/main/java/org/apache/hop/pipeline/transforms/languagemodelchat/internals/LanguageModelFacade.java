@@ -36,6 +36,7 @@ import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.Mes
 import com.squareup.moshi.JsonAdapter;
 import com.squareup.moshi.Moshi;
 import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.Content;
 import dev.langchain4j.http.client.jdk.JdkHttpClientBuilder;
 import dev.langchain4j.model.anthropic.AnthropicChatModel;
 import dev.langchain4j.model.chat.ChatModel;
@@ -523,8 +524,28 @@ public class LanguageModelFacade {
       messageList.add(userMessage(input));
     }
 
-    // The system prompt is author-written static text: variables resolve, field placeholders do
-    // not. It goes first, before a chat JSON conversation as well.
+    prependSystemPrompt(messageList);
+    return messageList;
+  }
+
+  /**
+   * The user message of a prompt template with file references: the resolved contents (text parts
+   * and file contents) form one user message. The system prompt is still prepended.
+   */
+  public List<ChatMessage> contentsToChatMessages(List<Content> contents) throws HopValueException {
+    notNull(contents, "Message is not set");
+    isTrue(!contents.isEmpty(), "Message is not set");
+    List<ChatMessage> messageList = new ArrayList<>();
+    messageList.add(userMessage(contents));
+    prependSystemPrompt(messageList);
+    return messageList;
+  }
+
+  /**
+   * The system prompt is author-written static text: variables resolve, field placeholders do not.
+   * It goes first, before a chat JSON conversation as well.
+   */
+  private void prependSystemPrompt(List<ChatMessage> messageList) {
     String systemPrompt = trimToNull(meta.getSystemPrompt());
     if (systemPrompt != null) {
       systemPrompt = trimToNull(variables.resolve(systemPrompt));
@@ -532,8 +553,6 @@ public class LanguageModelFacade {
     if (systemPrompt != null) {
       messageList.add(0, systemMessage(systemPrompt));
     }
-
-    return messageList;
   }
 
   public ChatResponse chat(List<ChatMessage> messages) {

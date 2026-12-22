@@ -29,6 +29,7 @@ import static org.apache.hop.core.util.Utils.isEmpty;
 import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.i18nUtil.i18n;
 
 import dev.langchain4j.data.message.ChatMessage;
+import dev.langchain4j.data.message.Content;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import java.time.Instant;
 import java.util.List;
@@ -49,6 +50,7 @@ import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.FilePartReader;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModel;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.LanguageModelFacade;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelNotFound;
@@ -398,15 +400,32 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     // pipelines. Chat JSON input is never scanned. Inserted values are never re-scanned. Failures
     // flow into the error handling below.
     String resolvedMessage = message;
+    List<ChatMessage> messageList = null;
     if (usesPromptTemplate()) {
-      resolvedMessage =
-          data.promptTemplate.resolve(
-              data.previousRowMeta, inputRow, text -> variables.resolve(text));
-      if (isBlank(resolvedMessage)) {
-        // A template that resolved to nothing must not reach inputToChatMessages, which rejects
-        // empty messages. Skip the row like process() skips a blank input prompt.
-        logDetailed(i18n("LanguageModelChat.PromptTemplate.BlankPrompt"));
-        return;
+      if (data.promptTemplate.hasFileReferences() && !meta.isInputChatJson()) {
+        // Author-written template with file references: resolve to parts and read the files
+        // through VFS. Row data never resolves file references, so this branch is template-only.
+        List<PromptTemplate.Part> parts =
+            data.promptTemplate.resolveParts(
+                data.previousRowMeta, inputRow, text -> variables.resolve(text));
+        List<Content> contents =
+            new FilePartReader(meta, variables, data.fileContentCache).toContents(parts);
+        if (contents.isEmpty()) {
+          // Everything resolved to nothing: skip the row like a blank prompt.
+          logDetailed(i18n("LanguageModelChat.PromptTemplate.BlankPrompt"));
+          return;
+        }
+        messageList = facade.contentsToChatMessages(contents);
+      } else {
+        resolvedMessage =
+            data.promptTemplate.resolve(
+                data.previousRowMeta, inputRow, text -> variables.resolve(text));
+        if (isBlank(resolvedMessage)) {
+          // A template that resolved to nothing must not reach inputToChatMessages, which rejects
+          // empty messages. Skip the row like process() skips a blank input prompt.
+          logDetailed(i18n("LanguageModelChat.PromptTemplate.BlankPrompt"));
+          return;
+        }
       }
     } else if (meta.isResolvePlaceholders() && !meta.isInputChatJson()) {
       resolvedMessage = PromptTemplate.parse(message).resolve(data.previousRowMeta, inputRow);
@@ -417,7 +436,9 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
         return;
       }
     }
-    List<ChatMessage> messageList = facade.inputToChatMessages(resolvedMessage);
+    if (messageList == null) {
+      messageList = facade.inputToChatMessages(resolvedMessage);
+    }
 
     if (meta.isMock()) {
       inputTokenCount = -1L;

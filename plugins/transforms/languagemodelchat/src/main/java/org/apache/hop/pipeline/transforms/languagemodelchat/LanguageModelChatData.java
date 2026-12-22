@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.languagemodelchat;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransformData;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.FileContentCache;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate;
 
 @SuppressWarnings("java:S1104")
@@ -42,6 +43,9 @@ public class LanguageModelChatData extends BaseTransformData implements ITransfo
 
   /** The parsed dialog-level prompt template, when one is set. */
   public PromptTemplate promptTemplate;
+
+  /** Cache of file content read for prompt file references, shared by the worker threads. */
+  public FileContentCache fileContentCache = new FileContentCache();
 
   public LanguageModelChatData() {
     super();
