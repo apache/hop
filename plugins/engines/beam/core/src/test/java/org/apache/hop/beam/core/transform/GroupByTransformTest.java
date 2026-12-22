@@ -76,6 +76,15 @@ class GroupByTransformTest {
 
   private static List<Object[]> run(
       String[] groupFields, String[] subjects, String[] aggregations, Object[]... rows) {
+    return run(false, groupFields, subjects, aggregations, rows);
+  }
+
+  private static List<Object[]> run(
+      boolean alwaysGivingBackOneRow,
+      String[] groupFields,
+      String[] subjects,
+      String[] aggregations,
+      Object[]... rows) {
     List<HopRow> input = new ArrayList<>();
     for (Object[] row : rows) {
       input.add(new HopRow(row));
@@ -90,7 +99,8 @@ class GroupByTransformTest {
                 groupFields,
                 subjects,
                 aggregations,
-                new String[0]))
+                new String[0],
+                alwaysGivingBackOneRow))
         .apply(ParDo.of(new Collect()));
     pipeline.run().waitUntilFinish();
     List<Object[]> output = new ArrayList<>();
@@ -220,5 +230,49 @@ class GroupByTransformTest {
       lines.add(Arrays.toString(row));
     }
     return lines.toString();
+  }
+
+  /** Without group fields, an empty input gives one row: 0 for Count all, null otherwise. */
+  @Test
+  void anEmptyInputGivesOneRowWhenAskedWithoutGroupFields() {
+    List<Object[]> output =
+        run(
+            true,
+            new String[0],
+            new String[] {"v", "v", "b"},
+            new String[] {"COUNT_ALL", "SUM", "AVERAGE"});
+
+    assertEquals("[[0, null, null]]", text(output));
+  }
+
+  /** With group fields the local engine gives the same row, with null group values. */
+  @Test
+  void anEmptyInputGivesOneRowWhenAskedWithGroupFields() {
+    List<Object[]> output =
+        run(true, new String[] {"k"}, new String[] {"v", "v"}, new String[] {"MIN", "COUNT_ALL"});
+
+    assertEquals("[[null, null, 0]]", text(output));
+  }
+
+  @Test
+  void anEmptyInputGivesNoRowWhenNotAsked() {
+    List<Object[]> output = run(new String[0], new String[] {"v"}, new String[] {"COUNT_ALL"});
+
+    assertEquals("[]", text(output));
+  }
+
+  /** The row for an empty input is not added when there are groups. */
+  @Test
+  void anInputWithRowsGetsNoExtraRowWhenAsked() {
+    List<Object[]> output =
+        run(
+            true,
+            new String[] {"k"},
+            new String[] {"v"},
+            new String[] {"COUNT_ALL"},
+            new Object[] {"a", 1L, "x", null},
+            new Object[] {"b", 2L, "x", null});
+
+    assertEquals("[[a, 1], [b, 1]]", text(output));
   }
 }

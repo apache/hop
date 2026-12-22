@@ -1,0 +1,218 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "k",
+          "data_set_field": "k"
+        },
+        {
+          "transform_field": "sum_v",
+          "data_set_field": "sum_v"
+        },
+        {
+          "transform_field": "avg_v",
+          "data_set_field": "avg_v"
+        },
+        {
+          "transform_field": "min_v",
+          "data_set_field": "min_v"
+        },
+        {
+          "transform_field": "max_v",
+          "data_set_field": "max_v"
+        },
+        {
+          "transform_field": "count_s",
+          "data_set_field": "count_s"
+        },
+        {
+          "transform_field": "sum_b",
+          "data_set_field": "sum_b"
+        },
+        {
+          "transform_field": "avg_b",
+          "data_set_field": "avg_b"
+        }
+      ],
+      "field_order": [
+        "k"
+      ],
+      "transform_name": "Validate by-group",
+      "data_set_name": "0023-local-engine-results-by-group-golden"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "sum_v",
+          "data_set_field": "sum_v"
+        },
+        {
+          "transform_field": "avg_v",
+          "data_set_field": "avg_v"
+        },
+        {
+          "transform_field": "min_v",
+          "data_set_field": "min_v"
+        },
+        {
+          "transform_field": "max_v",
+          "data_set_field": "max_v"
+        },
+        {
+          "transform_field": "count_s",
+          "data_set_field": "count_s"
+        },
+        {
+          "transform_field": "sum_b",
+          "data_set_field": "sum_b"
+        },
+        {
+          "transform_field": "avg_b",
+          "data_set_field": "avg_b"
+        }
+      ],
+      "field_order": [
+        "sum_v",
+        "avg_v",
+        "min_v",
+        "max_v",
+        "count_s",
+        "sum_b",
+        "avg_b"
+      ],
+      "transform_name": "Validate all-rows",
+      "data_set_name": "0023-local-engine-results-all-rows-golden"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "k",
+          "data_set_field": "k"
+        },
+        {
+          "transform_field": "sum_v",
+          "data_set_field": "sum_v"
+        },
+        {
+          "transform_field": "avg_v",
+          "data_set_field": "avg_v"
+        },
+        {
+          "transform_field": "min_v",
+          "data_set_field": "min_v"
+        },
+        {
+          "transform_field": "max_v",
+          "data_set_field": "max_v"
+        },
+        {
+          "transform_field": "count_s",
+          "data_set_field": "count_s"
+        },
+        {
+          "transform_field": "sum_b",
+          "data_set_field": "sum_b"
+        },
+        {
+          "transform_field": "avg_b",
+          "data_set_field": "avg_b"
+        }
+      ],
+      "field_order": [
+        "k",
+        "sum_v",
+        "avg_v",
+        "min_v",
+        "max_v",
+        "count_s",
+        "sum_b",
+        "avg_b"
+      ],
+      "transform_name": "Validate empty-by-group",
+      "data_set_name": "0023-local-engine-results-empty-by-group-golden"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "sum_v",
+          "data_set_field": "sum_v"
+        },
+        {
+          "transform_field": "avg_v",
+          "data_set_field": "avg_v"
+        },
+        {
+          "transform_field": "min_v",
+          "data_set_field": "min_v"
+        },
+        {
+          "transform_field": "max_v",
+          "data_set_field": "max_v"
+        },
+        {
+          "transform_field": "count_s",
+          "data_set_field": "count_s"
+        },
+        {
+          "transform_field": "sum_b",
+          "data_set_field": "sum_b"
+        },
+        {
+          "transform_field": "avg_b",
+          "data_set_field": "avg_b"
+        }
+      ],
+      "field_order": [
+        "sum_v",
+        "avg_v",
+        "min_v",
+        "max_v",
+        "count_s",
+        "sum_b",
+        "avg_b"
+      ],
+      "transform_name": "Validate empty-all-rows",
+      "data_set_name": "0023-local-engine-results-empty-all-rows-golden"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "flag",
+          "data_set_field": "flag"
+        },
+        {
+          "transform_field": "data",
+          "data_set_field": "data"
+        },
+        {
+          "transform_field": "day",
+          "data_set_field": "day"
+        },
+        {
+          "transform_field": "n",
+          "data_set_field": "n"
+        }
+      ],
+      "field_order": [
+        "flag",
+        "data",
+        "day",
+        "n"
+      ],
+      "transform_name": "Validate row-generator",
+      "data_set_name": "0023-local-engine-results-row-generator-golden"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0023-local-engine-results-validation UNIT",
+  "description": "",
+  "trans_test_tweaks": [],
+  "persist_filename": "",
+  "pipeline_filename": "./0023-local-engine-results-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

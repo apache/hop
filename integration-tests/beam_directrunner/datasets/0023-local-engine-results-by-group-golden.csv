@@ -1,0 +1,4 @@
+k,sum_v,avg_v,min_v,max_v,count_s,sum_b,avg_b
+a,3,1,1,2,2,3.35,1.68
+b,,,,,0,,
+c,5,5,5,5,1,0.5,0.5
