@@ -20,6 +20,7 @@ import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.UnaryOperator;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopValueException;
 import org.apache.hop.core.row.IRowMeta;
@@ -171,15 +172,37 @@ public class PromptTemplate {
    * placeholders get the row value. Inserted values are never re-scanned.
    */
   public String resolve(IRowMeta rowMeta, Object[] row) throws HopException {
+    return resolve(rowMeta, row, UnaryOperator.identity());
+  }
+
+  /**
+   * Resolves like {@link #resolve(IRowMeta, Object[])}, but applies {@code literalResolver} to
+   * every literal segment first — the hook for resolving variables in author-written template text.
+   * A variable value lands in a literal segment and is never re-scanned for placeholders, so
+   * resolution stays a single pass.
+   */
+  public String resolve(IRowMeta rowMeta, Object[] row, UnaryOperator<String> literalResolver)
+      throws HopException {
     StringBuilder out = new StringBuilder();
     for (Segment segment : segments) {
       if (segment instanceof Literal literal) {
-        out.append(literal.text());
+        out.append(literalResolver.apply(literal.text()));
       } else if (segment instanceof Placeholder placeholder) {
         out.append(resolvePlaceholder(placeholder.reference(), rowMeta, row));
       }
     }
     return out.toString();
+  }
+
+  /** The field names referenced by the {{field:...}} placeholders, in template order. */
+  public List<String> fieldReferences() {
+    List<String> references = new ArrayList<>();
+    for (Segment segment : segments) {
+      if (segment instanceof Placeholder placeholder) {
+        references.add(placeholder.reference());
+      }
+    }
+    return references;
   }
 
   private String resolvePlaceholder(String reference, IRowMeta rowMeta, Object[] row)

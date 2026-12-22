@@ -26,6 +26,7 @@ import java.util.List;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.i18n.BaseMessages;
@@ -118,19 +119,129 @@ class LanguageModelChatMetaTest {
     assertFalse(hasNoModelRemark(check(meta)));
   }
 
+  @Test
+  void thePromptTextsSurviveASave() throws Exception {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setPromptTemplate("Summarize {{field:text1}}");
+    meta.setSystemPrompt("Be brief");
+
+    LanguageModelChatMeta copy = fromXml(meta.getXml());
+
+    assertEquals("Summarize {{field:text1}}", copy.getPromptTemplate());
+    assertEquals("Be brief", copy.getSystemPrompt());
+  }
+
+  @Test
+  void aPromptTemplateReplacesTheInputFieldCheck() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setInputField("");
+    meta.setPromptTemplate("Summarize {{field:text1}}");
+
+    List<ICheckResult> remarks = check(meta, prevWithText1());
+
+    assertFalse(
+        hasRemark(
+            remarks,
+            "LanguageModelChatMeta.CheckResult.InputFieldMissing",
+            ICheckResult.TYPE_RESULT_ERROR));
+    assertTrue(
+        hasRemark(
+            remarks,
+            "LanguageModelChatMeta.CheckResult.PromptTemplateOK",
+            ICheckResult.TYPE_RESULT_OK));
+  }
+
+  @Test
+  void anEmptyInputFieldWithoutTemplateIsStillAnError() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setInputField("");
+
+    assertTrue(
+        hasRemark(
+            check(meta),
+            "LanguageModelChatMeta.CheckResult.InputFieldMissing",
+            ICheckResult.TYPE_RESULT_ERROR));
+  }
+
+  @Test
+  void aPromptTemplateWithChatJsonIsAnError() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setInputChatJson(true);
+    meta.setPromptTemplate("Summarize {{field:text1}}");
+
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.PromptTemplateWithChatJson",
+            ICheckResult.TYPE_RESULT_ERROR));
+  }
+
+  @Test
+  void aPromptTemplateNamingAnUnknownFieldIsAnError() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setPromptTemplate("Summarize {{field:nope}}");
+
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.PromptTemplateUnknownField",
+            ICheckResult.TYPE_RESULT_ERROR,
+            "nope"));
+  }
+
+  @Test
+  void aMalformedPromptTemplateIsAnError() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setPromptTemplate("{{field:}}");
+
+    String prefix =
+        BaseMessages.getString(
+            LanguageModelChatMeta.class,
+            "LanguageModelChatMeta.CheckResult.PromptTemplateMalformed",
+            "");
+    assertTrue(
+        check(meta, prevWithText1()).stream()
+            .anyMatch(
+                r ->
+                    r.getType() == ICheckResult.TYPE_RESULT_ERROR
+                        && r.getText().startsWith(prefix)));
+  }
+
   private static List<ICheckResult> check(LanguageModelChatMeta meta) {
+    return check(meta, new RowMeta());
+  }
+
+  private static List<ICheckResult> check(LanguageModelChatMeta meta, RowMeta prev) {
     List<ICheckResult> remarks = new ArrayList<>();
     meta.check(
         remarks,
         new PipelineMeta(),
         new TransformMeta("chat", meta),
-        new RowMeta(),
+        prev,
         new String[] {"input"},
         new String[0],
         null,
         new Variables(),
         new MemoryMetadataProvider());
     return remarks;
+  }
+
+  private static boolean hasRemark(
+      List<ICheckResult> remarks, String key, int type, String... params) {
+    String text = BaseMessages.getString(LanguageModelChatMeta.class, key, params);
+    return remarks.stream().anyMatch(r -> r.getType() == type && text.equals(r.getText()));
+  }
+
+  private static RowMeta prevWithText1() {
+    RowMeta prev = new RowMeta();
+    prev.addValueMeta(new ValueMetaString("text1"));
+    return prev;
   }
 
   private static boolean hasNoModelRemark(List<ICheckResult> remarks) {

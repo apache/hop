@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.transforms.languagemodelchat;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransformData;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate;
 
 @SuppressWarnings("java:S1104")
 public class LanguageModelChatData extends BaseTransformData implements ITransformData {
@@ -38,6 +39,9 @@ public class LanguageModelChatData extends BaseTransformData implements ITransfo
   public IRowMeta previousRowMeta;
   public IRowMeta outputRowMeta;
   public int nrPrevFields;
+
+  /** The parsed dialog-level prompt template, when one is set. */
+  public PromptTemplate promptTemplate;
 
   public LanguageModelChatData() {
     super();

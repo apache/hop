@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
@@ -146,5 +147,26 @@ class PromptTemplateTest {
   void emptyReferenceThrows() {
     assertThrows(HopException.class, () -> PromptTemplate.parse("{{field:}}"));
     assertThrows(HopException.class, () -> PromptTemplate.parse("{{field:   }}"));
+  }
+
+  @Test
+  void literalResolverAppliesToLiteralSegmentsOnly() throws Exception {
+    // The hook for ${VAR} variables in author-written template text: literal segments get
+    // resolved, and a variable value containing a placeholder is never re-scanned.
+    PromptTemplate template = PromptTemplate.parse("Hello ${NAME}, {{field:text}}!");
+    String resolved =
+        template.resolve(
+            rowMeta(),
+            new Object[] {"alpha", "b", 1L},
+            text -> text.replace("${NAME}", "{{field:other}}"));
+    assertEquals("Hello {{field:other}}, alpha!", resolved);
+  }
+
+  @Test
+  void fieldReferencesListsPlaceholderNamesInOrder() throws Exception {
+    PromptTemplate template =
+        PromptTemplate.parse("{{field:text}} and {{ field : other }} plus {{field:text}}");
+    assertEquals(List.of("text", "other", "text"), template.fieldReferences());
+    assertEquals(List.of(), PromptTemplate.parse("no placeholders {{file:x}}").fieldReferences());
   }
 }

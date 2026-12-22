@@ -19,11 +19,12 @@ limitations under the License.
 
 The Language Model Chat transform can resolve `{{field:name}}` placeholders in the prompt text of
 every row, but only when the pipeline author enables "Resolve placeholders in prompt": the input
-field holds row data, and row data is not evaluated as a template by default. These tests check
-the resolution end to end in the transform's mock mode: no model is called, and with chat json
-output `llm_output` holds the exact prompt that would have been sent, so a pipeline can compare it
-with the expected text. No Ollama container, stub or API key is needed, so this project runs in
-the standard suite.
+field holds row data, and row data is not evaluated as a template by default. A dialog-level prompt
+template is author-written, so it always resolves placeholders and `${VAR}` variables, and a system
+prompt can be sent before the prompt. These tests check the resolution end to end in the
+transform's mock mode: no model is called, and with chat json output `llm_output` holds the exact
+messages that would have been sent, so a pipeline can compare them with the expected text. No
+Ollama container, stub or API key is needed, so this project runs in the standard suite.
 
 ## Running
 
@@ -41,6 +42,7 @@ service-free project.
 | `0001-prompt-templates` | With placeholder resolution enabled: `{{field:text1}}` and `{{field:text2}}` in one prompt; a null field becoming empty; an Integer field through its ValueMeta string conversion; single-pass resolution (a field value containing `{{field:...}}` stays literal); `\{{` escaping a literal brace; `\\{{` being a literal backslash followed by a placeholder; whitespace around the keyword and name being ignored; a stray `{{` not swallowing a later placeholder; `{{{field:...}}}` still matching; other `{{...}}` shapes such as `{{file:...}}` staying literal; and `${VAR}` variables staying literal in row data. Each row compares `llm_output` with its expected text through Filter rows; a mismatch routes to Abort. |
 | `0002-unknown-field` | With placeholder resolution enabled, a placeholder naming an unknown field: the row must go down the error hop (any row on the normal output aborts), and the rejection message must name the field (a message that does not aborts). |
 | `0003-placeholders-off-by-default` | At the transform defaults, placeholder resolution is off: a prompt containing `{{field:text1}}` reaches the model unchanged. A prompt that was templated anyway fails the check. |
+| `0004-dialog-template` | With a dialog-level prompt template set, the template is the prompt for every row and the input field is left empty (the rows carry no prompt field). The author-written template resolves `{{field:...}}` placeholders and `${LMC_GREETING}` without the opt-in checkbox, and the system prompt goes out as a system message before the prompt with `${LMC_STYLE}` resolved. The expected text spans the system and user messages, so their order is checked too. The two variables come from `dev-env-config.json`, which the suite runs with (`-e dev`). |
 
 The unit tests in `PromptTemplateTest` and `LanguageModelChatPromptTemplateTest` cover the same
 rules without a pipeline; these tests prove the wiring inside a real pipeline run.

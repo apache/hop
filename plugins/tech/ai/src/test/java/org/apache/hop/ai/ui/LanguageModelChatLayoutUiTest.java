@@ -41,12 +41,14 @@ import org.apache.hop.pipeline.transforms.languagemodelchat.LanguageModelChatMet
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.widget.ComboVar;
+import org.apache.hop.ui.core.widget.TextVar;
 import org.apache.hop.ui.testing.SwtBotTestBase;
 import org.eclipse.swt.SWT;
 import org.eclipse.swt.custom.CCombo;
 import org.eclipse.swt.custom.CTabFolder;
 import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.graphics.Rectangle;
+import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
@@ -184,6 +186,101 @@ class LanguageModelChatLayoutUiTest extends SwtBotTestBase {
               .button(buttonLabel("System.Button.Cancel"))
               .click();
         });
+  }
+
+  @Test
+  void templateDisablesTheInputFieldWidgets() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    withChatDialog(
+        meta,
+        (bot, dialog) -> {
+          // A non-blank template replaces the input field as the prompt source.
+          setPromptTemplateText(dialog, "Summarize {{field:text1}}");
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_INPUT_FIELD, false);
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON, false);
+          assertPromptWidgetEnabled(
+              dialog, LanguageModelChatMeta.WIDGET_RESOLVE_PLACEHOLDERS, false);
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_PROMPT_TEMPLATE, true);
+
+          // Clearing the template enables the input field widgets again.
+          setPromptTemplateText(dialog, "");
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_INPUT_FIELD, true);
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON, true);
+          assertPromptWidgetEnabled(
+              dialog, LanguageModelChatMeta.WIDGET_RESOLVE_PLACEHOLDERS, true);
+
+          // Chat JSON input and a template conflict: a ticked box disables the empty template.
+          setChatJsonSelected(dialog, true);
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_PROMPT_TEMPLATE, false);
+          setChatJsonSelected(dialog, false);
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_PROMPT_TEMPLATE, true);
+
+          bot.shell(SHELL_TITLE)
+              .activate()
+              .bot()
+              .button(buttonLabel("System.Button.Cancel"))
+              .click();
+        });
+  }
+
+  private static void setPromptTemplateText(LanguageModelChatDialog dialog, String text) {
+    runOnUi(
+        () -> {
+          try {
+            TextVar textVar =
+                (TextVar)
+                    widgetsOf(dialog)
+                        .getWidgetsMap()
+                        .get(LanguageModelChatMeta.WIDGET_PROMPT_TEMPLATE);
+            textVar.setText(text);
+            findAll(textVar, Text.class).get(0).notifyListeners(SWT.Modify, new Event());
+          } catch (Exception e) {
+            throw new IllegalStateException(e);
+          }
+        });
+  }
+
+  private static void setChatJsonSelected(LanguageModelChatDialog dialog, boolean selected) {
+    runOnUi(
+        () -> {
+          try {
+            Button button =
+                (Button)
+                    widgetsOf(dialog)
+                        .getWidgetsMap()
+                        .get(LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON);
+            button.setSelection(selected);
+            button.notifyListeners(SWT.Selection, new Event());
+          } catch (Exception e) {
+            throw new IllegalStateException(e);
+          }
+        });
+  }
+
+  private static void assertPromptWidgetEnabled(
+      LanguageModelChatDialog dialog, String widgetId, boolean enabled) {
+    runOnUi(
+        () -> {
+          try {
+            Control control = widgetsOf(dialog).getWidgetsMap().get(widgetId);
+            assertEquals(enabled, firstLeafEnabled(control), widgetId + " enabled");
+          } catch (Exception e) {
+            throw new IllegalStateException(e);
+          }
+        });
+  }
+
+  /**
+   * The enabled state of the first leaf control under {@code control}. Wrapper composites such as
+   * ComboVar forward setEnabled to their inner control without changing their own flag, so the
+   * wrapper itself always reports enabled; the leaves are what the user interacts with.
+   */
+  private static boolean firstLeafEnabled(Control control) {
+    while (control instanceof Composite composite && composite.getChildren().length > 0) {
+      control = composite.getChildren()[0];
+    }
+    return control.getEnabled();
   }
 
   /** Open the dialog on {@code meta} and run {@code test} against it; the test closes it. */

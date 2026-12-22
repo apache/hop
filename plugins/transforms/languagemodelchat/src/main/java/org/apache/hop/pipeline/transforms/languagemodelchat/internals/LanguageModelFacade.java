@@ -18,6 +18,7 @@
 package org.apache.hop.pipeline.transforms.languagemodelchat.internals;
 
 import static com.squareup.moshi.Types.newParameterizedType;
+import static dev.langchain4j.data.message.SystemMessage.systemMessage;
 import static dev.langchain4j.data.message.UserMessage.userMessage;
 import static java.lang.String.format;
 import static java.time.Duration.ofSeconds;
@@ -520,6 +521,16 @@ public class LanguageModelFacade {
       messageList.addAll(chatMessages);
     } else {
       messageList.add(userMessage(input));
+    }
+
+    // The system prompt is author-written static text: variables resolve, field placeholders do
+    // not. It goes first, before a chat JSON conversation as well.
+    String systemPrompt = trimToNull(meta.getSystemPrompt());
+    if (systemPrompt != null) {
+      systemPrompt = trimToNull(variables.resolve(systemPrompt));
+    }
+    if (systemPrompt != null) {
+      messageList.add(0, systemMessage(systemPrompt));
     }
 
     return messageList;
