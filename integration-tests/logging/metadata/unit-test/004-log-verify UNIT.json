@@ -1,0 +1,67 @@
+{
+  "database_replacements": [],
+  "autoOpening": true,
+  "description": "",
+  "persist_filename": "",
+  "test_type": "UNIT_TEST",
+  "variableValues": [],
+  "basePath": "${HOP_UNIT_TESTS_FOLDER}",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "pipelineName",
+          "data_set_field": "pipelineName"
+        },
+        {
+          "transform_field": "loggingPhase",
+          "data_set_field": "loggingPhase"
+        },
+        {
+          "transform_field": "pipelineParameters",
+          "data_set_field": "pipelineParameters"
+        },
+        {
+          "transform_field": "pipelineVariables",
+          "data_set_field": "pipelineVariables"
+        }
+      ],
+      "field_order": [
+        "pipelineName",
+        "loggingPhase"
+      ],
+      "data_set_name": "golden-004-pipeline-log",
+      "transform_name": "validate pipeline log"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "workflowName",
+          "data_set_field": "workflowName"
+        },
+        {
+          "transform_field": "loggingPhase",
+          "data_set_field": "loggingPhase"
+        },
+        {
+          "transform_field": "workflowParameters",
+          "data_set_field": "workflowParameters"
+        },
+        {
+          "transform_field": "workflowVariables",
+          "data_set_field": "workflowVariables"
+        }
+      ],
+      "field_order": [
+        "workflowName",
+        "loggingPhase"
+      ],
+      "data_set_name": "golden-004-workflow-log",
+      "transform_name": "validate workflow log"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "004-log-verify UNIT",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./004-log-verify.hpl"
+}

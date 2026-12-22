@@ -1,0 +1,3 @@
+workflowName,loggingPhase,workflowParameters,workflowVariables
+004-workflow,end,"{""IT004_WF_PARAM"":""wf-default""}","{""IT004_WF_PARAM"":""wf-default""}"
+004-workflow,start,"{""IT004_WF_PARAM"":""wf-default""}","{""IT004_WF_PARAM"":""wf-default""}"

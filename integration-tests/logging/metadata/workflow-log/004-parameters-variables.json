@@ -1,0 +1,15 @@
+{
+  "name": "004-parameters-variables",
+  "enabled": true,
+  "loggingParentsOnly": false,
+  "pipelineFilename": "${PROJECT_HOME}/004-workflow-log.hpl",
+  "executingAtStart": true,
+  "executingPeriodically": false,
+  "intervalInSeconds": "30",
+  "executingAtEnd": true,
+  "logLevel": "BASIC",
+  "workflowToLog": [
+    "${PROJECT_HOME}/004-workflow.hwf"
+  ],
+  "failParentOnLoggingFailure": true
+}

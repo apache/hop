@@ -18,18 +18,31 @@
 
 package org.apache.hop.reflection.pipeline.transform;
 
+import java.util.List;
+import lombok.Getter;
+import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.CheckResult;
+import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopTransformException;
+import org.apache.hop.core.gui.plugin.GuiElementType;
+import org.apache.hop.core.gui.plugin.GuiPlugin;
+import org.apache.hop.core.gui.plugin.GuiWidgetElement;
+import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.value.ValueMetaDate;
 import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaJson;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.execution.context.ExecutionAttribute;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.reflection.LoggedValues;
 
 @Transform(
     id = "PipelineLogging",
@@ -39,11 +52,55 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     image = "pipeline-log.svg",
     keywords = "i18n::PipelineLoggingMeta.keyword",
     documentationUrl = "/pipeline/transforms/pipeline-logging.html")
+@Getter
+@Setter
+@GuiPlugin
 public class PipelineLoggingMeta extends BaseTransformMeta<PipelineLogging, PipelineLoggingData> {
 
+  public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "PIPELINE_LOGGING_DIALOG_OPTIONS";
+
+  @GuiWidgetElement(
+      id = "loggingTransforms",
+      order = "0100",
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::PipelineLoggingDialog.LoggingTransforms.Label",
+      toolTip = "i18n::PipelineLoggingDialog.LoggingTransforms.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::PipelineLoggingDialog.Group.Options")
   @HopMetadataProperty(key = "log_transforms")
   @ExecutionAttribute(key = "hop.reflection.pipeline_logging_transforms")
   private boolean loggingTransforms;
+
+  /** Output the parameters of the logged pipeline and their values, as JSON */
+  @GuiWidgetElement(
+      id = "includingParameters",
+      order = "0200",
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::PipelineLoggingDialog.IncludingParameters.Label",
+      toolTip = "i18n::PipelineLoggingDialog.IncludingParameters.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::PipelineLoggingDialog.Group.Options")
+  @HopMetadataProperty(key = "include_parameters")
+  private boolean includingParameters;
+
+  /**
+   * A regular expression: the variables of the logged pipeline whose names match it are output as
+   * JSON. It is resolved against the logged pipeline, so each pipeline can set its own. Empty means
+   * no variables field.
+   */
+  @GuiWidgetElement(
+      id = "variablesPattern",
+      order = "0300",
+      type = GuiElementType.TEXT,
+      label = "i18n::PipelineLoggingDialog.VariablesPattern.Label",
+      toolTip = "i18n::PipelineLoggingDialog.VariablesPattern.Tooltip",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = "i18n::PipelineLoggingDialog.Group.Options")
+  @HopMetadataProperty(key = "variables_pattern")
+  private String variablesPattern;
 
   public PipelineLoggingMeta() {
     super();
@@ -109,6 +166,16 @@ public class PipelineLoggingMeta extends BaseTransformMeta<PipelineLogging, Pipe
     // Pipeline status description
     inputRowMeta.addValueMeta(new ValueMetaString("pipelineStatusDescription", 32, -1));
 
+    // Parameters of the pipeline
+    if (includingParameters) {
+      inputRowMeta.addValueMeta(compactJson("pipelineParameters"));
+    }
+
+    // Variables of the pipeline, selected by name
+    if (isIncludingVariables()) {
+      inputRowMeta.addValueMeta(compactJson("pipelineVariables"));
+    }
+
     if (loggingTransforms) {
       // Name of the transform
       inputRowMeta.addValueMeta(new ValueMetaString("transformName"));
@@ -166,19 +233,34 @@ public class PipelineLoggingMeta extends BaseTransformMeta<PipelineLogging, Pipe
     }
   }
 
-  /**
-   * Gets loggingTransforms
-   *
-   * @return value of loggingTransforms
-   */
-  public boolean isLoggingTransforms() {
-    return loggingTransforms;
+  @Override
+  public void check(
+      List<ICheckResult> remarks,
+      PipelineMeta pipelineMeta,
+      TransformMeta transformMeta,
+      IRowMeta prev,
+      String[] input,
+      String[] output,
+      IRowMeta info,
+      IVariables variables,
+      IHopMetadataProvider metadataProvider) {
+    String error = LoggedValues.checkPattern(variables.resolve(variablesPattern));
+    if (error != null) {
+      remarks.add(new CheckResult(ICheckResult.TYPE_RESULT_ERROR, error, transformMeta));
+    }
   }
 
   /**
-   * @param loggingTransforms The loggingTransforms to set
+   * @return true when the output has a variables field
    */
-  public void setLoggingTransforms(boolean loggingTransforms) {
-    this.loggingTransforms = loggingTransforms;
+  public boolean isIncludingVariables() {
+    return StringUtils.isNotEmpty(variablesPattern);
+  }
+
+  /** A JSON field written on one line, as suits a log table or file */
+  private static ValueMetaJson compactJson(String name) {
+    ValueMetaJson valueMeta = new ValueMetaJson(name);
+    valueMeta.setPrettyPrinting(false);
+    return valueMeta;
   }
 }
