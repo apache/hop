@@ -94,7 +94,8 @@ public class BeamMemoryGroupByTransformHandler extends BeamBaseTransformHandler
             groups.toArray(new String[0]),
             subjectFields,
             aggregateCodes,
-            new String[] {});
+            new String[] {},
+            meta.isAlwaysGivingBackOneRow());
 
     // Apply the transform to the previous io transform PCollection(s)
     //

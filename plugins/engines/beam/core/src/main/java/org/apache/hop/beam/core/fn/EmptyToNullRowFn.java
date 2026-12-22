@@ -17,19 +17,34 @@
 
 package org.apache.hop.beam.core.fn;
 
-import lombok.RequiredArgsConstructor;
 import org.apache.beam.sdk.transforms.DoFn;
 import org.apache.hop.beam.core.HopRow;
 
-/** Emits one all-null row when a Parquet input received no rows. */
-@RequiredArgsConstructor
+/**
+ * Emits one row when an input received no rows: null everywhere, 0 at the given positions. A
+ * Parquet input sends an all-null row, a Memory group by 0 for its counts.
+ */
 public class EmptyToNullRowFn extends DoFn<Long, HopRow> {
   private final int width;
+  private final int[] zeroIndexes;
+
+  public EmptyToNullRowFn(int width) {
+    this(width, new int[0]);
+  }
+
+  public EmptyToNullRowFn(int width, int[] zeroIndexes) {
+    this.width = width;
+    this.zeroIndexes = zeroIndexes;
+  }
 
   @ProcessElement
   public void process(@Element Long count, OutputReceiver<HopRow> output) {
     if (count != null && count == 0L) {
-      output.output(new HopRow(new Object[width]));
+      Object[] row = new Object[width];
+      for (int index : zeroIndexes) {
+        row[index] = 0L;
+      }
+      output.output(new HopRow(row));
     }
   }
 }

@@ -207,6 +207,8 @@ There are a few transforms which are translated into Beam variations:
 
 * xref:pipeline/transforms/memgroupby.adoc[Memory Group By]: This transform allows you to aggregate data across large data volumes.
 When using the Beam engines it uses `org.apache.beam.sdk.transforms.GroupByKey`.
+With *Always give back a result row*, an empty input gives one row, as on the local engine.
+A streaming input or one split into windows never ends empty, so it gets no such row.
 * xref:pipeline/transforms/mergejoin.adoc[Merge Join]: You can join 2 data sources with this transform.
 The main difference is that in the Beam engines the input data doesn't need to be sorted.
 The Beam class used to perform this is: `org.apache.beam.sdk.extensions.joinlibrary.Join`.

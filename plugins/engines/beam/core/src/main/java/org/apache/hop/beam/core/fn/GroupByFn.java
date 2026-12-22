@@ -17,7 +17,6 @@
 
 package org.apache.hop.beam.core.fn;
 
-import java.math.BigDecimal;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
 import org.apache.beam.sdk.transforms.DoFn;
@@ -31,6 +30,9 @@ import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.row.RowDataUtil;
+import org.apache.hop.core.row.ValueDataUtil;
+import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.pipeline.Pipeline;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +50,11 @@ public class GroupByFn extends DoFn<KV<HopRow, Iterable<HopRow>>, HopRow> {
   private transient IRowMeta subjectRowMeta;
 
   private transient AggregationType[] aggregationTypes = null;
+
+  /** The data types of the sums, by subject: a Number for a field that is not numeric. */
+  private transient IValueMeta[] resultValueMetas;
+
+  private transient IValueMeta countValueMeta;
 
   private transient Counter initCounter;
   private transient Counter readCounter;
@@ -79,6 +86,13 @@ public class GroupByFn extends DoFn<KV<HopRow, Iterable<HopRow>>, HopRow> {
       BeamHop.init();
       groupRowMeta = JsonRowMeta.fromJson(groupRowMetaJson);
       subjectRowMeta = JsonRowMeta.fromJson(subjectRowMetaJson);
+      resultValueMetas = new IValueMeta[subjectRowMeta.size()];
+      for (int i = 0; i < resultValueMetas.length; i++) {
+        IValueMeta subject = subjectRowMeta.getValueMeta(i);
+        resultValueMetas[i] = subject.isNumeric() ? subject.clone() : new ValueMetaNumber("sum");
+        resultValueMetas[i].setStorageType(IValueMeta.STORAGE_TYPE_NORMAL);
+      }
+      countValueMeta = new ValueMetaInteger("count");
       aggregationTypes = new AggregationType[aggregations.length];
       for (int i = 0; i < aggregationTypes.length; i++) {
         aggregationTypes[i] = AggregationType.getTypeFromName(aggregations[i]);
@@ -135,50 +149,31 @@ public class GroupByFn extends DoFn<KV<HopRow, Iterable<HopRow>>, HopRow> {
               if (!subjectValueMeta.isNull(subject)) {
                 counts[i]++;
               }
+              result = ValueDataUtil.sum(resultValueMetas[i], result, subjectValueMeta, subject);
+              break;
             case SUM:
-              {
-                if (result == null) {
-                  result = subject;
-                } else {
-                  result =
-                      switch (subjectValueMeta.getType()) {
-                        case IValueMeta.TYPE_INTEGER -> (Long) result + (Long) subject;
-                        case IValueMeta.TYPE_NUMBER -> (Double) result + (Double) subject;
-                        default ->
-                            throw new HopException(
-                                "SUM aggregation not yet implemented for field and data type : "
-                                    + subjectValueMeta.toString());
-                      };
-                }
-              }
+              // Nulls are skipped, as Memory group by does on the local engine
+              result = ValueDataUtil.sum(resultValueMetas[i], result, subjectValueMeta, subject);
               break;
             case COUNT_ALL:
-              if (subject != null) {
-                if (result == null) {
-                  result = 1L;
-                } else {
-                  result = (Long) result + 1L;
-                }
+              // Counts the values that are not null: an empty string is null in Hop
+              if (!subjectValueMeta.isNull(subject)) {
+                result = result == null ? 1L : (Long) result + 1L;
               }
               break;
             case MIN:
-              if (subjectValueMeta.isNull(result)) {
-                // Previous result was null?  Then take the subject
+              // Nulls are skipped, as Memory group by does on the local engine
+              if (!subjectValueMeta.isNull(subject)
+                  && (subjectValueMeta.isNull(result)
+                      || subjectValueMeta.compare(subject, result) < 0)) {
                 result = subject;
-              } else {
-                if (subjectValueMeta.compare(subject, result) < 0) {
-                  result = subject;
-                }
               }
               break;
             case MAX:
-              if (subjectValueMeta.isNull(result)) {
-                // Previous result was null?  Then take the subject
+              if (!subjectValueMeta.isNull(subject)
+                  && (subjectValueMeta.isNull(result)
+                      || subjectValueMeta.compare(subject, result) > 0)) {
                 result = subject;
-              } else {
-                if (subjectValueMeta.compare(subject, result) > 0) {
-                  result = subject;
-                }
               }
               break;
             case FIRST_INCL_NULL:
@@ -211,38 +206,16 @@ public class GroupByFn extends DoFn<KV<HopRow, Iterable<HopRow>>, HopRow> {
         }
       }
 
-      // Do a pass to correct average
+      // Turn the sums into averages. Only nulls: no average, as on the local engine
       //
       for (int i = 0; i < results.length; i++) {
-        IValueMeta subjectValueMeta = subjectRowMeta.getValueMeta(i);
-        switch (aggregationTypes[i]) {
-          case AVERAGE:
-            switch (subjectValueMeta.getType()) {
-              case IValueMeta.TYPE_NUMBER:
-                double dbl = (Double) results[i];
-                if (counts[i] != 0) {
-                  dbl /= counts[i];
-                }
-                results[i] = dbl;
-                break;
-              case IValueMeta.TYPE_INTEGER:
-                long lng = (Long) results[i];
-                if (counts[i] != 0) {
-                  lng /= counts[i];
-                }
-                results[i] = lng;
-                break;
-              case IValueMeta.TYPE_BIGNUMBER:
-                BigDecimal bd = (BigDecimal) results[i];
-                if (counts[i] != 0) {
-                  bd = bd.divide(BigDecimal.valueOf(counts[i]));
-                }
-                results[i] = bd;
-                break;
-              default:
-                throw new HopException(
-                    "Unable to calculate average on data type : " + subjectValueMeta.getTypeDesc());
-            }
+        if (aggregationTypes[i] == AggregationType.COUNT_ALL && results[i] == null) {
+          // A group without values counts 0, not null
+          results[i] = 0L;
+        }
+        if (aggregationTypes[i] == AggregationType.AVERAGE) {
+          results[i] =
+              ValueDataUtil.divide(resultValueMetas[i], results[i], countValueMeta, counts[i]);
         }
       }
 

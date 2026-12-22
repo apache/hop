@@ -16,6 +16,12 @@
  */
 package org.apache.hop.beam.core.fn;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.Base64;
 import java.util.Date;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
@@ -28,17 +34,18 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.JsonRowMeta;
-import org.apache.hop.core.row.RowMeta;
-import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.pipeline.Pipeline;
-import org.w3c.dom.Document;
-import org.w3c.dom.Node;
 
+/**
+ * Passes on the same row for every element. The row travels to the workers in Hop's binary row
+ * format, which keeps every value as it is: a text form would turn a Boolean, a Binary or a Date
+ * into another value.
+ */
 public class StaticHopRowFn extends DoFn<KV<byte[], byte[]>, HopRow> {
 
   private final String transformName;
   private final String rowMetaJson;
-  private final String rowDataXml;
+  private final String rowData;
   private final boolean neverEnding;
   private final int currentTimeFieldIndex;
   private final int previousTimeFieldIndex;
@@ -50,16 +57,37 @@ public class StaticHopRowFn extends DoFn<KV<byte[], byte[]>, HopRow> {
   public StaticHopRowFn(
       String transformName,
       String rowMetaJson,
-      String rowDataXml,
+      String rowData,
       boolean neverEnding,
       int currentTimeFieldIndex,
       int previousTimeFieldIndex) {
     this.transformName = transformName;
     this.rowMetaJson = rowMetaJson;
-    this.rowDataXml = rowDataXml;
+    this.rowData = rowData;
     this.neverEnding = neverEnding;
     this.currentTimeFieldIndex = currentTimeFieldIndex;
     this.previousTimeFieldIndex = previousTimeFieldIndex;
+  }
+
+  /** The row in Hop's binary row format, as text. */
+  public static String encodeRow(IRowMeta rowMeta, Object[] row) throws HopException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (DataOutputStream out = new DataOutputStream(bytes)) {
+      rowMeta.writeData(out, row);
+    } catch (IOException e) {
+      throw new HopException("Unable to encode the row", e);
+    }
+    return Base64.getEncoder().encodeToString(bytes.toByteArray());
+  }
+
+  /** The row {@link #encodeRow} encoded. */
+  public static Object[] decodeRow(IRowMeta rowMeta, String encoded) throws HopException {
+    try (DataInputStream in =
+        new DataInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(encoded)))) {
+      return rowMeta.readData(in);
+    } catch (IOException e) {
+      throw new HopException("Unable to decode the row", e);
+    }
   }
 
   @Setup
@@ -72,11 +100,7 @@ public class StaticHopRowFn extends DoFn<KV<byte[], byte[]>, HopRow> {
       BeamHop.init();
 
       IRowMeta rowMeta = JsonRowMeta.fromJson(rowMetaJson);
-      Document document = XmlHandler.loadXmlString(rowDataXml);
-      Node node = XmlHandler.getSubNode(document, RowMeta.XML_DATA_TAG);
-      Object[] rowData = rowMeta.getRow(node);
-
-      rowMetaAndData = new RowMetaAndData(rowMeta, rowData);
+      rowMetaAndData = new RowMetaAndData(rowMeta, decodeRow(rowMeta, rowData));
 
       Metrics.counter(org.apache.hop.pipeline.Pipeline.METRIC_NAME_INIT, transformName).inc();
     } catch (Exception e) {

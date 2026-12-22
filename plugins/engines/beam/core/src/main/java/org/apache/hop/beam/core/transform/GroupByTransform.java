@@ -17,17 +17,27 @@
 
 package org.apache.hop.beam.core.transform;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
+import org.apache.beam.sdk.transforms.Count;
+import org.apache.beam.sdk.transforms.Flatten;
 import org.apache.beam.sdk.transforms.GroupByKey;
 import org.apache.beam.sdk.transforms.PTransform;
 import org.apache.beam.sdk.transforms.ParDo;
+import org.apache.beam.sdk.transforms.windowing.GlobalWindows;
 import org.apache.beam.sdk.values.KV;
 import org.apache.beam.sdk.values.PCollection;
+import org.apache.beam.sdk.values.PCollection.IsBounded;
+import org.apache.beam.sdk.values.PCollectionList;
 import org.apache.hop.beam.core.BeamHop;
 import org.apache.hop.beam.core.HopRow;
+import org.apache.hop.beam.core.coder.HopRowCoder;
+import org.apache.hop.beam.core.fn.EmptyToNullRowFn;
 import org.apache.hop.beam.core.fn.GroupByFn;
 import org.apache.hop.beam.core.fn.HopKeyValueFn;
+import org.apache.hop.beam.core.shared.AggregationType;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.JsonRowMeta;
@@ -46,6 +56,7 @@ public class GroupByTransform extends PTransform<PCollection<HopRow>, PCollectio
   private String[] subjects; // The subjects to aggregate on
   private String[] aggregations; // The aggregation types
   private String[] resultFields; // The result fields
+  private boolean alwaysGivingBackOneRow; // One row for an empty input, as on the local engine
 
   private static final Logger LOG = LoggerFactory.getLogger(GroupByTransform.class);
   private final Counter numErrors = Metrics.counter("main", "GroupByTransformErrors");
@@ -63,6 +74,18 @@ public class GroupByTransform extends PTransform<PCollection<HopRow>, PCollectio
       String[] subjects,
       String[] aggregations,
       String[] resultFields) {
+    this(transformName, rowMetaJson, groupFields, subjects, aggregations, resultFields, false);
+  }
+
+  public GroupByTransform(
+      String transformName,
+      String rowMetaJson,
+      String[] groupFields,
+      String[] subjects,
+      String[] aggregations,
+      String[] resultFields,
+      boolean alwaysGivingBackOneRow) {
+    this.alwaysGivingBackOneRow = alwaysGivingBackOneRow;
     this.transformName = transformName;
     this.rowMetaJson = rowMetaJson;
     this.groupFields = groupFields;
@@ -107,13 +130,46 @@ public class GroupByTransform extends PTransform<PCollection<HopRow>, PCollectio
       //   Then we output group values with result values behind it.
       //
       String counterName = transformName + " AGG";
-      return grouped.apply(
-          ParDo.of(
-              new GroupByFn(
-                  counterName,
-                  JsonRowMeta.toJson(groupRowMeta),
-                  JsonRowMeta.toJson(subjectRowMeta),
-                  aggregations)));
+      PCollection<HopRow> aggregated =
+          grouped
+              .apply(
+                  ParDo.of(
+                      new GroupByFn(
+                          counterName,
+                          JsonRowMeta.toJson(groupRowMeta),
+                          JsonRowMeta.toJson(subjectRowMeta),
+                          aggregations)))
+              .setCoder(new HopRowCoder());
+
+      // An empty input gives no groups, but the local engine still gives back one row when asked:
+      // null group values, 0 for Count all, null for the other aggregates. An input that is a
+      // stream or split into windows has no end at which it is empty, so it gets no such row.
+      //
+      if (!alwaysGivingBackOneRow
+          || !(input.getWindowingStrategy().getWindowFn() instanceof GlobalWindows)
+          || input.isBounded() != IsBounded.BOUNDED) {
+        return aggregated;
+      }
+      List<Integer> countIndexes = new ArrayList<>();
+      for (int i = 0; i < aggregations.length; i++) {
+        if (AggregationType.getTypeFromName(aggregations[i]) == AggregationType.COUNT_ALL) {
+          countIndexes.add(groupFields.length + i);
+        }
+      }
+      PCollection<HopRow> whenEmpty =
+          aggregated
+              .apply("Count groups", Count.globally())
+              .apply(
+                  "Row for an empty input",
+                  ParDo.of(
+                      new EmptyToNullRowFn(
+                          groupFields.length + aggregations.length,
+                          countIndexes.stream().mapToInt(Integer::intValue).toArray())))
+              .setCoder(new HopRowCoder());
+      return PCollectionList.of(aggregated)
+          .and(whenEmpty)
+          .apply("Add the row for an empty input", Flatten.pCollections())
+          .setCoder(new HopRowCoder());
     } catch (Exception e) {
       numErrors.inc();
       LOG.error("Error in group by transform", e);
