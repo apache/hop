@@ -33,9 +33,9 @@ import org.apache.hop.mcp.store.McpStoreCapability;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 
 /**
- * The tools of the {@code read} scope: list, get and search the nodes a harvest wrote. They serve
- * the Hop installation and one project, never the other projects that share the store, and every
- * node goes through the {@link McpRedactor} first.
+ * The tools of the {@code read} scope: list, get and search the nodes a harvest wrote, and validate
+ * a file of the active project. They serve the Hop installation and one project, never the other
+ * projects that share the store, and every node goes through the {@link McpRedactor} first.
  */
 public final class McpReadTools {
   public static final String LIST_NODES = "list_nodes";
@@ -55,6 +55,7 @@ public final class McpReadTools {
   private final String project;
   private final McpRedactor redactor;
   private final IHopMetadataProvider metadataProvider;
+  private final McpValidateTools validateTools;
 
   /**
    * @param connection the store, used by one tool call at a time
@@ -78,15 +79,35 @@ public final class McpReadTools {
       String project,
       McpRedactor redactor,
       IHopMetadataProvider metadataProvider) {
+    this(connection, project, redactor, metadataProvider, null);
+  }
+
+  /**
+   * @param connection the store, used by one tool call at a time
+   * @param project the project to serve, or null to serve only the Hop installation
+   * @param redactor what keeps secrets out
+   * @param metadataProvider the metadata whose types get_metadata_schema describes, or null to
+   *     leave that tool out
+   * @param validateTools what validates the files of the active project, or null to leave
+   *     validate_file out
+   */
+  public McpReadTools(
+      IMcpKnowledgeStoreConnection connection,
+      String project,
+      McpRedactor redactor,
+      IHopMetadataProvider metadataProvider,
+      McpValidateTools validateTools) {
     this.connection = connection;
     this.project = project;
     this.redactor = redactor;
     this.metadataProvider = metadataProvider;
+    this.validateTools = validateTools;
   }
 
   /**
-   * The tools, as far as the store can answer them: search only for a store that can search, and
-   * the metadata schemas when there is metadata to describe.
+   * The tools, as far as the store can answer them: search only for a store that can search, the
+   * metadata schemas when there is metadata to describe, and validate_file when there is a project
+   * whose files it can validate.
    */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
@@ -154,6 +175,9 @@ public final class McpReadTools {
     }
     if (metadataProvider != null) {
       tools.add(McpMetadataTools.schemaTool(jsonMapper, metadataProvider));
+    }
+    if (validateTools != null) {
+      tools.add(validateTools.specification(jsonMapper));
     }
     return tools;
   }

@@ -26,7 +26,7 @@ import java.util.Set;
  * for it over HTTP.
  */
 public enum McpScope {
-  /** List, read and search what was harvested. */
+  /** List, read and search what was harvested, and validate the files of the active project. */
   READ("hop.read"),
 
   /** Propose changes to pipelines and workflows, kept by the server for a person to review. */

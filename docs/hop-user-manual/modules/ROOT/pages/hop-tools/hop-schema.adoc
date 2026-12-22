@@ -40,7 +40,7 @@ hop schema -t rdbms                     # print the schema of database connectio
 hop schema --list-xsd                   # list the names of the XML Schemas
 hop schema -X transform/TableInput      # print the XML Schema of the Table input transform
 hop schema --validate load.hpl main.hwf # check pipelines and workflows
-hop -j my-project schema --validate --json load.hpl # check with the project's connections, as JSON
+hop -j my-project schema --json --validate load.hpl # check with the project's connections, as JSON
 hop schema -x                           # print the extension points
 ----
 

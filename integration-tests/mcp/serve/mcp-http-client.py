@@ -236,7 +236,8 @@ def main():
 
         status, _, body = send("tools/list", bearer=reader, request_id=2)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
-        check(tools == ["list_nodes", "get_node", "search_nodes", "get_metadata_schema"],
+        check(tools == ["list_nodes", "get_node", "search_nodes", "get_metadata_schema",
+                        "validate_file"],
               "a token with hop.read only gets the read tools: %s" % tools)
 
         def call(tool, arguments):
@@ -252,6 +253,10 @@ def main():
 
         schema = call("get_metadata_schema", {"type": "rdbms"})
         check(schema["x-hop-metadata"]["key"] == "rdbms", "a reader gets the schema of rdbms")
+
+        validated = call("validate_file", {"path": "subject/load-orders.hpl"})
+        check(validated["errors"] == 2 and validated["warnings"] == 0,
+              "a reader validates load-orders.hpl: %s" % validated)
 
         variable = call("get_node", {"id": "variable:default:WAREHOUSE_PASSWORD"})
         check(variable.get("description") == "[redacted]",
@@ -270,7 +275,7 @@ def main():
         status, _, body = send("tools/list", bearer=alice, request_id=5)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
         check(tools == ["list_nodes", "get_node", "search_nodes", "get_metadata_schema",
-                        "propose_pipeline_change", "propose_workflow_change",
+                        "validate_file", "propose_pipeline_change", "propose_workflow_change",
                         "propose_metadata_object", "get_proposal", "list_proposals"],
               "a token with hop.read and hop.propose gets the read and propose tools: %s" % tools)
 

@@ -35,7 +35,7 @@ import threading
 TIMEOUT = 120
 # The last one is a password the propose run gives as a value, which the server refuses
 SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretValue"]
-READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_metadata_schema"]
+READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_metadata_schema", "validate_file"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
                  "get_proposal", "list_proposals"]
 APPLIED_CONNECTION = "mcp-applied-connection"
@@ -192,6 +192,32 @@ def propose(client, tools):
           "an existing connection is not proposed again: %s" % message)
 
 
+def validate(client):
+    # load-orders.hpl was written by hand with two settings Hop no longer has; its connection is
+    # one of the project, so there is no warning about it
+    error, result = client.call("validate_file", {"path": "subject/load-orders.hpl"})
+    findings = [] if error else result["findings"]
+    check(not error and result["errors"] == 2 and result["warnings"] == 0,
+          "validate_file finds 2 errors and no warnings in load-orders.hpl: %s" % result)
+    check([(f["severity"], f["check"], f.get("line")) for f in findings]
+          == [("error", "schema", 27), ("error", "schema", 63)],
+          "validate_file reports each schema error at its line: %s" % findings)
+    check(len(findings) == 2 and "'pipeline_type'" in findings[0]["message"]
+          and findings[1].get("part") == "transform 'Read orders' (TableInput)"
+          and "'lazy_conversion_active'" in findings[1]["message"],
+          "validate_file names the element and the transform: %s" % findings)
+
+    error, result = client.call("validate_file", {"path": "subject/run-load.hwf"})
+    check(not error and result["errors"] == 0 and result["warnings"] == 0,
+          "validate_file finds nothing in run-load.hwf: %s" % result)
+
+    error, message = client.call("validate_file", {"path": "archive/old-load.hpl"})
+    check(error and "excluded" in message, "validate_file refuses an excluded file: %s" % message)
+    error, message = client.call("validate_file", {"path": "../mcp/subject/load-orders.hpl"})
+    check(error and "leave the project home" in message,
+          "validate_file refuses a path outside the project home: %s" % message)
+
+
 def connection(name, password):
     return {"name": name, "rdbms": {"POSTGRESQL": {
         "hostname": "${WAREHOUSE_HOST}", "port": "5432", "databaseName": "warehouse",
@@ -331,6 +357,8 @@ def main():
 
             error, message = client.call("get_node", {"id": "pipeline:other:x.hpl"})
             check(error, "get_node of an unknown id is an error: %s" % message)
+
+            validate(client)
     except Exception as e:  # noqa: BLE001 - report and fail
         check(False, str(e))
     finally:

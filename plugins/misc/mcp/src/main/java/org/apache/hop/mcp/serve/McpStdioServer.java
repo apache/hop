@@ -99,6 +99,11 @@ public final class McpStdioServer {
       instructions.append(
           " get_metadata_schema lists the metadata types and gives the JSON schema of one.");
     }
+    if (offers(tools, McpValidateTools.VALIDATE_FILE)) {
+      instructions.append(
+          " validate_file checks a pipeline or workflow of the project as it is now: what Hop"
+              + " can't read in it, or leaves out when it saves it.");
+    }
     if (offers(tools, McpProposeTools.PROPOSE_PIPELINE_CHANGE)) {
       instructions.append(
           " propose_pipeline_change and propose_workflow_change work out a change to the"

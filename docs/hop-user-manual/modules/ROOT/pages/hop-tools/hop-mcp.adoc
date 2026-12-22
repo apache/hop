@@ -181,6 +181,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Read tools|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes.
 |Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. Only offered when the store can search; the SQLite store can.
 |Read tools|`get_metadata_schema`|Lists the metadata types of the Hop installation, or with `type`, such as `rdbms`, returns the JSON schema of that type's objects, as `hop schema` writes it. See <<_new_metadata_objects>>.
+|Read tools|`validate_file`|Validates a pipeline or workflow of the project as it is now, as `hop schema --validate` does. Only offered with a project. See <<_validating_a_file>>.
 |Propose tools|`propose_pipeline_change`|Proposes a change to a pipeline of the project, or a new one with `create`, as a list of edit operations. See <<Proposals>>.
 |Propose tools|`propose_workflow_change`|The same for a workflow.
 |Propose tools|`propose_metadata_object`|Proposes a new metadata object of the project, such as a database connection, from `type` and the `object` as JSON. See <<_new_metadata_objects>>.
@@ -193,6 +194,44 @@ What the server offers depends on the scopes the MCP configuration allows.
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
 The read tools and `get_proposal` and `list_proposals` are read-only; `apply_proposal` is the only tool that writes to the project.
+
+=== Validating a file
+
+`validate_file` takes the path of a pipeline (`.hpl`) or workflow (`.hwf`), relative to the project home, and checks the file as it is now, not as the last harvest found it.
+It runs the checks of xref:hop-tools/hop-schema.adoc#Validate[`hop schema --validate`]: the XML Schemas, what Hop doesn't read or leaves out when it saves the file, and the connections and other metadata objects the file names, looked up in the project.
+It changes nothing, and refuses a path that leaves the project home, names a hidden file or folder or matches the *Excluded files* of the MCP configuration.
+
+An MCP client that writes pipelines or workflows itself can call it after each change, and fix what it reports.
+For a file written by hand with two settings Hop doesn't have:
+
+[source,json]
+----
+{
+  "path": "subject/load-orders.hpl",
+  "errors": 2,
+  "warnings": 0,
+  "findings": [
+    {
+      "severity": "error",
+      "check": "schema",
+      "line": 27,
+      "column": 20,
+      "message": "cvc-complex-type.2.4.a: Invalid content was found starting with element 'pipeline_type'. One of '{pipeline_version, ...}' is expected."
+    },
+    {
+      "severity": "error",
+      "check": "schema",
+      "line": 63,
+      "column": 29,
+      "part": "transform 'Read orders' (TableInput)",
+      "message": "cvc-complex-type.2.4.a: Invalid content was found starting with element 'lazy_conversion_active'. One of '{type, name, sql, ...}' is expected."
+    }
+  ]
+}
+----
+
+`check` is `schema`, `round_trip` or `references`; `line`, `column` and `part` are left out when they aren't known.
+A message can quote a setting whose value isn't valid, such as a Y/N setting or a number; a text setting, such as SQL or a password, is never quoted, as any text is valid there.
 
 === Proposals
 

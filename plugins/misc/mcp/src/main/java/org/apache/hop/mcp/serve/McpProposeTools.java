@@ -595,6 +595,44 @@ public final class McpProposeTools {
    * may not leave the project home, name a hidden file or folder, or name an excluded file.
    */
   ProjectFile projectFile(String path, String extension, boolean create) throws HopException {
+    ProjectFile file = projectFile(projectHome, excludedFiles, variables, path, extension);
+    boolean exists;
+    try {
+      exists = create ? file.file().exists() : file.file().isFile();
+    } catch (Exception e) {
+      throw new HopException("Unable to find '" + file.path() + "' in the project home", e);
+    }
+    if (create && exists) {
+      throw new IllegalArgumentException(
+          "'" + file.path() + "' already exists: propose a change to it without 'create'");
+    }
+    if (!create && !exists) {
+      throw new IllegalArgumentException(
+          "'" + file.path() + "' doesn't exist: to propose a new file, pass 'create' true");
+    }
+    return file;
+  }
+
+  /**
+   * A pipeline or workflow file of a project, by its path relative to the project home, whether it
+   * exists or not. The path may not leave the project home, name a hidden file or folder, or name
+   * an excluded file.
+   *
+   * @param projectHome the home folder of the project
+   * @param excludedFiles the files, relative to the project home, that can't be named; null for
+   *     none
+   * @param variables to find the project home with
+   * @param path the path, relative to the project home
+   * @param extension what the path ends in: {@link #PIPELINE_EXTENSION} or {@link
+   *     #WORKFLOW_EXTENSION}
+   */
+  static ProjectFile projectFile(
+      String projectHome,
+      Pattern excludedFiles,
+      IVariables variables,
+      String path,
+      String extension)
+      throws HopException {
     String relative = path.trim().replace('\\', '/');
     if (relative.startsWith("/")
         || relative.contains(":")
@@ -624,18 +662,7 @@ public final class McpProposeTools {
     }
     try {
       FileObject home = HopVfs.getFileObject(projectHome, variables);
-      FileObject file = home.resolveFile(relative, NameScope.DESCENDENT);
-      if (create && file.exists()) {
-        throw new IllegalArgumentException(
-            "'" + relative + "' already exists: propose a change to it without 'create'");
-      }
-      if (!create && !file.isFile()) {
-        throw new IllegalArgumentException(
-            "'" + relative + "' doesn't exist: to propose a new file, pass 'create' true");
-      }
-      return new ProjectFile(relative, file);
-    } catch (IllegalArgumentException e) {
-      throw e;
+      return new ProjectFile(relative, home.resolveFile(relative, NameScope.DESCENDENT));
     } catch (Exception e) {
       throw new HopException("Unable to find '" + relative + "' in the project home", e);
     }
