@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.Props;
@@ -126,6 +127,10 @@ public class GitCommitPerspective implements IHopPerspective {
   private TreeItem stagedRootItem;
   private TreeItem unstagedRootItem;
   private TreeItem untrackedRootItem;
+
+  /** The repository whose files are listed, so their check boxes don't carry over to another. */
+  private String listedDirectory;
+
   private Text wMessage;
   private CLabel wStatus;
   private Button wAmend;
@@ -803,6 +808,18 @@ public class GitCommitPerspective implements IHopPerspective {
         // Reload tabs for restored files that still exist (changed/missing/uncommitted)
         ExplorerPerspective.getInstance().reloadTabsForFilenames(filesToReload);
 
+        // Untick the restored files before the refresh keeps the check boxes: a staged new file
+        // which stays on disk comes back as untracked, and must not go into the next commit.
+        //
+        List<String> restored = files.stream().map(UIFile::getName).toList();
+        for (TreeItem rootItem : wTree.getItems()) {
+          for (TreeItem item : rootItem.getItems()) {
+            if (item.getData() instanceof UIFile file && restored.contains(file.getName())) {
+              item.setChecked(false);
+            }
+          }
+        }
+
         // Refresh git status of files
         GitGuiPlugin.getInstance().beforeRefresh();
         refresh();
@@ -1208,10 +1225,17 @@ public class GitCommitPerspective implements IHopPerspective {
     }
     try {
       wTree.setRedraw(false);
-      Map<String, Boolean> checkStates = getCheckStates();
+      UIGit git = GitGuiPlugin.getInstance().getGit();
+      String directory = git == null ? null : git.getDirectory();
+
+      // The paths are relative to the repository: the states of another one, when the project
+      // changed, would match files of the same name, like project-config.json.
+      //
+      Map<String, Boolean> checkStates =
+          Objects.equals(directory, listedDirectory) ? getCheckStates() : new HashMap<>();
+      listedDirectory = directory;
       wTree.removeAll();
 
-      UIGit git = GitGuiPlugin.getInstance().getGit();
       if (git != null) {
         // The three groups "git status" reports: what is in the index, what changed in files git
         // tracks, and the files it doesn't know about yet.
