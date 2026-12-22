@@ -877,18 +877,18 @@ class CalculatorValueDataUtilTest {
         Double.valueOf("111.80339887498948"),
         calculate("100", "50", IValueMeta.TYPE_NUMBER, CalculationType.COMBINATION_2));
 
-    // Test Hop Integer (Java Long) types
+    // Test Hop Integer (Java Long) types: the Number results above, rounded
     assertEquals(
         Long.valueOf("1"),
         calculate("1", "1", IValueMeta.TYPE_INTEGER, CalculationType.COMBINATION_2));
     assertEquals(
-        Long.valueOf("2"),
+        Long.valueOf("3"),
         calculate("2", "2", IValueMeta.TYPE_INTEGER, CalculationType.COMBINATION_2));
     assertEquals(
-        Long.valueOf("10"),
+        Long.valueOf("22"),
         calculate("10", "20", IValueMeta.TYPE_INTEGER, CalculationType.COMBINATION_2));
     assertEquals(
-        Long.valueOf("100"),
+        Long.valueOf("112"),
         calculate("100", "50", IValueMeta.TYPE_INTEGER, CalculationType.COMBINATION_2));
 
     // Test Hop big Number types

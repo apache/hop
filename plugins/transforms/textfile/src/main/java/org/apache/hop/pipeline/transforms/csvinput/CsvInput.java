@@ -369,7 +369,7 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
 
       data.fis = new FileInputStream(vfsFilename);
       if (0 != bomSize) {
-        data.fis.skip(bomSize);
+        data.fis.skipNBytes(bomSize);
       }
 
       data.fc = data.fis.getChannel();

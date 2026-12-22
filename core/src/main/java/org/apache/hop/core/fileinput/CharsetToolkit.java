@@ -20,10 +20,12 @@ package org.apache.hop.core.fileinput;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import org.apache.commons.vfs2.FileObject;
+import org.apache.hop.core.vfs.HopVfs;
 
 /**
  * Utility class to guess the encoding of a given byte array. The guess is unfortunately not 100%
@@ -90,11 +92,14 @@ public class CharsetToolkit {
   }
 
   public static Charset guessEncoding(FileObject file, int bufferLength) throws IOException {
-    return guessEncoding(new File(file.getName().getPathDecoded()), bufferLength);
+    // Through VFS: the decoded path of a file on S3, in a zip file, ... is no local file
+    try (InputStream in = HopVfs.getInputStream(file)) {
+      return guessEncoding(in, bufferLength);
+    }
   }
 
   public static String guessEncodingName(FileObject file) throws IOException {
-    return guessEncodingName(new File(file.getName().getPathDecoded()));
+    return guessEncoding(file, 4096).displayName();
   }
 
   public static String guessEncodingName(File file) throws IOException {
@@ -273,11 +278,15 @@ public class CharsetToolkit {
   }
 
   public static Charset guessEncoding(File f, int bufferLength) throws IOException {
-    byte[] buffer;
-    try (FileInputStream fis = new FileInputStream(f)) {
-      buffer = new byte[bufferLength];
-      fis.read(buffer);
+    try (InputStream in = new FileInputStream(f)) {
+      return guessEncoding(in, bufferLength);
     }
+  }
+
+  private static Charset guessEncoding(InputStream in, int bufferLength) throws IOException {
+    byte[] buffer = new byte[bufferLength];
+    // One read() call can return less than the buffer holds, even before the end of the file
+    in.readNBytes(buffer, 0, bufferLength);
     CharsetToolkit toolkit = new CharsetToolkit(buffer);
     toolkit.setDefaultCharset(getDefaultSystemCharset());
     return toolkit.guessEncoding();

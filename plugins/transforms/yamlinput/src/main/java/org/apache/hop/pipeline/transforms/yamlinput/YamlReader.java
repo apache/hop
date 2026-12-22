@@ -592,10 +592,8 @@ public class YamlReader {
       for (Map.Entry<?, ?> entry : map.entrySet()) {
         String key = String.valueOf(entry.getKey());
         String segment = formatPathSegment(key);
-        String childPath =
-            YamlPathResolver.DOLLAR.equals(prefix)
-                ? prefix + "." + segment
-                : prefix + "." + segment;
+        // A bracket segment follows without a dot: $['my field'], $.server['host.name']
+        String childPath = segment.startsWith("[") ? prefix + segment : prefix + "." + segment;
         Object value = entry.getValue();
         if (value instanceof Map || value instanceof List) {
           collectPaths(value, childPath, paths);

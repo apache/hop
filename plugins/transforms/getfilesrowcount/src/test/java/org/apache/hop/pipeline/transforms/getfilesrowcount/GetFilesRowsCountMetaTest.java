@@ -21,6 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+import org.apache.hop.core.ICheckResult;
+import org.apache.hop.core.variables.Variables;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.transform.TransformSerializationTestUtil;
 import org.junit.jupiter.api.Test;
 
@@ -44,5 +49,29 @@ class GetFilesRowsCountMetaTest {
     assertEquals("", meta.getFiles().get(0).getExcludeMask());
     assertTrue(meta.getFiles().get(0).isRequired());
     assertTrue(meta.getFiles().get(0).isIncludeSubFolder());
+  }
+
+  @Test
+  void checkReportsACustomSeparatorWithoutValue() {
+    assertTrue(noSeparatorReported(""));
+    assertTrue(noSeparatorReported(null));
+    assertFalse(noSeparatorReported(";"));
+  }
+
+  private static boolean noSeparatorReported(String rowSeparator) {
+    GetFilesRowsCountMeta meta = new GetFilesRowsCountMeta();
+    meta.setRowSeparatorFormat(GetFilesRowsCountMeta.SeparatorFormat.CUSTOM);
+    meta.setRowSeparator(rowSeparator);
+    List<ICheckResult> remarks = new ArrayList<>();
+    meta.check(
+        remarks, null, null, null, new String[0], new String[0], null, new Variables(), null);
+    String noSeparator =
+        BaseMessages.getString(
+            GetFilesRowsCountMeta.class, "GetFilesRowsCountMeta.CheckResult.NoSeparator");
+    return remarks.stream()
+        .anyMatch(
+            remark ->
+                remark.getType() == ICheckResult.TYPE_RESULT_ERROR
+                    && noSeparator.equals(remark.getText()));
   }
 }

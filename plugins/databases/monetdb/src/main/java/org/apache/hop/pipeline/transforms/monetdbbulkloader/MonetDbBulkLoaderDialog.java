@@ -1095,13 +1095,8 @@ public class MonetDbBulkLoaderDialog extends BaseTransformDialog {
       if (r != null) {
         ITableItemInsertListener listener =
             (tableItem, v) -> {
-              if (v.getType() == IValueMeta.TYPE_DATE) {
-                // The default is : format is OK for dates, see if this sticks later on...
-                //
-                tableItem.setText(3, "Y");
-              } else {
-                tableItem.setText(3, "Y"); // default is OK too...
-              }
+              // The format is OK by default, for dates and every other type
+              tableItem.setText(3, "Y");
               return true;
             };
         BaseTransformDialog.getFieldsFromPrevious(

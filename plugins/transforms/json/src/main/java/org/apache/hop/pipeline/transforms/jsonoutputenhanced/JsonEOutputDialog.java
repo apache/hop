@@ -1137,10 +1137,6 @@ public class JsonEOutputDialog extends BaseTransformDialog {
   }
 
   private void get() {
-    boolean gotPreviousFields = false;
-    if (gotPreviousFields) {
-      return;
-    }
     try {
       IRowMeta r = pipelineMeta.getPrevTransformFields(variables, transformName);
       if (r != null) {

@@ -46,6 +46,26 @@ class ValueMetaConverterTest {
   private static final boolean IS_VERBOSE = false; // Change to true to display information
 
   @Test
+  void roundsTheDecimalValueOfANumber() throws Exception {
+    // new BigDecimal(2.675) is 2.67499999999999982236431605997495353221893310546875: HALF_UP
+    // rounds the decimal value someone typed, 2.675, to 2.68
+    ValueMetaConverter converter = new ValueMetaConverter();
+    converter.setPrecision(2);
+    assertEquals(
+        2.68d,
+        converter.convertFromSourceToTargetDataType(
+            IValueMeta.TYPE_NUMBER, IValueMeta.TYPE_NUMBER, 2.675d));
+    assertEquals(
+        2.68d,
+        converter.convertFromSourceToTargetDataType(
+            IValueMeta.TYPE_STRING, IValueMeta.TYPE_NUMBER, "2.675"));
+    assertEquals(
+        2.68d,
+        converter.convertFromSourceToTargetDataType(
+            IValueMeta.TYPE_BIGNUMBER, IValueMeta.TYPE_NUMBER, new BigDecimal("2.675")));
+  }
+
+  @Test
   void convertFromSourceToTargetDataTypeTest() throws Exception {
     DateFormat dateFormat = new SimpleDateFormat("yyyy/MM/dd HH:mm:ss.SSS");
     Date date1 = (dateFormat.parse("1999/12/31 00:00:00.000"));
@@ -60,7 +80,7 @@ class ValueMetaConverterTest {
       {IValueMeta.TYPE_NUMBER, IValueMeta.TYPE_STRING, 1234.56d, "1234.56"},
       {IValueMeta.TYPE_NUMBER, IValueMeta.TYPE_NUMBER, 1234.56d, 1234.56d},
       {IValueMeta.TYPE_NUMBER, IValueMeta.TYPE_INTEGER, 1234.56d, 1234L},
-      {IValueMeta.TYPE_NUMBER, IValueMeta.TYPE_BIGNUMBER, 1234.56d, new BigDecimal(1234.56)},
+      {IValueMeta.TYPE_NUMBER, IValueMeta.TYPE_BIGNUMBER, 1234.56d, new BigDecimal("1234.56")},
       {IValueMeta.TYPE_STRING, IValueMeta.TYPE_NONE, inetHost, null},
       {IValueMeta.TYPE_STRING, IValueMeta.TYPE_STRING, "foobar", "foobar"},
       {IValueMeta.TYPE_STRING, IValueMeta.TYPE_INET, inetHost, inetAddress1},

@@ -35,6 +35,7 @@ public class SelectOptions {
 
   public SelectOptions(SelectOptions o) {
     this();
+    selectingAndSortingUnspecifiedFields = o.selectingAndSortingUnspecifiedFields;
     for (SelectField f : o.selectFields) {
       selectFields.add(new SelectField(f));
     }

@@ -79,7 +79,6 @@ import org.apache.hop.ui.core.gui.GuiResource;
 import org.apache.hop.ui.core.gui.GuiToolbarWidgets;
 import org.apache.hop.ui.core.gui.HopNamespace;
 import org.apache.hop.ui.core.gui.IToolbarContainer;
-import org.apache.hop.ui.core.metadata.MetadataEditor;
 import org.apache.hop.ui.core.metadata.MetadataManager;
 import org.apache.hop.ui.core.widget.TabFolderReorder;
 import org.apache.hop.ui.core.widget.TreeMemory;
@@ -1545,18 +1544,7 @@ public class ExecutionPerspective implements IHopPerspective, TabClosable {
 
   @Override
   public boolean remove(IHopFileTypeHandler typeHandler) {
-    if (typeHandler instanceof MetadataEditor<?> editor) {
-      if (editor.isCloseable()) {
-        viewers.remove(editor);
-
-        for (CTabItem item : tabFolder.getItems()) {
-          if (editor.equals(item.getData())) {
-            item.dispose();
-          }
-        }
-      }
-    }
-
+    // The tabs hold execution viewers, no file type handlers: closeTab() closes them
     return false;
   }
 

@@ -755,17 +755,9 @@ public class MonetDbBulkLoader extends BaseTransform<MonetDbBulkLoaderMeta, Mone
         in.advance();
         LineType type = in.getLineType();
 
-        // read till we get back to the prompt
+        // read till we get back to the prompt, skipping errors, results, headers, ...
         if (type == LineType.PROMPT) {
           break;
-        }
-
-        switch (type) {
-          case ERROR, RESULT:
-            break;
-          default:
-            // unknown, header, ...
-            break;
         }
       }
 

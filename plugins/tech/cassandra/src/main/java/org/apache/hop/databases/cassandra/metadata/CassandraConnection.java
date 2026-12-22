@@ -157,6 +157,7 @@ public class CassandraConnection extends HopMetadataBase implements IHopMetadata
     super(c.name);
     this.hostname = c.hostname;
     this.port = c.port;
+    this.localDataCenter = c.localDataCenter;
     this.username = c.username;
     this.password = c.password;
     this.socketTimeout = c.socketTimeout;

@@ -17,6 +17,7 @@
 
 package org.apache.hop.core.plugins;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -207,29 +208,13 @@ public class HopURLClassLoader extends URLClassLoader {
   }
 
   private byte[] toBytes(InputStream is) {
-    byte[] retval = new byte[0];
-    try {
-      int a = is.available();
-      while (a > 0) {
-        byte[] buffer = new byte[a];
-        is.read(buffer);
-
-        byte[] newretval = new byte[retval.length + a];
-
-        for (int i = 0; i < retval.length; i++) {
-          newretval[i] = retval[i]; // old part
-        }
-        for (int i = 0; i < a; i++) {
-          newretval[retval.length + i] = buffer[i]; // new part
-        }
-
-        retval = newretval;
-
-        a = is.available(); // see what's left
-      }
-      return retval;
-    } catch (Exception e) {
-      // TODO: Throw error here!!
+    if (is == null) {
+      return null;
+    }
+    // available() is what can be read without blocking, not what is left: read up to the end
+    try (is) {
+      return is.readAllBytes();
+    } catch (IOException e) {
       return null;
     }
   }

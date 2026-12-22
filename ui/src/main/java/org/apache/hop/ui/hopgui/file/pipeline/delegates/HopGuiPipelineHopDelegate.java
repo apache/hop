@@ -210,6 +210,8 @@ public class HopGuiPipelineHopDelegate {
         props.setShowCopyOrDistributeWarning(!md.getToggleState());
 
         distributes = idx == 0; // first button is "distribute"
+        // third button, offered when a row distribution plugin is installed
+        customDistribution = idx == 2;
       }
 
       if (distributes) {

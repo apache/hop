@@ -49,6 +49,19 @@ class CypherBuilderMetaTest {
   }
 
   @Test
+  void testCopyKeepsTheParameterOfAReturnValue() {
+    // The dialog edits a copy and writes its operations back on OK
+    ReturnOperation operation = new ReturnOperation();
+    operation
+        .getReturnValues()
+        .add(new ReturnValue("n", null, null, "pName", "name", null, "String"));
+
+    ReturnOperation copy = operation.clone();
+
+    assertEquals("pName", copy.getReturnValues().get(0).getParameter());
+  }
+
+  @Test
   void testMergeNode1() throws Exception {
     CypherBuilderMeta meta = createCypherBuilderMeta();
 
