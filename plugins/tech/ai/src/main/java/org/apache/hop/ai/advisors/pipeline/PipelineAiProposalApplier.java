@@ -68,7 +68,7 @@ public final class PipelineAiProposalApplier {
     }
     List<PipelineEdit> edits = new ArrayList<>();
     for (AiProposal proposal : AiProposalTypes.inApplyOrder(proposals)) {
-      PipelineEdit edit = PipelineAiProposalEdits.toEdit(proposal);
+      PipelineEdit edit = PipelineAiProposalEdits.toEdit(proposal, pipelineMeta);
       if (edit != null) {
         edits.add(edit);
       }

@@ -23,7 +23,10 @@ import org.apache.hop.ai.engine.AiProposalTypes;
 import org.apache.hop.ai.engine.AiProposalXmlSupport;
 import org.apache.hop.ai.engine.AiTransformConfigSupport;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.edit.WorkflowEdit;
 
 /** Turns AI workflow proposals into the engine's {@link WorkflowEdit}s. */
@@ -46,7 +49,7 @@ final class WorkflowAiProposalEdits {
    * The edit a proposal asks for, or null for a proposal that does not change the workflow (a
    * clipboard or metadata proposal, which the workbench handles).
    */
-  static WorkflowEdit toEdit(AiProposal proposal) throws HopException {
+  static WorkflowEdit toEdit(AiProposal proposal, WorkflowMeta workflowMeta) throws HopException {
     AiProposalTypes type = AiProposalTypes.of(proposal);
     if (type == null || type.isWorkbenchOwned()) {
       return null;
@@ -66,7 +69,9 @@ final class WorkflowAiProposalEdits {
               proposal.parameter(ACTION_NAME), proposal.parameter(NEW_NAME));
       case CONFIGURE_ACTION ->
           new WorkflowEdit.ConfigureAction(
-              proposal.parameter(ACTION_NAME), AiTransformConfigSupport.properties(proposal));
+              proposal.parameter(ACTION_NAME),
+              AiTransformConfigSupport.properties(
+                  proposal, actionClass(workflowMeta, proposal.parameter(ACTION_NAME))));
       case REPLACE_ACTION ->
           new WorkflowEdit.ReplaceAction(
               proposal.parameter(ACTION_NAME),
@@ -102,5 +107,17 @@ final class WorkflowAiProposalEdits {
   private static Integer optionalSize(String value) {
     int size = AiProposalParamSupport.parseOptionalSize(value, Integer.MIN_VALUE);
     return size == Integer.MIN_VALUE ? null : size;
+  }
+
+  /** The metadata class of an existing action, so its aliases resolve against its real schema. */
+  private static Class<?> actionClass(WorkflowMeta workflowMeta, String name) {
+    if (workflowMeta == null || Utils.isEmpty(name)) {
+      return null;
+    }
+    ActionMeta action = workflowMeta.findAction(name);
+    if (action == null || action.getAction() == null) {
+      return null;
+    }
+    return action.getAction().getClass();
   }
 }

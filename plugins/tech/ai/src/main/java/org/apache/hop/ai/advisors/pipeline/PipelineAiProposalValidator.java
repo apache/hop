@@ -73,7 +73,7 @@ public final class PipelineAiProposalValidator {
       AiProposalValidation result = validateParameters(pipelineMeta, proposal, metadataProvider);
       if (result == null) {
         try {
-          edits.add(PipelineAiProposalEdits.toEdit(proposal));
+          edits.add(PipelineAiProposalEdits.toEdit(proposal, pipelineMeta));
           editProposals.add(i);
         } catch (Exception e) {
           result =

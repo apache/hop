@@ -77,6 +77,76 @@ class AiTransformConfigSupportTest {
     assertEquals("out.xlsx", meta.getFile().getFileName());
   }
 
+  @Test
+  void filenameResolvesFlatOrNestedByTarget() {
+    AiProposal proposal = new AiProposal();
+    proposal.setParameters(Map.of("filename", "${PROJECT_HOME}/data.csv"));
+
+    assertEquals(
+        "${PROJECT_HOME}/data.csv",
+        AiTransformConfigSupport.properties(proposal, FlatFileMeta.class).get("filename"));
+    assertEquals(
+        "${PROJECT_HOME}/data.csv",
+        AiTransformConfigSupport.properties(proposal, SampleMeta.class).get("file.name"));
+  }
+
+  @Test
+  void dottedFileNameResolvesFlatOrNestedByTarget() {
+    AiProposal proposal = new AiProposal();
+    proposal.setParameters(Map.of("file.name", "${PROJECT_HOME}/data.csv"));
+
+    assertEquals(
+        "${PROJECT_HOME}/data.csv",
+        AiTransformConfigSupport.properties(proposal, FlatFileMeta.class).get("filename"));
+    assertEquals(
+        "${PROJECT_HOME}/data.csv",
+        AiTransformConfigSupport.properties(proposal, SampleMeta.class).get("file.name"));
+  }
+
+  @Test
+  void applySetsTheFlatFilename() throws Exception {
+    FlatFileMeta meta = new FlatFileMeta();
+    AiProposal proposal = new AiProposal();
+    proposal.setType("ADD_TRANSFORM");
+    proposal.setParameters(
+        Map.of(
+            "transformPluginId",
+            "CSVInput",
+            "name",
+            "Read CSV",
+            "filename",
+            "${PROJECT_HOME}/price.csv"));
+
+    AiTransformConfigSupport.apply(meta, proposal);
+
+    assertEquals("${PROJECT_HOME}/price.csv", meta.getFilename());
+  }
+
+  @Test
+  void unknownKeysPassThroughSoTheEditorReportsThem() {
+    AiProposal proposal = new AiProposal();
+    proposal.setParameters(Map.of("filename", "data.csv", "bogus", "x"));
+
+    Map<String, String> properties =
+        AiTransformConfigSupport.properties(proposal, FlatFileMeta.class);
+
+    assertEquals("data.csv", properties.get("filename"));
+    assertEquals("x", properties.get("bogus"));
+  }
+
+  public static class FlatFileMeta {
+    @HopMetadataProperty(key = "filename")
+    private String filename;
+
+    public String getFilename() {
+      return filename;
+    }
+
+    public void setFilename(String filename) {
+      this.filename = filename;
+    }
+  }
+
   public static class SampleMeta {
     @HopMetadataProperty(key = "sql")
     private String sql;

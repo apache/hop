@@ -80,7 +80,7 @@ public final class WorkflowAiProposalApplier {
     }
     List<WorkflowEdit> edits = new ArrayList<>();
     for (AiProposal proposal : AiProposalTypes.inApplyOrder(proposals)) {
-      WorkflowEdit edit = WorkflowAiProposalEdits.toEdit(proposal);
+      WorkflowEdit edit = WorkflowAiProposalEdits.toEdit(proposal, workflowMeta);
       if (edit != null) {
         edits.add(edit);
       }
