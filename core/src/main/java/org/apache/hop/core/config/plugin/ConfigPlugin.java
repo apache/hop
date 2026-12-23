@@ -42,6 +42,7 @@ public @interface ConfigPlugin {
   String CATEGORY_EXPORT = "export";
   String CATEGORY_TEST = "test";
   String CATEGORY_MCP = "mcp";
+  String CATEGORY_SCHEMA = "schema";
 
   String id();
 

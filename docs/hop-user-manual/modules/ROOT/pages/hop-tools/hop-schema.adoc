@@ -59,6 +59,8 @@ hop schema -x                           # print the extension points
 |`--list-xsd`|List the names of the XML Schemas.
 |`--validate`|Check one or more pipeline or workflow files. See <<Validate>>.
 |`--json`|With `--validate`: write the findings as JSON. See <<Validate>>.
+|`-j`, `--project`|With `--validate`: look up connections and metadata objects in this project. `hop -j <project> schema` works too.
+|`-e`, `--environment`|With `--validate`: enable this environment and its project.
 |===
 
 With `-o`, `-m`, `--xml` and `-x` choose what is written, and they can be combined. With none of them, everything is written.
@@ -141,7 +143,7 @@ A mistake the schema already reports, such as a misspelled setting, is not repor
 `hop schema --validate` exits with 1 when a file has an error and with 0 otherwise.
 
 The connections and metadata objects a file names are looked up in the metadata `hop schema` runs with.
-Give the project with `hop -j <project> schema --validate ...` (or an environment with `-e`) to check them against that project.
+Give the project with `hop schema -j <project> --validate ...` (or an environment with `-e`) to check them against that project.
 
 Some findings are warnings, not errors:
 

@@ -226,6 +226,48 @@ expect_exit not-hop 1
 grep -F -- "$B/root.hpl: error" "$OUT/not-hop.txt" | grep -q -F "&lt;transformation>" || fail "not-hop: the root element is not named"
 grep -q -F -- "$B/malformed.hpl: error at line" "$OUT/not-hop.txt" || fail "not-hop: no error for the malformed file"
 
+# -j and -e after the command, as hop lint and hop mcp take them (issue #10178). An in-memory
+# project dw (-pl) has the connection DW that the Database join of all-transforms.hpl names: with
+# it, that warning goes.
+echo "=== -j after the command"
+DW="$OUT/dw-project"
+mkdir -p "$DW/metadata/rdbms"
+printf '{ "metadataBaseFolder" : "%s/metadata" }\n' "$D{PROJECT_HOME}" > "$DW/project-config.json"
+cat > "$DW/metadata/rdbms/DW.json" &lt;&lt;'JSON'
+{
+  "rdbms": {
+    "H2": {
+      "databaseName": "/tmp/schema-dw",
+      "pluginId": "H2",
+      "accessType": 0,
+      "hostname": "",
+      "password": "",
+      "pluginName": "H2",
+      "port": "",
+      "attributes": {},
+      "manualUrl": "",
+      "username": ""
+    }
+  },
+  "name": "DW"
+}
+JSON
+"$HOP_CLI" schema -pl "dw=$DW" -j dw --validate "$FILES/all-transforms.hpl" > "$OUT/after.txt" 2> "$OUT/after.err"
+rc=$?
+echo "--- -j after the command (exit code $rc)"
+cat "$OUT/after.txt"
+expect_exit after 0
+grep -q -F "Database connection 'DW'" "$OUT/after.txt" &amp;&amp; fail "after: connection DW of project dw is not found"
+"$HOP_CLI" -pl "dw=$DW" -j dw schema --validate "$FILES/all-transforms.hpl" > "$OUT/before.txt" 2> "$OUT/before.err"
+diff "$OUT/before.txt" "$OUT/after.txt" > /dev/null || fail "-j before and after the command give different findings"
+# stdout holds only the JSON, also with the project enabled by the command
+"$HOP_CLI" schema -pl "dw=$DW" -j dw --validate "$FILES/all-transforms.hpl" --json > "$OUT/after.json" 2> "$OUT/after-json.err"
+[ "$(head -c 1 "$OUT/after.json")" = "{" ] || fail "after-json: stdout is not only JSON"
+"$HOP_CLI" schema -j no-such-project --validate "$PIPELINE" > "$OUT/no-project.txt" 2> "$OUT/no-project.err"
+rc=$?
+expect_exit no-project 1
+grep -q -F "Unable to find project 'no-such-project'" "$OUT/no-project.err" || fail "no-project: the project that isn't there is not named"
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures checks failed"
   exit 1

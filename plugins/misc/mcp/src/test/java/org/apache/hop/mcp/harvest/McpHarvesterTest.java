@@ -486,4 +486,17 @@ class McpHarvesterTest {
     assertTrue(loadedConfiguration.isHarvestingProject());
     assertTrue(Const.NVL(loadedConfiguration.getDescription(), "").isEmpty());
   }
+
+  @Test
+  void excludedFilesAreLeftOutWhateverTheCaseOfTheirPath() throws Exception {
+    writePipeline(home.resolve("ARCHIVE/upper.hpl"), "Excluded as well");
+
+    harvester().harvest(configuration);
+
+    try (IMcpKnowledgeStoreConnection store = openStore()) {
+      assertNull(
+          store.getNode(McpIds.fileNode(McpIds.LABEL_PIPELINE, PROJECT, "ARCHIVE/upper.hpl")));
+      assertNotNull(store.getNode(McpIds.fileNode(McpIds.LABEL_PIPELINE, PROJECT, "load.hpl")));
+    }
+  }
 }

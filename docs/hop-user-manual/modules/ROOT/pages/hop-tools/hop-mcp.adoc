@@ -80,7 +80,7 @@ A project that is no longer registered, for example because it was removed or re
 
 Hidden folders, such as `.git`, are skipped.
 To leave more out, set *Excluded files* in the MCP configuration to a regular expression that the path relative to the project home must match, for example `archive/.*`.
-When an MCP client names a file, to validate it or propose a change to it, the expression is matched ignoring case: on macOS and Windows, `Archive/old.hpl` is the same file as `archive/old.hpl`.
+The expression is matched ignoring case, when harvesting as well as when an MCP client names a file to validate it or propose a change to it: on macOS and Windows, `Archive/old.hpl` is the same file as `archive/old.hpl`.
 
 == Serving
 
@@ -266,7 +266,12 @@ A proposal returns:
 * `warnings` about edits that could be applied but deserve a look;
 * the `findings` of the static checks on the changed file, the checks Verify also runs that connect to nothing; `isNew` marks a finding the file doesn't have now.
 
+The edits are checked and applied in the order given, with one exception: every `delete_hop` goes first, as in the AI Advisor.
+So a `delete_hop` names the hop as the file has it now, before any `rename_transform` or `rename_action` in the same list, and it can't remove a hop that an `add_hop` of the list adds.
+A `change_hop` can't change a hop that a `delete_hop` of the same list removes.
+
 When an edit can't be applied, such as a hop to a transform that doesn't exist, no proposal is made and the error lists every such edit.
+When the order of the hop deletes may be why, the error says so.
 A proposal of a change to a file that the edits don't change is refused, and so is a path that leaves the project home, names a hidden file or folder or matches the *Excluded files* of the MCP configuration.
 
 The server keeps proposals in memory for the *Proposal expiry* of the MCP configuration, 60 minutes by default, and no more than 100 (for each caller over HTTP): the oldest goes first.
