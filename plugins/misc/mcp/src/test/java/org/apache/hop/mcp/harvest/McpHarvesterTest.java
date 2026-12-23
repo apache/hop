@@ -19,6 +19,7 @@ package org.apache.hop.mcp.harvest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -29,6 +30,9 @@ import static org.mockito.Mockito.spy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,6 +43,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.mcp.McpTestEnvironment;
 import org.apache.hop.mcp.McpTestTransformMeta;
 import org.apache.hop.mcp.config.McpConfiguration;
@@ -266,6 +271,41 @@ class McpHarvesterTest {
           "Load the orders, every hour",
           store.getNode(McpIds.fileNode(McpIds.LABEL_PIPELINE, PROJECT, "load.hpl")).textContent());
     }
+  }
+
+  @Test
+  void theHarvestKeepsTheHashOfEachFile() throws Exception {
+    harvester().harvest(configuration);
+    String pipeline = McpIds.fileNode(McpIds.LABEL_PIPELINE, PROJECT, "load.hpl");
+    String workflow = McpIds.fileNode(McpIds.LABEL_WORKFLOW, PROJECT, "sub/child.hwf");
+    String loadHash;
+    try (IMcpKnowledgeStoreConnection store = openStore()) {
+      loadHash = store.getNode(pipeline).properties().get(ProjectHarvester.PROPERTY_FILE_HASH);
+      assertEquals(sha256(home.resolve("load.hpl")), loadHash);
+      assertEquals(
+          sha256(home.resolve("sub/child.hwf")),
+          store.getNode(workflow).properties().get(ProjectHarvester.PROPERTY_FILE_HASH));
+      assertEquals(
+          loadHash,
+          ProjectHarvester.fileHash(HopVfs.getFileObject(home.resolve("load.hpl").toString())));
+    }
+
+    // A change of the bytes alone, which the nodes don't show, is harvested too
+    Files.writeString(
+        home.resolve("load.hpl"), "\n", StandardCharsets.UTF_8, StandardOpenOption.APPEND);
+    McpHarvester.Result result = harvester().harvest(configuration);
+    assertEquals(1, result.updated(), result.toString());
+    try (IMcpKnowledgeStoreConnection store = openStore()) {
+      String newHash =
+          store.getNode(pipeline).properties().get(ProjectHarvester.PROPERTY_FILE_HASH);
+      assertEquals(sha256(home.resolve("load.hpl")), newHash);
+      assertNotEquals(loadHash, newHash);
+    }
+  }
+
+  private static String sha256(Path file) throws Exception {
+    return HexFormat.of()
+        .formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
   }
 
   @Test

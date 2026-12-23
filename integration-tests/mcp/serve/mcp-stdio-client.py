@@ -415,6 +415,33 @@ def apply(client, tools, home):
           "once saved, the connection is not proposed again: %s" % message)
 
 
+def stale(client, tools):
+    """Files that changed or are gone since the harvest: the script changed and deleted copies."""
+    check(tools == READ_TOOLS, "the read tools: %s" % tools)
+    _, pipelines = client.call("list_nodes", {"label": "pipeline"})
+    check(all("harvestedAt" in node for node in pipelines["nodes"]),
+          "list_nodes says when the harvest wrote each node: %s" % pipelines["nodes"][:2])
+
+    _, unchanged = client.call("get_node", {"id": "pipeline:default:subject/load-orders.hpl"})
+    check(unchanged.get("file") == {"path": "subject/load-orders.hpl", "status": "unchanged"},
+          "a file as it was harvested is unchanged: %s" % unchanged.get("file"))
+    check("fileHash" not in unchanged.get("properties", {}), "the hash is not a property: %s"
+          % unchanged.get("properties"))
+
+    for node_id in ["pipeline:default:output/stale/changed.hpl",
+                    "transform:default:output/stale/changed.hpl#Read orders"]:
+        error, node = client.call("get_node", {"id": node_id})
+        file = node.get("file", {}) if not error else {}
+        check(file.get("status") == "changed" and "hop mcp harvest" in file.get("message", ""),
+              "%s: the file changed since the harvest: %s" % (node_id, node))
+        check("harvestedAt" in node, "%s says when it was harvested" % node_id)
+
+    error, gone = client.call("get_node", {"id": "workflow:default:output/stale/gone.hwf"})
+    file = gone.get("file", {}) if not error else {}
+    check(file.get("status") == "gone" and "hop mcp harvest" in file.get("message", ""),
+          "a file that is gone since the harvest says so: %s" % gone)
+
+
 def main():
     mode = sys.argv[1]
     command = sys.argv[sys.argv.index("--") + 1:]
@@ -434,6 +461,8 @@ def main():
             propose(client, tools)
         elif mode == "apply":
             apply(client, tools, sys.argv[2])
+        elif mode == "stale":
+            stale(client, tools)
         elif mode == "apply-only":
             check(tools == READ_TOOLS,
                   "the apply scope without the propose scope offers no apply tools: %s" % tools)
@@ -464,6 +493,9 @@ def main():
                 "get_node", {"id": "transform:default:subject/load-orders.hpl#Read orders"})
             edges = [(edge["type"], edge["to"]) for edge in transform["edges"]]
             check(("IS_A", "transform-type:TableInput") in edges, "get_node follows IS_A: %s" % edges)
+            check("harvestedAt" in transform and transform.get("file", {}).get("status") == "unchanged",
+                  "get_node says when it was harvested and that its file is unchanged: %s"
+                  % {k: transform.get(k) for k in ("harvestedAt", "file")})
 
             _, variable = client.call("get_node", {"id": "variable:default:WAREHOUSE_PASSWORD"})
             check(variable.get("description") == "[redacted]",

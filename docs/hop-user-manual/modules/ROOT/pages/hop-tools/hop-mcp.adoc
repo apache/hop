@@ -67,6 +67,7 @@ Folders and paths are not stored.
 Each pipeline, workflow, metadata object and plugin is a source of its own.
 A harvest compares the content of every source with what the store has, and writes only what changed: a new source is added, a changed one is replaced, and a source that is gone is removed.
 A second harvest without changes writes nothing.
+For a pipeline or workflow, the content includes a hash of the file, so a file that changed in any way is harvested again.
 
 A harvest is written in one transaction: a reader sees the store as it was before or after the harvest, never halfway.
 When the objects of a metadata type can't be listed, what the store has for that type is kept.
@@ -179,7 +180,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 |===
 |Scope|Tool|What it does
 |Read tools|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
-|Read tools|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes.
+|Read tools|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes. For a pipeline or workflow, or a transform or action in one, it also says whether the file changed since the harvest. See <<_changes_since_the_harvest>>.
 |Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. Only offered when the store can search; the SQLite store can.
 |Read tools|`get_component_schema`|Returns the property keys of a transform or action plugin that `configure_transform` and `configure_action` take, and on request the XML Schema of its element. See <<_property_keys_of_a_plugin>>.
 |Read tools|`get_metadata_schema`|Lists the metadata types of the Hop installation, or with `type`, such as `rdbms`, returns the JSON schema of that type's objects, as `hop schema` writes it. See <<_new_metadata_objects>>.
@@ -198,6 +199,41 @@ What the server offers depends on the scopes the MCP configuration allows.
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
 The read tools and `get_proposal`, `list_proposals`, `get_transform` and `get_action` are read-only; `apply_proposal` is the only tool that writes to the project.
+
+=== Changes since the harvest
+
+The read tools answer from the knowledge store, which holds the project as the last harvest found it.
+Every node that `list_nodes`, `get_node` and `search_nodes` return has `harvestedAt`: when a harvest last wrote it, in UTC.
+A harvest that finds a source unchanged leaves its time as it was.
+
+For a pipeline or workflow node, and the transforms or actions in it, `get_node` compares the file as it is now with the hash the harvest kept, and adds `file`:
+
+[source,json]
+----
+{
+  "id": "transform:default:subject/load-orders.hpl#Read orders",
+  "label": "transform",
+  "name": "Read orders",
+  "harvestedAt": "2026-12-23T09:15:02.118Z",
+  "project": "default",
+  "properties": {"pluginId": "TableInput"},
+  "file": {
+    "path": "subject/load-orders.hpl",
+    "status": "changed",
+    "message": "The file changed since the harvest: this node may be out of date. Run 'hop mcp harvest' to update the knowledge store."
+  },
+  "edges": [
+    {"from": "pipeline:default:subject/load-orders.hpl", "type": "CONTAINS", "to": "transform:default:subject/load-orders.hpl#Read orders"},
+    {"from": "transform:default:subject/load-orders.hpl#Read orders", "type": "IS_A", "to": "transform-type:TableInput"}
+  ]
+}
+----
+
+`status` is `unchanged`, `changed` or `gone`; a message comes with the last two.
+The node is still served as the harvest found it: `validate_file`, `get_transform` and `get_action` read the file as it is now, and `hop mcp harvest` updates the store.
+Nothing watches the files: the comparison happens when `get_node` is called.
+
+`file` is left out when there is no active project, when the file now matches the *Excluded files* of the MCP configuration, and for a store harvested by a Hop version that didn't keep the hash of each file, until the next harvest.
 
 === Validating a file
 

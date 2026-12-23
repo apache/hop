@@ -17,6 +17,7 @@
 
 package org.apache.hop.mcp.store;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,18 @@ public interface IMcpKnowledgeStoreConnection extends AutoCloseable {
    * @return source id to content hash
    */
   Map<String, String> getSourceHashes(String project) throws HopException;
+
+  /**
+   * When the sources were last written: by the harvest that found them new or changed. A harvest
+   * that finds a source as it was leaves its time alone.
+   *
+   * @param sourceIds the sources to look up
+   * @return source id to harvest time, for the sources the store has and knows the time of. A store
+   *     that keeps no times returns an empty map.
+   */
+  default Map<String, Instant> getHarvestTimes(Collection<String> sourceIds) throws HopException {
+    return Map.of();
+  }
 
   /** The projects that have sources in the store. */
   Set<String> getProjects() throws HopException;

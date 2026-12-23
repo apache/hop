@@ -26,9 +26,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,6 +78,9 @@ public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConn
 
   private static final String NODE_COLUMNS =
       "id, project, label, name, source_id, properties, text_content";
+
+  /** The most source ids in one query: SQLite takes at least 999 parameters. */
+  static final int MAX_IDS_PER_QUERY = 500;
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -164,6 +170,36 @@ public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConn
       throw new HopException("Unable to read the sources of the MCP knowledge store", e);
     }
     return hashes;
+  }
+
+  @Override
+  public Map<String, Instant> getHarvestTimes(Collection<String> sourceIds) throws HopException {
+    List<String> ids = new ArrayList<>(new TreeSet<>(sourceIds));
+    Map<String, Instant> times = new HashMap<>();
+    for (int from = 0; from < ids.size(); from += MAX_IDS_PER_QUERY) {
+      List<String> chunk = ids.subList(from, Math.min(ids.size(), from + MAX_IDS_PER_QUERY));
+      String sql =
+          "SELECT source_id, harvested_at FROM mcp_source WHERE source_id IN ("
+              + String.join(", ", Collections.nCopies(chunk.size(), "?"))
+              + ")";
+      try (PreparedStatement select = connection.prepareStatement(sql)) {
+        for (int i = 0; i < chunk.size(); i++) {
+          select.setString(i + 1, chunk.get(i));
+        }
+        try (ResultSet resultSet = select.executeQuery()) {
+          while (resultSet.next()) {
+            try {
+              times.put(resultSet.getString(1), Instant.parse(resultSet.getString(2)));
+            } catch (DateTimeParseException e) {
+              // Not a time this store wrote: leave it out
+            }
+          }
+        }
+      } catch (SQLException e) {
+        throw new HopException("Unable to read the harvest times of the MCP knowledge store", e);
+      }
+    }
+    return times;
   }
 
   @Override
