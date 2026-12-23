@@ -33,7 +33,7 @@ class OracleDatabaseMetaHeadlessTest {
 
   @Test
   void databaseLoadsWithoutTheGui() throws Exception {
-    try (URLClassLoader withoutGui = new ClassLoaderWithoutGui()) {
+    try (final var withoutGui = new ClassLoaderWithoutGui()) {
       Object database =
           Class.forName(OracleDatabaseMeta.class.getName(), true, withoutGui)
               .getConstructor()
@@ -42,6 +42,14 @@ class OracleDatabaseMetaHeadlessTest {
       assertEquals(
           OracleWidgetsListener.class.getName(),
           database.getClass().getMethod("getGuiWidgetsListenerClassName").invoke(database));
+      assertEquals(
+          "jdbc:oracle:thin:@localhost:1521/FREEPDB1",
+          database
+              .getClass()
+              .getMethod("getURL", String.class, String.class, String.class)
+              .invoke(database, "localhost", "1521", "/FREEPDB1"));
+      // Plugin discovery can catch linkage errors. Even a recovered GUI lookup is a regression.
+      assertEquals(List.of(), withoutGui.guiLookups);
     }
   }
 
@@ -59,6 +67,8 @@ class OracleDatabaseMetaHeadlessTest {
 
   /** Loads everything from the test classpath itself, except the GUI classes. */
   private static class ClassLoaderWithoutGui extends URLClassLoader {
+    private final List<String> guiLookups = new ArrayList<>();
+
     ClassLoaderWithoutGui() throws Exception {
       super(classpath(), ClassLoader.getPlatformClassLoader());
     }
@@ -66,6 +76,7 @@ class OracleDatabaseMetaHeadlessTest {
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
       if (name.startsWith("org.apache.hop.ui.") || name.startsWith("org.eclipse.swt.")) {
+        guiLookups.add(name);
         throw new ClassNotFoundException(name);
       }
       return super.loadClass(name, resolve);

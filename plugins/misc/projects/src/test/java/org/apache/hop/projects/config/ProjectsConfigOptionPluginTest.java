@@ -22,15 +22,30 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.hop.core.config.HopConfig;
+import org.apache.hop.core.config.plugin.IConfigOptions;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
 
 class ProjectsConfigOptionPluginTest {
+
+  @Test
+  void namedListenerCanBeAttachedToTheOptionsModel() throws Exception {
+    final var options = new ProjectsConfigOptionPlugin();
+    final var listener =
+        options
+            .getClass()
+            .getClassLoader()
+            .loadClass(options.getGuiWidgetsListenerClassName())
+            .getConstructor(IConfigOptions.class)
+            .newInstance(options);
+    assertTrue(GuiCompositeWidgets.listenerOf(listener).isPresent());
+  }
 
   @BeforeAll
   static void beforeAll() {

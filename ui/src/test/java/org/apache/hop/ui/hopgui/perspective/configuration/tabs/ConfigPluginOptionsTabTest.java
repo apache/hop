@@ -22,7 +22,9 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import org.apache.hop.core.config.plugin.IConfigOptions;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.IGuiPluginCompositeWidgetsListener;
 import org.apache.hop.ui.core.gui.IGuiPluginModelWidgetsListener;
@@ -58,6 +60,31 @@ class ConfigPluginOptionsTabTest {
 
     verify(widgets).setWidgetsListener(any());
     verify(plugin).widgetsPopulated(widgets);
+  }
+
+  @Test
+  void aHeadlessConfigPluginCanSupplyASeparateListener() {
+    final var widgets = mock(GuiCompositeWidgets.class);
+    final var options = mock(IConfigOptions.class);
+    when(options.getGuiWidgetsListenerClassName()).thenReturn(NamedListener.class.getName());
+
+    ConfigPluginOptionsTab.attachWidgetsListener(widgets, options);
+
+    verify(widgets).setWidgetsListener(any());
+    verify(widgets).setWidgetsContents(options, null, "test");
+  }
+
+  public static final class NamedListener implements IGuiPluginModelWidgetsListener {
+    private final IConfigOptions options;
+
+    public NamedListener(final IConfigOptions options) {
+      this.options = options;
+    }
+
+    @Override
+    public void widgetsPopulated(final GuiCompositeWidgets widgets) {
+      widgets.setWidgetsContents(options, null, "test");
+    }
   }
 
   @Test

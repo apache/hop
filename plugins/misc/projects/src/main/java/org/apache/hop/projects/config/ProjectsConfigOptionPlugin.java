@@ -21,7 +21,6 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.config.plugin.ConfigPlugin;
 import org.apache.hop.core.config.plugin.IConfigOptions;
 import org.apache.hop.core.exception.HopException;
@@ -30,21 +29,9 @@ import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
-import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
-import org.apache.hop.projects.util.ProjectsUtil;
-import org.apache.hop.ui.core.dialog.ErrorDialog;
-import org.apache.hop.ui.core.dialog.MessageBox;
-import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
-import org.apache.hop.ui.core.gui.IGuiPluginModelWidgetsListener;
-import org.apache.hop.ui.core.widget.ComboVar;
-import org.apache.hop.ui.core.widget.TextVar;
-import org.apache.hop.ui.hopgui.HopGui;
 import org.apache.hop.ui.hopgui.perspective.configuration.tabs.ConfigPluginOptionsTab;
-import org.eclipse.swt.SWT;
-import org.eclipse.swt.widgets.Button;
-import org.eclipse.swt.widgets.Control;
 import picocli.CommandLine;
 
 @ConfigPlugin(
@@ -57,21 +44,21 @@ import picocli.CommandLine;
     )
 @Getter
 @Setter
-public class ProjectsConfigOptionPlugin implements IConfigOptions, IGuiPluginModelWidgetsListener {
+public class ProjectsConfigOptionPlugin implements IConfigOptions {
 
   protected static final Class<?> PKG = ProjectsConfigOptionPlugin.class;
 
-  private static final String WIDGET_ID_ENABLE_PROJECTS = "10000-enable-projects-plugin";
-  private static final String WIDGET_ID_PROJECT_MANDATORY = "10010-project-mandatory";
-  private static final String WIDGET_ID_ENVIRONMENT_MANDATORY = "10020-environment-mandatory";
-  private static final String WIDGET_ID_DEFAULT_PROJECT = "10030-default-project";
-  private static final String WIDGET_ID_DEFAULT_ENVIRONMENT = "10040-default-environment";
-  private static final String WIDGET_ID_STANDARD_PARENT_PROJECT = "10050-standard-parent-project";
-  private static final String WIDGET_ID_STANDARD_PROJECTS_FOLDER = "10060-standard-projects-folder";
-  private static final String WIDGET_ID_CLEAR_DB_CACHE = "10080-clear-db-cache";
-  private static final String WIDGET_ID_DEFAULT_PROJECT_CONFIG_FILENAME =
+  static final String WIDGET_ID_ENABLE_PROJECTS = "10000-enable-projects-plugin";
+  static final String WIDGET_ID_PROJECT_MANDATORY = "10010-project-mandatory";
+  static final String WIDGET_ID_ENVIRONMENT_MANDATORY = "10020-environment-mandatory";
+  static final String WIDGET_ID_DEFAULT_PROJECT = "10030-default-project";
+  static final String WIDGET_ID_DEFAULT_ENVIRONMENT = "10040-default-environment";
+  static final String WIDGET_ID_STANDARD_PARENT_PROJECT = "10050-standard-parent-project";
+  static final String WIDGET_ID_STANDARD_PROJECTS_FOLDER = "10060-standard-projects-folder";
+  static final String WIDGET_ID_CLEAR_DB_CACHE = "10080-clear-db-cache";
+  static final String WIDGET_ID_DEFAULT_PROJECT_CONFIG_FILENAME =
       "10070-default-project-config-filename";
-  private static final String WIDGET_ID_SORT_BY_NAME_LAST_USED_PROJECTS =
+  static final String WIDGET_ID_SORT_BY_NAME_LAST_USED_PROJECTS =
       "10080-sort-by-name-last-used-project";
 
   @GuiWidgetElement(
@@ -328,116 +315,8 @@ public class ProjectsConfigOptionPlugin implements IConfigOptions, IGuiPluginMod
   }
 
   @Override
-  public void widgetsCreated(GuiCompositeWidgets compositeWidgets) {
-    // Do nothing
-  }
-
-  @Override
-  public void widgetsPopulated(GuiCompositeWidgets compositeWidgets) {
-    // Do nothing
-  }
-
-  @Override
-  public void widgetModified(GuiCompositeWidgets compositeWidgets, String widgetId) {
-    persistContents(compositeWidgets);
-  }
-
-  @Override
-  public void persistContents(GuiCompositeWidgets compositeWidgets) {
-    for (String widgetId : compositeWidgets.getWidgetsMap().keySet()) {
-      Control control = compositeWidgets.getWidgetsMap().get(widgetId);
-      switch (widgetId) {
-        case WIDGET_ID_ENABLE_PROJECTS:
-          enabled = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig().setEnabled(enabled);
-          break;
-        case WIDGET_ID_PROJECT_MANDATORY:
-          projectMandatory = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig().setProjectMandatory(projectMandatory);
-          break;
-        case WIDGET_ID_ENVIRONMENT_MANDATORY:
-          environmentMandatory = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig().setEnvironmentMandatory(environmentMandatory);
-          break;
-        case WIDGET_ID_DEFAULT_PROJECT:
-          String defProject = ((ComboVar) control).getText();
-          if (!StringUtils.isEmpty(defProject)) {
-            boolean defParentPrjExists = ProjectsUtil.projectExists(defProject);
-            if (!defParentPrjExists) {
-              MessageBox box =
-                  new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_ERROR);
-              box.setText(
-                  BaseMessages.getString(PKG, "ProjectConfig.ProjectNotExists.Error.Header"));
-              box.setMessage(
-                  BaseMessages.getString(
-                      PKG,
-                      "ProjectConfig.ProjectNotExists.DefaultProject.Error.Message",
-                      defProject));
-              box.open();
-            } else {
-              defaultProject = defProject;
-              ProjectsConfigSingleton.getConfig().setDefaultProject(defaultProject);
-            }
-          }
-          break;
-        case WIDGET_ID_DEFAULT_ENVIRONMENT:
-          defaultEnvironment = ((TextVar) control).getText();
-          ProjectsConfigSingleton.getConfig().setDefaultEnvironment(defaultEnvironment);
-          break;
-        case WIDGET_ID_STANDARD_PARENT_PROJECT:
-          String stdParentProject = ((ComboVar) control).getText();
-          if (!StringUtils.isEmpty(stdParentProject)) {
-            boolean stdParentPrjExists = ProjectsUtil.projectExists(stdParentProject);
-            if (!stdParentPrjExists) {
-              MessageBox box =
-                  new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_ERROR);
-              box.setText(
-                  BaseMessages.getString(PKG, "ProjectConfig.ProjectNotExists.Error.Header"));
-              box.setMessage(
-                  BaseMessages.getString(
-                      PKG,
-                      "ProjectConfig.ProjectNotExists.StandardProject.Error.Message",
-                      stdParentProject));
-              box.open();
-            } else {
-              standardParentProject = stdParentProject;
-              ProjectsConfigSingleton.getConfig().setStandardParentProject(standardParentProject);
-            }
-          }
-          break;
-        case WIDGET_ID_STANDARD_PROJECTS_FOLDER:
-          standardProjectsFolder = ((TextVar) control).getText();
-          ProjectsConfigSingleton.getConfig().setStandardProjectsFolder(standardProjectsFolder);
-          break;
-        case WIDGET_ID_DEFAULT_PROJECT_CONFIG_FILENAME:
-          defaultProjectConfigFile = ((TextVar) control).getText();
-          ProjectsConfigSingleton.getConfig().setDefaultProjectConfigFile(defaultProjectConfigFile);
-          break;
-        case WIDGET_ID_SORT_BY_NAME_LAST_USED_PROJECTS:
-          sortByNameLastUsedProjects = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig()
-              .setSortByNameLastUsedProjects(sortByNameLastUsedProjects);
-          break;
-        case WIDGET_ID_CLEAR_DB_CACHE:
-          clearingDbCacheWhenSwitching = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig()
-              .setClearingDbCacheWhenSwitching(clearingDbCacheWhenSwitching);
-          break;
-        default:
-          break;
-      }
-    }
-    // Save the project...
-    //
-    try {
-      ProjectsConfigSingleton.saveConfig();
-    } catch (Exception e) {
-      new ErrorDialog(
-          HopGui.getInstance().getShell(),
-          BaseMessages.getString(PKG, "ProjectConfig.SavingOption.ErrorDialog.Header"),
-          BaseMessages.getString(PKG, "ProjectConfig.SavingOption.ErrorDialog.Message"),
-          e);
-    }
+  public String getGuiWidgetsListenerClassName() {
+    return "org.apache.hop.projects.config.ProjectsConfigWidgetsListener";
   }
 
   /**

@@ -32,4 +32,13 @@ public interface IConfigOptions {
   boolean handleOption(
       ILogChannel log, IHasHopMetadataProvider metadataProvider, IVariables variables)
       throws HopException;
+
+  /**
+   * Optional fully qualified name of a widgets listener with a public constructor taking {@link
+   * IConfigOptions}. The configuration editor loads it through the plugin's class loader so the CLI
+   * can discover the options without hop-ui. By default the editor checks the model itself.
+   */
+  default String getGuiWidgetsListenerClassName() {
+    return null;
+  }
 }

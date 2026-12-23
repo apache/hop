@@ -48,7 +48,6 @@ import org.apache.hop.projects.environment.LifecycleEnvironment;
 import org.apache.hop.projects.project.ParentProjectFolderSynchronizer;
 import org.apache.hop.projects.project.Project;
 import org.apache.hop.projects.project.ProjectConfig;
-import org.apache.hop.ui.core.gui.HopNamespace;
 import org.apache.hop.ui.hopgui.HopGui;
 
 public class ProjectsUtil {
@@ -175,9 +174,7 @@ public class ProjectsUtil {
     //
     HopVfs.setBootstrapVariables(variables);
 
-    // We store the project in the namespace singleton (used mainly in the GUI)
-    //
-    HopNamespace.setNamespace(projectName);
+    ProjectsNamespace.setNamespace(projectName);
 
     // Copy configured parent-project folders into this project home. Do not abort enabling the
     // project when a template folder is missing or a file cannot be copied.

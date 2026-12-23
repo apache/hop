@@ -22,18 +22,22 @@ import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.config.plugin.ConfigPluginType;
+import org.apache.hop.core.config.plugin.IConfigOptions;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
 import org.apache.hop.core.gui.plugin.tab.GuiTab;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.util.TranslateUtil;
+import org.apache.hop.core.util.Utils;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.dialog.ErrorDialog;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.GuiResource;
+import org.apache.hop.ui.core.gui.IGuiPluginCompositeWidgetsListener;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.apache.hop.ui.hopgui.perspective.configuration.ConfigurationPerspective;
 import org.eclipse.swt.SWT;
@@ -150,6 +154,7 @@ public class ConfigPluginOptionsTab {
    */
   static void attachWidgetsListener(GuiCompositeWidgets compositeWidgets, Object pluginSourceData) {
     GuiCompositeWidgets.listenerOf(pluginSourceData)
+        .or(() -> createPluginWidgetsListener(pluginSourceData))
         .ifPresent(
             listener -> {
               // This listener saves the changed values immediately, so we don't have to worry
@@ -157,6 +162,27 @@ public class ConfigPluginOptionsTab {
               compositeWidgets.setWidgetsListener(listener);
               listener.widgetsPopulated(compositeWidgets);
             });
+  }
+
+  private static Optional<IGuiPluginCompositeWidgetsListener> createPluginWidgetsListener(
+      final Object model) {
+    if (!(model instanceof IConfigOptions options)) {
+      return Optional.empty();
+    }
+    final var className = options.getGuiWidgetsListenerClassName();
+    if (Utils.isEmpty(className)) {
+      return Optional.empty();
+    }
+    try {
+      final var listenerClass = options.getClass().getClassLoader().loadClass(className);
+      return GuiCompositeWidgets.listenerOf(
+          listenerClass.getConstructor(IConfigOptions.class).newInstance(options));
+    } catch (ReflectiveOperationException e) {
+      HopGui.getInstance()
+          .getLog()
+          .logError("Error creating configuration widgets listener " + className, e);
+      return Optional.empty();
+    }
   }
 
   /**

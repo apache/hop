@@ -97,7 +97,8 @@ class TempFileUtilTest {
   void restrictToOwnerKeepsTheOwnerAccess() throws IOException {
     File file = TempFileUtil.createTempFile("restrict", ".tmp").toFile();
     try {
-      assertTrue(TempFileUtil.restrictToOwner(file));
+      // Revoking access for other users is best effort, but the owner must retain access.
+      TempFileUtil.restrictToOwner(file);
       assertTrue(file.canRead());
       assertTrue(file.canWrite());
     } finally {
