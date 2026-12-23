@@ -80,7 +80,7 @@ public final class McpApplyTools {
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
     tools.add(
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             APPLY_PROPOSAL,
             "Apply a proposal: write the file get_proposal shows to the active Hop project, as Hop"
@@ -93,9 +93,10 @@ public final class McpApplyTools {
             // One apply at a time, so a proposal is written once and the file is checked right
             // before it is written
             proposeTools.proposals(),
+            proposeTools.redactor(),
             this::applyProposal));
     tools.add(
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             REJECT_PROPOSAL,
             "Reject a proposal, such as one the person turned down: the server forgets it and"
@@ -103,6 +104,7 @@ public final class McpApplyTools {
             ID_SCHEMA,
             McpTools.KEEPS_STATE,
             null,
+            proposeTools.redactor(),
             this::rejectProposal));
     return tools;
   }

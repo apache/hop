@@ -186,26 +186,28 @@ public final class McpProposeTools {
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
     tools.add(
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             PROPOSE_PIPELINE_CHANGE,
             proposeDescription(TYPE_PIPELINE, PIPELINE_EXTENSION, "transform"),
             proposeSchema(true),
             McpTools.KEEPS_STATE,
             null,
+            redactor,
             this::proposePipelineChange));
     tools.add(
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             PROPOSE_WORKFLOW_CHANGE,
             proposeDescription(TYPE_WORKFLOW, WORKFLOW_EXTENSION, "action"),
             proposeSchema(false),
             McpTools.KEEPS_STATE,
             null,
+            redactor,
             this::proposeWorkflowChange));
     tools.add(McpMetadataTools.proposeTool(jsonMapper, this));
     tools.add(
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             GET_PROPOSAL,
             "Get a proposal by id: what propose_pipeline_change, propose_workflow_change or"
@@ -217,9 +219,10 @@ public final class McpProposeTools {
             """,
             McpTools.READ_ONLY,
             null,
+            redactor,
             this::getProposal));
     tools.add(
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             LIST_PROPOSALS,
             "List the proposals this server keeps for you: id, type, path, whether it is a new file,"
@@ -229,6 +232,7 @@ public final class McpProposeTools {
             """,
             McpTools.READ_ONLY,
             null,
+            redactor,
             arguments -> listProposals()));
     tools.addAll(fileTools.specifications(jsonMapper));
     return tools;

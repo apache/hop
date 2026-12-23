@@ -130,7 +130,7 @@ public final class McpReadTools {
   private List<SyncToolSpecification> harvestSpecifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
     tools.add(
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             LIST_NODES,
             "List the nodes with one label. Of the active Hop project: its pipelines, workflows,"
@@ -150,9 +150,10 @@ public final class McpReadTools {
                 .formatted(labelsJson(), MAX_LIST_LIMIT, DEFAULT_LIST_LIMIT),
             McpTools.READ_ONLY,
             connection,
+            redactor,
             this::listNodes));
     tools.add(
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             GET_NODE,
             "Get one node by id: its label, name, description, properties and its edges to and"
@@ -167,10 +168,11 @@ public final class McpReadTools {
             """,
             McpTools.READ_ONLY,
             connection,
+            redactor,
             this::getNode));
     if (connection.getCapabilities().contains(McpStoreCapability.SEARCH)) {
       tools.add(
-          McpTools.specification(
+          McpTools.projectSpecification(
               jsonMapper,
               SEARCH_NODES,
               "Find the nodes of the active Hop project and the Hop installation whose name or"
@@ -189,6 +191,7 @@ public final class McpReadTools {
                   .formatted(labelsJson(), MAX_SEARCH_LIMIT, DEFAULT_SEARCH_LIMIT),
               McpTools.READ_ONLY,
               connection,
+              redactor,
               this::searchNodes));
     }
     return tools;
