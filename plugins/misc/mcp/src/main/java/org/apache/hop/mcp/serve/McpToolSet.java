@@ -41,13 +41,13 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 
 /**
  * The MCP tools of a Hop project, per scope: what {@code hop mcp serve} serves, for a server that
- * embeds them in a process of its own. Build it with {@link #builder()}, then serve {@link
+ * embeds them in a process of its own. Build it with {@code builder()}, then serve {@link
  * #tools(McpJsonMapper)} to one client, or {@link #forCallers(McpJsonMapper)} to callers that each
  * see only their own proposals.
  *
  * <p>A scope is left out when there is nothing to serve it with: the propose and apply scopes need
- * a project, and the apply scope needs the propose scope. {@link #getScopes()} gives the scopes
- * that are served. Only the read tools of a harvest (list_nodes, get_node, search_nodes) need a
+ * a project, and the apply scope needs the propose scope. {@code getScopes()} gives the scopes that
+ * are served. Only the read tools of a harvest (list_nodes, get_node, search_nodes) need a
  * knowledge store: without one, the read scope offers get_metadata_schema, and validate_file in a
  * project.
  */
