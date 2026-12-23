@@ -159,7 +159,11 @@ class McpStdioServerTest {
       List<String> names = new ArrayList<>();
       tools.forEach(tool -> names.add(tool.path("name").asText()));
       assertEquals(
-          List.of(McpReadTools.LIST_NODES, McpReadTools.GET_NODE, McpReadTools.SEARCH_NODES),
+          List.of(
+              McpReadTools.LIST_NODES,
+              McpReadTools.GET_NODE,
+              McpReadTools.SEARCH_NODES,
+              McpComponentTools.GET_COMPONENT_SCHEMA),
           names);
       tools.forEach(
           tool ->
@@ -217,6 +221,7 @@ class McpStdioServerTest {
               McpReadTools.LIST_NODES, true,
               McpReadTools.GET_NODE, true,
               McpReadTools.SEARCH_NODES, true,
+              McpComponentTools.GET_COMPONENT_SCHEMA, true,
               McpProposeTools.PROPOSE_PIPELINE_CHANGE, false,
               McpProposeTools.PROPOSE_WORKFLOW_CHANGE, false,
               McpMetadataTools.PROPOSE_METADATA_OBJECT, false,
@@ -339,7 +344,7 @@ class McpStdioServerTest {
     // Offered, but the configuration doesn't allow the apply scope
     applyTools = new McpApplyTools(proposeTools, LogChannel.GENERAL);
     try (Client client = new Client("sales")) {
-      assertEquals(8, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
+      assertEquals(9, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
     }
   }
 
@@ -347,7 +352,7 @@ class McpStdioServerTest {
   void noProposeToolsWithoutAProject() throws Exception {
     configuration.setProposeScope(true);
     try (Client client = new Client(null)) {
-      assertEquals(3, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
+      assertEquals(4, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
     }
   }
 
