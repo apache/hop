@@ -159,6 +159,9 @@ public abstract class BaseCachingExecutionInfoLocation implements IExecutionInfo
     this.maxAge = location.maxAge;
     this.maxSize = location.maxSize;
     this.activeProjectId = location.activeProjectId;
+    // The copy has a cache of its own, with no errors reported yet
+    this.loggedManageCacheError = false;
+    this.lastManageCacheError = null;
   }
 
   public abstract BaseCachingExecutionInfoLocation clone();

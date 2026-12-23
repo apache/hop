@@ -103,9 +103,10 @@ class HopSvgGraphics2DTest {
     graphics2D.drawString("Table input", 20, 40);
     String xml = graphics2D.toXml();
 
-    Matcher matcher =
-        Pattern.compile("<text[^>]*textLength=\"([0-9.]+)\"[^>]*>Table input</text>").matcher(xml);
-    assertTrue(matcher.find(), xml);
+    Matcher text = Pattern.compile("<text[^>]*+>Table input</text>").matcher(xml);
+    assertTrue(text.find(), xml);
+    Matcher matcher = Pattern.compile("textLength=\"([0-9.]++)\"").matcher(text.group());
+    assertTrue(matcher.find(), text.group());
     double expected =
         font.getStringBounds("Table input", graphics2D.getFontRenderContext()).getWidth();
     assertEquals(expected, Double.parseDouble(matcher.group(1)), 0.001);

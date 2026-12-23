@@ -162,7 +162,7 @@ public class CypherScript extends ActionBase implements IAction {
     for (String command : script.split("\\r?\\n;")) {
       // Cleanup command: replace leading and trailing whitespaces and newlines
       //
-      String cypher = command.replaceFirst("^\\s+", "").replaceFirst("\\s+$", "");
+      String cypher = command.strip();
       if (StringUtils.isNotEmpty(cypher)) {
         statements.add(cypher);
       }

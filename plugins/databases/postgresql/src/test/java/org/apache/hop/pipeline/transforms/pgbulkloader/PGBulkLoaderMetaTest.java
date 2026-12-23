@@ -57,8 +57,7 @@ class PGBulkLoaderMetaTest {
 
   Class<PGBulkLoaderMeta> testMetaClass = PGBulkLoaderMeta.class;
 
-  @BeforeEach
-  void setUpLoadSave() throws Exception {
+  private void setUpLoadSave() throws Exception {
     HopEnvironment.init();
     PluginRegistry.init();
   }
@@ -80,7 +79,7 @@ class PGBulkLoaderMetaTest {
   }
 
   @BeforeEach
-  void setUp() {
+  void setUp() throws Exception {
     PipelineMeta pipelineMeta = new PipelineMeta();
     pipelineMeta.setName("loader");
 
@@ -96,6 +95,7 @@ class PGBulkLoaderMetaTest {
     pipelineMeta.addTransform(transformMeta);
 
     loader = new PGBulkLoader(transformMeta, lm, ld, 1, pipelineMeta, pipeline);
+    setUpLoadSave();
   }
 
   @Test

@@ -53,7 +53,7 @@ public final class AiTextUtil {
               + NAME_PREFIX
               + "(?:"
               + SECRET_NAME
-              + ")\"?\\s*[:=]\\s*)(\"(?:\\\\.|[^\"\\\\])*\"|'[^']*'|[^\\s,;}&\"'<>\\\\]+)");
+              + ")\"?\\s*[:=]\\s*)(\"(?:\\\\.|[^\"\\\\])*+\"|'[^']*'|[^\\s,;}&\"'<>\\\\]+)");
 
   /**
    * {@code scheme://user:password@host}: keep the user, mask the password. Also in JSON, which

@@ -19,6 +19,7 @@ package org.apache.hop.spark.engines.check;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.ICheckResult;
@@ -158,7 +159,14 @@ public class SparkConfigurationChecker {
 
   /** A reason on one line: Hop exception messages start with a line break, and nest causes. */
   static String oneLine(Throwable e) {
-    String message = Const.NVL(e.getMessage(), e.toString()).trim();
-    return message.replaceAll("\\s*\\R\\s*", ": ");
+    return joinLines(Const.NVL(e.getMessage(), e.toString()), ": ");
+  }
+
+  /** The lines of a text, each without the spaces around it and with no empty ones, joined. */
+  static String joinLines(String text, String separator) {
+    return text.lines()
+        .map(String::strip)
+        .filter(line -> !line.isEmpty())
+        .collect(Collectors.joining(separator));
   }
 }

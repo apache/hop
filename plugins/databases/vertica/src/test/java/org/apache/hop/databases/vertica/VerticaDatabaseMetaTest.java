@@ -80,7 +80,7 @@ class VerticaDatabaseMetaTest {
     HopLogStore.init();
   }
 
-  @BeforeEach
+  /** Logging and mocks: a subclass replaces this, setupBefore calls it. */
   void setUp() throws HopPluginException {
     listener = new VerticaDatabaseMetaTest.StoreLoggingEventListener();
     HopLogStore.getAppender().addLoggingEventListener(listener);
@@ -92,10 +92,11 @@ class VerticaDatabaseMetaTest {
   }
 
   @BeforeEach
-  void setupBefore() {
+  void setupBefore() throws HopPluginException {
     nativeMeta = new VerticaDatabaseMeta();
     nativeMeta.setAccessType(DatabaseMeta.TYPE_ACCESS_NATIVE);
     nativeMeta.addDefaultOptions();
+    setUp();
   }
 
   @Test

@@ -88,7 +88,7 @@ class PostgreSqlDmlCastSqlTest {
   private static List<String> casts(String sql) {
     List<String> casts = new ArrayList<>();
     Matcher matcher =
-        Pattern.compile("CAST\\(\\? AS ([^()]+(?:\\([^()]*\\))?[^()]*)\\)").matcher(sql);
+        Pattern.compile("CAST\\(\\? AS ([^()]++(?:\\([^()]*+\\)[^()]*+)?+)\\)").matcher(sql);
     while (matcher.find()) {
       casts.add(matcher.group(1));
     }

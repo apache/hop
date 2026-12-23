@@ -36,7 +36,7 @@ public final class AiProposalParser {
   private static final String CONST_MEDIUM = "MEDIUM";
 
   private static final Pattern PROPOSAL_BLOCK =
-      Pattern.compile("```hop_proposals\\s*([\\s\\S]*?)```", Pattern.CASE_INSENSITIVE);
+      Pattern.compile("```hop_proposals\\s*+([\\s\\S]*?)```", Pattern.CASE_INSENSITIVE);
 
   private AiProposalParser() {}
 

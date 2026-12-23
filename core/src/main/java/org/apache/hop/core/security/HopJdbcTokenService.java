@@ -23,7 +23,7 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
-import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URI;
@@ -45,6 +45,7 @@ import java.util.Set;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.util.TempFileUtil;
 import org.apache.hop.core.vfs.HopVfs;
 
 /**
@@ -296,6 +297,20 @@ public final class HopJdbcTokenService {
     }
   }
 
+  private static void restrictWithoutPosix(Path path) {
+    try {
+      if (!TempFileUtil.restrictToOwner(path.toFile())) {
+        LogChannel.GENERAL.logDebug(
+            "The file system of JDBC token secret '"
+                + path
+                + "' can not take access away from other users");
+      }
+    } catch (IOException e) {
+      LogChannel.GENERAL.logError(
+          "Could not set owner-only permissions on JDBC token secret '" + path + "'", e);
+    }
+  }
+
   static void restrictOrWarnLocalPath(Path path) {
     if (path == null || !Files.exists(path)) {
       return;
@@ -305,12 +320,7 @@ public final class HopJdbcTokenService {
     try {
       Files.setPosixFilePermissions(path, ownerOnly);
     } catch (UnsupportedOperationException e) {
-      File file = path.toFile();
-      file.setReadable(false, false);
-      file.setWritable(false, false);
-      file.setExecutable(false, false);
-      file.setReadable(true, true);
-      file.setWritable(true, true);
+      restrictWithoutPosix(path);
       return;
     } catch (Exception e) {
       LogChannel.GENERAL.logError(

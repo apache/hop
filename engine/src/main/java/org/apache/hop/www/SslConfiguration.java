@@ -47,6 +47,13 @@ public class SslConfiguration {
 
   public SslConfiguration() {}
 
+  public SslConfiguration(SslConfiguration sslConfiguration) {
+    this.keyStoreType = sslConfiguration.keyStoreType;
+    this.keyStore = sslConfiguration.keyStore;
+    this.keyStorePassword = sslConfiguration.keyStorePassword;
+    this.keyPassword = sslConfiguration.keyPassword;
+  }
+
   public SslConfiguration(Node sslConfigNode) {
     super();
     setKeyStore(XmlHandler.getTagValue(sslConfigNode, XML_TAG_KEY_STORE));

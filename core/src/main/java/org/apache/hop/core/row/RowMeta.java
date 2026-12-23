@@ -1503,6 +1503,7 @@ public class RowMeta implements IRowMeta {
       this.validatedAtNameChanges = rowMetaCache.validatedAtNameChanges;
       this.alwaysValidate = rowMetaCache.alwaysValidate;
       this.unsafeNames = rowMetaCache.unsafeNames;
+      this.externalList = false; // the copy gets a list of its own
     }
 
     RowMetaCache(Map<String, Integer> mapping) {

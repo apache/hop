@@ -24,6 +24,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopException;
@@ -95,9 +97,9 @@ class OraBulkLoaderBlankFilesCommandLineTest {
                 + "<bad_file>/tmp/ora/load.bad</bad_file>"
                 + "<discard_file>/tmp/ora/load.dsc</discard_file>");
 
-    assertTrue(commandLine.matches(".* log='[^']*load\\.log'.*"), commandLine);
-    assertTrue(commandLine.matches(".* bad='[^']*load\\.bad'.*"), commandLine);
-    assertTrue(commandLine.matches(".* discard='[^']*load\\.dsc'.*"), commandLine);
+    assertTrue(option(commandLine, "log").endsWith("load.log"), commandLine);
+    assertTrue(option(commandLine, "bad").endsWith("load.bad"), commandLine);
+    assertTrue(option(commandLine, "discard").endsWith("load.dsc"), commandLine);
   }
 
   private String commandLine(String fileTags) throws Exception {
@@ -123,5 +125,11 @@ class OraBulkLoaderBlankFilesCommandLineTest {
             helper.pipelineMeta,
             helper.pipeline);
     return loader.createCommandLine(meta, false);
+  }
+
+  /** The quoted value of a sqlldr option on the command line, {@code name='value'}, or "". */
+  private static String option(String commandLine, String name) {
+    Matcher matcher = Pattern.compile(" " + name + "='([^']*+)'").matcher(commandLine);
+    return matcher.find() ? matcher.group(1) : "";
   }
 }

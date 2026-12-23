@@ -26,6 +26,7 @@ import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Set;
+import org.apache.hop.core.logging.LogChannel;
 
 /**
  * Creates temporary files that only the current user can read or write.
@@ -61,14 +62,31 @@ public class TempFileUtil {
     if (POSIX) {
       return Files.createTempFile(prefix, suffix, OWNER_ONLY);
     }
-    // No POSIX permissions available: drop all access first, then hand it back to the owner.
     File file = Files.createTempFile(prefix, suffix).toFile();
-    file.setReadable(false, false);
-    file.setWritable(false, false);
-    file.setExecutable(false, false);
-    file.setReadable(true, true);
-    file.setWritable(true, true);
+    if (!restrictToOwner(file)) {
+      LogChannel.GENERAL.logDebug(
+          "The file system of " + file + " can not take access away from other users");
+    }
     return file.toPath();
+  }
+
+  /**
+   * Restricts a file to its owner where POSIX permissions are not available: takes all access away,
+   * then gives read and write access back to the owner. Not every file system can take access away
+   * (Windows can not take read access away), so that part is best effort.
+   *
+   * @param file the file to restrict
+   * @return true when access was taken away from other users as well
+   * @throws IOException when the owner can no longer read or write the file
+   */
+  public static boolean restrictToOwner(File file) throws IOException {
+    boolean othersDenied = file.setReadable(false, false);
+    othersDenied &= file.setWritable(false, false);
+    othersDenied &= file.setExecutable(false, false);
+    if (!file.setReadable(true, true) || !file.setWritable(true, true)) {
+      throw new IOException("Unable to give the owner read and write access to " + file);
+    }
+    return othersDenied;
   }
 
   /**

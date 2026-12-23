@@ -23,6 +23,7 @@ import java.io.InputStream;
 import java.net.URL;
 import java.net.URLConnection;
 import java.util.Iterator;
+import java.util.NoSuchElementException;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
@@ -119,6 +120,9 @@ public class InputsReader implements Iterable<InputStream> {
 
     @Override
     public T next() {
+      if (!hasNext()) {
+        throw new NoSuchElementException();
+      }
       try {
         return tryNext();
       } catch (Exception e) {
@@ -319,7 +323,7 @@ public class InputsReader implements Iterable<InputStream> {
         gotNext = false;
         return data.readrow;
       }
-      return null;
+      throw new NoSuchElementException();
     }
 
     @Override

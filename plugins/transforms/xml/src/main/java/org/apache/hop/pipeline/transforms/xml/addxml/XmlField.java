@@ -124,12 +124,6 @@ public class XmlField implements Cloneable {
     return fieldName.compareTo(field.getFieldName());
   }
 
-  public boolean equal(Object obj) {
-    XmlField field = (XmlField) obj;
-
-    return fieldName.equals(field.getFieldName());
-  }
-
   @Override
   public XmlField clone() {
     return new XmlField(this);

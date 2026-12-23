@@ -55,8 +55,7 @@ class JsonInputPathOptionsDialogUiTest extends SwtBotTestBase {
 
   private static long defaultTimeout;
 
-  @BeforeAll
-  static void slowDownSwtBot() {
+  private static void slowDownSwtBot() {
     defaultTimeout = SWTBotPreferences.TIMEOUT;
     SWTBotPreferences.TIMEOUT = DIALOG_TIMEOUT_MS;
   }
@@ -75,6 +74,7 @@ class JsonInputPathOptionsDialogUiTest extends SwtBotTestBase {
         registry.addGuiWidgetElement(JsonInputMeta.class.getName(), element, field);
       }
     }
+    slowDownSwtBot();
   }
 
   private PipelineMeta pipeline(JsonInputMeta meta) {

@@ -123,11 +123,11 @@ public class GoogleStorageFileObject extends AbstractFileObject<GoogleStorageFil
   @Override
   protected void doAttach() throws Exception {
     try (GoogleStorageObjectContext.Scope ignored = GoogleStorageObjectContext.enter(uri())) {
-      attach();
+      attachToStorage();
     }
   }
 
-  private void attach() throws Exception {
+  private void attachToStorage() throws Exception {
     Storage storage = getAbstractFileSystem().setupStorage();
     if (!bucketName.isEmpty()) {
       if (this.bucket == null) {

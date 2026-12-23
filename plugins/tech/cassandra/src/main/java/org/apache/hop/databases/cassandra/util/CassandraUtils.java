@@ -209,7 +209,7 @@ public class CassandraUtils {
     result = subQ.substring(fromIndex + 4).trim();
     result = result.replace(";", "");
     // replace leading and trailing whitespaces and newlines in the query
-    result = result.replaceFirst("^\\s+", "").replaceFirst("\\s+$", "");
+    result = result.strip();
 
     if (result.isEmpty()) {
       throw new HopException("No FROM clause found in the query");

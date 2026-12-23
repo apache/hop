@@ -22,10 +22,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /** Test class for AsyncGuiPlugin */
 public class AsyncGuiPluginTest {
+
+  private static final Pattern DIGIT = Pattern.compile("\\d");
 
   @Test
   void testGetInstance() {
@@ -69,8 +72,8 @@ public class AsyncGuiPluginTest {
     assertTrue(enableId.startsWith("workflow-graph-action"));
     assertTrue(disableId.startsWith("workflow-graph-action"));
 
-    assertTrue(enableId.matches(".*\\d+.*"));
-    assertTrue(disableId.matches(".*\\d+.*"));
+    assertTrue(DIGIT.matcher(enableId).find());
+    assertTrue(DIGIT.matcher(disableId).find());
   }
 
   @Test

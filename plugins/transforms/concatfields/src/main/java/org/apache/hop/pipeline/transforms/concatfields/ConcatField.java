@@ -78,9 +78,4 @@ public class ConcatField implements Cloneable {
     ConcatField field = (ConcatField) obj;
     return name.compareTo(field.getName());
   }
-
-  public boolean equal(Object obj) {
-    ConcatField field = (ConcatField) obj;
-    return name.equals(field.getName());
-  }
 }

@@ -122,6 +122,7 @@ public class FileExecutionInfoLocation implements IExecutionInfoLocation {
     this.pluginName = location.pluginName;
     this.rootFolder = location.rootFolder;
     this.createParentFolder = location.createParentFolder;
+    this.variables = null; // set by initialize()
   }
 
   public FileExecutionInfoLocation clone() {

@@ -24,9 +24,10 @@ import org.apache.hop.core.util.Utils;
 /** Converts Excel-style formula strings to OpenFormula syntax for ODS output. */
 public final class OdsFormulaConverter {
 
+  /** A sheet name, quoted or a word that starts at a word boundary, then ! and a cell. */
   private static final Pattern SHEET_CELL =
       Pattern.compile(
-          "((?:'[^']+'|[A-Za-z0-9_]+))!(\\$?)([A-Za-z]{1,3})(\\$?)(\\d+)",
+          "('[^']++'|\\b[A-Za-z0-9_]++)!(\\$?)([A-Za-z]{1,3})(\\$?)(\\d+)",
           Pattern.CASE_INSENSITIVE);
 
   private static final Pattern CELL_RANGE =

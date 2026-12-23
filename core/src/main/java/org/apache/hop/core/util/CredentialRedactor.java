@@ -59,7 +59,7 @@ public final class CredentialRedactor {
 
   /** A {@code "name": "value"} pair in JSON. */
   private static final Pattern JSON_PAIR =
-      Pattern.compile("(\"((?:[^\"\\\\]|\\\\.){1,200})\"\\s*:\\s*\")((?:[^\"\\\\]|\\\\.)*)(\")");
+      Pattern.compile("(\"((?:[^\"\\\\]|\\\\.){1,200}+)\"\\s*:\\s*\")((?:[^\"\\\\]|\\\\.)*+)(\")");
 
   /** The credentials of an {@code Authorization} header value quoted somewhere in a text. */
   private static final Pattern AUTH_SCHEME =

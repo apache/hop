@@ -70,16 +70,16 @@ public class ArrowFileDataStream extends ArrowBaseDataStream {
   @HopMetadataProperty
   protected String batchSize;
 
-  protected String realFilename;
-  protected int realBatchSize;
+  protected transient String realFilename;
+  protected transient int realBatchSize;
 
-  private ArrowFileWriter arrowFileWriter;
-  private ArrowFileReader arrowFileReader;
-  private VectorSchemaRoot readRootSchema;
-  private Schema readSchema;
-  private int readRowIndex;
-  private List<FieldVector> readFieldVectors;
-  private int batchReads;
+  private transient ArrowFileWriter arrowFileWriter;
+  private transient ArrowFileReader arrowFileReader;
+  private transient VectorSchemaRoot readRootSchema;
+  private transient Schema readSchema;
+  private transient int readRowIndex;
+  private transient List<FieldVector> readFieldVectors;
+  private transient int batchReads;
 
   public ArrowFileDataStream() {
     DataStreamPlugin annotation = getClass().getAnnotation(DataStreamPlugin.class);

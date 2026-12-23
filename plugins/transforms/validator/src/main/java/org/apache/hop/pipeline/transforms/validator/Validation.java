@@ -232,7 +232,7 @@ public class Validation implements Cloneable {
     return new Validation(this);
   }
 
-  public boolean equals(Validation validation) {
+  public boolean hasSameName(Validation validation) {
     return validation.getName().equalsIgnoreCase(name);
   }
 

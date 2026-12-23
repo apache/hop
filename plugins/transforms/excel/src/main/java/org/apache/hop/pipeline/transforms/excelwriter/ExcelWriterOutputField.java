@@ -114,9 +114,7 @@ public class ExcelWriterOutputField implements Cloneable {
 
   @Override
   public boolean equals(Object obj) {
-    ExcelWriterOutputField field = (ExcelWriterOutputField) obj;
-
-    return field != null && name.equals(field.getName());
+    return obj instanceof ExcelWriterOutputField field && name.equals(field.getName());
   }
 
   public boolean equalsAll(Object o) {
@@ -145,7 +143,8 @@ public class ExcelWriterOutputField implements Cloneable {
     try {
       return super.clone();
     } catch (CloneNotSupportedException e) {
-      return null;
+      // This class implements Cloneable, so this can not happen
+      throw new IllegalStateException(e);
     }
   }
 

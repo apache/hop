@@ -85,10 +85,10 @@ public class PartitionSchema extends HopMetadataBase implements Cloneable, IHopM
 
   @Override
   public boolean equals(Object obj) {
-    if (obj == null || name == null) {
+    if (!(obj instanceof PartitionSchema other) || name == null) {
       return false;
     }
-    return name.equals(((PartitionSchema) obj).name);
+    return name.equals(other.name);
   }
 
   @Override

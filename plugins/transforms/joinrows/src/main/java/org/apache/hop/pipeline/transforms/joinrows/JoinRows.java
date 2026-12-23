@@ -551,8 +551,8 @@ public class JoinRows extends BaseTransform<JoinRowsMeta, JoinRowsData> {
     // Remove the temporary files...
     if (data.file != null) {
       for (int i = 1; i < data.file.length; i++) {
-        if (data.file[i] != null) {
-          data.file[i].delete();
+        if (data.file[i] != null && !data.file[i].delete() && data.file[i].exists()) {
+          logError("Unable to delete temporary file " + data.file[i]);
         }
       }
     }

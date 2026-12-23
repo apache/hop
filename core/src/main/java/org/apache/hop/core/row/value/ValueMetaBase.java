@@ -729,7 +729,8 @@ public class ValueMetaBase implements IValueMeta {
 
       return valueMeta;
     } catch (CloneNotSupportedException e) {
-      return null;
+      // This class implements Cloneable, so this can not happen
+      throw new IllegalStateException(e);
     }
   }
 
