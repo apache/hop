@@ -44,7 +44,10 @@ public final class AiProposalIntent {
   private static final int FLAGS =
       Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS;
 
-  /** Asking for a change, in English, Dutch, German, French and Spanish. */
+  /**
+   * Asking for a change, in English, Dutch, German, French and Spanish. A word two languages share
+   * is listed once, under the first of them.
+   */
   private static final Pattern CHANGE =
       Pattern.compile(
           "\\b(add|adds|adding|create|build|make|connect|insert|remove|delete|rename|replace"
@@ -55,20 +58,20 @@ public final class AiProposalIntent {
               + "|füge|hinzufügen|erstelle|baue|verbinde|lösche|entferne|benenne|ersetze|ändere"
               + "|repariere|konfiguriere"
               + "|ajoute|ajouter|crée|créer|construis|connecte|supprime|renomme|remplace|modifie"
-              + "|corrige|configure"
+              + "|corrige"
               + "|añade|agrega|crea|construye|conecta|elimina|borra|renombra|reemplaza|cambia"
-              + "|modifica|corrige|configura)\\b",
+              + "|modifica|configura)\\b",
           FLAGS);
 
-  /** Asking for an explanation. */
+  /** Asking for an explanation. A word two languages share is listed once. */
   private static final Pattern EXPLAIN =
       Pattern.compile(
           "\\b(explain|describe|summari[sz]e|what|why|which|compare|difference|diagnose"
               + "|tell\\s+me|how\\s+does|how\\s+do\\s+\\w+\\s+work|walk\\s+me\\s+through"
               + "|leg\\s+uit|uitleg|beschrijf|wat|waarom|welke|vergelijk|verschil"
               + "|erkläre|erklär|beschreibe|was\\s+(?:macht|ist|tut|bedeutet)|warum|welche|vergleiche|unterschied"
-              + "|explique|expliquer|décris|quoi|pourquoi|quel|quelle|compare"
-              + "|explica|describe|qué|por\\s+qué|cuál|compara)\\b",
+              + "|explique|expliquer|décris|quoi|pourquoi|quel|quelle"
+              + "|explica|qué|por\\s+qué|cuál|compara)\\b",
           FLAGS);
 
   /** A question about databases or connections, for the database plugin list. */

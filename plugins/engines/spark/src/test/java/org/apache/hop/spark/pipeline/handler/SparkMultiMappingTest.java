@@ -153,17 +153,14 @@ class SparkMultiMappingTest {
     pipelineMeta.addPipelineHop(new PipelineHopMeta(b, mapping));
 
     assertNotNull(SparkMultiMapping.refusal(pipelineMeta, mapping));
-    HopException e =
-        assertThrows(
-            HopException.class,
-            () ->
-                new HopPipelineMetaToSparkConverter(
-                        new Variables(),
-                        pipelineMeta,
-                        new MemoryMetadataProvider(),
-                        "spark",
-                        new SparkPipelineRunConfiguration())
-                    .validatePipeline());
+    HopPipelineMetaToSparkConverter converter =
+        new HopPipelineMetaToSparkConverter(
+            new Variables(),
+            pipelineMeta,
+            new MemoryMetadataProvider(),
+            "spark",
+            new SparkPipelineRunConfiguration());
+    HopException e = assertThrows(HopException.class, converter::validatePipeline);
     assertTrue(e.getMessage().contains("one main input"), e.getMessage());
   }
 

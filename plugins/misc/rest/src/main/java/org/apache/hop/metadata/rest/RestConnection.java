@@ -578,7 +578,62 @@ public class RestConnection extends HopMetadataBase implements IHopMetadata {
   public RestConnection() {}
 
   public RestConnection(RestConnection connection) {
+    super(connection);
+    this.variables = connection.variables;
     this.baseUrl = connection.baseUrl;
+    this.testUrl = connection.testUrl;
+    this.trustStoreFile = connection.trustStoreFile;
+    this.trustStorePassword = connection.trustStorePassword;
+    this.ignoreSsl = connection.ignoreSsl;
+    this.connectTimeout = connection.connectTimeout;
+    this.readTimeout = connection.readTimeout;
+    this.proxyScheme = connection.proxyScheme;
+    this.proxyHost = connection.proxyHost;
+    this.proxyPort = connection.proxyPort;
+    this.proxyUsername = connection.proxyUsername;
+    this.proxyPassword = connection.proxyPassword;
+    this.nonProxyHosts = connection.nonProxyHosts;
+    this.headers = new ArrayList<>();
+    if (connection.headers != null) {
+      connection.headers.forEach(header -> this.headers.add(new RestConnectionHeader(header)));
+    }
+    this.authType = connection.authType;
+    this.username = connection.username;
+    this.password = connection.password;
+    this.nonPreemptiveBasicAuth = connection.nonPreemptiveBasicAuth;
+    this.bearerToken = connection.bearerToken;
+    this.authorizationHeaderName = connection.authorizationHeaderName;
+    this.authorizationPrefix = connection.authorizationPrefix;
+    this.authorizationHeaderValue = connection.authorizationHeaderValue;
+    this.oauth2TokenUrl = connection.oauth2TokenUrl;
+    this.oauth2Grant = connection.oauth2Grant;
+    this.oauth2ClientId = connection.oauth2ClientId;
+    this.oauth2ClientSecret = connection.oauth2ClientSecret;
+    this.oauth2RefreshToken = connection.oauth2RefreshToken;
+    this.oauth2Scope = connection.oauth2Scope;
+    this.oauth2CredentialsInBody = connection.oauth2CredentialsInBody;
+    this.oauth2AuthorizationUrl = connection.oauth2AuthorizationUrl;
+    this.oauth2RedirectUri = connection.oauth2RedirectUri;
+    this.keyStoreFile = connection.keyStoreFile;
+    this.keyStorePassword = connection.keyStorePassword;
+    this.keyStoreType = connection.keyStoreType;
+    this.keyPassword = connection.keyPassword;
+    this.certificateAlias = connection.certificateAlias;
+    this.paginationType = connection.paginationType;
+    this.pageParamName = connection.pageParamName;
+    this.offsetParamName = connection.offsetParamName;
+    this.limitParamName = connection.limitParamName;
+    this.defaultLimit = connection.defaultLimit;
+    this.cursorJsonPath = connection.cursorJsonPath;
+    this.cursorXPath = connection.cursorXPath;
+    this.nextPageUrlJsonPath = connection.nextPageUrlJsonPath;
+    this.nextPageUrlXPath = connection.nextPageUrlXPath;
+    this.firstPageNumber = connection.firstPageNumber;
+    this.pageSizeParamName = connection.pageSizeParamName;
+    this.itemsJsonPath = connection.itemsJsonPath;
+    this.itemsXPath = connection.itemsXPath;
+    this.totalCountJsonPath = connection.totalCountJsonPath;
+    this.totalCountXPath = connection.totalCountXPath;
   }
 
   @Override

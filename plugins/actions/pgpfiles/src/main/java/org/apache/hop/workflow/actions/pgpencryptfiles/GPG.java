@@ -841,7 +841,9 @@ public class GPG {
       if (log.isDebug()) {
         log.logDebug(BaseMessages.getString(PKG, "GPG.DeletingTempFile", getTempFileName()));
       }
-      this.tmpFile.delete();
+      if (!this.tmpFile.delete() && this.tmpFile.exists()) {
+        log.logError("Unable to delete temporary file " + getTempFileName());
+      }
     }
   }
 

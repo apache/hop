@@ -61,4 +61,16 @@ class NotePadMetaTest {
     assertTrue(copy.isMarkdown());
     assertEquals(NotePadType.WARNING, copy.getNoteType());
   }
+
+  @Test
+  void aCopyKeepsTheMinimumSizeOfItsText() {
+    NotePadMeta note = new NotePadMeta("Some text", 10, 20, 100, 50);
+    note.setMinimumWidth(80);
+    note.setMinimumHeight(30);
+
+    NotePadMeta copy = new NotePadMeta(note);
+
+    assertEquals(80, copy.getMinimumWidth());
+    assertEquals(30, copy.getMinimumHeight());
+  }
 }

@@ -128,14 +128,14 @@ class ValidationTest {
   }
 
   @Test
-  void equalsIgnoresCaseOnName() {
+  void hasSameNameIgnoresCase() {
     Validation left = new Validation();
     left.setName("RuleOne");
     Validation right = new Validation();
     right.setName("ruleone");
 
-    assertTrue(left.equals(right));
-    assertTrue(right.equals(left));
+    assertTrue(left.hasSameName(right));
+    assertTrue(right.hasSameName(left));
   }
 
   @Test

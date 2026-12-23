@@ -333,7 +333,6 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
       File controlFile = new File(getFileObject(filename, variables).getURL().getFile());
       // Need to ensure that the parent directory they set exists for the control file.
       controlFile.getParentFile().mkdirs();
-      controlFile.createNewFile();
       fw = new FileWriter(controlFile);
       fw.write(getControlFileContents(meta, getInputRowMeta(), row));
     } catch (IOException ex) {

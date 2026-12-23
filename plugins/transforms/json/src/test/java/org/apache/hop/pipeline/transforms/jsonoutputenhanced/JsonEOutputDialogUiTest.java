@@ -70,8 +70,7 @@ class JsonEOutputDialogUiTest extends SwtBotTestBase {
 
   private static long defaultTimeout;
 
-  @BeforeAll
-  static void slowDownSwtBot() {
+  private static void slowDownSwtBot() {
     defaultTimeout = SWTBotPreferences.TIMEOUT;
     SWTBotPreferences.TIMEOUT = DIALOG_TIMEOUT_MS;
   }
@@ -97,6 +96,7 @@ class JsonEOutputDialogUiTest extends SwtBotTestBase {
         registry.addGuiWidgetElement(element, method, type.getName(), type.getClassLoader());
       }
     }
+    slowDownSwtBot();
   }
 
   private static TableView table(JsonEOutputDialog dialog, String name) {

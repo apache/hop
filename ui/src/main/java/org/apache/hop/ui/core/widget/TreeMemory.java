@@ -79,7 +79,9 @@ public class TreeMemory {
     }
 
     public boolean equals(Object obj) {
-      TreeMemoryEntry entry = (TreeMemoryEntry) obj;
+      if (!(obj instanceof TreeMemoryEntry entry)) {
+        return false;
+      }
       if (!entry.treeName.equals(treeName)) {
         return false;
       }

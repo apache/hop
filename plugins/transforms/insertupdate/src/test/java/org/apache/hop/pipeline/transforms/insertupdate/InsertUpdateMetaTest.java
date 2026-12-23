@@ -78,7 +78,7 @@ class InsertUpdateMetaTest {
   }
 
   @BeforeEach
-  void setUp() {
+  void setUp() throws Exception {
     variables = new Variables();
     PipelineMeta pipelineMeta = new PipelineMeta();
     pipelineMeta.setName("delete1");
@@ -105,6 +105,7 @@ class InsertUpdateMetaTest {
             mockHelper.logChannelFactory.create(Mockito.any(), Mockito.any(ILoggingObject.class)))
         .thenReturn(mockHelper.iLogChannel);
     Mockito.when(mockHelper.transformMeta.getTransform()).thenReturn(new InsertUpdateMeta());
+    setUpLoadSave();
   }
 
   @AfterEach
@@ -130,8 +131,7 @@ class InsertUpdateMetaTest {
     assertThrows(Exception.class, () -> umi.getCommitSizeVar(upd));
   }
 
-  @BeforeEach
-  void setUpLoadSave() throws Exception {
+  private void setUpLoadSave() throws Exception {
 
     List<String> attributes =
         Arrays.asList(

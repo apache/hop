@@ -65,8 +65,7 @@ class ActionAirflowTriggerDagRunDialogUiTest extends SwtBotTestBase {
   private static final Class<?> PKG = ActionAirflowTriggerDagRun.class;
   private static final String CONNECTION = "airflow";
 
-  @BeforeAll
-  static void registerActionWidgets() {
+  private static void registerActionWidgets() {
     GuiRegistry registry = GuiRegistry.getInstance();
     if (registry.findGuiElements(
             ActionAirflowTriggerDagRun.class.getName(),
@@ -96,6 +95,7 @@ class ActionAirflowTriggerDagRunDialogUiTest extends SwtBotTestBase {
         .thenReturn(new MultiMetadataProvider(variables, metadataProvider));
     when(hopGui.getVariables()).thenReturn(variables);
     setHopGui(hopGui);
+    registerActionWidgets();
   }
 
   @AfterAll

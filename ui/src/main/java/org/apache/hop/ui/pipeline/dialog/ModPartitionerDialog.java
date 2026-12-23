@@ -80,7 +80,7 @@ public class ModPartitionerDialog extends BaseTransformDialog {
 
     shell = new Shell(parent, SWT.DIALOG_TRIM | SWT.RESIZE | SWT.MIN | SWT.MAX);
     PropsUi.setLook(shell);
-    setShellImage(shell);
+    addHelpButtonAndImage(shell);
 
     ModifyListener lsMod = e -> partitioningMeta.hasChanged(true);
     changed = partitioningMeta.hasChanged();
@@ -168,7 +168,7 @@ public class ModPartitionerDialog extends BaseTransformDialog {
     dispose();
   }
 
-  private void setShellImage(Shell shell) {
+  private void addHelpButtonAndImage(Shell shell) {
     IPlugin plugin =
         PluginRegistry.getInstance().getPlugin(PartitionerPluginType.class, partitioner.getId());
     if (plugin != null && !Utils.isEmpty(plugin.getDocumentationUrl())) {

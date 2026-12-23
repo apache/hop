@@ -140,8 +140,7 @@ public class HopXmlSchemaValidator {
 
   /** A hop or error handling that names a transform or action that isn't there. */
   private static final Pattern MISSING_NAME =
-      Pattern.compile(
-          "cvc-identity-constraint\\.4\\.3: Key '([^']*)' with value '(.*)' not found.*");
+      Pattern.compile("cvc-identity-constraint\\.4\\.3: Key '([^']*)' with value '(.*)' not found");
 
   private final SchemaFactory schemaFactory;
   private final Map<String, Schema> schemas = new HashMap<>();
@@ -242,7 +241,7 @@ public class HopXmlSchemaValidator {
     List<Finding> located = new ArrayList<>(findings.size());
     for (Finding finding : findings) {
       Matcher matcher = MISSING_NAME.matcher(finding.message());
-      boolean missingName = matcher.matches() && finding.part() == null;
+      boolean missingName = matcher.lookingAt() && finding.part() == null;
       Deque<int[]> places =
           missingName ? references.get(matcher.group(1) + "/" + matcher.group(2)) : null;
       int[] place = places == null ? null : places.poll();

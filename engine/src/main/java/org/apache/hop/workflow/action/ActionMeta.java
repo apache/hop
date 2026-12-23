@@ -260,10 +260,9 @@ public class ActionMeta
   }
 
   public boolean equals(Object o) {
-    if (o == null) {
+    if (!(o instanceof ActionMeta je)) {
       return false;
     }
-    ActionMeta je = (ActionMeta) o;
     return je.action.getName().equalsIgnoreCase(action.getName());
   }
 

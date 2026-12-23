@@ -43,6 +43,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.annotations.Transform;
@@ -143,7 +144,7 @@ class WatchFilesSftpIntegrationTest {
   void createOwnedDirectory() throws Exception {
     String base = required("WATCHFILES_SFTP_ROOT");
     assertTrue(base.startsWith("/") && base.length() > 1, "Use an absolute dedicated test root");
-    remotePath = base.replaceAll("/+$", "") + "/case-" + UUID.randomUUID();
+    remotePath = StringUtils.stripEnd(base, "/") + "/case-" + UUID.randomUUID();
     remote = HopVfs.getFileObject(PRODUCER + "://" + remotePath, variables());
     remote.createFolder();
   }

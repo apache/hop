@@ -49,6 +49,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -143,22 +144,13 @@ class MarketplaceExclusivityTest {
 
   private void assertRejected(final String candidate, final boolean explicitCandidate)
       throws Exception {
-    final var error =
-        assertThrows(
-            HopException.class,
-            () -> {
-              if (explicitCandidate) {
-                installer.install(
-                    coordinates(candidate),
-                    true,
-                    null,
-                    null,
-                    IInstallListener.NONE,
-                    info(candidate));
-              } else {
-                installer.install(coordinates(candidate), true);
-              }
-            });
+    final var target = coordinates(candidate);
+    final var catalogEntry = info(candidate);
+    final Executable install =
+        explicitCandidate
+            ? () -> installer.install(target, true, null, null, IInstallListener.NONE, catalogEntry)
+            : () -> installer.install(target, true);
+    final var error = assertThrows(HopException.class, install);
     assertTrue(error.getMessage().contains("mutually exclusive"), error.getMessage());
     assertTrue(error.getMessage().contains(candidate), error.getMessage());
     assertEquals(0, downloads.get());

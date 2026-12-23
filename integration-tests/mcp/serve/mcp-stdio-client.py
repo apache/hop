@@ -36,7 +36,8 @@ import threading
 TIMEOUT = 120
 # The last one is a password the propose run gives as a value, which the server refuses
 SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretValue"]
-READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_metadata_schema", "validate_file"]
+READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema", "get_metadata_schema",
+              "validate_file"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
                  "get_proposal", "list_proposals", "get_transform", "get_action"]
 APPLIED_CONNECTION = "mcp-applied-connection"
@@ -230,6 +231,68 @@ def propose(client, tools):
         "type": "rdbms", "object": connection("warehouse", "${WAREHOUSE_PASSWORD}")})
     check(error and "already has a rdbms object named 'warehouse'" in message,
           "an existing connection is not proposed again: %s" % message)
+
+    component_schemas(client)
+
+
+# Text keys whose setter takes only some values, and throws on others
+SAMPLES = {("SnowflakeBulkLoader", "data_type"): "csv",
+           ("SnowflakeBulkLoader", "location_type"): "user",
+           ("SnowflakeBulkLoader", "on_error"): "abort"}
+
+
+def sample(plugin_id, prop):
+    """A value of the type of a key of get_component_schema."""
+    return SAMPLES.get((plugin_id, prop["key"])) or {
+        "boolean": "Y", "integer": "2", "number": "2.5", "text": "text"}.get(
+        prop["type"]) or prop["values"][0]
+
+
+def component_schemas(client):
+    error, table_input = client.call("get_component_schema",
+                                     {"kind": "transform", "pluginId": "TableInput"})
+    keys = {} if error else {p["key"]: p for p in table_input["properties"]}
+    check(not error and table_input["name"] == "Table input" and keys.get("sql", {}).get("type") == "text"
+          and keys.get("connection", {}).get("type") == "text"
+          and keys.get("execute_each_row", {}).get("type") == "boolean",
+          "get_component_schema gives the keys of TableInput: %s" % (table_input if error else keys))
+    error, with_xsd = client.call("get_component_schema",
+                                  {"kind": "transform", "pluginId": "TableInput", "xmlSchema": True})
+    check(not error and "http://www.w3.org/2001/XMLSchema" in with_xsd.get("xmlSchema", ""),
+          "get_component_schema gives the XML Schema of TableInput on request")
+    error, message = client.call("get_component_schema", {"kind": "action", "pluginId": "TableInput"})
+    check(error and "action-type" in message, "an unknown plugin is refused: %s" % message)
+
+    # Every key of every plugin is one the edits set: added with a value of its type, none is left
+    # out
+    for kind, label, tool, path in [
+            ("transform", "transform-type", "propose_pipeline_change", "subject/load-orders.hpl"),
+            ("action", "action-type", "propose_workflow_change", "subject/run-load.hwf")]:
+        _, types = client.call("list_nodes", {"label": label, "limit": 1000})
+        plugin_ids = [node["id"].split(":", 1)[1] for node in types["nodes"]]
+        refused, failed, checked = [], [], 0
+        for plugin_id in plugin_ids:
+            error, schema = client.call("get_component_schema", {"kind": kind, "pluginId": plugin_id})
+            if error:
+                failed.append("%s: %s" % (plugin_id, schema))
+                continue
+            values = {p["key"]: sample(plugin_id, p) for p in schema["properties"]}
+            if not values:
+                continue
+            error, proposal = client.call(tool, {"path": path, "edits": [
+                {"op": "add_" + kind, "name": "Schema check", "pluginId": plugin_id,
+                 "x": 900, "y": 900, "properties": values}]})
+            text = proposal if error else " ".join(proposal.get("warnings", []))
+            if "can't be set" in text or "None of the properties" in text:
+                refused.append("%s: %s" % (plugin_id, text[:300]))
+            elif error:
+                # Not about the keys: shown, for a person to look at
+                print("Not checked, %s %s: %s" % (kind, plugin_id, text[:300]), flush=True)
+                continue
+            checked += 1
+        print("Checked the keys of %d of %d %s plugins" % (checked, len(plugin_ids), kind), flush=True)
+        check(checked > 10 and not refused and not failed,
+              "every %s key get_component_schema lists is set: %s" % (kind, (refused + failed)[:10]))
 
 
 def validate(client):

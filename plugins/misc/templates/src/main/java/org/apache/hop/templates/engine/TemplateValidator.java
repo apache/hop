@@ -60,7 +60,7 @@ public final class TemplateValidator {
           Pattern.DOTALL);
 
   private static final Pattern VARIABLE_NAME =
-      Pattern.compile("<variable_name>\\s*([^<$]+?)\\s*</variable_name>");
+      Pattern.compile("<variable_name>\\s*+([^<$]*[^<$\\s])\\s*</variable_name>");
 
   /** The variables a run configuration sets: {@code "configurationVariables": [{"name": ...}]}. */
   private static final Pattern CONFIGURATION_VARIABLES =

@@ -253,7 +253,8 @@ def main():
 
         status, _, body = send("tools/list", bearer=reader, request_id=2)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
-        check(tools == ["list_nodes", "get_node", "search_nodes", "get_metadata_schema",
+        check(tools == ["list_nodes", "get_node", "search_nodes", "get_component_schema",
+                        "get_metadata_schema",
                         "validate_file"],
               "a token with hop.read only gets the read tools: %s" % tools)
 
@@ -293,7 +294,8 @@ def main():
         bob = token(key, scope="hop.propose", sub="bob")
         status, _, body = send("tools/list", bearer=alice, request_id=5)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
-        check(tools == ["list_nodes", "get_node", "search_nodes", "get_metadata_schema",
+        check(tools == ["list_nodes", "get_node", "search_nodes", "get_component_schema",
+                        "get_metadata_schema",
                         "validate_file", "propose_pipeline_change", "propose_workflow_change",
                         "propose_metadata_object", "get_proposal", "list_proposals",
                         "get_transform", "get_action"],

@@ -26,6 +26,7 @@ import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Iterator;
+import java.util.stream.Collectors;
 import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
@@ -244,7 +245,12 @@ public final class HopMetadataFileLoader {
     if (Utils.isEmpty(message)) {
       message = root.getClass().getSimpleName();
     }
-    return message.trim().replaceAll("\\s*\\R\\s*", " ");
+    // One line: each line without the spaces around it, and no empty lines
+    return message
+        .lines()
+        .map(String::strip)
+        .filter(line -> !line.isEmpty())
+        .collect(Collectors.joining(" "));
   }
 
   /**

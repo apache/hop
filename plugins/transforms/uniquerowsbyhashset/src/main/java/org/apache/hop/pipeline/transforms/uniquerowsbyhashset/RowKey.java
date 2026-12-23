@@ -52,9 +52,12 @@ class RowKey {
 
   @Override
   public boolean equals(Object obj) {
+    if (!(obj instanceof RowKey other)) {
+      return false;
+    }
     if (storeValues) {
       // deep used because Binary type is a native byte[]
-      return Arrays.deepEquals(storedFieldValues, ((RowKey) obj).storedFieldValues);
+      return Arrays.deepEquals(storedFieldValues, other.storedFieldValues);
     } else {
       return true;
     }

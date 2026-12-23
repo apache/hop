@@ -194,6 +194,20 @@ public abstract class ActionBase
    */
   protected ActionBase(ActionBase b) {
     this(b.name, b.description, b.pluginId);
+    this.changed = b.changed;
+    this.parentWorkflow = b.parentWorkflow;
+    this.parentWorkflowMeta = b.parentWorkflowMeta;
+    this.containerObjectId = b.containerObjectId;
+    this.metadataProvider = b.metadataProvider;
+    // As in clone(): the attributes are copied deeply, the runtime extension data shallowly
+    if (b.attributesMap != null) {
+      b.attributesMap.forEach(
+          (group, attributes) ->
+              this.attributesMap.put(group, attributes == null ? null : new HashMap<>(attributes)));
+    }
+    if (b.extensionDataMap != null) {
+      this.extensionDataMap.putAll(b.extensionDataMap);
+    }
   }
 
   /**

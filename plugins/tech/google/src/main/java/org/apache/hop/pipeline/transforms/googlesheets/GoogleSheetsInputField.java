@@ -110,10 +110,11 @@ public class GoogleSheetsInputField /*implements Cloneable, ITextFileInputField*
     this.groupSymbol = field.getGroupSymbol();
     this.decimalSymbol = field.getDecimalSymbol();
     this.currencySymbol = field.getCurrencySymbol();
-    this.precision = -field.getPrecision();
+    this.precision = field.getPrecision();
     this.repeat = field.isRepeat();
     this.nullString = field.getNullString();
     this.ifNullValue = field.getIfNullValue();
+    this.samples = field.samples == null ? null : field.samples.clone();
   }
 
   public int compare(Object obj) {
@@ -122,20 +123,9 @@ public class GoogleSheetsInputField /*implements Cloneable, ITextFileInputField*
     return position - field.getPosition();
   }
 
-  public boolean equal(Object obj) {
-    GoogleSheetsInputField field = (GoogleSheetsInputField) obj;
-
-    return (position == field.getPosition());
-  }
-
   @Override
   public Object clone() {
-    try {
-      Object retval = super.clone();
-      return retval;
-    } catch (CloneNotSupportedException e) {
-      return null;
-    }
+    return new GoogleSheetsInputField(this);
   }
 
   public int getPosition() {

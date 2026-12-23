@@ -85,6 +85,10 @@ public class RemoteHopServer {
   // HopServer.* keys used by the operations that were moved here from HopServerMeta.
   private static final Class<?> PKG = HopServerMeta.class;
 
+  /** The encoding in an XML declaration: {@code <?xml version="1.0" encoding="UTF-8"?>}. */
+  private static final Pattern XML_DECLARATION_ENCODING =
+      Pattern.compile("<\\?xml[^>]*\\sencoding=\"([^\"]+)\"");
+
   /** A variable to configure the number of retries for Hop server to send data */
   @Variable(
       value = "0",
@@ -240,11 +244,11 @@ public class RemoteHopServer {
     }
   }
 
-  private String getXmlEncoding(String xml) {
-    Pattern xmlHeadPattern = Pattern.compile("<\\?xml.* encoding=\"(.*)\"");
-    Matcher matcher = xmlHeadPattern.matcher(xml);
+  /** The encoding the XML declaration names, or UTF-8 without one. */
+  static String getXmlEncoding(String xml) {
+    Matcher matcher = XML_DECLARATION_ENCODING.matcher(xml);
     if (matcher.find()) {
-      return matcher.group();
+      return matcher.group(1);
     }
 
     return Const.UTF_8;

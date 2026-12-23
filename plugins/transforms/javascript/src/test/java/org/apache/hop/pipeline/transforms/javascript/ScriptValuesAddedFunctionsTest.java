@@ -18,9 +18,12 @@
 package org.apache.hop.pipeline.transforms.javascript;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -28,6 +31,8 @@ import java.util.Calendar;
 import java.util.Date;
 import org.apache.commons.lang3.time.DateFormatUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mozilla.javascript.Context;
 import org.mozilla.javascript.EvaluatorException;
 
 class ScriptValuesAddedFunctionsTest {
@@ -95,5 +100,25 @@ class ScriptValuesAddedFunctionsTest {
         EvaluatorException.class, () -> ScriptValuesAddedFunctions.truncDate(truncatedToMs, 6));
     assertThrows(
         EvaluatorException.class, () -> ScriptValuesAddedFunctions.truncDate(truncatedToMs, -7));
+  }
+
+  @Test
+  void loadFileContentWithoutAnEncodingUsesTheDefault(@TempDir Path folder) throws Exception {
+    Path file = folder.resolve("content.txt");
+    Files.writeString(file, "hello");
+
+    Object[] withNull = {file.toString(), null};
+    Object[] withUndefined = {file.toString(), Context.getUndefinedValue()};
+
+    assertEquals("hello", ScriptValuesAddedFunctions.loadFileContent(null, null, withNull, null));
+    assertEquals(
+        "hello", ScriptValuesAddedFunctions.loadFileContent(null, null, withUndefined, null));
+  }
+
+  @Test
+  void loadFileContentOfNoFileIsNull() {
+    Object[] args = {null, "UTF-8"};
+
+    assertNull(ScriptValuesAddedFunctions.loadFileContent(null, null, args, null));
   }
 }

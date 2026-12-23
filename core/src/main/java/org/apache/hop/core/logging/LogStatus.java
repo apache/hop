@@ -41,10 +41,6 @@ public enum LogStatus {
     return status;
   }
 
-  public boolean equals(LogStatus logStatus) {
-    return status.equalsIgnoreCase(logStatus.status);
-  }
-
   /**
    * Find the LogStatus based on the string description of the status.
    *

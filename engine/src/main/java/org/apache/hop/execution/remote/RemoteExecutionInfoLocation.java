@@ -102,6 +102,10 @@ public class RemoteExecutionInfoLocation implements IExecutionInfoLocation {
     this.pluginName = location.pluginName;
     this.serverName = location.serverName;
     this.locationName = location.locationName;
+    // Set by initialize()
+    this.server = null;
+    this.actualLocationName = null;
+    this.variables = null;
   }
 
   @Override

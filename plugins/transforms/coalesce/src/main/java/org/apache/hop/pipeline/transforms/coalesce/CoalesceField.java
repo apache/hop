@@ -100,10 +100,22 @@ public class CoalesceField implements Cloneable {
     // Rebuild cache
     cache = new ArrayList<>();
     if (inputFields != null) {
-      for (String field : inputFields.split("\\s*,\\s*")) {
-        this.cache.add(field);
-      }
+      cache.addAll(List.of(splitFieldNames(inputFields)));
     }
+  }
+
+  /**
+   * The names in a comma separated list of fields, without the spaces around each name.
+   *
+   * @param fields the comma separated field names
+   * @return the field names, in order
+   */
+  public static String[] splitFieldNames(String fields) {
+    String[] names = fields.strip().split(",");
+    for (int i = 0; i < names.length; i++) {
+      names[i] = names[i].strip();
+    }
+    return names;
   }
 
   public List<String> getInputFieldNames() {

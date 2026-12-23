@@ -419,7 +419,7 @@ public final class AgeCypher {
   }
 
   private static final Pattern INDEXED_PROPERTY =
-      Pattern.compile("properties, '\"((?:[^\"\\\\]|\\\\.)*)\"'::agtype");
+      Pattern.compile("properties, '\"((?:[^\"\\\\]|\\\\.)*+)\"'::agtype");
 
   /**
    * The properties a PostgreSQL index on a label table covers, from its definition: the properties

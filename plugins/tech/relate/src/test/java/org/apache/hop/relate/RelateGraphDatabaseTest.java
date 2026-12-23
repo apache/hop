@@ -251,7 +251,7 @@ class RelateGraphDatabaseTest {
   void theTestReportsTheVersionAndTheStore() throws Exception {
     RelateGraphDatabase database = new RelateGraphDatabase();
     String result = database.test(RelateTestSupport.variables(), "graph");
-    assertTrue(result.matches("Relate \\d+\\.\\d+.*, in memory \\(graph\\)"), result);
+    assertTrue(result.matches("Relate \\d++\\.\\d++.*, in memory \\(graph\\)"), result);
 
     database.setLocation(folder.resolve("tested.rl").toString());
     result = new GraphDatabaseMeta("graph", database).test(RelateTestSupport.variables());

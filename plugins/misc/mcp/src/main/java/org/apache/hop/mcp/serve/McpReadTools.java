@@ -106,8 +106,8 @@ public final class McpReadTools {
 
   /**
    * The tools, as far as the store can answer them: search only for a store that can search, the
-   * metadata schemas when there is metadata to describe, and validate_file when there is a project
-   * whose files it can validate.
+   * property keys of the transform and action plugins, the metadata schemas when there is metadata
+   * to describe, and validate_file when there is a project whose files it can validate.
    */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
@@ -176,6 +176,7 @@ public final class McpReadTools {
               redactor,
               this::searchNodes));
     }
+    tools.add(McpComponentTools.specification(jsonMapper));
     if (metadataProvider != null) {
       tools.add(McpMetadataTools.schemaTool(jsonMapper, metadataProvider));
     }

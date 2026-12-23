@@ -452,13 +452,24 @@ public record HopDagSettings(
     return null;
   }
 
+  /** A value without the L and W letters after its day number: 15W is 15, LW stays LW. */
+  static String withoutDayLetters(String value) {
+    int end = value.length();
+    while (end > 0 && "LWlw".indexOf(value.charAt(end - 1)) >= 0) {
+      end--;
+    }
+    boolean afterDayNumber =
+        end > 0 && value.charAt(end - 1) >= '0' && value.charAt(end - 1) <= '9';
+    return afterDayNumber ? value.substring(0, end) : value;
+  }
+
   /** True when the numbers and names of one element of a cron field fit that field. */
   private static boolean inRange(String element, int field) {
     // The step, and the n of L-n or #n, are no values of the field
     String values = element.replaceAll("[/#]\\d+$", "").replaceAll("^[Ll]-\\d+$", "");
     for (String value : values.split("-")) {
       // L and W after a day number, or L and LW on their own
-      String plain = value.replaceAll("(?<=\\d)[LWlw]+$", "");
+      String plain = withoutDayLetters(value);
       if (plain.isEmpty() || plain.equals("*") || plain.equals("?") || plain.matches("[LWlw]+")) {
         continue;
       }

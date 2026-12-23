@@ -76,19 +76,24 @@ public abstract class HopWebTestBase {
    */
   @AfterEach
   void failOnCrashes() {
-    List<String> crashes = serverCrashes();
-    List<String> browserErrors = BrowserConsole.errors(driver);
-    String errorDialog = openErrorDialog();
-    assertTrue(
-        crashes.isEmpty() && browserErrors.isEmpty() && errorDialog == null,
-        () ->
-            "Hop Web reported failures during this test:"
-                + (crashes.isEmpty() ? "" : "\n  server: " + String.join("\n          ", crashes))
-                + (browserErrors.isEmpty()
-                    ? ""
-                    : "\n  browser: " + String.join("\n           ", browserErrors))
-                + (errorDialog == null ? "" : "\n  dialog: " + errorDialog)
-                + serverLogForServerErrors(browserErrors));
+    // Look for an error dialog before the leftover dialogs are closed
+    try {
+      List<String> crashes = serverCrashes();
+      List<String> browserErrors = BrowserConsole.errors(driver);
+      String errorDialog = openErrorDialog();
+      assertTrue(
+          crashes.isEmpty() && browserErrors.isEmpty() && errorDialog == null,
+          () ->
+              "Hop Web reported failures during this test:"
+                  + (crashes.isEmpty() ? "" : "\n  server: " + String.join("\n          ", crashes))
+                  + (browserErrors.isEmpty()
+                      ? ""
+                      : "\n  browser: " + String.join("\n           ", browserErrors))
+                  + (errorDialog == null ? "" : "\n  dialog: " + errorDialog)
+                  + serverLogForServerErrors(browserErrors));
+    } finally {
+      closeLeftoverDialogs();
+    }
   }
 
   /**
@@ -130,8 +135,7 @@ public abstract class HopWebTestBase {
     return ServerLog.crashes(log.substring(serverLogMark));
   }
 
-  @AfterEach
-  void closeLeftoverDialogs() {
+  private void closeLeftoverDialogs() {
     try {
       hopGui.closeAllDialogs();
     } catch (RuntimeException e) {

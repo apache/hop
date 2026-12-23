@@ -143,12 +143,6 @@ public class TextFileField implements Cloneable {
     return name.compareTo(field.getName());
   }
 
-  public boolean equal(Object obj) {
-    TextFileField field = (TextFileField) obj;
-
-    return name.equals(field.getName());
-  }
-
   @Override
   public Object clone() {
     return new TextFileField(this);

@@ -38,6 +38,7 @@ import org.apache.hop.mongo.metadata.MongoDbConnection;
 import org.apache.hop.mongo.wrapper.MongoClientWrapper;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.mongodboutput.MongoDbOutputDialog;
 import org.apache.hop.ui.core.ConstUi;
 import org.apache.hop.ui.core.PropsUi;
 import org.apache.hop.ui.core.dialog.BaseDialog;
@@ -843,88 +844,8 @@ public class MongoDbDeleteDialog extends BaseTransformDialog {
     return val;
   }
 
-  private static enum Element {
-    OPEN_BRACE,
-    CLOSE_BRACE,
-    OPEN_BRACKET,
-    CLOSE_BRACKET,
-    COMMA
-  }
-
-  private static void pad(StringBuffer toPad, int numBlanks) {
-    for (int i = 0; i < numBlanks; i++) {
-      toPad.append(' ');
-    }
-  }
-
   public static String prettyPrintDocStructure(String toFormat) {
-    StringBuffer result = new StringBuffer();
-    int indent = 0;
-    String source = toFormat.replaceAll("[ ]*,", ","); // $NON-NLS-1$ //$NON-NLS-2$
-    Element next = Element.OPEN_BRACE;
-
-    while (!source.isEmpty()) {
-      source = source.trim();
-      String toIndent = ""; // $NON-NLS-1$
-      int minIndex = Integer.MAX_VALUE;
-      char targetChar = '{';
-      if (source.indexOf('{') > -1 && source.indexOf('{') < minIndex) {
-        next = Element.OPEN_BRACE;
-        minIndex = source.indexOf('{');
-        targetChar = '{';
-      }
-      if (source.indexOf('}') > -1 && source.indexOf('}') < minIndex) {
-        next = Element.CLOSE_BRACE;
-        minIndex = source.indexOf('}');
-        targetChar = '}';
-      }
-      if (source.indexOf('[') > -1 && source.indexOf('[') < minIndex) {
-        next = Element.OPEN_BRACKET;
-        minIndex = source.indexOf('[');
-        targetChar = '[';
-      }
-      if (source.indexOf(']') > -1 && source.indexOf(']') < minIndex) {
-        next = Element.CLOSE_BRACKET;
-        minIndex = source.indexOf(']');
-        targetChar = ']';
-      }
-      if (source.indexOf(',') > -1 && source.indexOf(',') < minIndex) {
-        next = Element.COMMA;
-        minIndex = source.indexOf(',');
-        targetChar = ',';
-      }
-
-      if (minIndex == 0) {
-        if (next == Element.CLOSE_BRACE || next == Element.CLOSE_BRACKET) {
-          indent -= 2;
-        }
-        pad(result, indent);
-        String comma = ""; // $NON-NLS-1$
-        int offset = 1;
-        if (source.length() >= 2 && source.charAt(1) == ',') {
-          comma = ","; // $NON-NLS-1$
-          offset = 2;
-        }
-        result.append(targetChar).append(comma).append("\n"); // $NON-NLS-1$
-        source = source.substring(offset);
-      } else {
-        pad(result, indent);
-        if (next == Element.CLOSE_BRACE || next == Element.CLOSE_BRACKET) {
-          toIndent = source.substring(0, minIndex);
-          source = source.substring(minIndex);
-        } else {
-          toIndent = source.substring(0, minIndex + 1);
-          source = source.substring(minIndex + 1);
-        }
-        result.append(toIndent.trim()).append("\n"); // $NON-NLS-1$
-      }
-
-      if (next == Element.OPEN_BRACE || next == Element.OPEN_BRACKET) {
-        indent += 2;
-      }
-    }
-
-    return result.toString();
+    return MongoDbOutputDialog.prettyPrintDocStructure(toFormat);
   }
 
   private void showNoFieldMessageDialog() {

@@ -19,10 +19,6 @@
 package org.apache.hop.core.util;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.apache.commons.io.FileUtils;
 
 public class StorageUnitConverter {
@@ -65,23 +61,45 @@ public class StorageUnitConverter {
    * @return total number of bytes
    */
   public long displaySizeToByteCount(String displaySize) {
-    long returnValue = -1;
     // replace "," for int'l decimal convention
-    String displaySizeDecimal = (displaySize == null) ? "" : displaySize.replace(",", ".");
-    Pattern pattern = Pattern.compile("([\\d.]+)([GMK]?B)", Pattern.CASE_INSENSITIVE);
-    Matcher matcher = pattern.matcher(displaySizeDecimal);
-    Map<String, Integer> powerMap = new HashMap<>();
-    powerMap.put("GB", 3);
-    powerMap.put("MB", 2);
-    powerMap.put("KB", 1);
-    powerMap.put("B", 0);
-    if (matcher.find()) {
-      String number = matcher.group(1);
-      int pow = powerMap.get(matcher.group(2).toUpperCase());
-      BigDecimal bytes = new BigDecimal(number);
-      bytes = bytes.multiply(BigDecimal.valueOf(1024).pow(pow));
-      returnValue = bytes.longValue();
+    String text = (displaySize == null) ? "" : displaySize.replace(",", ".");
+    // The first run of digits and dots that a unit follows
+    int start = 0;
+    while (start < text.length()) {
+      int end = start;
+      while (end < text.length() && isNumberCharacter(text.charAt(end))) {
+        end++;
+      }
+      if (end == start) {
+        start++;
+        continue;
+      }
+      int power = unitPower(text, end);
+      if (power >= 0) {
+        BigDecimal bytes = new BigDecimal(text.substring(start, end));
+        return bytes.multiply(BigDecimal.valueOf(1024).pow(power)).longValue();
+      }
+      start = end;
     }
-    return returnValue;
+    return -1;
+  }
+
+  private static boolean isNumberCharacter(char c) {
+    return (c >= '0' && c <= '9') || c == '.';
+  }
+
+  /** The power of 1024 of the unit at a position: 0 to 3 for B, KB, MB and GB in any case. */
+  private static int unitPower(String text, int index) {
+    if (index >= text.length()) {
+      return -1;
+    }
+    char first = Character.toUpperCase(text.charAt(index));
+    if (first == 'B') {
+      return 0;
+    }
+    int power = "KMG".indexOf(first) + 1;
+    boolean bytesFollow =
+        index + 1 < text.length() && Character.toUpperCase(text.charAt(index + 1)) == 'B';
+    return power > 0 && bytesFollow ? power : -1;
   }
 }

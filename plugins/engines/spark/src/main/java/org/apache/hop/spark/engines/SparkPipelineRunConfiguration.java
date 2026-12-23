@@ -680,10 +680,12 @@ public class SparkPipelineRunConfiguration extends EmptyPipelineRunConfiguration
     this.hadoopConfDir = config.hadoopConfDir;
     // The copy reads its rows from the lines when asked: no rows shared with the original
     this.storedSparkConfigs = config.getStoredSparkConfigs();
+    this.sparkSettings = null;
     this.driverMemory = config.driverMemory;
     this.executorMemory = config.executorMemory;
     this.executorCores = config.executorCores;
     this.storedPathSchemeMap = config.getStoredPathSchemeMap();
+    this.pathSchemes = null;
     this.genericTransformRunMode = config.genericTransformRunMode;
     this.sourcePartitions = config.sourcePartitions;
     this.fuseGenericTransforms = config.fuseGenericTransforms;

@@ -39,7 +39,8 @@ import org.apache.hop.ai.advisor.AiProposal;
 public final class AiProposalTextRecovery {
 
   private static final Pattern PARAMETER =
-      Pattern.compile("^\\s*[-*]?\\s*\\**`?([A-Za-z][\\w.]*)`?\\**\\s*:\\s*(.+?)\\s*$");
+      Pattern.compile(
+          "^\\s*+[-*]?\\s*+\\**+`?([A-Za-z][\\w.]*+)`?\\**+\\s*+:\\s*+(.*\\S|(?<=\\s))\\s*$");
 
   private AiProposalTextRecovery() {}
 

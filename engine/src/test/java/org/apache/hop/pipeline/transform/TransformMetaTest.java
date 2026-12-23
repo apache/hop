@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.transform;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -211,5 +212,14 @@ class TransformMetaTest {
     Map<String, String> group2 = copyAttributesMap.get("group2");
     Assertions.assertEquals("value-2-1", group2.get("key-2-1"));
     Assertions.assertEquals("value-2-2", group2.get("key-2-2"));
+  }
+
+  @Test
+  void aTransformIsNeverEqualToAnotherType() {
+    TransformMeta transform = new TransformMeta();
+    transform.setName("transform");
+
+    Object name = "transform";
+    assertNotEquals(transform, name);
   }
 }
