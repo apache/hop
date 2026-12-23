@@ -169,7 +169,7 @@ final class McpMetadataTools {
 
   /** The propose tool, for the caller the propose tools are for. */
   static SyncToolSpecification proposeTool(McpJsonMapper jsonMapper, McpProposeTools tools) {
-    return McpTools.specification(
+    return McpTools.projectSpecification(
         jsonMapper,
         PROPOSE_METADATA_OBJECT,
         "Propose a new metadata object of the active Hop project, such as a database connection"
@@ -191,6 +191,7 @@ final class McpMetadataTools {
         """,
         McpTools.KEEPS_STATE,
         null,
+        tools.redactor(),
         arguments -> proposeMetadataObject(arguments, tools));
   }
 

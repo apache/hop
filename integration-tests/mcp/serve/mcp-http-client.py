@@ -28,6 +28,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -43,6 +44,22 @@ METADATA_URL = "http://127.0.0.1:18686/.well-known/oauth-protected-resource/mcp"
 SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue"]
 
 failures = []
+
+
+
+# A tool of project text wraps its result for the model: a notice, then the JSON between tags with
+# an id of their own. Programs read the same JSON as structured content.
+WRAPPED = re.compile(r"\A[^\n]+\n<(project-data-[0-9a-f]{16})>\n(.*)\n</\1>\Z", re.S)
+
+
+def payload(answer):
+    text = answer["content"][0]["text"]
+    if "structuredContent" not in answer:
+        return json.loads(text)
+    match = WRAPPED.match(text)
+    if not match or json.loads(match.group(2)) != answer["structuredContent"]:
+        raise RuntimeError("not wrapped as project data: %s" % text[:300])
+    return answer["structuredContent"]
 
 
 def check(ok, message):
@@ -245,7 +262,7 @@ def main():
                                    request_id=3)
             transcript.append(body)
             answer = result(status, body, tool)
-            return json.loads(answer["content"][0]["text"])
+            return payload(answer)
 
         pipelines = call("list_nodes", {"label": "pipeline"})
         ids = [node["id"] for node in pipelines["nodes"]]
@@ -268,7 +285,9 @@ def main():
                                    request_id=4)
             transcript.append(body)
             answer = result(status, body, tool)
-            return answer.get("isError", False), answer["content"][0]["text"]
+            if answer.get("isError", False):
+                return True, answer["content"][0]["text"]
+            return False, json.dumps(payload(answer))
 
         alice = token(key, scope="hop.read hop.propose", sub="alice")
         bob = token(key, scope="hop.propose", sub="bob")

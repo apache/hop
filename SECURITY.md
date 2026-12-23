@@ -48,5 +48,11 @@ it is not a sandbox. Operators exposing Hop on a network should, at minimum:
   workflow action.
 - **Only run pipelines/workflows from trusted authors**, and parameterize any
   variable that may carry untrusted data.
+- **Give `hop mcp serve` only the scopes an agent needs.** Its results carry
+  text that whoever can edit the project wrote, which can hold directions for
+  the agent (prompt injection). Leave *Apply tools* off for an agent that works
+  on a project others can edit, and serve HTTP only behind a TLS proxy. See the
+  threat model in
+  [hop-mcp.adoc](docs/hop-user-manual/modules/ROOT/pages/hop-tools/hop-mcp.adoc).
 
 See [THREAT_MODEL.md](./THREAT_MODEL.md) §10 for the full list.

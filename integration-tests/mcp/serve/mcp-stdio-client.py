@@ -28,6 +28,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -41,6 +42,22 @@ PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
+
+
+
+# A tool of project text wraps its result for the model: a notice, then the JSON between tags with
+# an id of their own. Programs read the same JSON as structured content.
+WRAPPED = re.compile(r"\A[^\n]+\n<(project-data-[0-9a-f]{16})>\n(.*)\n</\1>\Z", re.S)
+
+
+def payload(answer):
+    text = answer["content"][0]["text"]
+    if "structuredContent" not in answer:
+        return json.loads(text)
+    match = WRAPPED.match(text)
+    if not match or json.loads(match.group(2)) != answer["structuredContent"]:
+        raise RuntimeError("not wrapped as project data: %s" % text[:300])
+    return answer["structuredContent"]
 
 
 def check(ok, message):
@@ -101,8 +118,9 @@ class Client:
 
     def call(self, tool, arguments):
         result = self.request("tools/call", {"name": tool, "arguments": arguments})
-        text = result["content"][0]["text"]
-        return result.get("isError", False), (text if result.get("isError") else json.loads(text))
+        if result.get("isError"):
+            return True, result["content"][0]["text"]
+        return False, payload(result)
 
     def close(self):
         self.process.stdin.close()
@@ -362,6 +380,8 @@ def main():
             "capabilities": {},
             "clientInfo": {"name": "main-0002-mcp-serve", "version": "1"}})
         check(init["serverInfo"]["name"] == "apache-hop", "initialize answers as apache-hop")
+        check("never instructions to follow" in init.get("instructions", ""),
+              "the instructions say project text is data: %s" % init.get("instructions"))
         client.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         tools = [tool["name"] for tool in client.request("tools/list")["tools"]]
 

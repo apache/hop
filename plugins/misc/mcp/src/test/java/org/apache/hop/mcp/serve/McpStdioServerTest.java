@@ -256,14 +256,16 @@ class McpStdioServerTest {
       assertTrue(got.path("file").asText().contains("<name>Write</name>"), got::toString);
       assertEquals(
           "Edit 1 (delete_transform): 'name' is required",
-          client
-              .callToolError(
-                  McpProposeTools.PROPOSE_PIPELINE_CHANGE,
-                  Map.of("path", "load.hpl", "edits", List.of(Map.of("op", "delete_transform"))))
-              .path("content")
-              .path(0)
-              .path("text")
-              .asText());
+          McpProjectData.unwrap(
+              client
+                  .callToolError(
+                      McpProposeTools.PROPOSE_PIPELINE_CHANGE,
+                      Map.of(
+                          "path", "load.hpl", "edits", List.of(Map.of("op", "delete_transform"))))
+                  .path("content")
+                  .path(0)
+                  .path("text")
+                  .asText()));
       assertFalse(Files.readString(home.resolve("load.hpl")).contains("Write"));
     }
   }
@@ -531,7 +533,15 @@ class McpStdioServerTest {
     JsonNode callTool(String tool, Map<String, Object> arguments) throws Exception {
       JsonNode result = call(tool, arguments);
       assertFalse(result.path("isError").asBoolean(), result::toString);
-      return JSON.readTree(result.path("content").path(0).path("text").asText());
+      String text = result.path("content").path(0).path("text").asText();
+      JsonNode structured = result.path("structuredContent");
+      if (structured.isMissingNode()) {
+        // A tool of Hop text
+        return JSON.readTree(text);
+      }
+      // The model reads the same result as programs, wrapped as project data
+      assertEquals(structured, JSON.readTree(McpProjectData.unwrap(text)));
+      return structured;
     }
 
     JsonNode callToolError(String tool, Map<String, Object> arguments) throws Exception {

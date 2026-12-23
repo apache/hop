@@ -78,21 +78,23 @@ public final class McpFileTools {
   /** The tools. */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     return List.of(
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             GET_TRANSFORM,
             description("transform", "pipeline", ".hpl", "replace_transform"),
             schema("load/orders" + McpProposeTools.PIPELINE_EXTENSION, "transform"),
             McpTools.READ_ONLY,
             null,
+            redactor,
             this::getTransform),
-        McpTools.specification(
+        McpTools.projectSpecification(
             jsonMapper,
             GET_ACTION,
             description("action", "workflow", ".hwf", "replace_action"),
             schema("main" + McpProposeTools.WORKFLOW_EXTENSION, "action"),
             McpTools.READ_ONLY,
             null,
+            redactor,
             this::getAction));
   }
 

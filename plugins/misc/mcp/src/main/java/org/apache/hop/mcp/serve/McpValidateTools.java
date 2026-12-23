@@ -77,7 +77,7 @@ public final class McpValidateTools {
 
   /** The tool. */
   public SyncToolSpecification specification(McpJsonMapper jsonMapper) {
-    return McpTools.specification(
+    return McpTools.projectSpecification(
         jsonMapper,
         VALIDATE_FILE,
         "Validate a pipeline (.hpl) or workflow (.hwf) of the active Hop project, as 'hop schema"
@@ -97,6 +97,7 @@ public final class McpValidateTools {
         """,
         McpTools.READ_ONLY,
         validator,
+        redactor,
         this::validateFile);
   }
 
