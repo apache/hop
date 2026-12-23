@@ -20,8 +20,11 @@ package org.apache.hop.core.edit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -216,5 +219,171 @@ class MetadataPropertySetterTest {
         "connectionName",
         MetadataPropertySetter.findPropertyField(Settings.class, "connectionName").getName());
     assertNull(MetadataPropertySetter.findPropertyField(Settings.class, "internal"));
+  }
+
+  /** More kinds of properties: wrappers, a list, types the setter leaves alone, inheritance. */
+  @Getter
+  @Setter
+  public static class MoreSettings extends Settings {
+    @HopMetadataProperty private Integer count;
+
+    @HopMetadataProperty private Boolean enabled;
+
+    @HopMetadataProperty private List<String> fields;
+
+    @HopMetadataProperty private float factor;
+
+    @HopMetadataProperty private char separator;
+
+    @HopMetadataProperty private Date since;
+
+    @HopMetadataProperty private Fixed fixed;
+  }
+
+  /** A nested type the setter can't create: it has no constructor without arguments. */
+  @Getter
+  @Setter
+  public static class Fixed {
+    @HopMetadataProperty private String name;
+
+    public Fixed(String name) {
+      this.name = name;
+    }
+  }
+
+  @Test
+  void nothingIsSetWithoutATargetOrProperties() throws Exception {
+    assertEquals(List.of(), MetadataPropertySetter.set(null, Map.of("sql", "x")));
+    assertEquals(List.of(), MetadataPropertySetter.set(new Settings(), null));
+    assertEquals(List.of(), MetadataPropertySetter.keysWithValue(null));
+    assertNull(MetadataPropertySetter.findPropertyField(null, "sql"));
+    assertNull(MetadataPropertySetter.findPropertyField(Settings.class, ""));
+  }
+
+  @Test
+  void aKeyIsTrimmedAndReportedAsItWasGiven() throws Exception {
+    Settings settings = new Settings();
+    Map<String, String> properties = new LinkedHashMap<>();
+    properties.put(" sql ", "SELECT 1");
+    properties.put(" nope ", "x");
+
+    assertEquals(List.of(" nope "), MetadataPropertySetter.set(settings, properties));
+    assertEquals("SELECT 1", settings.getSql());
+  }
+
+  @Test
+  void aDottedKeyThatDoesNotLeadToAPropertyIsNotSet() throws Exception {
+    Settings settings = new Settings();
+    Map<String, String> properties = new LinkedHashMap<>();
+    properties.put("nope.name", "x");
+    properties.put("internal.name", "x");
+
+    assertEquals(
+        List.of("nope.name", "internal.name"), MetadataPropertySetter.set(settings, properties));
+    assertNull(settings.getInternal());
+  }
+
+  @Test
+  void aNestedObjectThatIsThereIsChangedNotReplaced() throws Exception {
+    Settings settings = new Settings();
+    FileSettings file = new FileSettings();
+    file.setSheet("Orders");
+    settings.setFile(file);
+
+    assertEquals(List.of(), MetadataPropertySetter.set(settings, Map.of("file.name", "a.xlsx")));
+    assertSame(file, settings.getFile());
+    assertEquals("a.xlsx", file.getName());
+    assertEquals("Orders", file.getSheet());
+  }
+
+  @Test
+  void aNestedObjectThatCantBeCreatedIsNotSet() throws Exception {
+    MoreSettings settings = new MoreSettings();
+
+    assertEquals(
+        List.of("fixed.name"), MetadataPropertySetter.set(settings, Map.of("fixed.name", "x")));
+    assertNull(settings.getFixed());
+  }
+
+  @Test
+  void wrapperTypesAndInheritedPropertiesAreSet() throws Exception {
+    MoreSettings settings = new MoreSettings();
+    Map<String, String> properties = new LinkedHashMap<>();
+    properties.put("count", "7");
+    properties.put("enabled", "yes");
+    properties.put("sql", "SELECT 2");
+    properties.put("connection", "warehouse");
+
+    assertEquals(List.of(), MetadataPropertySetter.set(settings, properties));
+    assertEquals(7, settings.getCount());
+    assertEquals(Boolean.TRUE, settings.getEnabled());
+    assertEquals("SELECT 2", settings.getSql());
+    assertEquals("warehouse", settings.getConnectionName());
+  }
+
+  @Test
+  void aListAndTypesTheSetterDoesNotKnowAreNotSet() throws Exception {
+    MoreSettings settings = new MoreSettings();
+    Map<String, String> properties = new LinkedHashMap<>();
+    // Text that is not a JSON array: the fields stay as they are
+    properties.put("fields", "id, name");
+    properties.put("factor", "1.5");
+    properties.put("separator", ";");
+    properties.put("since", "2026-01-01");
+
+    assertEquals(
+        List.of("fields", "factor", "separator", "since"),
+        MetadataPropertySetter.set(settings, properties));
+    assertNull(settings.getFields());
+    assertEquals(0f, settings.getFactor());
+    assertEquals('\u0000', settings.getSeparator());
+    assertNull(settings.getSince());
+  }
+
+  @Test
+  void aListThatIsThereIsLeftAloneByAValueThatIsNotAJsonArray() throws Exception {
+    MoreSettings settings = new MoreSettings();
+    List<String> fields = new ArrayList<>(List.of("id"));
+    settings.setFields(fields);
+
+    assertEquals(List.of("fields"), MetadataPropertySetter.set(settings, Map.of("fields", "x")));
+    assertSame(fields, settings.getFields());
+    assertEquals(List.of("id"), settings.getFields());
+  }
+
+  @Test
+  void numbersThatDontFitTheirTypeAreNotSet() throws Exception {
+    for (Map.Entry<String, String> entry :
+        List.of(
+            Map.entry("limit", "3000000000"),
+            Map.entry("limit", "4.5"),
+            Map.entry("size", "12.5"),
+            Map.entry("count", "x"),
+            Map.entry("ratio", "NaN"),
+            Map.entry("ratio", "Infinity"),
+            Map.entry("ratio", "-Infinity"))) {
+      MoreSettings settings = new MoreSettings();
+
+      assertEquals(
+          List.of(entry.getKey()),
+          MetadataPropertySetter.set(settings, Map.of(entry.getKey(), entry.getValue())),
+          entry.toString());
+      assertEquals(0, settings.getLimit());
+      assertNull(settings.getSize());
+      assertNull(settings.getCount());
+      assertNull(settings.getRatio());
+    }
+  }
+
+  @Test
+  void anEnumValueThatMatchesNoConstantIsNotSet() throws Exception {
+    Settings settings = new Settings();
+    Map<String, String> properties = new LinkedHashMap<>();
+    properties.put("format", "xml");
+    properties.put("mode", "slow");
+
+    assertEquals(List.of("format", "mode"), MetadataPropertySetter.set(settings, properties));
+    assertNull(settings.getFormat());
+    assertNull(settings.getMode());
   }
 }
