@@ -48,10 +48,10 @@ public class SalesforceConnection extends HopMetadataBase implements IHopMetadat
   @HopMetadataProperty(key = "username", injectionKey = "USERNAME")
   private String username;
 
-  @HopMetadataProperty(key = "password", injectionKey = "PASSWORD")
+  @HopMetadataProperty(key = "password", injectionKey = "PASSWORD", password = true)
   private String password;
 
-  @HopMetadataProperty(key = "security_token", injectionKey = "SECURITY_TOKEN")
+  @HopMetadataProperty(key = "security_token", injectionKey = "SECURITY_TOKEN", password = true)
   private String securityToken;
 
   @HopMetadataProperty(key = "target_url", injectionKey = "TARGET_URL")
@@ -212,7 +212,8 @@ public class SalesforceConnection extends HopMetadataBase implements IHopMetadat
       String pass = org.apache.hop.core.util.Utils.resolvePassword(variables, this.password);
 
       // Combine password with security token if present
-      String secToken = variables.resolve(this.securityToken);
+      String secToken =
+          org.apache.hop.core.util.Utils.resolvePassword(variables, this.securityToken);
       if (!org.apache.hop.core.util.Utils.isEmpty(secToken)) {
         pass = pass + secToken;
       }

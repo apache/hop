@@ -85,11 +85,11 @@ Server-to-server authentication using only a client ID and client secret. There 
 
 |Password
 |
-|Your Salesforce password (can use variables like `+${SF_PASS}+`)
+|Your Salesforce password (can use variables like `+${SF_PASS}+`). The password is encrypted when saved.
 
 |Security Token (Optional)
 |
-|Your Salesforce security token (if required by your organization)
+|Your Salesforce security token (if required by your organization). The token is encrypted when saved.
 
 |Target URL
 |https://login.salesforce.com/services/Soap/u/64.0

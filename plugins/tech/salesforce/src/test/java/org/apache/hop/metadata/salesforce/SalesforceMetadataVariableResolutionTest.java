@@ -242,6 +242,39 @@ class SalesforceMetadataVariableResolutionTest {
   }
 
   @Test
+  void testSecurityTokenEncryption_encrypted() throws Exception {
+    String encryptedToken = Encr.encryptPasswordIfNotUsingVariables("TOKEN123");
+
+    metadataConnection.setAuthenticationType("USERNAME_PASSWORD");
+    metadataConnection.setUsername("user");
+    metadataConnection.setPassword("password");
+    metadataConnection.setSecurityToken(encryptedToken);
+    metadataConnection.setTargetUrl("https://login.salesforce.com/services/Soap/u/64.0");
+
+    org.apache.hop.pipeline.transforms.salesforce.SalesforceConnection conn =
+        metadataConnection.createConnection(variables, mockLog);
+
+    assertEquals("passwordTOKEN123", conn.getPassword());
+  }
+
+  @Test
+  void testSecurityTokenEncryption_encryptedVariable() throws Exception {
+    variables.setVariable("SF_PASS", Encr.encryptPasswordIfNotUsingVariables("mySecretPass"));
+    variables.setVariable("SF_TOKEN", Encr.encryptPasswordIfNotUsingVariables("mySecretToken"));
+
+    metadataConnection.setAuthenticationType("USERNAME_PASSWORD");
+    metadataConnection.setUsername("user");
+    metadataConnection.setPassword("${SF_PASS}");
+    metadataConnection.setSecurityToken("${SF_TOKEN}");
+    metadataConnection.setTargetUrl("https://login.salesforce.com/services/Soap/u/64.0");
+
+    org.apache.hop.pipeline.transforms.salesforce.SalesforceConnection conn =
+        metadataConnection.createConnection(variables, mockLog);
+
+    assertEquals("mySecretPassmySecretToken", conn.getPassword());
+  }
+
+  @Test
   void testOAuthRefreshToken_optional() throws Exception {
     metadataConnection.setAuthenticationType("OAUTH");
     metadataConnection.setOauthClientId("clientId");
