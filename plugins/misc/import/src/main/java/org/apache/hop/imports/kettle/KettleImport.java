@@ -749,7 +749,7 @@ public class KettleImport extends HopImportBase implements IHopImport {
    */
   private String uniqueSftpConnectionName(String serverName, String transformName) {
     String base = StringUtils.isEmpty(serverName) ? transformName : serverName;
-    String cleaned = base.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("(^-+|-+$)", "");
+    String cleaned = StringUtils.strip(base.toLowerCase().replaceAll("[^a-z0-9]+", "-"), "-");
     String name = "sftp-" + (StringUtils.isEmpty(cleaned) ? CONST_CONNECTION : cleaned);
     String uniqueName = name;
     int copy = 2;

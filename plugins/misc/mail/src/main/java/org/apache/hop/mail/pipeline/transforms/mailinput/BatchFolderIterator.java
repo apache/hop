@@ -21,6 +21,7 @@ import jakarta.mail.Folder;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import java.util.Iterator;
+import java.util.NoSuchElementException;
 
 public class BatchFolderIterator implements Iterator<Message> {
 
@@ -94,6 +95,9 @@ public class BatchFolderIterator implements Iterator<Message> {
 
   @Override
   public Message next() {
+    if (!hasNext()) {
+      throw new NoSuchElementException();
+    }
     return messages[buffIndex++];
   }
 

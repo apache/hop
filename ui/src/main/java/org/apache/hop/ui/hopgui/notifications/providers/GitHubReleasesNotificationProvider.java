@@ -336,7 +336,7 @@ public class GitHubReleasesNotificationProvider implements INotificationProvider
     return remaining != null && "0".equals(remaining.getValue().trim());
   }
 
-  private String truncateBody(String body) {
+  static String truncateBody(String body) {
     if (body == null || body.isEmpty()) {
       return "";
     }
@@ -345,8 +345,8 @@ public class GitHubReleasesNotificationProvider implements INotificationProvider
     String cleaned = body;
     // Replace markdown links with just the link text: [text](url) -> text
     cleaned = cleaned.replaceAll("\\[([^\\]]+)\\]\\([^\\)]+\\)", "$1");
-    // Remove markdown headers but keep the text
-    cleaned = cleaned.replaceAll("#+\\s+", "");
+    // Remove markdown headers but keep the text: only a # at the start of a line starts one
+    cleaned = cleaned.replaceAll("(?m)^[ \\t]*#+\\s+", "");
     // Remove markdown bold/italic but keep text
     cleaned = cleaned.replaceAll("\\*\\*([^*]+)\\*\\*", "$1"); // **bold**
     cleaned = cleaned.replaceAll("\\*([^*]+)\\*", "$1"); // *italic*

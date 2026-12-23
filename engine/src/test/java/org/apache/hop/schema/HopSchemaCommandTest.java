@@ -19,6 +19,7 @@ package org.apache.hop.schema;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -28,9 +29,14 @@ import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.apache.hop.core.config.plugin.IConfigOptions;
+import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.ILogChannel;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
@@ -164,5 +170,67 @@ class HopSchemaCommandTest {
     new CommandLine(command).parseArgs("--validate", "load.hpl", "main.hwf");
 
     assertEquals(List.of("load.hpl", "main.hwf"), command.getValidate());
+  }
+
+  /** Stands in for the -j option the projects plugin adds after the command. */
+  public static final class ProjectOption implements IConfigOptions {
+    @CommandLine.Option(names = "-j")
+    private String project;
+
+    private IHasHopMetadataProvider handledFor;
+
+    @Override
+    public boolean handleOption(
+        ILogChannel log, IHasHopMetadataProvider hasHopMetadataProvider, IVariables variables) {
+      handledFor = hasHopMetadataProvider;
+      variables.setVariable("ENABLED_PROJECT", project);
+      return project != null;
+    }
+  }
+
+  /** Stands in for a -j naming a project that isn't there. */
+  public static final class MissingProjectOption implements IConfigOptions {
+    @CommandLine.Option(names = "-j")
+    private String project;
+
+    @Override
+    public boolean handleOption(
+        ILogChannel log, IHasHopMetadataProvider hasHopMetadataProvider, IVariables variables)
+        throws HopException {
+      throw new HopException("Project 'nope' couldn't be found");
+    }
+  }
+
+  @Test
+  void projectOptionsAfterTheCommandAreHandledBeforeItRuns() throws Exception {
+    HopSchemaCommand command = new HopSchemaCommand();
+    CommandLine commandLine = new CommandLine(command);
+    ProjectOption option = new ProjectOption();
+    commandLine.addMixin("projects", option);
+    Variables variables = new Variables();
+    command.initialize(commandLine, variables, null);
+    command.setOut(new PrintStream(new ByteArrayOutputStream(), true, UTF_8));
+
+    commandLine.parseArgs("-j", "my-project", "--list-xsd");
+    assertEquals(0, command.call());
+
+    assertSame(command, option.handledFor, "the command gets the project's metadata");
+    assertEquals("my-project", variables.getVariable("ENABLED_PROJECT"));
+  }
+
+  @Test
+  void aProjectThatCantBeEnabledEndsTheCommand() throws Exception {
+    HopSchemaCommand command = new HopSchemaCommand();
+    CommandLine commandLine = new CommandLine(command);
+    commandLine.addMixin("projects", new MissingProjectOption());
+    command.initialize(commandLine, new Variables(), null);
+    ByteArrayOutputStream err = new ByteArrayOutputStream();
+    command.setOut(new PrintStream(new ByteArrayOutputStream(), true, UTF_8));
+    command.setErr(new PrintStream(err, true, UTF_8));
+
+    commandLine.parseArgs("--list-xsd");
+    assertEquals(1, command.call());
+    assertTrue(
+        err.toString(UTF_8).contains("Project 'nope' couldn't be found"), err.toString(UTF_8));
   }
 }

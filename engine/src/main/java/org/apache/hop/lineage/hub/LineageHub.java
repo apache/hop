@@ -451,12 +451,14 @@ public final class LineageHub {
     FlushRequest request = new FlushRequest();
     try {
       queue.put(request);
-      if (!running.get()) {
+      if (!running.get() && queue.remove(request)) {
         // The worker stopped while the request was being queued: nobody will pick it up.
-        queue.remove(request);
+        // When it is no longer queued, the worker or stop() took it and will count it down.
         return;
       }
-      request.done.await(60, TimeUnit.SECONDS);
+      if (!request.done.await(60, TimeUnit.SECONDS)) {
+        log.logBasic("Lineage flush gave up waiting after 60 seconds; queued events go out later");
+      }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       log.logDebug(

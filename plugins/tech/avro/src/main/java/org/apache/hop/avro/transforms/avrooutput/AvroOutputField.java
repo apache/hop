@@ -70,6 +70,7 @@ public class AvroOutputField implements Cloneable, Comparable<AvroOutputField> {
     this.name = f.name;
     this.avroName = f.avroName;
     this.avroType = f.avroType;
+    this.avroTypeDesc = f.avroTypeDesc;
     this.nullable = f.nullable;
   }
 
@@ -79,12 +80,6 @@ public class AvroOutputField implements Cloneable, Comparable<AvroOutputField> {
     AvroOutputField field = (AvroOutputField) obj;
 
     return name.compareTo(field.getName());
-  }
-
-  public boolean equal(Object obj) {
-    AvroOutputField field = (AvroOutputField) obj;
-
-    return name.equals(field.getName());
   }
 
   /**

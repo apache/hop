@@ -187,7 +187,8 @@ public class SalesforceInputField implements Cloneable {
     try {
       return (SalesforceInputField) super.clone();
     } catch (CloneNotSupportedException e) {
-      return null;
+      // This class implements Cloneable, so this can not happen
+      throw new IllegalStateException(e);
     }
   }
 

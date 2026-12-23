@@ -35,9 +35,10 @@ import threading
 TIMEOUT = 120
 # The last one is a password the propose run gives as a value, which the server refuses
 SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretValue"]
-READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_metadata_schema", "validate_file"]
+READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema", "get_metadata_schema",
+              "validate_file"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
-                 "get_proposal", "list_proposals"]
+                 "get_proposal", "list_proposals", "get_transform", "get_action"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
@@ -151,6 +152,28 @@ def propose(client, tools):
     check([p["id"] for p in listed["proposals"]] == [proposal["id"]],
           "list_proposals lists the proposal: %s" % listed)
 
+    read_parts(client)
+
+    # The XML get_transform returns is what replace_transform takes: replacing a transform with it
+    # changes nothing, and a change to it is proposed
+    _, read = client.call("get_transform", {"path": path, "name": "Read orders"})
+    xml = read.get("xml", "")
+    error, message = client.call("propose_pipeline_change", {
+        "path": path, "edits": [{"op": "replace_transform", "name": "Read orders",
+                                 "transformXml": xml}]})
+    check(error and "don't change pipeline" in message,
+          "replace_transform with the XML of get_transform changes nothing: %s" % message)
+    error, changed = client.call("propose_pipeline_change", {
+        "path": path, "edits": [{"op": "replace_transform", "name": "Read orders",
+                                 "transformXml": xml.replace("<limit>0</limit>",
+                                                             "<limit>100</limit>")}]})
+    lines = [] if error else [line[0] + line[1:].strip() for line in changed["diff"].split("\n")
+                              if line.startswith(("+", "-"))
+                              and not line.startswith(("+++", "---"))]
+    check(not error and lines == ["-<limit>0</limit>", "+<limit>100</limit>"],
+          "replace_transform with a changed setting of get_transform changes that setting: %s"
+          % (changed if error else lines))
+
     error, message = client.call("propose_pipeline_change", {
         "path": path,
         "edits": [{"op": "add_transform", "name": "Audit2", "pluginId": "Dummy", "x": 1, "y": 1},
@@ -191,6 +214,68 @@ def propose(client, tools):
     check(error and "already has a rdbms object named 'warehouse'" in message,
           "an existing connection is not proposed again: %s" % message)
 
+    component_schemas(client)
+
+
+# Text keys whose setter takes only some values, and throws on others
+SAMPLES = {("SnowflakeBulkLoader", "data_type"): "csv",
+           ("SnowflakeBulkLoader", "location_type"): "user",
+           ("SnowflakeBulkLoader", "on_error"): "abort"}
+
+
+def sample(plugin_id, prop):
+    """A value of the type of a key of get_component_schema."""
+    return SAMPLES.get((plugin_id, prop["key"])) or {
+        "boolean": "Y", "integer": "2", "number": "2.5", "text": "text"}.get(
+        prop["type"]) or prop["values"][0]
+
+
+def component_schemas(client):
+    error, table_input = client.call("get_component_schema",
+                                     {"kind": "transform", "pluginId": "TableInput"})
+    keys = {} if error else {p["key"]: p for p in table_input["properties"]}
+    check(not error and table_input["name"] == "Table input" and keys.get("sql", {}).get("type") == "text"
+          and keys.get("connection", {}).get("type") == "text"
+          and keys.get("execute_each_row", {}).get("type") == "boolean",
+          "get_component_schema gives the keys of TableInput: %s" % (table_input if error else keys))
+    error, with_xsd = client.call("get_component_schema",
+                                  {"kind": "transform", "pluginId": "TableInput", "xmlSchema": True})
+    check(not error and "http://www.w3.org/2001/XMLSchema" in with_xsd.get("xmlSchema", ""),
+          "get_component_schema gives the XML Schema of TableInput on request")
+    error, message = client.call("get_component_schema", {"kind": "action", "pluginId": "TableInput"})
+    check(error and "action-type" in message, "an unknown plugin is refused: %s" % message)
+
+    # Every key of every plugin is one the edits set: added with a value of its type, none is left
+    # out
+    for kind, label, tool, path in [
+            ("transform", "transform-type", "propose_pipeline_change", "subject/load-orders.hpl"),
+            ("action", "action-type", "propose_workflow_change", "subject/run-load.hwf")]:
+        _, types = client.call("list_nodes", {"label": label, "limit": 1000})
+        plugin_ids = [node["id"].split(":", 1)[1] for node in types["nodes"]]
+        refused, failed, checked = [], [], 0
+        for plugin_id in plugin_ids:
+            error, schema = client.call("get_component_schema", {"kind": kind, "pluginId": plugin_id})
+            if error:
+                failed.append("%s: %s" % (plugin_id, schema))
+                continue
+            values = {p["key"]: sample(plugin_id, p) for p in schema["properties"]}
+            if not values:
+                continue
+            error, proposal = client.call(tool, {"path": path, "edits": [
+                {"op": "add_" + kind, "name": "Schema check", "pluginId": plugin_id,
+                 "x": 900, "y": 900, "properties": values}]})
+            text = proposal if error else " ".join(proposal.get("warnings", []))
+            if "can't be set" in text or "None of the properties" in text:
+                refused.append("%s: %s" % (plugin_id, text[:300]))
+            elif error:
+                # Not about the keys: shown, for a person to look at
+                print("Not checked, %s %s: %s" % (kind, plugin_id, text[:300]), flush=True)
+                continue
+            checked += 1
+        print("Checked the keys of %d of %d %s plugins" % (checked, len(plugin_ids), kind), flush=True)
+        check(checked > 10 and not refused and not failed,
+              "every %s key get_component_schema lists is set: %s" % (kind, (refused + failed)[:10]))
+
 
 def validate(client):
     # load-orders.hpl was written by hand with two settings Hop no longer has; its connection is
@@ -216,6 +301,39 @@ def validate(client):
     error, message = client.call("validate_file", {"path": "../mcp/subject/load-orders.hpl"})
     check(error and "leave the project home" in message,
           "validate_file refuses a path outside the project home: %s" % message)
+
+
+def read_parts(client):
+    # Propose tools: they serve settings, which the read tools don't. The transform as Hop writes it: the setting TableInput doesn't have is gone, the variable
+    # name in the SQL is no secret
+    error, result = client.call("get_transform",
+                                {"path": "subject/load-orders.hpl", "name": "read orders"})
+    xml = "" if error else result["xml"]
+    check(not error and result["name"] == "Read orders" and result["pluginId"] == "TableInput"
+          and xml.startswith("<transform>") and xml.endswith("</transform>"),
+          "get_transform returns the transform element of Read orders: %s" % result)
+    check("<connection>warehouse</connection>" in xml
+          and "<sql>SELECT * FROM orders WHERE token = &#39;${WAREHOUSE_PASSWORD}&#39;</sql>" in xml
+          and "lazy_conversion_active" not in xml,
+          "get_transform gives the settings as Hop writes them: %s" % xml)
+
+    error, result = client.call("get_action",
+                                {"path": "subject/run-load.hwf", "name": "Load the orders"})
+    check(not error and result["pluginId"] == "PIPELINE" and result["xml"].startswith("<action>")
+          and "<filename>${PROJECT_HOME}/subject/load-orders.hpl</filename>" in result["xml"],
+          "get_action returns the action element of Load the orders: %s" % result)
+
+    error, message = client.call("get_transform",
+                                 {"path": "subject/load-orders.hpl", "name": "Write orders"})
+    check(error and "Read orders, Done" in message,
+          "get_transform of a name that isn't there lists the names: %s" % message)
+    error, message = client.call("get_transform",
+                                 {"path": "archive/old-load.hpl", "name": "Read orders"})
+    check(error and "excluded" in message, "get_transform refuses an excluded file: %s" % message)
+    error, message = client.call("get_action",
+                                 {"path": "../mcp/subject/run-load.hwf", "name": "Start"})
+    check(error and "leave the project home" in message,
+          "get_action refuses a path outside the project home: %s" % message)
 
 
 def connection(name, password):

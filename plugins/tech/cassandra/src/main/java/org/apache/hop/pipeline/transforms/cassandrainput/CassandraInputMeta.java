@@ -242,7 +242,7 @@ public class CassandraInputMeta extends BaseTransformMeta<CassandraInput, Cassan
       }
 
       // Remove leading/trailing spaces and newlines in the table name
-      tableName = tableName.replaceFirst("^\\s+", "").replaceFirst("\\s+$", "");
+      tableName = tableName.strip();
 
       // is there a FIRST clause?
       if (subQ.toLowerCase().contains("first ")) {

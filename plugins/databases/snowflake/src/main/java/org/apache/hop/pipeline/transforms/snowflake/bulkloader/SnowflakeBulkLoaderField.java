@@ -58,7 +58,8 @@ public class SnowflakeBulkLoaderField implements Cloneable {
     try {
       return super.clone();
     } catch (CloneNotSupportedException e) {
-      return null;
+      // This class implements Cloneable, so this can not happen
+      throw new IllegalStateException(e);
     }
   }
 

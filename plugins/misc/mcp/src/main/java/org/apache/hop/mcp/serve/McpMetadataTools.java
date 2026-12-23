@@ -42,6 +42,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.TranslateUtil;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.metadata.api.HopMetadata;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadata;
@@ -655,7 +656,7 @@ final class McpMetadataTools {
     } catch (Exception e) {
       throw new HopException("Unable to find the metadata folder of the active project", e);
     }
-    if (tools.excludedFiles() != null && tools.excludedFiles().matcher(path).matches()) {
+    if (McpConfiguration.isExcluded(tools.excludedFiles(), path)) {
       throw new IllegalArgumentException("'" + path + "' is excluded by the MCP configuration");
     }
     String existing = jsonSerializer.findFilename(name);

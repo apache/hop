@@ -85,6 +85,12 @@ class BeamElasticsearchConfigTest {
             "http://localhost:9200", "${MISSING}", null, null),
         org.junit.jupiter.params.provider.Arguments.of(
             "http://localhost:9200", "documents/_bulk", null, null),
+        // A line break of its own is whitespace too, also with more than one
+        org.junit.jupiter.params.provider.Arguments.of(
+            "http://localhost:9200", "docu\n\nments", null, null),
+        // An unresolved variable on the second line of a value
+        org.junit.jupiter.params.provider.Arguments.of(
+            "http://localhost:9200", "documents", "reader", "first line\n%%MISSING_SECRET%%"),
         org.junit.jupiter.params.provider.Arguments.of(
             "http://localhost:9200", "documents", "reader", null),
         org.junit.jupiter.params.provider.Arguments.of(

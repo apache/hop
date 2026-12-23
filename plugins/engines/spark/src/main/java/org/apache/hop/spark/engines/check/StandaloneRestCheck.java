@@ -19,6 +19,7 @@ package org.apache.hop.spark.engines.check;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.spark.engines.SparkClusterType;
 import org.apache.hop.spark.submit.SparkStandaloneRestSubmitter;
@@ -51,7 +52,8 @@ public class StandaloneRestCheck extends BaseSparkConfigurationCheck {
     if (submitUrl.isEmpty()) {
       submitUrl = SparkStandaloneRestSubmitter.deriveSubmitUrl(context.getMaster());
     }
-    String url = submitUrl.replaceAll("/+$", "") + "/v1/submissions/status/hop-configuration-test";
+    String url =
+        StringUtils.stripEnd(submitUrl, "/") + "/v1/submissions/status/hop-configuration-test";
     JsonNode status;
     try {
       status = new StandaloneStatusCheck().getJson(url);

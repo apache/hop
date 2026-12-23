@@ -210,6 +210,7 @@ public class HopServerMeta extends HopMetadataBase implements Cloneable, IXml, I
     this.proxyPort = hopServer.proxyPort;
     this.nonProxyHosts = hopServer.nonProxyHosts;
     this.sslMode = hopServer.sslMode;
+    this.sslConfig = hopServer.sslConfig == null ? null : new SslConfiguration(hopServer.sslConfig);
     this.enableAuth = hopServer.enableAuth;
   }
 

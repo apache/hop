@@ -232,7 +232,7 @@ public class TestJobCheck extends BaseSparkConfigurationCheck {
   }
 
   static String shorten(String message) {
-    String line = message == null ? "" : message.trim().replaceAll("\\s*\\R\\s*", " ");
+    String line = message == null ? "" : SparkConfigurationChecker.joinLines(message, " ");
     return line.length() <= 100 ? line : line.substring(0, 97) + "...";
   }
 

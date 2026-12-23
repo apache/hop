@@ -48,6 +48,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.apache.hop.core.config.HopConfig;
 import org.apache.hop.core.config.plugin.ConfigFile;
 import org.apache.hop.core.exception.HopException;
@@ -63,6 +64,9 @@ import picocli.CommandLine;
 
 /** Updates keep the version they replace, put it back when they fail, and roll back to it. */
 class PluginRollbackTest {
+
+  /** The installed and the newer version on one line: {@code 1.0.0 | 2.0.0}. */
+  private static final Pattern VERSION_CHANGE = Pattern.compile("1\\.0\\.0\\s*+\\|?\\s*+2\\.0\\.0");
 
   @TempDir Path tempDir;
 
@@ -459,7 +463,7 @@ class PluginRollbackTest {
           () -> {
             String outdated = run(new MarketplaceCommand.ListCommand(), "--outdated");
             assertTrue(outdated.contains(TEST_PLUGIN), outdated);
-            assertTrue(outdated.matches("(?s).*1\\.0\\.0\\s*\\|?\\s*2\\.0\\.0.*"), outdated);
+            assertTrue(VERSION_CHANGE.matcher(outdated).find(), outdated);
             assertTrue(
                 outdated.contains("hop-hidden (1.0.0) was not found in any browsable repository"),
                 outdated);

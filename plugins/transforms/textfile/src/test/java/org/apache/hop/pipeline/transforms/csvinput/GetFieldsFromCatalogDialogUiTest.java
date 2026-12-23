@@ -100,8 +100,7 @@ class GetFieldsFromCatalogDialogUiTest extends SwtBotTestBase {
   private static MemoryMetadataProvider metadataProvider;
 
   /** The annotated widgets are looked up by class name; register them as the plugin scan does. */
-  @BeforeAll
-  static void registerWidgets() {
+  private static void registerWidgets() {
     GuiRegistry registry = GuiRegistry.getInstance();
     if (registry.findGuiElements(CatalogFieldsSource.class.getName(), CatalogFieldsSource.PARENT_ID)
         != null) {
@@ -128,6 +127,7 @@ class GetFieldsFromCatalogDialogUiTest extends SwtBotTestBase {
         .thenReturn(new MultiMetadataProvider(variables, metadataProvider));
     when(hopGui.getVariables()).thenReturn(variables);
     setHopGui(hopGui);
+    registerWidgets();
   }
 
   @AfterAll

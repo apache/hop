@@ -174,21 +174,21 @@ public class ArrowFlightDataStream extends ArrowBaseDataStream {
   @HopMetadataProperty(key = "password", password = true)
   protected String password;
 
-  private int realBufferSize;
-  private int realBatchSize;
-  private String realHostname;
-  private int realPort;
-  private SchemaDefinition schemaDefinition;
-  private FlightClient flightClient;
-  private CallOption[] callOptions;
-  private ClientStreamListener clientStreamListener;
-  private FlightInfo readFlightInfo;
-  private FlightStream readFlightStream;
-  private VectorSchemaRoot readVectorSchemaRoot;
-  private Schema readSchema;
-  private int readRowIndex;
-  private List<FieldVector> readFieldVectors;
-  private boolean firstRead;
+  private transient int realBufferSize;
+  private transient int realBatchSize;
+  private transient String realHostname;
+  private transient int realPort;
+  private transient SchemaDefinition schemaDefinition;
+  private transient FlightClient flightClient;
+  private transient CallOption[] callOptions;
+  private transient ClientStreamListener clientStreamListener;
+  private transient FlightInfo readFlightInfo;
+  private transient FlightStream readFlightStream;
+  private transient VectorSchemaRoot readVectorSchemaRoot;
+  private transient Schema readSchema;
+  private transient int readRowIndex;
+  private transient List<FieldVector> readFieldVectors;
+  private transient boolean firstRead;
 
   public ArrowFlightDataStream() {
     DataStreamPlugin annotation = getClass().getAnnotation(DataStreamPlugin.class);

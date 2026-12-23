@@ -774,8 +774,8 @@ public class ActionMail extends ActionBase implements Cloneable, IAction {
         }
       } while (ex != null);
     } finally {
-      if (masterZipfile != null && masterZipfile.exists()) {
-        masterZipfile.delete();
+      if (masterZipfile != null && !masterZipfile.delete() && masterZipfile.exists()) {
+        logError("Unable to delete temporary zip file " + masterZipfile);
       }
     }
 

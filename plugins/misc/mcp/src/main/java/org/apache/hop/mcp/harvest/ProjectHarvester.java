@@ -43,6 +43,7 @@ import org.apache.hop.core.metadata.SerializableMetadataProvider;
 import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.store.HarvestEdge;
 import org.apache.hop.mcp.store.HarvestNode;
 import org.apache.hop.mcp.store.HarvestSource;
@@ -299,7 +300,7 @@ public class ProjectHarvester {
   }
 
   private boolean isExcluded(String relativePath) {
-    return excludedFiles != null && excludedFiles.matcher(relativePath).matches();
+    return McpConfiguration.isExcluded(excludedFiles, relativePath);
   }
 
   /**

@@ -57,4 +57,11 @@ public class GitHubReleasesNotificationProviderTest {
     // The numeric id identifies a release that was never tagged, and is read as text.
     assertEquals("42", GitHubReleasesNotificationProvider.text(release, "id"));
   }
+
+  @Test
+  void testOnlyAHashAtTheStartOfALineStartsAHeader() {
+    assertEquals(
+        "Fixes\nC# and F# names stay",
+        GitHubReleasesNotificationProvider.truncateBody("## Fixes\nC# and F# names stay"));
+  }
 }

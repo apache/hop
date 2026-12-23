@@ -96,7 +96,7 @@ public class CoalesceDialog extends BaseTransformDialog {
 
             String fields = wFields.getActiveTableItem().getText(wFields.getActiveTableColumn());
 
-            String[] elements = fields.split("\\s*,\\s*");
+            String[] elements = CoalesceField.splitFieldNames(fields);
 
             dialog.addToSelection(elements);
 

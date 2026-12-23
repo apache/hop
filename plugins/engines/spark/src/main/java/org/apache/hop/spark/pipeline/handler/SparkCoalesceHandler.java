@@ -92,7 +92,7 @@ public class SparkCoalesceHandler extends SparkColumnTransformHandler {
     List<String> names = new ArrayList<>();
     String text = field.getInputFields();
     if (text != null) {
-      for (String name : text.split("\\s*,\\s*")) {
+      for (String name : CoalesceField.splitFieldNames(text)) {
         if (!name.isEmpty()) {
           names.add(name);
         }

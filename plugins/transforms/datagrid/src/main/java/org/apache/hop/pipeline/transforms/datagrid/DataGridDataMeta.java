@@ -52,6 +52,8 @@ public class DataGridDataMeta implements Cloneable {
 
   public DataGridDataMeta(DataGridDataMeta m) {
     this.datalines = m.datalines;
+    this.injectionDatalines = m.injectionDatalines;
+    this.splitter = m.splitter;
   }
 
   @Override

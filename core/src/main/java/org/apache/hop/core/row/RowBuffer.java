@@ -104,7 +104,7 @@ public class RowBuffer {
   @Override
   public String toString() {
     if (rowMeta == null) {
-      return null;
+      return "";
     }
     StringBuilder str = new StringBuilder(rowMeta.toStringMeta());
     str.append("\n");

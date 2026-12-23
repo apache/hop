@@ -95,6 +95,11 @@ public final class McpStdioServer {
                 + ". Start with list_nodes or search_nodes, then get_node with an id to follow"
                 + " the edges. Values such as passwords, connection settings and variable values"
                 + " are never served.");
+    if (offers(tools, McpComponentTools.GET_COMPONENT_SCHEMA)) {
+      instructions.append(
+          " get_component_schema gives the property keys of a transform or action plugin, which"
+              + " configure_transform and configure_action take.");
+    }
     if (offers(tools, McpMetadataTools.GET_METADATA_SCHEMA)) {
       instructions.append(
           " get_metadata_schema lists the metadata types and gives the JSON schema of one.");
@@ -103,6 +108,11 @@ public final class McpStdioServer {
       instructions.append(
           " validate_file checks a pipeline or workflow of the project as it is now: what Hop"
               + " can't read in it, or leaves out when it saves it.");
+    }
+    if (offers(tools, McpFileTools.GET_TRANSFORM)) {
+      instructions.append(
+          " get_transform and get_action give the settings of one transform or action of the"
+              + " project as it is now, as the XML replace_transform and replace_action take.");
     }
     if (offers(tools, McpProposeTools.PROPOSE_PIPELINE_CHANGE)) {
       instructions.append(

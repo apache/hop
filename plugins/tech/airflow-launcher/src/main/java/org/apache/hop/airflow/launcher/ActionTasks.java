@@ -28,6 +28,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
@@ -409,7 +410,7 @@ public final class ActionTasks {
 
   /** A task id: letters, digits, '_', '.' and '-' only, used by no other task. */
   static String uniqueId(String name, Set<String> used) {
-    String base = name.trim().replaceAll("[^A-Za-z0-9_.-]+", "_").replaceAll("^_+|_+$", "");
+    String base = StringUtils.strip(name.trim().replaceAll("[^A-Za-z0-9_.-]+", "_"), "_");
     if (base.isEmpty()) {
       base = "action";
     }

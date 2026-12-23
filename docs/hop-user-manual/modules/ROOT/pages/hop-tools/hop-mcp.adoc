@@ -80,7 +80,7 @@ A project that is no longer registered, for example because it was removed or re
 
 Hidden folders, such as `.git`, are skipped.
 To leave more out, set *Excluded files* in the MCP configuration to a regular expression that the path relative to the project home must match, for example `archive/.*`.
-When an MCP client names a file, to validate it or propose a change to it, the expression is matched ignoring case: on macOS and Windows, `Archive/old.hpl` is the same file as `archive/old.hpl`.
+The expression is matched ignoring case, when harvesting as well as when an MCP client names a file to validate it or propose a change to it: on macOS and Windows, `Archive/old.hpl` is the same file as `archive/old.hpl`.
 
 == Serving
 
@@ -181,6 +181,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Read tools|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
 |Read tools|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes.
 |Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. Only offered when the store can search; the SQLite store can.
+|Read tools|`get_component_schema`|Returns the property keys of a transform or action plugin that `configure_transform` and `configure_action` take, and on request the XML Schema of its element. See <<_property_keys_of_a_plugin>>.
 |Read tools|`get_metadata_schema`|Lists the metadata types of the Hop installation, or with `type`, such as `rdbms`, returns the JSON schema of that type's objects, as `hop schema` writes it. See <<_new_metadata_objects>>.
 |Read tools|`validate_file`|Validates a pipeline or workflow of the project as it is now, as `hop schema --validate` does. Only offered with a project. See <<_validating_a_file>>.
 |Propose tools|`propose_pipeline_change`|Proposes a change to a pipeline of the project, or a new one with `create`, as a list of edit operations. See <<Proposals>>.
@@ -188,13 +189,15 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`propose_metadata_object`|Proposes a new metadata object of the project, such as a database connection, from `type` and the `object` as JSON. See <<_new_metadata_objects>>.
 |Propose tools|`get_proposal`|Returns a proposal by id, with the whole file as it will be.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
+|Propose tools|`get_transform`|Returns the XML of one transform of a pipeline of the project as it is now, as `replace_transform` takes it. See <<_reading_a_transform_or_action>>.
+|Propose tools|`get_action`|The same for an action of a workflow, as `replace_action` takes it.
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
 |Apply tools|`reject_proposal`|Drops a proposal by id, without writing anything.
 |===
 
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
-The read tools and `get_proposal` and `list_proposals` are read-only; `apply_proposal` is the only tool that writes to the project.
+The read tools and `get_proposal`, `list_proposals`, `get_transform` and `get_action` are read-only; `apply_proposal` is the only tool that writes to the project.
 
 === Validating a file
 
@@ -238,6 +241,35 @@ A schema error can quote a setting whose value isn't valid, such as a Y/N settin
 When Hop can't load the file at all, the finding holds the error Hop gives, which can quote any part of the file.
 Messages are redacted as the XML of a proposal is, see <<_redaction>>.
 
+=== Property keys of a plugin
+
+`get_component_schema` takes the `kind`, `transform` or `action`, and the `pluginId` of a plugin of the Hop installation, such as `TableInput`.
+It returns the keys that `configure_transform` and `configure_action` set, which `add_transform` and `add_action` take in their `properties` as well, for example (shortened):
+
+[source,json]
+----
+{
+  "kind": "transform",
+  "pluginId": "TableInput",
+  "name": "Table input",
+  "properties": [
+    { "key": "connection", "type": "text" },
+    { "key": "execute_each_row", "type": "boolean" },
+    { "key": "sql", "type": "text" }
+  ],
+  "otherKeys": []
+}
+----
+
+A `type` is `text`, `boolean`, `integer`, `number` or `enum`; an enum lists the `values` it takes, and a key that holds a password says `"password": true`.
+A dotted key, such as `file.name`, sets a property of a nested object.
+`otherKeys` are properties these edits can't set, such as lists: change those with `replace_transform` or `replace_action`.
+A plugin without keys gets a `note` that says so.
+The keys are found as the edits set them, on a new transform or action of the plugin, so every key the tool lists is one the edits set, given a value the plugin takes: some plugins only take certain texts, such as `csv` or `json` for the `data_type` of Snowflake bulk loader.
+
+With `xmlSchema` true, the result also holds the XML Schema of the plugin's `transform` or `action` element, as xref:hop-tools/hop-schema.adoc[`hop schema`] writes it.
+`list_nodes` with the label `transform-type` or `action-type` lists the plugin ids.
+
 === Proposals
 
 A propose tool takes the path of a pipeline (`.hpl`) or workflow (`.hwf`), relative to the project home, and a list of edits.
@@ -250,7 +282,7 @@ Nothing is written to the project until the proposal is applied, see <<_applying
 |`add_transform`, `add_action`|`name`, `pluginId`, `x`, `y`, optional `properties`; `add_transform` optionally takes the settings from a `transformXml`
 |`delete_transform`, `delete_action`|`name`
 |`rename_transform`, `rename_action`|`name`, `newName`
-|`configure_transform`, `configure_action`|`name`, `properties`: keys as in the file, dotted for a nested property, such as `file.name`
+|`configure_transform`, `configure_action`|`name`, `properties`: keys as in the file, dotted for a nested property, such as `file.name`; `get_component_schema` lists them
 |`replace_transform`, `replace_action`|`name`, `transformXml` or `actionXml`
 |`move_transform`, `move_action`|`name`, `x`, `y`
 |`add_hop`|`from`, `to`, optional `enabled` (true by default); for a workflow also `evaluation` (true by default) and `unconditional` (false by default)
@@ -266,11 +298,37 @@ A proposal returns:
 * `warnings` about edits that could be applied but deserve a look;
 * the `findings` of the static checks on the changed file, the checks Verify also runs that connect to nothing; `isNew` marks a finding the file doesn't have now.
 
+The edits are checked and applied in the order given, with one exception: every `delete_hop` goes first, as in the AI Advisor.
+So a `delete_hop` names the hop as the file has it now, before any `rename_transform` or `rename_action` in the same list, and it can't remove a hop that an `add_hop` of the list adds.
+A `change_hop` can't change a hop that a `delete_hop` of the same list removes.
+
 When an edit can't be applied, such as a hop to a transform that doesn't exist, no proposal is made and the error lists every such edit.
+When the order of the hop deletes may be why, the error says so.
 A proposal of a change to a file that the edits don't change is refused, and so is a path that leaves the project home, names a hidden file or folder or matches the *Excluded files* of the MCP configuration.
 
 The server keeps proposals in memory for the *Proposal expiry* of the MCP configuration, 60 minutes by default, and no more than 100 (for each caller over HTTP): the oldest goes first.
 They are gone once the server stops.
+
+=== Reading a transform or action
+
+`get_transform` takes the `path` of a pipeline and the `name` of one of its transforms, and returns the transform as Hop writes it: the `<transform>` element with its type, its settings and its position.
+`get_action` does the same for an action of a workflow, with its `<action>` element.
+The name is found ignoring case; a name that isn't there is refused with the names that are.
+Both read the file as it is now, not as the last harvest found it, change nothing, and refuse the paths `validate_file` refuses.
+
+[source,json]
+----
+{
+  "path": "subject/load-orders.hpl",
+  "name": "Read orders",
+  "pluginId": "TableInput",
+  "xml": "<transform>\n    <name>Read orders</name>\n    <type>TableInput</type>\n ..."
+}
+----
+
+The XML is what `replace_transform` and `replace_action` take: an MCP client can change a setting in it and propose it back.
+For a transform or action with a secret, use `configure_transform` or `configure_action` instead, see <<_redaction>>.
+These are propose tools, not read tools, because they serve the settings, such as SQL or a URL, which the read tools never do.
 
 === New metadata objects
 
@@ -335,9 +393,9 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A node whose name matches one of the *Redact patterns* of the MCP configuration, such as a variable `DB_PASSWORD`, keeps its id, label and name, and its description and properties are replaced by `[redacted]`.
 * A property or description whose name or value matches a pattern is replaced by `[redacted]`.
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
-* In the diff and file of a proposal, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
+* In the diff and file of a proposal, and in the XML `get_transform` and `get_action` return, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
 In those of a new metadata object, the text value of a key that matches a pattern is, unless it only refers to variables: the person who reviews the proposal sees which variable holds the password.
-Proposals do serve the other settings of the pipelines and workflows they change, such as SQL; leave *Propose tools* off when an MCP client may not see those.
+Proposals, `get_transform` and `get_action` do serve the other settings of pipelines and workflows, such as SQL; leave *Propose tools* off when an MCP client may not see those.
 A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
 It compares encoded passwords by what they decode to, so an unchanged password doesn't show as changed with a password encoder that encodes it differently on each save, such as AES2.
 * What the server shows in place of a secret is never written back over it.

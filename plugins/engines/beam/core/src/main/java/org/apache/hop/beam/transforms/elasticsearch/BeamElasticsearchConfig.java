@@ -22,6 +22,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
+import java.util.regex.Pattern;
 import org.apache.beam.sdk.io.elasticsearch.ElasticsearchIO;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
@@ -35,6 +36,12 @@ public final class BeamElasticsearchConfig {
    * BigDecimal and BigInteger keep the token's value. {@code writeValueAsString} on this mapper
    * writes those nodes back; {@code JsonNode.toString()} uses a different mapper.
    */
+  /** A character an index or document type can not hold: a path, query, fragment or space. */
+  private static final Pattern PATH_OR_WHITESPACE = Pattern.compile("[/?#\\s]");
+
+  /** A variable written as {@code %%NAME%%}. */
+  private static final Pattern ENVIRONMENT_VARIABLE = Pattern.compile("%%[^%]+%%");
+
   private static final ObjectMapper JSON_MAPPER =
       new ObjectMapper()
           .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -75,7 +82,8 @@ public final class BeamElasticsearchConfig {
     }
     String resolvedIndex = required(variables, index, "Index");
     String resolvedType = optional(variables, type, "Document type");
-    if (resolvedIndex.matches(".*[/\\?#\\s].*") || resolvedType.matches(".*[/\\?#\\s].*")) {
+    if (PATH_OR_WHITESPACE.matcher(resolvedIndex).find()
+        || PATH_OR_WHITESPACE.matcher(resolvedType).find()) {
       throw new HopException("Index and document type must not contain paths or whitespace");
     }
     String user = optional(variables, username, "Username");
@@ -153,7 +161,7 @@ public final class BeamElasticsearchConfig {
   }
 
   private static void checkResolved(String value, String label) throws HopException {
-    if (value.contains("${") || value.matches(".*%%[^%]+%%.*")) {
+    if (value.contains("${") || ENVIRONMENT_VARIABLE.matcher(value).find()) {
       throw new HopException(label + " contains an unresolved variable");
     }
   }

@@ -43,6 +43,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.validation.StaticChecker;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -92,6 +93,9 @@ public final class McpProposeTools {
   private final McpRedactor redactor;
   private final McpProposals proposals;
 
+  /** get_transform and get_action: what an edit of an existing transform or action starts from. */
+  private final McpFileTools fileTools;
+
   /** Whose proposals these tools make, get and list; null for the one client over STDIO. */
   private final String owner;
 
@@ -118,6 +122,8 @@ public final class McpProposeTools {
     this.metadataProvider = metadataProvider;
     this.redactor = redactor;
     this.proposals = proposals;
+    this.fileTools =
+        new McpFileTools(projectHome, excludedFiles, variables, metadataProvider, redactor);
     this.owner = null;
   }
 
@@ -129,6 +135,7 @@ public final class McpProposeTools {
     this.metadataProvider = tools.metadataProvider;
     this.redactor = tools.redactor;
     this.proposals = tools.proposals;
+    this.fileTools = tools.fileTools;
     this.owner = owner;
   }
 
@@ -223,6 +230,7 @@ public final class McpProposeTools {
             McpTools.READ_ONLY,
             null,
             arguments -> listProposals()));
+    tools.addAll(fileTools.specifications(jsonMapper));
     return tools;
   }
 
@@ -233,14 +241,16 @@ public final class McpProposeTools {
             + " to the project. Returns the proposal id, a unified diff of the file as Hop saves"
             + " it, warnings about the edits and the findings of the static checks; 'isNew' marks"
             + " a finding the file doesn't have now. When an edit can't be applied, no proposal"
-            + " is made and the error lists each such edit. Edits name a %s by its name, a hop by"
+            + " is made and the error lists each such edit. The edits are applied in the order"
+            + " given, except delete_hop: every delete_hop is applied first. Edits name a %s by"
+            + " its name, a hop by"
             + " the %ss it connects; get_node on a %s type shows the property keys. The path is"
             + " relative to the"
             + " project home and ends in %s, as the 'path' property of a %s node. Edits that hold"
             + " [redacted] or [redacted, changed], as this server shows a secret, are refused:"
             + " leave such a property out of a configure edit, which changes only the properties"
-            + " it names.")
-        .formatted(type, type, part, part, part, extension, type);
+            + " it names. get_%s shows the settings of an existing %s, as replace_%s takes them.")
+        .formatted(type, type, part, part, part, extension, type, part, part, part);
   }
 
   private static String proposeSchema(boolean pipeline) {
@@ -478,7 +488,12 @@ public final class McpProposeTools {
       EditCheck check = checks.get(i);
       String edit = McpEdits.describe(i, ((Map<?, ?>) objects.get(i)).get(McpEdits.OP));
       if (check.blocked()) {
-        blocked.add(edit + ": " + redactor.redactXml(check.message()));
+        String note = McpEdits.orderNote(objects, i);
+        blocked.add(
+            edit
+                + ": "
+                + redactor.redactXml(check.message())
+                + (note == null ? "" : " (" + note + ")"));
       } else if (check.isWarning()) {
         warnings.add(edit + ": " + redactor.redactXml(check.message()));
       }
@@ -674,13 +689,7 @@ public final class McpProposeTools {
               + " ends in "
               + extension);
     }
-    // Ignoring case: on macOS and Windows, Archive/old.hpl is the file archive/.* leaves out
-    if (excludedFiles != null
-        && Pattern.compile(
-                excludedFiles.pattern(),
-                excludedFiles.flags() | Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE)
-            .matcher(relative)
-            .matches()) {
+    if (McpConfiguration.isExcluded(excludedFiles, relative)) {
       throw new IllegalArgumentException("'" + relative + "' is excluded by the MCP configuration");
     }
     try {

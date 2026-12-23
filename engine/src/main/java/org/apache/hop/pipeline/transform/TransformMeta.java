@@ -419,10 +419,9 @@ public class TransformMeta
    */
   @Override
   public boolean equals(Object obj) {
-    if (obj == null) {
+    if (!(obj instanceof TransformMeta transformMeta)) {
       return false;
     }
-    TransformMeta transformMeta = (TransformMeta) obj;
     // getName() is returning transformName, matching the hashCode() algorithm
     return getName().equalsIgnoreCase(transformMeta.getName());
   }

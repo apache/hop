@@ -251,7 +251,12 @@ class McpHttpServerTest {
         .path("tools")
         .forEach(tool -> names.add(tool.path("name").asText()));
     assertEquals(
-        List.of(McpReadTools.LIST_NODES, McpReadTools.GET_NODE, McpReadTools.SEARCH_NODES), names);
+        List.of(
+            McpReadTools.LIST_NODES,
+            McpReadTools.GET_NODE,
+            McpReadTools.SEARCH_NODES,
+            McpComponentTools.GET_COMPONENT_SCHEMA),
+        names);
 
     ObjectNode params = JSON.createObjectNode();
     params.put("name", McpReadTools.GET_NODE);
@@ -434,8 +439,8 @@ class McpHttpServerTest {
     McpCallerProposeTools tools =
         new McpCallerProposeTools(proposeTools, new McpStdioServer().getJsonMapper());
 
-    assertEquals(5, tools.definitions().size());
-    assertEquals(5, tools.forCaller(new McpCaller("alice", Set.of(McpScope.PROPOSE))).size());
+    assertEquals(7, tools.definitions().size());
+    assertEquals(7, tools.forCaller(new McpCaller("alice", Set.of(McpScope.PROPOSE))).size());
     HopException e =
         assertThrows(
             HopException.class,

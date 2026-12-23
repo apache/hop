@@ -58,7 +58,8 @@ public class DeleteField implements Cloneable {
     try {
       return (DeleteField) super.clone();
     } catch (CloneNotSupportedException e) {
-      return null;
+      // This class implements Cloneable, so this can not happen
+      throw new IllegalStateException(e);
     }
   }
 }

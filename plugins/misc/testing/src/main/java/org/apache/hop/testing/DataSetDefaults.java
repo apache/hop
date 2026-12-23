@@ -38,7 +38,6 @@ public final class DataSetDefaults {
 
   private static final Pattern UNSAFE = Pattern.compile("[\\\\/:*?\"<>|\\p{Cntrl}]+");
   private static final Pattern REPEATED_DASH = Pattern.compile("-{2,}");
-  private static final Pattern EDGE_DASH = Pattern.compile("^[\\s-]+|[\\s-]+$");
 
   private DataSetDefaults() {}
 
@@ -132,7 +131,8 @@ public final class DataSetDefaults {
     }
     String cleaned = UNSAFE.matcher(value.trim()).replaceAll("-");
     cleaned = REPEATED_DASH.matcher(cleaned).replaceAll("-");
-    cleaned = EDGE_DASH.matcher(cleaned).replaceAll("");
+    // No spaces (the characters of \s) or dashes at either end
+    cleaned = StringUtils.strip(cleaned, " \t\n\u000B\f\r-");
     return cleaned.isEmpty() ? null : cleaned;
   }
 

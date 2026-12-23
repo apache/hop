@@ -35,9 +35,13 @@ import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.HopVersionProvider;
+import org.apache.hop.core.config.plugin.ConfigPlugin;
+import org.apache.hop.core.config.plugin.IConfigOptions;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.hop.Hop;
 import org.apache.hop.hop.plugin.HopCommand;
 import org.apache.hop.hop.plugin.IHopCommand;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
@@ -99,7 +103,7 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand, IHasHop
       description =
           "Validate pipeline (.hpl) and workflow (.hwf) files: with their XML Schemas, by what"
               + " Hop leaves out when it saves them, and by the connections and other metadata"
-              + " objects they name (with hop -j <project>, those of the project)")
+              + " objects they name (with -j <project>, those of the project)")
   private List<String> validate;
 
   @Option(
@@ -133,7 +137,7 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand, IHasHop
   private CommandLine cmd;
   private IVariables variables;
 
-  /** The metadata files are validated with: that of the project hop -j enables, if any. */
+  /** The metadata files are validated with: that of the project -j enables, if any. */
   private MultiMetadataProvider metadataProvider;
 
   /** Where the output goes; null for stdout. */
@@ -148,6 +152,8 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand, IHasHop
     this.cmd = cmd;
     this.variables = variables;
     this.metadataProvider = metadataProvider;
+    // -j and -e after the command too, from the projects plugin, as hop lint and hop mcp have them
+    Hop.addMixinPlugins(cmd, ConfigPlugin.CATEGORY_SCHEMA);
   }
 
   /**
@@ -189,6 +195,7 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand, IHasHop
     }
     PrintStream out = output();
     try {
+      enableProject();
       if (outputFolder != null) {
         FileObject folder = HopVfs.getFileObject(fromOrigin(variables.resolve(outputFolder)));
         // Without -m, --xml or -x: all of them
@@ -214,6 +221,21 @@ public class HopSchemaCommand implements Callable<Integer>, IHopCommand, IHasHop
     } catch (HopException e) {
       err.println(e.getMessage().strip());
       return 1;
+    }
+  }
+
+  /**
+   * Enable the project and environment of -j and -e given after the command. Given before it, as
+   * {@code hop -j <project> schema}, Hop enabled them already.
+   */
+  private void enableProject() throws HopException {
+    if (cmd == null) {
+      return;
+    }
+    for (Object mixin : cmd.getMixins().values()) {
+      if (mixin instanceof IConfigOptions options) {
+        options.handleOption(LogChannel.GENERAL, this, variables);
+      }
     }
   }
 

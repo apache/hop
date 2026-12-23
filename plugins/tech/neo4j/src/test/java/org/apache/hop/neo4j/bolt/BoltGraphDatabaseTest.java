@@ -300,7 +300,7 @@ class BoltGraphDatabaseTest {
         assertThrows(
             HopException.class, () -> NeoConnectionUtils.convertToGraphConnection(multi, "shared"));
     // Both locations, the parent project first
-    assertTrue(e.getMessage().matches("(?s).*parent, .*child.*"), e.getMessage());
+    assertTrue(parentBeforeChild(e.getMessage()), e.getMessage());
 
     assertTrue(parent.getSerializer(NeoConnection.class).exists("shared"));
     assertTrue(child.getSerializer(NeoConnection.class).exists("shared"));
@@ -330,7 +330,7 @@ class BoltGraphDatabaseTest {
 
     assertEquals(List.of("inherited", "shared"), new ArrayList<>(skipped.keySet()));
     assertTrue(skipped.get("inherited").contains("parent"), skipped.get("inherited"));
-    assertTrue(skipped.get("shared").matches("(?s).*parent, .*child.*"), skipped.get("shared"));
+    assertTrue(parentBeforeChild(skipped.get("shared")), skipped.get("shared"));
 
     assertTrue(child.getSerializer(GraphDatabaseMeta.class).exists("local"));
     assertFalse(child.getSerializer(NeoConnection.class).exists("local"));
@@ -410,5 +410,11 @@ class BoltGraphDatabaseTest {
       }
     }
     return fields;
+  }
+
+  /** Whether a message names the parent location, and the child after it. */
+  private static boolean parentBeforeChild(String message) {
+    int parent = message.indexOf("parent, ");
+    return parent >= 0 && message.indexOf("child", parent + "parent, ".length()) >= 0;
   }
 }

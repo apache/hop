@@ -1524,11 +1524,14 @@ public class Const {
    */
   private static final Pattern EXPANDED_SCIENTIFIC_PATTERN =
       Pattern.compile(
-          "^([+-]?)(?:([0-9][0-9_ .,]*[0-9]|[0-9])\\s*[x×]\\s*10\\s*\\^\\s*|([0-9][0-9_ .,]*)\\s*[eE]|10\\s*\\^\\s*)([+-]?\\d+)$");
+          "^([+-]?)(?:([0-9](?:[_ .,]*+[0-9])*+)\\s*[x×]\\s*10\\s*\\^\\s*|([0-9][0-9_ .,]*+)\\s*[eE]|10\\s*\\^\\s*)([+-]?\\d+)$");
 
-  /** Pattern for optional trailing magnitude suffix: k / m / g / b (case-insensitive). */
+  /**
+   * Pattern for optional trailing magnitude suffix: k / m / g / b (case-insensitive). The spaces
+   * before the suffix end up in the body, which is trimmed.
+   */
   private static final Pattern EXPANDED_SUFFIX_PATTERN =
-      Pattern.compile("^([+-]?)(.*?)\\s*([kKmMgGbB])$");
+      Pattern.compile("^([+-]?)(.*)([kKmMgGbB])$");
 
   /**
    * Expand a human-friendly integer string into a plain digit form (optional leading sign).

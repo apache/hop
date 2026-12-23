@@ -240,4 +240,18 @@ class TargetXPathBuilderTest {
     assertNotNull(node, "test document has no " + xpath);
     return (Element) node;
   }
+
+  @Test
+  void keyComparisonsAreTakenOutWithTheSpacesBeforeThem() {
+    assertEquals(
+        "/orders/order[@id]/line[sku]",
+        TargetXPathBuilder.withoutKeyComparisons("/orders/order[@id = '?']/line[sku=\"?\"]"));
+  }
+
+  @Test
+  void anotherComparisonWithAKeyStays() {
+    assertEquals(
+        "/orders/order[@id != '?'][@n <= '?'][@m >='?']",
+        TargetXPathBuilder.withoutKeyComparisons("/orders/order[@id != '?'][@n <= '?'][@m >='?']"));
+  }
 }

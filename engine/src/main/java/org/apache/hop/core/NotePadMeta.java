@@ -195,6 +195,9 @@ public class NotePadMeta implements Cloneable, IGuiPosition, IGuiSize {
         n.borderColorBlue);
     this.markdown = n.markdown;
     this.noteType = n.noteType != null ? n.noteType : NotePadType.GENERAL;
+    this.minimumWidth = n.minimumWidth;
+    this.minimumHeight = n.minimumHeight;
+    this.changed = false;
   }
 
   public NotePadMeta(Node nodePadNode) throws HopXmlException {

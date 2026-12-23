@@ -61,7 +61,7 @@ public class WarehouseManager extends ActionBase implements Cloneable, IAction {
   public static final String FAIL_IF_EXISTS = "failIfExists";
   public static final String WAREHOUSE_NAME = "warehouseName";
   private static final Pattern VALID_IDENTIFIER =
-      Pattern.compile("[A-Za-z_][A-Za-z0-9_$]*|\"(?:[^\"]|\"\")+\"");
+      Pattern.compile("[A-Za-z_][A-Za-z0-9_$]*|\"(?:[^\"]|\"\")++\"");
   public static final String WAREHOUSE_SIZE = "warehouseSize";
   public static final String WAREHOUSE_TYPE = "warehouseType";
   public static final String MAX_CLUSTER_COUNT = "maxClusterCount";

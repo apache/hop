@@ -85,7 +85,8 @@ public class PipelineExecutionConfiguration implements IExecutionConfiguration, 
 
       return configuration;
     } catch (CloneNotSupportedException e) {
-      return null;
+      // This class implements Cloneable, so this can not happen
+      throw new IllegalStateException(e);
     }
   }
 

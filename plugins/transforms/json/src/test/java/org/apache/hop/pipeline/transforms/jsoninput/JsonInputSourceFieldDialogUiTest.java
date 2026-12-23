@@ -64,10 +64,10 @@ class JsonInputSourceFieldDialogUiTest extends SwtBotTestBase {
         registry.addGuiWidgetElement(JsonInputMeta.class.getName(), element, field);
       }
     }
+    slowDownSwtBot();
   }
 
-  @BeforeAll
-  static void slowDownSwtBot() {
+  private static void slowDownSwtBot() {
     defaultTimeout = SWTBotPreferences.TIMEOUT;
     SWTBotPreferences.TIMEOUT = DIALOG_TIMEOUT_MS;
   }

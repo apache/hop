@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -441,5 +442,70 @@ class McpProposeToolsTest {
     assertNotNull(alice.getProposal(Map.of("id", id)));
     HopException e = assertThrows(HopException.class, () -> bob.getProposal(Map.of("id", id)));
     assertTrue(e.getMessage().contains("no proposal with id '" + id + "'"), e.getMessage());
+  }
+
+  @Test
+  void aBlockedHopEditSaysWhenTheHopDeletesWentFirst() {
+    // The delete goes before the rename, so the hop has no transform named source yet
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                tools.proposePipelineChange(
+                    arguments(
+                        "load.hpl",
+                        Map.of("op", "rename_transform", "name", "read", "newName", "source"),
+                        Map.of("op", "delete_hop", "from", "source", "to", "out"))));
+    assertTrue(
+        e.getMessage()
+            .contains(
+                "Edit 2 (delete_hop): Hop endpoints not found (delete_hop edits are applied"
+                    + " before the other edits of a batch)"),
+        e.getMessage());
+
+    // The delete goes before the change, so the hop is gone by then
+    e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                tools.proposePipelineChange(
+                    arguments(
+                        "load.hpl",
+                        Map.of("op", "change_hop", "from", "read", "to", "out", "enabled", false),
+                        Map.of("op", "delete_hop", "from", "read", "to", "out"))));
+    assertTrue(
+        e.getMessage()
+            .contains(
+                "Edit 1 (change_hop): Hop not found (delete_hop edits are applied before the"
+                    + " other edits of a batch)"),
+        e.getMessage());
+    assertTrue(proposals.list().isEmpty());
+  }
+
+  @Test
+  void aBlockedHopEditInTheOrderAppliedGetsNoNote() {
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                tools.proposePipelineChange(
+                    arguments(
+                        "load.hpl",
+                        Map.of("op", "delete_hop", "from", "out", "to", "read"),
+                        addDummy("copy"))));
+    assertTrue(e.getMessage().contains("Edit 1 (delete_hop): Hop not found"), e.getMessage());
+    assertFalse(e.getMessage().contains("applied before"), e.getMessage());
+  }
+
+  @Test
+  void theDescriptionSaysTheHopDeletesGoFirst() {
+    for (SyncToolSpecification specification :
+        tools.specifications(new McpStdioServer().getJsonMapper())) {
+      String name = specification.tool().name();
+      if (name.startsWith("propose_") && name.endsWith("_change")) {
+        assertTrue(
+            specification.tool().description().contains("every delete_hop is applied first"), name);
+      }
+    }
   }
 }

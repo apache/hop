@@ -236,7 +236,8 @@ def main():
 
         status, _, body = send("tools/list", bearer=reader, request_id=2)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
-        check(tools == ["list_nodes", "get_node", "search_nodes", "get_metadata_schema",
+        check(tools == ["list_nodes", "get_node", "search_nodes", "get_component_schema",
+                        "get_metadata_schema",
                         "validate_file"],
               "a token with hop.read only gets the read tools: %s" % tools)
 
@@ -274,13 +275,22 @@ def main():
         bob = token(key, scope="hop.propose", sub="bob")
         status, _, body = send("tools/list", bearer=alice, request_id=5)
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
-        check(tools == ["list_nodes", "get_node", "search_nodes", "get_metadata_schema",
+        check(tools == ["list_nodes", "get_node", "search_nodes", "get_component_schema",
+                        "get_metadata_schema",
                         "validate_file", "propose_pipeline_change", "propose_workflow_change",
-                        "propose_metadata_object", "get_proposal", "list_proposals"],
+                        "propose_metadata_object", "get_proposal", "list_proposals",
+                        "get_transform", "get_action"],
               "a token with hop.read and hop.propose gets the read and propose tools: %s" % tools)
 
         error, text = call_as(reader, "list_proposals", {})
         check(error and "scope 'hop.propose'" in text, "a reader can't call list_proposals: %s" % text)
+        # get_transform serves settings, such as SQL, which hop.read never does
+        read_orders = {"path": "subject/load-orders.hpl", "name": "Read orders"}
+        error, text = call_as(reader, "get_transform", read_orders)
+        check(error and "scope 'hop.propose'" in text, "a reader can't call get_transform: %s" % text)
+        error, text = call_as(bob, "get_transform", read_orders)
+        check(not error and json.loads(text)["pluginId"] == "TableInput",
+              "bob, with hop.propose, gets Read orders: %s" % text)
 
         error, text = call_as(alice, "propose_pipeline_change", {
             "path": "subject/load-orders.hpl",
@@ -306,7 +316,7 @@ def main():
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
         check(tools == ["propose_pipeline_change", "propose_workflow_change",
                         "propose_metadata_object", "get_proposal", "list_proposals",
-                        "apply_proposal", "reject_proposal"],
+                        "get_transform", "get_action", "apply_proposal", "reject_proposal"],
               "a token with hop.propose and hop.apply gets the propose and apply tools: %s" % tools)
         error, text = call_as(alice, "apply_proposal", {"id": proposal.get("id")})
         check(error and "scope 'hop.apply'" in text,

@@ -619,11 +619,7 @@ final class TargetDocumentPane {
         findError = messageOf(e);
         return null;
       }
-      // Only = '?': not the = of !=, <= or >=
-      statement =
-          xpath
-              .replaceAll("(?<![!<>])\\s*=\\s*'\\?'", "")
-              .replaceAll("(?<![!<>])\\s*=\\s*\"\\?\"", "");
+      statement = TargetXPathBuilder.withoutKeyComparisons(xpath);
       if (statement.contains(TargetXPathBuilder.KEY_PLACEHOLDER)) {
         notFollowed = true;
         return null;

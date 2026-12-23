@@ -18,6 +18,8 @@
 package org.apache.hop.execution;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
 import java.time.ZoneId;
@@ -70,29 +72,38 @@ public enum LastPeriod implements IEnumHasCodeAndDescription {
   }
 
   public boolean matches(Date date) {
-    LocalDateTime pastTime = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime();
-    LocalDateTime now = LocalDateTime.now();
+    return matches(date, Instant.now(), ZoneId.systemDefault());
+  }
 
+  /**
+   * Hours and minutes are measured between instants, so a change to or from daylight saving time
+   * does not move an execution in or out of a period. Months and years count calendar dates in the
+   * given time zone.
+   */
+  boolean matches(Date date, Instant now, ZoneId zone) {
+    Instant pastTime = date.toInstant();
+    Duration elapsed = Duration.between(pastTime, now);
+    Period calendar =
+        Period.between(LocalDate.ofInstant(pastTime, zone), LocalDate.ofInstant(now, zone));
     return switch (this) {
-      case FIVE_MINUTES -> Duration.between(pastTime, now).toMinutes() <= 5;
-      case FIFTEEN_MINUTES -> Duration.between(pastTime, now).toMinutes() <= 15;
-      case THIRTY_MINUTES -> Duration.between(pastTime, now).toMinutes() <= 30;
-      case ONE_HOUR -> Duration.between(pastTime, now).toHours() <= 1;
-      case TWO_HOURS -> Duration.between(pastTime, now).toHours() <= 2;
-      case FOUR_HOURS -> Duration.between(pastTime, now).toHours() <= 4;
-      case SIX_HOURS -> Duration.between(pastTime, now).toHours() <= 6;
-      case TWELVE_HOURS -> Duration.between(pastTime, now).toHours() <= 12;
-      case ONE_DAY -> Duration.between(pastTime, now).toDays() <= 1;
-      case TWO_DAYS -> Duration.between(pastTime, now).toDays() <= 2;
-      case FOUR_DAYS -> Duration.between(pastTime, now).toDays() <= 4;
-      case ONE_WEEK -> Duration.between(pastTime, now).toDays() <= 7;
-      case TWO_WEEKS -> Duration.between(pastTime, now).toDays() <= 14;
-      case ONE_MONTH -> Period.between(pastTime.toLocalDate(), now.toLocalDate()).getMonths() <= 1;
-      case TWO_MONTHS -> Period.between(pastTime.toLocalDate(), now.toLocalDate()).getMonths() <= 2;
-      case THREE_MONTHS ->
-          Period.between(pastTime.toLocalDate(), now.toLocalDate()).getMonths() <= 3;
-      case SIX_MONTHS -> Period.between(pastTime.toLocalDate(), now.toLocalDate()).getMonths() <= 6;
-      case ONE_YEAR -> Period.between(pastTime.toLocalDate(), now.toLocalDate()).getYears() <= 1;
+      case FIVE_MINUTES -> elapsed.toMinutes() <= 5;
+      case FIFTEEN_MINUTES -> elapsed.toMinutes() <= 15;
+      case THIRTY_MINUTES -> elapsed.toMinutes() <= 30;
+      case ONE_HOUR -> elapsed.toHours() <= 1;
+      case TWO_HOURS -> elapsed.toHours() <= 2;
+      case FOUR_HOURS -> elapsed.toHours() <= 4;
+      case SIX_HOURS -> elapsed.toHours() <= 6;
+      case TWELVE_HOURS -> elapsed.toHours() <= 12;
+      case ONE_DAY -> elapsed.toDays() <= 1;
+      case TWO_DAYS -> elapsed.toDays() <= 2;
+      case FOUR_DAYS -> elapsed.toDays() <= 4;
+      case ONE_WEEK -> elapsed.toDays() <= 7;
+      case TWO_WEEKS -> elapsed.toDays() <= 14;
+      case ONE_MONTH -> calendar.toTotalMonths() <= 1;
+      case TWO_MONTHS -> calendar.toTotalMonths() <= 2;
+      case THREE_MONTHS -> calendar.toTotalMonths() <= 3;
+      case SIX_MONTHS -> calendar.toTotalMonths() <= 6;
+      case ONE_YEAR -> calendar.getYears() <= 1;
       default -> true;
     };
   }
