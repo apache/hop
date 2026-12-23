@@ -23,6 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.encryption.TwoWayPasswordEncoderPluginType;
@@ -33,7 +37,11 @@ import org.apache.hop.core.util.EnvUtil;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.metadata.serializer.json.JsonMetadataParser;
+import org.apache.hop.metadata.serializer.json.JsonMetadataSchema;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.transforms.salesforce.SalesforceTestUtils;
+import org.json.simple.JSONObject;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -238,6 +246,62 @@ class SalesforceMetadataConnectionTest {
     // When resolved, should decrypt
     String decrypted = Encr.decryptPasswordOptionallyEncrypted(encrypted);
     assertEquals(rawPassword, decrypted);
+  }
+
+  @Test
+  void testPasswordAndSecurityTokenSavedEncrypted() throws Exception {
+    JsonMetadataParser<SalesforceConnection> parser =
+        new JsonMetadataParser<>(SalesforceConnection.class, new MemoryMetadataProvider());
+
+    metadataConnection.setUsername("user@example.com");
+    metadataConnection.setPassword("mySecretPassword123");
+    metadataConnection.setSecurityToken("mySecurityToken456");
+
+    JSONObject json = parser.getJsonObject(metadataConnection);
+    String savedPassword = (String) json.get("password");
+    String savedToken = (String) json.get("security_token");
+    assertTrue(savedPassword.startsWith(Encr.PASSWORD_ENCRYPTED_PREFIX), savedPassword);
+    assertTrue(savedToken.startsWith(Encr.PASSWORD_ENCRYPTED_PREFIX), savedToken);
+    assertFalse(savedPassword.contains("mySecretPassword123"));
+    assertFalse(savedToken.contains("mySecurityToken456"));
+
+    SalesforceConnection loaded = loadJson(parser, json.toJSONString());
+    assertEquals("mySecretPassword123", loaded.getPassword());
+    assertEquals("mySecurityToken456", loaded.getSecurityToken());
+
+    // Existing metadata files saved in plain text keep working
+    json.put("password", "legacyPlainPassword");
+    json.put("security_token", "legacyPlainToken");
+    SalesforceConnection legacyLoaded = loadJson(parser, json.toJSONString());
+    assertEquals("legacyPlainPassword", legacyLoaded.getPassword());
+    assertEquals("legacyPlainToken", legacyLoaded.getSecurityToken());
+
+    // Variable references are preserved without encryption
+    metadataConnection.setPassword("${SF_PASS}");
+    metadataConnection.setSecurityToken("${SF_TOKEN}");
+    JSONObject varJson = parser.getJsonObject(metadataConnection);
+    assertEquals("${SF_PASS}", varJson.get("password"));
+    assertEquals("${SF_TOKEN}", varJson.get("security_token"));
+    SalesforceConnection varLoaded = loadJson(parser, varJson.toJSONString());
+    assertEquals("${SF_PASS}", varLoaded.getPassword());
+    assertEquals("${SF_TOKEN}", varLoaded.getSecurityToken());
+  }
+
+  @Test
+  void testJsonMetadataSchemaMarksPasswordAndSecurityToken() throws Exception {
+    ObjectNode schema = JsonMetadataSchema.of(SalesforceConnection.class);
+    JsonNode properties = schema.get("properties");
+
+    assertTrue(properties.get("password").path(JsonMetadataSchema.PASSWORD).asBoolean());
+    assertTrue(properties.get("security_token").path(JsonMetadataSchema.PASSWORD).asBoolean());
+  }
+
+  private static SalesforceConnection loadJson(
+      JsonMetadataParser<SalesforceConnection> parser, String json) throws Exception {
+    try (JsonParser jsonParser = new JsonFactory().createParser(json)) {
+      jsonParser.nextToken();
+      return parser.loadJsonObject(SalesforceConnection.class, jsonParser);
+    }
   }
 
   @Test
