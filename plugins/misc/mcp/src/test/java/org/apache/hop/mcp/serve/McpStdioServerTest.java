@@ -217,16 +217,18 @@ class McpStdioServerTest {
                   tool.path("name").asText(),
                   tool.path("annotations").path("readOnlyHint").asBoolean()));
       assertEquals(
-          Map.of(
-              McpReadTools.LIST_NODES, true,
-              McpReadTools.GET_NODE, true,
-              McpReadTools.SEARCH_NODES, true,
-              McpComponentTools.GET_COMPONENT_SCHEMA, true,
-              McpProposeTools.PROPOSE_PIPELINE_CHANGE, false,
-              McpProposeTools.PROPOSE_WORKFLOW_CHANGE, false,
-              McpMetadataTools.PROPOSE_METADATA_OBJECT, false,
-              McpProposeTools.GET_PROPOSAL, true,
-              McpProposeTools.LIST_PROPOSALS, true),
+          Map.ofEntries(
+              Map.entry(McpReadTools.LIST_NODES, true),
+              Map.entry(McpReadTools.GET_NODE, true),
+              Map.entry(McpReadTools.SEARCH_NODES, true),
+              Map.entry(McpComponentTools.GET_COMPONENT_SCHEMA, true),
+              Map.entry(McpProposeTools.PROPOSE_PIPELINE_CHANGE, false),
+              Map.entry(McpProposeTools.PROPOSE_WORKFLOW_CHANGE, false),
+              Map.entry(McpMetadataTools.PROPOSE_METADATA_OBJECT, false),
+              Map.entry(McpProposeTools.GET_PROPOSAL, true),
+              Map.entry(McpProposeTools.LIST_PROPOSALS, true),
+              Map.entry(McpFileTools.GET_TRANSFORM, true),
+              Map.entry(McpFileTools.GET_ACTION, true)),
           readOnly);
 
       JsonNode proposal =
@@ -344,7 +346,7 @@ class McpStdioServerTest {
     // Offered, but the configuration doesn't allow the apply scope
     applyTools = new McpApplyTools(proposeTools, LogChannel.GENERAL);
     try (Client client = new Client("sales")) {
-      assertEquals(9, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
+      assertEquals(11, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
     }
   }
 

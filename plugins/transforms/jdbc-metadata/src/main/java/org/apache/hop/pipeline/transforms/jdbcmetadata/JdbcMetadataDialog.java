@@ -112,7 +112,7 @@ public class JdbcMetadataDialog extends BaseTransformDialog {
           || control == removeArgumentFieldsButton) continue;
       if (control instanceof ComboVar comboVar
           && !control.isDisposed()
-          && (comboVar.getText() != null || !comboVar.getText().isEmpty())) {
+          && (comboVar.getText() != null && !comboVar.getText().isEmpty())) {
         currentValues.add(((ComboVar) control).getText());
       }
       if (!control.isDisposed()) {

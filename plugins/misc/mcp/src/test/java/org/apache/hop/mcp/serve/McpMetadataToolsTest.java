@@ -393,6 +393,13 @@ class McpMetadataToolsTest {
   }
 
   @Test
+  void anExcludedFileIsRefusedWhateverTheCaseOfThePattern() {
+    proposeTools = proposeTools(Pattern.compile("METADATA/RDBMS/.*"));
+    IllegalArgumentException e = refused("rdbms", connection("warehouse", Map.of()));
+    assertTrue(e.getMessage().contains("is excluded"), e.getMessage());
+  }
+
+  @Test
   void aMetadataFolderOutsideTheProjectHomeIsRefused() {
     metadataProvider =
         new MultiMetadataProvider(

@@ -38,7 +38,7 @@ SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretVa
 READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema", "get_metadata_schema",
               "validate_file"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
-                 "get_proposal", "list_proposals"]
+                 "get_proposal", "list_proposals", "get_transform", "get_action"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
@@ -151,6 +151,28 @@ def propose(client, tools):
     _, listed = client.call("list_proposals", {})
     check([p["id"] for p in listed["proposals"]] == [proposal["id"]],
           "list_proposals lists the proposal: %s" % listed)
+
+    read_parts(client)
+
+    # The XML get_transform returns is what replace_transform takes: replacing a transform with it
+    # changes nothing, and a change to it is proposed
+    _, read = client.call("get_transform", {"path": path, "name": "Read orders"})
+    xml = read.get("xml", "")
+    error, message = client.call("propose_pipeline_change", {
+        "path": path, "edits": [{"op": "replace_transform", "name": "Read orders",
+                                 "transformXml": xml}]})
+    check(error and "don't change pipeline" in message,
+          "replace_transform with the XML of get_transform changes nothing: %s" % message)
+    error, changed = client.call("propose_pipeline_change", {
+        "path": path, "edits": [{"op": "replace_transform", "name": "Read orders",
+                                 "transformXml": xml.replace("<limit>0</limit>",
+                                                             "<limit>100</limit>")}]})
+    lines = [] if error else [line[0] + line[1:].strip() for line in changed["diff"].split("\n")
+                              if line.startswith(("+", "-"))
+                              and not line.startswith(("+++", "---"))]
+    check(not error and lines == ["-<limit>0</limit>", "+<limit>100</limit>"],
+          "replace_transform with a changed setting of get_transform changes that setting: %s"
+          % (changed if error else lines))
 
     error, message = client.call("propose_pipeline_change", {
         "path": path,
@@ -279,6 +301,39 @@ def validate(client):
     error, message = client.call("validate_file", {"path": "../mcp/subject/load-orders.hpl"})
     check(error and "leave the project home" in message,
           "validate_file refuses a path outside the project home: %s" % message)
+
+
+def read_parts(client):
+    # Propose tools: they serve settings, which the read tools don't. The transform as Hop writes it: the setting TableInput doesn't have is gone, the variable
+    # name in the SQL is no secret
+    error, result = client.call("get_transform",
+                                {"path": "subject/load-orders.hpl", "name": "read orders"})
+    xml = "" if error else result["xml"]
+    check(not error and result["name"] == "Read orders" and result["pluginId"] == "TableInput"
+          and xml.startswith("<transform>") and xml.endswith("</transform>"),
+          "get_transform returns the transform element of Read orders: %s" % result)
+    check("<connection>warehouse</connection>" in xml
+          and "<sql>SELECT * FROM orders WHERE token = &#39;${WAREHOUSE_PASSWORD}&#39;</sql>" in xml
+          and "lazy_conversion_active" not in xml,
+          "get_transform gives the settings as Hop writes them: %s" % xml)
+
+    error, result = client.call("get_action",
+                                {"path": "subject/run-load.hwf", "name": "Load the orders"})
+    check(not error and result["pluginId"] == "PIPELINE" and result["xml"].startswith("<action>")
+          and "<filename>${PROJECT_HOME}/subject/load-orders.hpl</filename>" in result["xml"],
+          "get_action returns the action element of Load the orders: %s" % result)
+
+    error, message = client.call("get_transform",
+                                 {"path": "subject/load-orders.hpl", "name": "Write orders"})
+    check(error and "Read orders, Done" in message,
+          "get_transform of a name that isn't there lists the names: %s" % message)
+    error, message = client.call("get_transform",
+                                 {"path": "archive/old-load.hpl", "name": "Read orders"})
+    check(error and "excluded" in message, "get_transform refuses an excluded file: %s" % message)
+    error, message = client.call("get_action",
+                                 {"path": "../mcp/subject/run-load.hwf", "name": "Start"})
+    check(error and "leave the project home" in message,
+          "get_action refuses a path outside the project home: %s" % message)
 
 
 def connection(name, password):

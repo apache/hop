@@ -79,6 +79,14 @@ final class McpEdits {
   private static final String NEW_NAME = "newName";
   private static final String PLUGIN_ID = "pluginId";
   private static final String PROPERTIES = "properties";
+
+  /** The edits a delete_hop after them may have expected to be applied first. */
+  private static final List<String> ORDER_SENSITIVE_OPS =
+      List.of(ADD_TRANSFORM, ADD_ACTION, RENAME_TRANSFORM, RENAME_ACTION, ADD_HOP);
+
+  static final String DELETES_FIRST =
+      "delete_hop edits are applied before the other edits of a batch";
+
   private static final String FROM = "from";
   private static final String TO = "to";
   private static final String ENABLED = "enabled";
@@ -181,6 +189,54 @@ final class McpEdits {
     return "Edit " + (index + 1) + (op == null ? "" : " (" + op + ")");
   }
 
+  /**
+   * Why a blocked edit may be blocked when the caller expected the edits in the order given: the
+   * editor checks and applies every delete_hop before the other edits. Null when that can't be the
+   * reason.
+   *
+   * <p>A delete_hop after an edit that adds or renames a {@code part} or adds a hop may have
+   * expected that edit to come first. A change_hop before a delete_hop of the same hop finds that
+   * hop deleted already.
+   *
+   * @param objects the edits as the caller gave them
+   * @param index the position of the blocked edit
+   */
+  static String orderNote(List<?> objects, int index) {
+    String op = op(objects, index);
+    if (DELETE_HOP.equals(op)) {
+      for (int i = 0; i < index; i++) {
+        String earlier = op(objects, i);
+        if (earlier != null && ORDER_SENSITIVE_OPS.contains(earlier)) {
+          return DELETES_FIRST;
+        }
+      }
+    } else if (CHANGE_HOP.equals(op)) {
+      for (int i = index + 1; i < objects.size(); i++) {
+        if (DELETE_HOP.equals(op(objects, i)) && sameHop(objects, index, i)) {
+          return DELETES_FIRST;
+        }
+      }
+    }
+    return null;
+  }
+
+  private static String op(List<?> objects, int index) {
+    return objects.get(index) instanceof Map<?, ?> map && map.get(OP) instanceof String op
+        ? op
+        : null;
+  }
+
+  private static boolean sameHop(List<?> objects, int first, int second) {
+    Map<?, ?> a = (Map<?, ?>) objects.get(first);
+    Map<?, ?> b = (Map<?, ?>) objects.get(second);
+    return sameName(a.get(FROM), b.get(FROM)) && sameName(a.get(TO), b.get(TO));
+  }
+
+  /** Names as the editor matches them: trimmed, ignoring case. */
+  private static boolean sameName(Object a, Object b) {
+    return a instanceof String x && b instanceof String y && x.trim().equalsIgnoreCase(y.trim());
+  }
+
   /** The JSON schema of the {@code edits} argument. */
   static String schema(boolean pipeline) {
     String part = pipeline ? "transform" : "action";
@@ -211,6 +267,7 @@ final class McpEdits {
               """;
     return """
         {"type": "array", "minItems": 1,
+         "description": "The edits, applied in the order given, except delete_hop: every delete_hop is applied first",
          "items": {"type": "object",
           "properties": {
            "op": {"type": "string", "enum": %s},
