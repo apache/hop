@@ -166,7 +166,8 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
               updateProviderVisibility();
             }
             if (LanguageModelChatMeta.WIDGET_PROMPT_TEMPLATE.equals(widgetId)
-                || LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON.equals(widgetId)) {
+                || LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON.equals(widgetId)
+                || LanguageModelChatMeta.WIDGET_FILE_FIELD.equals(widgetId)) {
               updatePromptWidgetStates();
             }
           }
@@ -191,14 +192,15 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
   }
 
   /**
-   * Field names for the input field combo, and the model type descriptions with the current code
-   * selected.
+   * Field names for the input field and file field combos, and the model type descriptions with the
+   * current code selected.
    */
   private void populateCombos() {
     try {
       IRowMeta fields = pipelineMeta.getPrevTransformFields(variables, transformName);
       String[] names = fields == null ? new String[0] : fields.getFieldNames();
       widgets.setComboValues(LanguageModelChatMeta.WIDGET_INPUT_FIELD, names);
+      widgets.setComboValues(LanguageModelChatMeta.WIDGET_FILE_FIELD, names);
     } catch (Exception e) {
       LogChannel.UI.logError("Error getting source fields", e);
     }
@@ -214,25 +216,35 @@ public class LanguageModelChatDialog extends BaseTransformDialog {
 
   /**
    * The prompt template replaces the input field as the prompt source, so a non-blank template
-   * disables the input field widgets. Chat JSON input and a template conflict, so a ticked chat
-   * JSON box disables the template while it is empty. Disabled widgets keep their values: OK writes
-   * back every widget, enabled or not.
+   * disables the input field widgets. Chat JSON input conflicts with a template and with a file
+   * field, so either disables the chat JSON box, and a ticked box disables both while they are
+   * empty. Disabled widgets keep their values: OK writes back every widget, enabled or not.
    */
   private void updatePromptWidgetStates() {
     Map<String, Control> map = widgets.getWidgetsMap();
     Control template = map.get(LanguageModelChatMeta.WIDGET_PROMPT_TEMPLATE);
     boolean templateSet = isNotBlank(textOf(template));
+    Control fileField = map.get(LanguageModelChatMeta.WIDGET_FILE_FIELD);
+    boolean fileFieldSet = isNotBlank(textOf(fileField));
     Control chatJson = map.get(LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON);
     boolean chatJsonSet = chatJson instanceof Button button && button.getSelection();
     setEnabledRecursively(map.get(LanguageModelChatMeta.WIDGET_INPUT_FIELD), !templateSet);
-    setEnabledRecursively(chatJson, !templateSet);
+    setEnabledRecursively(chatJson, !templateSet && !fileFieldSet);
     setEnabledRecursively(map.get(LanguageModelChatMeta.WIDGET_RESOLVE_PLACEHOLDERS), !templateSet);
     setEnabledRecursively(template, templateSet || !chatJsonSet);
+    setEnabledRecursively(fileField, fileFieldSet || !chatJsonSet);
+    setEnabledRecursively(map.get(LanguageModelChatMeta.WIDGET_FILE_USAGE), !chatJsonSet);
   }
 
   private static String textOf(Control control) {
     if (control instanceof TextVar textVar) {
       return textVar.getText();
+    }
+    if (control instanceof ComboVar comboVar) {
+      return comboVar.getText();
+    }
+    if (control instanceof Combo combo) {
+      return combo.getText();
     }
     if (control instanceof Text text) {
       return text.getText();

@@ -17,9 +17,11 @@
 
 package org.apache.hop.pipeline.transforms.languagemodelchat;
 
+import static org.apache.commons.lang3.StringUtils.isBlank;
 import static org.apache.commons.lang3.StringUtils.isNotBlank;
 import static org.apache.hop.core.ICheckResult.TYPE_RESULT_ERROR;
 import static org.apache.hop.core.ICheckResult.TYPE_RESULT_OK;
+import static org.apache.hop.core.ICheckResult.TYPE_RESULT_WARNING;
 import static org.apache.hop.core.util.Utils.isEmpty;
 import static org.apache.hop.i18n.BaseMessages.getString;
 import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType.OPEN_AI;
@@ -89,6 +91,8 @@ public class LanguageModelChatMeta
   public static final String WIDGET_RESOLVE_PLACEHOLDERS = "resolvePlaceholders";
   public static final String WIDGET_PROMPT_TEMPLATE = "promptTemplate";
   public static final String WIDGET_SYSTEM_PROMPT = "systemPrompt";
+  public static final String WIDGET_FILE_FIELD = "fileField";
+  public static final String WIDGET_FILE_USAGE = "fileUsage";
 
   /** The default maximum size of a file read for a prompt file reference: 10 MiB. */
   public static final long DEFAULT_MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
@@ -265,10 +269,41 @@ public class LanguageModelChatMeta
   private String systemPrompt = "";
 
   /**
+   * The row field holding the VFS path or URL of a file to send after the prompt, one file per row.
+   * A row whose field is empty sends the prompt alone. Cannot be combined with chat JSON input.
+   */
+  @HopMetadataProperty
+  @GuiWidgetElement(
+      id = WIDGET_FILE_FIELD,
+      order = "0550",
+      type = GuiElementType.COMBO,
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = TAB_PROMPT,
+      groupOrder = TAB_PROMPT_ORDER,
+      label = "i18n::LanguageModelChatDialog.FileField.Label",
+      toolTip = "i18n::LanguageModelChatDialog.FileField.Tooltip")
+  private String fileField = "";
+
+  /** How the file of the file field is sent: as text, an image, a PDF, or by its MIME type. */
+  @HopMetadataProperty(storeWithCode = true)
+  @GuiWidgetElement(
+      id = WIDGET_FILE_USAGE,
+      order = "0560",
+      type = GuiElementType.COMBO,
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = TAB_PROMPT,
+      groupOrder = TAB_PROMPT_ORDER,
+      label = "i18n::LanguageModelChatDialog.FileUsage.Label",
+      toolTip = "i18n::LanguageModelChatDialog.FileUsage.Tooltip")
+  private FileUsage fileUsage = FileUsage.AUTO;
+
+  /**
    * The maximum size of a file read for a {{file:...}} or {{image:...}} reference in the prompt
-   * template, in bytes; larger files fail the row. Blank means the default of 10 MiB. Stored as
-   * text: the widgets framework writes back String values only, so numeric fields cannot be
-   * annotated. Only applies to the author-written template.
+   * template or for the file field, in bytes; larger files fail the row. Blank means the default of
+   * 10 MiB. Stored as text: the widgets framework writes back String values only, so numeric fields
+   * cannot be annotated.
    */
   @HopMetadataProperty
   @GuiWidgetElement(
@@ -282,7 +317,7 @@ public class LanguageModelChatMeta
       toolTip = "i18n::LanguageModelChatDialog.MaxFileSizeBytes.Tooltip")
   private String maxFileSizeBytes = Long.toString(DEFAULT_MAX_FILE_SIZE_BYTES);
 
-  /** The charset used to decode the text of {{file:...}} references in the prompt template. */
+  /** The charset used to decode {{file:...}} references and a file field file sent as text. */
   @HopMetadataProperty
   @GuiWidgetElement(
       order = "0610",
@@ -296,8 +331,8 @@ public class LanguageModelChatMeta
   private String fileEncoding = "UTF-8";
 
   /**
-   * Whether file content read for {{file:...}} and {{image:...}} references is cached by path and
-   * last-modified time, so repeated rows do not re-read the same file.
+   * Whether file content read for {{file:...}} and {{image:...}} references and the file field is
+   * cached by path and last-modified time, so repeated rows do not re-read the same file.
    */
   @HopMetadataProperty
   @GuiWidgetElement(
@@ -876,6 +911,8 @@ public class LanguageModelChatMeta
     resolvePlaceholders = false;
     promptTemplate = "";
     systemPrompt = "";
+    fileField = "";
+    fileUsage = FileUsage.AUTO;
     maxFileSizeBytes = Long.toString(DEFAULT_MAX_FILE_SIZE_BYTES);
     fileEncoding = "UTF-8";
     cacheFileContent = false;
@@ -1058,6 +1095,13 @@ public class LanguageModelChatMeta
               transformMeta));
     }
 
+    if (isNotBlank(fileField)) {
+      checkFileField(remarks, transformMeta, prev);
+    }
+    if (resolved != null) {
+      checkFileContentSupport(remarks, transformMeta, resolved);
+    }
+
     // See if we have input streams leading to this transform!
     if (input.length > 0) {
       cr =
@@ -1115,35 +1159,9 @@ public class LanguageModelChatMeta
         }
       }
     }
-    if (template != null && template.hasFileReferences()) {
-      if (isNotBlank(maxFileSizeBytes)) {
-        try {
-          if (Long.parseLong(maxFileSizeBytes.trim()) <= 0) {
-            throw new NumberFormatException("not positive");
-          }
-        } catch (NumberFormatException e) {
-          errors.add(
-              new CheckResult(
-                  TYPE_RESULT_ERROR,
-                  getString(
-                      PKG,
-                      "LanguageModelChatMeta.CheckResult.MaxFileSizeInvalid",
-                      maxFileSizeBytes),
-                  transformMeta));
-        }
-      }
-      if (isNotBlank(fileEncoding)) {
-        try {
-          Charset.forName(fileEncoding.trim());
-        } catch (IllegalCharsetNameException | UnsupportedCharsetException e) {
-          errors.add(
-              new CheckResult(
-                  TYPE_RESULT_ERROR,
-                  getString(
-                      PKG, "LanguageModelChatMeta.CheckResult.FileEncodingInvalid", fileEncoding),
-                  transformMeta));
-        }
-      }
+    // With a file field the file settings are checked there.
+    if (template != null && template.hasFileReferences() && isBlank(fileField)) {
+      errors.addAll(checkFileSettings(transformMeta));
     }
     if (errors.isEmpty()) {
       remarks.add(
@@ -1153,6 +1171,102 @@ public class LanguageModelChatMeta
               transformMeta));
     } else {
       remarks.addAll(errors);
+    }
+  }
+
+  /** The maximum file size and the file encoding must be valid when files are read. */
+  private List<ICheckResult> checkFileSettings(TransformMeta transformMeta) {
+    List<ICheckResult> errors = new ArrayList<>();
+    if (isNotBlank(maxFileSizeBytes)) {
+      try {
+        if (Long.parseLong(maxFileSizeBytes.trim()) <= 0) {
+          throw new NumberFormatException("not positive");
+        }
+      } catch (NumberFormatException e) {
+        errors.add(
+            new CheckResult(
+                TYPE_RESULT_ERROR,
+                getString(
+                    PKG, "LanguageModelChatMeta.CheckResult.MaxFileSizeInvalid", maxFileSizeBytes),
+                transformMeta));
+      }
+    }
+    if (isNotBlank(fileEncoding)) {
+      try {
+        Charset.forName(fileEncoding.trim());
+      } catch (IllegalCharsetNameException | UnsupportedCharsetException e) {
+        errors.add(
+            new CheckResult(
+                TYPE_RESULT_ERROR,
+                getString(
+                    PKG, "LanguageModelChatMeta.CheckResult.FileEncodingInvalid", fileEncoding),
+                transformMeta));
+      }
+    }
+    return errors;
+  }
+
+  /**
+   * The file field cannot be combined with chat JSON input, must exist in the input row meta, and
+   * needs valid file settings.
+   */
+  private void checkFileField(
+      List<ICheckResult> remarks, TransformMeta transformMeta, IRowMeta prev) {
+    List<ICheckResult> errors = new ArrayList<>();
+    if (inputChatJson) {
+      errors.add(
+          new CheckResult(
+              TYPE_RESULT_ERROR,
+              getString(PKG, "LanguageModelChatMeta.CheckResult.FileFieldWithChatJson"),
+              transformMeta));
+    }
+    if (prev != null && prev.size() > 0 && prev.indexOfValue(fileField) < 0) {
+      errors.add(
+          new CheckResult(
+              TYPE_RESULT_ERROR,
+              getString(PKG, "LanguageModelChatMeta.CheckResult.FileFieldUnknown", fileField),
+              transformMeta));
+    }
+    errors.addAll(checkFileSettings(transformMeta));
+    if (errors.isEmpty()) {
+      remarks.add(
+          new CheckResult(
+              TYPE_RESULT_OK,
+              getString(PKG, "LanguageModelChatMeta.CheckResult.FileFieldOK"),
+              transformMeta));
+    } else {
+      remarks.addAll(errors);
+    }
+  }
+
+  /**
+   * Warns when the model API cannot take what the transform may send it: Hugging Face models get
+   * text only, and Ollama takes no PDF files. Which models of an API read images or PDF files is up
+   * to the model; a model that cannot gives an error in the output (finish reason ERROR).
+   */
+  private void checkFileContentSupport(
+      List<ICheckResult> remarks, TransformMeta transformMeta, LanguageModelChatMeta resolved) {
+    boolean images =
+        isNotBlank(fileField) && fileUsage != FileUsage.TEXT && fileUsage != FileUsage.PDF;
+    boolean pdfs =
+        isNotBlank(fileField) && (fileUsage == FileUsage.PDF || fileUsage == FileUsage.AUTO);
+    if (isNotBlank(promptTemplate)) {
+      try {
+        images |= PromptTemplate.parse(promptTemplate).hasImageReferences();
+      } catch (HopException e) {
+        // A malformed template is reported on its own.
+      }
+    }
+    // No or an unknown model type is reported on its own.
+    ModelType type = ModelType.parseOrNull(resolved.getModelType());
+    String what = null;
+    if (type == ModelType.HUGGING_FACE && (images || pdfs)) {
+      what = "LanguageModelChatMeta.CheckResult.HuggingFaceTextOnly";
+    } else if (type == ModelType.OLLAMA && pdfs) {
+      what = "LanguageModelChatMeta.CheckResult.OllamaNoPdf";
+    }
+    if (what != null) {
+      remarks.add(new CheckResult(TYPE_RESULT_WARNING, getString(PKG, what), transformMeta));
     }
   }
 

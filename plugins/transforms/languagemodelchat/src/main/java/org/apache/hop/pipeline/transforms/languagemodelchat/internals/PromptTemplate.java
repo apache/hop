@@ -292,6 +292,16 @@ public class PromptTemplate {
     return false;
   }
 
+  /** Whether the template contains {{image:...}} references. */
+  public boolean hasImageReferences() {
+    for (Segment segment : segments) {
+      if (segment instanceof Placeholder placeholder && placeholder.kind() == Kind.IMAGE) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** The field names referenced by the {{field:...}} placeholders, in template order. */
   public List<String> fieldReferences() {
     List<String> references = new ArrayList<>();

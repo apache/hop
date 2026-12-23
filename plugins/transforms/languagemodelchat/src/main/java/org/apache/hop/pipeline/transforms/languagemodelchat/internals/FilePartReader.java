@@ -22,6 +22,7 @@ import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.
 
 import dev.langchain4j.data.message.Content;
 import dev.langchain4j.data.message.ImageContent;
+import dev.langchain4j.data.message.PdfFileContent;
 import dev.langchain4j.data.message.TextContent;
 import java.nio.charset.Charset;
 import java.nio.charset.IllegalCharsetNameException;
@@ -35,6 +36,7 @@ import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
+import org.apache.hop.pipeline.transforms.languagemodelchat.FileUsage;
 import org.apache.hop.pipeline.transforms.languagemodelchat.LanguageModelChatMeta;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate.FilePart;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate.Kind;
@@ -43,14 +45,17 @@ import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemp
 
 /**
  * Turns resolved prompt parts into langchain4j message contents, reading {{file:}} and {{image:}}
- * references through Hop VFS. Text files become text content decoded with the configured encoding,
- * images become base64 image content with a detected MIME type. Reads are capped at the configured
- * maximum file size and can be cached by path and last-modified time.
+ * references and the file named by the file field through Hop VFS. Text files become text content
+ * decoded with the configured encoding, images become base64 image content with a detected MIME
+ * type, and PDF files become base64 PDF content. Reads are capped at the configured maximum file
+ * size and can be cached by path and last-modified time.
  */
 public class FilePartReader {
 
-  /** Image MIME types by lower-case file extension, when the VFS content info has none. */
-  private static final Map<String, String> IMAGE_MIME_TYPES =
+  public static final String PDF_MIME_TYPE = "application/pdf";
+
+  /** Image and PDF MIME types by lower-case file extension, when the VFS content info has none. */
+  private static final Map<String, String> MIME_TYPES =
       Map.of(
           "png", "image/png",
           "jpg", "image/jpeg",
@@ -58,7 +63,8 @@ public class FilePartReader {
           "gif", "image/gif",
           "webp", "image/webp",
           "bmp", "image/bmp",
-          "svg", "image/svg+xml");
+          "svg", "image/svg+xml",
+          "pdf", PDF_MIME_TYPE);
 
   private final IVariables variables;
   private final long maxFileSizeBytes;
@@ -109,13 +115,22 @@ public class FilePartReader {
           contents.add(TextContent.from(text.text()));
         }
       } else if (part instanceof FilePart file && file.path() != null) {
-        contents.add(readFile(file.kind(), file.path()));
+        contents.add(
+            readFile(file.kind() == Kind.IMAGE ? FileUsage.IMAGE : FileUsage.TEXT, file.path()));
       }
     }
     return contents;
   }
 
-  private Content readFile(Kind kind, String path) throws HopException {
+  /**
+   * Reads the file at {@code path} as the content to attach after the prompt: as text, an image or
+   * a PDF document, or by its MIME type with {@link FileUsage#AUTO}.
+   */
+  public Content readAttachment(FileUsage usage, String path) throws HopException {
+    return readFile(usage == null ? FileUsage.AUTO : usage, path);
+  }
+
+  private Content readFile(FileUsage usage, String path) throws HopException {
     FileObject file;
     try {
       file = HopVfs.getFileObject(path, variables);
@@ -132,24 +147,25 @@ public class FilePartReader {
       }
       long lastModified = file.getContent().getLastModifiedTime();
       FileContentCache.Entry cached = cacheEnabled ? cache.get(path, lastModified) : null;
-      if (cached != null && kind == Kind.IMAGE && cached.mimeType() == null) {
-        // A text read of the same path cached no MIME type: read again as an image.
-        cached = null;
+      byte[] data = cached == null ? readBytes(file, path) : cached.data();
+      String mimeType = null;
+      if (usage != FileUsage.TEXT) {
+        // A text read of the same path cached no MIME type: detect it now, without reading again.
+        mimeType = cached != null && cached.mimeType() != null ? cached.mimeType() : mimeType(file);
       }
-      byte[] data = cached == null ? null : cached.data();
-      String mimeType = cached == null ? null : cached.mimeType();
-      if (data == null) {
-        data = readBytes(file, path);
-        if (kind == Kind.IMAGE) {
-          mimeType = detectMimeType(file, path);
-        }
-        if (cacheEnabled) {
-          cache.put(path, new FileContentCache.Entry(lastModified, data, mimeType));
-        }
+      if (cacheEnabled && (cached == null || (cached.mimeType() == null && mimeType != null))) {
+        cache.put(path, new FileContentCache.Entry(lastModified, data, mimeType));
       }
-      return kind == Kind.IMAGE
-          ? ImageContent.from(Base64.getEncoder().encodeToString(data), mimeType)
-          : TextContent.from(new String(data, charset));
+      return switch (sentAs(usage, mimeType)) {
+        case IMAGE -> {
+          if (mimeType == null || !mimeType.startsWith("image/")) {
+            throw new HopException(i18n("LanguageModelChat.FilePartReader.UnknownImageType", path));
+          }
+          yield ImageContent.from(Base64.getEncoder().encodeToString(data), mimeType);
+        }
+        case PDF -> PdfFileContent.from(Base64.getEncoder().encodeToString(data), PDF_MIME_TYPE);
+        default -> TextContent.from(new String(data, charset));
+      };
     } catch (HopException e) {
       throw e;
     } catch (Exception e) {
@@ -162,6 +178,17 @@ public class FilePartReader {
         // Nothing useful to do when closing a VFS file fails after the read.
       }
     }
+  }
+
+  /** How a file is sent: {@link FileUsage#AUTO} goes by the MIME type, anything else as chosen. */
+  static FileUsage sentAs(FileUsage usage, String mimeType) {
+    if (usage != FileUsage.AUTO) {
+      return usage;
+    }
+    if (mimeType != null && mimeType.startsWith("image/")) {
+      return FileUsage.IMAGE;
+    }
+    return PDF_MIME_TYPE.equals(mimeType) ? FileUsage.PDF : FileUsage.TEXT;
   }
 
   private HopException tooLarge(String path, long size) {
@@ -188,19 +215,17 @@ public class FilePartReader {
     }
   }
 
-  private String detectMimeType(FileObject file, String path) throws Exception {
+  /**
+   * The MIME type of an image or PDF file: from the VFS content info, else from the file extension.
+   * Null for any other file.
+   */
+  private static String mimeType(FileObject file) throws Exception {
     String mimeType = file.getContent().getContentInfo().getContentType();
-    if (isNotBlank(mimeType) && mimeType.startsWith("image/")) {
+    if (isNotBlank(mimeType) && (mimeType.startsWith("image/") || PDF_MIME_TYPE.equals(mimeType))) {
       return mimeType;
     }
     String name = file.getName().getBaseName();
     int dot = name.lastIndexOf('.');
-    if (dot >= 0) {
-      String fromExtension = IMAGE_MIME_TYPES.get(name.substring(dot + 1).toLowerCase(Locale.ROOT));
-      if (fromExtension != null) {
-        return fromExtension;
-      }
-    }
-    throw new HopException(i18n("LanguageModelChat.FilePartReader.UnknownImageType", path));
+    return dot < 0 ? null : MIME_TYPES.get(name.substring(dot + 1).toLowerCase(Locale.ROOT));
   }
 }
