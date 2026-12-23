@@ -221,7 +221,9 @@ class McpStdioServerTest {
               McpProposeTools.PROPOSE_WORKFLOW_CHANGE, false,
               McpMetadataTools.PROPOSE_METADATA_OBJECT, false,
               McpProposeTools.GET_PROPOSAL, true,
-              McpProposeTools.LIST_PROPOSALS, true),
+              McpProposeTools.LIST_PROPOSALS, true,
+              McpFileTools.GET_TRANSFORM, true,
+              McpFileTools.GET_ACTION, true),
           readOnly);
 
       JsonNode proposal =
@@ -339,7 +341,7 @@ class McpStdioServerTest {
     // Offered, but the configuration doesn't allow the apply scope
     applyTools = new McpApplyTools(proposeTools, LogChannel.GENERAL);
     try (Client client = new Client("sales")) {
-      assertEquals(8, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
+      assertEquals(10, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
     }
   }
 
