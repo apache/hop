@@ -34,11 +34,11 @@ public interface IConfigOptions {
       throws HopException;
 
   /**
-   * Called only by the configuration GUI. By default the model itself may implement a widgets
-   * listener. Headless plugins can instead create a separate listener here, keeping UI types out of
-   * the model's interfaces and method signatures when the CLI reflects on it.
+   * Optional fully qualified name of a widgets listener with a public constructor taking {@link
+   * IConfigOptions}. The configuration editor loads it through the plugin's class loader so the CLI
+   * can discover the options without hop-ui. By default the editor checks the model itself.
    */
-  default Object createGuiWidgetsListener() {
-    return this;
+  default String getGuiWidgetsListenerClassName() {
+    return null;
   }
 }

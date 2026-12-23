@@ -66,13 +66,25 @@ class ConfigPluginOptionsTabTest {
   void aHeadlessConfigPluginCanSupplyASeparateListener() {
     final var widgets = mock(GuiCompositeWidgets.class);
     final var options = mock(IConfigOptions.class);
-    final var listener = mock(IGuiPluginModelWidgetsListener.class);
-    when(options.createGuiWidgetsListener()).thenReturn(listener);
+    when(options.getGuiWidgetsListenerClassName()).thenReturn(NamedListener.class.getName());
 
     ConfigPluginOptionsTab.attachWidgetsListener(widgets, options);
 
     verify(widgets).setWidgetsListener(any());
-    verify(listener).widgetsPopulated(widgets);
+    verify(widgets).setWidgetsContents(options, null, "test");
+  }
+
+  public static final class NamedListener implements IGuiPluginModelWidgetsListener {
+    private final IConfigOptions options;
+
+    public NamedListener(final IConfigOptions options) {
+      this.options = options;
+    }
+
+    @Override
+    public void widgetsPopulated(final GuiCompositeWidgets widgets) {
+      widgets.setWidgetsContents(options, null, "test");
+    }
   }
 
   @Test
