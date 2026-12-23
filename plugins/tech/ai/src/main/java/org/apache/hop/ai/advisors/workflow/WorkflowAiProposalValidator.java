@@ -73,7 +73,7 @@ public final class WorkflowAiProposalValidator {
       AiProposalValidation result = validateParameters(workflowMeta, proposal, metadataProvider);
       if (result == null) {
         try {
-          edits.add(WorkflowAiProposalEdits.toEdit(proposal));
+          edits.add(WorkflowAiProposalEdits.toEdit(proposal, workflowMeta));
           editProposals.add(i);
         } catch (Exception e) {
           result =

@@ -25,7 +25,9 @@ import org.apache.hop.ai.engine.AiTransformConfigSupport;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.edit.PipelineEdit;
+import org.apache.hop.pipeline.transform.TransformMeta;
 
 /** Turns AI pipeline proposals into the engine's {@link PipelineEdit}s. */
 final class PipelineAiProposalEdits {
@@ -46,7 +48,7 @@ final class PipelineAiProposalEdits {
    * The edit a proposal asks for, or null for a proposal that does not change the pipeline (a
    * clipboard or metadata proposal, which the workbench handles).
    */
-  static PipelineEdit toEdit(AiProposal proposal) throws HopException {
+  static PipelineEdit toEdit(AiProposal proposal, PipelineMeta pipelineMeta) throws HopException {
     AiProposalTypes type = AiProposalTypes.of(proposal);
     if (type == null || type.isWorkbenchOwned()) {
       return null;
@@ -69,7 +71,9 @@ final class PipelineAiProposalEdits {
               proposal.parameter(TRANSFORM_NAME), proposal.parameter(NEW_NAME));
       case CONFIGURE_TRANSFORM ->
           new PipelineEdit.ConfigureTransform(
-              proposal.parameter(TRANSFORM_NAME), AiTransformConfigSupport.properties(proposal));
+              proposal.parameter(TRANSFORM_NAME),
+              AiTransformConfigSupport.properties(
+                  proposal, transformClass(pipelineMeta, proposal.parameter(TRANSFORM_NAME))));
       case REPLACE_TRANSFORM ->
           new PipelineEdit.ReplaceTransform(
               proposal.parameter(TRANSFORM_NAME),
@@ -102,5 +106,19 @@ final class PipelineAiProposalEdits {
   private static Integer optionalSize(String value) {
     int size = AiProposalParamSupport.parseOptionalSize(value, Integer.MIN_VALUE);
     return size == Integer.MIN_VALUE ? null : size;
+  }
+
+  /**
+   * The metadata class of an existing transform, so its aliases resolve against its real schema.
+   */
+  private static Class<?> transformClass(PipelineMeta pipelineMeta, String name) {
+    if (pipelineMeta == null || Utils.isEmpty(name)) {
+      return null;
+    }
+    TransformMeta transform = pipelineMeta.findTransform(name);
+    if (transform == null || transform.getTransform() == null) {
+      return null;
+    }
+    return transform.getTransform().getClass();
   }
 }
