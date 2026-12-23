@@ -31,7 +31,7 @@
     <properties>
         <commons.fileupload2.version>2.0.0-M5</commons.fileupload2.version>
         <commons.io.version>2.22.0</commons.io.version>
-        <rap.version>4.7.0</rap.version>
+        <rap.version>4.8.0</rap.version>
     </properties>
 
     <dependencies>
