@@ -88,8 +88,13 @@ class McpSecurityTest {
 
   private static final String SECRET = "ItSup3rS3cretPassword";
 
-  /** The tools that only return text of Hop itself. */
-  private static final Set<String> HOP_TEXT = Set.of(McpMetadataTools.GET_METADATA_SCHEMA);
+  /** The tools that only return text of Hop itself, with what they need. */
+  private static final Map<String, Map<String, Object>> HOP_TEXT =
+      Map.of(
+          McpMetadataTools.GET_METADATA_SCHEMA,
+          Map.of(),
+          McpComponentTools.GET_COMPONENT_SCHEMA,
+          Map.of("kind", "transform", "pluginId", "Dummy"));
 
   /** The tools that take the path of a file of the project, with what else they need. */
   private static final Map<String, Map<String, Object>> PATH_TOOLS =
@@ -307,7 +312,7 @@ class McpSecurityTest {
     Set<String> served = new TreeSet<>();
     tools.values().forEach(scope -> scope.forEach(tool -> served.add(tool.tool().name())));
     Set<String> covered = new TreeSet<>(callsOfEveryTool().keySet());
-    covered.addAll(HOP_TEXT);
+    covered.addAll(HOP_TEXT.keySet());
     assertEquals(served, covered);
   }
 
@@ -326,9 +331,13 @@ class McpSecurityTest {
 
   @Test
   void theResultOfAToolOfHopTextIsPlain() throws Exception {
-    CallToolResult result = call(McpMetadataTools.GET_METADATA_SCHEMA, Map.of());
-    assertNull(result.structuredContent());
-    assertTrue(JSON.readTree(text(result)).has("types"), text(result));
+    for (Map.Entry<String, Map<String, Object>> call : HOP_TEXT.entrySet()) {
+      CallToolResult result = call(call.getKey(), call.getValue());
+      String text = text(result);
+      assertFalse(Boolean.TRUE.equals(result.isError()), () -> call.getKey() + ": " + text);
+      assertNull(result.structuredContent(), call.getKey());
+      assertTrue(JSON.readTree(text).isObject(), () -> call.getKey() + ": " + text);
+    }
   }
 
   @Test
