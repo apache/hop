@@ -89,6 +89,8 @@ public class FilterRowsMeta extends BaseTransformMeta<FilterRows, FilterRowsData
 
   public FilterRowsMeta(FilterRowsMeta m) {
     this.compare = m.compare == null ? new FRCompare() : new FRCompare(m.compare);
+    this.trueTransformName = m.trueTransformName;
+    this.falseTransformName = m.falseTransformName;
     this.setTrueTransformName(m.getTrueTransformName());
     this.setFalseTransformName(m.getFalseTransformName());
   }

@@ -47,6 +47,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileType;
 import org.apache.commons.vfs2.FileUtil;
@@ -418,7 +419,7 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
 
   private static boolean isNull(Object[] argList) {
     for (Object o : argList) {
-      if (o == null || o.equals(null)) {
+      if (o == null) {
         return true;
       }
     }
@@ -427,7 +428,7 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
 
   private static boolean isNull(Object[] argList, int[] iArrToCheck) {
     for (int j : iArrToCheck) {
-      if (argList[j] == null || argList[j].equals(null)) {
+      if (argList[j] == null) {
         return true;
       }
     }
@@ -839,7 +840,8 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
           return (String) Context.getUndefinedValue();
         }
         String strValueToTrim = Context.toString(argList[0]);
-        return strValueToTrim.replaceAll("\\s+$", "");
+        // The characters of \s, which ltrim takes away at the start
+        return StringUtils.stripEnd(strValueToTrim, " \t\n\u000B\f\r");
       } else {
         throw Context.reportRuntimeError("The function call rtrim requires 1 argument.");
       }
@@ -1027,9 +1029,9 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
     try {
       if (argList.length == 1 && !isNull(argList[0]) && !isUndefined(argList[0])) {
         File file = new File(Context.toString(argList[0]));
-        boolean success = file.createNewFile();
-        if (!success) {
-          file.setLastModified(System.currentTimeMillis());
+        boolean created = file.createNewFile();
+        if (!created && !file.setLastModified(System.currentTimeMillis())) {
+          throw new IOException("Unable to set the modification time of " + file);
         }
       } else {
         throw Context.reportRuntimeError("The function call touch requires 1 valid argument.");
@@ -1043,9 +1045,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
       Context actualContext, Scriptable actualObject, Object[] argList, Function functionContext) {
     try {
       if (argList.length == 1 && !isNull(argList[0]) && !isUndefined(argList[0])) {
-        if (argList[0].equals(null)) {
-          return null;
-        }
         File file = new File(Context.toString(argList[0]));
         return file.isFile();
       } else {
@@ -1192,9 +1191,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
             return Context.getUndefinedValue();
           }
           Date dArg1 = (Date) Context.jsToJava(argList[0], Date.class);
-          if (dArg1.equals(null)) {
-            return null;
-          }
           Format dfFormatter = new SimpleDateFormat();
           oRC = dfFormatter.format(dArg1);
         } catch (Exception e) {
@@ -1427,9 +1423,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
             return Double.NaN;
           } else if (isUndefined(argList[0])) {
             return Context.getUndefinedValue();
-          }
-          if (argList[0].equals(null)) {
-            return null;
           }
           String sArg1 = Context.toString(argList[0]);
           DecimalFormat formatter = new DecimalFormat();
@@ -2219,10 +2212,7 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
             // Source file exists...
             if (fileSource.getType() == FileType.FILE) {
               // Great..source is a file ...
-              boolean overwrite = false;
-              if (!argList[1].equals(null)) {
-                overwrite = Context.toBoolean(argList[2]);
-              }
+              boolean overwrite = Context.toBoolean(argList[2]);
               boolean destinationExists = fileDestination.exists();
               // Let's copy the file...
               if ((destinationExists && overwrite) || !destinationExists) {
@@ -2265,9 +2255,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
       Context actualContext, Scriptable actualObject, Object[] argList, Function functionContext) {
     try {
       if (argList.length == 1 && !isNull(argList[0]) && !isUndefined(argList[0])) {
-        if (argList[0].equals(null)) {
-          return 0;
-        }
         FileObject file = null;
 
         try {
@@ -2310,9 +2297,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
       Context actualContext, Scriptable actualObject, Object[] argList, Function functionContext) {
     try {
       if (argList.length == 1 && !isNull(argList[0]) && !isUndefined(argList[0])) {
-        if (argList[0].equals(null)) {
-          return false;
-        }
         FileObject file = null;
 
         try {
@@ -2355,9 +2339,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
       Context actualContext, Scriptable actualObject, Object[] argList, Function functionContext) {
     try {
       if (argList.length == 1 && !isNull(argList[0]) && !isUndefined(argList[0])) {
-        if (argList[0].equals(null)) {
-          return false;
-        }
         FileObject file = null;
 
         try {
@@ -2400,9 +2381,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
       Context actualContext, Scriptable actualObject, Object[] argList, Function functionContext) {
     try {
       if (argList.length == 1 && !isNull(argList[0]) && !isUndefined(argList[0])) {
-        if (argList[0].equals(null)) {
-          return null;
-        }
         FileObject file = null;
 
         try {
@@ -2443,9 +2421,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
       Context actualContext, Scriptable actualObject, Object[] argList, Function functionContext) {
     try {
       if (argList.length == 1 && !isNull(argList[0]) && !isUndefined(argList[0])) {
-        if (argList[0].equals(null)) {
-          return null;
-        }
         FileObject file = null;
 
         try {
@@ -2486,9 +2461,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
       Context actualContext, Scriptable actualObject, Object[] argList, Function functionContext) {
     try {
       if (argList.length == 1 && !isNull(argList[0]) && !isUndefined(argList[0])) {
-        if (argList[0].equals(null)) {
-          return null;
-        }
         FileObject file = null;
 
         try {
@@ -2529,9 +2501,6 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
       Context actualContext, Scriptable actualObject, Object[] argList, Function functionContext) {
     try {
       if (argList.length == 2 && !isNull(argList[0]) && !isUndefined(argList[0])) {
-        if (argList[0].equals(null)) {
-          return null;
-        }
         FileObject file = null;
 
         try {
@@ -2680,10 +2649,7 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
             // Source file exists...
             if (fileSource.getType() == FileType.FILE) {
               // Great..source is a file ...
-              boolean overwrite = false;
-              if (!argList[1].equals(null)) {
-                overwrite = Context.toBoolean(argList[2]);
-              }
+              boolean overwrite = Context.toBoolean(argList[2]);
               boolean destinationExists = fileDestination.exists();
               // Let's move the file...
               if ((destinationExists && overwrite) || !destinationExists) {
@@ -2911,21 +2877,19 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
           break;
         case 2:
           try {
-            if (argList[0].equals(null)) {
+            if (isNull(argList[0])) {
               return null;
             } else if (isUndefined(argList[0])) {
               return Context.getUndefinedValue();
             }
-            String encoding = null;
-            if (!isUndefined(argList[1]) && !argList[1].equals(null)) {
-              encoding = Context.toString(argList[1]);
+            // Returns file content, in the default encoding when none is given
+            byte[] content =
+                LoadFileInput.getFileBinaryContent(Context.toString(argList[0]), new Variables());
+            if (isNull(argList[1]) || isUndefined(argList[1])) {
+              oRC = new String(content);
+            } else {
+              oRC = new String(content, Context.toString(argList[1]));
             }
-            // Returns file content
-            oRC =
-                new String(
-                    LoadFileInput.getFileBinaryContent(
-                        Context.toString(argList[0]), new Variables()),
-                    encoding);
           } catch (Exception e) {
             throw Context.reportRuntimeError(
                 "The function call loadFileContent throw an error : " + e.toString());

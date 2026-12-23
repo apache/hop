@@ -664,7 +664,8 @@ public final class RestDatabricksFilesClient implements DatabricksFilesClient {
       return "";
     }
     String trimmed = body.length() > 500 ? body.substring(0, 500) + "…" : body;
-    return trimmed.replaceAll("(?i)\\b(token|authorization|bearer)\\b\\s*[:=]?\\s*\\S+", "$1=***");
+    return trimmed.replaceAll(
+        "(?i)\\b(token|authorization|bearer)\\b\\s*+[:=]?\\s*+\\S+", "$1=***");
   }
 
   public static String normalizeHost(String host) {

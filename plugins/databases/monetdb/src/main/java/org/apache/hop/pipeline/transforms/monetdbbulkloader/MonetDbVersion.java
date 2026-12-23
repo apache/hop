@@ -48,7 +48,7 @@ public class MonetDbVersion implements Comparable<MonetDbVersion> {
    * <p>11.5.17.1
    * </code>
    */
-  private static final Pattern VERSION_PATTERN = Pattern.compile("^[0-9]+(\\.[0-9]+)*$");
+  private static final Pattern VERSION_PATTERN = Pattern.compile("^[0-9]+(?:\\.[0-9]+)*+$");
 
   /** The major version of the Jan2014-SP2 release. */
   private static final int JAN_2014_SP2_RELEASE_DB_MAJOR_VERSION = 11;

@@ -948,7 +948,9 @@ public class LintCommand implements Callable<Integer>, IHopCommand, IHasHopMetad
     File hookFile = new File(hooksDir, "pre-commit");
     java.nio.file.Files.writeString(
         hookFile.toPath(), hookScript(), java.nio.charset.StandardCharsets.UTF_8);
-    hookFile.setExecutable(true);
+    if (!hookFile.setExecutable(true)) {
+      throw new IOException("Could not make the pre-commit hook executable: " + hookFile);
+    }
     System.out.println("Installed git pre-commit hook: " + hookFile.getAbsolutePath());
   }
 

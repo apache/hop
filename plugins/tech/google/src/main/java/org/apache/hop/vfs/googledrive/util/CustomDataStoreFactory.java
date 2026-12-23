@@ -82,7 +82,6 @@ public class CustomDataStoreFactory extends AbstractDataStoreFactory {
     }
 
     void save() throws IOException {
-      this.dataFile.createNewFile();
       IOUtils.serialize(this.keyValueMap, new FileOutputStream(this.dataFile));
     }
 

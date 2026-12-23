@@ -25,6 +25,8 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.hop.pipeline.engine.EngineComponent.ComponentExecutionStatus;
 import org.apache.hop.pipeline.engine.EngineMetrics;
 import org.apache.hop.pipeline.engine.IEngineComponent;
@@ -55,6 +57,10 @@ final class PipelineMetricsGrouper {
   private static final char NARROW_NO_BREAK_SPACE = '\u202f';
 
   private static final String SPEED_UNIT = "(?i)(?:rows/s|rows|runs|flushes|r)";
+
+  /** A speed with its unit after a space: the speed is the first group. */
+  private static final Pattern SPEED_WITH_UNIT =
+      Pattern.compile("^(.*\\S)\\s++" + SPEED_UNIT + "$");
 
   /**
    * Highest priority first. A parent shows the first of these that any copy is in, so one halted
@@ -295,7 +301,10 @@ final class PipelineMetricsGrouper {
       return local;
     }
     trimmed = trimmed.replace(",", "");
-    trimmed = trimmed.replaceAll("\\s+" + SPEED_UNIT + "$", "");
+    Matcher withUnit = SPEED_WITH_UNIT.matcher(trimmed);
+    if (withUnit.matches()) {
+      trimmed = withUnit.group(1);
+    }
     if (trimmed.isEmpty() || "-".equals(trimmed)) {
       return null;
     }

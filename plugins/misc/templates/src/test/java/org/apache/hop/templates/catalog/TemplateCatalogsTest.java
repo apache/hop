@@ -29,6 +29,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
@@ -247,14 +248,11 @@ class TemplateCatalogsTest {
                 + "files: [.]\nexclude:\n  - ../elsewhere\n",
             "pipelines/load.hpl",
             TemplateFixtures.PIPELINE));
+    FileObject descriptor =
+        HopVfs.getFileObject(samples.resolve(".templates/all.template.yaml").toString());
+    FileObject folder = HopVfs.getFileObject(samples.toString());
     HopException e =
-        assertThrows(
-            HopException.class,
-            () ->
-                TemplatePackage.fromDescriptor(
-                    HopVfs.getFileObject(
-                        samples.resolve(".templates/all.template.yaml").toString()),
-                    HopVfs.getFileObject(samples.toString())));
+        assertThrows(HopException.class, () -> TemplatePackage.fromDescriptor(descriptor, folder));
     assertTrue(e.getMessage().contains("Unsafe"), e.getMessage());
   }
 }

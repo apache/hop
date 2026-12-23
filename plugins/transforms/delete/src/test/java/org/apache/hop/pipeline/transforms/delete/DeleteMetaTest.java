@@ -60,8 +60,7 @@ class DeleteMetaTest implements IInitializer<ITransformMeta> {
   @RegisterExtension
   static RestoreHopEngineEnvironmentExtension env = new RestoreHopEngineEnvironmentExtension();
 
-  @BeforeEach
-  void setUpLoadSave() throws Exception {
+  private void setUpLoadSave() throws Exception {
     PluginRegistry.init();
     List<String> attributes =
         Arrays.asList("commit", "connection", "lookup", "use_batch", "rows_per_statement");
@@ -160,7 +159,7 @@ class DeleteMetaTest implements IInitializer<ITransformMeta> {
   }
 
   @BeforeEach
-  void setUp() {
+  void setUp() throws Exception {
     PipelineMeta pipelineMeta = new PipelineMeta();
     pipelineMeta.setName("delete1");
 
@@ -179,6 +178,7 @@ class DeleteMetaTest implements IInitializer<ITransformMeta> {
 
     pipelineMeta.addTransform(transformMeta);
     del = new Delete(transformMeta, meta, data, 1, pipelineMeta, pipeline);
+    setUpLoadSave();
   }
 
   @Test

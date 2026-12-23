@@ -691,8 +691,11 @@ public class MySqlBulkLoader extends BaseTransform<MySqlBulkLoaderMeta, MySqlBul
       // remove the fifo file...
       //
       try {
-        if (data.fifoFilename != null) {
-          new File(data.fifoFilename).delete();
+        File fifo = data.fifoFilename == null ? null : new File(data.fifoFilename);
+        if (fifo != null && !fifo.delete() && fifo.exists()) {
+          logError(
+              BaseMessages.getString(
+                  PKG, "MySqlBulkLoader.Message.UNABLETODELETE", data.fifoFilename));
         }
       } catch (Exception e) {
         logError(

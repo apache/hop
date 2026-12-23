@@ -79,7 +79,7 @@ final class AesEncoderKeyUtil {
       byte[] bytes = inputStream.readAllBytes();
       String content = new String(bytes, StandardCharsets.UTF_8);
       // Trim trailing newlines common in secret files; do not trim leading/internal spaces.
-      return content.replaceAll("[\\r\\n]+$", "");
+      return StringUtils.stripEnd(content, "\r\n");
     } catch (Exception e) {
       throw new HopException("Error reading AES encoder key from file '" + path + "'", e);
     }

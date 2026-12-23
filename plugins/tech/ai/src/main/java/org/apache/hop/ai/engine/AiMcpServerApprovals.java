@@ -22,6 +22,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.apache.hop.ai.config.HopAiConfig;
 import org.apache.hop.ai.config.HopAiConfigSingleton;
 import org.apache.hop.ai.metadata.McpServerConnection;
@@ -40,6 +41,9 @@ import org.apache.hop.i18n.BaseMessages;
 public final class AiMcpServerApprovals {
 
   private static final Class<?> PKG = AiMcpServerApprovals.class;
+
+  /** A part of a command line with a space, tab or line break in it needs quotes. */
+  private static final Pattern WHITESPACE = Pattern.compile("\\s");
 
   /** Writes the configuration; tests replace it so they don't write the user's hop-config.json. */
   static Runnable save =
@@ -66,7 +70,7 @@ public final class AiMcpServerApprovals {
         if (!line.isEmpty()) {
           line.append(' ');
         }
-        line.append(part.isEmpty() || part.matches(".*\\s.*") ? "\"" + part + "\"" : part);
+        line.append(part.isEmpty() || WHITESPACE.matcher(part).find() ? "\"" + part + "\"" : part);
       }
       return line.toString();
     }

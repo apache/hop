@@ -21,6 +21,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.w3c.dom.Attr;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
@@ -40,6 +42,9 @@ public final class TargetXPathBuilder {
 
   /** The placeholder the transform replaces by the key value of each source row. */
   public static final String KEY_PLACEHOLDER = "?";
+
+  /** A key comparison: {@code = '?'} or {@code = "?"}. */
+  private static final Pattern KEY_COMPARISON = Pattern.compile("=\\s*+(?:'\\?'|\"\\?\")");
 
   private TargetXPathBuilder() {}
 
@@ -139,6 +144,29 @@ public final class TargetXPathBuilder {
       }
     }
     return null;
+  }
+
+  /**
+   * The statement without its key comparisons: each {@code = '?'} and {@code = "?"}, with the
+   * spaces in front of it. The {@code =} of {@code !=}, {@code <=} or {@code >=} is no key
+   * comparison.
+   */
+  public static String withoutKeyComparisons(String xpath) {
+    Matcher matcher = KEY_COMPARISON.matcher(xpath);
+    StringBuilder result = new StringBuilder();
+    int last = 0;
+    while (matcher.find()) {
+      int start = matcher.start();
+      if (start > 0 && "!<>".indexOf(xpath.charAt(start - 1)) >= 0) {
+        continue;
+      }
+      while (start > last && Character.isWhitespace(xpath.charAt(start - 1))) {
+        start--;
+      }
+      result.append(xpath, last, start);
+      last = matcher.end();
+    }
+    return result.append(xpath, last, xpath.length()).toString();
   }
 
   /** The statement the transform evaluates for a source row with the given key value. */

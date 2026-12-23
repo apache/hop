@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.Result;
@@ -586,7 +587,7 @@ public class ActionDbt extends ActionBase implements IAction {
     if (path == null) {
       return "";
     }
-    return path.replaceAll("^/+", "").replaceAll("/+$", "");
+    return StringUtils.strip(path, "/");
   }
 
   private static URI toUri(String url) {

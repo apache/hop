@@ -18,7 +18,9 @@
 package org.apache.hop.core.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -88,6 +90,64 @@ class TempFileUtilTest {
       }
     } finally {
       Files.deleteIfExists(file.toPath());
+    }
+  }
+
+  @Test
+  void restrictToOwnerKeepsTheOwnerAccess() throws IOException {
+    File file = TempFileUtil.createTempFile("restrict", ".tmp").toFile();
+    try {
+      assertTrue(TempFileUtil.restrictToOwner(file));
+      assertTrue(file.canRead());
+      assertTrue(file.canWrite());
+    } finally {
+      Files.deleteIfExists(file.toPath());
+    }
+  }
+
+  @Test
+  void restrictToOwnerReportsAFileSystemThatCanNotTakeReadAccessAway() throws IOException {
+    // Like Windows: read and execute access can not be taken away
+    File file = new PermissionFile(false, true, false, true);
+
+    assertFalse(TempFileUtil.restrictToOwner(file));
+  }
+
+  @Test
+  void restrictToOwnerFailsWhenTheOwnerCanNotWriteAgain() {
+    File file = new PermissionFile(true, true, true, false);
+
+    assertThrows(IOException.class, () -> TempFileUtil.restrictToOwner(file));
+  }
+
+  /** A file whose permission changes succeed or fail as told, without touching the disk. */
+  private static final class PermissionFile extends File {
+    private final boolean denyRead;
+    private final boolean denyWrite;
+    private final boolean denyExecute;
+    private final boolean grantWrite;
+
+    PermissionFile(boolean denyRead, boolean denyWrite, boolean denyExecute, boolean grantWrite) {
+      super("permission-test");
+      this.denyRead = denyRead;
+      this.denyWrite = denyWrite;
+      this.denyExecute = denyExecute;
+      this.grantWrite = grantWrite;
+    }
+
+    @Override
+    public boolean setReadable(boolean readable, boolean ownerOnly) {
+      return readable || denyRead;
+    }
+
+    @Override
+    public boolean setWritable(boolean writable, boolean ownerOnly) {
+      return writable ? grantWrite : denyWrite;
+    }
+
+    @Override
+    public boolean setExecutable(boolean executable, boolean ownerOnly) {
+      return executable || denyExecute;
     }
   }
 }

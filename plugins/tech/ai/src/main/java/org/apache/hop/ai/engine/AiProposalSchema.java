@@ -163,7 +163,7 @@ public final class AiProposalSchema {
   }
 
   private static final Pattern FENCED_BLOCK =
-      Pattern.compile("```[A-Za-z_]*\\s*\\n(.*?)\\n?```\\s*", Pattern.DOTALL);
+      Pattern.compile("```[A-Za-z_]*+[^\\S\\n]*+\\n(.*?)\\n?```\\s*", Pattern.DOTALL);
 
   /**
    * The answer without code blocks that repeat the proposals: some models also write them out in

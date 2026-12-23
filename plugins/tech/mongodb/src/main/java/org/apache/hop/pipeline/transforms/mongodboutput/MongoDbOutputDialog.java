@@ -895,6 +895,23 @@ public class MongoDbOutputDialog extends BaseTransformDialog {
     }
   }
 
+  /** The text without the spaces in front of each comma. */
+  static String withoutSpacesBeforeCommas(String text) {
+    StringBuilder result = new StringBuilder(text.length());
+    for (int i = 0; i < text.length(); i++) {
+      char c = text.charAt(i);
+      if (c == ',') {
+        int end = result.length();
+        while (end > 0 && result.charAt(end - 1) == ' ') {
+          end--;
+        }
+        result.setLength(end);
+      }
+      result.append(c);
+    }
+    return result.toString();
+  }
+
   /**
    * Format JSON document structure for printing to the preview dialog
    *
@@ -904,7 +921,7 @@ public class MongoDbOutputDialog extends BaseTransformDialog {
   public static String prettyPrintDocStructure(String toFormat) {
     StringBuffer result = new StringBuffer();
     int indent = 0;
-    String source = toFormat.replaceAll("[ ]*,", ","); //
+    String source = withoutSpacesBeforeCommas(toFormat);
     Element next = Element.OPEN_BRACE;
 
     while (!source.isEmpty()) {

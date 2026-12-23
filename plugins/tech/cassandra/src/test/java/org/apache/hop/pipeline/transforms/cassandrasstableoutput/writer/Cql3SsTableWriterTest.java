@@ -48,12 +48,12 @@ import org.mockito.stubbing.Answer;
 
 class Cql3SsTableWriterTest {
   @BeforeAll
-  static void notOnWindows() {
+  static void notOnWindows() throws HopException {
     assumeFalse(SystemUtils.IS_OS_WINDOWS);
+    setUp();
   }
 
-  @BeforeAll
-  static void setUp() throws HopException {
+  private static void setUp() throws HopException {
     TestUtil.registerTestPluginTypes();
   }
 

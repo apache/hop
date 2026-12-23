@@ -107,7 +107,7 @@ public class SparkNullIfHandler extends SparkColumnTransformHandler {
         // An empty value: Hop's null, which an empty string is too
         equal = column.equalTo("");
       } else {
-        equal = equal(column, valueMeta, nullValue);
+        equal = matchesNullValue(column, valueMeta, nullValue);
       }
       columns.put(
           name,
@@ -119,7 +119,7 @@ public class SparkNullIfHandler extends SparkColumnTransformHandler {
   }
 
   /** Whether a value equals the null value as IValueMeta.compare has it. */
-  private static Column equal(Column column, IValueMeta valueMeta, Object nullValue)
+  private static Column matchesNullValue(Column column, IValueMeta valueMeta, Object nullValue)
       throws HopException {
     if (valueMeta.isBigNumber()) {
       BigDecimal number = ((BigDecimal) nullValue).stripTrailingZeros();

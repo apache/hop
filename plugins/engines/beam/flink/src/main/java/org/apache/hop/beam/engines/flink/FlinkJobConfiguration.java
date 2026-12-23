@@ -166,7 +166,11 @@ final class FlinkJobConfiguration {
         kept.append(line).append('\n');
       }
     }
-    String text = kept.toString().replaceAll("\n+$", "\n");
+    // Each kept line ends in a line break: keep one at the end, no empty lines
+    while (kept.length() > 1 && kept.charAt(kept.length() - 2) == '\n') {
+      kept.setLength(kept.length() - 1);
+    }
+    String text = kept.toString();
     if (legacy) {
       text += CLASSPATHS_KEY + ": " + String.join(";", entries) + "\n";
     } else {

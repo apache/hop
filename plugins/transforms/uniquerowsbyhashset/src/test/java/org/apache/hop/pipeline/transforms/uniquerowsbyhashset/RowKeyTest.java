@@ -60,7 +60,8 @@ class RowKeyTest {
     uniqueRowsObj.storeValues = false;
     RowKey rowKey1 = new RowKey(arr1, uniqueRowsObj);
     assertEquals(rowKey1.hashCode(), -227281350);
-    assertEquals(rowKey1, new Object());
+    // Without stored values only the hash code tells rows apart
+    assertEquals(rowKey1, new RowKey(new Object[0], uniqueRowsObj));
 
     uniqueRowsObj.storeValues = true;
     RowKey rowKey2 = new RowKey(arr1, uniqueRowsObj);
@@ -68,5 +69,19 @@ class RowKeyTest {
 
     RowKey rowKey3 = new RowKey(arr1, uniqueRowsObj);
     assertEquals(rowKey2, rowKey3);
+  }
+
+  @Test
+  void aRowKeyIsNeverEqualToAnotherType() {
+    UniqueRowsByHashSetData data = new UniqueRowsByHashSetData();
+    data.fieldnrs = new int[0];
+    data.storeValues = false;
+    RowKey withoutValues = new RowKey(new Object[0], data);
+    data.storeValues = true;
+    RowKey withValues = new RowKey(new Object[0], data);
+
+    Object text = "not a row key";
+    assertNotEquals(withoutValues, text);
+    assertNotEquals(withValues, text);
   }
 }

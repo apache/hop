@@ -340,7 +340,10 @@ public class FatJarBuilder {
     }
     if (canceled) {
       // Half a jar is of no use to anyone
-      new File(realTargetJarFile).delete();
+      File incomplete = new File(realTargetJarFile);
+      if (!incomplete.delete() && incomplete.exists()) {
+        log.logError("Unable to delete the incomplete fat jar '" + realTargetJarFile + "'");
+      }
       throw new HopException(CANCELED_MESSAGE);
     }
   }

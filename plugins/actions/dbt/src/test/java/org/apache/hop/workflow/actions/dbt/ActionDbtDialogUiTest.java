@@ -76,8 +76,7 @@ class ActionDbtDialogUiTest extends SwtBotTestBase {
    * The annotated widgets are looked up in the registry by class name. The unit-test JVM does not
    * always scan the plugin classes, so register them the way the {@code GuiPluginType} scan does.
    */
-  @BeforeAll
-  static void registerActionWidgets() {
+  private static void registerActionWidgets() {
     GuiRegistry registry = GuiRegistry.getInstance();
     if (registry.findGuiElements(ActionDbt.class.getName(), ActionDbt.GUI_PLUGIN_ELEMENT_PARENT_ID)
         != null) {
@@ -108,6 +107,7 @@ class ActionDbtDialogUiTest extends SwtBotTestBase {
         .thenReturn(new MultiMetadataProvider(variables, metadataProvider));
     when(hopGui.getVariables()).thenReturn(variables);
     setHopGui(hopGui);
+    registerActionWidgets();
   }
 
   @AfterAll

@@ -285,7 +285,12 @@ class TemplatesDialogUiTest extends SwtBotTestBase {
       for (int column = 1; column < table.columnCount(); column++) {
         cells.add(table.cell(row, column));
       }
-      rows.add(String.join(" | ", cells).replaceAll("( \\| )+$", ""));
+      String text = String.join(" | ", cells);
+      // No separators after the last cell with text
+      while (text.endsWith(" | ")) {
+        text = text.substring(0, text.length() - 3);
+      }
+      rows.add(text);
     }
     return rows;
   }

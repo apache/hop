@@ -235,7 +235,8 @@ public class BaseTransformMeta<Main extends ITransform, Data extends ITransformD
 
       return retval;
     } catch (CloneNotSupportedException e) {
-      return null;
+      // This class implements Cloneable, so this can not happen
+      throw new IllegalStateException(e);
     }
   }
 

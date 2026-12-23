@@ -227,6 +227,11 @@ public class Condition implements Cloneable {
     this.rightValueName = c.rightValueName;
     this.rightValue = c.rightValue == null ? null : new CValue(c.rightValue);
     c.children.forEach(child -> this.children.add(new Condition(child)));
+    // Caches of an evaluation: the copy fills its own the first time it is evaluated
+    this.rightString = null;
+    this.cachedFieldMeta2 = null;
+    this.cachedField2 = null;
+    this.inList = null;
   }
 
   @Override
