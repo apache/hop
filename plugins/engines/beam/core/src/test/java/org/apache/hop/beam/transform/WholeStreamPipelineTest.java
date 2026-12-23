@@ -101,6 +101,7 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
     BatchCountingTransform.ROWS.set(0);
     BatchCountingTransform.BATCHES.set(0);
     LastRowOnlyTransform.ROWS_AT_END.clear();
+    LastRowOnlyTransform.DISPOSED_AFTER_THE_STREAM.clear();
   }
 
   /**
@@ -155,6 +156,23 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
 
     assertEquals(1, lines.size(), "only the last row: " + lines);
     assertEquals(List.of(100), LastRowOnlyTransform.ROWS_AT_END);
+  }
+
+  /**
+   * A whole-stream transform is disposed once its stream ends, so that it closes its files and
+   * commits: Dataflow doesn't promise to call the teardown, where it was disposed before. The
+   * teardown doesn't dispose it a second time.
+   */
+  @Test
+  void aWholeStreamTransformIsDisposedAfterItsStream() throws Exception {
+    runAndGetOutputLines(
+        pipeline(
+            "whole-stream-dispose",
+            INPUT_CUSTOMERS_FILE,
+            new LastRowOnlyTransformMeta(),
+            LastRowOnlyTransformMeta.ID));
+
+    assertEquals(List.of(true), LastRowOnlyTransform.DISPOSED_AFTER_THE_STREAM);
   }
 
   /**

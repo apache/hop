@@ -270,7 +270,9 @@ public class TransformFn extends TransformBaseFn {
     }
     // No more rows: the transform sees the end of its input once, and writes what it held back
     finishInput(output);
-    // In windows the next element is the whole stream of another window: it gets a new transform
+    // The transform is done: dispose it now, so that it closes its files and commits. Dataflow
+    // doesn't promise to call @Teardown, where the transform would be disposed otherwise. In
+    // windows the next element is the whole stream of another window: it gets a new transform.
     disposeTransformPipeline();
     initialize = true;
   }

@@ -17,6 +17,7 @@
 
 package org.apache.hop.beam.transform;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.apache.hop.core.exception.HopException;
@@ -34,6 +35,9 @@ public class LastRowOnlyTransform
 
   /** For every end of input seen: the number of rows read before it. */
   static final List<Integer> ROWS_AT_END = new CopyOnWriteArrayList<>();
+
+  /** For every dispose: true when it came right after the stream, not from the DoFn teardown. */
+  static final List<Boolean> DISPOSED_AFTER_THE_STREAM = new CopyOnWriteArrayList<>();
 
   public LastRowOnlyTransform(
       TransformMeta transformMeta,
@@ -60,5 +64,13 @@ public class LastRowOnlyTransform
     data.lastRow = row;
     data.rows++;
     return true;
+  }
+
+  @Override
+  public void dispose() {
+    DISPOSED_AFTER_THE_STREAM.add(
+        Arrays.stream(Thread.currentThread().getStackTrace())
+            .anyMatch(frame -> frame.getMethodName().equals("processWholeStream")));
+    super.dispose();
   }
 }

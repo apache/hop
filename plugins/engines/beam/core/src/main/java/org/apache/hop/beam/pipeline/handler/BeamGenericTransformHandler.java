@@ -72,6 +72,13 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
    * bounded input they get every row at once, on one worker, and see the end of their input once.
    * Row by row, as other transforms run, each worker saw only its own rows and none saw the end.
    *
+   * <p>So do transforms that only write their result when the input ends (Rule accumulator, Closure
+   * generator, Output transform metadata structure, DDL, Surefire report output, Neo4j import,
+   * Generate graph CSVs, Google Sheets output), transforms that write all rows into one file (Data
+   * stream, Property, Cube, Data set and Advanced XML output), and transforms that must run in one
+   * place to stay unique (Snowflake id, Combination lookup/update): row by row every worker wrote
+   * its own file or ids, or nothing at all.
+   *
    * <p>Group by joins them when it has no group fields: it then aggregates the whole stream. With
    * group fields it needs sorted rows, and Beam refuses it.
    */
@@ -82,7 +89,25 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
           "DetectLastRow",
           "ReservoirSampling",
           "SampleRows",
-          "UniqueRowsByHashSet");
+          "UniqueRowsByHashSet",
+          // Write their result when the input ends
+          "RuleAccumulator",
+          "ClosureGenerator",
+          "TransformMetaStructure",
+          "DDL",
+          "SurefireReportOutput",
+          "Neo4jImport",
+          "Neo4jLoad",
+          "GoogleSheetsOutput",
+          // Write all rows into one file
+          "DataStreamOutput",
+          "PropertyOutput",
+          "CubeOutput",
+          "DataSetOutput",
+          "AdvancedXMLOutput",
+          // Unique only in one place
+          "SnowflakeId",
+          "CombinationLookup");
 
   /**
    * Whether the transform runs on all rows of its input at once, see {@link
