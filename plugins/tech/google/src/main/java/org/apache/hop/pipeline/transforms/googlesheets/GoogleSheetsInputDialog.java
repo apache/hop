@@ -869,7 +869,7 @@ public class GoogleSheetsInputDialog extends BaseTransformDialog {
               .get(variables.resolve(meta.getSpreadsheetKey()), range)
               .execute();
       List<List<Object>> values = result.getValues();
-      if (values != null || !values.isEmpty()) {
+      if (values != null && !values.isEmpty()) {
         for (List row : values) {
           for (int j = 0; j < row.size(); j++) {
             TableItem item = new TableItem(wFields.table, SWT.NONE);
