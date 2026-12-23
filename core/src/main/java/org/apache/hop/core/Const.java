@@ -2231,18 +2231,18 @@ public class Const {
       if (hostname != null) {
         return hostname;
       } else {
-        BufferedReader br;
         try {
           // Safe: resolving "hostname" through the PATH of the operator who started Hop is intended
           @SuppressWarnings("java:S4036")
           Process pr = Runtime.getRuntime().exec("hostname");
-          br = new BufferedReader(new InputStreamReader(pr.getInputStream()));
-          String line;
-          if ((line = br.readLine()) != null) {
-            return line;
+          try (BufferedReader br =
+              new BufferedReader(new InputStreamReader(pr.getInputStream()))) {
+            String line;
+            if ((line = br.readLine()) != null) {
+              return line;
+            }
+            pr.waitFor();
           }
-          pr.waitFor();
-          br.close();
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
           return getHostname();
@@ -2315,17 +2315,17 @@ public class Const {
         Process p = Runtime.getRuntime().exec("nbtstat -a " + ip);
 
         // read the standard output of the command
-        BufferedReader stdInput = new BufferedReader(new InputStreamReader(p.getInputStream()));
-
-        while (!procDone(p)) {
-          while ((s = stdInput.readLine()) != null) {
-            if (s.contains("MAC")) {
-              int idx = s.indexOf('=');
-              mac = s.substring(idx + 2);
+        try (BufferedReader stdInput =
+            new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+          while (!procDone(p)) {
+            while ((s = stdInput.readLine()) != null) {
+              if (s.contains("MAC")) {
+                int idx = s.indexOf('=');
+                mac = s.substring(idx + 2);
+              }
             }
           }
         }
-        stdInput.close();
       } catch (Exception e) {
         errorOccured = true;
       }
@@ -2334,17 +2334,17 @@ public class Const {
         Process p = Runtime.getRuntime().exec("/sbin/ifconfig -a");
 
         // read the standard output of the command
-        BufferedReader stdInput = new BufferedReader(new InputStreamReader(p.getInputStream()));
-
-        while (!procDone(p)) {
-          while ((s = stdInput.readLine()) != null) {
-            int idx = s.indexOf("HWaddr");
-            if (idx >= 0) {
-              mac = s.substring(idx + 7);
+        try (BufferedReader stdInput =
+            new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+          while (!procDone(p)) {
+            while ((s = stdInput.readLine()) != null) {
+              int idx = s.indexOf("HWaddr");
+              if (idx >= 0) {
+                mac = s.substring(idx + 7);
+              }
             }
           }
         }
-        stdInput.close();
       } catch (Exception e) {
         errorOccured = true;
       }
@@ -2353,17 +2353,17 @@ public class Const {
         Process p = Runtime.getRuntime().exec("/usr/sbin/ifconfig -a");
 
         // read the standard output of the command
-        BufferedReader stdInput = new BufferedReader(new InputStreamReader(p.getInputStream()));
-
-        while (!procDone(p)) {
-          while ((s = stdInput.readLine()) != null) {
-            int idx = s.indexOf("ether");
-            if (idx >= 0) {
-              mac = s.substring(idx + 6);
+        try (BufferedReader stdInput =
+            new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+          while (!procDone(p)) {
+            while ((s = stdInput.readLine()) != null) {
+              int idx = s.indexOf("ether");
+              if (idx >= 0) {
+                mac = s.substring(idx + 6);
+              }
             }
           }
         }
-        stdInput.close();
       } catch (Exception e) {
         errorOccured = true;
       }
@@ -2372,17 +2372,17 @@ public class Const {
         Process p = Runtime.getRuntime().exec("/usr/sbin/lanscan -a");
 
         // read the standard output of the command
-        BufferedReader stdInput = new BufferedReader(new InputStreamReader(p.getInputStream()));
-
-        while (!procDone(p)) {
-          while ((s = stdInput.readLine()) != null) {
-            if (s.contains("MAC")) {
-              int idx = s.indexOf("0x");
-              mac = s.substring(idx + 2);
+        try (BufferedReader stdInput =
+            new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+          while (!procDone(p)) {
+            while ((s = stdInput.readLine()) != null) {
+              if (s.contains("MAC")) {
+                int idx = s.indexOf("0x");
+                mac = s.substring(idx + 2);
+              }
             }
           }
         }
-        stdInput.close();
       } catch (Exception e) {
         errorOccured = true;
       }
