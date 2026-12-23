@@ -69,6 +69,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.HttpDirection;
 import org.apache.hop.lineage.model.HttpLineagePayload;
 import org.apache.hop.metadata.rest.RestConnection;
@@ -112,7 +113,8 @@ public class HttpPost extends BaseTransform<HttpPostMeta, HttpPostData> {
                 resolve(data.restConnection.getBaseUrl()), data.realUrl);
       }
     }
-    long lineageStart = System.currentTimeMillis();
+    final var lineageEnabled = LineageSinkRoutes.isEnabled(this);
+    long lineageStart = lineageEnabled ? System.currentTimeMillis() : 0L;
     long volIn0 = dataVolumeIn != null ? dataVolumeIn : 0L;
     long volOut0 = dataVolumeOut != null ? dataVolumeOut : 0L;
     String urlLineage = data.realUrl;
@@ -129,7 +131,9 @@ public class HttpPost extends BaseTransform<HttpPostMeta, HttpPostData> {
       }
       URIBuilder uriBuilder = new URIBuilder(data.realUrl);
       uri = uriBuilder.build();
-      urlLineage = uri.toString();
+      if (lineageEnabled) {
+        urlLineage = uri.toString();
+      }
       org.apache.hc.client5.http.classic.methods.HttpPost post =
           new org.apache.hc.client5.http.classic.methods.HttpPost(uri);
 
@@ -285,20 +289,22 @@ public class HttpPost extends BaseTransform<HttpPostMeta, HttpPostData> {
               PKG, "HTTPPOST.Error.CanNotReadURL", CredentialRedactor.redact(data.realUrl)),
           e);
     } finally {
-      long reqDelta = (dataVolumeOut != null ? dataVolumeOut : 0L) - volOut0;
-      long respDelta = (dataVolumeIn != null ? dataVolumeIn : 0L) - volIn0;
-      LineageHttpIoEmitter.emitTransformHttpIo(
-          this,
-          new HttpLineagePayload(
-              HttpDirection.CLIENT,
-              "POST",
-              urlLineage,
-              lineageStatus,
-              reqDelta > 0 ? reqDelta : null,
-              respDelta > 0 ? respDelta : null,
-              System.currentTimeMillis() - lineageStart,
-              lineageOk,
-              lineageErr));
+      if (lineageEnabled) {
+        long reqDelta = (dataVolumeOut != null ? dataVolumeOut : 0L) - volOut0;
+        long respDelta = (dataVolumeIn != null ? dataVolumeIn : 0L) - volIn0;
+        LineageHttpIoEmitter.emitTransformHttpIo(
+            this,
+            new HttpLineagePayload(
+                HttpDirection.CLIENT,
+                "POST",
+                urlLineage,
+                lineageStatus,
+                reqDelta > 0 ? reqDelta : null,
+                respDelta > 0 ? respDelta : null,
+                System.currentTimeMillis() - lineageStart,
+                lineageOk,
+                lineageErr));
+      }
     }
   }
 

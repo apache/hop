@@ -35,6 +35,7 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.DatasetIoLineagePayload;
 import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.lineage.model.LineageEvent;
@@ -89,7 +90,11 @@ class KafkaLineageTest {
   @Test
   void eachTopicIsReportedTheFirstTime() {
     LineageHub hub = hub(true);
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      final var enabled = hub.isEnabled();
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       KafkaLineage lineage =
           new KafkaLineage(transform(), DatasetIoOperation.WRITE, "kafka:9092,other:9092");
@@ -115,7 +120,11 @@ class KafkaLineageTest {
   void theTopicsReportedStopAtTheCap() {
     LineageHub hub = hub(true);
     KafkaLineage lineage;
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      final var enabled = hub.isEnabled();
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       lineage = new KafkaLineage(transform(), DatasetIoOperation.WRITE, "kafka:9092");
       for (int i = 0; i < KafkaLineage.MAX_TOPICS + 50; i++) {
@@ -156,9 +165,19 @@ class KafkaLineageTest {
   void whetherLineageIsOnIsAskedOnce() {
     LineageHub hub = hub(false);
     KafkaLineage lineage;
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      final var enabled = hub.isEnabled();
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
-      lineage = new KafkaLineage(transform(), DatasetIoOperation.WRITE, "kafka:9092");
+      lineage =
+          new KafkaLineage(
+              transform(),
+              DatasetIoOperation.WRITE,
+              () -> {
+                throw new AssertionError("Disabled lineage must not resolve bootstrap servers");
+              });
       for (int i = 0; i < 100; i++) {
         assertFalse(lineage.wants("orders"));
         lineage.topic("orders");
@@ -172,7 +191,11 @@ class KafkaLineageTest {
   @Test
   void aTopicIsWantedUntilItIsReported() {
     LineageHub hub = hub(true);
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      final var enabled = hub.isEnabled();
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       KafkaLineage lineage = new KafkaLineage(transform(), DatasetIoOperation.WRITE, "kafka:9092");
       assertTrue(lineage.wants("orders"));
@@ -187,7 +210,11 @@ class KafkaLineageTest {
   @Test
   void aRefusedWriteIsReportedOnce() {
     LineageHub hub = hub(true);
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      final var enabled = hub.isEnabled();
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       KafkaLineage lineage = new KafkaLineage(transform(), DatasetIoOperation.WRITE, "kafka:9092");
       lineage.failed("ordrs", new IllegalStateException("UNKNOWN_TOPIC_OR_PARTITION"));
@@ -209,7 +236,11 @@ class KafkaLineageTest {
   void aConsumerReportsTheTopicsItWasAssigned() {
     LineageHub hub = hub(true);
     KafkaLineage lineage;
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      final var enabled = hub.isEnabled();
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       lineage = new KafkaLineage(transform(), DatasetIoOperation.READ, "kafka:9092");
       List<String> subscribed = List.of("orders", "ordres");
@@ -231,7 +262,11 @@ class KafkaLineageTest {
   void withLineageOffNothingIsReportedOrKept() {
     LineageHub hub = hub(false);
     KafkaLineage lineage;
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      final var enabled = hub.isEnabled();
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       lineage = new KafkaLineage(transform(), DatasetIoOperation.READ, "kafka:9092");
       lineage.topic("orders");

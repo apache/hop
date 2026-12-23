@@ -41,16 +41,28 @@ public class LineageHubPipelineCompletedXp
   public void callExtensionPoint(
       ILogChannel log, IVariables variables, IPipelineEngine<PipelineMeta> pipeline)
       throws HopException {
-    boolean failed = LineageRunLifecycleEmitter.pipelineFailed(pipeline);
-    // The transforms an engine ran elsewhere (Beam, Spark) end before their run
-    LineageEngineTransforms.finished(pipeline, failed);
-    RunLifecyclePhase phase = failed ? RunLifecyclePhase.FAILED : RunLifecyclePhase.FINISHED;
-    LineageRunLifecycleEmitter.emitPipeline(pipeline, phase, null);
-    // After its last event: the sinks it reported to can be let go of once that is delivered.
-    LineageSinkRoutes.release(pipeline);
+    if (pipeline == null) {
+      return;
+    }
+    boolean enabled;
+    try {
+      enabled = LineageSinkRoutes.isEnabled(pipeline);
+      final var lifecycle = enabled && LineageSinkRoutes.retainsLifecycle(pipeline);
+      boolean failed = lifecycle && LineageRunLifecycleEmitter.pipelineFailed(pipeline);
+      // The transforms an engine ran elsewhere (Beam, Spark) end before their run. Clear their
+      // state even if the run no longer reports lineage.
+      LineageEngineTransforms.finished(pipeline, failed);
+      if (lifecycle) {
+        RunLifecyclePhase phase = failed ? RunLifecyclePhase.FAILED : RunLifecyclePhase.FINISHED;
+        LineageRunLifecycleEmitter.emitPipeline(pipeline, phase, null);
+      }
+    } finally {
+      // Unit-test lineage can hold sinks even when normal run lineage is suppressed.
+      LineageSinkRoutes.release(pipeline);
+    }
     // A top-level run waits for delivery. A nested run only waits once the queue fills up: that
     // keeps a run per row from dropping events, without a full drain after every row.
-    if (!LineageSinkRoutes.isEnabled(pipeline)) {
+    if (!enabled) {
       return;
     }
     if (LineageRunLifecycleEmitter.isTopLevel(pipeline)) {

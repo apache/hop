@@ -39,6 +39,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.lineage.model.FileIoPathSyntax;
@@ -458,7 +459,10 @@ public class JsonOutput extends BaseTransform<JsonOutputMeta, JsonOutputData> {
       if (data.countingStream != null) {
         long written = data.countingStream.getCount();
         addDataVolumeOut(written);
-        if (!data.isBeamContext() && written > 0 && data.openedFilename != null) {
+        if (!data.isBeamContext()
+            && written > 0
+            && data.openedFilename != null
+            && LineageSinkRoutes.isEnabled(this)) {
           try {
             FileObject outFile = HopVfs.getFileObject(data.openedFilename, this);
             LineageFileIoEmitter.emitTransformFileIo(

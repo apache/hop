@@ -77,9 +77,9 @@ public final class LineageConfiguration {
     if (current != null) {
       return current;
     }
-    synchronized (LineageConfiguration.class) {
+    synchronized (LineageHubBootstrap.class) {
       if (cached == null) {
-        cached = resolve(LineageVariables.engineVariables());
+        cached = resolve(LineageVariables.engineVariables(), LineageHubBootstrap.isEnabled());
       }
       return cached;
     }
@@ -87,14 +87,17 @@ public final class LineageConfiguration {
 
   /** Drops the memoized configuration so the next {@link #resolve()} re-reads the variables. */
   public static void invalidate() {
-    synchronized (LineageConfiguration.class) {
+    synchronized (LineageHubBootstrap.class) {
       cached = null;
+      LineageHubBootstrap.invalidate();
     }
   }
 
   public static LineageConfiguration resolve(IVariables variables) {
-    String enabledRaw = variables.getVariable(LineageVariables.HOP_LINEAGE_ENABLED, "N");
-    boolean enabled = "Y".equalsIgnoreCase(enabledRaw);
+    return resolve(variables, LineageHubBootstrap.enabledIn(variables));
+  }
+
+  private static LineageConfiguration resolve(final IVariables variables, final boolean enabled) {
 
     int queueCapacity =
         parsePositiveInt(

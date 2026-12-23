@@ -29,6 +29,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.HttpDirection;
 import org.apache.hop.lineage.model.HttpLineagePayload;
 import org.apache.hop.pipeline.Pipeline;
@@ -105,7 +106,8 @@ public class WebServiceAvailable
       }
 
       boolean webServiceAvailable = false;
-      long httpStart = System.currentTimeMillis();
+      final var lineageEnabled = LineageSinkRoutes.isEnabled(this);
+      long httpStart = lineageEnabled ? System.currentTimeMillis() : 0L;
       Integer httpStatus = null;
       Long httpRespBytes = null;
       boolean httpOk = false;
@@ -134,18 +136,20 @@ public class WebServiceAvailable
 
       } finally {
         try {
-          LineageHttpIoEmitter.emitTransformHttpIo(
-              this,
-              new HttpLineagePayload(
-                  HttpDirection.CLIENT,
-                  "GET",
-                  url,
-                  httpStatus,
-                  null,
-                  httpRespBytes != null && httpRespBytes > 0 ? httpRespBytes : null,
-                  System.currentTimeMillis() - httpStart,
-                  httpOk,
-                  null));
+          if (lineageEnabled) {
+            LineageHttpIoEmitter.emitTransformHttpIo(
+                this,
+                new HttpLineagePayload(
+                    HttpDirection.CLIENT,
+                    "GET",
+                    url,
+                    httpStatus,
+                    null,
+                    httpRespBytes != null && httpRespBytes > 0 ? httpRespBytes : null,
+                    System.currentTimeMillis() - httpStart,
+                    httpOk,
+                    null));
+          }
         } catch (Exception ignored) {
           // optional lineage
         }

@@ -46,6 +46,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -498,9 +499,12 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
           if (writer instanceof CountingOutputStream cos) {
             long written = cos.getCount();
             addDataVolumeOut(written);
-            if (!data.isBeamContext() && written > 0 && outIndex < outputNames.size()) {
-              try {
-                FileObject outFile = HopVfs.getFileObject(outputNames.get(outIndex), variables);
+            if (!data.isBeamContext()
+                && written > 0
+                && outIndex < outputNames.size()
+                && LineageSinkRoutes.isEnabled(this)) {
+              try (FileObject outFile =
+                  HopVfs.getFileObject(outputNames.get(outIndex), variables)) {
                 LineageFileIoEmitter.emitTransformFileIo(
                     this, FileIoOperation.WRITE, null, outFile, written, true, null);
               } catch (Exception ignored) {

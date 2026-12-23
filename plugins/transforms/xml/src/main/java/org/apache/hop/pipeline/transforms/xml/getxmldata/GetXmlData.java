@@ -53,6 +53,7 @@ import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.lineage.model.FileIoPathSyntax;
@@ -64,6 +65,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.xml.Dom4JUtil;
+import org.dom4j.DocumentException;
 import org.dom4j.Element;
 import org.dom4j.ElementHandler;
 import org.dom4j.ElementPath;
@@ -196,7 +198,7 @@ public class GetXmlData extends BaseTransform<GetXmlDataMeta, GetXmlDataData> {
           data.document = reader.read(countingIs);
           long bytesRead = countingIs.getCount();
           addDataVolumeIn(bytesRead);
-          if (bytesRead > 0) {
+          if (bytesRead > 0 && LineageSinkRoutes.isEnabled(this)) {
             try {
               FileObject src = HopVfs.getFileObject(stringXML, variables);
               LineageFileIoEmitter.emitTransformFileIo(
@@ -216,7 +218,8 @@ public class GetXmlData extends BaseTransform<GetXmlDataMeta, GetXmlDataData> {
           BaseTransform.closeQuietly(countingIs);
         }
       } else if (readurl) {
-        long httpStart = System.currentTimeMillis();
+        final var lineageEnabled = LineageSinkRoutes.isEnabled(this);
+        long httpStart = lineageEnabled ? System.currentTimeMillis() : 0L;
         Integer httpStatus = null;
         Long httpRespBytes = null;
         boolean httpOk = false;
@@ -226,41 +229,42 @@ public class GetXmlData extends BaseTransform<GetXmlDataMeta, GetXmlDataData> {
           HttpGet method = new HttpGet(stringXML);
           method.addHeader("Accept-Encoding", "gzip");
           response = (ClassicHttpResponse) client.execute(method);
-          httpStatus = response.getCode();
+          if (lineageEnabled) {
+            httpStatus = response.getCode();
+          }
           Header contentEncoding = response.getFirstHeader("Content-Encoding");
           HttpEntity responseEntity = response.getEntity();
           if (responseEntity != null) {
             if (contentEncoding != null) {
               String acceptEncodingValue = contentEncoding.getValue();
               if (acceptEncodingValue.contains("gzip")) {
-                CountingInputStream countingIn =
-                    new CountingInputStream(new GZIPInputStream(responseEntity.getContent()));
-                data.document = reader.read(countingIn);
-                httpRespBytes = countingIn.getCount();
+                httpRespBytes =
+                    readHttpXml(
+                        reader, new GZIPInputStream(responseEntity.getContent()), lineageEnabled);
               }
             } else {
-              CountingInputStream countingIn = new CountingInputStream(responseEntity.getContent());
-              data.document = reader.read(countingIn);
-              httpRespBytes = countingIn.getCount();
+              httpRespBytes = readHttpXml(reader, responseEntity.getContent(), lineageEnabled);
             }
           }
           httpOk = true;
         } finally {
-          try {
-            LineageHttpIoEmitter.emitTransformHttpIo(
-                this,
-                new HttpLineagePayload(
-                    HttpDirection.CLIENT,
-                    "GET",
-                    stringXML,
-                    httpStatus,
-                    null,
-                    httpRespBytes != null && httpRespBytes > 0 ? httpRespBytes : null,
-                    System.currentTimeMillis() - httpStart,
-                    httpOk,
-                    null));
-          } catch (Exception ignored) {
-            // optional lineage
+          if (lineageEnabled) {
+            try {
+              LineageHttpIoEmitter.emitTransformHttpIo(
+                  this,
+                  new HttpLineagePayload(
+                      HttpDirection.CLIENT,
+                      "GET",
+                      stringXML,
+                      httpStatus,
+                      null,
+                      httpRespBytes != null && httpRespBytes > 0 ? httpRespBytes : null,
+                      System.currentTimeMillis() - httpStart,
+                      httpOk,
+                      null));
+            } catch (Exception ignored) {
+              // optional lineage
+            }
           }
           if (response != null) {
             try {
@@ -283,7 +287,7 @@ public class GetXmlData extends BaseTransform<GetXmlDataMeta, GetXmlDataData> {
           data.document = reader.read(countingIs);
           long bytesRead = countingIs.getCount();
           addDataVolumeIn(bytesRead);
-          if (file != null && bytesRead > 0) {
+          if (file != null && bytesRead > 0 && LineageSinkRoutes.isEnabled(this)) {
             try {
               LineageFileIoEmitter.emitTransformFileIo(
                   this,
@@ -1116,6 +1120,17 @@ public class GetXmlData extends BaseTransform<GetXmlDataMeta, GetXmlDataData> {
     }
     buffer.append(rest);
     return buffer.toString();
+  }
+
+  private Long readHttpXml(SAXReader reader, InputStream input, boolean lineageEnabled)
+      throws DocumentException {
+    if (!lineageEnabled) {
+      data.document = reader.read(input);
+      return null;
+    }
+    final var counting = new CountingInputStream(input);
+    data.document = reader.read(counting);
+    return counting.getCount();
   }
 
   /** Loop XPath and field XPaths read from the XML file (resolved where init has run). */

@@ -30,6 +30,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.HttpDirection;
 import org.apache.hop.lineage.model.HttpLineagePayload;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -83,7 +84,9 @@ public class ActionWebServiceAvailable extends ActionBase implements Cloneable, 
       attributes.put("hop.action.webservice.connect_timeout_ms", (long) connectTimeOut);
       attributes.put("hop.action.webservice.read_timeout_ms", (long) readTimeOut);
       ExecutionAttributes.merge(this, attributes);
-      long httpStart = System.currentTimeMillis();
+      final var workflow = getParentWorkflow();
+      final var lineageEnabled = workflow != null && LineageSinkRoutes.isEnabled(workflow);
+      long httpStart = lineageEnabled ? System.currentTimeMillis() : 0L;
       Integer httpStatus = null;
       Long httpRespBytes = null;
       boolean httpOk = false;
@@ -114,10 +117,10 @@ public class ActionWebServiceAvailable extends ActionBase implements Cloneable, 
         logError(message);
         result.setLogText(message);
       } finally {
-        if (getParentWorkflow() != null) {
+        if (lineageEnabled) {
           try {
             LineageHttpIoEmitter.emitWorkflowActionHttpIo(
-                getParentWorkflow(),
+                workflow,
                 this,
                 new HttpLineagePayload(
                     HttpDirection.CLIENT,

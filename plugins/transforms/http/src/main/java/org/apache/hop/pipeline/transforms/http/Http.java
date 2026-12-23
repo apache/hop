@@ -60,6 +60,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.HttpDirection;
 import org.apache.hop.lineage.model.HttpLineagePayload;
 import org.apache.hop.metadata.rest.RestConnection;
@@ -120,7 +121,8 @@ public class Http extends BaseTransform<HttpMeta, HttpData> {
   Object[] callHttpService(IRowMeta rowMeta, Object[] rowData) throws HopException {
     // Prepare Http get
     URI uri = null;
-    long lineageStart = System.currentTimeMillis();
+    final var lineageEnabled = LineageSinkRoutes.isEnabled(this);
+    long lineageStart = lineageEnabled ? System.currentTimeMillis() : 0L;
     long volumeInBefore = dataVolumeIn != null ? dataVolumeIn : 0L;
     data.lastHttpResponseBodyBytes = 0;
     String urlForLineage = data.realUrl;
@@ -131,7 +133,9 @@ public class Http extends BaseTransform<HttpMeta, HttpData> {
       URIBuilder uriBuilder = constructUrlBuilder(rowMeta, rowData);
 
       uri = uriBuilder.build();
-      urlForLineage = uri.toString();
+      if (lineageEnabled) {
+        urlForLineage = uri.toString();
+      }
       HttpGet method = new HttpGet(uri);
 
       // Add Custom Http headers
@@ -219,22 +223,24 @@ public class Http extends BaseTransform<HttpMeta, HttpData> {
               PKG, "HTTP.Log.UnableGetResult", CredentialRedactor.redact(String.valueOf(uri))),
           e);
     } finally {
-      long respDelta = (dataVolumeIn != null ? dataVolumeIn : 0L) - volumeInBefore;
-      if (respDelta <= 0 && data.lastHttpResponseBodyBytes > 0) {
-        respDelta = data.lastHttpResponseBodyBytes;
+      if (lineageEnabled) {
+        long respDelta = (dataVolumeIn != null ? dataVolumeIn : 0L) - volumeInBefore;
+        if (respDelta <= 0 && data.lastHttpResponseBodyBytes > 0) {
+          respDelta = data.lastHttpResponseBodyBytes;
+        }
+        LineageHttpIoEmitter.emitTransformHttpIo(
+            this,
+            new HttpLineagePayload(
+                HttpDirection.CLIENT,
+                "GET",
+                urlForLineage,
+                lineageStatus,
+                null,
+                respDelta > 0 ? respDelta : null,
+                System.currentTimeMillis() - lineageStart,
+                lineageOk,
+                lineageErr));
       }
-      LineageHttpIoEmitter.emitTransformHttpIo(
-          this,
-          new HttpLineagePayload(
-              HttpDirection.CLIENT,
-              "GET",
-              urlForLineage,
-              lineageStatus,
-              null,
-              respDelta > 0 ? respDelta : null,
-              System.currentTimeMillis() - lineageStart,
-              lineageOk,
-              lineageErr));
     }
   }
 

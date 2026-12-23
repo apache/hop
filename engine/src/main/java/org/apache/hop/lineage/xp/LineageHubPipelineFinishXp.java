@@ -23,6 +23,7 @@ import org.apache.hop.core.extension.IExtensionPoint;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.LineageRunLifecycleEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
@@ -37,6 +38,8 @@ public class LineageHubPipelineFinishXp implements IExtensionPoint<IPipelineEngi
   public void callExtensionPoint(
       ILogChannel log, IVariables variables, IPipelineEngine<PipelineMeta> pipeline)
       throws HopException {
-    LineageRunLifecycleEmitter.emitPipeline(pipeline, RunLifecyclePhase.FINISHING, null);
+    if (LineageSinkRoutes.reportsLifecycle(pipeline)) {
+      LineageRunLifecycleEmitter.emitPipeline(pipeline, RunLifecyclePhase.FINISHING, null);
+    }
   }
 }

@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.LineageEvent;
 import org.apache.hop.lineage.model.LineageEventKind;
 import org.apache.hop.lineage.model.PipelineGraphLineagePayload;
@@ -197,7 +198,9 @@ class LineagePipelineGraphTest {
     when(pipeline.getPipelineMeta()).thenReturn(meta);
     when(pipeline.getLogChannelId()).thenReturn("pipeline-log");
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageRunLifecycleEmitter.emitPipeline(pipeline, phase, null);
     }
@@ -229,7 +232,9 @@ class LineagePipelineGraphTest {
     when(workflow.getWorkflowMeta()).thenReturn(meta);
     when(workflow.getLogChannelId()).thenReturn("workflow-log");
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageRunLifecycleEmitter.emitWorkflow(workflow, phase, null);
     }

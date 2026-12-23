@@ -27,6 +27,7 @@ import static org.mockito.Mockito.when;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.lineage.context.LineageSubjectType;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.HttpDirection;
 import org.apache.hop.lineage.model.HttpLineagePayload;
 import org.apache.hop.lineage.model.LineageEvent;
@@ -45,6 +46,28 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class LineageHttpIoEmitterTest {
+  @Test
+  void disabledLineageDoesNotBuildTransformContext() {
+    final var transform = mock(ITransform.class);
+    final var payload =
+        new HttpLineagePayload(
+            HttpDirection.CLIENT,
+            "GET",
+            "https://example.test/x",
+            200,
+            null,
+            null,
+            null,
+            true,
+            null);
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> hub = Mockito.mockStatic(LineageHub.class)) {
+      LineageHttpIoEmitter.emitTransformHttpIo(transform, payload);
+      verify(transform, Mockito.never()).getLogChannel();
+      hub.verifyNoInteractions();
+    }
+  }
 
   @Test
   void emitTransformHttpIo_postsHttpIoEvent() {
@@ -72,7 +95,10 @@ class LineageHttpIoEmitterTest {
         new HttpLineagePayload(
             HttpDirection.CLIENT, "GET", "https://example.test/x", 200, null, 10L, 5L, true, null);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageHttpIoEmitter.emitTransformHttpIo(tr, payload);
     }
@@ -131,7 +157,10 @@ class LineageHttpIoEmitterTest {
         new HttpLineagePayload(
             HttpDirection.CLIENT, "POST", "https://api.test/", 201, 100L, 200L, 20L, true, null);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageHttpIoEmitter.emitWorkflowActionHttpIo(wf, action, payload);
     }

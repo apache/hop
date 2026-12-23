@@ -25,6 +25,7 @@ import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.lineage.context.LineageContext;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoLineagePayload;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -45,11 +46,11 @@ public final class LineageFileIoEmitter {
   private LineageFileIoEmitter() {}
 
   /**
-   * Whether lineage is enabled. Callers that do extra work only to fill in an event (a file size, a
-   * URI) can check this first; the emit methods check it too.
+   * Whether lineage is enabled globally with variables. For a run, use {@link LineageSinkRoutes}
+   * instead so sinks selected by the run are included.
    */
   public static boolean isEnabled() {
-    return LineageHub.getInstance().isEnabled();
+    return LineageHubBootstrap.isEnabled();
   }
 
   /**
@@ -280,7 +281,7 @@ public final class LineageFileIoEmitter {
       boolean success,
       String message,
       FileIoContentSchema contentSchema) {
-    if (!isEnabled(transform)) {
+    if (transform == null || operation == null || !LineageSinkRoutes.isEnabled(transform)) {
       return;
     }
     emitTransformFileIo(

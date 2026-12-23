@@ -34,6 +34,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -173,7 +174,7 @@ public class ActionWriteToFile extends ActionBase implements Cloneable, IAction 
         result.setBytesWrittenThisAction(result.getBytesWrittenThisAction() + written);
 
         IWorkflowEngine<WorkflowMeta> wf = getParentWorkflow();
-        if (wf != null && written > 0) {
+        if (wf != null && written > 0 && LineageSinkRoutes.isEnabled(wf)) {
           try (FileObject out = HopVfs.getFileObject(realFilename, getVariables())) {
             LineageFileIoEmitter.emitWorkflowActionFileIo(
                 wf, this, FileIoOperation.WRITE, null, out, written, true, null);

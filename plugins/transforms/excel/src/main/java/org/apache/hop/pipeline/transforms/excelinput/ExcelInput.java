@@ -48,6 +48,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -657,16 +658,18 @@ public class ExcelInput extends BaseTransform<ExcelInputMeta, ExcelInputData> {
                   PKG, "ExcelInput.Log.OpeningFile", "" + data.filenr + " : " + data.filename));
         }
 
-        Long excelLineageBytes = null;
-        try {
-          if (data.file.getType().hasContent()) {
-            excelLineageBytes = data.file.getContent().getSize();
+        if (LineageSinkRoutes.isEnabled(this)) {
+          Long excelLineageBytes = null;
+          try {
+            if (data.file.getType().hasContent()) {
+              excelLineageBytes = data.file.getContent().getSize();
+            }
+          } catch (Exception ignored) {
+            // optional for lineage
           }
-        } catch (Exception ignored) {
-          // optional for lineage
+          LineageFileIoEmitter.emitTransformFileIo(
+              this, FileIoOperation.READ, data.file, null, excelLineageBytes, true, null);
         }
-        LineageFileIoEmitter.emitTransformFileIo(
-            this, FileIoOperation.READ, data.file, null, excelLineageBytes, true, null);
 
         data.workbook =
             WorkbookFactory.getWorkbook(

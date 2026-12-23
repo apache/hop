@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -29,9 +30,11 @@ import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.LineageEvent;
 import org.apache.hop.lineage.model.LineageEventKind;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
+import org.apache.hop.lineage.xp.LineageHubTransformFinishXp;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IEngineComponent;
@@ -44,6 +47,22 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 class LineageRowCountsTest {
+
+  @Test
+  void disabledTransformFinishDoesNotReadErrorsOrBuildContext() throws Exception {
+    TransformMetaDataCombi combi = new TransformMetaDataCombi();
+    combi.transform = mock(ITransform.class);
+
+    try (var staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(false);
+      new LineageHubTransformFinishXp().callExtensionPoint(null, null, combi);
+      staticHub.verifyNoInteractions();
+    }
+
+    verify(combi.transform, never()).getErrors();
+    verify(combi.transform, never()).getLogChannel();
+  }
 
   @Test
   void aFinishedTransformCarriesTheCountersOfItsCopy() {
@@ -170,7 +189,9 @@ class LineageRowCountsTest {
   /** The attributes of the lifecycle event the emitter sends to the hub. */
   private static Map<String, String> lifecycleAttributes(Runnable emit) {
     LineageHub hub = mock(LineageHub.class);
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       emit.run();
     }

@@ -85,6 +85,7 @@ import org.apache.hop.core.xml.XmlParserFactoryProducer;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.HttpDirection;
 import org.apache.hop.lineage.model.HttpLineagePayload;
 import org.apache.hop.metadata.rest.RestConnection;
@@ -333,7 +334,8 @@ public class Rest extends BaseTransform<RestMeta, RestData> {
 
     long startTime;
     HttpExchange response;
-    final long httpLineageT0 = System.currentTimeMillis();
+    final var lineageEnabled = LineageSinkRoutes.isEnabled(this);
+    final long httpLineageT0 = lineageEnabled ? System.currentTimeMillis() : 0L;
     final long httpVolIn0 = dataVolumeIn != null ? dataVolumeIn : 0L;
     final long httpVolOut0 = dataVolumeOut != null ? dataVolumeOut : 0L;
     try {
@@ -532,7 +534,9 @@ public class Rest extends BaseTransform<RestMeta, RestData> {
               BaseMessages.getString(
                   PKG, "Rest.Log.BinaryResponseBody", bodyBytes == null ? 0 : bodyBytes.length));
         }
-        emitHttpLineage(httpLineageT0, httpVolIn0, httpVolOut0, status, true, null);
+        if (lineageEnabled) {
+          emitHttpLineage(httpLineageT0, httpVolIn0, httpVolOut0, status, true, null);
+        }
         return new RestExchangeResult(
             null, bodyBytes, status, responseTime, headerString, headers, effectiveBase);
       }
@@ -543,11 +547,15 @@ public class Rest extends BaseTransform<RestMeta, RestData> {
             BaseMessages.getString(PKG, "Rest.Log.ResponseBody", CredentialRedactor.redact(body)));
       }
 
-      emitHttpLineage(httpLineageT0, httpVolIn0, httpVolOut0, status, true, null);
+      if (lineageEnabled) {
+        emitHttpLineage(httpLineageT0, httpVolIn0, httpVolOut0, status, true, null);
+      }
       return new RestExchangeResult(
           body, null, status, responseTime, headerString, headers, effectiveBase);
     } catch (Exception e) {
-      emitHttpLineage(httpLineageT0, httpVolIn0, httpVolOut0, null, false, e.getMessage());
+      if (lineageEnabled) {
+        emitHttpLineage(httpLineageT0, httpVolIn0, httpVolOut0, null, false, e.getMessage());
+      }
       throw new HopException(
           BaseMessages.getString(PKG, "Rest.Error.CanNotReadURL", NVL(data.realUrl, effectiveBase)),
           e);

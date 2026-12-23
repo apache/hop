@@ -37,6 +37,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.lineage.api.RelationalLineage;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.LineageEvent;
 import org.apache.hop.lineage.model.LineagePayload;
 import org.apache.hop.lineage.model.RelationalIoLineagePayload;
@@ -129,7 +130,10 @@ class LineageDeclaredReadTest {
     when(pipeline.getLogChannelId()).thenReturn("pipeline-run");
     when(transform.getPipeline()).thenReturn(pipeline);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageRelationalIoEmitter.emitDeclaredRelationalIo(transform, true);
     }

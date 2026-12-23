@@ -35,6 +35,7 @@ import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.lineage.context.LineageSubjectType;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoLineagePayload;
 import org.apache.hop.lineage.model.FileIoOperation;
@@ -58,7 +59,6 @@ class LineageFileIoEmitterTest {
   @Test
   void emitWorkflowActionFileIo_postsFileIoEventToLineageHub() {
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
 
     WorkflowMeta meta = new WorkflowMeta();
     meta.setName("wf1");
@@ -77,7 +77,10 @@ class LineageFileIoEmitterTest {
     when(action.getPluginId()).thenReturn("MOVE_FILES");
     when(action.getLogChannel()).thenReturn(actionLog);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageFileIoEmitter.emitWorkflowActionFileIo(
@@ -131,7 +134,6 @@ class LineageFileIoEmitterTest {
   @Test
   void emitWorkflowActionFileIo_fallsBackToWorkflowLogChannelWhenActionHasNone() {
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
 
     WorkflowMeta meta = new WorkflowMeta();
     meta.setName("wf1");
@@ -145,7 +147,10 @@ class LineageFileIoEmitterTest {
     when(action.getName()).thenReturn("Move stuff");
     when(action.getLogChannel()).thenReturn(null);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageFileIoEmitter.emitWorkflowActionFileIo(
@@ -163,7 +168,6 @@ class LineageFileIoEmitterTest {
   @Test
   void emitWorkflowActionFileIo_withFileObjects_setsUriFromFileName() throws Exception {
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
 
     WorkflowMeta meta = new WorkflowMeta();
     meta.setName("wf1");
@@ -181,7 +185,10 @@ class LineageFileIoEmitterTest {
     FileObject src = VFS.getManager().resolveFile("file:///tmp/hop-lineage-fileio-src.bin");
     FileObject dst = VFS.getManager().resolveFile("file:///tmp/hop-lineage-fileio-dst.bin");
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageFileIoEmitter.emitWorkflowActionFileIo(
@@ -208,7 +215,6 @@ class LineageFileIoEmitterTest {
   @Test
   void emitTransformFileIo_withContentSchema_passesPayload() {
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
 
     ITransform tr = mock(ITransform.class);
     ILogChannel logCh = mock(ILogChannel.class);
@@ -236,7 +242,10 @@ class LineageFileIoEmitterTest {
                 new FileIoTabularColumn(
                     "id", "Integer", 0, 0, "$.id", FileIoPathSyntax.JSON_PATH, false)));
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageFileIoEmitter.emitTransformFileIo(
@@ -280,7 +289,6 @@ class LineageFileIoEmitterTest {
   @Test
   void emitTransformFileIo_postsFileIoEventWithTransformContext() throws Exception {
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
 
     ITransform tr = mock(ITransform.class);
     ILogChannel logCh = mock(ILogChannel.class);
@@ -303,7 +311,10 @@ class LineageFileIoEmitterTest {
 
     FileObject f = VFS.getManager().resolveFile("file:///tmp/hop-lineage-transform-read.bin");
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageFileIoEmitter.emitTransformFileIo(tr, FileIoOperation.READ, f, null, 5L, true, null);
@@ -336,7 +347,6 @@ class LineageFileIoEmitterTest {
   @Test
   void emitTransformFileIo_stringUris_postsFileIoEvent() {
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
 
     ITransform tr = mock(ITransform.class);
     ILogChannel logCh = mock(ILogChannel.class);
@@ -357,7 +367,10 @@ class LineageFileIoEmitterTest {
     when(pipeline.getLogChannelId()).thenReturn("pipe-log-2");
     when(tr.getPipeline()).thenReturn(pipeline);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageFileIoEmitter.emitTransformFileIo(
@@ -383,7 +396,10 @@ class LineageFileIoEmitterTest {
     LineageHub hub = mock(LineageHub.class);
     ActionBase action = mock(ActionBase.class);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageFileIoEmitter.emitWorkflowActionFileIo(
@@ -399,11 +415,12 @@ class LineageFileIoEmitterTest {
     ITransform tr = mock(ITransform.class);
     FileObject source = mock(FileObject.class);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
-      staticHub.when(LineageHub::getInstance).thenReturn(hub);
-
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
       LineageFileIoEmitter.emitTransformFileIo(
           tr, FileIoOperation.COPY, source, source, 1L, true, null);
+      staticHub.verifyNoInteractions();
     }
 
     verify(hub, never()).emit(Mockito.any());

@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import org.apache.hop.core.IExtensionData;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.ILogChannel;
@@ -36,6 +37,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.context.LineageContext;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.hub.LineageSinkTarget;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -166,7 +168,9 @@ public final class LineageRemoteRuns {
             context.getHopFilenamePortableKey(),
             parentOf(context.getAttributes()),
             sinks,
-            variableSinksDigest(LineageHub.getInstance(), LineageVariables.engineVariables()));
+            context.isForVariableSinks() && LineageHubBootstrap.isEnabled()
+                ? variableSinksDigest(LineageHub.getInstance(), LineageVariables.engineVariables())
+                : null);
     variables.put(VAR_REMOTE_RUN, MAPPER.writeValueAsString(remoteRun));
     data(run).put(PASSED_RUN_ID_KEY, remoteRun.runId());
   }
@@ -268,8 +272,10 @@ public final class LineageRemoteRuns {
     data(workflow).remove(SUBMITTING_KEY);
     if (data(workflow).remove(START_HELD_KEY) instanceof Long startedAt) {
       try {
-        LineageRunLifecycleEmitter.emitWorkflow(
-            workflow, RunLifecyclePhase.STARTED, null, startedAt);
+        if (LineageSinkRoutes.reportsLifecycle(workflow)) {
+          LineageRunLifecycleEmitter.emitWorkflow(
+              workflow, RunLifecyclePhase.STARTED, null, startedAt);
+        }
       } catch (Exception e) {
         ILogChannel log = workflow.getLogChannel();
         if (log != null) {
@@ -306,8 +312,8 @@ public final class LineageRemoteRuns {
         metadataProvider,
         variables,
         log,
-        LineageHub.getInstance(),
-        LineageVariables.engineVariables());
+        LineageHub::getInstance,
+        () -> LineageHubBootstrap.isEnabled() ? LineageVariables.engineVariables() : null);
   }
 
   static Answer adopt(
@@ -318,6 +324,18 @@ public final class LineageRemoteRuns {
       ILogChannel log,
       LineageHub hub,
       IVariables engineVariables) {
+    return adopt(
+        run, runVariables, metadataProvider, variables, log, () -> hub, () -> engineVariables);
+  }
+
+  private static Answer adopt(
+      IExtensionData run,
+      IVariables runVariables,
+      IHopMetadataProvider metadataProvider,
+      Map<String, String> variables,
+      ILogChannel log,
+      Supplier<LineageHub> hub,
+      Supplier<IVariables> engineVariables) {
     String json = variables == null ? null : variables.get(VAR_REMOTE_RUN);
     if (Utils.isEmpty(json)) {
       return null;
@@ -340,10 +358,21 @@ public final class LineageRemoteRuns {
     if (Utils.isEmpty(passed.runId())) {
       return null;
     }
-    List<String> sinks =
-        LineageSinkRoutes.acceptedSinks(
-            passed.sinkKeys(), runVariables, metadataProvider, log, hub);
-    String ownVariableSinks = variableSinksDigest(hub, engineVariables);
+    List<String> sinks = List.of();
+    if (passed.sinkKeys() != null
+        && passed.sinkKeys().stream().anyMatch(key -> !Utils.isEmpty(key))) {
+      sinks =
+          LineageSinkRoutes.acceptedSinks(
+              passed.sinkKeys(),
+              runVariables,
+              metadataProvider,
+              log,
+              metadataProvider == null ? null : hub.get());
+    }
+    IVariables localVariables =
+        Utils.isEmpty(passed.variableSinks()) ? null : engineVariables.get();
+    String ownVariableSinks =
+        localVariables == null ? null : variableSinksDigest(hub.get(), localVariables);
     boolean sameVariableSinks =
         ownVariableSinks != null && ownVariableSinks.equals(passed.variableSinks());
     RemoteRun adopted =

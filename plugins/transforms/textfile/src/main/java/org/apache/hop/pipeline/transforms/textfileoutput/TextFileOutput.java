@@ -45,6 +45,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
@@ -456,7 +457,9 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
           // Emit FILE_IO WRITE lineage for each output file before it is closed. This is the
           // normal end-of-stream path; dispose()/close() is a safety-net for abrupt teardowns.
           if (!data.isBeamContext()) {
-            coll.forEachOpenFile(this::emitWriteLineageForOpenStream);
+            if (LineageSinkRoutes.isEnabled(this)) {
+              coll.forEachOpenFile(this::emitWriteLineageForOpenStream);
+            }
           }
           flushOpenFiles(true);
         }
@@ -934,7 +937,7 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
           written = cos.getCount();
         }
         collectDataVolumeOut(fs);
-        if (!data.isBeamContext() && written > 0) {
+        if (!data.isBeamContext() && written > 0 && LineageSinkRoutes.isEnabled(this)) {
           try {
             FileObject outFile = HopVfs.getFileObject(filename, this);
             LineageFileIoEmitter.emitTransformFileIo(
@@ -1135,7 +1138,9 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
       // closeFile(String) already handles rolled / split files mid-pipeline; this covers the
       // common case of a single (or final) output file closed only at dispose time.
       if (!data.isBeamContext()) {
-        coll.forEachOpenFile(this::emitWriteLineageForOpenStream);
+        if (LineageSinkRoutes.isEnabled(this)) {
+          coll.forEachOpenFile(this::emitWriteLineageForOpenStream);
+        }
       }
       coll.flushOpenFiles(true);
     }

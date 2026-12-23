@@ -45,6 +45,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -352,7 +353,7 @@ public class AvroOutput extends BaseTransform<AvroOutputMeta, AvroOutputData> {
         schemaWriter.close();
         long schemaWritten = countingStream.getCount();
         addDataVolumeOut(schemaWritten);
-        if (!data.isBeamContext() && schemaWritten > 0) {
+        if (!data.isBeamContext() && schemaWritten > 0 && LineageSinkRoutes.isEnabled(this)) {
           try {
             FileObject schemaFile = HopVfs.getFileObject(schemaFileName, variables);
             LineageFileIoEmitter.emitTransformFileIo(
@@ -664,7 +665,10 @@ public class AvroOutput extends BaseTransform<AvroOutputMeta, AvroOutputData> {
         if (data.countingOutputStream != null) {
           long written = data.countingOutputStream.getCount();
           addDataVolumeOut(written);
-          if (!data.isBeamContext() && written > 0 && data.outputDataFilename != null) {
+          if (!data.isBeamContext()
+              && written > 0
+              && data.outputDataFilename != null
+              && LineageSinkRoutes.isEnabled(this)) {
             try {
               FileObject outFile = HopVfs.getFileObject(data.outputDataFilename, variables);
               LineageFileIoEmitter.emitTransformFileIo(

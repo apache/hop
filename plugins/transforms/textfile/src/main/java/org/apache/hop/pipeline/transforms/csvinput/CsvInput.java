@@ -45,6 +45,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
@@ -414,12 +415,15 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
         addResultFile(resultFile);
       }
 
-      try {
-        data.lineageUriForOpenFile = fileObject.getName().getURI();
-      } catch (Exception e) {
-        data.lineageUriForOpenFile = data.filenames[data.filenr];
+      data.lineageUriForOpenFile = null;
+      data.lineageEmitPending = LineageSinkRoutes.isEnabled(this);
+      if (data.lineageEmitPending) {
+        try {
+          data.lineageUriForOpenFile = fileObject.getName().getURI();
+        } catch (Exception e) {
+          data.lineageUriForOpenFile = data.filenames[data.filenr];
+        }
       }
-      data.lineageEmitPending = true;
 
       // Move to the next filename
       //

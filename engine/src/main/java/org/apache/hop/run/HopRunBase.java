@@ -54,7 +54,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.RejectedRows;
 import org.apache.hop.execution.failure.ExecutionFailures;
 import org.apache.hop.hop.KeyValueOptions;
-import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
 import org.apache.hop.metadata.util.HopMetadataInstance;
@@ -233,11 +233,11 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
           new HopRunShutdownHook(
               log,
               Duration.ofSeconds(Math.max(0L, shutdownTimeout)),
-              () -> LineageHub.getInstance().shutdown());
+              LineageHubBootstrap::shutdownIfPresent);
       shutdownHookThread = new Thread(shutdownHook, "hop-run-stop-on-shutdown");
-      // The exit hook of the lineage hub waits for this run, so that its end is delivered as
-      // well.
-      LineageHub.getInstance().holdShutdownOnExit(shutdownHook.getRunOver());
+      // Remember the run before the first event can create the hub. Its exit hook must wait
+      // for this run so that it delivers the terminal event too.
+      LineageHubBootstrap.holdShutdownOnExit(shutdownHook.getRunOver());
       Runtime.getRuntime().addShutdownHook(shutdownHookThread);
 
       // Allow plugins to modify the elements loaded so far, before a pipeline or workflow is even
@@ -312,7 +312,7 @@ public abstract class HopRunBase implements Runnable, IHasHopMetadataProvider {
       } finally {
         if (shutdownHook != null) {
           shutdownHook.runFinished();
-          LineageHub.getInstance().releaseShutdownOnExit(shutdownHook.getRunOver());
+          LineageHubBootstrap.releaseShutdownOnExit(shutdownHook.getRunOver());
         }
       }
       if (shutdownHookThread != null) {

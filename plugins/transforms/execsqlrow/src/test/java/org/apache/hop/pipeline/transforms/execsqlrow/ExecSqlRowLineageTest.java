@@ -21,13 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.apache.hop.core.logging.ILoggingObject;
-import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -68,7 +67,7 @@ class ExecSqlRowLineageTest {
 
   @Test
   void withLineageOffNothingIsKept() {
-    try (MockedStatic<LineageHub> hub = lineageEnabled(false)) {
+    try (var bootstrap = lineageEnabled(false)) {
       transform.recordLineageScript("UPDATE orders SET status = 'done' WHERE id = 1");
     }
 
@@ -77,7 +76,7 @@ class ExecSqlRowLineageTest {
 
   @Test
   void eachDistinctScriptIsKeptOnce() {
-    try (MockedStatic<LineageHub> hub = lineageEnabled(true)) {
+    try (var bootstrap = lineageEnabled(true)) {
       transform.recordLineageScript("DELETE FROM staging.orders");
       transform.recordLineageScript("INSERT INTO sales.orders SELECT * FROM staging.orders");
       transform.recordLineageScript("DELETE FROM staging.orders");
@@ -92,7 +91,7 @@ class ExecSqlRowLineageTest {
   /** A script per row with its values in it is a new script on every row: the set stops growing. */
   @Test
   void theScriptsKeptStopAtTheCap() {
-    try (MockedStatic<LineageHub> hub = lineageEnabled(true)) {
+    try (var bootstrap = lineageEnabled(true)) {
       for (int i = 0; i < ExecSqlRow.MAX_LINEAGE_SCRIPTS + 200; i++) {
         transform.recordLineageScript("UPDATE orders SET status = 'done' WHERE id = " + i);
       }
@@ -106,7 +105,7 @@ class ExecSqlRowLineageTest {
   @Test
   void theScriptsKeptStopAtTheCharacterCap() {
     String filler = "x".repeat(200 * 1024);
-    try (MockedStatic<LineageHub> hub = lineageEnabled(true)) {
+    try (var bootstrap = lineageEnabled(true)) {
       for (int i = 0; i < 10; i++) {
         transform.recordLineageScript("INSERT INTO t VALUES ('" + i + filler + "')");
       }
@@ -127,7 +126,7 @@ class ExecSqlRowLineageTest {
     Path script = folder.resolve("load.sql");
     Files.writeString(script, "INSERT INTO sales.orders SELECT * FROM staging.orders;\n");
 
-    try (MockedStatic<LineageHub> hub = lineageEnabled(true)) {
+    try (var bootstrap = lineageEnabled(true)) {
       transform.recordLineageScript(script.toString());
       transform.recordLineageScript(script.toString());
     }
@@ -156,11 +155,9 @@ class ExecSqlRowLineageTest {
    * Stubs the hub's on/off switch directly, as {@code TableOutputLineageTest} does: the variable
    * HOP_LINEAGE_ENABLED is not reliable once another test initialised the Hop environment.
    */
-  private static MockedStatic<LineageHub> lineageEnabled(boolean enabled) {
-    LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(enabled);
-    MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
-    staticHub.when(LineageHub::getInstance).thenReturn(hub);
-    return staticHub;
+  private static MockedStatic<LineageHubBootstrap> lineageEnabled(boolean enabled) {
+    final var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class);
+    bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
+    return bootstrap;
   }
 }

@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -280,6 +281,23 @@ class LineageSinkRoutesTest {
     assertTrue(sinks.isEmpty());
     verify(log).logError(contains("'gone'"), any(Throwable.class));
     assertFalse(hub.isEnabled());
+  }
+
+  @Test
+  void unconfiguredRunsCacheEmptyRoutesWithoutLookingUpMetadata() {
+    final var parent = workflow(null);
+    final var child = pipeline(null, null);
+    when(child.getParentWorkflow()).thenReturn(parent);
+
+    assertTrue(LineageSinkRoutes.of(child).isEmpty());
+    assertTrue(LineageSinkRoutes.of(child).isEmpty());
+    LineageSinkRoutes.release(child);
+    LineageSinkRoutes.release(parent);
+
+    verify(child).getPipelineRunConfiguration();
+    verify(parent).getWorkflowRunConfiguration();
+    verify(child, never()).getMetadataProvider();
+    verify(parent, never()).getMetadataProvider();
   }
 
   @Test

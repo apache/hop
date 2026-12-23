@@ -21,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
@@ -29,7 +28,7 @@ import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
-import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -79,7 +78,7 @@ class TableOutputLineageTest {
    */
   @Test
   void recordDynamicLineageTarget_doesNothingWhenLineageIsDisabled() {
-    try (MockedStatic<LineageHub> hub = lineageEnabled(false)) {
+    try (var bootstrap = lineageEnabled(false)) {
       transform.recordDynamicLineageTarget("orders_2026_01");
     }
 
@@ -89,7 +88,7 @@ class TableOutputLineageTest {
   /** With lineage on, distinct targets are collected — and blanks are ignored. */
   @Test
   void recordDynamicLineageTarget_collectsDistinctTargetsWhenEnabled() {
-    try (MockedStatic<LineageHub> hub = lineageEnabled(true)) {
+    try (var bootstrap = lineageEnabled(true)) {
       transform.recordDynamicLineageTarget("orders_2026_01");
       transform.recordDynamicLineageTarget("orders_2026_02");
       transform.recordDynamicLineageTarget("orders_2026_01");
@@ -108,7 +107,7 @@ class TableOutputLineageTest {
    */
   @Test
   void recordDynamicLineageTarget_stopsAccumulatingAtTheCap() {
-    try (MockedStatic<LineageHub> hub = lineageEnabled(true)) {
+    try (var bootstrap = lineageEnabled(true)) {
       for (int i = 0; i < 1200; i++) {
         transform.recordDynamicLineageTarget("orders_" + i);
       }
@@ -124,12 +123,10 @@ class TableOutputLineageTest {
    * *after* system properties, so the variable's declared default silently wins as soon as another
    * test in the same JVM has initialised the Hop environment.
    */
-  private static MockedStatic<LineageHub> lineageEnabled(boolean enabled) {
-    LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(enabled);
-    MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
-    staticHub.when(LineageHub::getInstance).thenReturn(hub);
-    return staticHub;
+  private static MockedStatic<LineageHubBootstrap> lineageEnabled(boolean enabled) {
+    final var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class);
+    bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
+    return bootstrap;
   }
 
   private static IRowMeta rowMeta(String origin, String... fields) {
