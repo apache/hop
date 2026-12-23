@@ -204,6 +204,36 @@ def propose(client, tools):
             "path": bad, "edits": [{"op": "delete_transform", "name": "Done"}]})
         check(error, "no proposal for %s: %s" % (bad, message))
 
+    # A list property takes an array that replaces the whole list, with the tags and values of the
+    # XML: an added Constant gets two fields, and a configure in the same batch replaces them
+    constants = [{"name": "source", "type": "String", "nullif": "web"},
+                 {"name": "batch", "type": "Integer", "nullif": "7", "length": 9}]
+    error, listed = client.call("propose_pipeline_change", {
+        "path": path,
+        "edits": [{"op": "add_transform", "name": "Constants", "pluginId": "Constant", "x": 500,
+                   "y": 200, "properties": {"fields": constants}}]})
+    added = [] if error else [line[1:].strip() for line in listed["diff"].split("\n")
+                              if line.startswith("+") and not line.startswith("+++")]
+    check(not error and added.count("<field>") == 2 and "<name>batch</name>" in added
+          and "<type>Integer</type>" in added and "<nullif>web</nullif>" in added
+          and "<length>9</length>" in added,
+          "add_transform sets a list property from an array: %s" % (listed if error else added))
+    error, replaced = client.call("propose_pipeline_change", {
+        "path": path,
+        "edits": [{"op": "add_transform", "name": "Constants", "pluginId": "Constant", "x": 500,
+                   "y": 200, "properties": {"fields": constants}},
+                  {"op": "configure_transform", "name": "Constants",
+                   "properties": {"fields": [{"name": "only", "type": "String"}]}}]})
+    diff = "" if error else replaced["diff"]
+    check(not error and "<name>only</name>" in diff and "<name>batch</name>" not in diff,
+          "configure_transform replaces the whole list: %s" % (replaced if error else diff))
+    error, message = client.call("propose_pipeline_change", {
+        "path": path,
+        "edits": [{"op": "add_transform", "name": "Constants", "pluginId": "Constant", "x": 500,
+                   "y": 200, "properties": {"fields": [{"nmae": "typo"}]}}]})
+    check(error and "None of the properties can be set" in message and "fields" in message,
+          "an item with a key the list doesn't have is refused: %s" % message)
+
     error, created = client.call("propose_pipeline_change", {
         "path": "subject/new-pipeline.hpl", "create": True,
         "edits": [{"op": "add_transform", "name": "Start", "pluginId": "Dummy", "x": 100, "y": 100}]})
@@ -216,6 +246,28 @@ def propose(client, tools):
                   {"op": "add_hop", "from": "Load the orders", "to": "Success"}]})
     check(not error and "+      <name>Success</name>" in workflow["diff"],
           "propose_workflow_change makes a proposal: %s" % workflow)
+
+    # add_action takes the XML get_action returns, as add_transform takes that of get_transform
+    _, load = client.call("get_action", {"path": "subject/run-load.hwf", "name": "Load the orders"})
+    error, copied = client.call("propose_workflow_change", {
+        "path": "subject/run-load.hwf",
+        "edits": [{"op": "add_action", "name": "Load again", "pluginId": "PIPELINE", "x": 500,
+                   "y": 200, "actionXml": load.get("xml", ""),
+                   "properties": {"wait_until_finished": False}}]})
+    added = [] if error else [line[1:].strip() for line in copied["diff"].split("\n")
+                              if line.startswith("+") and not line.startswith("+++")]
+    check(not error and "<name>Load again</name>" in added
+          and "<filename>${PROJECT_HOME}/subject/load-orders.hpl</filename>" in added
+          and "<wait_until_finished>N</wait_until_finished>" in added
+          and "<xloc>500</xloc>" in added,
+          "add_action takes the settings of actionXml, then its properties: %s"
+          % (copied if error else added))
+    error, message = client.call("propose_workflow_change", {
+        "path": "subject/run-load.hwf",
+        "edits": [{"op": "add_action", "name": "Load again", "pluginId": "SUCCESS", "x": 500,
+                   "y": 200, "actionXml": load.get("xml", "")}]})
+    check(error and "The XML is of action plugin PIPELINE, not SUCCESS" in message,
+          "add_action refuses the XML of another plugin: %s" % message)
 
     # A new database connection, from the JSON schema of rdbms
     error, message = client.call("propose_metadata_object", {
@@ -242,8 +294,12 @@ SAMPLES = {("SnowflakeBulkLoader", "data_type"): "csv",
 
 
 def sample(plugin_id, prop):
-    """A value of the type of a key of get_component_schema."""
-    return SAMPLES.get((plugin_id, prop["key"])) or {
+    """A value of the type of a key of get_component_schema: for a list, an array of one item."""
+    if prop["type"] == "list":
+        return [sample(plugin_id, prop["items"])]
+    if prop["type"] == "object":
+        return {p["key"]: sample(plugin_id, p) for p in prop["properties"]}
+    return SAMPLES.get((plugin_id, prop.get("key"))) or {
         "boolean": "Y", "integer": "2", "number": "2.5", "text": "text"}.get(
         prop["type"]) or prop["values"][0]
 

@@ -99,21 +99,24 @@ public final class PipelineEditor {
       return results;
     }
     BatchState state = BatchState.of(pipelineMeta);
+    IHopMetadataProvider provider =
+        metadataProvider != null ? metadataProvider : pipelineMeta.getMetadataProvider();
     EditCheck[] checks = new EditCheck[edits.size()];
     for (int index : applyOrder(edits)) {
-      checks[index] = checkOne(state, edits.get(index));
+      checks[index] = checkOne(state, edits.get(index), provider);
     }
     results.addAll(Arrays.asList(checks));
     return results;
   }
 
   /** Check one edit and, when it is not blocked, apply it to the state. */
-  private static EditCheck checkOne(BatchState state, PipelineEdit edit) {
+  private static EditCheck checkOne(
+      BatchState state, PipelineEdit edit, IHopMetadataProvider provider) {
     return switch (edit) {
-      case AddTransform add -> checkAddTransform(state, add);
+      case AddTransform add -> checkAddTransform(state, add, provider);
       case DeleteTransform delete -> checkDeleteTransform(state, delete);
       case RenameTransform rename -> checkRenameTransform(state, rename);
-      case ConfigureTransform configure -> checkConfigureTransform(state, configure);
+      case ConfigureTransform configure -> checkConfigureTransform(state, configure, provider);
       case ReplaceTransform replace -> checkReplaceTransform(state, replace);
       case SetTransformLocation move -> checkExisting(state, move.name());
       case AddHop add -> checkAddHop(state, add);
@@ -127,7 +130,8 @@ public final class PipelineEditor {
     };
   }
 
-  private static EditCheck checkAddTransform(BatchState state, AddTransform add) {
+  private static EditCheck checkAddTransform(
+      BatchState state, AddTransform add, IHopMetadataProvider provider) {
     if (Utils.isEmpty(add.pluginId())) {
       return EditCheck.blocked(message("PipelineEditor.PluginIdRequired"));
     }
@@ -145,8 +149,13 @@ public final class PipelineEditor {
       if (xml.blocked()) {
         return xml;
       }
+      String xmlPluginId = pluginIdOf(add.transformXml());
+      if (!Utils.isEmpty(xmlPluginId) && !xmlPluginId.equals(add.pluginId())) {
+        return EditCheck.blocked(
+            message("PipelineEditor.XmlOfOtherPlugin", xmlPluginId, add.pluginId()));
+      }
     }
-    EditCheck properties = checkProperties(add.pluginId(), add.name(), add.properties());
+    EditCheck properties = checkProperties(add.pluginId(), add.name(), add.properties(), provider);
     if (properties.blocked()) {
       return properties;
     }
@@ -162,7 +171,8 @@ public final class PipelineEditor {
     return existing;
   }
 
-  private static EditCheck checkConfigureTransform(BatchState state, ConfigureTransform configure) {
+  private static EditCheck checkConfigureTransform(
+      BatchState state, ConfigureTransform configure, IHopMetadataProvider provider) {
     EditCheck existing = checkExisting(state, configure.name());
     if (existing.blocked()) {
       return existing;
@@ -171,7 +181,7 @@ public final class PipelineEditor {
       return EditCheck.blocked(message("PipelineEditor.NoProperties"));
     }
     return checkProperties(
-        state.pluginId(configure.name()), configure.name(), configure.properties());
+        state.pluginId(configure.name()), configure.name(), configure.properties(), provider);
   }
 
   /**
@@ -179,7 +189,7 @@ public final class PipelineEditor {
    * when none of them can, the edit is blocked, as {@link #apply} would fail it.
    */
   private static EditCheck checkProperties(
-      String pluginId, String name, Map<String, String> properties) {
+      String pluginId, String name, Map<String, String> properties, IHopMetadataProvider provider) {
     List<String> keys = MetadataPropertySetter.keysWithValue(properties);
     if (keys.isEmpty() || Utils.isEmpty(pluginId)) {
       return EditCheck.ok();
@@ -193,7 +203,7 @@ public final class PipelineEditor {
     }
     List<String> notSet;
     try {
-      notSet = MetadataPropertySetter.set(meta, properties);
+      notSet = MetadataPropertySetter.set(meta, properties, provider);
     } catch (HopException e) {
       return EditCheck.blocked(message("PipelineEditor.CannotSetProperties", e.getMessage()));
     }
@@ -526,10 +536,11 @@ public final class PipelineEditor {
       IHopMetadataProvider provider)
       throws HopException {
     switch (edit) {
-      case AddTransform add -> addTransform(pipelineMeta, add, undo);
+      case AddTransform add -> addTransform(pipelineMeta, add, undo, provider);
       case DeleteTransform delete -> deleteTransform(pipelineMeta, delete, undo);
       case RenameTransform rename -> renameTransform(pipelineMeta, rename, undo);
-      case ConfigureTransform configure -> configureTransform(pipelineMeta, configure, undo);
+      case ConfigureTransform configure ->
+          configureTransform(pipelineMeta, configure, undo, provider);
       case ReplaceTransform replace -> replaceTransform(pipelineMeta, replace, undo, provider);
       case SetTransformLocation move -> setTransformLocation(pipelineMeta, move, undo);
       case AddHop add -> addHop(pipelineMeta, add, undo);
@@ -541,19 +552,26 @@ public final class PipelineEditor {
   }
 
   private static void addTransform(
-      PipelineMeta pipelineMeta, AddTransform add, EditUndoRecorder undo) throws HopException {
+      PipelineMeta pipelineMeta,
+      AddTransform add,
+      EditUndoRecorder undo,
+      IHopMetadataProvider provider)
+      throws HopException {
     String pluginId = add.pluginId();
     ITransformMeta meta;
     if (!Utils.isEmpty(add.transformXml())) {
-      TransformMeta parsed = parseTransform(add.transformXml(), pipelineMeta.getMetadataProvider());
+      TransformMeta parsed = parseTransform(add.transformXml(), provider);
       meta = parsed.getTransform();
-      if (Utils.isEmpty(pluginId) && parsed.getTransformPluginId() != null) {
-        pluginId = parsed.getTransformPluginId();
+      String xmlPluginId = parsed.getTransformPluginId();
+      if (Utils.isEmpty(pluginId) && xmlPluginId != null) {
+        pluginId = xmlPluginId;
+      } else if (!Utils.isEmpty(xmlPluginId) && !xmlPluginId.equals(pluginId)) {
+        throw new HopException(message("PipelineEditor.XmlOfOtherPlugin", xmlPluginId, pluginId));
       }
     } else {
       meta = loadTransformMeta(pluginId);
     }
-    setProperties(meta, add.name(), add.properties());
+    setProperties(meta, add.name(), add.properties(), provider);
     TransformMeta transformMeta = new TransformMeta(pluginId, trim(add.name()), meta);
     transformMeta.setLocation(new Point(add.x(), add.y()));
     pipelineMeta.addTransform(transformMeta);
@@ -658,7 +676,10 @@ public final class PipelineEditor {
   }
 
   private static void configureTransform(
-      PipelineMeta pipelineMeta, ConfigureTransform configure, EditUndoRecorder undo)
+      PipelineMeta pipelineMeta,
+      ConfigureTransform configure,
+      EditUndoRecorder undo,
+      IHopMetadataProvider provider)
       throws HopException {
     TransformMeta existing = requireTransform(pipelineMeta, configure.name());
     if (existing.getTransform() == null) {
@@ -668,7 +689,7 @@ public final class PipelineEditor {
       throw new HopException(message("PipelineEditor.NoProperties"));
     }
     TransformMeta before = (TransformMeta) existing.clone();
-    setProperties(existing.getTransform(), existing.getName(), configure.properties());
+    setProperties(existing.getTransform(), existing.getName(), configure.properties(), provider);
     undo.changed(
         new TransformMeta[] {before},
         new TransformMeta[] {existing},
@@ -785,13 +806,14 @@ public final class PipelineEditor {
    * Set the properties of a transform. Keys that can't be set are left out; when there are
    * properties and none of them can be set, the edit fails.
    */
-  private static void setProperties(Object meta, String name, Map<String, String> properties)
+  private static void setProperties(
+      Object meta, String name, Map<String, String> properties, IHopMetadataProvider provider)
       throws HopException {
     List<String> keys = MetadataPropertySetter.keysWithValue(properties);
     if (keys.isEmpty()) {
       return;
     }
-    List<String> notSet = MetadataPropertySetter.set(meta, properties);
+    List<String> notSet = MetadataPropertySetter.set(meta, properties, provider);
     if (notSet.size() == keys.size()) {
       throw new HopException(
           message("PipelineEditor.NoPropertySet", name, String.join(", ", notSet)));

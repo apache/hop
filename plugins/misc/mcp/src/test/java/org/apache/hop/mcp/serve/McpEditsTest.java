@@ -106,6 +106,40 @@ class McpEditsTest {
         edits);
   }
 
+  @Test
+  void aListPropertyIsAnArrayThatTravelsAsJsonText() throws Exception {
+    List<PipelineEdit> pipeline =
+        McpEdits.pipelineEdits(
+            json(
+                """
+                [{"op": "configure_transform", "name": "a",
+                  "properties": {"fields": [{"name": "id", "length": 9}, {"name": "x"}],
+                                 "keys": ["a", "b"]}}]
+                """));
+    List<WorkflowEdit> workflow =
+        McpEdits.workflowEdits(
+            json(
+                """
+                [{"op": "add_action", "name": "a", "pluginId": "DUMMY", "x": 1, "y": 2,
+                  "actionXml": "<action/>", "properties": {"fields": []}}]
+                """));
+
+    assertEquals(
+        List.of(
+            new PipelineEdit.ConfigureTransform(
+                "a",
+                Map.of(
+                    "fields",
+                    "[{\"name\":\"id\",\"length\":9},{\"name\":\"x\"}]",
+                    "keys",
+                    "[\"a\",\"b\"]"))),
+        pipeline);
+    assertEquals(
+        List.of(
+            new WorkflowEdit.AddAction("a", "DUMMY", 1, 2, "<action/>", Map.of("fields", "[]"))),
+        workflow);
+  }
+
   private static void assertRefused(String json, String message, boolean pipeline) {
     IllegalArgumentException e =
         assertThrows(

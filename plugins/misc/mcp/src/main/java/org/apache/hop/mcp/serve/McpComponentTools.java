@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.apache.hop.core.edit.MetadataPropertyKeys;
+import org.apache.hop.core.edit.MetadataPropertyKeys.Items;
 import org.apache.hop.core.edit.MetadataPropertyKeys.Keys;
 import org.apache.hop.core.edit.MetadataPropertyKeys.Settable;
 import org.apache.hop.core.exception.HopException;
@@ -33,7 +34,6 @@ import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.IPluginType;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
-import org.apache.hop.metadata.api.IEnumHasCode;
 import org.apache.hop.pipeline.edit.PipelineEditor;
 import org.apache.hop.schema.HopXmlSchemas;
 import org.apache.hop.workflow.action.ActionMeta;
@@ -64,8 +64,11 @@ public final class McpComponentTools {
             + " configure_transform and configure_action take, also in the properties of"
             + " add_transform and add_action, with their type (text, boolean, integer, number or"
             + " enum, with the values an enum takes) and whether a key holds a password. Dotted"
-            + " keys, such as file.name, set a property of a nested object. 'otherKeys' are"
-            + " properties these edits can't set, such as lists: change those with"
+            + " keys, such as file.name, set a property of a nested object. A list property, of"
+            + " type list, takes an array that replaces the whole list: its 'items' give the type"
+            + " of an item, or for an object the keys of its properties, with values written as in"
+            + " the XML of a file, as get_transform and get_action show them. 'otherKeys' are"
+            + " properties these edits can't set, such as maps: change those with"
             + " replace_transform or replace_action. With xmlSchema true it also returns the XML"
             + " Schema of the plugin's transform or action element, as 'hop schema' writes it."
             + " list_nodes with label transform-type or action-type lists the plugin ids.",
@@ -151,14 +154,41 @@ public final class McpComponentTools {
   private static Map<String, Object> property(Settable settable) {
     Map<String, Object> property = new LinkedHashMap<>();
     property.put("key", settable.key());
-    Class<?> type = settable.type();
-    if (type.isEnum()) {
+    if (settable.items() != null) {
+      property.put("type", "list");
+      property.put("items", items(settable.items()));
+    } else {
+      putType(property, settable.type(), settable.values());
+    }
+    if (settable.password()) {
+      property.put("password", true);
+    }
+    return property;
+  }
+
+  /** The items of a list: their type, or for objects the keys of their properties. */
+  private static Map<String, Object> items(Items items) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    if (items.keys() == null) {
+      putType(result, items.type(), items.values());
+      return result;
+    }
+    result.put("type", "object");
+    List<Map<String, Object>> properties = new ArrayList<>();
+    for (Settable settable : items.keys().settable()) {
+      properties.add(property(settable));
+    }
+    result.put("properties", properties);
+    if (!items.keys().other().isEmpty()) {
+      result.put("otherKeys", items.keys().other());
+    }
+    return result;
+  }
+
+  /** The type of a value, with the values it takes when there is a fixed set of them. */
+  private static void putType(Map<String, Object> property, Class<?> type, List<String> values) {
+    if (values != null) {
       property.put("type", "enum");
-      List<String> values = new ArrayList<>();
-      for (Object constant : type.getEnumConstants()) {
-        values.add(
-            constant instanceof IEnumHasCode code ? code.getCode() : ((Enum<?>) constant).name());
-      }
       property.put("values", values);
     } else if (boolean.class.equals(type) || Boolean.class.equals(type)) {
       property.put("type", "boolean");
@@ -169,9 +199,5 @@ public final class McpComponentTools {
     } else {
       property.put("type", "integer");
     }
-    if (settable.password()) {
-      property.put("password", true);
-    }
-    return property;
   }
 }

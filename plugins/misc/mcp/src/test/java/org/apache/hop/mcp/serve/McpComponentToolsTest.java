@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -162,12 +163,13 @@ class McpComponentToolsTest {
         List.of(
             Map.of("key", "fail_if_empty", "type", "boolean"),
             Map.of("key", "mode", "type", "enum", "values", List.of("fast", "safe")),
+            Map.of("key", "names", "type", "list", "items", Map.of("type", "text")),
             Map.of("key", "ratio", "type", "number"),
             Map.of("key", "retries", "type", "integer"),
             Map.of("key", "target.folder", "type", "text"),
             Map.of("key", "target.token", "type", "text", "password", true)),
         withoutBaseKeys(result.get("properties")));
-    assertTrue(((List<?>) result.get("otherKeys")).contains("names"), result.toString());
+    assertFalse(((List<?>) result.get("otherKeys")).contains("names"), result.toString());
   }
 
   /** The properties of the action itself, without those every action has. */
@@ -246,21 +248,36 @@ class McpComponentToolsTest {
   }
 
   /** A value of its type for each key. */
-  private static Map<String, String> values(Map<String, Object> schema) {
+  private static Map<String, String> values(Map<String, Object> schema) throws Exception {
     Map<String, String> values = new LinkedHashMap<>();
     for (Object item : (List<?>) schema.get("properties")) {
       Map<?, ?> property = (Map<?, ?>) item;
-      String value =
-          switch ((String) property.get("type")) {
-            case "boolean" -> "Y";
-            case "integer" -> "2";
-            case "number" -> "2.5";
-            case "enum" -> (String) ((List<?>) property.get("values")).get(0);
-            default -> "text";
-          };
-      values.put((String) property.get("key"), value);
+      Object value = value(property);
+      values.put(
+          (String) property.get("key"),
+          value instanceof String text ? text : new ObjectMapper().writeValueAsString(value));
     }
     return values;
+  }
+
+  /** A value of a property: for a list, an array with one item. */
+  private static Object value(Map<?, ?> property) {
+    return switch ((String) property.get("type")) {
+      case "boolean" -> "Y";
+      case "integer" -> "2";
+      case "number" -> "2.5";
+      case "enum" -> (String) ((List<?>) property.get("values")).get(0);
+      case "list" -> List.of(value((Map<?, ?>) property.get("items")));
+      case "object" -> {
+        Map<String, Object> object = new LinkedHashMap<>();
+        for (Object item : (List<?>) property.get("properties")) {
+          Map<?, ?> itemProperty = (Map<?, ?>) item;
+          object.put((String) itemProperty.get("key"), value(itemProperty));
+        }
+        yield object;
+      }
+      default -> "text";
+    };
   }
 
   @Test

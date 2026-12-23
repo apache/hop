@@ -33,10 +33,19 @@ public sealed interface WorkflowEdit {
    * @param pluginId the action plugin, such as {@code SPECIAL} for Start
    * @param x where to put it on the canvas
    * @param y where to put it on the canvas
-   * @param properties optional: properties to set on the new action
+   * @param actionXml optional: an {@code <action>} element of the same plugin to take the settings
+   *     from
+   * @param properties optional: properties to set after that
    */
-  record AddAction(String name, String pluginId, int x, int y, Map<String, String> properties)
-      implements WorkflowEdit {}
+  record AddAction(
+      String name, String pluginId, int x, int y, String actionXml, Map<String, String> properties)
+      implements WorkflowEdit {
+
+    /** Add an action of the plugin with its defaults, and properties to set on it. */
+    public AddAction(String name, String pluginId, int x, int y, Map<String, String> properties) {
+      this(name, pluginId, x, y, null, properties);
+    }
+  }
 
   /** Delete an action and every hop to or from it. */
   record DeleteAction(String name) implements WorkflowEdit {}
