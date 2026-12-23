@@ -102,23 +102,7 @@ public final class McpValidateTools {
   }
 
   Map<String, Object> validateFile(Map<String, Object> arguments) throws HopException {
-    String path = McpTools.text(arguments, PATH);
-    String extension;
-    if (Strings.CI.endsWith(path.trim(), McpProposeTools.WORKFLOW_EXTENSION)) {
-      extension = McpProposeTools.WORKFLOW_EXTENSION;
-    } else if (Strings.CI.endsWith(path.trim(), McpProposeTools.PIPELINE_EXTENSION)) {
-      extension = McpProposeTools.PIPELINE_EXTENSION;
-    } else {
-      throw new IllegalArgumentException(
-          "'"
-              + path
-              + "' is not a pipeline or a workflow: the path ends in "
-              + McpProposeTools.PIPELINE_EXTENSION
-              + " or "
-              + McpProposeTools.WORKFLOW_EXTENSION);
-    }
-    McpProposeTools.ProjectFile file =
-        McpProposeTools.projectFile(projectHome, excludedFiles, variables, path, extension);
+    McpProposeTools.ProjectFile file = projectFile(McpTools.text(arguments, PATH));
     try {
       if (!file.file().isFile()) {
         throw new IllegalArgumentException("'" + file.path() + "' doesn't exist");
@@ -143,6 +127,34 @@ public final class McpValidateTools {
     result.put("warnings", findings.size() - errors);
     result.put("findings", served);
     return result;
+  }
+
+  /**
+   * A pipeline or workflow of the active project, which may or may not exist: the file of a path
+   * that this server may read. get_node also finds the files it compares with the harvest here.
+   *
+   * @param path the path relative to the project home, ending in .hpl or .hwf
+   * @return the file
+   * @throws IllegalArgumentException when the path is not of a pipeline or workflow, leaves the
+   *     project home or is excluded
+   * @throws HopException when the project home can't be read
+   */
+  McpProposeTools.ProjectFile projectFile(String path) throws HopException {
+    String extension;
+    if (Strings.CI.endsWith(path.trim(), McpProposeTools.WORKFLOW_EXTENSION)) {
+      extension = McpProposeTools.WORKFLOW_EXTENSION;
+    } else if (Strings.CI.endsWith(path.trim(), McpProposeTools.PIPELINE_EXTENSION)) {
+      extension = McpProposeTools.PIPELINE_EXTENSION;
+    } else {
+      throw new IllegalArgumentException(
+          "'"
+              + path
+              + "' is not a pipeline or a workflow: the path ends in "
+              + McpProposeTools.PIPELINE_EXTENSION
+              + " or "
+              + McpProposeTools.WORKFLOW_EXTENSION);
+    }
+    return McpProposeTools.projectFile(projectHome, excludedFiles, variables, path, extension);
   }
 
   /** A finding as this server shows it, with the names in it redacted as in proposals. */

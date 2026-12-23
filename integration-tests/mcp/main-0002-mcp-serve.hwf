@@ -70,8 +70,8 @@ limitations under the License.
 # on, that the read tools answer from the harvested project, that the description of a password
 # variable is redacted, that the propose tools make proposals without writing to the project, that the
 # apply tools write a proposal unless its file changed since and reject one without writing, that a
-# configuration without any scope offers no tools, and that the server ends when the client closes
-# stdin.
+# configuration without any scope offers no tools, that get_node tells whether a file changed or is
+# gone since the harvest, and that the server ends when the client closes stdin.
 #
 # Note on ${} below: Hop resolves its own variables in this script before running it, so only Hop
 # variables are written with braces. Shell variables are written without them.
@@ -142,6 +142,25 @@ echo "=== serve with the apply scope but without the propose scope ==="
 if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" apply-only -- "$HOP_CLI" mcp serve -n apply-only -j default; then
   failures=$((failures + 1))
 fi
+
+echo "=== serve after files changed since the harvest ==="
+rm -rf "$PROJECT_DIR/output/stale"
+mkdir -p "$PROJECT_DIR/output/stale"
+cp "$PROJECT_DIR/subject/load-orders.hpl" "$PROJECT_DIR/output/stale/changed.hpl"
+cp "$PROJECT_DIR/subject/run-load.hwf" "$PROJECT_DIR/output/stale/gone.hwf"
+if ! "$HOP_CLI" mcp harvest -n default -j default &gt; "$PROJECT_DIR/output/stale-harvest.log" 2&gt;&amp;1; then
+  echo "FAIL: hop mcp harvest of the copies failed"
+  cat "$PROJECT_DIR/output/stale-harvest.log"
+  failures=$((failures + 1))
+fi
+echo "&lt;!-- changed after the harvest --&gt;" &gt;&gt; "$PROJECT_DIR/output/stale/changed.hpl"
+rm -f "$PROJECT_DIR/output/stale/gone.hwf"
+if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" stale -- "$HOP_CLI" mcp serve -n default -j default; then
+  failures=$((failures + 1))
+fi
+# Leave the store as the first harvest wrote it
+rm -rf "$PROJECT_DIR/output/stale"
+"$HOP_CLI" mcp harvest -n default -j default &gt; "$PROJECT_DIR/output/stale-harvest.log" 2&gt;&amp;1
 
 echo "=== serve without a scope ==="
 if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" no-tools -- "$HOP_CLI" mcp serve -n no-tools -j default; then

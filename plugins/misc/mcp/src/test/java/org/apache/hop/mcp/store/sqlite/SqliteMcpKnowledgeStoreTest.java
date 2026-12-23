@@ -18,6 +18,7 @@
 package org.apache.hop.mcp.store.sqlite;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -28,6 +29,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -165,6 +168,39 @@ class SqliteMcpKnowledgeStoreTest {
       assertEquals(Map.of("s1", percent.contentHash()), connection.getSourceHashes("a%b"));
       assertEquals(Map.of("s4", runtime.contentHash()), connection.getSourceHashes(null));
       assertEquals(Set.of("a%b", "aXb", "a%b:eu"), connection.getProjects());
+    }
+  }
+
+  @Test
+  void harvestTimesAreThoseOfTheLastWrite() throws Exception {
+    try (IMcpKnowledgeStoreConnection connection = connect()) {
+      Instant before = Instant.now();
+      connection.write(
+          List.of(
+              new HarvestSource("s1", "p", List.of(), List.of()),
+              new HarvestSource("s2", List.of(), List.of())),
+          List.of());
+      Instant written = Instant.now();
+
+      // More ids than one query takes, most of them unknown
+      List<String> ids = new ArrayList<>();
+      for (int i = 0; i < 2 * SqliteMcpKnowledgeStoreConnection.MAX_IDS_PER_QUERY + 1; i++) {
+        ids.add("unknown-" + i);
+      }
+      ids.add("s2");
+      ids.add("s1");
+      Map<String, Instant> times = connection.getHarvestTimes(ids);
+      assertEquals(Set.of("s1", "s2"), times.keySet());
+      for (Instant time : times.values()) {
+        assertFalse(time.isBefore(before));
+        assertFalse(time.isAfter(written));
+      }
+
+      connection.replaceSource(new HarvestSource("s1", "p", List.of(), List.of()));
+      Map<String, Instant> after = connection.getHarvestTimes(List.of("s1", "s2"));
+      assertFalse(after.get("s1").isBefore(written));
+      assertEquals(times.get("s2"), after.get("s2"));
+      assertTrue(connection.getHarvestTimes(List.of()).isEmpty());
     }
   }
 

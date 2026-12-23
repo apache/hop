@@ -19,13 +19,17 @@ package org.apache.hop.mcp.serve;
 
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.Strings;
+import org.apache.commons.vfs2.FileSystemException;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.mcp.harvest.McpIds;
+import org.apache.hop.mcp.harvest.ProjectHarvester;
 import org.apache.hop.mcp.store.HarvestEdge;
 import org.apache.hop.mcp.store.HarvestNode;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
@@ -50,6 +54,12 @@ public final class McpReadTools {
   private static final String LABEL = "label";
   private static final String NODES = "nodes";
   private static final String DESCRIPTION = "description";
+  static final String HARVESTED_AT = "harvestedAt";
+  static final String FILE = "file";
+  static final String STATUS = "status";
+  static final String STATUS_UNCHANGED = "unchanged";
+  static final String STATUS_CHANGED = "changed";
+  static final String STATUS_GONE = "gone";
 
   private final IMcpKnowledgeStoreConnection connection;
   private final String project;
@@ -90,7 +100,8 @@ public final class McpReadTools {
    * @param metadataProvider the metadata whose types get_metadata_schema describes, or null to
    *     leave that tool out
    * @param validateTools what validates the files of the active project, or null to leave
-   *     validate_file out
+   *     validate_file out. get_node compares the files it finds with the harvest: without it,
+   *     get_node doesn't tell whether a file changed since.
    */
   public McpReadTools(
       IMcpKnowledgeStoreConnection connection,
@@ -136,8 +147,8 @@ public final class McpReadTools {
             "List the nodes with one label. Of the active Hop project: its pipelines, workflows,"
                 + " transforms, actions, metadata objects, variable names and the project itself."
                 + " Of the Hop installation: the transform, action, metadata, database, VFS and"
-                + " variable resolver types. Returns the id, name and description of each node;"
-                + " get_node gives the details.",
+                + " variable resolver types. Returns the id, name and description of each node,"
+                + " and when the harvest wrote it (harvestedAt); get_node gives the details.",
             """
             {"type": "object",
              "properties": {
@@ -160,7 +171,11 @@ public final class McpReadTools {
                 + " from other nodes. Edge types: CONTAINS (a pipeline or workflow and its"
                 + " transforms or actions), IS_A (a transform or action and its type), HOP_TO,"
                 + " USES (a metadata object), REFERENCES (a pipeline or workflow), USES_VARIABLE,"
-                + " DEFINES_VARIABLE and HAS_PARENT (a parent project).",
+                + " DEFINES_VARIABLE and HAS_PARENT (a parent project). harvestedAt says when the"
+                + " harvest wrote the node. For a pipeline or workflow, and a transform or action"
+                + " in one, file says whether the file is unchanged, changed or gone since that"
+                + " harvest: when it changed or is gone, the node may be out of date, and running"
+                + " 'hop mcp harvest' updates it.",
             """
             {"type": "object",
              "properties": {"id": {"type": "string", "description": "The id of the node"}},
@@ -177,7 +192,8 @@ public final class McpReadTools {
               SEARCH_NODES,
               "Find the nodes of the active Hop project and the Hop installation whose name or"
                   + " description contains a text, ignoring case. Returns the id, label, name and"
-                  + " description of each node; get_node gives the details.",
+                  + " description of each node, and when the harvest wrote it (harvestedAt);"
+                  + " get_node gives the details.",
               """
               {"type": "object",
                "properties": {
@@ -211,8 +227,10 @@ public final class McpReadTools {
     List<Map<String, Object>> summaries = new ArrayList<>();
     int from = Math.min(offset, nodes.size());
     int to = from + Math.min(limit, nodes.size() - from);
-    for (HarvestNode node : nodes.subList(from, to)) {
-      summaries.add(summary(redactor.redact(node), false));
+    List<HarvestNode> page = nodes.subList(from, to);
+    Map<String, Instant> times = harvestTimes(page);
+    for (HarvestNode node : page) {
+      summaries.add(summary(redactor.redact(node), false, times.get(node.sourceId())));
     }
     Map<String, Object> result = new LinkedHashMap<>();
     result.put(LABEL, label);
@@ -228,16 +246,25 @@ public final class McpReadTools {
     if (node == null || !isServed(node)) {
       throw new HopException("There is no node with id '" + id + "'");
     }
+    List<HarvestEdge> stored = connection.getEdges(id);
+    Map<String, Object> file = fileStatus(node, stored);
+    Instant harvestedAt = harvestTimes(List.of(node)).get(node.sourceId());
     node = redactor.redact(node);
-    Map<String, Object> result = summary(node, true);
+    Map<String, Object> result = summary(node, true, harvestedAt);
     if (node.project() != null) {
       result.put("project", node.project());
     }
-    if (!node.properties().isEmpty()) {
-      result.put("properties", node.properties());
+    Map<String, String> properties = new LinkedHashMap<>(node.properties());
+    // Compared for the agent: file says what it found
+    properties.remove(ProjectHarvester.PROPERTY_FILE_HASH);
+    if (!properties.isEmpty()) {
+      result.put("properties", properties);
+    }
+    if (file != null) {
+      result.put(FILE, file);
     }
     List<Map<String, String>> edges = new ArrayList<>();
-    for (HarvestEdge edge : connection.getEdges(id)) {
+    for (HarvestEdge edge : stored) {
       if (isServed(edge.fromId()) && isServed(edge.toId())) {
         Map<String, String> served = new LinkedHashMap<>();
         served.put("from", edge.fromId());
@@ -263,17 +290,94 @@ public final class McpReadTools {
       nodes.addAll(connection.searchNodes(null, text, label, limit - nodes.size()));
     }
     List<Map<String, Object>> summaries = new ArrayList<>();
+    Map<String, Instant> times = harvestTimes(nodes);
     for (HarvestNode node : nodes) {
       HarvestNode served = redactor.redact(node);
       // A node found by text that was redacted would tell what the redacted text contains.
       if (Strings.CI.contains(served.name(), text)
           || Strings.CI.contains(served.textContent(), text)) {
-        summaries.add(summary(served, true));
+        summaries.add(summary(served, true, times.get(node.sourceId())));
       }
     }
     Map<String, Object> result = new LinkedHashMap<>();
     result.put("text", text);
     result.put(NODES, summaries);
+    return result;
+  }
+
+  private Map<String, Instant> harvestTimes(Collection<HarvestNode> nodes) throws HopException {
+    List<String> sourceIds = new ArrayList<>();
+    for (HarvestNode node : nodes) {
+      if (node.sourceId() != null) {
+        sourceIds.add(node.sourceId());
+      }
+    }
+    return sourceIds.isEmpty() ? Map.of() : connection.getHarvestTimes(sourceIds);
+  }
+
+  /**
+   * How the file of a pipeline or workflow node, or of the transform or action node it contains,
+   * compares with the harvest: null when there is no such file, no project to find it in, or the
+   * harvest kept no hash of it (a store harvested by an older Hop).
+   */
+  private Map<String, Object> fileStatus(HarvestNode node, List<HarvestEdge> edges)
+      throws HopException {
+    if (validateTools == null || project == null || !project.equals(node.project())) {
+      return null;
+    }
+    HarvestNode fileNode = null;
+    if (McpIds.LABEL_PIPELINE.equals(node.label()) || McpIds.LABEL_WORKFLOW.equals(node.label())) {
+      fileNode = node;
+    } else if (McpIds.LABEL_TRANSFORM.equals(node.label())
+        || McpIds.LABEL_ACTION.equals(node.label())) {
+      for (HarvestEdge edge : edges) {
+        if (McpIds.EDGE_CONTAINS.equals(edge.type()) && node.id().equals(edge.toId())) {
+          fileNode = connection.getNode(edge.fromId());
+          break;
+        }
+      }
+    }
+    if (fileNode == null || !project.equals(fileNode.project())) {
+      return null;
+    }
+    String path = fileNode.properties().get(ProjectHarvester.PROPERTY_PATH);
+    String harvestedHash = fileNode.properties().get(ProjectHarvester.PROPERTY_FILE_HASH);
+    if (path == null || harvestedHash == null) {
+      return null;
+    }
+    McpProposeTools.ProjectFile file;
+    try {
+      file = validateTools.projectFile(path);
+    } catch (IllegalArgumentException e) {
+      // Excluded since the harvest, say: this server doesn't read it
+      return null;
+    }
+    String status;
+    try {
+      if (!file.file().isFile()) {
+        status = STATUS_GONE;
+      } else if (harvestedHash.equals(ProjectHarvester.fileHash(file.file()))) {
+        status = STATUS_UNCHANGED;
+      } else {
+        status = STATUS_CHANGED;
+      }
+    } catch (FileSystemException e) {
+      throw new HopException("Unable to find '" + file.path() + "' in the project home", e);
+    }
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("path", redactor.redact(fileNode).properties().get(ProjectHarvester.PROPERTY_PATH));
+    result.put(STATUS, status);
+    if (STATUS_CHANGED.equals(status)) {
+      result.put(
+          "message",
+          "The file changed since the harvest: this node may be out of date. Run 'hop mcp"
+              + " harvest' to update the knowledge store.");
+    } else if (STATUS_GONE.equals(status)) {
+      result.put(
+          "message",
+          "The file is gone since the harvest. Run 'hop mcp harvest' to update the knowledge"
+              + " store.");
+    }
     return result;
   }
 
@@ -287,7 +391,8 @@ public final class McpReadTools {
     return McpIds.isRuntimeNode(id) || McpIds.isProjectNode(id, project);
   }
 
-  private static Map<String, Object> summary(HarvestNode node, boolean withLabel) {
+  private static Map<String, Object> summary(
+      HarvestNode node, boolean withLabel, Instant harvestedAt) {
     Map<String, Object> summary = new LinkedHashMap<>();
     summary.put("id", node.id());
     if (withLabel) {
@@ -296,6 +401,9 @@ public final class McpReadTools {
     summary.put("name", node.name());
     if (node.textContent() != null) {
       summary.put(DESCRIPTION, node.textContent());
+    }
+    if (harvestedAt != null) {
+      summary.put(HARVESTED_AT, harvestedAt.toString());
     }
     return summary;
   }

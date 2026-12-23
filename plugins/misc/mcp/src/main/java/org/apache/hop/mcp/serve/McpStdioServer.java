@@ -85,7 +85,8 @@ public final class McpStdioServer {
     if (offers(tools, McpValidateTools.VALIDATE_FILE)) {
       instructions.append(
           " validate_file checks a pipeline or workflow of the project as it is now: what Hop"
-              + " can't read in it, or leaves out when it saves it.");
+              + " can't read in it, or leaves out when it saves it. get_node says whether the"
+              + " file of a node changed since the harvest.");
     }
     if (offers(tools, McpFileTools.GET_TRANSFORM)) {
       instructions.append(

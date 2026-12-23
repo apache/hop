@@ -18,10 +18,14 @@
 package org.apache.hop.mcp.harvest;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,7 +83,15 @@ public class ProjectHarvester {
   /** The file a project's own variables are in, next to its pipelines. */
   static final String PROJECT_CONFIG_FILENAME = "project-config.json";
 
-  private static final String PROPERTY_PATH = "path";
+  /** The path of a pipeline or workflow, relative to the project home. */
+  public static final String PROPERTY_PATH = "path";
+
+  /**
+   * The SHA-256 of the bytes of a pipeline or workflow when it was harvested, to tell whether the
+   * file changed since.
+   */
+  public static final String PROPERTY_FILE_HASH = "fileHash";
+
   private static final String PROPERTY_PLUGIN_ID = "pluginId";
   private static final String PROPERTY_LOAD_ERROR = "loadError";
   static final String PROPERTY_DEFINED_IN = "definedIn";
@@ -334,7 +346,12 @@ public class ProjectHarvester {
     String description = null;
     try {
       String filename = HopVfs.getFilename(file);
-      for (String variable : referencedVariables(file)) {
+      byte[] content;
+      try (InputStream inputStream = HopVfs.getInputStream(file)) {
+        content = inputStream.readAllBytes();
+      }
+      properties.put(PROPERTY_FILE_HASH, fileHash(content));
+      for (String variable : referencedVariables(content)) {
         edges.add(
             new HarvestEdge(
                 fileId, McpIds.EDGE_USES_VARIABLE, McpIds.variableNode(project, variable)));
@@ -368,11 +385,31 @@ public class ProjectHarvester {
     return new HarvestSource(sourceId, project, nodes, edges);
   }
 
-  private Set<String> referencedVariables(FileObject file) throws Exception {
-    String content;
+  /**
+   * The hash of a pipeline or workflow as {@link #PROPERTY_FILE_HASH} keeps it.
+   *
+   * @param file the file
+   * @return the SHA-256 of its bytes, in lower-case hexadecimal
+   * @throws HopException when the file can't be read
+   */
+  public static String fileHash(FileObject file) throws HopException {
     try (InputStream inputStream = HopVfs.getInputStream(file)) {
-      content = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+      return fileHash(inputStream.readAllBytes());
+    } catch (IOException e) {
+      throw new HopException("Unable to read '" + file.getName().getBaseName() + "'", e);
     }
+  }
+
+  private static String fileHash(byte[] content) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 is not available", e);
+    }
+  }
+
+  private Set<String> referencedVariables(byte[] bytes) {
+    String content = new String(bytes, StandardCharsets.UTF_8);
     Set<String> names = new LinkedHashSet<>();
     Matcher matcher = VARIABLE_REFERENCE.matcher(content);
     while (matcher.find()) {
