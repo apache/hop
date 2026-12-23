@@ -28,6 +28,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCode;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.util.ReflectionUtil;
 
 /**
@@ -43,10 +44,13 @@ import org.apache.hop.metadata.util.ReflectionUtil;
  *       {@code false} or {@code 0};
  *   <li>integers, longs and doubles;
  *   <li>enums: by code, then by description for an {@link IEnumHasCodeAndDescription}, then by
- *       constant name.
+ *       constant name;
+ *   <li>lists, from a JSON array that replaces the whole list. An item is a JSON object with the
+ *       keys of the item's properties, or a value for a list of values, written as in the XML of a
+ *       pipeline or workflow file: see {@link MetadataPropertyLists}.
  * </ul>
  *
- * <p>Other types, such as lists, and values that do not convert are not set: {@link #set} returns
+ * <p>Other types, such as maps, and values that do not convert are not set: {@link #set} returns
  * their keys.
  */
 public final class MetadataPropertySetter {
@@ -64,6 +68,22 @@ public final class MetadataPropertySetter {
    */
   public static List<String> set(Object target, Map<String, String> properties)
       throws HopException {
+    return set(target, properties, null);
+  }
+
+  /**
+   * Set the properties on the target.
+   *
+   * @param target the transform or action metadata
+   * @param properties property keys and their values; empty keys or values are skipped
+   * @param provider resolves the metadata the items of a list refer to by name; may be null
+   * @return the keys that were not set: no property has that key, or the value does not convert to
+   *     the property's type
+   * @throws HopException when a property cannot be read or written
+   */
+  public static List<String> set(
+      Object target, Map<String, String> properties, IHopMetadataProvider provider)
+      throws HopException {
     List<String> notSet = new ArrayList<>();
     if (target == null || properties == null) {
       return notSet;
@@ -72,7 +92,7 @@ public final class MetadataPropertySetter {
       if (Utils.isEmpty(entry.getKey()) || Utils.isEmpty(entry.getValue())) {
         continue;
       }
-      if (!setPath(target, entry.getKey().trim(), entry.getValue())) {
+      if (!setPath(target, entry.getKey().trim(), entry.getValue(), provider)) {
         notSet.add(entry.getKey());
       }
     }
@@ -94,7 +114,8 @@ public final class MetadataPropertySetter {
   }
 
   /** Set one property, given by a dotted key. Returns false when it could not be set. */
-  static boolean setPath(Object target, String path, String value) throws HopException {
+  static boolean setPath(Object target, String path, String value, IHopMetadataProvider provider)
+      throws HopException {
     if (target == null || Utils.isEmpty(path) || Utils.isEmpty(value)) {
       return false;
     }
@@ -121,6 +142,16 @@ public final class MetadataPropertySetter {
     if (leaf == null) {
       return false;
     }
+    if (List.class.equals(leaf.getType())) {
+      List<?> list;
+      try {
+        list = MetadataPropertyLists.value(current, leaf, value, provider);
+      } catch (HopException e) {
+        return false;
+      }
+      ReflectionUtil.setFieldValue(current, leaf.getName(), leaf.getType(), list);
+      return true;
+    }
     Object converted = convertValue(leaf.getType(), value);
     if (converted == null) {
       return false;
@@ -130,13 +161,15 @@ public final class MetadataPropertySetter {
   }
 
   /**
-   * The field of the property with this key. A property whose key matches wins over one whose field
-   * name matches.
+   * The field of the property with this key. A property whose key matches wins over a list whose
+   * group key matches, such as {@code fields} for the list of {@code <fields><field>}, and that one
+   * wins over a property whose field name matches.
    */
   public static Field findPropertyField(Class<?> clazz, String key) {
     if (clazz == null || Utils.isEmpty(key)) {
       return null;
     }
+    Field byGroupKey = null;
     Field byName = null;
     for (Field field : ReflectionUtil.findAllFields(clazz)) {
       HopMetadataProperty property = field.getAnnotation(HopMetadataProperty.class);
@@ -148,11 +181,16 @@ public final class MetadataPropertySetter {
       if (key.equalsIgnoreCase(propertyKey)) {
         return field;
       }
+      if (byGroupKey == null
+          && List.class.equals(field.getType())
+          && key.equalsIgnoreCase(property.groupKey())) {
+        byGroupKey = field;
+      }
       if (key.equalsIgnoreCase(field.getName())) {
         byName = field;
       }
     }
-    return byName;
+    return byGroupKey != null ? byGroupKey : byName;
   }
 
   /**

@@ -92,21 +92,24 @@ public final class WorkflowEditor {
       return results;
     }
     BatchState state = BatchState.of(workflowMeta);
+    IHopMetadataProvider provider =
+        metadataProvider != null ? metadataProvider : workflowMeta.getMetadataProvider();
     EditCheck[] checks = new EditCheck[edits.size()];
     for (int index : applyOrder(edits)) {
-      checks[index] = checkOne(state, edits.get(index));
+      checks[index] = checkOne(state, edits.get(index), provider);
     }
     results.addAll(Arrays.asList(checks));
     return results;
   }
 
   /** Check one edit and, when it is not blocked, apply it to the state. */
-  private static EditCheck checkOne(BatchState state, WorkflowEdit edit) {
+  private static EditCheck checkOne(
+      BatchState state, WorkflowEdit edit, IHopMetadataProvider provider) {
     return switch (edit) {
-      case AddAction add -> checkAddAction(state, add);
+      case AddAction add -> checkAddAction(state, add, provider);
       case DeleteAction delete -> checkDeleteAction(state, delete);
       case RenameAction rename -> checkRenameAction(state, rename);
-      case ConfigureAction configure -> checkConfigureAction(state, configure);
+      case ConfigureAction configure -> checkConfigureAction(state, configure, provider);
       case ReplaceAction replace -> checkReplaceAction(state, replace);
       case SetActionLocation move -> checkExisting(state, move.name());
       case AddHop add -> checkAddHop(state, add);
@@ -120,7 +123,8 @@ public final class WorkflowEditor {
     };
   }
 
-  private static EditCheck checkAddAction(BatchState state, AddAction add) {
+  private static EditCheck checkAddAction(
+      BatchState state, AddAction add, IHopMetadataProvider provider) {
     if (Utils.isEmpty(add.pluginId())) {
       return EditCheck.blocked(message("WorkflowEditor.PluginIdRequired"));
     }
@@ -133,7 +137,13 @@ public final class WorkflowEditor {
     if (state.exists(add.name())) {
       return EditCheck.blocked(message("WorkflowEditor.NameExists", add.name()));
     }
-    EditCheck properties = checkProperties(add.pluginId(), add.name(), add.properties());
+    if (!Utils.isEmpty(add.actionXml())) {
+      EditCheck xml = checkActionXml(add.actionXml(), add.pluginId());
+      if (xml.blocked()) {
+        return xml;
+      }
+    }
+    EditCheck properties = checkProperties(add.pluginId(), add.name(), add.properties(), provider);
     if (properties.blocked()) {
       return properties;
     }
@@ -149,7 +159,8 @@ public final class WorkflowEditor {
     return existing;
   }
 
-  private static EditCheck checkConfigureAction(BatchState state, ConfigureAction configure) {
+  private static EditCheck checkConfigureAction(
+      BatchState state, ConfigureAction configure, IHopMetadataProvider provider) {
     EditCheck existing = checkExisting(state, configure.name());
     if (existing.blocked()) {
       return existing;
@@ -158,7 +169,25 @@ public final class WorkflowEditor {
       return EditCheck.blocked(message("WorkflowEditor.NoProperties"));
     }
     return checkProperties(
-        state.pluginId(configure.name()), configure.name(), configure.properties());
+        state.pluginId(configure.name()), configure.name(), configure.properties(), provider);
+  }
+
+  /** The XML of an added action: an {@code <action>} element of a known plugin, the one added. */
+  private static EditCheck checkActionXml(String actionXml, String pluginId) {
+    Node node;
+    try {
+      node = actionNode(actionXml);
+    } catch (HopException e) {
+      return EditCheck.blocked(message("WorkflowEditor.BadActionXml"));
+    }
+    String xmlPluginId = XmlHandler.getTagValue(node, "type");
+    if (!Utils.isEmpty(xmlPluginId) && !isKnownPlugin(xmlPluginId)) {
+      return EditCheck.blocked(message("WorkflowEditor.UnknownPlugin", xmlPluginId));
+    }
+    if (!Utils.isEmpty(xmlPluginId) && !xmlPluginId.equals(pluginId)) {
+      return EditCheck.blocked(message("WorkflowEditor.XmlOfOtherPlugin", xmlPluginId, pluginId));
+    }
+    return EditCheck.ok();
   }
 
   /**
@@ -166,7 +195,7 @@ public final class WorkflowEditor {
    * when none of them can, the edit is blocked, as {@link #apply} would fail it.
    */
   private static EditCheck checkProperties(
-      String pluginId, String name, Map<String, String> properties) {
+      String pluginId, String name, Map<String, String> properties, IHopMetadataProvider provider) {
     List<String> keys = MetadataPropertySetter.keysWithValue(properties);
     if (keys.isEmpty() || Utils.isEmpty(pluginId)) {
       return EditCheck.ok();
@@ -183,7 +212,7 @@ public final class WorkflowEditor {
     }
     List<String> notSet;
     try {
-      notSet = MetadataPropertySetter.set(actionMeta.getAction(), properties);
+      notSet = MetadataPropertySetter.set(actionMeta.getAction(), properties, provider);
     } catch (HopException e) {
       return EditCheck.blocked(message("WorkflowEditor.CannotSetProperties", e.getMessage()));
     }
@@ -493,10 +522,10 @@ public final class WorkflowEditor {
       IVariables variables)
       throws HopException {
     switch (edit) {
-      case AddAction add -> addAction(workflowMeta, add, undo);
+      case AddAction add -> addAction(workflowMeta, add, undo, provider, variables);
       case DeleteAction delete -> deleteAction(workflowMeta, delete, undo);
       case RenameAction rename -> renameAction(workflowMeta, rename, undo);
-      case ConfigureAction configure -> configureAction(workflowMeta, configure, undo);
+      case ConfigureAction configure -> configureAction(workflowMeta, configure, undo, provider);
       case ReplaceAction replace -> replaceAction(workflowMeta, replace, undo, provider, variables);
       case SetActionLocation move -> setActionLocation(workflowMeta, move, undo);
       case AddHop add -> addHop(workflowMeta, add, undo);
@@ -507,11 +536,27 @@ public final class WorkflowEditor {
     }
   }
 
-  private static void addAction(WorkflowMeta workflowMeta, AddAction add, EditUndoRecorder undo)
+  private static void addAction(
+      WorkflowMeta workflowMeta,
+      AddAction add,
+      EditUndoRecorder undo,
+      IHopMetadataProvider provider,
+      IVariables variables)
       throws HopException {
-    ActionMeta actionMeta = newActionMeta(add.pluginId(), trim(add.name()));
+    ActionMeta actionMeta;
+    if (!Utils.isEmpty(add.actionXml())) {
+      String xmlPluginId = XmlHandler.getTagValue(actionNode(add.actionXml()), "type");
+      if (!Utils.isEmpty(xmlPluginId) && !xmlPluginId.equals(add.pluginId())) {
+        throw new HopException(
+            message("WorkflowEditor.XmlOfOtherPlugin", xmlPluginId, add.pluginId()));
+      }
+      actionMeta = parseAction(add.actionXml(), provider, variables);
+      actionMeta.setName(trim(add.name()));
+    } else {
+      actionMeta = newActionMeta(add.pluginId(), trim(add.name()));
+    }
     if (actionMeta.getAction() != null) {
-      setProperties(actionMeta.getAction(), add.name(), add.properties());
+      setProperties(actionMeta.getAction(), add.name(), add.properties(), provider);
     }
     actionMeta.setLocation(new Point(add.x(), add.y()));
     workflowMeta.addAction(actionMeta);
@@ -519,7 +564,10 @@ public final class WorkflowEditor {
   }
 
   private static void configureAction(
-      WorkflowMeta workflowMeta, ConfigureAction configure, EditUndoRecorder undo)
+      WorkflowMeta workflowMeta,
+      ConfigureAction configure,
+      EditUndoRecorder undo,
+      IHopMetadataProvider provider)
       throws HopException {
     ActionMeta existing = requireAction(workflowMeta, configure.name());
     if (existing.getAction() == null) {
@@ -529,7 +577,7 @@ public final class WorkflowEditor {
       throw new HopException(message("WorkflowEditor.NoProperties"));
     }
     ActionMeta before = (ActionMeta) existing.clone();
-    setProperties(existing.getAction(), existing.getName(), configure.properties());
+    setProperties(existing.getAction(), existing.getName(), configure.properties(), provider);
     undo.changed(
         new ActionMeta[] {before},
         new ActionMeta[] {existing},
@@ -671,13 +719,14 @@ public final class WorkflowEditor {
    * Set the properties of an action. Keys that can't be set are left out; when there are properties
    * and none of them can be set, the edit fails.
    */
-  private static void setProperties(Object action, String name, Map<String, String> properties)
+  private static void setProperties(
+      Object action, String name, Map<String, String> properties, IHopMetadataProvider provider)
       throws HopException {
     List<String> keys = MetadataPropertySetter.keysWithValue(properties);
     if (keys.isEmpty()) {
       return;
     }
-    List<String> notSet = MetadataPropertySetter.set(action, properties);
+    List<String> notSet = MetadataPropertySetter.set(action, properties, provider);
     if (notSet.size() == keys.size()) {
       throw new HopException(
           message("WorkflowEditor.NoPropertySet", name, String.join(", ", notSet)));

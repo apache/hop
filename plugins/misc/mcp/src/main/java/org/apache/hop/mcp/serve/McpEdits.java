@@ -17,6 +17,8 @@
 
 package org.apache.hop.mcp.serve;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -94,6 +96,8 @@ final class McpEdits {
   private static final String UNCONDITIONAL = "unconditional";
   private static final String TEXT = "text";
 
+  private static final ObjectMapper JSON = new ObjectMapper();
+
   private McpEdits() {}
 
   /** The edits of a pipeline, from the {@code edits} argument. */
@@ -148,6 +152,7 @@ final class McpEdits {
                     edit.text(PLUGIN_ID),
                     edit.integer("x"),
                     edit.integer("y"),
+                    edit.optionalText("actionXml"),
                     edit.properties(false));
             case DELETE_ACTION -> new WorkflowEdit.DeleteAction(edit.text(NAME));
             case RENAME_ACTION ->
@@ -259,11 +264,11 @@ final class McpEdits {
         pipeline
             ? """
               "transformXml": {"type": "string",
-                "description": "replace_transform, optional for add_transform: a <transform> element to take the settings from"},
+                "description": "replace_transform, optional for add_transform: a <transform> element of the same plugin to take the settings from"},
               """
             : """
               "actionXml": {"type": "string",
-                "description": "replace_action: an <action> element to take the settings from"},
+                "description": "replace_action, optional for add_action: an <action> element of the same plugin to take the settings from"},
               """;
     return """
         {"type": "array", "minItems": 1,
@@ -278,8 +283,8 @@ final class McpEdits {
              "description": "add_%s: the plugin id, such as %s"},
            "x": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
            "y": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
-           "properties": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean"]},
-             "description": "add_%s, configure_%s: properties by their key, dotted for a nested one (file.name)"},
+           "properties": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "array"]},
+             "description": "add_%s, configure_%s: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them)"},
            %s"from": {"type": "string", "description": "add_hop, delete_hop, change_hop: the %s the hop starts at"},
            "to": {"type": "string", "description": "add_hop, delete_hop, change_hop: the %s the hop goes to"},
            "enabled": {"type": "boolean", "description": "add_hop (true by default), change_hop"},
@@ -414,8 +419,9 @@ final class McpEdits {
     }
 
     /**
-     * The properties as texts. Numbers and true or false are accepted as JSON gives them; an object
-     * or a list is not: a nested property is named with a dotted key.
+     * The properties as texts. Numbers and true or false are accepted as JSON gives them, and an
+     * array, for a list property, as JSON text. An object is not: a nested property is named with a
+     * dotted key.
      */
     Map<String, String> properties(boolean required) {
       Object value = fields.get(PROPERTIES);
@@ -431,15 +437,24 @@ final class McpEdits {
       Map<String, String> properties = new LinkedHashMap<>();
       for (Map.Entry<?, ?> entry : map.entrySet()) {
         Object property = entry.getValue();
-        if (property instanceof Map<?, ?> || property instanceof List<?>) {
+        if (property instanceof Map<?, ?>) {
           throw error(
               "property '"
                   + entry.getKey()
-                  + "' must be a text, a number or true or false; name a nested property with a"
-                  + " dotted key");
+                  + "' must be a text, a number, true or false, or an array for a list; name a"
+                  + " nested property with a dotted key");
         }
-        properties.put(
-            String.valueOf(entry.getKey()), property == null ? null : property.toString());
+        String text;
+        if (property instanceof List<?> list) {
+          try {
+            text = JSON.writeValueAsString(list);
+          } catch (JsonProcessingException e) {
+            throw error("property '" + entry.getKey() + "' can't be read as an array");
+          }
+        } else {
+          text = property == null ? null : property.toString();
+        }
+        properties.put(String.valueOf(entry.getKey()), text);
       }
       if (required && properties.isEmpty()) {
         throw error("'" + PROPERTIES + "' is empty");

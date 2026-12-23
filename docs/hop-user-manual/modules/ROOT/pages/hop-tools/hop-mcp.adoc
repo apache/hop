@@ -261,9 +261,27 @@ It returns the keys that `configure_transform` and `configure_action` set, which
 }
 ----
 
-A `type` is `text`, `boolean`, `integer`, `number` or `enum`; an enum lists the `values` it takes, and a key that holds a password says `"password": true`.
+A `type` is `text`, `boolean`, `integer`, `number`, `enum` or `list`; an enum lists the `values` it takes, and a key that holds a password says `"password": true`.
 A dotted key, such as `file.name`, sets a property of a nested object.
-`otherKeys` are properties these edits can't set, such as lists: change those with `replace_transform` or `replace_action`.
+`otherKeys` are properties these edits can't set, such as maps: change those with `replace_transform` or `replace_action`.
+
+A `list`, such as the fields of Add constants, has `items`: their `type`, or for an object the keys of its `properties`.
+The edits take a list as a JSON array that replaces the whole list.
+The items and their values are written as in the XML of the file, as `get_transform` and `get_action` show them: a data type by its name, such as `Integer`, and an enum as the file holds it.
+For example, `configure_transform` with these `properties` gives an Add constants transform two fields:
+
+[source,json]
+----
+{
+  "fields": [
+    { "name": "source", "type": "String", "nullif": "web" },
+    { "name": "batch", "type": "Integer", "nullif": "7", "length": 9 }
+  ]
+}
+----
+
+A list goes by the tag around its items, such as `fields` for `<fields><field>`, or by the tag of its items when there is none.
+An item with a key its properties don't have, or a value they don't take, isn't set, and nor is the rest of the list.
 A plugin without keys gets a `note` that says so.
 The keys are found as the edits set them, on a new transform or action of the plugin, so every key the tool lists is one the edits set, given a value the plugin takes: some plugins only take certain texts, such as `csv` or `json` for the `data_type` of Snowflake bulk loader.
 
@@ -279,10 +297,10 @@ Nothing is written to the project until the proposal is applied, see <<_applying
 [options="header"]
 |===
 |Edit (`op`)|Fields
-|`add_transform`, `add_action`|`name`, `pluginId`, `x`, `y`, optional `properties`; `add_transform` optionally takes the settings from a `transformXml`
+|`add_transform`, `add_action`|`name`, `pluginId`, `x`, `y`, optional `properties`; optionally the settings of a `transformXml` or `actionXml` of the same plugin, such as `get_transform` or `get_action` returns, with the `properties` set on top
 |`delete_transform`, `delete_action`|`name`
 |`rename_transform`, `rename_action`|`name`, `newName`
-|`configure_transform`, `configure_action`|`name`, `properties`: keys as in the file, dotted for a nested property, such as `file.name`; `get_component_schema` lists them
+|`configure_transform`, `configure_action`|`name`, `properties`: keys as in the file, dotted for a nested property, such as `file.name`, and an array for a list; `get_component_schema` lists them
 |`replace_transform`, `replace_action`|`name`, `transformXml` or `actionXml`
 |`move_transform`, `move_action`|`name`, `x`, `y`
 |`add_hop`|`from`, `to`, optional `enabled` (true by default); for a workflow also `evaluation` (true by default) and `unconditional` (false by default)

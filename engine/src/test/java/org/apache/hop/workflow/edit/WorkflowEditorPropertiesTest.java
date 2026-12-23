@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -31,11 +32,15 @@ import lombok.Setter;
 import org.apache.hop.core.annotations.Action;
 import org.apache.hop.core.edit.EditCheck;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.exception.HopXmlException;
 import org.apache.hop.core.gui.Point;
 import org.apache.hop.core.plugins.ActionPluginType;
 import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.metadata.api.HopMetadataProperty;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.actions.dummy.ActionDummy;
@@ -44,6 +49,7 @@ import org.apache.hop.workflow.edit.WorkflowEdit.ConfigureAction;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.w3c.dom.Node;
 
 /**
  * How the editor sets the properties of an action: the check tries them on an action of the plugin,
@@ -65,6 +71,15 @@ class WorkflowEditorPropertiesTest {
 
     @HopMetadataProperty(groupKey = "fields", key = "field")
     private List<String> fields;
+
+    /** Read the properties from the XML too, as an action without loadXml of its own does. */
+    @Override
+    public void loadXml(
+        Node actionNode, IHopMetadataProvider metadataProvider, IVariables variables)
+        throws HopXmlException {
+      super.loadXml(actionNode, metadataProvider, variables);
+      XmlMetadataUtil.deSerializeFromXml(actionNode, getClass(), this, metadataProvider);
+    }
   }
 
   @BeforeAll
@@ -199,6 +214,80 @@ class WorkflowEditorPropertiesTest {
         HopException.class,
         () -> WorkflowEditor.apply(workflowMeta, List.of(listOnly), null, null));
     assertNull(action(workflowMeta, "Copy").getFields());
+    assertFalse(workflowMeta.hasChanged());
+  }
+
+  @Test
+  void aListPropertyIsSetFromAJsonArray() throws Exception {
+    WorkflowMeta workflowMeta = workflowWithConfigurable();
+    ConfigureAction configure = new ConfigureAction("Copy", Map.of("fields", "[\"id\", \"name\"]"));
+
+    assertEquals(
+        List.of(EditCheck.ok()), WorkflowEditor.check(workflowMeta, List.of(configure), null));
+    WorkflowEditor.apply(workflowMeta, List.of(configure), null, null);
+
+    assertEquals(List.of("id", "name"), action(workflowMeta, "Copy").getFields());
+    assertTrue(workflowMeta.hasChanged());
+  }
+
+  /** The XML of a configurable action named Other, failing if empty, with the fields a and b. */
+  private static String configurableXml() throws HopException {
+    ActionMeta actionMeta = WorkflowEditor.newActionMeta(CONFIGURABLE, "Other");
+    ConfigurableTestAction action = (ConfigurableTestAction) actionMeta.getAction();
+    action.setFailIfEmpty(true);
+    action.setFolder("in");
+    action.setFields(new ArrayList<>(List.of("a", "b")));
+    actionMeta.setLocation(10, 10);
+    return actionMeta.getXml();
+  }
+
+  @Test
+  void anAddedActionTakesTheSettingsOfItsXmlThenItsPropertiesOnTop() throws Exception {
+    WorkflowMeta workflowMeta = new WorkflowMeta();
+    AddAction add =
+        new AddAction("Copy", CONFIGURABLE, 300, 100, configurableXml(), Map.of("folder", "out"));
+
+    assertEquals(List.of(EditCheck.ok()), WorkflowEditor.check(workflowMeta, List.of(add), null));
+    WorkflowEditor.apply(workflowMeta, List.of(add), null, null);
+
+    ActionMeta copy = workflowMeta.findAction("Copy");
+    assertEquals(CONFIGURABLE, copy.getAction().getPluginId());
+    assertEquals(new Point(300, 100), copy.getLocation(), "the place of the edit, not the XML's");
+    assertNull(workflowMeta.findAction("Other"), "the name of the edit, not the XML's");
+    ConfigurableTestAction action = action(workflowMeta, "Copy");
+    assertTrue(action.isFailIfEmpty(), "from the XML");
+    assertEquals(List.of("a", "b"), action.getFields(), "from the XML");
+    assertEquals("out", action.getFolder(), "the property wins over the XML");
+  }
+
+  @Test
+  void theXmlOfAnAddedActionIsCheckedBeforeItIsApplied() throws Exception {
+    WorkflowMeta workflowMeta = new WorkflowMeta();
+    String xml = configurableXml();
+    AddAction otherPlugin = new AddAction("Copy", "DUMMY", 300, 100, xml, Map.of());
+    AddAction broken = new AddAction("Broken", CONFIGURABLE, 300, 200, "<action><name>", Map.of());
+    AddAction unknown =
+        new AddAction(
+            "Unknown",
+            CONFIGURABLE,
+            300,
+            300,
+            xml.replace(CONFIGURABLE, "NO_SUCH_ACTION"),
+            Map.of());
+
+    List<EditCheck> checks =
+        WorkflowEditor.check(workflowMeta, List.of(otherPlugin, broken, unknown), null);
+
+    assertEquals(
+        EditCheck.blocked("The XML is of action plugin " + CONFIGURABLE + ", not DUMMY"),
+        checks.get(0));
+    assertEquals(EditCheck.blocked("Invalid action XML"), checks.get(1));
+    assertEquals(EditCheck.blocked("Unknown action plugin: NO_SUCH_ACTION"), checks.get(2));
+    for (AddAction add : List.of(otherPlugin, broken)) {
+      assertThrows(
+          HopException.class, () -> WorkflowEditor.apply(workflowMeta, List.of(add), null, null));
+    }
+    assertEquals(0, workflowMeta.nrActions());
     assertFalse(workflowMeta.hasChanged());
   }
 }

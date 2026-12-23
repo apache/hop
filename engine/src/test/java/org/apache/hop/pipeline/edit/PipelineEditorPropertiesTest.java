@@ -213,4 +213,54 @@ class PipelineEditorPropertiesTest {
     assertEquals(0.25, meta.getRatio());
     assertEquals(List.of("id", "name"), fieldNames(meta), "the list is left as it was");
   }
+
+  @Test
+  void aListPropertyIsSetFromAJsonArrayThatReplacesTheList() throws Exception {
+    PipelineMeta pipelineMeta = pipelineWithList();
+    ConfigureTransform configure =
+        new ConfigureTransform("Read", Map.of("fields", "[{\"name\": \"a\"}, {\"name\": \"b\"}]"));
+
+    assertEquals(
+        List.of(EditCheck.ok()), PipelineEditor.check(pipelineMeta, List.of(configure), null));
+    PipelineEditor.apply(pipelineMeta, List.of(configure), null);
+
+    WithListMeta meta = meta(pipelineMeta, "Read");
+    assertEquals(List.of("a", "b"), fieldNames(meta));
+    assertTrue(meta.isHeader(), "the other properties stay");
+    assertEquals(0.5, meta.getRatio());
+    assertTrue(pipelineMeta.hasChanged());
+  }
+
+  @Test
+  void anAddedTransformTakesAListPropertyOnTopOfItsXml() throws Exception {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+
+    PipelineEditor.apply(
+        pipelineMeta,
+        List.of(
+            new AddTransform(
+                "Copy",
+                WITH_LIST,
+                300,
+                100,
+                withListXml("Other"),
+                Map.of("fields", "[{\"name\": \"c\"}]"))),
+        null);
+
+    WithListMeta meta = meta(pipelineMeta, "Copy");
+    assertTrue(meta.isHeader(), "from the XML");
+    assertEquals(List.of("c"), fieldNames(meta), "the list of the property");
+  }
+
+  @Test
+  void anAddedTransformRefusesTheXmlOfAnotherPlugin() throws Exception {
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    AddTransform add = new AddTransform("Copy", "Dummy", 300, 100, withListXml("Other"), Map.of());
+
+    assertEquals(
+        EditCheck.blocked("The XML is of transform plugin " + WITH_LIST + ", not Dummy"),
+        PipelineEditor.check(pipelineMeta, List.of(add), null).get(0));
+    assertThrows(HopException.class, () -> PipelineEditor.apply(pipelineMeta, List.of(add), null));
+    assertEquals(0, pipelineMeta.nrTransforms());
+  }
 }

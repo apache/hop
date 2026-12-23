@@ -27,13 +27,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.metadata.api.HopMetadataProperty;
+import org.apache.hop.metadata.api.IEnumHasCode;
+import org.apache.hop.metadata.api.IIntCodeConverter;
 import org.apache.hop.metadata.util.ReflectionUtil;
 
 /**
  * The keys of a transform or action that {@link MetadataPropertySetter#set} can set, and those it
- * can't, such as lists. It follows the setter: the same keys, the same dotted paths into nested
- * objects and the same types, so that no key it lists is refused.
+ * can't, such as maps. It follows the setter: the same keys, the same dotted paths into nested
+ * objects and the same types, so that no key it lists is refused. A list property is listed with
+ * the keys of its items, as the JSON array that sets it takes them.
  */
 public final class MetadataPropertyKeys {
   /** How deep dotted keys reach into nested objects. */
@@ -45,8 +49,28 @@ public final class MetadataPropertyKeys {
    * @param key the key, dotted for a property of a nested object, such as {@code file.name}
    * @param type the type of the property
    * @param password whether the property holds a password
+   * @param values the values an enum takes, or the codes of an integer an item of a list holds as a
+   *     code, such as a data type by name; null for other types
+   * @param items the items of a list, null for other types
    */
-  public record Settable(String key, Class<?> type, boolean password) {}
+  public record Settable(
+      String key, Class<?> type, boolean password, List<String> values, Items items) {
+
+    /** A property that isn't a list, with the values the setter takes for an enum. */
+    public Settable(String key, Class<?> type, boolean password) {
+      this(key, type, password, enumValues(type, true), null);
+    }
+  }
+
+  /**
+   * The items of a list property.
+   *
+   * @param type the type of an item; {@code String} for items that name metadata objects
+   * @param values the values an item takes when it is an enum, null for other types
+   * @param keys the keys of the properties of an item that is an object, without dots: a JSON
+   *     object gives them; null for a list of values
+   */
+  public record Items(Class<?> type, List<String> values, Keys keys) {}
 
   /**
    * The keys of an object.
@@ -109,7 +133,7 @@ public final class MetadataPropertyKeys {
       if (property == null) {
         continue;
       }
-      String key = StringUtils.isNotEmpty(property.key()) ? property.key() : field.getName();
+      String key = keyOf(clazz, field);
       // The setter splits keys on dots, and finds the first property with a key
       if (key.contains(".")
           || !field.equals(MetadataPropertySetter.findPropertyField(clazz, key))) {
@@ -117,6 +141,15 @@ public final class MetadataPropertyKeys {
       }
       String fullKey = prefix + key;
       Class<?> type = field.getType();
+      if (List.class.equals(type)) {
+        Items items = hasSetter(clazz, field) ? items(field, path.size()) : null;
+        if (items != null && setsAnEmptyList(current, field)) {
+          settable.add(new Settable(fullKey, type, false, null, items));
+        } else {
+          other.add(fullKey);
+        }
+        continue;
+      }
       if (isSettableType(type)) {
         if (hasSetter(clazz, field)) {
           settable.add(new Settable(fullKey, type, property.password()));
@@ -172,6 +205,155 @@ public final class MetadataPropertyKeys {
       return type.getDeclaredConstructor().newInstance();
     } catch (Exception e) {
       return null;
+    }
+  }
+
+  /**
+   * The items of a list property, or null when the setter can't set it: items of no known type,
+   * such as maps or interfaces, or objects it can't create.
+   */
+  private static Items items(Field field, int depth) {
+    Class<?> itemClass = MetadataPropertyLists.itemClass(field);
+    HopMetadataProperty property = field.getAnnotation(HopMetadataProperty.class);
+    if (itemClass == null || property == null) {
+      return null;
+    }
+    if (property.storeWithName()) {
+      return new Items(String.class, null, null);
+    }
+    if (isSettableType(itemClass)) {
+      return new Items(itemClass, enumValues(itemClass, property.storeWithCode()), null);
+    }
+    if (itemClass.isPrimitive()
+        || itemClass.isEnum()
+        || itemClass.isInterface()
+        || Modifier.isAbstract(itemClass.getModifiers())
+        || Collection.class.isAssignableFrom(itemClass)
+        || Map.class.isAssignableFrom(itemClass)
+        || itemClass.getName().startsWith("java.")
+        || depth >= MAX_DEPTH) {
+      return null;
+    }
+    try {
+      itemClass.getDeclaredConstructor();
+    } catch (NoSuchMethodException e) {
+      return null;
+    }
+    return new Items(itemClass, null, itemKeys(itemClass, depth + 1));
+  }
+
+  /**
+   * The keys of the properties of an item of a list: values and lists. A nested object of an item
+   * isn't looked into and is listed with the other keys.
+   */
+  private static Keys itemKeys(Class<?> itemClass, int depth) {
+    List<Settable> settable = new ArrayList<>();
+    List<String> other = new ArrayList<>();
+    for (Field field : ReflectionUtil.findAllFields(itemClass)) {
+      HopMetadataProperty property = field.getAnnotation(HopMetadataProperty.class);
+      // The XML of a file leaves out transient and volatile fields
+      if (property == null
+          || Modifier.isTransient(field.getModifiers())
+          || Modifier.isVolatile(field.getModifiers())) {
+        continue;
+      }
+      String key = keyOf(itemClass, field);
+      if (!field.equals(MetadataPropertySetter.findPropertyField(itemClass, key))) {
+        continue;
+      }
+      Class<?> type = field.getType();
+      if (!hasSetter(itemClass, field)) {
+        other.add(key);
+      } else if (List.class.equals(type)) {
+        Items items = items(field, depth);
+        if (items != null) {
+          settable.add(new Settable(key, type, false, null, items));
+        } else {
+          other.add(key);
+        }
+      } else if (isSettableType(type)) {
+        List<String> values =
+            (int.class.equals(type) || Integer.class.equals(type))
+                    && !IIntCodeConverter.None.class.equals(property.intCodeConverter())
+                ? codes(property.intCodeConverter())
+                : enumValues(type, property.storeWithCode());
+        settable.add(new Settable(key, type, property.password(), values, null));
+      } else {
+        other.add(key);
+      }
+    }
+    settable.sort(Comparator.comparing(Settable::key, String.CASE_INSENSITIVE_ORDER));
+    other.sort(String.CASE_INSENSITIVE_ORDER);
+    return new Keys(settable, other);
+  }
+
+  /**
+   * The values an enum takes, null for other types. The setter takes a code, which it lists, or a
+   * name; the XML of an item takes the code of an enum stored with its code, and the name of
+   * others. An empty code, as some enums have for none, is no value to give and isn't listed.
+   */
+  private static List<String> enumValues(Class<?> type, boolean byCode) {
+    if (type == null || !type.isEnum()) {
+      return null;
+    }
+    List<String> values = new ArrayList<>();
+    for (Object constant : type.getEnumConstants()) {
+      String value =
+          byCode && constant instanceof IEnumHasCode code
+              ? code.getCode()
+              : ((Enum<?>) constant).name();
+      if (StringUtils.isNotEmpty(value)) {
+        values.add(value);
+      }
+    }
+    return values;
+  }
+
+  /**
+   * The key a property is listed with: a list by the group key around its items when the setter
+   * finds it by that key, other properties by their key.
+   */
+  private static String keyOf(Class<?> clazz, Field field) {
+    if (List.class.equals(field.getType())) {
+      String listKey = MetadataPropertyLists.listKey(field);
+      if (field.equals(MetadataPropertySetter.findPropertyField(clazz, listKey))) {
+        return listKey;
+      }
+    }
+    return MetadataPropertyLists.key(field);
+  }
+
+  /** The codes of an integer converter: those of 0 to 255 that convert back to their number. */
+  private static List<String> codes(Class<? extends IIntCodeConverter> converterClass) {
+    List<String> codes = new ArrayList<>();
+    IIntCodeConverter converter;
+    try {
+      converter = converterClass.getDeclaredConstructor().newInstance();
+    } catch (Exception e) {
+      return codes;
+    }
+    for (int number = 0; number < 256; number++) {
+      try {
+        String code = converter.getCode(number);
+        if (StringUtils.isNotEmpty(code)
+            && converter.getType(code) == number
+            && !codes.contains(code)) {
+          codes.add(code);
+        }
+      } catch (RuntimeException e) {
+        // Not a number of this converter
+      }
+    }
+    return codes;
+  }
+
+  /** Whether the setter sets the list from an empty JSON array, as it reads it from XML. */
+  private static boolean setsAnEmptyList(Object owner, Field field) {
+    try {
+      MetadataPropertyLists.value(owner, field, "[]", null);
+      return true;
+    } catch (HopException | RuntimeException e) {
+      return false;
     }
   }
 

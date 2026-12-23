@@ -33,8 +33,8 @@ public sealed interface PipelineEdit {
    * @param pluginId the transform plugin, such as {@code Dummy}
    * @param x where to put it on the canvas
    * @param y where to put it on the canvas
-   * @param transformXml optional: a {@code <transform>} element to take the settings from; the
-   *     plugin id falls back on its {@code <type>}
+   * @param transformXml optional: a {@code <transform>} element of the same plugin to take the
+   *     settings from; the plugin id falls back on its {@code <type>}
    * @param properties optional: properties to set after that
    */
   record AddTransform(

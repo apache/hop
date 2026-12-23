@@ -22,20 +22,31 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.core.edit.MetadataPropertyKeys.Items;
 import org.apache.hop.core.edit.MetadataPropertyKeys.Keys;
 import org.apache.hop.core.edit.MetadataPropertyKeys.Settable;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCode;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 class MetadataPropertyKeysTest {
+
+  @BeforeAll
+  static void beforeAll() throws Exception {
+    // Reading the XML of a list decrypts its passwords
+    HopClientEnvironment.init();
+  }
 
   @Getter
   @Setter
@@ -71,6 +82,8 @@ class MetadataPropertyKeysTest {
   }
 
   public enum Format implements IEnumHasCode {
+    /** An empty code, as some enums have for none: not a value to give. */
+    NONE(""),
     CSV("csv");
 
     private final String code;
@@ -164,6 +177,57 @@ class MetadataPropertyKeysTest {
     @Getter @HopMetadataProperty private String value;
   }
 
+  public enum Mode {
+    FAST,
+    SAFE
+  }
+
+  /** An item of a list, with the kinds of properties the items of transforms have. */
+  @Getter
+  @Setter
+  public static class Column {
+    @HopMetadataProperty private String name;
+
+    @HopMetadataProperty(intCodeConverter = ValueMetaBase.ValueTypeCodeConverter.class)
+    private int type;
+
+    @HopMetadataProperty(storeWithCode = true)
+    private Format format;
+
+    @HopMetadataProperty private Mode mode;
+
+    @HopMetadataProperty(password = true)
+    private String password;
+
+    @HopMetadataProperty(groupKey = "aliases", key = "alias")
+    private List<String> aliases;
+
+    @HopMetadataProperty private FileSettings file;
+
+    @HopMetadataProperty private Map<String, String> options;
+
+    /** Not in the XML of a file. */
+    @HopMetadataProperty private transient String cached;
+  }
+
+  @Getter
+  @Setter
+  public static class WithColumns {
+    @HopMetadataProperty(groupKey = "columns", key = "column")
+    private List<Column> columns;
+
+    @HopMetadataProperty(groupKey = "formats", key = "format", storeWithCode = true)
+    private List<Format> formats;
+
+    /** Its group key is the key of another property: it is set by the key of its items. */
+    @HopMetadataProperty(groupKey = "name", key = "label")
+    private List<String> labels;
+
+    @HopMetadataProperty private String name;
+
+    @HopMetadataProperty private List<Part> parts;
+  }
+
   private static List<String> keys(List<Settable> settable) {
     return settable.stream().map(Settable::key).toList();
   }
@@ -175,8 +239,10 @@ class MetadataPropertyKeysTest {
     assertEquals(
         List.of(
             "connection",
+            "fields",
             "file.name",
             "file.sheetname",
+            "file.sheets",
             "format",
             "header",
             "limit",
@@ -185,13 +251,49 @@ class MetadataPropertyKeysTest {
             "size",
             "sql"),
         keys(keys.settable()));
-    assertEquals(List.of("factor", "fields", "file.sheets", "options"), keys.other());
+    assertEquals(List.of("factor", "options"), keys.other());
     Settable connection = keys.settable().get(0);
     assertEquals(String.class, connection.type());
     assertFalse(connection.password());
-    assertEquals(Format.class, keys.settable().get(3).type());
-    assertEquals(boolean.class, keys.settable().get(4).type());
-    assertTrue(keys.settable().get(6).password());
+    assertNull(connection.values());
+    assertNull(connection.items());
+    Settable fields = keys.settable().get(1);
+    assertEquals(List.class, fields.type());
+    assertEquals(new Items(String.class, null, null), fields.items());
+    Settable format = keys.settable().get(5);
+    assertEquals(Format.class, format.type());
+    assertEquals(List.of("csv"), format.values(), "the setter takes the code");
+    assertEquals(boolean.class, keys.settable().get(6).type());
+    assertTrue(keys.settable().get(8).password());
+  }
+
+  @Test
+  void aListIsListedWithTheKeysOfItsItemsAsTheXmlOfAFileTakesThem() {
+    Keys keys = MetadataPropertyKeys.of(new WithColumns());
+
+    assertEquals(List.of("columns", "formats", "label", "name"), keys(keys.settable()));
+    assertEquals(List.of("parts"), keys.other(), "an interface can't be created");
+
+    Items columns = keys.settable().get(0).items();
+    assertEquals(Column.class, columns.type());
+    assertEquals(
+        List.of("aliases", "format", "mode", "name", "password", "type"),
+        keys(columns.keys().settable()));
+    assertEquals(List.of("file", "options"), columns.keys().other());
+    Map<String, Settable> byKey = new LinkedHashMap<>();
+    columns.keys().settable().forEach(settable -> byKey.put(settable.key(), settable));
+    assertEquals(new Items(String.class, null, null), byKey.get("aliases").items());
+    assertEquals(List.of("csv"), byKey.get("format").values(), "stored with its code");
+    assertEquals(List.of("FAST", "SAFE"), byKey.get("mode").values(), "stored with its name");
+    assertTrue(byKey.get("password").password());
+    assertEquals(int.class, byKey.get("type").type());
+    List<String> types = byKey.get("type").values();
+    assertTrue(
+        types.containsAll(List.of("None", "Number", "String", "Integer")),
+        "a data type is a code: " + types);
+
+    Items formats = keys.settable().get(1).items();
+    assertEquals(new Items(Format.class, List.of("csv"), null), formats);
   }
 
   @Test
@@ -210,9 +312,9 @@ class MetadataPropertyKeysTest {
     // "twice" once: the setter sets the first property with that key. A tree isn't followed into
     // its children. "a.b" can't be set: the setter splits a key on its dots
     assertEquals(
-        List.of("first", "part.label", "present.value", "tree.name", "twice"),
+        List.of("first", "lists.values", "part.label", "present.value", "tree.name", "twice"),
         keys(keys.settable()));
-    assertEquals(List.of("fixed", "lists.values", "missingPart", "tree.child"), keys.other());
+    assertEquals(List.of("fixed", "missingPart", "tree.child"), keys.other());
   }
 
   @Test
@@ -229,11 +331,11 @@ class MetadataPropertyKeysTest {
 
   @Test
   void everyKeyListedIsSetAndNoOtherKeyIs() throws Exception {
-    for (Object target : List.of(new Settings(), new Quirks(), new NoSetter())) {
+    for (Object target : List.of(new Settings(), new Quirks(), new NoSetter(), new WithColumns())) {
       Keys keys = MetadataPropertyKeys.of(target);
       Map<String, String> values = new LinkedHashMap<>();
       for (Settable settable : keys.settable()) {
-        values.put(settable.key(), sample(settable.type()));
+        values.put(settable.key(), sample(settable));
       }
       assertEquals(List.of(), MetadataPropertySetter.set(target, values), target.toString());
 
@@ -247,6 +349,32 @@ class MetadataPropertyKeysTest {
         assertFalse(set, key + " is listed as not settable but is set");
       }
     }
+  }
+
+  /** A value the setter takes for a key: for a list, a JSON array with one item. */
+  static String sample(Settable settable) throws Exception {
+    if (settable.items() == null) {
+      return settable.values() == null ? sample(settable.type()) : settable.values().get(0);
+    }
+    return new ObjectMapper().writeValueAsString(List.of(item(settable.items())));
+  }
+
+  /** An item of a list: a value, or an object with a value for each key. */
+  private static Object item(Items items) throws Exception {
+    if (items.keys() == null) {
+      return items.values() == null ? sample(items.type()) : items.values().get(0);
+    }
+    Map<String, Object> item = new LinkedHashMap<>();
+    for (Settable settable : items.keys().settable()) {
+      if (settable.items() != null) {
+        item.put(settable.key(), List.of(item(settable.items())));
+      } else {
+        item.put(
+            settable.key(),
+            settable.values() == null ? sample(settable.type()) : settable.values().get(0));
+      }
+    }
+    return item;
   }
 
   /** A value the setter takes for a type. */
