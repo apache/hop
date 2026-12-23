@@ -1660,6 +1660,7 @@ public class GraphModelEditor extends MetadataEditor<GraphModel> {
     return nodes;
   }
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   private double calculateDistance(int xc, int yc, int xn, int yn) {
     return Math.sqrt((xn - xc) * (xn - xc) + (yn - yc) * (yn - yc));
   }

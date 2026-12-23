@@ -27,9 +27,12 @@ import org.apache.hop.pipeline.transforms.mqtt.client.IMqttConnection;
 public class MQTTSubscriberData extends BaseTransformData implements ITransformData {
 
   /** A message as it arrived, waiting for the transform's thread. */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   record ReceivedMessage(String topic, byte[] payload) {}
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   volatile IMqttConnection connection;
+
   IRowMeta outputRowMeta;
   int messageType;
   boolean allowObjects;
@@ -43,5 +46,6 @@ public class MQTTSubscriberData extends BaseTransformData implements ITransformD
   BlockingQueue<ReceivedMessage> messages;
 
   /** Set by the MQTT client's thread when the broker went away. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   volatile Throwable connectionLost;
 }

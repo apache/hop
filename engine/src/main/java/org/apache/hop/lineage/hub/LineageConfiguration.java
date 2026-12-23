@@ -34,6 +34,7 @@ import org.apache.hop.lineage.LineageVariables;
 public final class LineageConfiguration {
 
   /** Memoized result of {@link #resolve()}; see that method for why. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile LineageConfiguration cached;
 
   private final boolean enabled;

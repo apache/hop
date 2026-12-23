@@ -47,6 +47,7 @@ import org.apache.spark.sql.types.StructType;
 class SparkHopCode {
 
   /** A calculation: where its fields are, the new field included, in the values of the function. */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   private record Call(CalculationType type, int[] operands, int target) implements Serializable {}
 
   private final List<Column> inputs = new ArrayList<>();

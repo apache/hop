@@ -107,6 +107,7 @@ public final class PreparedStatementParameterTypes {
   }
 
   private static final class StatementDescription<T> {
+    @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
     private volatile Description<T> description;
 
     private T get(final PreparedStatement statement, final Resolver<T> resolver)

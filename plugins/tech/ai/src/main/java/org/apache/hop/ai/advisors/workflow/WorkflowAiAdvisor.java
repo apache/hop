@@ -159,11 +159,7 @@ public class WorkflowAiAdvisor implements IAiAdvisor {
     }
     HopGui hopGui = hopGuiFrom(request);
     WorkflowAiProposalApplier.apply(
-        workflowMeta,
-        selected,
-        hopGui,
-        request != null ? request.getMetadataProvider() : null,
-        request != null ? request.getVariables() : null);
+        workflowMeta, selected, hopGui, request.getMetadataProvider(), request.getVariables());
   }
 
   @Override

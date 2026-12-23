@@ -35,6 +35,7 @@ import org.apache.commons.vfs2.FileObject;
  * @param passThruRow the row of the previous transform that named the file, whose fields are passed
  *     through to every row read from it; null when the files don't come from a previous transform
  */
+@SuppressWarnings("java:S6218") // a value holder, never compared or hashed
 public record TextFileChunk(
     FileObject file,
     long start,

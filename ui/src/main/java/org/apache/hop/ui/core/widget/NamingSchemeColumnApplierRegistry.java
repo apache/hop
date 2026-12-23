@@ -26,6 +26,7 @@ public final class NamingSchemeColumnApplierRegistry {
   private static final NamingSchemeColumnApplierRegistry INSTANCE =
       new NamingSchemeColumnApplierRegistry();
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile INamingSchemeColumnApplier applier;
 
   private NamingSchemeColumnApplierRegistry() {

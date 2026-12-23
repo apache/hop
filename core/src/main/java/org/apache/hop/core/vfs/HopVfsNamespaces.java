@@ -78,6 +78,7 @@ public class HopVfsNamespaces {
    * <p>This is the fallback. Where an {@link IVariables} is available, resolving through it is
    * exact and does not depend on where the work ended up running.
    */
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private static volatile IHopScope<HopVfsNamespace> scope = IHopScope.inheritedByThreads();
 
   /**

@@ -40,6 +40,7 @@ public class SwingUniversalImageBitmap extends SwingUniversalImage {
     gc.dispose();
   }
 
+  @SuppressWarnings("java:S2184") // image sizes, cannot overflow
   @Override
   protected void render(
       Graphics2D gc, int centerX, int centerY, int width, int height, double angleRadians) {

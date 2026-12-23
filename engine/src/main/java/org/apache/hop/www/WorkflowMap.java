@@ -67,13 +67,8 @@ public class WorkflowMap {
       WorkflowConfiguration workflowConfiguration) {
     synchronized (workflowMap) {
       HopServerObjectEntry entry = getEntry(oldWorkflow);
-      if (entry != null) {
-        workflowMap.put(entry, workflow);
-        configurationMap.put(entry, workflowConfiguration);
-      } else {
-        addWorkflow(
-            workflow.getWorkflowName(), workflow.getContainerId(), workflow, workflowConfiguration);
-      }
+      workflowMap.put(entry, workflow);
+      configurationMap.put(entry, workflowConfiguration);
     }
   }
 

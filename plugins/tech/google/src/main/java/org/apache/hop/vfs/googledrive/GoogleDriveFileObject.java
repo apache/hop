@@ -35,7 +35,6 @@ import com.google.api.services.drive.model.FileList;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
-import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -229,9 +228,6 @@ public class GoogleDriveFileObject extends AbstractFileObject {
       throws IOException {
     // Load client secrets.
     InputStream in = new FileInputStream(getCredentialsFile());
-    if (in == null) {
-      throw new FileNotFoundException("Resource not found: " + getCredentialsFile());
-    }
     GoogleClientSecrets clientSecrets =
         GoogleClientSecrets.load(JSON_FACTORY, new InputStreamReader(in));
 

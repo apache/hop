@@ -426,8 +426,8 @@ public class CustomLintRule {
     }
 
     // Use hash of rule details to create consistent ID
-    int hash = Math.abs((target.name() + targetField + condition.name()).hashCode());
-    return String.format("%s-%03d", prefix, hash % 1000);
+    int hash = (target.name() + targetField + condition.name()).hashCode();
+    return String.format("%s-%03d", prefix, Math.abs(hash % 1000));
   }
 
   /** Get a human-readable summary of the rule */

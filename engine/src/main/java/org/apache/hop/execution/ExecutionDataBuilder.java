@@ -346,12 +346,11 @@ public final class ExecutionDataBuilder {
 
   public ExecutionDataBuilder withSetDescriptions(
       Map<String, ExecutionDataSetMeta> setDescriptions) {
-    synchronized (setDescriptions) {
-      this.setMetaData = setDescriptions;
-    }
+    this.setMetaData = setDescriptions;
     return this;
   }
 
+  @SuppressWarnings("java:S2445") // a synchronized map is locked while it is copied
   public ExecutionDataBuilder addDataSets(Map<String, RowBuffer> dataSets) {
     synchronized (dataSets) {
       this.dataSets.putAll(dataSets);

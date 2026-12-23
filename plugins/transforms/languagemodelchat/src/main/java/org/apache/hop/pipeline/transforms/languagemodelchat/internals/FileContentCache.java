@@ -29,6 +29,7 @@ public class FileContentCache {
   public static final int MAX_ENTRIES = 100;
 
   /** The cached content of one file. */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   public record Entry(long lastModified, byte[] data, String mimeType) {}
 
   private final Map<String, Entry> entries = newEntriesMap();

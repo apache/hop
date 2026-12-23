@@ -58,6 +58,7 @@ public class ProjectsAccessConfig {
 
   private List<ProjectsAccessRule> rules = new ArrayList<>();
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile ProjectsAccessConfig cached;
 
   public static String getConfigFilePath() {

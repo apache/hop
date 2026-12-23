@@ -55,6 +55,7 @@ public class WorkflowHopMeta extends BaseHopMeta<ActionMeta> implements Cloneabl
     super(false, null, null, true, true, false);
   }
 
+  @SuppressWarnings("java:S9365") // the parent class copies from and to
   public WorkflowHopMeta(WorkflowHopMeta hop) {
     super(
         hop.isSplit(),

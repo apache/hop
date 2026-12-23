@@ -46,6 +46,7 @@ public class RowBuffer {
    * @param rowMeta
    * @param buffer
    */
+  @SuppressWarnings("java:S2445") // a synchronized list is locked while it is copied
   public RowBuffer(IRowMeta rowMeta, List<Object[]> buffer) {
     this.rowMeta = rowMeta;
     if (buffer == null) {

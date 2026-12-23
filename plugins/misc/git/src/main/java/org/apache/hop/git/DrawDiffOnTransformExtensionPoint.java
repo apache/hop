@@ -45,6 +45,7 @@ import org.apache.hop.ui.core.PropsUi;
     extensionPointId = "PipelinePainterEnd")
 public class DrawDiffOnTransformExtensionPoint implements IExtensionPoint {
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   @Override
   public void callExtensionPoint(ILogChannel log, IVariables variables, Object object)
       throws HopException {

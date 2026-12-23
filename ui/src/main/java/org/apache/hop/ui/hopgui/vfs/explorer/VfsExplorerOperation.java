@@ -46,6 +46,8 @@ public class VfsExplorerOperation {
   private volatile String errorMessage;
   private volatile String detail;
   private volatile boolean cancelled;
+
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private volatile Thread worker;
 
   /** Files and bytes a copy or move wrote so far. */

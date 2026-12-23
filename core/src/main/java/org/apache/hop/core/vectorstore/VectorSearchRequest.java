@@ -30,6 +30,7 @@ import java.util.List;
  * @param filters Every filter has to match, none when empty
  * @param returnFields The metadata fields to return with every hit
  */
+@SuppressWarnings("java:S6218") // a value holder, never compared or hashed
 public record VectorSearchRequest(
     String collection,
     float[] vector,

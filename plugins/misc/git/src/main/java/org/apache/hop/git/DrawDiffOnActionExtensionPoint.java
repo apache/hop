@@ -45,6 +45,7 @@ import org.apache.hop.workflow.WorkflowPainter;
     extensionPointId = "WorkflowPainterEnd")
 public class DrawDiffOnActionExtensionPoint implements IExtensionPoint {
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   @Override
   public void callExtensionPoint(ILogChannel log, IVariables variables, Object object)
       throws HopException {

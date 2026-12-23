@@ -54,10 +54,13 @@ public class HdfsKerberosSession {
   private final IVariables variables;
   private final HdfsMeta meta;
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile LoginContext loginContext;
+
   private volatile long loginTimeMillis;
 
   /** Test seam: skip JAAS login and use this Subject in {@link #doAs}. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile Subject subjectOverride;
 
   public HdfsKerberosSession(IVariables variables, HdfsMeta meta) {

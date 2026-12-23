@@ -833,7 +833,7 @@ public class MetadataReferenceFinder {
    * replacement is done via {@code List.set(i, newValue)}. Otherwise the named sub-field on the
    * item is updated via reflection.
    */
-  @SuppressWarnings("unchecked")
+  @SuppressWarnings({"unchecked", "java:S2583"}) // S2583: defensive null check
   private boolean replaceFilePathInList(
       Object target, MetadataClassField cf, String oldPath, String newPath, IVariables variables)
       throws HopException {

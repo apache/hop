@@ -141,6 +141,7 @@ public class RemotePipelineEngine extends Variables implements IPipelineEngine<P
    * {@link #getResult()}. Without it a parent workflow only ever saw the metrics of a remote
    * pipeline and lost the files it added to the result, see issue #4826.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   protected volatile Result remoteResult;
 
   protected RemoteHopServer hopServer;

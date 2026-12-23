@@ -262,6 +262,7 @@ public final class LineageSinkRoutes {
     release(workflow == null ? null : workflow.getExtensionDataMap(), LineageHub.getInstance());
   }
 
+  @SuppressWarnings("java:S2445") // the run's shared extension data
   static void release(Map<String, Object> extensionData, LineageHub hub) {
     if (extensionData == null) {
       return;
@@ -480,6 +481,7 @@ public final class LineageSinkRoutes {
     }
   }
 
+  @SuppressWarnings("java:S2445") // the run's shared extension data
   private static Set<String> cached(
       Map<String, Object> extensionData, LineageHub hub, Supplier<Set<String>> resolver) {
     if (extensionData == null) {

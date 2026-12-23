@@ -159,6 +159,7 @@ public abstract class Workflow extends Variables
   private final List<ExecutionFailure> failures = Collections.synchronizedList(new ArrayList<>());
 
   /** The failure of the current execution as a whole, null while it has not failed. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile ExecutionFailure runFailure;
 
   private final List<IExecutionFailureListener> executionFailureListeners =
@@ -338,6 +339,7 @@ public abstract class Workflow extends Variables
     }
   }
 
+  @SuppressWarnings("java:S1143") // the outer catch reports it
   private Result startExecutionInternal() {
     Throwable thrown = null;
     failures.clear();

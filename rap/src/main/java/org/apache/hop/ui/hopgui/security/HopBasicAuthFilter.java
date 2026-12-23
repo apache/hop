@@ -66,6 +66,7 @@ public class HopBasicAuthFilter implements Filter {
     LOG.info("HopBasicAuthFilter initialized (mode=" + mode + ")");
   }
 
+  @SuppressWarnings("java:S2441") // not kept across restarts, the user signs in again
   @Override
   public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
       throws IOException, ServletException {
@@ -143,8 +144,9 @@ public class HopBasicAuthFilter implements Filter {
     chain.doFilter(new HopAuthenticatedRequest(httpRequest, principal), response);
   }
 
-  // The username is logged through HopLoginPage.sanitizeForLog
-  @SuppressWarnings("javasecurity:S5145")
+  // S5145: the username is logged through HopLoginPage.sanitizeForLog
+  // S2441: the principal is not kept across restarts, the user signs in again
+  @SuppressWarnings({"javasecurity:S5145", "java:S2441"})
   private void handleLoginPost(
       HttpServletRequest request, HttpServletResponse response, String contextPath)
       throws IOException {

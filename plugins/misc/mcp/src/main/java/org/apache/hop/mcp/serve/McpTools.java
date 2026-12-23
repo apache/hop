@@ -144,6 +144,7 @@ final class McpTools {
    * @param redactor null for a tool of Hop text, else what redacts the errors of a tool of project
    *     text
    */
+  @SuppressWarnings("java:S2445") // the lock the caller shares between tool calls
   static CallToolResult call(
       ToolCall call, CallToolRequest request, Object lock, McpRedactor redactor) {
     try {

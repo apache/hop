@@ -403,6 +403,7 @@ public class Const {
    * never pair one locale's symbols with another's. Two threads that see a locale change at the
    * same time may both build a snapshot; both are correct and the last write wins.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile FormatDefaults formatDefaults;
 
   private static FormatDefaults getFormatDefaults() {
@@ -2154,6 +2155,7 @@ public class Const {
     clientOsProvider = provider;
   }
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile ClientOsProvider clientOsProvider;
 
   /**

@@ -193,6 +193,7 @@ public class FileMetadata extends BaseTransform<FileMetadataMeta, FileMetadataDa
     return filename;
   }
 
+  @SuppressWarnings("java:S2677") // skips a line, its text is not needed
   private void buildOutputRows() throws HopException {
 
     // which index does the next field go to

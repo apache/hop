@@ -590,6 +590,7 @@ public final class TextFunctions {
       return DataType.NUMBER;
     }
 
+    @SuppressWarnings("java:S2184") // a string position, cannot overflow
     @Override
     public TypedValue evaluate(FormulaContext context, ParameterCallback params)
         throws EvaluationException {
@@ -934,6 +935,7 @@ public final class TextFunctions {
       return DataType.NUMBER;
     }
 
+    @SuppressWarnings("java:S2184") // a string position, cannot overflow
     @Override
     public TypedValue evaluate(FormulaContext context, ParameterCallback params)
         throws EvaluationException {

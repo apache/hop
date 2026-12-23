@@ -358,6 +358,7 @@ public class TextDiffDialog extends Dialog {
     }
   }
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   private void paintSash(Event event) {
     if (diffs == null) {
       return;

@@ -29,6 +29,7 @@ import java.io.PipedInputStream;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -169,7 +170,8 @@ public class VerticaBulkLoader extends BaseTransform<VerticaBulkLoaderMeta, Vert
   @VisibleForTesting
   void writeExceptionRejectionLogs(HopValueException valueException, Object[] outputRowData)
       throws IOException {
-    String dateTimeString = REJECTION_TIME_FORMAT.format(LocalDateTime.now()) + " - ";
+    String dateTimeString =
+        REJECTION_TIME_FORMAT.format(LocalDateTime.now(ZoneId.systemDefault())) + " - ";
     logError(
         BaseMessages.getString(
             PKG,

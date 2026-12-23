@@ -51,6 +51,7 @@ public class ColumnsResizer implements Listener {
     return new Listener() {
       private final int colIdx = colIndex;
 
+      @SuppressWarnings("java:S2184") // pixel values, cannot overflow
       @Override
       public void handleEvent(Event event) {
         if (resizing) {

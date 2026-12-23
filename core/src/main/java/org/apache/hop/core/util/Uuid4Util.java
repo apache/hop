@@ -51,7 +51,7 @@ public class Uuid4Util {
     byte[] raw = new byte[16];
     random.nextBytes(raw);
     raw[6] &= 0x0F;
-    raw[6] |= (4 << 4);
+    raw[6] |= 0x40; // version 4
     raw[8] &= 0x3F; // 0011 1111
     raw[8] |= 0x80; // 1000 0000
     return raw;

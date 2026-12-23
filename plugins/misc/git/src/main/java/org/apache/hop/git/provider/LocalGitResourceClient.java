@@ -126,8 +126,7 @@ public final class LocalGitResourceClient {
           // repository name has to come from the git directory in that case.
           String repoName;
           try {
-            File workTree = repo.getWorkTree();
-            repoName = workTree != null ? workTree.getName() : gitDir.getName();
+            repoName = repo.getWorkTree().getName();
           } catch (org.eclipse.jgit.errors.NoWorkTreeException e) {
             String bareName = gitDir.getName();
             repoName =

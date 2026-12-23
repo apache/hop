@@ -83,7 +83,7 @@ public class DelayTimer implements Runnable {
 
   private boolean needProlong() {
     try {
-      return Boolean.valueOf(prolonger.call());
+      return prolonger.call();
     } catch (Exception e) {
       throw new HopRuntimeException("Prolonger call finished with error", e);
     }

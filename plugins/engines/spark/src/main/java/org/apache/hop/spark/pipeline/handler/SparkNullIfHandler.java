@@ -119,6 +119,7 @@ public class SparkNullIfHandler extends SparkColumnTransformHandler {
   }
 
   /** Whether a value equals the null value as IValueMeta.compare has it. */
+  @SuppressWarnings("javabugs:S2259") // callers return early for a null value
   private static Column matchesNullValue(Column column, IValueMeta valueMeta, Object nullValue)
       throws HopException {
     if (valueMeta.isBigNumber()) {

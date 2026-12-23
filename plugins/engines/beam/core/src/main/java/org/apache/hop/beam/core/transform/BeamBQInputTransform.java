@@ -141,6 +141,7 @@ public class BeamBQInputTransform extends PTransform<PBegin, PCollection<HopRow>
    *
    * @return the project the query runs in, null if none is known
    */
+  @SuppressWarnings("java:S2583") // the option is null when it is not set
   static String applyQueryProject(PipelineOptions options, String projectId, String transformName) {
     BigQueryOptions bqOptions = options.as(BigQueryOptions.class);
     String queryProject = bqOptions.getBigQueryProject();

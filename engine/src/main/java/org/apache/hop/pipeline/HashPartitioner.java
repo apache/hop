@@ -77,6 +77,7 @@ public class HashPartitioner extends BasePartitioner {
    * @param rowMeta the row layout the positions belong to
    * @param indexes the position of each partitioning field in that layout
    */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   private record FieldPositions(IRowMeta rowMeta, int[] indexes) {}
 
   /**
@@ -85,6 +86,7 @@ public class HashPartitioner extends BasePartitioner {
    * copies of the transform before it share it: so the positions are kept with their layout, and
    * published as one object.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   @Getter(AccessLevel.NONE)
   @Setter(AccessLevel.NONE)
   private transient volatile FieldPositions fieldPositions;

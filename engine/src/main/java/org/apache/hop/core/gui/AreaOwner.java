@@ -191,6 +191,7 @@ public class AreaOwner {
    * @param o The other area owner to calcualte the distance to
    * @return The distance.
    */
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   public double distanceTo(AreaOwner o) {
     int distX = getCentreX() - o.getCentreX();
     int distY = getCentreY() - o.getCentreY();

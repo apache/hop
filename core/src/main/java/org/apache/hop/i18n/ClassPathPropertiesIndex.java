@@ -40,6 +40,7 @@ import java.util.zip.ZipEntry;
  */
 final class ClassPathPropertiesIndex {
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile Set<String> names;
 
   static {

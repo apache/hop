@@ -209,6 +209,7 @@ public class SparkPipelineEngine extends Variables implements IPipelineEngine<Pi
   private volatile boolean executionInfoClosed;
 
   /** The VFS namespace of this run, when its metadata is not the process metadata. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile HopVfsNamespace vfsNamespace;
 
   /** The metadata the namespace was taken for, to let go of it by the same key. */

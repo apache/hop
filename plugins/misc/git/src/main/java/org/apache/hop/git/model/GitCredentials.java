@@ -71,6 +71,7 @@ public class GitCredentials {
   private final GitConnectionLoader gitConnectionLoader;
   private final Supplier<IVariables> variables;
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile CredentialsProvider userCredentials;
 
   /** Credentials from the metadata and the variables of the Hop GUI. */

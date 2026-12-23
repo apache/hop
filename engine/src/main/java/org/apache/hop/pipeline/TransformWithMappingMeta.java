@@ -148,10 +148,6 @@ public abstract class TransformWithMappingMeta<Main extends ITransform, Data ext
           e);
     }
 
-    if (mappingPipelineMeta == null) { // skip warning
-      return null;
-    }
-
     mappingPipelineMeta.setMetadataProvider(metadataProvider);
     mappingPipelineMeta.setFilename(mappingPipelineMeta.getFilename());
 

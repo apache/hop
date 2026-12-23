@@ -55,7 +55,10 @@ public class OpenLineageLineageSink implements ILineageSink {
 
   private OpenLineageSinkConfig config;
   private OpenLineageEventMapper mapper;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile OpenLineageAsyncDispatcher dispatcher;
+
   private OpenLineageSpool spool;
   private ILogChannel log;
 
@@ -63,6 +66,7 @@ public class OpenLineageLineageSink implements ILineageSink {
   private boolean definitionsOnly;
 
   /** What sends definitions as job events, when this sink takes definitions only. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile OpenLineageJobEvents jobEvents;
 
   /** The name this sink goes by in its log lines. */

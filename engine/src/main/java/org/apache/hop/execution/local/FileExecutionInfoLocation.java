@@ -932,9 +932,9 @@ public class FileExecutionInfoLocation implements IExecutionInfoLocation {
 
     public int compareTo(ExecutionIdAndDate e) {
       if (e.updateDate == null || updateDate == null) {
-        return -startDate.compareTo(e.startDate);
+        return e.startDate.compareTo(startDate);
       }
-      return -updateDate.compareTo(e.updateDate);
+      return e.updateDate.compareTo(updateDate);
     }
   }
 }

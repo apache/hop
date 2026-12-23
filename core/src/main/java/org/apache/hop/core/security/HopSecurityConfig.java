@@ -160,6 +160,7 @@ public class HopSecurityConfig {
    */
   private String oauthEndSessionEndpoint = "";
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile HopSecurityConfig cached;
 
   /** Last cross-site policy value warned about, so a bad one is not logged per request. */

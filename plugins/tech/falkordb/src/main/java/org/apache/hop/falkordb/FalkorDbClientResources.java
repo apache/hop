@@ -36,6 +36,7 @@ import io.lettuce.core.resource.Transports;
  */
 final class FalkorDbClientResources {
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile ClientResources resources;
 
   private FalkorDbClientResources() {}

@@ -1330,6 +1330,7 @@ public class KettleImport extends HopImportBase implements IHopImport {
     return element.getElementsByTagName(tagName).item(itemIndex).getTextContent();
   }
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   private void alignLocations(Node parentNode, int gridSize) {
     NodeList childNodes = parentNode.getChildNodes();
     for (int i = 0; i < childNodes.getLength(); i++) {

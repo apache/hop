@@ -93,6 +93,8 @@ public class AiAdvisorSession {
   private String statusMessage = "";
   private boolean working;
   private volatile boolean cancelled;
+
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private volatile Thread workerThread;
 
   /** The id of the latest run, or null when there was none or it is not known. */

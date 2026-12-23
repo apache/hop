@@ -612,6 +612,7 @@ public class Rest extends BaseTransform<RestMeta, RestData> {
    * A response, fully materialised. HttpClient5 releases the connection as soon as the exchange
    * returns, so the body has to be read before then rather than lazily like a JAX-RS Response.
    */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   private record HttpExchange(
       int status, byte[] body, Map<String, List<String>> headers, ContentType contentType) {}
 

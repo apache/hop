@@ -96,6 +96,7 @@ final class ZipAppender {
    * @throws IOException when the zip cannot be read or written, uses Zip64 or spans several disks,
    *     or already holds {@code name} somewhere else than as its last entry
    */
+  @SuppressWarnings("java:S2184") // a sum of small constants, cannot overflow
   static void append(Path zip, String name, byte[] content) throws IOException {
     try (FileChannel channel =
         FileChannel.open(zip, StandardOpenOption.READ, StandardOpenOption.WRITE)) {

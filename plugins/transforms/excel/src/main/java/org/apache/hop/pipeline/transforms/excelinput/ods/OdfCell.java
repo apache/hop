@@ -99,7 +99,7 @@ public class OdfCell implements IKCell {
 
           return new Date(time + tzOffset);
         case NUMBER_FORMULA, NUMBER:
-          return Double.valueOf(cell.getDoubleValue());
+          return cell.getDoubleValue();
         case STRING_FORMULA, LABEL:
           return cell.getStringValue();
         case EMPTY:

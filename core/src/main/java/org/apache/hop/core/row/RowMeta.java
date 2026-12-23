@@ -70,6 +70,7 @@ public class RowMeta implements IRowMeta {
    * one from after it, which is the same guarantee the read lock gave. Never null and never mutated
    * in place - always replaced via {@link #refreshSnapshot()}.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile IValueMeta[] snapshot;
 
   public RowMeta() {
@@ -1496,6 +1497,7 @@ public class RowMeta implements IRowMeta {
      *
      * @param rowMetaCache
      */
+    @SuppressWarnings("java:S3078") // copies a snapshot, no read-modify-write
     RowMetaCache(RowMetaCache rowMetaCache) {
       this(new ConcurrentHashMap<>(rowMetaCache.mapping));
       this.knownNames.addAll(rowMetaCache.knownNames);
@@ -1559,6 +1561,7 @@ public class RowMeta implements IRowMeta {
      * the rename count is refreshed: an O(n) pass of reference checks. Otherwise the mapping is
      * completed from the list.
      */
+    @SuppressWarnings("java:S4973") // identity on purpose, see the comment
     void revalidate(List<? extends IValueMeta> metas) {
       // read before checking: a rename during the check must invalidate this result again
       long nameChanges = ValueMetaBase.getNameChanges();

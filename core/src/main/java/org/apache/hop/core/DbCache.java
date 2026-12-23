@@ -48,6 +48,7 @@ public class DbCache {
   /** What a runtime with a scope of its own gets where nothing is in scope. Stores nothing. */
   private static final DbCache NOT_CACHING = new DbCache(false);
 
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private static volatile IHopScope<DbCache> scope = processScope();
 
   /** Least recently used first. Guarded by {@link #lock}. */

@@ -615,9 +615,7 @@ public abstract class BeamPipelineEngine extends Variables
 
       // Swap the engine metrics with the new value
       //
-      synchronized (engineMetrics) {
-        engineMetrics = em;
-      }
+      engineMetrics = em;
     } finally {
       Thread.currentThread().setContextClassLoader(oldContextClassLoader);
     }
@@ -648,7 +646,6 @@ public abstract class BeamPipelineEngine extends Variables
 
     PipelineResult.State pipelineState = waitBrieflyForState();
     if (pipelineState != null) {
-      boolean cancelPipeline = false;
       boolean cancelRefreshTimer = false;
       switch (pipelineState) {
         case DONE:
@@ -701,14 +698,6 @@ public abstract class BeamPipelineEngine extends Variables
           break;
       }
 
-      if (cancelPipeline) {
-        try {
-          safelyCall(() -> beamPipelineResults.cancel());
-          logChannel.logBasic("Pipeline execution cancelled");
-        } catch (Exception e) {
-          logChannel.logError("Cancellation of pipeline failed", e);
-        }
-      }
       if (cancelRefreshTimer) {
         ExecutorUtil.cleanup(refreshTimer);
       }
@@ -815,7 +804,7 @@ public abstract class BeamPipelineEngine extends Variables
 
   @Override
   public void addExecutionStartedListener(IExecutionStartedListener executionStartedListener) {
-    synchronized (executionStartedListener) {
+    synchronized (executionStartedListeners) {
       executionStartedListeners.add(executionStartedListener);
     }
   }
@@ -830,7 +819,7 @@ public abstract class BeamPipelineEngine extends Variables
 
   @Override
   public void addExecutionFinishedListener(IExecutionFinishedListener executionFinishedListener) {
-    synchronized (executionFinishedListener) {
+    synchronized (executionFinishedListeners) {
       executionFinishedListeners.add(executionFinishedListener);
     }
   }

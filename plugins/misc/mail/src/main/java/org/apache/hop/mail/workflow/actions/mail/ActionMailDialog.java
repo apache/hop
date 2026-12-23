@@ -1207,7 +1207,7 @@ public class ActionMailDialog extends ActionDialog {
             // Safe: a MIME Content-ID only has to be unique within the message, not unpredictable
             @SuppressWarnings({"java:S2119", "java:S2245"})
             Random random = new Random();
-            wContentID.setText(Long.toString(Math.abs(random.nextLong()), 32));
+            wContentID.setText(Long.toString(random.nextLong() >>> 1, 32));
           }
         });
 

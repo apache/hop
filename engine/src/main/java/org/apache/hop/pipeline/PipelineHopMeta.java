@@ -72,6 +72,7 @@ public class PipelineHopMeta extends BaseHopMeta<TransformMeta>
     }
   }
 
+  @SuppressWarnings("java:S9365") // the parent class copies from and to
   public PipelineHopMeta(PipelineHopMeta hop) {
     super(
         hop.isSplit(),

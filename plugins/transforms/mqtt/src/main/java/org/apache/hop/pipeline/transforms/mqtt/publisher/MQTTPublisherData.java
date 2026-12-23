@@ -23,7 +23,9 @@ import org.apache.hop.pipeline.transform.ITransformData;
 import org.apache.hop.pipeline.transforms.mqtt.client.IMqttConnection;
 
 public class MQTTPublisherData extends BaseTransformData implements ITransformData {
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   volatile IMqttConnection connection;
+
   int messageFieldIndex;
   IValueMeta messageValueMeta;
 

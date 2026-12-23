@@ -55,6 +55,7 @@ public class ValueMetaFactory {
    * column of every result set asks for a value type, and asking the registry costs a scan over the
    * plugins and a class lookup each time.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile Snapshot snapshot;
 
   /**

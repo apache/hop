@@ -156,6 +156,7 @@ public class HopOidcAuthFilter implements Filter {
     HopBearerSupport.challenge(httpResponse);
   }
 
+  @SuppressWarnings("java:S2441") // not kept across restarts, the user signs in again
   private void handleStart(
       HttpServletRequest request,
       HttpServletResponse response,
@@ -199,6 +200,7 @@ public class HopOidcAuthFilter implements Filter {
     }
   }
 
+  @SuppressWarnings("java:S2441") // not kept across restarts, the user signs in again
   private void handleCallback(
       HttpServletRequest request,
       HttpServletResponse response,

@@ -29,5 +29,7 @@ import org.apache.hop.www.api.HopServerApiContext;
  */
 public abstract class BaseApiResource {
 
-  @Inject protected HopServerApiContext context;
+  @SuppressWarnings("java:S6813") // Jersey creates the resource and injects it
+  @Inject
+  protected HopServerApiContext context;
 }

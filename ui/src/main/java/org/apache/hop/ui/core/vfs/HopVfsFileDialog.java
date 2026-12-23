@@ -1333,6 +1333,7 @@ public class HopVfsFileDialog implements IFileDialog, IDirectoryDialog {
     return fileImage;
   }
 
+  @SuppressWarnings("java:S2184") // a small loop index, cannot overflow
   private String getFileSize(FileObject child) {
     try {
       long size = child.getContent().getSize();

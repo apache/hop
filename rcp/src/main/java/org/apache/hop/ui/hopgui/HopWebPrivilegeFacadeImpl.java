@@ -30,8 +30,12 @@ import org.apache.hop.core.security.ISecurityContextProvider;
  */
 public class HopWebPrivilegeFacadeImpl extends HopWebPrivilegeFacade {
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile HopSecurityContext base = HopSecurityContext.unrestricted();
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile HopSecurityContext effective = HopSecurityContext.unrestricted();
+
   private static volatile String modeId = HopSecurityPrivilegeMode.MODE_FULL;
   private static volatile boolean installed;
 

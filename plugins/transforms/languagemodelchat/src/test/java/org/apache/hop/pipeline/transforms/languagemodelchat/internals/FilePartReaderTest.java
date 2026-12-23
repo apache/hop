@@ -34,6 +34,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.transforms.languagemodelchat.LanguageModelChatMeta;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate.FilePart;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate.Kind;
+import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate.Part;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate.TextPart;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -94,14 +95,10 @@ class FilePartReaderTest {
   }
 
   @Test
-  void missingFileFails() {
-    HopException e =
-        assertThrows(
-            HopException.class,
-            () ->
-                reader(meta(), new FileContentCache())
-                    .toContents(
-                        List.of(new FilePart(Kind.FILE, dir.resolve("nope.txt").toString()))));
+  void missingFileFails() throws Exception {
+    FilePartReader reader = reader(meta(), new FileContentCache());
+    List<Part> parts = List.of(new FilePart(Kind.FILE, dir.resolve("nope.txt").toString()));
+    HopException e = assertThrows(HopException.class, () -> reader.toContents(parts));
     assertTrue(e.getMessage().contains("nope.txt"), e.getMessage());
   }
 
@@ -111,12 +108,9 @@ class FilePartReaderTest {
     LanguageModelChatMeta meta = meta();
     meta.setMaxFileSizeBytes("5");
 
-    HopException e =
-        assertThrows(
-            HopException.class,
-            () ->
-                reader(meta, new FileContentCache())
-                    .toContents(List.of(new FilePart(Kind.FILE, doc.toString()))));
+    FilePartReader reader = reader(meta, new FileContentCache());
+    List<Part> parts = List.of(new FilePart(Kind.FILE, doc.toString()));
+    HopException e = assertThrows(HopException.class, () -> reader.toContents(parts));
     assertTrue(e.getMessage().contains("over the maximum of 5 bytes"), e.getMessage());
   }
 
@@ -179,11 +173,9 @@ class FilePartReaderTest {
   void unknownImageExtensionFails() throws Exception {
     Path pic = Files.write(dir.resolve("pic.xyz"), PNG);
 
-    assertThrows(
-        HopException.class,
-        () ->
-            reader(meta(), new FileContentCache())
-                .toContents(List.of(new FilePart(Kind.IMAGE, pic.toString()))));
+    FilePartReader reader = reader(meta(), new FileContentCache());
+    List<Part> parts = List.of(new FilePart(Kind.IMAGE, pic.toString()));
+    assertThrows(HopException.class, () -> reader.toContents(parts));
   }
 
   @Test

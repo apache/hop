@@ -203,7 +203,7 @@ public class ActionDeleteExecutionInfo extends ActionBase implements IAction {
           BaseMessages.getString(PKG, CONST_ACTION_DELETE_EXECUTION_INFO_ERROR_AGE, resolved));
     }
     ExecutionInfoAgeUnit activeUnit = unit == null ? ExecutionInfoAgeUnit.DAYS : unit;
-    LocalDateTime now = LocalDateTime.now();
+    LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
     LocalDateTime cutoffTime =
         switch (activeUnit) {
           case MINUTES -> now.minusMinutes(amount);

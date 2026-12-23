@@ -1108,6 +1108,7 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
    * @return true if the index exists, false if it doesn't.
    * @throws HopDatabaseException
    */
+  @SuppressWarnings("java:S2583") // defensive null check
   @Override
   public boolean hasIndex(
       Database database, String schemaName, String tableName, String[] idxFields)

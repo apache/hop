@@ -71,9 +71,11 @@ public final class HopJdbcTokenService {
   private static final SecureRandom RANDOM = new SecureRandom();
   private static final int SECRET_BYTES = 32;
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile byte[] secretOverride;
 
   /** Cached HMAC key loaded from the security folder (not env / test override). */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile byte[] cachedFileSecret;
 
   private HopJdbcTokenService() {}

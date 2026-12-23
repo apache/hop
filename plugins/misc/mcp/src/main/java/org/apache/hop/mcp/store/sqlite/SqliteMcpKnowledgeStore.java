@@ -100,6 +100,7 @@ public class SqliteMcpKnowledgeStore extends BaseMcpKnowledgeStore {
     return file.getName().getPath();
   }
 
+  @SuppressWarnings("java:S2095") // the returned connection owns and closes it
   @Override
   public IMcpKnowledgeStoreConnection connect(
       ILogChannel log, IVariables variables, IHopMetadataProvider metadataProvider)

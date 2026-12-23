@@ -274,6 +274,7 @@ public class PipelinePainter extends BasePainter<PipelineHopMeta, TransformMeta>
     gc.setTransform(0.0f, 0.0f, 1.0f);
   }
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   @Override
   protected void drawNavigationViewContent(
       double graphX, double graphY, double scaleX, double scaleY) {

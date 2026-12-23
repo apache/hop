@@ -101,6 +101,7 @@ final class TerminalFonts {
    *
    * @return the font, or empty while the scan runs or when no installed font draws the cluster
    */
+  @SuppressWarnings("java:S2789") // null: not looked up yet, empty: no font
   Optional<Font> fallbackFor(char[] text, int start, int end, Runnable onFound) {
     String cluster = new String(text, start, end - start);
     Optional<Font> known = byCluster.get(cluster);

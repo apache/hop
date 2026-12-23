@@ -77,7 +77,7 @@ public final class McpRedactor {
 
   /** A key with a text value, on one line of pretty-printed JSON: key, value. */
   private static final Pattern JSON_TEXT =
-      Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"(\\s*:\\s*)\"((?:[^\"\\\\]|\\\\.)*)\"");
+      Pattern.compile("\"((?:[^\"\\\\]++|\\\\.)*+)\"(\\s*+:\\s*+)\"((?:[^\"\\\\]++|\\\\.)*+)\"");
 
   /**
    * A text that only refers to variables: {@code ${NAME}}, {@code %%NAME%%} or a variable resolver

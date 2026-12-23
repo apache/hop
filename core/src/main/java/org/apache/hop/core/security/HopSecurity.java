@@ -49,6 +49,7 @@ public final class HopSecurity {
 
   private static final ISecurityContextProvider UNRESTRICTED = HopSecurityContext::unrestricted;
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile ISecurityContextProvider provider = UNRESTRICTED;
 
   private HopSecurity() {

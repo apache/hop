@@ -79,6 +79,7 @@ public interface IHopScope<T> {
    * @see IHopScope#process()
    */
   class ProcessScope<T> implements IHopScope<T> {
+    @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
     private volatile T value;
 
     @Override

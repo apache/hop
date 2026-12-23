@@ -61,6 +61,7 @@ public class SparkKubernetesSubmitter implements ISparkClusterSubmitter {
   /** Set by {@link #cancelSubmission()}: Stop came while spark-submit was still running. */
   private volatile boolean cancelled;
 
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private volatile Process submitProcess;
 
   /**

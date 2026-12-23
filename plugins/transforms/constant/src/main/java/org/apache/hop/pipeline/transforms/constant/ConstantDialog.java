@@ -276,15 +276,9 @@ public class ConstantDialog extends BaseTransformDialog {
       boolean isEmptyStringFlag =
           BaseMessages.getString(PKG, SYSTEM_COMBO_YES).equalsIgnoreCase(item.getText(10));
       ConstantField field =
-          (isEmptyStringFlag
-              ? new ConstantField(
-                  item.getText(1),
-                  isEmptyStringFlag ? "String" : item.getText(2),
-                  isEmptyStringFlag)
-              : new ConstantField(
-                  item.getText(1),
-                  isEmptyStringFlag ? "String" : item.getText(2),
-                  isEmptyStringFlag ? "" : item.getText(9)));
+          isEmptyStringFlag
+              ? new ConstantField(item.getText(1), "String", true)
+              : new ConstantField(item.getText(1), item.getText(2), item.getText(9));
 
       field.setFieldFormat(item.getText(3));
       String slength = item.getText(4);

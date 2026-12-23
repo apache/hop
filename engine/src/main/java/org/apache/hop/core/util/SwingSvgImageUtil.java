@@ -139,6 +139,7 @@ public class SwingSvgImageUtil {
   }
 
   /** Internal image loading by Thread.currentThread.getContextClassLoader.getResource. */
+  @SuppressWarnings("java:S2583") // defensive against a URL handler
   private static SwingUniversalImageSvg loadFromCurrentClasspath(String location) {
     ClassLoader cl = Thread.currentThread().getContextClassLoader();
     URL res = cl.getResource(location);

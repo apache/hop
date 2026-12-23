@@ -156,6 +156,7 @@ final class RelationalSqlParser {
     };
   }
 
+  @SuppressWarnings("java:S2789") // defensive, the field and library may give null
   private Tables parseOnce(String sql, String dialect) {
     if (OpenLineageSql.loadError != null && OpenLineageSql.loadError.isPresent()) {
       logDebug(
@@ -205,6 +206,7 @@ final class RelationalSqlParser {
    * SELECT expression. {@link InsertSelectRenames} supplies the target column for that name, so a
    * write to a table with different column names is reported against the columns it actually wrote.
    */
+  @SuppressWarnings("java:S2789") // defensive, the field and library may give null
   private static List<ColumnEdge> toColumnEdges(List<ColumnLineage> columnLineage, String sql) {
     if (columnLineage == null || columnLineage.isEmpty()) {
       return List.of();

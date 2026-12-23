@@ -245,7 +245,7 @@ public final class TableViewColumnViews {
 
   private static int compareValues(IValueMeta parser, String left, String right) {
     if (left == null || right == null) {
-      return left == right ? 0 : (left == null ? -1 : 1);
+      return left == null && right == null ? 0 : (left == null ? -1 : 1);
     }
     boolean leftNull = NULL_VALUE_LABEL.equals(left);
     boolean rightNull = NULL_VALUE_LABEL.equals(right);

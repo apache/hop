@@ -67,6 +67,7 @@ public final class LineageHub {
 
   // Lazily allocated in ensureWorkerStarted so the singleton picks up the resolved
   // HOP_LINEAGE_QUEUE_CAPACITY on first emit (Hop variables are not available at class-init time).
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private volatile BlockingQueue<Object> queue;
 
   private final AtomicLong droppedEvents = new AtomicLong();
@@ -86,9 +87,12 @@ public final class LineageHub {
    */
   private final AtomicBoolean sinkInitFailed = new AtomicBoolean(false);
 
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private volatile Thread worker;
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile List<ILineageSink> sinks = List.of();
+
   private final AtomicBoolean sinksInitialized = new AtomicBoolean(false);
 
   /**

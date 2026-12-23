@@ -33,6 +33,7 @@ import java.util.Map;
  * @param vector The embedding
  * @param metadata The metadata values by field name: a String, a Long, a Double, a Boolean or null
  */
+@SuppressWarnings("java:S6218") // a value holder, never compared or hashed
 public record VectorRecord(
     String id,
     String documentId,

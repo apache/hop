@@ -59,6 +59,7 @@ import org.apache.hop.www.ServerRequestObservation;
  */
 public final class OtelRuntime {
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile OtelRuntime instance;
 
   private final OtelSdkRegistry registry;
@@ -89,6 +90,7 @@ public final class OtelRuntime {
   private final Map<HopLifecycle.Owner, OtelSdkRegistry.SdkLease> serverLeases = new HashMap<>();
 
   // Only the standalone entry point installs this process-wide fallback.
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile CliRun cliRun;
 
   private record CliRun(HopLifecycle.Owner owner, OtelSdkRegistry.SdkLease lease, Span span) {}

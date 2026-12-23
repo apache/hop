@@ -526,6 +526,7 @@ public class DebugController {
     }
   }
 
+  @SuppressWarnings("java:S2273") // the caller holds the lock
   private boolean waitUntilStarted(ITransform transform, long timeoutMs) {
     long deadline = System.nanoTime() + Math.max(1L, timeoutMs) * 1_000_000L;
     while (transform.getExecutionStartDate() == null

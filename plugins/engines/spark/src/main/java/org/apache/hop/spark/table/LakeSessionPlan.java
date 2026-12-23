@@ -379,6 +379,7 @@ public final class LakeSessionPlan {
    * belong to the lakehouse plugin, so the in-memory meta can come from another class loader than
    * {@code meta}: it is copied through its serialized form instead of being cast.
    */
+  @SuppressWarnings("java:S1872") // compares classes from other class loaders
   static void copyFromLive(
       ITransformMeta meta, ITransformMeta live, IHopMetadataProvider metadataProvider)
       throws HopException {

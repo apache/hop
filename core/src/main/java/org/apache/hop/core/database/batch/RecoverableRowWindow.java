@@ -237,6 +237,7 @@ public class RecoverableRowWindow {
    * A row of the window: executed and waiting for the commit, with the update count of that
    * execution, or already refused.
    */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   private record Entry(
       Target target, Object[] bindRow, Object[] outputRow, String rejection, int count) {
     Entry(Target target, Object[] bindRow, Object[] outputRow, String rejection) {

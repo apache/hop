@@ -117,7 +117,9 @@ public class SparkClusterRun {
   private final String runConfigurationName;
   private final ISparkPipelineEngineRunConfiguration runConfiguration;
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile ISparkClusterSubmitter submitter;
+
   private ContentStaging staging;
   private volatile String submissionId;
 
@@ -129,6 +131,7 @@ public class SparkClusterRun {
   long pollMillis = POLL_MILLIS;
 
   /** The last state the cluster reported: no kill once it says the driver ended. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile SparkDriverStatus lastStatus;
 
   public SparkClusterRun(

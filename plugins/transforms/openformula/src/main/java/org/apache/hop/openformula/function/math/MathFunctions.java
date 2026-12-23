@@ -1076,6 +1076,7 @@ public final class MathFunctions {
       return DataType.NUMBER;
     }
 
+    @SuppressWarnings("java:S2184") // a list size minus one, cannot overflow
     @Override
     public TypedValue evaluate(FormulaContext context, ParameterCallback params)
         throws EvaluationException {

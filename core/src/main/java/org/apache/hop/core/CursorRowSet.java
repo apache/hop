@@ -66,6 +66,8 @@ public class CursorRowSet extends BaseRowSet implements Comparable<IRowSet>, IRo
   private long spillLength;
 
   private final int timeoutGet;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile RowEnteredListener rowEnteredListener;
 
   /** Notified after a row is stored on this hop, outside the rowset lock. */

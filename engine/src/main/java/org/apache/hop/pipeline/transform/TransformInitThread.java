@@ -42,7 +42,7 @@ public class TransformInitThread implements Runnable {
 
   @Setter @Getter private Pipeline pipeline;
 
-  private ILogChannel log;
+  private final ILogChannel log;
 
   public TransformInitThread(TransformMetaDataCombi combi, Pipeline pipeline, ILogChannel log) {
     this.combi = combi;

@@ -893,6 +893,7 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
    * return a freshly allocated array of several hundred words from getReservedWords(), and quoting
    * checks every identifier, so the lookup is kept instead of rebuilt. Clones share it.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private transient volatile ReservedWords reservedWordsLookup;
 
   @Override

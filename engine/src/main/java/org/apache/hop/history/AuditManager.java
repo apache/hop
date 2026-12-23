@@ -32,7 +32,10 @@ import org.apache.hop.history.local.LocalAuditManager;
 public class AuditManager {
   private static AuditManager instance;
 
-  @Setter @Getter private static volatile IAuditManagerProvider sessionAuditManagerProvider;
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
+  @Setter
+  @Getter
+  private static volatile IAuditManagerProvider sessionAuditManagerProvider;
 
   private IAuditManager activeAuditManager;
 
