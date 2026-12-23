@@ -1,0 +1,466 @@
+{
+  "hop.read" : [ {
+    "name" : "list_nodes",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "label" : {
+          "type" : "string",
+          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ]
+        },
+        "offset" : {
+          "type" : "integer",
+          "minimum" : 0,
+          "description" : "Skip this many nodes"
+        },
+        "limit" : {
+          "type" : "integer",
+          "minimum" : 1,
+          "maximum" : 1000,
+          "description" : "The most nodes to return, 200 by default"
+        }
+      },
+      "required" : [ "label" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_node",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "description" : "The id of the node"
+        }
+      },
+      "required" : [ "id" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "search_nodes",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "text" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "label" : {
+          "type" : "string",
+          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ],
+          "description" : "Only nodes with this label"
+        },
+        "limit" : {
+          "type" : "integer",
+          "minimum" : 1,
+          "maximum" : 200,
+          "description" : "The most nodes to return, 50 by default"
+        }
+      },
+      "required" : [ "text" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_component_schema",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "enum" : [ "transform", "action" ]
+        },
+        "pluginId" : {
+          "type" : "string",
+          "description" : "The id of the plugin, such as TableInput or SQL"
+        },
+        "xmlSchema" : {
+          "type" : "boolean",
+          "description" : "true to return the XML Schema as well; false by default"
+        }
+      },
+      "required" : [ "kind", "pluginId" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_metadata_schema",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "type" : {
+          "type" : "string",
+          "description" : "The key of a metadata type, such as rdbms; leave it out to list them"
+        }
+      }
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "validate_file",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The file, relative to the project home, such as load/orders.hpl"
+        }
+      },
+      "required" : [ "path" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  } ],
+  "hop.propose" : [ {
+    "name" : "propose_pipeline_change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The file, relative to the project home, such as load/orders.hpl"
+        },
+        "create" : {
+          "type" : "boolean",
+          "description" : "true to propose a new file that doesn't exist yet; false by default"
+        },
+        "edits" : {
+          "type" : "array",
+          "minItems" : 1,
+          "description" : "The edits, applied in the order given, except delete_hop: every delete_hop is applied first",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "op" : {
+                "type" : "string",
+                "enum" : [ "add_transform", "delete_transform", "rename_transform", "configure_transform", "replace_transform", "move_transform", "add_hop", "delete_hop", "change_hop", "add_note" ]
+              },
+              "name" : {
+                "type" : "string",
+                "description" : "The transform the edit is about; for add_transform the name of the new one"
+              },
+              "newName" : {
+                "type" : "string",
+                "description" : "rename_transform: the new name"
+              },
+              "pluginId" : {
+                "type" : "string",
+                "description" : "add_transform: the plugin id, such as Dummy or TableInput"
+              },
+              "x" : {
+                "type" : "integer",
+                "description" : "add_transform, move_transform, add_note: position on the canvas"
+              },
+              "y" : {
+                "type" : "integer",
+                "description" : "add_transform, move_transform, add_note: position on the canvas"
+              },
+              "properties" : {
+                "type" : "object",
+                "additionalProperties" : {
+                  "type" : [ "string", "number", "boolean" ]
+                },
+                "description" : "add_transform, configure_transform: properties by their key, dotted for a nested one (file.name)"
+              },
+              "transformXml" : {
+                "type" : "string",
+                "description" : "replace_transform, optional for add_transform: a <transform> element to take the settings from"
+              },
+              "from" : {
+                "type" : "string",
+                "description" : "add_hop, delete_hop, change_hop: the transform the hop starts at"
+              },
+              "to" : {
+                "type" : "string",
+                "description" : "add_hop, delete_hop, change_hop: the transform the hop goes to"
+              },
+              "enabled" : {
+                "type" : "boolean",
+                "description" : "add_hop (true by default), change_hop"
+              },
+              "text" : {
+                "type" : "string",
+                "description" : "add_note: the text of the note"
+              },
+              "width" : {
+                "type" : "integer",
+                "description" : "add_note: optional width"
+              },
+              "height" : {
+                "type" : "integer",
+                "description" : "add_note: optional height"
+              }
+            },
+            "required" : [ "op" ]
+          }
+        }
+      },
+      "required" : [ "path", "edits" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "propose_workflow_change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The file, relative to the project home, such as main.hwf"
+        },
+        "create" : {
+          "type" : "boolean",
+          "description" : "true to propose a new file that doesn't exist yet; false by default"
+        },
+        "edits" : {
+          "type" : "array",
+          "minItems" : 1,
+          "description" : "The edits, applied in the order given, except delete_hop: every delete_hop is applied first",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "op" : {
+                "type" : "string",
+                "enum" : [ "add_action", "delete_action", "rename_action", "configure_action", "replace_action", "move_action", "add_hop", "delete_hop", "change_hop", "add_note" ]
+              },
+              "name" : {
+                "type" : "string",
+                "description" : "The action the edit is about; for add_action the name of the new one"
+              },
+              "newName" : {
+                "type" : "string",
+                "description" : "rename_action: the new name"
+              },
+              "pluginId" : {
+                "type" : "string",
+                "description" : "add_action: the plugin id, such as SPECIAL (Start) or DUMMY"
+              },
+              "x" : {
+                "type" : "integer",
+                "description" : "add_action, move_action, add_note: position on the canvas"
+              },
+              "y" : {
+                "type" : "integer",
+                "description" : "add_action, move_action, add_note: position on the canvas"
+              },
+              "properties" : {
+                "type" : "object",
+                "additionalProperties" : {
+                  "type" : [ "string", "number", "boolean" ]
+                },
+                "description" : "add_action, configure_action: properties by their key, dotted for a nested one (file.name)"
+              },
+              "actionXml" : {
+                "type" : "string",
+                "description" : "replace_action: an <action> element to take the settings from"
+              },
+              "from" : {
+                "type" : "string",
+                "description" : "add_hop, delete_hop, change_hop: the action the hop starts at"
+              },
+              "to" : {
+                "type" : "string",
+                "description" : "add_hop, delete_hop, change_hop: the action the hop goes to"
+              },
+              "enabled" : {
+                "type" : "boolean",
+                "description" : "add_hop (true by default), change_hop"
+              },
+              "evaluation" : {
+                "type" : "boolean",
+                "description" : "add_hop, change_hop: follow the hop when the action succeeds (true, the default for add_hop) or fails (false)"
+              },
+              "unconditional" : {
+                "type" : "boolean",
+                "description" : "add_hop, change_hop: follow the hop whatever the result (false by default for add_hop)"
+              },
+              "text" : {
+                "type" : "string",
+                "description" : "add_note: the text of the note"
+              },
+              "width" : {
+                "type" : "integer",
+                "description" : "add_note: optional width"
+              },
+              "height" : {
+                "type" : "integer",
+                "description" : "add_note: optional height"
+              }
+            },
+            "required" : [ "op" ]
+          }
+        }
+      },
+      "required" : [ "path", "edits" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "propose_metadata_object",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "type" : {
+          "type" : "string",
+          "description" : "The key of the metadata type, such as rdbms"
+        },
+        "object" : {
+          "type" : "object",
+          "description" : "The object as the JSON schema of its type describes it, with its name"
+        }
+      },
+      "required" : [ "type", "object" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_proposal",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "description" : "The id of the proposal"
+        }
+      },
+      "required" : [ "id" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "list_proposals",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { }
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_transform",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The file, relative to the project home, such as load/orders.hpl"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : "The name of the transform"
+        }
+      },
+      "required" : [ "path", "name" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_action",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The file, relative to the project home, such as main.hwf"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : "The name of the action"
+        }
+      },
+      "required" : [ "path", "name" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  } ],
+  "hop.apply" : [ {
+    "name" : "apply_proposal",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "description" : "The id of the proposal"
+        }
+      },
+      "required" : [ "id" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "reject_proposal",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "description" : "The id of the proposal"
+        }
+      },
+      "required" : [ "id" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
+  } ]
+}
