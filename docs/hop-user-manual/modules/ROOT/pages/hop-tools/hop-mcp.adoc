@@ -188,13 +188,15 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`propose_metadata_object`|Proposes a new metadata object of the project, such as a database connection, from `type` and the `object` as JSON. See <<_new_metadata_objects>>.
 |Propose tools|`get_proposal`|Returns a proposal by id, with the whole file as it will be.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
+|Propose tools|`get_transform`|Returns the XML of one transform of a pipeline of the project as it is now, as `replace_transform` takes it. See <<_reading_a_transform_or_action>>.
+|Propose tools|`get_action`|The same for an action of a workflow, as `replace_action` takes it.
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
 |Apply tools|`reject_proposal`|Drops a proposal by id, without writing anything.
 |===
 
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
-The read tools and `get_proposal` and `list_proposals` are read-only; `apply_proposal` is the only tool that writes to the project.
+The read tools and `get_proposal`, `list_proposals`, `get_transform` and `get_action` are read-only; `apply_proposal` is the only tool that writes to the project.
 
 === Validating a file
 
@@ -277,6 +279,27 @@ A proposal of a change to a file that the edits don't change is refused, and so 
 The server keeps proposals in memory for the *Proposal expiry* of the MCP configuration, 60 minutes by default, and no more than 100 (for each caller over HTTP): the oldest goes first.
 They are gone once the server stops.
 
+=== Reading a transform or action
+
+`get_transform` takes the `path` of a pipeline and the `name` of one of its transforms, and returns the transform as Hop writes it: the `<transform>` element with its type, its settings and its position.
+`get_action` does the same for an action of a workflow, with its `<action>` element.
+The name is found ignoring case; a name that isn't there is refused with the names that are.
+Both read the file as it is now, not as the last harvest found it, change nothing, and refuse the paths `validate_file` refuses.
+
+[source,json]
+----
+{
+  "path": "subject/load-orders.hpl",
+  "name": "Read orders",
+  "pluginId": "TableInput",
+  "xml": "<transform>\n    <name>Read orders</name>\n    <type>TableInput</type>\n ..."
+}
+----
+
+The XML is what `replace_transform` and `replace_action` take: an MCP client can change a setting in it and propose it back.
+For a transform or action with a secret, use `configure_transform` or `configure_action` instead, see <<_redaction>>.
+These are propose tools, not read tools, because they serve the settings, such as SQL or a URL, which the read tools never do.
+
 === New metadata objects
 
 `propose_metadata_object` proposes a new metadata object, of any type the Hop installation has, from JSON as `get_metadata_schema` describes it, for example:
@@ -340,9 +363,9 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A node whose name matches one of the *Redact patterns* of the MCP configuration, such as a variable `DB_PASSWORD`, keeps its id, label and name, and its description and properties are replaced by `[redacted]`.
 * A property or description whose name or value matches a pattern is replaced by `[redacted]`.
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
-* In the diff and file of a proposal, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
+* In the diff and file of a proposal, and in the XML `get_transform` and `get_action` return, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
 In those of a new metadata object, the text value of a key that matches a pattern is, unless it only refers to variables: the person who reviews the proposal sees which variable holds the password.
-Proposals do serve the other settings of the pipelines and workflows they change, such as SQL; leave *Propose tools* off when an MCP client may not see those.
+Proposals, `get_transform` and `get_action` do serve the other settings of pipelines and workflows, such as SQL; leave *Propose tools* off when an MCP client may not see those.
 A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
 It compares encoded passwords by what they decode to, so an unchanged password doesn't show as changed with a password encoder that encodes it differently on each save, such as AES2.
 * What the server shows in place of a secret is never written back over it.

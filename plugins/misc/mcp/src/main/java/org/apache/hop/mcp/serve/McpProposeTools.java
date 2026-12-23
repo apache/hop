@@ -93,6 +93,9 @@ public final class McpProposeTools {
   private final McpRedactor redactor;
   private final McpProposals proposals;
 
+  /** get_transform and get_action: what an edit of an existing transform or action starts from. */
+  private final McpFileTools fileTools;
+
   /** Whose proposals these tools make, get and list; null for the one client over STDIO. */
   private final String owner;
 
@@ -119,6 +122,8 @@ public final class McpProposeTools {
     this.metadataProvider = metadataProvider;
     this.redactor = redactor;
     this.proposals = proposals;
+    this.fileTools =
+        new McpFileTools(projectHome, excludedFiles, variables, metadataProvider, redactor);
     this.owner = null;
   }
 
@@ -130,6 +135,7 @@ public final class McpProposeTools {
     this.metadataProvider = tools.metadataProvider;
     this.redactor = tools.redactor;
     this.proposals = tools.proposals;
+    this.fileTools = tools.fileTools;
     this.owner = owner;
   }
 
@@ -224,6 +230,7 @@ public final class McpProposeTools {
             McpTools.READ_ONLY,
             null,
             arguments -> listProposals()));
+    tools.addAll(fileTools.specifications(jsonMapper));
     return tools;
   }
 
@@ -242,8 +249,8 @@ public final class McpProposeTools {
             + " project home and ends in %s, as the 'path' property of a %s node. Edits that hold"
             + " [redacted] or [redacted, changed], as this server shows a secret, are refused:"
             + " leave such a property out of a configure edit, which changes only the properties"
-            + " it names.")
-        .formatted(type, type, part, part, part, extension, type);
+            + " it names. get_%s shows the settings of an existing %s, as replace_%s takes them.")
+        .formatted(type, type, part, part, part, extension, type, part, part, part);
   }
 
   private static String proposeSchema(boolean pipeline) {

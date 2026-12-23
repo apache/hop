@@ -104,6 +104,11 @@ public final class McpStdioServer {
           " validate_file checks a pipeline or workflow of the project as it is now: what Hop"
               + " can't read in it, or leaves out when it saves it.");
     }
+    if (offers(tools, McpFileTools.GET_TRANSFORM)) {
+      instructions.append(
+          " get_transform and get_action give the settings of one transform or action of the"
+              + " project as it is now, as the XML replace_transform and replace_action take.");
+    }
     if (offers(tools, McpProposeTools.PROPOSE_PIPELINE_CHANGE)) {
       instructions.append(
           " propose_pipeline_change and propose_workflow_change work out a change to the"
