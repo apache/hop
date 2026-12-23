@@ -169,23 +169,6 @@ class McpStdioServerTest {
   }
 
   @Test
-  void noToolsOutsideTheConfiguredScopes() throws Exception {
-    configuration.setReadScope(false);
-    // Offered, but the configuration doesn't allow the propose scope
-    proposeTools =
-        new McpProposeTools(
-            tempDir.toString(),
-            null,
-            new Variables(),
-            new MemoryMetadataProvider(),
-            new McpRedactor(configuration.getRedactPatterns()),
-            new McpProposals(null));
-    try (Client client = new Client("sales")) {
-      assertEquals(0, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
-    }
-  }
-
-  @Test
   void theProposeScopeProposesAChange() throws Exception {
     Path home = tempDir.resolve("project");
     Files.createDirectories(home);
@@ -194,7 +177,6 @@ class McpStdioServerTest {
     pipelineMeta.setName("load");
     pipelineMeta.addTransform(new TransformMeta("Dummy", "Read", new DummyMeta()));
     Files.writeString(home.resolve("load.hpl"), pipelineMeta.getXml(variables));
-    configuration.setProposeScope(true);
     proposeTools =
         new McpProposeTools(
             home.toString(),
@@ -277,8 +259,6 @@ class McpStdioServerTest {
     pipelineMeta.setName("load");
     pipelineMeta.addTransform(new TransformMeta("Dummy", "Read", new DummyMeta()));
     Files.writeString(home.resolve("load.hpl"), pipelineMeta.getXml(variables));
-    configuration.setProposeScope(true);
-    configuration.setApplyScope(true);
     proposeTools =
         new McpProposeTools(
             home.toString(),
@@ -324,32 +304,6 @@ class McpStdioServerTest {
           client.callTool(McpApplyTools.APPLY_PROPOSAL, Map.of("id", proposal.path("id").asText()));
       assertTrue(applied.path("applied").asBoolean(), applied::toString);
       assertTrue(Files.readString(home.resolve("load.hpl")).contains("<name>Write</name>"));
-    }
-  }
-
-  @Test
-  void noApplyToolsWithoutTheApplyScope() throws Exception {
-    configuration.setProposeScope(true);
-    proposeTools =
-        new McpProposeTools(
-            tempDir.toString(),
-            null,
-            new Variables(),
-            new MemoryMetadataProvider(),
-            new McpRedactor(configuration.getRedactPatterns()),
-            new McpProposals(null));
-    // Offered, but the configuration doesn't allow the apply scope
-    applyTools = new McpApplyTools(proposeTools, LogChannel.GENERAL);
-    try (Client client = new Client("sales")) {
-      assertEquals(10, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
-    }
-  }
-
-  @Test
-  void noProposeToolsWithoutAProject() throws Exception {
-    configuration.setProposeScope(true);
-    try (Client client = new Client(null)) {
-      assertEquals(3, client.request("tools/list", JSON.createObjectNode()).path("tools").size());
     }
   }
 
@@ -456,13 +410,20 @@ class McpStdioServerTest {
       OutputStream serverOutput = new PipedOutputStream(fromServer);
       reader = new BufferedReader(new InputStreamReader(fromServer, StandardCharsets.UTF_8));
       McpStdioServer server = new McpStdioServer();
-      List<SyncToolSpecification> tools =
-          server.tools(
-              configuration,
-              new McpReadTools(
-                  connection, project, new McpRedactor(configuration.getRedactPatterns())),
-              proposeTools,
-              applyTools);
+      // The tools a test sets: which scopes are served is McpToolSetTest's
+      List<SyncToolSpecification> tools = new ArrayList<>();
+      if (configuration.isReadScope()) {
+        tools.addAll(
+            new McpReadTools(
+                    connection, project, new McpRedactor(configuration.getRedactPatterns()))
+                .specifications(server.getJsonMapper()));
+      }
+      if (proposeTools != null) {
+        tools.addAll(proposeTools.specifications(server.getJsonMapper()));
+      }
+      if (applyTools != null) {
+        tools.addAll(applyTools.specifications(server.getJsonMapper()));
+      }
       serverThread =
           new Thread(
               () -> {

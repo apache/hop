@@ -32,12 +32,10 @@ import io.modelcontextprotocol.spec.McpServerSession;
 import io.modelcontextprotocol.spec.McpServerTransport;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.HopEnvironment;
-import org.apache.hop.mcp.config.McpConfiguration;
 import reactor.core.publisher.Mono;
 
 /** An MCP server over STDIO: one JSON-RPC message per line on the given streams. */
@@ -53,31 +51,6 @@ public final class McpStdioServer {
   }
 
   /**
-   * The tools to offer: those of the scopes the configuration allows.
-   *
-   * @param proposeTools the tools of the propose scope, or null when there is no active project to
-   *     propose changes to
-   * @param applyTools the tools of the apply scope, or null when proposals can't be applied
-   */
-  public List<SyncToolSpecification> tools(
-      McpConfiguration configuration,
-      McpReadTools readTools,
-      McpProposeTools proposeTools,
-      McpApplyTools applyTools) {
-    List<SyncToolSpecification> tools = new ArrayList<>();
-    if (configuration.isReadScope()) {
-      tools.addAll(readTools.specifications(jsonMapper));
-    }
-    if (configuration.isProposeScope() && proposeTools != null) {
-      tools.addAll(proposeTools.specifications(jsonMapper));
-    }
-    if (configuration.isApplyScope() && applyTools != null) {
-      tools.addAll(applyTools.specifications(jsonMapper));
-    }
-    return tools;
-  }
-
-  /**
    * What the server tells a client about itself when it connects.
    *
    * @param project the active project, or null
@@ -88,13 +61,18 @@ public final class McpStdioServer {
         project == null
             ? "the Hop installation (no project is active)"
             : "the Hop installation and the project '" + project + "'";
-    StringBuilder instructions =
-        new StringBuilder(
-            "Knowledge about Apache Hop, harvested by 'hop mcp harvest' from "
-                + served
-                + ". Start with list_nodes or search_nodes, then get_node with an id to follow"
-                + " the edges. Values such as passwords, connection settings and variable values"
-                + " are never served.");
+    StringBuilder instructions = new StringBuilder();
+    if (offers(tools, McpReadTools.LIST_NODES)) {
+      instructions.append(
+          "Knowledge about Apache Hop, harvested by 'hop mcp harvest' from "
+              + served
+              + ". Start with list_nodes or search_nodes, then get_node with an id to follow"
+              + " the edges.");
+    } else {
+      instructions.append("Tools for " + served + ".");
+    }
+    instructions.append(
+        " Values such as passwords, connection settings and variable values are never served.");
     if (offers(tools, McpMetadataTools.GET_METADATA_SCHEMA)) {
       instructions.append(
           " get_metadata_schema lists the metadata types and gives the JSON schema of one.");

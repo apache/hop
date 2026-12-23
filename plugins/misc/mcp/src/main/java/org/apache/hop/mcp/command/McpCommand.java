@@ -20,9 +20,10 @@ package org.apache.hop.mcp.command;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.io.OutputStream;
 import java.time.Duration;
-import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import lombok.Getter;
 import lombok.Setter;
@@ -41,20 +42,16 @@ import org.apache.hop.hop.plugin.IHopCommand;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.config.McpServeTransport;
 import org.apache.hop.mcp.harvest.McpHarvester;
-import org.apache.hop.mcp.serve.McpApplyTools;
-import org.apache.hop.mcp.serve.McpCallerProposeTools;
 import org.apache.hop.mcp.serve.McpCallerTools;
 import org.apache.hop.mcp.serve.McpHttpServer;
 import org.apache.hop.mcp.serve.McpHttpSettings;
 import org.apache.hop.mcp.serve.McpProposals;
-import org.apache.hop.mcp.serve.McpProposeTools;
-import org.apache.hop.mcp.serve.McpReadTools;
 import org.apache.hop.mcp.serve.McpRedactor;
 import org.apache.hop.mcp.serve.McpScope;
 import org.apache.hop.mcp.serve.McpStdioServer;
 import org.apache.hop.mcp.serve.McpStdout;
 import org.apache.hop.mcp.serve.McpTokenVerifier;
-import org.apache.hop.mcp.serve.McpValidateTools;
+import org.apache.hop.mcp.serve.McpToolSet;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
@@ -186,50 +183,37 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
       McpRedactor redactor = new McpRedactor(variables.resolve(configuration.getRedactPatterns()));
       String projectHome =
           StringUtils.trimToNull(variables.getVariable(McpHarvester.VARIABLE_PROJECT_HOME));
-      McpProposeTools proposeTools = null;
-      if (configuration.isProposeScope()) {
-        if (project == null || projectHome == null) {
-          log.logError(
-              "MCP configuration '"
-                  + configuration.getName()
-                  + "' allows the propose scope, but no project is active: enable one with -j"
-                  + " or -e");
-        } else {
-          proposeTools =
-              new McpProposeTools(
-                  projectHome,
-                  configuration.excludedFilesPattern(variables),
-                  variables,
-                  metadataProvider,
-                  redactor,
-                  new McpProposals(proposalExpiry(configuration, log)));
-        }
-      }
-      McpApplyTools applyTools = applyTools(log, configuration, proposeTools);
-      // Files are validated only in a project: their paths are relative to its home
-      McpValidateTools validateTools =
-          !configuration.isReadScope() || project == null || projectHome == null
-              ? null
-              : new McpValidateTools(
-                  projectHome,
-                  configuration.excludedFilesPattern(variables),
-                  variables,
-                  metadataProvider,
-                  redactor);
-      McpReadTools readTools =
-          new McpReadTools(connection, project, redactor, metadataProvider, validateTools);
+      boolean inProject = project != null && projectHome != null;
+      Set<McpScope> scopes = scopes(log, configuration, inProject);
+      // The files of the project are only read with a project and a scope that reads them
+      boolean files =
+          inProject && (scopes.contains(McpScope.READ) || scopes.contains(McpScope.PROPOSE));
+      McpToolSet toolSet =
+          McpToolSet.builder()
+              .scopes(scopes)
+              .projectName(project)
+              .projectHome(projectHome)
+              .variables(variables)
+              .metadataProvider(metadataProvider)
+              .excludedFiles(files ? configuration.excludedFilesPattern(variables) : null)
+              .redactor(redactor)
+              .proposals(
+                  scopes.contains(McpScope.PROPOSE)
+                      ? new McpProposals(proposalExpiry(configuration, log))
+                      : null)
+              .knowledgeStore(connection)
+              .log(log)
+              .build();
       String served =
           "knowledge store '"
               + configuration.getKnowledgeStore()
               + "' for "
               + (project == null ? "the Hop installation" : "project '" + project + "'");
       if (http) {
-        serveHttp(
-            log, configuration, httpSettings, readTools, proposeTools, applyTools, served, project);
+        serveHttp(log, configuration, httpSettings, toolSet, served, project);
       } else {
         McpStdioServer server = new McpStdioServer();
-        List<SyncToolSpecification> tools =
-            server.tools(configuration, readTools, proposeTools, applyTools);
+        List<SyncToolSpecification> tools = toolSet.tools(server.getJsonMapper());
         warnWithoutTools(log, configuration, tools.isEmpty());
         log.logBasic("Serving " + served + " over stdin and stdout");
         server.serve(System.in, protocol, tools, McpStdioServer.instructions(project, tools));
@@ -239,24 +223,39 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
   }
 
   /**
-   * The tools of the apply scope, or null when the configuration doesn't allow it or there are no
-   * proposals to apply.
+   * The scopes to serve: those the configuration allows, without the ones there is nothing to serve
+   * with. Each one left out is logged.
    */
-  private static McpApplyTools applyTools(
-      ILogChannel log, McpConfiguration configuration, McpProposeTools proposeTools) {
-    if (!configuration.isApplyScope()) {
-      return null;
+  private static Set<McpScope> scopes(
+      ILogChannel log, McpConfiguration configuration, boolean inProject) {
+    Set<McpScope> scopes = EnumSet.noneOf(McpScope.class);
+    if (configuration.isReadScope()) {
+      scopes.add(McpScope.READ);
     }
-    if (!configuration.isProposeScope()) {
-      log.logError(
-          "MCP configuration '"
-              + configuration.getName()
-              + "' allows the apply scope without the propose scope: there are no proposals to"
-              + " apply");
-      return null;
+    if (configuration.isProposeScope()) {
+      if (inProject) {
+        scopes.add(McpScope.PROPOSE);
+      } else {
+        log.logError(
+            "MCP configuration '"
+                + configuration.getName()
+                + "' allows the propose scope, but no project is active: enable one with -j"
+                + " or -e");
+      }
     }
-    // Without an active project, the propose scope already said so
-    return proposeTools == null ? null : new McpApplyTools(proposeTools, log);
+    if (configuration.isApplyScope()) {
+      if (!configuration.isProposeScope()) {
+        log.logError(
+            "MCP configuration '"
+                + configuration.getName()
+                + "' allows the apply scope without the propose scope: there are no proposals to"
+                + " apply");
+      } else if (inProject) {
+        // Without an active project, the propose scope already said so
+        scopes.add(McpScope.APPLY);
+      }
+    }
+    return scopes;
   }
 
   /** How long proposals are kept: the configured minutes, or the default. */
@@ -283,28 +282,14 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
       ILogChannel log,
       McpConfiguration configuration,
       McpHttpSettings settings,
-      McpReadTools readTools,
-      McpProposeTools proposeTools,
-      McpApplyTools applyTools,
+      McpToolSet toolSet,
       String served,
       String project)
       throws HopException, InterruptedException {
     McpTokenVerifier verifier =
         new McpTokenVerifier(settings.issuer(), settings.audience(), settings.jwksUrl());
     try (McpHttpServer server = new McpHttpServer(log, settings, verifier)) {
-      Map<McpScope, McpCallerTools> tools = new EnumMap<>(McpScope.class);
-      if (configuration.isReadScope()) {
-        tools.put(
-            McpScope.READ, McpCallerTools.shared(readTools.specifications(server.getJsonMapper())));
-      }
-      if (configuration.isProposeScope() && proposeTools != null) {
-        // Each caller gets tools that only see its own proposals.
-        tools.put(
-            McpScope.PROPOSE, new McpCallerProposeTools(proposeTools, server.getJsonMapper()));
-      }
-      if (applyTools != null) {
-        tools.put(McpScope.APPLY, new McpCallerProposeTools(applyTools, server.getJsonMapper()));
-      }
+      Map<McpScope, McpCallerTools> tools = toolSet.forCallers(server.getJsonMapper());
       warnWithoutTools(log, configuration, tools.isEmpty());
       if (!settings.isLoopback()) {
         log.logBasic(

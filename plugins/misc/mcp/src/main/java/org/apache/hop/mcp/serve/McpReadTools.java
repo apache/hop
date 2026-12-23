@@ -83,7 +83,8 @@ public final class McpReadTools {
   }
 
   /**
-   * @param connection the store, used by one tool call at a time
+   * @param connection the store, used by one tool call at a time, or null to leave the tools of the
+   *     harvest out
    * @param project the project to serve, or null to serve only the Hop installation
    * @param redactor what keeps secrets out
    * @param metadataProvider the metadata whose types get_metadata_schema describes, or null to
@@ -105,11 +106,26 @@ public final class McpReadTools {
   }
 
   /**
-   * The tools, as far as the store can answer them: search only for a store that can search, the
-   * metadata schemas when there is metadata to describe, and validate_file when there is a project
-   * whose files it can validate.
+   * The tools, as far as the store can answer them: the nodes of the harvest when there is a store,
+   * search only for a store that can search, the metadata schemas when there is metadata to
+   * describe, and validate_file when there is a project whose files it can validate.
    */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
+    List<SyncToolSpecification> tools = new ArrayList<>();
+    if (connection != null) {
+      tools.addAll(harvestSpecifications(jsonMapper));
+    }
+    if (metadataProvider != null) {
+      tools.add(McpMetadataTools.schemaTool(jsonMapper, metadataProvider));
+    }
+    if (validateTools != null) {
+      tools.add(validateTools.specification(jsonMapper));
+    }
+    return tools;
+  }
+
+  /** The tools that list, get and search the nodes of the harvest. */
+  private List<SyncToolSpecification> harvestSpecifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
     tools.add(
         McpTools.specification(
@@ -172,12 +188,6 @@ public final class McpReadTools {
               McpTools.READ_ONLY,
               connection,
               this::searchNodes));
-    }
-    if (metadataProvider != null) {
-      tools.add(McpMetadataTools.schemaTool(jsonMapper, metadataProvider));
-    }
-    if (validateTools != null) {
-      tools.add(validateTools.specification(jsonMapper));
     }
     return tools;
   }
