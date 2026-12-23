@@ -39,21 +39,23 @@ Untracked:: files git doesn't know about yet, because they were never added.
 
 Add, Unstage, Restore, Delete and Add to .gitignore act on the files whose checkbox is ticked, not on the highlighted row.
 Show text diff and Show visual diff follow the first highlighted file instead.
-Staged and unstaged files are ticked for you, so a commit takes your work in progress along: untick a file (or unstage it) to leave it out.
-Untracked files are listed but never ticked: committing a file for the first time is something you decide, tick it yourself to include it.
+Staged and unstaged files are ticked for you, so a commit takes your work in progress along: untick a file to leave it out.
+The ticks you set are kept when the list is refreshed, also for a file that moves to another group with 'Add' or 'Unstage'. The files left out of a commit stay unticked afterwards.
+Untracked files are listed unticked: committing a file for the first time is something you decide, tick it yourself to include it.
+A new file you unstage keeps its tick under 'Untracked'; a new file you restore comes back unticked.
 
 [options="header", cols="1,2,5,1"]
 |===
 |icon|action|description|shortcut
 |image:icons/refresh.svg[width="24px"]|Refresh|Reload the list of staged and unstaged files.|F5
 |image:icons/git-add.svg[width="24px"]|Add|Stage the checked unstaged or untracked files. They move to 'Staged' and become part of the next commit. For an untracked file this is also what puts it under version control.|CTRL+ALT+A
-|image:icons/git-unstage.svg[width="24px"]|Unstage|Take the checked files out of the next commit. They move back to 'Unstaged' (or to 'Untracked' if they were never committed before), your changes are kept.|CTRL+ALT+U
+|image:icons/git-unstage.svg[width="24px"]|Unstage|Take the checked files out of git's index. They move back to 'Unstaged' (or to 'Untracked' if they were never committed before), your changes are kept. They stay checked: untick them to leave them out of the next commit.|CTRL+ALT+U
 |image:icons/git-restore.svg[width="24px"]|Restore|Throw away the changes to the checked files git tracks, staged or not, and put them back to the last commit (HEAD): `git restore --staged --worktree`. A staged new file is only unstaged and stays on disk, unless 'Delete local copies of added files' is checked. That toggle is off by default. Asks for confirmation.|CTRL+ALT+Z
 |image:icons/delete.svg[width="24px"]|Delete|Delete the checked files from disk. When pipelines, workflows or metadata still refer to them, you are warned first.|DEL
 |===
 
 WARNING: Unstage and Restore do very different things.
-Unstage only takes a file out of the next commit and keeps your work.
+Unstage only takes a file out of git's index and keeps your work.
 Restore throws away the changes to a file, both the staged ones and those you didn't stage yet.
 A staged new file is only unstaged unless you check 'Delete local copies of added files'.
 That is why Restore asks for confirmation and Unstage does not: nothing is lost by unstaging, you can stage the file again with 'Add'.
