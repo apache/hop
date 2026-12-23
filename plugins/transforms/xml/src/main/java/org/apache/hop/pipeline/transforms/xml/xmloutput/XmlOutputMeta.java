@@ -268,6 +268,15 @@ public class XmlOutputMeta extends BaseTransformMeta<XmlOutput, XmlOutputData> {
   }
 
   public String buildFilename(IVariables variables, int copyNr, int splitNr, boolean zipArchive) {
+    return buildFilename(variables, copyNr, splitNr, zipArchive, null);
+  }
+
+  /**
+   * @param beamSuffix in a Beam context the log channel id and bundle number of the instance, as
+   *     "_id_nr", so that every instance and bundle writes a file of its own; null otherwise
+   */
+  public String buildFilename(
+      IVariables variables, int copyNr, int splitNr, boolean zipArchive, String beamSuffix) {
     SimpleDateFormat daf = new SimpleDateFormat();
     DecimalFormat df = new DecimalFormat("00000");
 
@@ -299,6 +308,9 @@ public class XmlOutputMeta extends BaseTransformMeta<XmlOutput, XmlOutputData> {
     }
     if (fileDetails.splitEvery > 0) {
       filename += "_" + df.format(splitNr + 1);
+    }
+    if (beamSuffix != null) {
+      filename += beamSuffix;
     }
 
     if (fileDetails.zipped) {

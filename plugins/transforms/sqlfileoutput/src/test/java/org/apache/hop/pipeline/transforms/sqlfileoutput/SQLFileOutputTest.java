@@ -215,6 +215,72 @@ class SQLFileOutputTest {
         Files.readString(tempDir.resolve("out.sql"), StandardCharsets.UTF_8));
   }
 
+  /**
+   * In a Beam context every bundle writes a file of its own, named after the log channel id and the
+   * bundle number, and closed when the bundle ends.
+   */
+  @Test
+  void writesAFilePerBeamBundle(@TempDir Path tempDir) throws Exception {
+    when(helper.iLogChannel.getLogChannelId()).thenReturn("channel");
+    SQLFileOutputMeta meta = new SQLFileOutputMeta();
+    meta.setDefault();
+    meta.setConnection("test");
+    meta.setTableName("t");
+    meta.setStartNewLine(true);
+    meta.getFile().setFileName(tempDir.resolve("out").toUri().toString());
+    meta.getFile().setExtension("sql");
+
+    SQLFileOutputData data = new SQLFileOutputData();
+    data.setBeamContext(true);
+    data.setBeamBundleNr(1);
+    SQLFileOutput transform =
+        new SQLFileOutput(
+            helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline);
+    RowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaInteger("id"));
+    BlockingRowSet input = new BlockingRowSet(16);
+    transform.setInputRowSets(new ArrayList<>(Collections.singletonList(input)));
+    transform.setOutputRowSets(new ArrayList<>());
+
+    assertTrue(transform.init());
+    assertTrue(Files.notExists(tempDir.resolve("out_channel_1.sql")), "opens with the first row");
+    input.putRow(rowMeta, new Object[] {1L});
+    input.putRow(rowMeta, new Object[] {2L});
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    data.setBeamBundleNr(2);
+    input.putRow(rowMeta, new Object[] {3L});
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    input.setDone();
+    while (transform.processRow()) {
+      // keep going
+    }
+    transform.dispose();
+
+    String cr = System.lineSeparator();
+    assertEquals(
+        "INSERT INTO t(id) VALUES (1);" + cr + "INSERT INTO t(id) VALUES (2);" + cr,
+        Files.readString(tempDir.resolve("out_channel_1.sql"), StandardCharsets.UTF_8));
+    assertEquals(
+        "INSERT INTO t(id) VALUES (3);" + cr,
+        Files.readString(tempDir.resolve("out_channel_2.sql"), StandardCharsets.UTF_8));
+    try (var files = Files.list(tempDir)) {
+      assertEquals(2, files.count());
+    }
+  }
+
+  /** Outside a Beam context the name has no log channel id or bundle number. */
+  @Test
+  void theFileNameIsUnchangedOutsideBeam() {
+    SQLFileOutputMeta meta = new SQLFileOutputMeta();
+    meta.setDefault();
+    meta.getFile().setExtension("sql");
+    assertEquals("out.sql", meta.buildFilename(new Variables(), "out", 0, 0));
+    assertEquals("out_id_3.sql", meta.buildFilename(new Variables(), "out", 0, 0, "_id_3"));
+  }
+
   /** The create and truncate options write their statements once, before the first insert. */
   @Test
   void writesCreateAndTruncateStatementsOnce(@TempDir Path tempDir) throws Exception {

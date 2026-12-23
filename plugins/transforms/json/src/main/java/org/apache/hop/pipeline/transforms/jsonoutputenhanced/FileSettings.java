@@ -116,6 +116,21 @@ public class FileSettings {
       final String splitNr,
       final boolean zipArchive,
       final boolean showSamples) {
+    return buildFilename(variables, copyNr, partitionId, splitNr, zipArchive, showSamples, null);
+  }
+
+  /**
+   * @param beamSuffix in a Beam context the log channel id and bundle number, so that every DoFn
+   *     instance and bundle writes a file of its own. Null outside Beam.
+   */
+  public String buildFilename(
+      final IVariables variables,
+      final String copyNr,
+      final String partitionId,
+      final String splitNr,
+      final boolean zipArchive,
+      final boolean showSamples,
+      final String beamSuffix) {
 
     String realFileName = variables.resolve(fileName);
     String realExtension = variables.resolve(extension);
@@ -146,6 +161,9 @@ public class FileSettings {
     }
     if (getSplitOutputAfter() > 0) {
       retval += "_" + splitNr;
+    }
+    if (beamSuffix != null) {
+      retval += beamSuffix;
     }
 
     if (!Utils.isEmpty(realExtension)) {

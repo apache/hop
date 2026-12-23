@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Date;
 import java.util.List;
 import java.util.stream.Stream;
 import org.apache.hop.core.HopEnvironment;
@@ -32,6 +33,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.apache.hop.pipeline.transforms.vcard.VCardFieldMapping;
@@ -204,6 +206,61 @@ class VCardOutputTest {
     run(atStart, nameRows());
     assertTrue(Files.exists(tempDir.resolve("empty.vcf")));
     assertEquals(0, Files.size(tempDir.resolve("empty.vcf")));
+  }
+
+  /** In a Beam context every bundle writes a file of its own, closed when the bundle ends. */
+  @Test
+  void writesAFilePerBeamBundle(@TempDir Path tempDir) throws Exception {
+    VCardOutputMeta meta = fileMeta(tempDir.resolve("contacts"));
+    meta.getFileSettings().setDoNotOpenNewFileInit(false);
+    IRowSet rowSet =
+        mockHelper.getMockInputRowSet(
+            new Object[] {"Ann"}, new Object[] {"Bob"}, new Object[] {"Cid"});
+    when(rowSet.getRowMeta()).thenReturn(nameRows());
+    when(mockHelper.iLogChannel.getLogChannelId()).thenReturn("channel");
+    VCardOutputData data = new VCardOutputData();
+    VCardOutput transform =
+        new VCardOutput(
+            mockHelper.transformMeta, meta, data, 0, mockHelper.pipelineMeta, mockHelper.pipeline);
+    transform.addRowSetToInputRowSets(rowSet);
+    data.setBeamContext(true);
+    data.setBeamBundleNr(1);
+
+    assertTrue(transform.init());
+    try (Stream<Path> files = Files.list(tempDir)) {
+      assertEquals(0, files.count(), "the file opens with the first row of a bundle, not at init");
+    }
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    Path first = tempDir.resolve("contacts_channel_1.vcf");
+    String firstContent = Files.readString(first);
+    assertEquals(2, count(firstContent, "BEGIN:VCARD"));
+    assertEquals(2, count(firstContent, "END:VCARD"));
+
+    data.setBeamBundleNr(2);
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    assertFalse(transform.processRow());
+    transform.dispose();
+
+    String secondContent = Files.readString(tempDir.resolve("contacts_channel_2.vcf"));
+    assertEquals(1, count(secondContent, "END:VCARD"));
+    assertTrue(secondContent.contains("FN:Cid"));
+    assertEquals(firstContent, Files.readString(first));
+    try (Stream<Path> files = Files.list(tempDir)) {
+      assertEquals(2, files.count());
+    }
+  }
+
+  @Test
+  void theFileNameIsUnchangedOutsideBeam(@TempDir Path tempDir) {
+    VCardFileSettings settings = fileMeta(tempDir.resolve("contacts")).getFileSettings();
+    Variables variables = new Variables();
+    Date now = new Date();
+    String base = tempDir.resolve("contacts").toAbsolutePath().toString();
+    assertEquals(base + ".vcf", settings.buildFilename(variables, now));
+    assertEquals(base + "_id_3.vcf", settings.buildFilename(variables, now, "_id_3"));
   }
 
   private static VCardOutputMeta fileMeta(Path outputBase) {

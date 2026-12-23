@@ -84,9 +84,7 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
       }
       if (meta.getOutputType().equalsIgnoreCase("file") && !meta.isOutputFileNameInField()) {
         if (meta.getOutputFileName() != null) {
-          String filename =
-              meta.buildFilename(
-                  meta.getOutputFileName(), this, getCopy(), getPartitionId(), data.splitnr);
+          String filename = buildOutputFilename();
 
           openNewOutputFile(filename);
         } else {
@@ -109,17 +107,13 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
         && data.rowNumber > 0) {
       closeAllOutputFiles();
       data.splitnr++;
-      String filename =
-          meta.buildFilename(
-              meta.getOutputFileName(), this, getCopy(), getPartitionId(), data.splitnr);
+      String filename = buildOutputFilename();
       openNewOutputFile(filename);
     }
 
     String outputFilename = "";
     if (meta.getOutputType().equalsIgnoreCase("file") && !meta.isOutputFileNameInField()) {
-      outputFilename =
-          meta.buildFilename(
-              meta.getOutputFileName(), this, getCopy(), getPartitionId(), data.splitnr);
+      outputFilename = buildOutputFilename();
     } else if (meta.getOutputType().equalsIgnoreCase("file") && meta.isOutputFileNameInField()) {
       String filenameValue =
           data.inputRowMeta.getString(r, resolve(meta.getOutputFileNameField()), "");
@@ -416,6 +410,38 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
     ExecutionAttributes.merge(this, attributes);
 
     return super.init();
+  }
+
+  /**
+   * The output file name. In a Beam context it carries the log channel id and bundle number: every
+   * DoFn instance and bundle writes a file of its own.
+   */
+  private String buildOutputFilename() {
+    String beamSuffix =
+        data.isBeamContext() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+    return meta.buildFilename(
+        meta.getOutputFileName(),
+        this,
+        getCopy(),
+        getPartitionId(),
+        data.splitnr,
+        meta,
+        beamSuffix);
+  }
+
+  /**
+   * In a Beam context the file of the bundle is complete: close it. The next bundle opens a file of
+   * its own with its first row. A file name from a field is the user's: those files stay open until
+   * the transform is disposed, as before, because closing them would let the next bundle overwrite
+   * them.
+   */
+  @Override
+  public void finishBundle() throws HopException {
+    if (data.isBeamContext()
+        && "file".equalsIgnoreCase(meta.getOutputType())
+        && !meta.isOutputFileNameInField()) {
+      closeAllOutputFiles();
+    }
   }
 
   @Override

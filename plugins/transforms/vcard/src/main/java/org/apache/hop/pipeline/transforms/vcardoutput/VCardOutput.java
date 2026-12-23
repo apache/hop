@@ -76,8 +76,11 @@ public class VCardOutput extends BaseTransform<VCardOutputMeta, VCardOutputData>
       data.charset = outputCharset();
       if (meta.writesToFile() && !meta.isFileNameInField()) {
         // One name for the whole run: the date and time in it are those of the start
-        data.staticFileName = resolve(meta.getFileSettings().buildFilename(this, new Date()));
+        data.startDate = new Date();
+        data.staticFileName = resolve(meta.getFileSettings().buildFilename(this, data.startDate));
+        // In a Beam context every bundle writes a file of its own, opened with its first row
         if (!meta.getFileSettings().isDoNotOpenNewFileInit()
+            && !data.isBeamContext()
             && !Utils.isEmpty(data.staticFileName)) {
           // The file has to exist even when no row arrives
           openFile(data.staticFileName);
@@ -87,6 +90,23 @@ public class VCardOutput extends BaseTransform<VCardOutputMeta, VCardOutputData>
     } catch (Exception e) {
       logError(BaseMessages.getString(PKG, "VCardOutput.Exception.WriteFailed", e.getMessage()), e);
       return false;
+    }
+  }
+
+  /**
+   * In a Beam context the file of the bundle is complete: close it. The next bundle opens a file of
+   * its own with its first row. A file name from a field is the user's: that file stays open, as
+   * before, because a name that comes back would otherwise be added to by every bundle.
+   */
+  @Override
+  public void finishBundle() throws HopException {
+    if (data.isBeamContext() && meta.writesToFile() && !meta.isFileNameInField()) {
+      try {
+        closeFile();
+      } catch (IOException e) {
+        throw new HopTransformException(
+            BaseMessages.getString(PKG, "VCardOutput.Exception.WriteFailed", e.getMessage()), e);
+      }
     }
   }
 
@@ -229,6 +249,9 @@ public class VCardOutput extends BaseTransform<VCardOutputMeta, VCardOutputData>
     String filename;
     if (meta.isFileNameInField()) {
       filename = resolve(getInputRowMeta().getString(row, data.fileNameFieldIndex));
+    } else if (data.isBeamContext()) {
+      String beamSuffix = "_" + getLogChannelId() + "_" + data.getBeamBundleNr();
+      filename = resolve(meta.getFileSettings().buildFilename(this, data.startDate, beamSuffix));
     } else {
       filename = data.staticFileName;
     }

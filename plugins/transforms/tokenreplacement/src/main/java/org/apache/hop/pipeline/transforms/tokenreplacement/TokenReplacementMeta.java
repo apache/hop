@@ -299,6 +299,21 @@ public class TokenReplacementMeta
       String partitionId,
       int splitNr,
       TokenReplacementMeta meta) {
+    return buildFilename(filename, variables, copyNr, partitionId, splitNr, meta, null);
+  }
+
+  /**
+   * @param beamSuffix in a Beam context the log channel id and bundle number, so that every DoFn
+   *     instance and bundle writes a file of its own. Null outside Beam.
+   */
+  public String buildFilename(
+      String filename,
+      IVariables variables,
+      int copyNr,
+      String partitionId,
+      int splitNr,
+      TokenReplacementMeta meta,
+      String beamSuffix) {
     SimpleDateFormat daf = new SimpleDateFormat();
 
     // Replace possible environment variables...
@@ -340,6 +355,9 @@ public class TokenReplacementMeta
 
     if (meta.getSplitEvery() > 0) {
       retval += "_" + splitNr;
+    }
+    if (beamSuffix != null) {
+      retval += beamSuffix;
     }
 
     if (!Utils.isEmpty(extension)) {

@@ -205,6 +205,15 @@ public class SQLFileOutputMeta extends BaseTransformMeta<SQLFileOutput, SQLFileO
   }
 
   public String buildFilename(IVariables variables, String fileName, int transformnr, int splitnr) {
+    return buildFilename(variables, fileName, transformnr, splitnr, null);
+  }
+
+  /**
+   * @param beamSuffix in a Beam context the log channel id and bundle number of the instance, as
+   *     "_id_nr", so that every instance and bundle writes a file of its own; null otherwise
+   */
+  public String buildFilename(
+      IVariables variables, String fileName, int transformnr, int splitnr, String beamSuffix) {
     SimpleDateFormat daf = new SimpleDateFormat();
 
     // Replace possible environment variables...
@@ -228,6 +237,9 @@ public class SQLFileOutputMeta extends BaseTransformMeta<SQLFileOutput, SQLFileO
 
     if (file.splitEvery > 0) {
       retval += "_" + splitnr;
+    }
+    if (beamSuffix != null) {
+      retval += beamSuffix;
     }
 
     if (!Utils.isEmpty(file.extension)) {
