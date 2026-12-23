@@ -54,6 +54,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.DeclaredRowLayout;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -494,12 +495,22 @@ public class TransformFn extends TransformBaseFn {
     transformCombis.add(transformCombi);
 
     if (capturesMainOutput(targetTransforms)) {
+      DeclaredRowLayout mainLayout =
+          new DeclaredRowLayout(
+              transformName,
+              "its main output",
+              pipelineMeta.getTransformFields(variables, transformName),
+              true,
+              transformCombi.transform.getLogChannel());
       IRowListener rowListener =
           new RowAdapter() {
             @Override
             public void rowWrittenEvent(IRowMeta rowMeta, Object[] row)
                 throws HopTransformException {
-              resultRows.add(new HopRow(HopBeamUtil.toNormalStorage(rowMeta, row), rowMeta.size()));
+              resultRows.add(
+                  new HopRow(
+                      mainLayout.toDeclared(rowMeta, HopBeamUtil.toNormalStorage(rowMeta, row)),
+                      mainLayout.size()));
             }
           };
       transformCombi.transform.addRowListener(rowListener);
@@ -524,6 +535,17 @@ public class TransformFn extends TransformBaseFn {
       tupleTagList.add(tupleTag);
       final List<Object[]> targetResultRows = new ArrayList<>();
       targetResultRowsList.add(targetResultRows);
+      DeclaredRowLayout targetLayout =
+          new DeclaredRowLayout(
+              transformName,
+              "'" + targetTransform + "'",
+              pipelineMeta.getTransformFields(
+                  variables,
+                  pipelineMeta.findTransform(transformName),
+                  pipelineMeta.findTransform(targetTransform),
+                  null),
+              true,
+              transformCombi.transform.getLogChannel());
 
       targetCombi.transform.addRowListener(
           new RowAdapter() {
@@ -531,7 +553,8 @@ public class TransformFn extends TransformBaseFn {
             public void rowReadEvent(IRowMeta rowMeta, Object[] row) throws HopTransformException {
               // We send the target row to a specific list...
               //
-              targetResultRows.add(HopBeamUtil.toNormalStorage(rowMeta, row));
+              targetResultRows.add(
+                  targetLayout.toDeclared(rowMeta, HopBeamUtil.toNormalStorage(rowMeta, row)));
             }
           });
     }

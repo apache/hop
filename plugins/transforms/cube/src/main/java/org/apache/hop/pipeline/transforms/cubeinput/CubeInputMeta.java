@@ -240,6 +240,10 @@ public class CubeInputMeta extends BaseTransformMeta<CubeInput, CubeInputData> {
       for (int i = 0; i < add.size(); i++) {
         add.getValueMeta(i).setOrigin(name);
       }
+      if (filenameInField) {
+        // The rows hold the fields of the cube only, not the input row with the filename
+        r.clear();
+      }
       r.mergeRowMeta(add);
     } catch (HopFileException kfe) {
       throw new HopTransformException(

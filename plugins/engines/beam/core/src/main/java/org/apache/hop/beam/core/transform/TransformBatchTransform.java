@@ -62,6 +62,7 @@ import org.apache.hop.execution.sampler.IExecutionDataSampler;
 import org.apache.hop.execution.sampler.IExecutionDataSamplerStore;
 import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.DeclaredRowLayout;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -536,12 +537,20 @@ public class TransformBatchTransform extends TransformTransform {
           outputRowMeta = pipelineMeta.getTransformFields(pipeline, transformName);
 
           if (capturesMainOutput(targetTransforms)) {
+            DeclaredRowLayout mainLayout =
+                new DeclaredRowLayout(
+                    transformName,
+                    "its main output",
+                    outputRowMeta,
+                    true,
+                    transformCombi.transform.getLogChannel());
             rowListener =
                 new RowAdapter() {
                   @Override
                   public void rowWrittenEvent(IRowMeta rowMeta, Object[] row)
                       throws HopTransformException {
-                    resultRows.add(HopBeamUtil.toNormalStorage(rowMeta, row));
+                    resultRows.add(
+                        mainLayout.toDeclared(rowMeta, HopBeamUtil.toNormalStorage(rowMeta, row)));
                   }
                 };
             transformCombi.transform.addRowListener(rowListener);
@@ -569,6 +578,17 @@ public class TransformBatchTransform extends TransformTransform {
             tupleTagList.add(tupleTag);
             final List<Object[]> targetResultRows = new ArrayList<>();
             targetResultRowsList.add(targetResultRows);
+            DeclaredRowLayout targetLayout =
+                new DeclaredRowLayout(
+                    transformName,
+                    "'" + targetTransform + "'",
+                    pipelineMeta.getTransformFields(
+                        pipeline,
+                        pipelineMeta.findTransform(transformName),
+                        pipelineMeta.findTransform(targetTransform),
+                        null),
+                    true,
+                    transformCombi.transform.getLogChannel());
 
             targetCombi.transform.addRowListener(
                 new RowAdapter() {
@@ -577,7 +597,9 @@ public class TransformBatchTransform extends TransformTransform {
                       throws HopTransformException {
                     // We send the target row to a specific list...
                     //
-                    targetResultRows.add(HopBeamUtil.toNormalStorage(rowMeta, row));
+                    targetResultRows.add(
+                        targetLayout.toDeclared(
+                            rowMeta, HopBeamUtil.toNormalStorage(rowMeta, row)));
                   }
                 });
           }
