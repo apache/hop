@@ -26,8 +26,8 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.projects.project.ProjectConfig;
 import org.apache.hop.projects.search.ProjectsSearchablesLocation;
+import org.apache.hop.projects.util.ProjectsNamespace;
 import org.apache.hop.search.HopSearch;
-import org.apache.hop.ui.core.gui.HopNamespace;
 
 @ConfigPlugin(
     id = "ProjectsSearchOptionPlugin",
@@ -44,7 +44,7 @@ public class ProjectsSearchOptionPlugin extends ProjectsOptionPlugin implements 
     //
     if (super.handleOption(log, hasHopMetadataProvider, variables)) {
 
-      String projectName = HopNamespace.getNamespace();
+      String projectName = ProjectsNamespace.getNamespace();
       if (StringUtils.isNotEmpty(projectName)) {
         log.logBasic("Searching in project : " + projectName);
 

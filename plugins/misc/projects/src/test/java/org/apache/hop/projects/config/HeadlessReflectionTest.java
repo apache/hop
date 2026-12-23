@@ -17,17 +17,66 @@
 
 package org.apache.hop.projects.config;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import java.io.File;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.util.ArrayList;
+import java.util.Map;
+import org.apache.hop.core.config.plugin.ConfigPlugin;
+import org.apache.hop.core.config.plugin.ConfigPluginType;
+import org.apache.hop.hop.Hop;
+import org.apache.hop.ui.hopgui.perspective.configuration.tabs.ConfigPluginOptionsTab;
 import org.apache.hop.ui.testing.WithoutSwt;
 import org.junit.jupiter.api.Test;
+import picocli.CommandLine;
 
-/**
- * hop-conf and the hop command line read the projects configuration options by reflection, also
- * without SWT: no signature may need it.
- */
+/** Exercises the projects configuration options on a headless installation. */
 class HeadlessReflectionTest {
 
   @Test
   void reflectsWithoutSwt() throws Exception {
     WithoutSwt.assertReflects(ProjectsConfigOptionPlugin.class);
+  }
+
+  @Test
+  void discoversProjectsConfigOptionsWithoutHopUi() throws Exception {
+    final var urls = new ArrayList<URL>();
+    for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+      urls.add(new File(entry).toURI().toURL());
+    }
+    urls.remove(ConfigPluginOptionsTab.class.getProtectionDomain().getCodeSource().getLocation());
+    try (var loader =
+        new URLClassLoader(urls.toArray(URL[]::new), ClassLoader.getPlatformClassLoader())) {
+      assertThrows(
+          ClassNotFoundException.class,
+          () -> loader.loadClass(ConfigPluginOptionsTab.class.getName()));
+      final var pluginType = loader.loadClass(ConfigPluginType.class.getName());
+      pluginType
+          .getMethod("searchPlugins")
+          .invoke(pluginType.getMethod("getInstance").invoke(null));
+
+      final var commandLine = loader.loadClass(CommandLine.class.getName());
+      final var commandSpec = loader.loadClass(CommandLine.Model.CommandSpec.class.getName());
+      final var command =
+          commandLine
+              .getConstructor(Object.class)
+              .newInstance(commandSpec.getMethod("create").invoke(null));
+      loader
+          .loadClass(Hop.class.getName())
+          .getMethod("addMixinPlugins", commandLine, String.class)
+          .invoke(null, command, ConfigPlugin.CATEGORY_CONFIG);
+
+      final var mixins = (Map<?, ?>) commandLine.getMethod("getMixins").invoke(command);
+      final var projects = mixins.get("ProjectsConfigOptionPlugin");
+      assertNotNull(projects);
+      commandLine
+          .getMethod("parseArgs", String[].class)
+          .invoke(command, (Object) new String[] {"--default-project=example"});
+      assertEquals("example", projects.getClass().getMethod("getDefaultProject").invoke(projects));
+    }
   }
 }

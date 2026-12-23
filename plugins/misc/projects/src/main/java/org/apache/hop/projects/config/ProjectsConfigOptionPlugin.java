@@ -57,7 +57,7 @@ import picocli.CommandLine;
     )
 @Getter
 @Setter
-public class ProjectsConfigOptionPlugin implements IConfigOptions, IGuiPluginModelWidgetsListener {
+public class ProjectsConfigOptionPlugin implements IConfigOptions {
 
   protected static final Class<?> PKG = ProjectsConfigOptionPlugin.class;
 
@@ -328,115 +328,113 @@ public class ProjectsConfigOptionPlugin implements IConfigOptions, IGuiPluginMod
   }
 
   @Override
-  public void widgetsCreated(GuiCompositeWidgets compositeWidgets) {
-    // Do nothing
+  public Object createGuiWidgetsListener() {
+    return new WidgetsListener();
   }
 
-  @Override
-  public void widgetsPopulated(GuiCompositeWidgets compositeWidgets) {
-    // Do nothing
-  }
-
-  @Override
-  public void widgetModified(GuiCompositeWidgets compositeWidgets, String widgetId) {
-    persistContents(compositeWidgets);
-  }
-
-  @Override
-  public void persistContents(GuiCompositeWidgets compositeWidgets) {
-    for (String widgetId : compositeWidgets.getWidgetsMap().keySet()) {
-      Control control = compositeWidgets.getWidgetsMap().get(widgetId);
-      switch (widgetId) {
-        case WIDGET_ID_ENABLE_PROJECTS:
-          enabled = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig().setEnabled(enabled);
-          break;
-        case WIDGET_ID_PROJECT_MANDATORY:
-          projectMandatory = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig().setProjectMandatory(projectMandatory);
-          break;
-        case WIDGET_ID_ENVIRONMENT_MANDATORY:
-          environmentMandatory = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig().setEnvironmentMandatory(environmentMandatory);
-          break;
-        case WIDGET_ID_DEFAULT_PROJECT:
-          String defProject = ((ComboVar) control).getText();
-          if (!StringUtils.isEmpty(defProject)) {
-            boolean defParentPrjExists = ProjectsUtil.projectExists(defProject);
-            if (!defParentPrjExists) {
-              MessageBox box =
-                  new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_ERROR);
-              box.setText(
-                  BaseMessages.getString(PKG, "ProjectConfig.ProjectNotExists.Error.Header"));
-              box.setMessage(
-                  BaseMessages.getString(
-                      PKG,
-                      "ProjectConfig.ProjectNotExists.DefaultProject.Error.Message",
-                      defProject));
-              box.open();
-            } else {
-              defaultProject = defProject;
-              ProjectsConfigSingleton.getConfig().setDefaultProject(defaultProject);
-            }
-          }
-          break;
-        case WIDGET_ID_DEFAULT_ENVIRONMENT:
-          defaultEnvironment = ((TextVar) control).getText();
-          ProjectsConfigSingleton.getConfig().setDefaultEnvironment(defaultEnvironment);
-          break;
-        case WIDGET_ID_STANDARD_PARENT_PROJECT:
-          String stdParentProject = ((ComboVar) control).getText();
-          if (!StringUtils.isEmpty(stdParentProject)) {
-            boolean stdParentPrjExists = ProjectsUtil.projectExists(stdParentProject);
-            if (!stdParentPrjExists) {
-              MessageBox box =
-                  new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_ERROR);
-              box.setText(
-                  BaseMessages.getString(PKG, "ProjectConfig.ProjectNotExists.Error.Header"));
-              box.setMessage(
-                  BaseMessages.getString(
-                      PKG,
-                      "ProjectConfig.ProjectNotExists.StandardProject.Error.Message",
-                      stdParentProject));
-              box.open();
-            } else {
-              standardParentProject = stdParentProject;
-              ProjectsConfigSingleton.getConfig().setStandardParentProject(standardParentProject);
-            }
-          }
-          break;
-        case WIDGET_ID_STANDARD_PROJECTS_FOLDER:
-          standardProjectsFolder = ((TextVar) control).getText();
-          ProjectsConfigSingleton.getConfig().setStandardProjectsFolder(standardProjectsFolder);
-          break;
-        case WIDGET_ID_DEFAULT_PROJECT_CONFIG_FILENAME:
-          defaultProjectConfigFile = ((TextVar) control).getText();
-          ProjectsConfigSingleton.getConfig().setDefaultProjectConfigFile(defaultProjectConfigFile);
-          break;
-        case WIDGET_ID_SORT_BY_NAME_LAST_USED_PROJECTS:
-          sortByNameLastUsedProjects = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig()
-              .setSortByNameLastUsedProjects(sortByNameLastUsedProjects);
-          break;
-        case WIDGET_ID_CLEAR_DB_CACHE:
-          clearingDbCacheWhenSwitching = ((Button) control).getSelection();
-          ProjectsConfigSingleton.getConfig()
-              .setClearingDbCacheWhenSwitching(clearingDbCacheWhenSwitching);
-          break;
-        default:
-          break;
-      }
+  private final class WidgetsListener implements IGuiPluginModelWidgetsListener {
+    @Override
+    public void widgetModified(GuiCompositeWidgets compositeWidgets, String widgetId) {
+      persistContents(compositeWidgets);
     }
-    // Save the project...
-    //
-    try {
-      ProjectsConfigSingleton.saveConfig();
-    } catch (Exception e) {
-      new ErrorDialog(
-          HopGui.getInstance().getShell(),
-          BaseMessages.getString(PKG, "ProjectConfig.SavingOption.ErrorDialog.Header"),
-          BaseMessages.getString(PKG, "ProjectConfig.SavingOption.ErrorDialog.Message"),
-          e);
+
+    @Override
+    public void persistContents(GuiCompositeWidgets compositeWidgets) {
+      for (String widgetId : compositeWidgets.getWidgetsMap().keySet()) {
+        Control control = compositeWidgets.getWidgetsMap().get(widgetId);
+        switch (widgetId) {
+          case WIDGET_ID_ENABLE_PROJECTS:
+            enabled = ((Button) control).getSelection();
+            ProjectsConfigSingleton.getConfig().setEnabled(enabled);
+            break;
+          case WIDGET_ID_PROJECT_MANDATORY:
+            projectMandatory = ((Button) control).getSelection();
+            ProjectsConfigSingleton.getConfig().setProjectMandatory(projectMandatory);
+            break;
+          case WIDGET_ID_ENVIRONMENT_MANDATORY:
+            environmentMandatory = ((Button) control).getSelection();
+            ProjectsConfigSingleton.getConfig().setEnvironmentMandatory(environmentMandatory);
+            break;
+          case WIDGET_ID_DEFAULT_PROJECT:
+            String defProject = ((ComboVar) control).getText();
+            if (!StringUtils.isEmpty(defProject)) {
+              boolean defParentPrjExists = ProjectsUtil.projectExists(defProject);
+              if (!defParentPrjExists) {
+                MessageBox box =
+                    new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_ERROR);
+                box.setText(
+                    BaseMessages.getString(PKG, "ProjectConfig.ProjectNotExists.Error.Header"));
+                box.setMessage(
+                    BaseMessages.getString(
+                        PKG,
+                        "ProjectConfig.ProjectNotExists.DefaultProject.Error.Message",
+                        defProject));
+                box.open();
+              } else {
+                defaultProject = defProject;
+                ProjectsConfigSingleton.getConfig().setDefaultProject(defaultProject);
+              }
+            }
+            break;
+          case WIDGET_ID_DEFAULT_ENVIRONMENT:
+            defaultEnvironment = ((TextVar) control).getText();
+            ProjectsConfigSingleton.getConfig().setDefaultEnvironment(defaultEnvironment);
+            break;
+          case WIDGET_ID_STANDARD_PARENT_PROJECT:
+            String stdParentProject = ((ComboVar) control).getText();
+            if (!StringUtils.isEmpty(stdParentProject)) {
+              boolean stdParentPrjExists = ProjectsUtil.projectExists(stdParentProject);
+              if (!stdParentPrjExists) {
+                MessageBox box =
+                    new MessageBox(HopGui.getInstance().getShell(), SWT.OK | SWT.ICON_ERROR);
+                box.setText(
+                    BaseMessages.getString(PKG, "ProjectConfig.ProjectNotExists.Error.Header"));
+                box.setMessage(
+                    BaseMessages.getString(
+                        PKG,
+                        "ProjectConfig.ProjectNotExists.StandardProject.Error.Message",
+                        stdParentProject));
+                box.open();
+              } else {
+                standardParentProject = stdParentProject;
+                ProjectsConfigSingleton.getConfig().setStandardParentProject(standardParentProject);
+              }
+            }
+            break;
+          case WIDGET_ID_STANDARD_PROJECTS_FOLDER:
+            standardProjectsFolder = ((TextVar) control).getText();
+            ProjectsConfigSingleton.getConfig().setStandardProjectsFolder(standardProjectsFolder);
+            break;
+          case WIDGET_ID_DEFAULT_PROJECT_CONFIG_FILENAME:
+            defaultProjectConfigFile = ((TextVar) control).getText();
+            ProjectsConfigSingleton.getConfig()
+                .setDefaultProjectConfigFile(defaultProjectConfigFile);
+            break;
+          case WIDGET_ID_SORT_BY_NAME_LAST_USED_PROJECTS:
+            sortByNameLastUsedProjects = ((Button) control).getSelection();
+            ProjectsConfigSingleton.getConfig()
+                .setSortByNameLastUsedProjects(sortByNameLastUsedProjects);
+            break;
+          case WIDGET_ID_CLEAR_DB_CACHE:
+            clearingDbCacheWhenSwitching = ((Button) control).getSelection();
+            ProjectsConfigSingleton.getConfig()
+                .setClearingDbCacheWhenSwitching(clearingDbCacheWhenSwitching);
+            break;
+          default:
+            break;
+        }
+      }
+      // Save the project...
+      //
+      try {
+        ProjectsConfigSingleton.saveConfig();
+      } catch (Exception e) {
+        new ErrorDialog(
+            HopGui.getInstance().getShell(),
+            BaseMessages.getString(PKG, "ProjectConfig.SavingOption.ErrorDialog.Header"),
+            BaseMessages.getString(PKG, "ProjectConfig.SavingOption.ErrorDialog.Message"),
+            e);
+      }
     }
   }
 

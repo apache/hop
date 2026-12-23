@@ -52,6 +52,17 @@ public final class DownloadedJdbcDriver {
    */
   public static DownloadedJdbcDriver load(
       DriverDownload download, String driverClass, Path cacheFolder) throws Exception {
+    Path jar = downloadJar(download, cacheFolder);
+    URLClassLoader loader =
+        new URLClassLoader(
+            new URL[] {jar.toUri().toURL()}, DownloadedJdbcDriver.class.getClassLoader());
+    Driver driver =
+        (Driver) Class.forName(driverClass, true, loader).getDeclaredConstructor().newInstance();
+    return new DownloadedJdbcDriver(driver);
+  }
+
+  /** Fetch the same driver for a forked JVM without loading it in the test JVM. */
+  public static Path downloadJar(DriverDownload download, Path cacheFolder) throws Exception {
     String[] coordinate = download.getMavenCoordinate().split(":");
     String groupId = coordinate[0];
     String artifactId = coordinate[1];
@@ -82,12 +93,7 @@ public final class DownloadedJdbcDriver {
       }
       Files.move(partial, jar, StandardCopyOption.REPLACE_EXISTING);
     }
-    URLClassLoader loader =
-        new URLClassLoader(
-            new URL[] {jar.toUri().toURL()}, DownloadedJdbcDriver.class.getClassLoader());
-    Driver driver =
-        (Driver) Class.forName(driverClass, true, loader).getDeclaredConstructor().newInstance();
-    return new DownloadedJdbcDriver(driver);
+    return jar;
   }
 
   /**

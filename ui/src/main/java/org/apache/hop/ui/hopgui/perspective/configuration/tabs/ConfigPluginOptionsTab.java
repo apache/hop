@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.config.plugin.ConfigPluginType;
+import org.apache.hop.core.config.plugin.IConfigOptions;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiRegistry;
 import org.apache.hop.core.gui.plugin.tab.GuiTab;
@@ -149,7 +150,11 @@ public class ConfigPluginOptionsTab {
    * widgets are enabled until the user changes something.
    */
   static void attachWidgetsListener(GuiCompositeWidgets compositeWidgets, Object pluginSourceData) {
-    GuiCompositeWidgets.listenerOf(pluginSourceData)
+    final var source =
+        pluginSourceData instanceof IConfigOptions options
+            ? options.createGuiWidgetsListener()
+            : pluginSourceData;
+    GuiCompositeWidgets.listenerOf(source)
         .ifPresent(
             listener -> {
               // This listener saves the changed values immediately, so we don't have to worry

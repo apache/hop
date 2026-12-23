@@ -35,7 +35,6 @@ import org.apache.hop.projects.config.ProjectsConfig;
 import org.apache.hop.projects.config.ProjectsConfigSingleton;
 import org.apache.hop.projects.project.Project;
 import org.apache.hop.projects.project.ProjectConfig;
-import org.apache.hop.ui.core.gui.HopNamespace;
 
 /**
  * Writes a single-file JSON export of hop metadata (connections, run configurations, etc.) for a
@@ -57,7 +56,7 @@ public final class ProjectsMetadataExporter {
    */
   public static void autoExportActiveProjectIfEnabled(ILogChannel log, IVariables variables) {
     try {
-      String projectName = resolveActiveProjectName(variables);
+      String projectName = ProjectsNamespace.getNamespace();
       if (StringUtils.isEmpty(projectName)) {
         return;
       }
@@ -184,19 +183,5 @@ public final class ProjectsMetadataExporter {
       String separator = home.endsWith("/") || home.endsWith("\\") ? "" : "/";
       return home + separator + resolved;
     }
-  }
-
-  private static String resolveActiveProjectName(IVariables variables) {
-    String projectName = HopNamespace.getNamespace();
-    if (StringUtils.isNotEmpty(projectName)) {
-      return projectName;
-    }
-    if (variables != null) {
-      projectName = variables.getVariable(Defaults.VARIABLE_HOP_PROJECT_NAME);
-      if (StringUtils.isNotEmpty(projectName)) {
-        return projectName;
-      }
-    }
-    return System.getProperty(Defaults.VARIABLE_HOP_PROJECT_NAME);
   }
 }

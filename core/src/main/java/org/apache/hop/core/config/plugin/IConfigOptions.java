@@ -32,4 +32,13 @@ public interface IConfigOptions {
   boolean handleOption(
       ILogChannel log, IHasHopMetadataProvider metadataProvider, IVariables variables)
       throws HopException;
+
+  /**
+   * Called only by the configuration GUI. By default the model itself may implement a widgets
+   * listener. Headless plugins can instead create a separate listener here, keeping UI types out of
+   * the model's interfaces and method signatures when the CLI reflects on it.
+   */
+  default Object createGuiWidgetsListener() {
+    return this;
+  }
 }
