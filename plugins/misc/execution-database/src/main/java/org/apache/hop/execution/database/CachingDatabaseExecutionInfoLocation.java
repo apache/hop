@@ -192,6 +192,7 @@ public class CachingDatabaseExecutionInfoLocation extends BaseCachingExecutionIn
     this.actualConnectionName = location.actualConnectionName;
     this.actualSchemaName = location.actualSchemaName;
     this.actualTableName = location.actualTableName;
+    this.projectIdColumnPresent = false; // checked by initialize()
   }
 
   @Override

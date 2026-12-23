@@ -251,7 +251,12 @@ class McpHttpServerTest {
         .path("tools")
         .forEach(tool -> names.add(tool.path("name").asText()));
     assertEquals(
-        List.of(McpReadTools.LIST_NODES, McpReadTools.GET_NODE, McpReadTools.SEARCH_NODES), names);
+        List.of(
+            McpReadTools.LIST_NODES,
+            McpReadTools.GET_NODE,
+            McpReadTools.SEARCH_NODES,
+            McpComponentTools.GET_COMPONENT_SCHEMA),
+        names);
 
     ObjectNode params = JSON.createObjectNode();
     params.put("name", McpReadTools.GET_NODE);

@@ -35,7 +35,6 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.Result;
-import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogLevel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -79,8 +78,7 @@ class ActionFtpPutExecutionTest {
     }
   }
 
-  @BeforeEach
-  void emptyTheServer() throws Exception {
+  private void emptyTheServer() throws Exception {
     try (var entries = Files.list(serverRoot)) {
       for (Path entry : entries.toList()) {
         try (var tree = Files.walk(entry)) {
@@ -93,7 +91,7 @@ class ActionFtpPutExecutionTest {
   }
 
   @BeforeEach
-  void setUp() throws HopException {
+  void setUp() throws Exception {
     action = new ActionFtpPut("Test Put a file with FTP");
     action.setUserName("user");
     action.setPassword("password");
@@ -103,6 +101,7 @@ class ActionFtpPutExecutionTest {
     action.setLocalDirectory("/tmp");
 
     HopEnvironment.init();
+    emptyTheServer();
   }
 
   @Test

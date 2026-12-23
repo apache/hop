@@ -131,8 +131,9 @@ public final class HopWebAuditPaths {
       }
       File probe = new File(dir, ".hop-write-test");
       Files.writeString(probe.toPath(), "ok");
-      //noinspection ResultOfMethodCallIgnored
-      probe.delete();
+      if (!probe.delete()) {
+        probe.deleteOnExit();
+      }
       File users = new File(dir, "users");
       if (!users.exists()) {
         //noinspection ResultOfMethodCallIgnored

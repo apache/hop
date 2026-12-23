@@ -50,7 +50,7 @@ public final class FailureClassifier {
 
   /** A fully qualified exception or error class name, as printed in a stack trace. */
   private static final Pattern EXCEPTION_CLASS_NAME =
-      Pattern.compile("\\b((?:[a-z_$][\\w$]*\\.)+[A-Z][\\w$]*(?:Exception|Error))(?=[:\\s]|$)");
+      Pattern.compile("\\b((?:[a-z_$][\\w$]*\\.)++[A-Z][\\w$]*(?:Exception|Error))(?=[:\\s]|$)");
 
   private static final Map<String, FailureCategory> CLASS_RULES =
       Map.ofEntries(

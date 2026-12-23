@@ -157,7 +157,7 @@ public class ExecCql extends ActionBase implements IAction {
           for (String command : commands) {
             // Cleanup command: replace leading and trailing whitespaces and newlines
             //
-            String cql = command.replaceFirst("^\\s+", "").replaceFirst("\\s+$", "");
+            String cql = command.strip();
 
             // Only execute if the statement is not empty
             //

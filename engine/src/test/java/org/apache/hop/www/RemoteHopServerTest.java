@@ -333,4 +333,17 @@ class RemoteHopServerTest {
     // the delay grows (fibonacci-style) with the number of attempts
     assertTrue(RemoteHopServer.getDelay(3, 1000) >= 3000);
   }
+
+  @Test
+  void theEncodingOfAnXmlDeclarationIsItsNameOnly() {
+    assertEquals(
+        "ISO-8859-1",
+        RemoteHopServer.getXmlEncoding(
+            "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><pipeline name=\"load\"/>"));
+  }
+
+  @Test
+  void xmlWithoutADeclarationIsUtf8() {
+    assertEquals("UTF-8", RemoteHopServer.getXmlEncoding("<pipeline name=\"load\"/>"));
+  }
 }

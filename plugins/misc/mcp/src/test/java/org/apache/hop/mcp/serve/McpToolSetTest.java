@@ -185,7 +185,10 @@ class McpToolSetTest {
     McpToolSet toolSet = project(Set.of(McpScope.READ)).knowledgeStore(null).build();
     List<SyncToolSpecification> tools = toolSet.tools(server.getJsonMapper());
     assertEquals(
-        List.of(McpMetadataTools.GET_METADATA_SCHEMA, McpValidateTools.VALIDATE_FILE),
+        List.of(
+            McpComponentTools.GET_COMPONENT_SCHEMA,
+            McpMetadataTools.GET_METADATA_SCHEMA,
+            McpValidateTools.VALIDATE_FILE),
         names(tools));
     String instructions = toolSet.instructions(server.getJsonMapper());
     assertFalse(instructions.contains(McpReadTools.LIST_NODES), instructions);

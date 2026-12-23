@@ -73,6 +73,11 @@ public final class McpStdioServer {
     }
     instructions.append(
         " Values such as passwords, connection settings and variable values are never served.");
+    if (offers(tools, McpComponentTools.GET_COMPONENT_SCHEMA)) {
+      instructions.append(
+          " get_component_schema gives the property keys of a transform or action plugin, which"
+              + " configure_transform and configure_action take.");
+    }
     if (offers(tools, McpMetadataTools.GET_METADATA_SCHEMA)) {
       instructions.append(
           " get_metadata_schema lists the metadata types and gives the JSON schema of one.");

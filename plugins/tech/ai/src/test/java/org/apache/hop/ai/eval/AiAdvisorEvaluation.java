@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -169,7 +170,9 @@ class AiAdvisorEvaluation {
     List<String> only =
         Utils.isEmpty(env("HOP_AI_EVAL_CASES"))
             ? List.of()
-            : List.of(env("HOP_AI_EVAL_CASES").split("\\s*,\\s*"));
+            : Arrays.stream(env("HOP_AI_EVAL_CASES").strip().split(","))
+                .map(String::strip)
+                .toList();
 
     StringBuilder report = new StringBuilder();
     report

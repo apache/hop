@@ -65,6 +65,7 @@ public class HopMetadataBase implements IHopMetadata, IDialogEditable {
     this();
     this.name = b.getName();
     this.virtualPath = b.getVirtualPath();
+    this.metadataProviderName = b.getMetadataProviderName();
   }
 
   @Override

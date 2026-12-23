@@ -76,6 +76,32 @@
       "openWorldHint" : false
     }
   }, {
+    "name" : "get_component_schema",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "enum" : [ "transform", "action" ]
+        },
+        "pluginId" : {
+          "type" : "string",
+          "description" : "The id of the plugin, such as TableInput or SQL"
+        },
+        "xmlSchema" : {
+          "type" : "boolean",
+          "description" : "true to return the XML Schema as well; false by default"
+        }
+      },
+      "required" : [ "kind", "pluginId" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
     "name" : "get_metadata_schema",
     "inputSchema" : {
       "type" : "object",

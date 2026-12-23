@@ -39,7 +39,9 @@ public class MemoryGroupByData extends BaseTransformData implements ITransformDa
     }
 
     public boolean equals(Object obj) {
-      HashEntry entry = (HashEntry) obj;
+      if (!(obj instanceof HashEntry entry)) {
+        return false;
+      }
 
       try {
         return groupMeta.compare(groupData, entry.groupData) == 0;

@@ -564,4 +564,12 @@ class HopDagSettingsTest {
         doc.indexOf(HopAirflowBundle.DAG_DOC_TASKS + "PER_ACTION"),
         doc.indexOf(HopAirflowBundle.DAG_DOC_TASKS));
   }
+
+  @Test
+  void theLettersAfterADayNumberAreNoPartOfIt() {
+    assertEquals("15", HopDagSettings.withoutDayLetters("15W"));
+    assertEquals("3", HopDagSettings.withoutDayLetters("3lw"));
+    assertEquals("LW", HopDagSettings.withoutDayLetters("LW"));
+    assertEquals("MON", HopDagSettings.withoutDayLetters("MON"));
+  }
 }

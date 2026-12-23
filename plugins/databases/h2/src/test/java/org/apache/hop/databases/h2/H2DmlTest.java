@@ -115,7 +115,7 @@ class H2DmlTest {
     int rounds = Integer.getInteger("hop.dml.benchmark.rounds", 5);
     java.util.regex.Pattern line =
         java.util.regex.Pattern.compile(
-            "^(.+?)\\s+\\d+ rows,\\s+(\\d+) rows/statement:\\s+(\\d+) ms");
+            "^(.*?\\S)\\s++\\d++ rows,\\s++(\\d++) rows/statement:\\s++(\\d++) ms");
     java.util.Map<String, java.util.List<Long>> millis = new java.util.TreeMap<>();
     try (Connection connection =
         DriverManager.getConnection("jdbc:h2:mem:dmlrepeat;DB_CLOSE_DELAY=-1")) {

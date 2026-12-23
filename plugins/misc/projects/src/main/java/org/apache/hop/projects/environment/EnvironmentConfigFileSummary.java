@@ -40,7 +40,7 @@ public final class EnvironmentConfigFileSummary {
   public static final String MASKED_VALUE = "********";
 
   private static final Pattern SECRET_NAME =
-      Pattern.compile("(?i).*(password|passwd|secret|token|credential).*");
+      Pattern.compile("(?i)password|passwd|secret|token|credential");
 
   private enum State {
     OK,
@@ -218,7 +218,7 @@ public final class EnvironmentConfigFileSummary {
 
   private static boolean maskValue(DescribedVariable variable) {
     String name = variable.getName();
-    if (name != null && SECRET_NAME.matcher(name).matches()) {
+    if (name != null && SECRET_NAME.matcher(name).find()) {
       return true;
     }
     String value = variable.getValue();

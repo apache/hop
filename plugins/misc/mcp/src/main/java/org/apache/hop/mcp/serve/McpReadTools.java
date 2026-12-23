@@ -107,14 +107,16 @@ public final class McpReadTools {
 
   /**
    * The tools, as far as the store can answer them: the nodes of the harvest when there is a store,
-   * search only for a store that can search, the metadata schemas when there is metadata to
-   * describe, and validate_file when there is a project whose files it can validate.
+   * search only for a store that can search, the property keys of the transform and action plugins,
+   * the metadata schemas when there is metadata to describe, and validate_file when there is a
+   * project whose files it can validate.
    */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
     if (connection != null) {
       tools.addAll(harvestSpecifications(jsonMapper));
     }
+    tools.add(McpComponentTools.specification(jsonMapper));
     if (metadataProvider != null) {
       tools.add(McpMetadataTools.schemaTool(jsonMapper, metadataProvider));
     }

@@ -143,7 +143,7 @@ public final class VfsPathShapes {
   private static Map<String, String> parseTable(String table) {
     Map<String, String> expected = new LinkedHashMap<>();
     for (String rawLine : table.split("\n")) {
-      String line = rawLine.replaceAll("\\s{2,}#.*$", "").strip();
+      String line = withoutComment(rawLine).strip();
       if (line.isEmpty() || line.startsWith("#")) {
         continue;
       }
@@ -157,6 +157,20 @@ public final class VfsPathShapes {
       expected.put(cells[0].strip(), cells[1].strip());
     }
     return expected;
+  }
+
+  /** A line without its comment: a # after two or more spaces, and all that follows it. */
+  private static String withoutComment(String line) {
+    for (int hash = line.indexOf('#'); hash >= 0; hash = line.indexOf('#', hash + 1)) {
+      int start = hash;
+      while (start > 0 && Character.isWhitespace(line.charAt(start - 1))) {
+        start--;
+      }
+      if (hash - start >= 2) {
+        return line.substring(0, start);
+      }
+    }
+    return line;
   }
 
   private static void assertEvery(Map<String, String> actual, String table, String what) {

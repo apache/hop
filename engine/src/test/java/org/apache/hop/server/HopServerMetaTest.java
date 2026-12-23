@@ -19,6 +19,8 @@ package org.apache.hop.server;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.mockito.Mockito.spy;
 
 import java.util.ArrayList;
@@ -30,6 +32,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.util.EnvUtil;
 import org.apache.hop.utils.TestUtils;
+import org.apache.hop.www.SslConfiguration;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -78,5 +81,24 @@ class HopServerMetaTest {
     HopServerMeta serverOther = new HopServerMeta();
     serverOther.setName("something else");
     TestUtils.checkEqualsHashCodeConsistency(server, serverOther);
+  }
+
+  @Test
+  void aCopyKeepsItsOwnSslConfiguration() {
+    HopServerMeta server = new HopServerMeta();
+    server.setSslMode(true);
+    SslConfiguration sslConfig = new SslConfiguration();
+    sslConfig.setKeyStore("/keys/server.jks");
+    sslConfig.setKeyStorePassword("store-secret");
+    server.setSslConfig(sslConfig);
+
+    HopServerMeta copy = new HopServerMeta(server);
+
+    assertNotNull(copy.getSslConfig());
+    assertNotSame(sslConfig, copy.getSslConfig());
+    assertEquals("/keys/server.jks", copy.getSslConfig().getKeyStore());
+    assertEquals("store-secret", copy.getSslConfig().getKeyStorePassword());
+    assertEquals("store-secret", copy.getSslConfig().getKeyPassword());
+    assertEquals(sslConfig.getKeyStoreType(), copy.getSslConfig().getKeyStoreType());
   }
 }

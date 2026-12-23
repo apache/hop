@@ -37,7 +37,7 @@ public abstract class VfsTestUtils {
   private static File baseDir;
 
   /** URL pattern */
-  private static final Pattern URL_PATTERN = Pattern.compile("[a-z]+://.*");
+  private static final Pattern URL_PATTERN = Pattern.compile("[a-z]://");
 
   /** Password pattern */
   private static final Pattern PASSWORD_PATTERN = Pattern.compile(":(?:[^/]+)@");

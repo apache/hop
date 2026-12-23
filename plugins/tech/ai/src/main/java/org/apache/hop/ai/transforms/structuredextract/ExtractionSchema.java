@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
@@ -116,7 +117,7 @@ public final class ExtractionSchema {
    */
   static String schemaName(String name) {
     String sanitized = name == null ? "" : name.trim().replaceAll("[^A-Za-z0-9_-]+", "_");
-    sanitized = sanitized.replaceAll("^_+|_+$", "");
+    sanitized = StringUtils.strip(sanitized, "_");
     if (sanitized.length() > MAX_SCHEMA_NAME_LENGTH) {
       sanitized = sanitized.substring(0, MAX_SCHEMA_NAME_LENGTH);
     }

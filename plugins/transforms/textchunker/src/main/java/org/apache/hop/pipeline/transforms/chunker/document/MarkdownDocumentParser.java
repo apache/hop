@@ -37,7 +37,7 @@ public final class MarkdownDocumentParser implements DocumentParser {
   private static final Pattern CLOSING_SEQUENCE = Pattern.compile("(?:^|[ \\t]+)#+[ \\t]*$");
 
   /** A code fence: up to 3 spaces of indentation, then 3 or more backticks or tildes. */
-  private static final Pattern FENCE = Pattern.compile("^ {0,3}(`{3,}|~{3,})(.*)$");
+  private static final Pattern FENCE = Pattern.compile("^ {0,3}(`{3,}+|~{3,}+)(.*)$");
 
   @Override
   public ContentType getContentType() {
