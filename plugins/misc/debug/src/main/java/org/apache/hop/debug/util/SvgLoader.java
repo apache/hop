@@ -49,7 +49,7 @@ public class SvgLoader {
     TranscoderInput input = new TranscoderInput(inputStream);
 
     ByteArrayOutputStream ostream = null;
-    try {
+    try (inputStream) {
       // Create the transcoder output.
       ostream = new ByteArrayOutputStream();
       TranscoderOutput output = new TranscoderOutput(ostream);
