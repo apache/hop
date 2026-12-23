@@ -19,6 +19,7 @@ package org.apache.hop.core.util;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Locale;
 import org.apache.commons.collections4.BidiMap;
 import org.apache.commons.collections4.bidimap.DualHashBidiMap;
 
@@ -320,7 +321,7 @@ public class DateDetector {
       return null;
     }
     for (Object regexp : getDateFormatToRegExps(locale).values()) {
-      if (dateString.toLowerCase().matches((String) regexp)) {
+      if (dateString.toLowerCase(Locale.ROOT).matches((String) regexp)) {
         return (String) getDateFormatToRegExps(locale).getKey(regexp);
       }
     }
@@ -341,7 +342,7 @@ public class DateDetector {
       return null;
     }
     String regex = (String) getDateFormatToRegExps(locale).get(desiredKey);
-    if (regex != null && dateString.toLowerCase().matches(regex)) {
+    if (regex != null && dateString.toLowerCase(Locale.ROOT).matches(regex)) {
       return desiredKey;
     } else {
       return detectDateFormat(dateString, locale);

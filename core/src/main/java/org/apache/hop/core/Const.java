@@ -2138,7 +2138,7 @@ public class Const {
         // Fall through to server OS (e.g. provider called outside a web request)
       }
     }
-    return getHopPlatformOs().startsWith("Darwin") || getSystemOs().toUpperCase().contains("OS X");
+    return getHopPlatformOs().startsWith("Darwin") || getSystemOs().toUpperCase(Locale.ROOT).contains("OS X");
   }
 
   /**
@@ -3108,7 +3108,7 @@ public class Const {
         filename.append('_');
       }
     }
-    return filename.toString().toLowerCase();
+    return filename.toString().toLowerCase(Locale.ROOT);
   }
 
   public static String createFilename(String directory, String name, String extension) {

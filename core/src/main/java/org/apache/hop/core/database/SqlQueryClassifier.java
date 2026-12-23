@@ -160,7 +160,7 @@ public final class SqlQueryClassifier {
       case "UPDATE", "MERGE", "UPSERT", "REPLACE" -> AffectedRows.UPDATED;
       case "DELETE" -> AffectedRows.DELETED;
       default -> {
-        String upperSql = sql.toUpperCase();
+        String upperSql = sql.toUpperCase(Locale.ROOT);
         if (databaseMeta.isSupportsCustomUpdateStmt() && upperSql.contains("UPDATE")) {
           yield AffectedRows.UPDATED;
         } else if (databaseMeta.isSupportsCustomDeleteStmt() && upperSql.contains("DELETE")) {

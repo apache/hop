@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.SortedSet;
@@ -2331,7 +2332,7 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
       return null;
     }
 
-    typeName = typeName.toLowerCase();
+    typeName = typeName.toLowerCase(Locale.ROOT);
     try {
       switch (typeName) {
         // Most dbs expose uuid as "UUID", sql server (native) as "UNIQUEIDENTIFIER"
@@ -2409,10 +2410,10 @@ public abstract class BaseDatabaseMeta implements Cloneable, IDatabase {
     }
     if (!metaData.storesMixedCaseIdentifiers()) {
       if (metaData.storesUpperCaseIdentifiers()) {
-        return identifier.toUpperCase();
+        return identifier.toUpperCase(Locale.ROOT);
       }
       if (metaData.storesLowerCaseIdentifiers()) {
-        return identifier.toLowerCase();
+        return identifier.toLowerCase(Locale.ROOT);
       }
     }
     return identifier;

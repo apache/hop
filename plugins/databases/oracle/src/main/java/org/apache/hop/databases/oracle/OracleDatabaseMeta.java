@@ -21,6 +21,7 @@ import java.sql.ResultSet;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
 import lombok.Getter;
@@ -717,15 +718,15 @@ public class OracleDatabaseMeta extends BaseDatabaseMeta implements IDatabase {
     if (dotPos == -1) {
       // if schema is not specified try to get sequence which belongs to current user
       sql =
-          "SELECT * FROM USER_SEQUENCES WHERE SEQUENCE_NAME = '" + sequenceName.toUpperCase() + "'";
+          "SELECT * FROM USER_SEQUENCES WHERE SEQUENCE_NAME = '" + sequenceName.toUpperCase(Locale.ROOT) + "'";
     } else {
       String schemaName = sequenceName.substring(0, dotPos);
       String seqName = sequenceName.substring(dotPos + 1);
       sql =
           "SELECT * FROM ALL_SEQUENCES WHERE SEQUENCE_NAME = '"
-              + seqName.toUpperCase()
+              + seqName.toUpperCase(Locale.ROOT)
               + "' AND SEQUENCE_OWNER = '"
-              + schemaName.toUpperCase()
+              + schemaName.toUpperCase(Locale.ROOT)
               + "'";
     }
     return sql;

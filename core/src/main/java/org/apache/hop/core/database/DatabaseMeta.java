@@ -24,6 +24,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.Callable;
@@ -1402,9 +1403,9 @@ public class DatabaseMeta extends HopMetadataBase implements Cloneable, IHopMeta
     }
 
     if (isForcingIdentifiersToLowerCase()) {
-      field = field.toLowerCase();
+      field = field.toLowerCase(Locale.ROOT);
     } else if (isForcingIdentifiersToUpperCase()) {
-      field = field.toUpperCase();
+      field = field.toUpperCase(Locale.ROOT);
     }
 
     // If the field already contains quotes, we don't touch it anymore, just return the same
@@ -1432,9 +1433,9 @@ public class DatabaseMeta extends HopMetadataBase implements Cloneable, IHopMeta
       return field;
     } else {
       if (iDatabase.isDefaultingToUppercase()) {
-        return field.toUpperCase();
+        return field.toUpperCase(Locale.ROOT);
       } else {
-        return field.toLowerCase();
+        return field.toLowerCase(Locale.ROOT);
       }
     }
   }

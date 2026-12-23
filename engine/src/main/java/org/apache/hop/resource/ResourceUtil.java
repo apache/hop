@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.zip.ZipEntry;
@@ -447,7 +448,7 @@ public class ResourceUtil {
     boolean workflowFile =
         type == HopMetadataPropertyType.WORKFLOW_FILE
             || (type == HopMetadataPropertyType.HOP_FILE
-                && realFilename.toLowerCase().endsWith(".hwf"));
+                && realFilename.toLowerCase(Locale.ROOT).endsWith(".hwf"));
 
     try {
       String bundledName;

@@ -17,6 +17,7 @@
 
 package org.apache.hop.core.diagram;
 
+import java.util.Locale;
 import java.util.Objects;
 import lombok.Getter;
 
@@ -55,7 +56,7 @@ public class DiagramExportFormat {
     if (formatId == null) {
       return null;
     }
-    String upper = formatId.trim().toUpperCase();
+    String upper = formatId.trim().toUpperCase(Locale.ROOT);
     if (upper.equals(SVG.getId())) {
       return SVG;
     }
@@ -71,7 +72,7 @@ public class DiagramExportFormat {
     if (upper.equals(DRAWIO.getId())) {
       return DRAWIO;
     }
-    return new DiagramExportFormat(upper, upper, upper.toLowerCase(), "application/octet-stream");
+    return new DiagramExportFormat(upper, upper, upper.toLowerCase(Locale.ROOT), "application/octet-stream");
   }
 
   @Override

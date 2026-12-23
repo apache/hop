@@ -20,6 +20,7 @@ package org.apache.hop.core.util;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -77,7 +78,7 @@ public class StorageUnitConverter {
     powerMap.put("B", 0);
     if (matcher.find()) {
       String number = matcher.group(1);
-      int pow = powerMap.get(matcher.group(2).toUpperCase());
+      int pow = powerMap.get(matcher.group(2).toUpperCase(Locale.ROOT));
       BigDecimal bytes = new BigDecimal(number);
       bytes = bytes.multiply(BigDecimal.valueOf(1024).pow(pow));
       returnValue = bytes.longValue();

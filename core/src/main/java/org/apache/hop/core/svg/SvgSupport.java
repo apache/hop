@@ -18,6 +18,7 @@
 package org.apache.hop.core.svg;
 
 import java.io.InputStream;
+import java.util.Locale;
 import org.apache.batik.anim.dom.SAXSVGDocumentFactory;
 import org.apache.batik.util.XMLResourceDescriptor;
 import org.w3c.dom.Document;
@@ -61,7 +62,7 @@ public class SvgSupport {
 
   /** Check by file name if image is SVG. */
   public static boolean isSvgName(String name) {
-    return name.toLowerCase().endsWith(SVG_EXTENSION);
+    return name.toLowerCase(Locale.ROOT).endsWith(SVG_EXTENSION);
   }
 
   /** Converts SVG file name to PNG. */
@@ -74,7 +75,7 @@ public class SvgSupport {
 
   /** Check by file name if image is PNG. */
   public static boolean isPngName(String name) {
-    return name.toLowerCase().endsWith(PNG_EXTENSION);
+    return name.toLowerCase(Locale.ROOT).endsWith(PNG_EXTENSION);
   }
 
   /** Converts PNG file name to SVG. */

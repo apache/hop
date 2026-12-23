@@ -363,14 +363,14 @@ public abstract class BasePluginType<T extends Annotation> implements IPluginTyp
 
   private static void addSearchTerm(Set<String> terms, String term) {
     if (StringUtils.isNotEmpty(term)) {
-      terms.add(term.toLowerCase());
+      terms.add(term.toLowerCase(Locale.ROOT));
     }
   }
 
   private static void collectEnglishAlias(
       Set<String> aliases, Set<String> alreadyMatched, String englishTerm) {
     if (StringUtils.isNotEmpty(englishTerm)
-        && !alreadyMatched.contains(englishTerm.toLowerCase())) {
+        && !alreadyMatched.contains(englishTerm.toLowerCase(Locale.ROOT))) {
       aliases.add(englishTerm);
     }
   }
@@ -578,7 +578,7 @@ public abstract class BasePluginType<T extends Annotation> implements IPluginTyp
       return getCodedTranslation(input);
     } else {
       for (final Locale locale : GlobalMessageUtil.getActiveLocales()) {
-        String alt = localizedMap.get(locale.toString().toLowerCase());
+        String alt = localizedMap.get(locale.toString().toLowerCase(Locale.ROOT));
         if (!Utils.isEmpty(alt)) {
           return alt;
         }

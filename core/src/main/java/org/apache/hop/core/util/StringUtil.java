@@ -23,6 +23,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import org.apache.hop.core.Const;
@@ -414,7 +415,7 @@ public class StringUtil {
     }
 
     if (uppercase) {
-      return buffer.toString().toUpperCase();
+      return buffer.toString().toUpperCase(Locale.ROOT);
     }
 
     return buffer.toString();
