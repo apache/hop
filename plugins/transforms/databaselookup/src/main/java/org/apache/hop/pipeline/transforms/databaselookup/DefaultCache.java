@@ -152,7 +152,11 @@ public class DefaultCache implements DatabaseLookupData.ICache {
     // into the cache there is no limit: a cache size set before load-all was switched on must not
     // throw out rows that will never be read again.
     int cacheSize = meta.getCacheSize();
-    if (!meta.isLoadingAllDataInCache() && cacheSize > 0 && map.size() > cacheSize) {
+    boolean loadingAll =
+        data.loadingAllDataInCache != null
+            ? data.loadingAllDataInCache
+            : meta.isLoadingAllDataInCache();
+    if (!loadingAll && cacheSize > 0 && map.size() > cacheSize) {
       Iterator<RowMetaAndData> eldest = map.keySet().iterator();
       while (map.size() > cacheSize && eldest.hasNext()) {
         eldest.next();

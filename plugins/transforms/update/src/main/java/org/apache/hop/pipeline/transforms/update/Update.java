@@ -268,7 +268,7 @@ public class Update extends BaseTransform<UpdateMeta, UpdateData> {
    * database".
    */
   private boolean isLookingUp() {
-    return !meta.isSkipLookup() && !data.compareInDatabase;
+    return !data.skipLookup && !data.compareInDatabase;
   }
 
   /**
@@ -307,6 +307,24 @@ public class Update extends BaseTransform<UpdateMeta, UpdateData> {
     if (first) {
       first = false;
 
+      Boolean fromVariable = meta.resolveSkipLookupVariable(this);
+      data.skipLookup = fromVariable != null ? fromVariable : meta.isSkipLookup();
+
+      if (fromVariable != null) {
+        logBasic(
+            BaseMessages.getString(
+                PKG,
+                "Update.Log.SkipLookupFromVariable",
+                meta.getSkipLookupVariable(),
+                Boolean.toString(fromVariable)));
+      } else if (!Utils.isEmpty(meta.getSkipLookupVariable()) && isDetailed()) {
+        logDetailed(
+            BaseMessages.getString(
+                PKG,
+                "Update.Log.SkipLookupVariableNotDefined",
+                meta.getSkipLookupVariable(),
+                Boolean.toString(data.skipLookup)));
+      }
       // What's the output Row format?
       data.outputRowMeta = getInputRowMeta().clone();
       meta.getFields(data.outputRowMeta, getTransformName(), null, null, this, metadataProvider);
@@ -1424,7 +1442,8 @@ public class Update extends BaseTransform<UpdateMeta, UpdateData> {
         logError(BaseMessages.getString(PKG, "Update.Init.ConnectionMissing", getTransformName()));
         return false;
       }
-      String conflict = meta.getCompareInDatabaseConflict();
+      String conflict = meta.getCompareInDatabaseConflict(this);
+
       if (conflict != null) {
         logError(BaseMessages.getString(PKG, conflict));
         return false;

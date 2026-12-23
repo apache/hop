@@ -61,6 +61,10 @@ public class DatabaseLookupData extends BaseTransformData implements ITransformD
   /** "No lookup found in schema.table", with the variables resolved once. */
   String lookupFailurePrefix;
 
+  Boolean cached;
+
+  Boolean loadingAllDataInCache;
+
   public DatabaseLookupData() {
     super();
 

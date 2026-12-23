@@ -32,6 +32,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.core.row.value.ValueMetaBoolean;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
@@ -97,6 +98,12 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
       injectionKeyDescription = "UpdateMeta.Injection.SkipLookup",
       injectionKey = "SKIP_LOOKUP")
   private boolean skipLookup;
+
+  @HopMetadataProperty(
+      key = "skip_lookup_variable",
+      injectionKeyDescription = "UpdateMeta.Injection.SkipLookupVariable",
+      injectionKey = "SKIP_LOOKUP_VARIABLE")
+  private String skipLookupVariable;
 
   /**
    * Compare the values in the database instead of looking them up first: no SELECT runs, and the
@@ -173,6 +180,36 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
     return Math.max(1, Const.toInt(expanded != null ? expanded : resolved.trim(), 1));
   }
 
+  /**
+   * @return the value of the skip lookup variable, or null when no variable is set or it is not
+   *     defined (the checkbox applies then)
+   */
+  public Boolean resolveBooleanVariable(String variableName, IVariables variables) {
+    if (Utils.isEmpty(variableName)) {
+      return null;
+    }
+    String name = variableName.trim();
+    String expression = name.startsWith("${") ? name : "${" + name + "}";
+    String value = variables.resolve(expression);
+    // Undefined variable: resolve() gives back the expression
+    if (Utils.isEmpty(value) || value.equals(expression)) {
+      return null;
+    }
+    return ValueMetaBase.convertStringToBoolean(value.trim());
+  }
+
+  public Boolean resolveSkipLookupVariable(IVariables variables) {
+    return resolveBooleanVariable(skipLookupVariable, variables);
+  }
+
+  /**
+   * @return the effective "skip lookup": the variable when it is defined, otherwise the checkbox
+   */
+  public boolean isSkipLookup(IVariables variables) {
+    Boolean fromVariable = resolveSkipLookupVariable(variables);
+    return fromVariable != null ? fromVariable : skipLookup;
+  }
+
   public UpdateMeta() {
     super();
     lookupField = new UpdateLookupField();
@@ -196,8 +233,8 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
    *
    * @return the message key of the conflict, or null when the options can be used together
    */
-  public String getCompareInDatabaseConflict() {
-    if (!compareInDatabase || skipLookup) {
+  public String getCompareInDatabaseConflict(IVariables variables) {
+    if (!compareInDatabase || isSkipLookup(variables)) {
       return null;
     }
     if (!errorIgnored) {
@@ -486,7 +523,7 @@ public class UpdateMeta extends BaseTransformMeta<Update, UpdateData> {
       remarks.add(cr);
     }
 
-    String compareConflict = getCompareInDatabaseConflict();
+    String compareConflict = getCompareInDatabaseConflict(variables);
     if (compareConflict != null) {
       remarks.add(
           new CheckResult(

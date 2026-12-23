@@ -49,6 +49,8 @@ class DatabaseLookupDataTest {
     assertFalse(data.isCanceled);
     assertFalse(data.allEquals);
     assertFalse(data.hasDBCondition);
+    assertNull(data.cached);
+    assertNull(data.loadingAllDataInCache);
   }
 
   @Test
@@ -69,6 +71,8 @@ class DatabaseLookupDataTest {
     data.allEquals = true;
     data.hasDBCondition = true;
     data.isCanceled = true;
+    data.cached = Boolean.TRUE;
+    data.loadingAllDataInCache = Boolean.FALSE;
 
     assertTrue(data.allEquals);
     assertTrue(data.hasDBCondition);
@@ -76,5 +80,7 @@ class DatabaseLookupDataTest {
     assertEquals(0, data.keynrs[0]);
     assertEquals(DatabaseLookupMeta.CONDITION_EQ, data.conditions[0]);
     assertInstanceOf(DefaultCache.class, data.cache);
+    assertTrue(data.cached);
+    assertFalse(data.loadingAllDataInCache);
   }
 }
