@@ -184,13 +184,13 @@
               "properties" : {
                 "type" : "object",
                 "additionalProperties" : {
-                  "type" : [ "string", "number", "boolean" ]
+                  "type" : [ "string", "number", "boolean", "array" ]
                 },
-                "description" : "add_transform, configure_transform: properties by their key, dotted for a nested one (file.name)"
+                "description" : "add_transform, configure_transform: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them)"
               },
               "transformXml" : {
                 "type" : "string",
-                "description" : "replace_transform, optional for add_transform: a <transform> element to take the settings from"
+                "description" : "replace_transform, optional for add_transform: a <transform> element of the same plugin to take the settings from"
               },
               "from" : {
                 "type" : "string",
@@ -276,13 +276,13 @@
               "properties" : {
                 "type" : "object",
                 "additionalProperties" : {
-                  "type" : [ "string", "number", "boolean" ]
+                  "type" : [ "string", "number", "boolean", "array" ]
                 },
-                "description" : "add_action, configure_action: properties by their key, dotted for a nested one (file.name)"
+                "description" : "add_action, configure_action: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them)"
               },
               "actionXml" : {
                 "type" : "string",
-                "description" : "replace_action: an <action> element to take the settings from"
+                "description" : "replace_action, optional for add_action: an <action> element of the same plugin to take the settings from"
               },
               "from" : {
                 "type" : "string",
