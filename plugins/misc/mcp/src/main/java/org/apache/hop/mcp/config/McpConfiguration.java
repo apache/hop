@@ -54,6 +54,10 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 @Getter
 @Setter
 public class McpConfiguration extends HopMetadataBase implements IHopMetadata {
+
+  /** Excluded files are matched ignoring case, also outside ASCII. */
+  private static final int IGNORE_CASE = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "McpConfiguration-Options";
 
   /** The redact patterns of a new configuration. */
@@ -293,15 +297,15 @@ public class McpConfiguration extends HopMetadataBase implements IHopMetadata {
   }
 
   /**
-   * The excluded files as a regular expression, with variables resolved; null when none are
-   * excluded.
+   * The excluded files as a regular expression, with variables resolved, that ignores case; null
+   * when none are excluded.
    */
   public Pattern excludedFilesPattern(IVariables variables) throws HopException {
     if (StringUtils.isBlank(excludedFiles)) {
       return null;
     }
     try {
-      return Pattern.compile(variables.resolve(excludedFiles));
+      return Pattern.compile(variables.resolve(excludedFiles), IGNORE_CASE);
     } catch (PatternSyntaxException e) {
       throw new HopException(
           "The excluded files of MCP configuration '"
@@ -309,6 +313,25 @@ public class McpConfiguration extends HopMetadataBase implements IHopMetadata {
               + "' are not a valid regular expression",
           e);
     }
+  }
+
+  /**
+   * Whether a path, relative to the project home, is one of the excluded files. Case is ignored,
+   * whatever flags the pattern has: on macOS and Windows, Archive/old.hpl is the file archive/.*
+   * leaves out.
+   *
+   * @param excludedFiles the excluded files, or null for none
+   * @param relativePath the path relative to the project home
+   */
+  public static boolean isExcluded(Pattern excludedFiles, String relativePath) {
+    if (excludedFiles == null || relativePath == null) {
+      return false;
+    }
+    Pattern pattern =
+        (excludedFiles.flags() & IGNORE_CASE) == IGNORE_CASE
+            ? excludedFiles
+            : Pattern.compile(excludedFiles.pattern(), excludedFiles.flags() | IGNORE_CASE);
+    return pattern.matcher(relativePath).matches();
   }
 
   /**

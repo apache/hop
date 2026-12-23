@@ -18,10 +18,12 @@
 package org.apache.hop.mcp.serve;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.pipeline.edit.PipelineEdit;
@@ -168,5 +170,63 @@ class McpEditsTest {
         mapper.readTree(McpEdits.schema(false)).at("/items/properties/actionXml").isObject());
     assertTrue(
         mapper.readTree(McpEdits.schema(true)).at("/items/properties/evaluation").isMissingNode());
+  }
+
+  private static Map<String, Object> edit(String op, String from, String to) {
+    return Map.of("op", op, "from", from, "to", to);
+  }
+
+  @Test
+  void theOrderNoteComesWhenTheHopDeletesGoingFirstCanBeWhyAnEditIsBlocked() {
+    // A delete_hop after an edit that adds or renames a part, or adds a hop
+    for (String op :
+        List.of("add_transform", "add_action", "rename_transform", "rename_action", "add_hop")) {
+      List<Map<String, Object>> edits = List.of(Map.of("op", op), edit("delete_hop", "A", "B"));
+      assertEquals(McpEdits.DELETES_FIRST, McpEdits.orderNote(edits, 1), op);
+      assertNull(McpEdits.orderNote(edits, 0), op);
+    }
+    // A change_hop before a delete_hop of the same hop, named as the editor matches names
+    assertEquals(
+        McpEdits.DELETES_FIRST,
+        McpEdits.orderNote(
+            List.of(edit("change_hop", "A", "B"), edit("delete_hop", " a ", "B")), 0));
+  }
+
+  @Test
+  void noOrderNoteWhenTheOrderGivenIsTheOrderApplied() {
+    assertNull(
+        McpEdits.orderNote(List.of(edit("delete_hop", "A", "B"), Map.of("op", "add_hop")), 0));
+    assertNull(
+        McpEdits.orderNote(
+            List.of(Map.of("op", "move_transform"), edit("delete_hop", "A", "B")), 1));
+    assertNull(
+        McpEdits.orderNote(List.of(edit("delete_hop", "A", "B"), edit("change_hop", "A", "B")), 1));
+    assertNull(
+        McpEdits.orderNote(List.of(edit("change_hop", "A", "B"), edit("delete_hop", "A", "C")), 0));
+    assertNull(McpEdits.orderNote(List.of(Map.of("op", "add_hop")), 0));
+  }
+
+  @Test
+  void theOrderNoteSurvivesEditsThatAreNotObjects() {
+    List<Object> edits = new ArrayList<>();
+    edits.add("add_hop");
+    edits.add(Map.of());
+    edits.add(edit("delete_hop", "A", "B"));
+    assertNull(McpEdits.orderNote(edits, 0));
+    assertNull(McpEdits.orderNote(edits, 1));
+    assertNull(McpEdits.orderNote(edits, 2));
+  }
+
+  @Test
+  void theSchemaSaysTheHopDeletesGoFirst() throws Exception {
+    ObjectMapper mapper = new ObjectMapper();
+    for (boolean pipeline : List.of(true, false)) {
+      assertTrue(
+          mapper
+              .readTree(McpEdits.schema(pipeline))
+              .at("/description")
+              .asText()
+              .contains("every delete_hop is applied first"));
+    }
   }
 }

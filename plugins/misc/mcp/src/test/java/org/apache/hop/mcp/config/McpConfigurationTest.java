@@ -23,7 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
+import java.util.regex.Pattern;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.McpTestEnvironment;
 import org.apache.hop.metadata.serializer.json.JsonMetadataParser;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
@@ -90,5 +92,29 @@ class McpConfigurationTest {
     assertEquals("https://login.example.com", configuration.getOauthIssuer());
     assertEquals("hop", configuration.getOauthAudience());
     assertEquals("https://login.example.com/jwks", configuration.getOauthJwksUrl());
+  }
+
+  @Test
+  void excludedFilesAreMatchedIgnoringCase() throws Exception {
+    McpConfiguration configuration = new McpConfiguration();
+    configuration.setExcludedFiles("archive/.*");
+    Pattern pattern = configuration.excludedFilesPattern(new Variables());
+
+    assertTrue(McpConfiguration.isExcluded(pattern, "archive/old.hpl"));
+    assertTrue(McpConfiguration.isExcluded(pattern, "Archive/OLD.hpl"));
+    assertFalse(McpConfiguration.isExcluded(pattern, "load.hpl"));
+    assertFalse(McpConfiguration.isExcluded(pattern, null));
+    assertFalse(McpConfiguration.isExcluded(null, "archive/old.hpl"));
+
+    configuration.setExcludedFiles("\u00e4rchiv/.*");
+    assertTrue(
+        McpConfiguration.isExcluded(
+            configuration.excludedFilesPattern(new Variables()), "\u00c4RCHIV/old.hpl"));
+  }
+
+  @Test
+  void aPatternMadeElsewhereIsMatchedIgnoringCaseToo() {
+    assertTrue(McpConfiguration.isExcluded(Pattern.compile("archive/.*"), "ARCHIVE/old.hpl"));
+    assertFalse(McpConfiguration.isExcluded(Pattern.compile("archive/.*"), "load.hpl"));
   }
 }
