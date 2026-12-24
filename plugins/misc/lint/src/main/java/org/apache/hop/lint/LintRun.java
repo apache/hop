@@ -58,6 +58,13 @@ public class LintRun {
   /** The file or folder to lint. */
   private File target;
 
+  /**
+   * The file to read in place of the target file, or null to read the target. The findings are
+   * those of the target, as if it held this: the change of an agent's proposal, before it is
+   * written. The target need not exist then.
+   */
+  private File content;
+
   /** A hop-lint.yml to use instead of the project's, or null. */
   private File configFile;
 
@@ -142,8 +149,12 @@ public class LintRun {
    */
   public Outcome execute(IHopMetadataProvider metadataProvider, IVariables variables)
       throws Exception {
-    if (target == null || !target.exists()) {
+    if (target == null || (content == null && !target.exists())) {
       throw new IllegalArgumentException("Target does not exist: " + target);
+    }
+    if (content != null && (target.isDirectory() || !content.isFile())) {
+      throw new IllegalArgumentException(
+          "The content of a file is linted as a file, not a folder, and must exist: " + content);
     }
     checkRulePacks();
 
@@ -196,13 +207,13 @@ public class LintRun {
       HopLinter linter, IHopMetadataProvider metadataProvider, IVariables variables)
       throws Exception {
     String targetPath = target.getPath();
-    if (target.isFile()) {
+    if (target.isFile() || content != null) {
       // A file in a project is judged against the whole project, so it can be reported as
       // called by nothing; outside one there is nothing to judge it against.
       CustomRuleExecutor.setProjectIndex(
           linter.buildProjectIndex(targetPath, metadataProvider, variables));
       try {
-        return new ArrayList<>(linter.processFile(target, metadataProvider, variables));
+        return new ArrayList<>(linter.processFile(target, content, metadataProvider, variables));
       } finally {
         CustomRuleExecutor.setProjectIndex(null);
       }
