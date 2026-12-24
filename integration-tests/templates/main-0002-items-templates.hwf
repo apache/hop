@@ -101,12 +101,13 @@ fail() {
 
 echo "=== list ==="
 "$HOP_CLI" template list &gt; "$OUT/list.log" 2&gt;&amp;1
-for id in kafka-samples splunk-samples sftp-samples ssh-samples ftp-samples ldap-samples pgp-samples pgp-files-samples rest-samples mail-samples http-samples telnet-samples snmp-samples nagios-samples webservice-available-samples xml-samples; do
+for id in kafka-samples splunk-samples sftp-samples ssh-samples ftp-samples ldap-samples pgp-samples pgp-files-samples rest-samples mail-samples http-samples telnet-samples snmp-samples nagios-samples webservice-available-samples xml-samples \
+    cratedb-samples oracle-samples snowflake-samples teradata-samples as400-samples mssql-samples mysql-samples aws-samples; do
   if ! grep -qE "^samples +$id +1\.0\.0 +items" "$OUT/list.log"; then
     fail "$id is not listed as an items template"
   fi
 done
-grep -cE "^samples +[a-z-]+ +1\.0\.0 +items" "$OUT/list.log" | sed 's/$/ items templates listed/'
+grep -cE "^samples +[a-z0-9-]+ +1\.0\.0 +items" "$OUT/list.log" | sed 's/$/ items templates listed/'
 
 echo "=== a project and an environment ==="
 "$HOP_CLI" conf -pc -p it-items -ph "$HOME_DIR" &gt; "$OUT/project.log" 2&gt;&amp;1 || fail "the project could not be created"

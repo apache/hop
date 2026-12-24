@@ -71,8 +71,9 @@ The samples catalog holds `hop-samples`: the samples project as a project templa
 hop template apply hop-samples --new-project my-samples --home /path/to/my-samples
 ----
 +
-Plugins with samples that need a server, credentials or another setting of your own also offer their samples as an items template, one per plugin: `kafka-samples`, `splunk-samples`, `sftp-samples`, `ssh-samples`, `ftp-samples`, `ldap-samples`, `pgp-samples`, `pgp-files-samples`, `rest-samples`, `mail-samples`, `http-samples`, `telnet-samples`, `snmp-samples`, `nagios-samples`, `webservice-available-samples` and `xml-samples`.
+Plugins with samples that need a server, credentials or another setting of your own also offer their samples as an items template, one per plugin: `kafka-samples`, `splunk-samples`, `sftp-samples`, `ssh-samples`, `ftp-samples`, `ldap-samples`, `pgp-samples`, `pgp-files-samples`, `rest-samples`, `mail-samples`, `http-samples`, `telnet-samples`, `snmp-samples`, `nagios-samples`, `webservice-available-samples`, `xml-samples`, `cratedb-samples`, `oracle-samples`, `snowflake-samples`, `teradata-samples`, `as400-samples`, `mssql-samples`, `mysql-samples` and `aws-samples`.
 Each adds all the samples of its plugin to the folder `samples/<area>` of a project and asks for the values they use, such as the server, the user and the password.
+The database samples do not bring a database connection: create the connection that the template's description names, such as `oracle` for `oracle-samples`, in the project before you run them.
 Values with a default go into the project; the others, and passwords, go into the environment:
 +
 [source,bash]
