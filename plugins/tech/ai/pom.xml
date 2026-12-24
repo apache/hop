@@ -31,9 +31,9 @@
     <properties>
         <!-- langchain4j-mcp is only published as a beta so far: move to the final version once
              LangChain4j releases one. -->
-        <langchain4j-mcp.version>1.22.0-beta32</langchain4j-mcp.version>
+        <langchain4j-mcp.version>1.25.0-beta35</langchain4j-mcp.version>
         <!-- The version Language Model Chat ships: the libraries this plugin runs with. -->
-        <langchain4j.version>1.22.0</langchain4j.version>
+        <langchain4j.version>1.25.0</langchain4j.version>
     </properties>
 
     <dependencies>

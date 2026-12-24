@@ -37,7 +37,7 @@
         <hop.pluginlib.exclude1>jackson-core</hop.pluginlib.exclude1>
         <hop.pluginlib.exclude2>jackson-databind</hop.pluginlib.exclude2>
         <hop.pluginlib.exclude3>jackson-annotations</hop.pluginlib.exclude3>
-        <langchain4j.version>1.22.0</langchain4j.version>
+        <langchain4j.version>1.25.0</langchain4j.version>
     </properties>
 
     <dependencyManagement>
