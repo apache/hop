@@ -127,6 +127,37 @@ The plugin class holds the configuration as `@HopMetadataProperty` fields, with 
 `replaceSource(...)` replaces everything one source (a file, a metadata object, a plugin) contributes, in one transaction.
 The harvest compares `getSourceHashes(prefix)` with the content hash of each source and only writes what changed, so a store doesn't need to detect changes itself.
 
+== Agent tool
+
+An agent tool is a tool that an agent, such as an MCP client of `hop mcp serve`, can call.
+`hop mcp serve` serves the tools of this type alongside its own, so a plugin can offer a tool without depending on the MCP plugin.
+The API is experimental.
+
+Annotation:: `@AgentTool`; its `id` is the name the agent calls the tool by: letters, digits, underscores and hyphens, at most 64
+Implement:: `IAgentTool`
+Plugin type:: `AgentToolPluginType`, id `AGENT_TOOLS`
+Examples:: `plugins/misc/mcp` (`get_metadata_schema`, `propose_metadata_object`)
+
+A tool gives the agent its description, the JSON Schema of its arguments as text, and its scope:
+
+* `READ`: it reads the project or the Hop installation and keeps nothing, such as a check of a file.
+* `PROPOSE`: it works out a change and hands it to `IAgentToolContext.propose(...)`, which keeps it as a proposal of the caller. The change is written only when the caller applies the proposal: the host then calls the tool's `apply(...)`, which is the only place the tool writes.
+
+`call(arguments, context)` returns what the host serializes as JSON: maps, lists, texts, numbers and booleans.
+An `IllegalArgumentException` or a `HopException` reaches the agent as a tool error with its message.
+The context gives the active project, its variables without the values of the variables the host keeps secret, the metadata, the caller, a log channel, the project files the tool may read (`getProjectFile(...)` refuses a path that leaves the project home, names a hidden file or is excluded) and the caller's own proposals.
+
+The host decides which tools a caller gets by scope, and redacts every result before the agent sees it.
+A tool is offered only when a project is active, unless `needsProject()` returns false.
+A result holds text from the project unless `returnsProjectData()` returns false, as for a schema: the host marks such text as data, so that an agent doesn't follow instructions written in a file.
+The host makes one instance of each tool and calls it one call at a time.
+`AgentTools.load(registry, log)` gives the tools that can be served, and logs why it leaves one out.
+
+`hop mcp serve` lists the tools of a scope after its own tools of that scope, by name, and leaves out a tool that takes the name of one of its own.
+It redacts every result as it redacts its own: a text under a key that matches the redact patterns, unless it only refers to variables, the text of XML elements whose names match one, and passwords Hop encoded.
+It checks a proposed change as it checks its own: the path is relative to the project home, names no hidden file and isn't excluded, and the content doesn't put in more `[redacted]` than the file holds now.
+When the caller applies the proposal, it repeats that last check before it calls `apply(...)`, with a context of the same caller.
+
 == Configuration options
 
 A configuration plugin adds options to an *existing* Hop command line tool, and — with one extra annotation — a tab in the GUI options dialog.

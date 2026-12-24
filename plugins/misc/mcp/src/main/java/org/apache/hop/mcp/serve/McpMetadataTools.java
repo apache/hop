@@ -25,8 +25,6 @@ import com.networknt.schema.Error;
 import com.networknt.schema.InputFormat;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
-import io.modelcontextprotocol.json.McpJsonMapper;
-import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
@@ -35,6 +33,10 @@ import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
+import org.apache.hop.agent.AgentToolChange;
+import org.apache.hop.agent.AgentToolFinding;
+import org.apache.hop.agent.AgentToolProposal;
+import org.apache.hop.agent.IAgentToolContext;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -42,7 +44,6 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.TranslateUtil;
 import org.apache.hop.core.vfs.HopVfs;
-import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.metadata.api.HopMetadata;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadata;
@@ -81,29 +82,23 @@ final class McpMetadataTools {
   // Read scope
   // ---------------------------------------------------------------------------------------------
 
-  /** The read tool: the metadata types, or the JSON schema of one. */
-  static SyncToolSpecification schemaTool(
-      McpJsonMapper jsonMapper, IHopMetadataProvider metadataProvider) {
-    return McpTools.specification(
-        jsonMapper,
-        GET_METADATA_SCHEMA,
-        "Without 'type': list the metadata types of this Hop installation, such as rdbms for"
-            + " database connections, with their key, name, description and category. With"
-            + " 'type': the JSON schema (draft 2020-12) of the objects of that type, as Hop stores"
-            + " them in the project's metadata folder. x-hop-password marks a password,"
-            + " x-hop-metadata-reference a property that names another metadata object, and"
-            + " x-hop-metadata the type itself. A property such as {\"POSTGRESQL\": {...}} is"
-            + " written with one key: the id of the plugin it uses.",
-        """
-        {"type": "object",
-         "properties": {
-           "type": {"type": "string",
-             "description": "The key of a metadata type, such as rdbms; leave it out to list them"}}}
-        """,
-        McpTools.READ_ONLY,
-        null,
-        arguments -> getMetadataSchema(arguments, metadataProvider));
-  }
+  /** What get_metadata_schema does, for the agent. */
+  static final String SCHEMA_DESCRIPTION =
+      "Without 'type': list the metadata types of this Hop installation, such as rdbms for"
+          + " database connections, with their key, name, description and category. With"
+          + " 'type': the JSON schema (draft 2020-12) of the objects of that type, as Hop stores"
+          + " them in the project's metadata folder. x-hop-password marks a password,"
+          + " x-hop-metadata-reference a property that names another metadata object, and"
+          + " x-hop-metadata the type itself. A property such as {\"POSTGRESQL\": {...}} is"
+          + " written with one key: the id of the plugin it uses.";
+
+  static final String SCHEMA_INPUT =
+      """
+      {"type": "object",
+       "properties": {
+         "type": {"type": "string",
+           "description": "The key of a metadata type, such as rdbms; leave it out to list them"}}}
+      """;
 
   static Object getMetadataSchema(
       Map<String, Object> arguments, IHopMetadataProvider metadataProvider) throws HopException {
@@ -167,36 +162,30 @@ final class McpMetadataTools {
   // Propose scope
   // ---------------------------------------------------------------------------------------------
 
-  /** The propose tool, for the caller the propose tools are for. */
-  static SyncToolSpecification proposeTool(McpJsonMapper jsonMapper, McpProposeTools tools) {
-    return McpTools.projectSpecification(
-        jsonMapper,
-        PROPOSE_METADATA_OBJECT,
-        "Propose a new metadata object of the active Hop project, such as a database connection"
-            + " (type rdbms), from JSON as "
-            + GET_METADATA_SCHEMA
-            + " describes it. The object is checked against the schema, the metadata objects it"
-            + " names are looked up, and the server keeps the result as a proposal. Nothing is"
-            + " written to the project. Returns the proposal id, the path of the file it will be"
-            + " saved to, a diff and what the checks found. A password property only takes a"
-            + " variable expression, such as ${DB_PASSWORD}: never put a secret in the object."
-            + " The object needs a name that no object of its type in the project has yet.",
-        """
-        {"type": "object",
-         "properties": {
-           "type": {"type": "string", "description": "The key of the metadata type, such as rdbms"},
-           "object": {"type": "object",
-             "description": "The object as the JSON schema of its type describes it, with its name"}},
-         "required": ["type", "object"]}
-        """,
-        McpTools.KEEPS_STATE,
-        null,
-        tools.redactor(),
-        arguments -> proposeMetadataObject(arguments, tools));
-  }
+  /** What propose_metadata_object does, for the agent. */
+  static final String PROPOSE_DESCRIPTION =
+      "Propose a new metadata object of the active Hop project, such as a database connection"
+          + " (type rdbms), from JSON as "
+          + GET_METADATA_SCHEMA
+          + " describes it. The object is checked against the schema, the metadata objects it"
+          + " names are looked up, and the server keeps the result as a proposal. Nothing is"
+          + " written to the project. Returns the proposal id, the path of the file it will be"
+          + " saved to, a diff and what the checks found. A password property only takes a"
+          + " variable expression, such as ${DB_PASSWORD}: never put a secret in the object."
+          + " The object needs a name that no object of its type in the project has yet.";
 
-  static Map<String, Object> proposeMetadataObject(
-      Map<String, Object> arguments, McpProposeTools tools) throws HopException {
+  static final String PROPOSE_INPUT =
+      """
+      {"type": "object",
+       "properties": {
+         "type": {"type": "string", "description": "The key of the metadata type, such as rdbms"},
+         "object": {"type": "object",
+           "description": "The object as the JSON schema of its type describes it, with its name"}},
+       "required": ["type", "object"]}
+      """;
+
+  static Object proposeMetadataObject(Map<String, Object> arguments, IAgentToolContext context)
+      throws HopException {
     Object value = arguments.get(OBJECT);
     if (McpProposeTools.holdsPlaceholder(value)) {
       throw new IllegalArgumentException(
@@ -207,7 +196,7 @@ final class McpMetadataTools {
               + ", which this server shows in place of a secret. Give a password as a variable"
               + " expression, such as ${DB_PASSWORD}.");
     }
-    IHopMetadataProvider metadataProvider = tools.metadataProvider();
+    IHopMetadataProvider metadataProvider = context.getMetadataProvider();
     Class<IHopMetadata> metadataClass =
         metadataClass(metadataProvider, McpTools.text(arguments, TYPE));
     HopMetadata annotation = metadataClass.getAnnotation(HopMetadata.class);
@@ -224,7 +213,7 @@ final class McpMetadataTools {
     String name = object.getName();
     refuseBadName(name);
 
-    MetadataFile file = metadataFile(tools, metadataClass, name, true);
+    MetadataFile file = metadataFile(context, metadataClass, name, true);
     String content = file.serializer().toJson(object);
     List<String> warnings = new ArrayList<>();
     if (metadataProvider.getSerializer(metadataClass).exists(name)) {
@@ -236,29 +225,21 @@ final class McpMetadataTools {
               + "' is defined outside this project's metadata folder, such as in a parent project:"
               + " the new one takes its place in this project");
     }
-    List<McpProposal.Finding> findings =
-        tools.findings(List.of(), checks(object, metadataClass, tools));
+    List<AgentToolFinding> findings =
+        AgentToolFinding.compare(List.of(), checks(object, metadataClass, context));
     String diff = McpProposeTools.diff(file.path(), true, "", content);
-    McpProposal proposal =
-        tools
-            .proposals()
-            .add(
-                tools.owner(),
-                stamp ->
-                    new McpProposal(
-                        stamp.id(),
-                        McpProposeTools.TYPE_METADATA,
-                        annotation.key(),
-                        file.path(),
-                        true,
-                        null,
-                        content,
-                        diff,
-                        warnings,
-                        findings,
-                        stamp.created(),
-                        stamp.expires()));
-    return tools.served(proposal, false);
+    return context.propose(
+        new AgentToolChange(
+            McpProposeTools.TYPE_METADATA,
+            annotation.key(),
+            file.path(),
+            true,
+            null,
+            AgentToolChange.Format.JSON,
+            content,
+            diff,
+            warnings,
+            findings));
   }
 
   /** The object as JSON: from a JSON object, or from a text that holds one. */
@@ -538,7 +519,7 @@ final class McpMetadataTools {
 
   /** What Hop's checks find in a new object: the metadata objects it names that don't exist. */
   private static List<ICheckResult> checks(
-      IHopMetadata object, Class<IHopMetadata> metadataClass, McpProposeTools tools) {
+      IHopMetadata object, Class<IHopMetadata> metadataClass, IAgentToolContext context) {
     String kind =
         TranslateUtil.translate(
             metadataClass.getAnnotation(HopMetadata.class).name(), metadataClass);
@@ -549,18 +530,18 @@ final class McpMetadataTools {
                 kind,
                 object.getName(),
                 null,
-                tools.checkVariables(),
-                tools.metadataProvider()));
+                context.getVariables(),
+                context.getMetadataProvider()));
     // The checker leaves database connections to the checks of transforms and actions
     for (StringProperty property :
         HopMetadataPropertyWalker.collectStrings(
             object, HopMetadataPropertyType.RDBMS_CONNECTION)) {
-      String connection = tools.checkVariables().resolve(property.value());
+      String connection = context.getVariables().resolve(property.value());
       if (StringUtils.isEmpty(connection) || StringUtil.containsVariableToken(connection)) {
         continue;
       }
       try {
-        if (!tools.metadataProvider().getSerializer(DatabaseMeta.class).exists(connection)) {
+        if (!context.getMetadataProvider().getSerializer(DatabaseMeta.class).exists(connection)) {
           remarks.add(
               new CheckResult(
                   ICheckResult.TYPE_RESULT_WARNING,
@@ -589,24 +570,24 @@ final class McpMetadataTools {
    * Save the object of a proposal as Hop GUI saves a new one: in the metadata folder of the active
    * project. Refused when an object of that name exists by now.
    */
-  static void apply(McpProposal proposal, McpProposeTools tools) throws HopException {
-    IHopMetadataProvider metadataProvider = tools.metadataProvider();
+  static void apply(AgentToolProposal proposal, IAgentToolContext context) throws HopException {
+    IHopMetadataProvider metadataProvider = context.getMetadataProvider();
     Class<IHopMetadata> metadataClass;
     try {
-      metadataClass = metadataClass(metadataProvider, proposal.metadataType());
+      metadataClass = metadataClass(metadataProvider, proposal.change().metadataType());
     } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException(
           McpApplyTools.notApplied(proposal.id()) + e.getMessage(), e);
     }
-    IHopMetadata object = parse(metadataClass, json(proposal.content()), metadataProvider);
+    IHopMetadata object = parse(metadataClass, json(proposal.change().content()), metadataProvider);
     MetadataFile file;
     try {
-      file = metadataFile(tools, metadataClass, object.getName(), false);
+      file = metadataFile(context, metadataClass, object.getName(), false);
     } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException(
           McpApplyTools.notApplied(proposal.id()) + e.getMessage(), e);
     }
-    if (!file.path().equals(proposal.path())) {
+    if (!file.path().equals(proposal.change().path())) {
       throw new IllegalArgumentException(
           McpApplyTools.notApplied(proposal.id())
               + "the metadata folder of the project changed since the proposal was made. Propose"
@@ -625,9 +606,13 @@ final class McpMetadataTools {
    * when the object exists in that folder, under the type's key or a legacy key.
    */
   private static MetadataFile metadataFile(
-      McpProposeTools tools, Class<IHopMetadata> metadataClass, String name, boolean proposing)
+      IAgentToolContext context, Class<IHopMetadata> metadataClass, String name, boolean proposing)
       throws HopException {
-    List<IHopMetadataProvider> providers = HopMetadataUtil.getProviders(tools.metadataProvider());
+    if (context.getProjectHome() == null) {
+      throw new IllegalArgumentException("No project is active");
+    }
+    List<IHopMetadataProvider> providers =
+        HopMetadataUtil.getProviders(context.getMetadataProvider());
     if (providers.isEmpty()) {
       throw new IllegalArgumentException("The active project has no metadata folder");
     }
@@ -639,7 +624,7 @@ final class McpMetadataTools {
     }
     String path;
     try {
-      FileObject home = HopVfs.getFileObject(tools.projectHome(), tools.variables());
+      FileObject home = HopVfs.getFileObject(context.getProjectHome(), context.getVariables());
       FileObject folder = HopVfs.getFileObject(jsonSerializer.getBaseFolder());
       FileObject file = HopVfs.getFileObject(jsonSerializer.calculateFilename(name));
       if (!folder.getName().equals(file.getParent().getName())) {
@@ -657,7 +642,7 @@ final class McpMetadataTools {
     } catch (Exception e) {
       throw new HopException("Unable to find the metadata folder of the active project", e);
     }
-    if (McpConfiguration.isExcluded(tools.excludedFiles(), path)) {
+    if (context.isExcluded(path)) {
       throw new IllegalArgumentException("'" + path + "' is excluded by the MCP configuration");
     }
     String existing = jsonSerializer.findFilename(name);

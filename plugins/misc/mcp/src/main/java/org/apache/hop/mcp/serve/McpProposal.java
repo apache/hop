@@ -19,6 +19,7 @@ package org.apache.hop.mcp.serve;
 
 import java.time.Instant;
 import java.util.List;
+import org.apache.hop.agent.AgentToolChange;
 
 /**
  * A change to one pipeline or workflow, or a new metadata object, that the propose tools worked out
@@ -38,6 +39,10 @@ import java.util.List;
  * @param findings what the static checks find in the file as it will be
  * @param created when the proposal was made
  * @param expires when it is forgotten
+ * @param toolId the agent tool that made it and writes it when it is applied, such as {@code
+ *     propose_metadata_object}; null for a change to a pipeline or workflow, which this server
+ *     writes itself
+ * @param format how the content is written, which it is redacted by when it is served
  */
 public record McpProposal(
     String id,
@@ -51,7 +56,56 @@ public record McpProposal(
     List<String> warnings,
     List<Finding> findings,
     Instant created,
-    Instant expires) {
+    Instant expires,
+    String toolId,
+    AgentToolChange.Format format) {
+
+  public McpProposal {
+    warnings = warnings == null ? List.of() : List.copyOf(warnings);
+    findings = findings == null ? List.of() : List.copyOf(findings);
+    if (format == null) {
+      format =
+          McpProposeTools.TYPE_METADATA.equals(type)
+              ? AgentToolChange.Format.JSON
+              : AgentToolChange.Format.XML;
+    }
+  }
+
+  /**
+   * A change to a pipeline or workflow, or a new metadata object of {@code
+   * propose_metadata_object}.
+   */
+  public McpProposal(
+      String id,
+      String type,
+      String metadataType,
+      String path,
+      boolean create,
+      String baseHash,
+      String content,
+      String diff,
+      List<String> warnings,
+      List<Finding> findings,
+      Instant created,
+      Instant expires) {
+    this(
+        id,
+        type,
+        metadataType,
+        path,
+        create,
+        baseHash,
+        content,
+        diff,
+        warnings,
+        findings,
+        created,
+        expires,
+        McpProposeTools.TYPE_METADATA.equals(type)
+            ? McpMetadataTools.PROPOSE_METADATA_OBJECT
+            : null,
+        null);
+  }
 
   /** A change to a pipeline or workflow, or a new one. */
   public McpProposal(

@@ -27,7 +27,10 @@ import java.util.List;
 import java.util.Map;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.vfs2.FileSystemException;
+import org.apache.hop.agent.AgentToolScope;
+import org.apache.hop.agent.IAgentToolContext;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.harvest.McpIds;
 import org.apache.hop.mcp.harvest.ProjectHarvester;
 import org.apache.hop.mcp.store.HarvestEdge;
@@ -66,6 +69,9 @@ public final class McpReadTools {
   private final McpRedactor redactor;
   private final IHopMetadataProvider metadataProvider;
   private final McpValidateTools validateTools;
+
+  /** The agent tools of the read scope are served among these. */
+  private final McpAgentTools agentTools;
 
   /**
    * @param connection the store, used by one tool call at a time
@@ -109,6 +115,28 @@ public final class McpReadTools {
       McpRedactor redactor,
       IHopMetadataProvider metadataProvider,
       McpValidateTools validateTools) {
+    this(connection, project, redactor, metadataProvider, validateTools, McpAgentTools.own());
+  }
+
+  /**
+   * @param connection the store, used by one tool call at a time, or null to leave the tools of the
+   *     harvest out
+   * @param project the project to serve, or null to serve only the Hop installation
+   * @param redactor what keeps secrets out
+   * @param metadataProvider the metadata of the project, or null to leave the agent tools out, such
+   *     as get_metadata_schema
+   * @param validateTools what validates the files of the active project, or null to leave
+   *     validate_file and the agent tools that need a project out
+   * @param agentTools the agent tools to serve: those of the read scope are served among these
+   */
+  public McpReadTools(
+      IMcpKnowledgeStoreConnection connection,
+      String project,
+      McpRedactor redactor,
+      IHopMetadataProvider metadataProvider,
+      McpValidateTools validateTools,
+      McpAgentTools agentTools) {
+    this.agentTools = agentTools;
     this.connection = connection;
     this.project = project;
     this.redactor = redactor;
@@ -129,12 +157,34 @@ public final class McpReadTools {
     }
     tools.add(McpComponentTools.specification(jsonMapper));
     if (metadataProvider != null) {
-      tools.add(McpMetadataTools.schemaTool(jsonMapper, metadataProvider));
+      tools.addAll(
+          agentTools.specifications(
+              jsonMapper,
+              AgentToolScope.READ,
+              validateTools != null,
+              redactor,
+              this::agentContext));
     }
     if (validateTools != null) {
       tools.add(validateTools.specification(jsonMapper));
     }
     return tools;
+  }
+
+  /** What an agent tool of the read scope gets for a call. */
+  private IAgentToolContext agentContext(String toolId) {
+    return validateTools == null
+        ? new McpAgentToolContext(
+            toolId, project, null, null, new Variables(), redactor, metadataProvider, null)
+        : new McpAgentToolContext(
+            toolId,
+            project,
+            validateTools.projectHome(),
+            validateTools.excludedFiles(),
+            validateTools.variables(),
+            redactor,
+            metadataProvider,
+            null);
   }
 
   /** The tools that list, get and search the nodes of the harvest. */

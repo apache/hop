@@ -340,6 +340,41 @@ public final class McpRedactor {
     }
   }
 
+  /**
+   * The result of a tool of another plugin as it may be served, whatever its shape: maps and lists
+   * of texts, numbers and booleans, as JSON reads them. A text under a key that matches a pattern
+   * is redacted unless it only refers to variables, every other text as {@link #redactXml} redacts
+   * it.
+   */
+  public Object redactValue(Object value) {
+    if (value instanceof String text) {
+      return redactXml(text);
+    }
+    if (value instanceof Map<?, ?> map) {
+      Map<Object, Object> redacted = new LinkedHashMap<>();
+      for (Map.Entry<?, ?> entry : map.entrySet()) {
+        Object element = entry.getValue();
+        if (element instanceof String text
+            && entry.getKey() instanceof String key
+            && matches(key)
+            && !isOnlyVariables(text)) {
+          redacted.put(key, REDACTED);
+        } else {
+          redacted.put(entry.getKey(), redactValue(element));
+        }
+      }
+      return redacted;
+    }
+    if (value instanceof List<?> list) {
+      List<Object> redacted = new ArrayList<>(list.size());
+      for (Object element : list) {
+        redacted.add(redactValue(element));
+      }
+      return redacted;
+    }
+    return value;
+  }
+
   /** A node as it may be served. */
   public HarvestNode redact(HarvestNode node) {
     boolean secretName = matches(node.name());
