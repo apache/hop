@@ -61,15 +61,16 @@ class BeamWholeStreamTransformsTest {
         "CubeOutput",
         "DataSetOutput",
         "AdvancedXMLOutput",
-        "SnowflakeId",
-        "CombinationLookup"
+        "SnowflakeId"
       })
   void theyGetTheWholeStream(String pluginId) throws Exception {
     assertTrue(BeamGenericTransformHandler.needsWholeStream(transform(pluginId)), pluginId);
   }
 
+  /** Combination lookup/update runs in the fact stream: it stays parallel. */
   @ParameterizedTest
-  @ValueSource(strings = {"Dummy", "Calculator", "TextFileOutput", "TableOutput"})
+  @ValueSource(
+      strings = {"Dummy", "Calculator", "TextFileOutput", "TableOutput", "CombinationLookup"})
   void rowByRowTransformsDoNot(String pluginId) throws Exception {
     assertFalse(BeamGenericTransformHandler.needsWholeStream(transform(pluginId)), pluginId);
   }

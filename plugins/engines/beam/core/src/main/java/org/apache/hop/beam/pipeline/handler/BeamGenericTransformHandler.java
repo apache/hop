@@ -75,9 +75,13 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
    * <p>So do transforms that only write their result when the input ends (Rule accumulator, Closure
    * generator, Output transform metadata structure, DDL, Surefire report output, Neo4j import,
    * Generate graph CSVs, Google Sheets output), transforms that write all rows into one file (Data
-   * stream, Property, Cube, Data set and Advanced XML output), and transforms that must run in one
-   * place to stay unique (Snowflake id, Combination lookup/update): row by row every worker wrote
-   * its own file or ids, or nothing at all.
+   * stream, Property, Cube, Data set and Advanced XML output), and a transform that must run in one
+   * place to stay unique (Snowflake id): row by row every worker wrote its own file or ids, or
+   * nothing at all.
+   *
+   * <p>Combination lookup/update is not one of them: it runs in the fact stream, which can be more
+   * than one worker holds, and a sequence or auto increment field keeps its keys unique (keys from
+   * the table maximum are refused, see {@link org.apache.hop.beam.pipeline.BeamSettingRefusals}).
    *
    * <p>Group by joins them when it has no group fields: it then aggregates the whole stream. With
    * group fields it needs sorted rows, and Beam refuses it.
@@ -106,8 +110,7 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
           "DataSetOutput",
           "AdvancedXMLOutput",
           // Unique only in one place
-          "SnowflakeId",
-          "CombinationLookup");
+          "SnowflakeId");
 
   /**
    * Whether the transform runs on all rows of its input at once, see {@link
