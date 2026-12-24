@@ -4043,26 +4043,31 @@ public class ExplorerPerspective implements IHopPerspective, TabClosable, IFileD
 
   /**
    * Best-effort static scan (same engine as rename) for pipelines/workflows and metadata objects
-   * that reference the given file. Results are shown in the shared search-results UI, in a
-   * bottom-dock tab, so each one can be opened by double-clicking it.
+   * that reference the given file, extended via {@link HopExtensionPoint#HopGuiFindReferences} so
+   * plugins can contribute their own results. Results are shown in the shared search-results UI, in
+   * a bottom-dock tab, so each one can be opened by double-clicking it.
    */
   private void findReferences(String path, String name) {
     String projectHome = hopGui.getVariables().resolve(Const.VAR_PROJECT_HOME);
-    if (Utils.isEmpty(projectHome) || Const.VAR_PROJECT_HOME.equals(projectHome)) {
-      // Without an active project there is nothing to scan.
-      showNoReferencesFound(name);
-      return;
-    }
-    List<String> searchRoots = java.util.Collections.singletonList(projectHome);
     try {
-      MetadataReferenceFinder finder = new MetadataReferenceFinder(hopGui.getMetadataProvider());
-      List<MetadataReferenceResult> fileReferences =
-          finder.findFileReferences(searchRoots, path, hopGui.getVariables());
-      List<MetadataObjectReference> metadataReferences =
-          finder.findFilePathReferencesInMetadata(path, hopGui.getVariables());
+      List<ISearchResult> results;
+      if (Utils.isEmpty(projectHome) || Const.VAR_PROJECT_HOME.equals(projectHome)) {
+        // Without an active project there is no project folder to scan; still let plugins
+        // contribute references they track outside the project files.
+        results = new ArrayList<>();
+      } else {
+        List<String> searchRoots = Collections.singletonList(projectHome);
+        MetadataReferenceFinder finder = new MetadataReferenceFinder(hopGui.getMetadataProvider());
+        List<MetadataReferenceResult> fileReferences =
+            finder.findFileReferences(searchRoots, path, hopGui.getVariables());
+        List<MetadataObjectReference> metadataReferences =
+            finder.findFilePathReferencesInMetadata(path, hopGui.getVariables());
+        results = ReferenceSearchResults.build(hopGui, fileReferences, metadataReferences);
+      }
 
-      List<ISearchResult> results =
-          ReferenceSearchResults.build(hopGui, fileReferences, metadataReferences);
+      ReferenceSearchResults.collectPluginReferences(
+          hopGui.getLog(), hopGui.getVariables(), path, results);
+
       if (results.isEmpty()) {
         showNoReferencesFound(name);
         return;

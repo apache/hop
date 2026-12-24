@@ -321,6 +321,9 @@ These fire in Hop GUI (and Hop Web), not during a run.
 |`HopGuiGetSearchablesLocations`
 |Search collects the places it searches.
 
+|`HopGuiFindReferences`
+|The file explorer collects references to a pipeline or workflow file. The payload is a `HopGuiFindReferencesExtension` with the file path, the variables to resolve it, and the mutable list of `ISearchResult`s plugins can add to.
+
 |`HopGuiGetControlSpaceSortOrderPrefix`
 |The variable list (`CTRL-SPACE`) is sorted.
 
