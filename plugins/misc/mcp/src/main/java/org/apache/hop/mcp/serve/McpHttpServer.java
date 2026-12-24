@@ -336,8 +336,7 @@ public final class McpHttpServer implements AutoCloseable {
   /** The protected resource metadata (RFC 9728): open to anyone, it holds no secrets. */
   private final class MetadataServlet extends HttpServlet {
     @Override
-    protected void doGet(HttpServletRequest request, HttpServletResponse response)
-        throws IOException {
+    protected void doGet(HttpServletRequest request, HttpServletResponse response) {
       Map<String, Object> metadata = new LinkedHashMap<>();
       metadata.put("resource", settings.resource().toString());
       metadata.put("authorization_servers", List.of(settings.issuer()));
@@ -348,7 +347,12 @@ public final class McpHttpServer implements AutoCloseable {
       response.setStatus(HttpServletResponse.SC_OK);
       response.setContentType("application/json");
       response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-      objectMapper.writeValue(response.getOutputStream(), metadata);
+      try {
+        objectMapper.writeValue(response.getOutputStream(), metadata);
+      } catch (IOException e) {
+        // The client went away while the metadata was written: there is nothing more to send.
+        log.logDebug("Unable to send the protected resource metadata: " + e.getMessage());
+      }
     }
   }
 }

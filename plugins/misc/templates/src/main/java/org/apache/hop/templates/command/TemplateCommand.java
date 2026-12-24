@@ -433,6 +433,7 @@ public class TemplateCommand implements Runnable, IHopCommand, IHasHopMetadataPr
       return catalogs().fetch(chosen, workFolder);
     }
 
+    @SuppressWarnings("java:S5443") // an owner-only temporary folder, used by this process only
     static Path workFolder() throws HopException {
       try {
         return Files.createTempDirectory("hop-template");

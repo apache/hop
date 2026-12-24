@@ -171,6 +171,7 @@ public class DuckDbBulkLoader extends BaseTransform<DuckDbBulkLoaderMeta, DuckDb
     data.target = DuckDbTarget.of(resolve(meta.getSchemaName()), resolve(meta.getTableName()));
   }
 
+  @SuppressWarnings("java:S2077") // quoted identifiers, the table name comes from the pipeline
   private void truncate() throws HopException {
     String sql = "TRUNCATE TABLE " + data.target.qualifiedName();
     try (PreparedStatement statement = data.db.getConnection().prepareStatement(sql)) {

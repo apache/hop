@@ -103,6 +103,7 @@ public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConn
     }
   }
 
+  @SuppressWarnings("java:S2077") // the table names are constants
   @Override
   public void initialize() throws HopException {
     inTransaction(
@@ -275,6 +276,7 @@ public class SqliteMcpKnowledgeStoreConnection implements IMcpKnowledgeStoreConn
     }
   }
 
+  @SuppressWarnings("java:S2077") // the table names are constants
   private void deleteSourceRows(String sourceId) throws SQLException {
     for (String table : new String[] {"mcp_edge", "mcp_node", "mcp_source"}) {
       try (PreparedStatement delete =

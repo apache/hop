@@ -56,6 +56,7 @@ import org.apache.hop.lineage.spi.LineageSinkHealth;
  */
 public final class LineageHub {
 
+  @SuppressWarnings("java:S3077") // volatile only publishes the singleton
   private static volatile LineageHub instance;
 
   private final ILogChannel log = new LogChannel("LineageHub");

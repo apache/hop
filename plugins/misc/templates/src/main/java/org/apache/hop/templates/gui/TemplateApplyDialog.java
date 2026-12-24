@@ -183,6 +183,7 @@ public class TemplateApplyDialog {
   }
 
   /** Fetch the template and find where it goes. False when there is nothing to show. */
+  @SuppressWarnings("java:S5443") // an owner-only temporary folder, used by this process only
   private boolean prepare() {
     HopException[] error = new HopException[1];
     BusyIndicator.showWhile(

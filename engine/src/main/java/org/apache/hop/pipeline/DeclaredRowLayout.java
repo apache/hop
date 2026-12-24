@@ -239,5 +239,6 @@ public class DeclaredRowLayout {
     return fields.toString();
   }
 
+  @SuppressWarnings("java:S6218") // a cache entry, only compared by reference
   private record Mapping(IRowMeta written, int[] indexes) {}
 }

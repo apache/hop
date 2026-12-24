@@ -187,6 +187,7 @@ public final class McpAgentTools {
   /**
    * A call of a tool, one at a time, with its result or error redacted and, if need be, wrapped.
    */
+  @SuppressWarnings("java:S2445") // the one shared tool instance: its calls run one at a time
   static CallToolResult call(
       IAgentTool tool, CallToolRequest request, McpRedactor redactor, IAgentToolContext context) {
     boolean projectData = tool.returnsProjectData();
