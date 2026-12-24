@@ -156,6 +156,15 @@ public enum HopExtensionPoint {
 
   HopGuiGetSearchablesLocations("Get a list of searchables locations (List<ISearchablesLocation>)"),
 
+  /**
+   * Called when the file explorer searches for references to a pipeline or workflow file, so
+   * plugins can contribute their own results. Payload is {@code HopGuiFindReferencesExtension} (in
+   * the ui module), carrying the file path, the variables used to resolve it, and the mutable list
+   * of {@link org.apache.hop.core.search.ISearchResult}s.
+   */
+  HopGuiFindReferences(
+      "Extend the references found for a pipeline or workflow file in the file explorer (HopGuiFindReferencesExtension)"),
+
   HopGuiPipelineGraphAreaHover(
       "Mouse is hovering over a drawn area in a pipeline graph (HopGuiTooltipExtension)"),
   HopGuiWorkflowGraphAreaHover(

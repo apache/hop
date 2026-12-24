@@ -20,9 +20,13 @@ package org.apache.hop.ui.hopgui.search;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.apache.hop.core.extension.ExtensionPointHandler;
+import org.apache.hop.core.extension.HopExtensionPoint;
+import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.search.ISearchResult;
 import org.apache.hop.core.search.ISearchable;
 import org.apache.hop.core.search.SearchResult;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadata;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IHopMetadataSerializer;
@@ -82,6 +86,39 @@ public final class ReferenceSearchResults {
       }
     }
     return results;
+  }
+
+  /**
+   * Calls listeners registered on {@link HopExtensionPoint#HopGuiFindReferences} so plugins can add
+   * their own reference results for the given pipeline or workflow file.
+   *
+   * <p>A listener that throws is logged and ignored so built-in results are still shown.
+   *
+   * @param log the log channel used to report listener failures (may be null)
+   * @param variables variables used to resolve paths
+   * @param filePath path of the pipeline or workflow file
+   * @param results mutable list of results built so far, or null to start an empty list
+   * @return the list containing both existing and plugin-contributed results
+   */
+  public static List<ISearchResult> collectPluginReferences(
+      ILogChannel log, IVariables variables, String filePath, List<ISearchResult> results) {
+    List<ISearchResult> combined = results == null ? new ArrayList<>() : results;
+    HopGuiFindReferencesExtension extension =
+        new HopGuiFindReferencesExtension(filePath, variables, combined);
+    try {
+      ExtensionPointHandler.callExtensionPoint(
+          log, variables, HopExtensionPoint.HopGuiFindReferences.id, extension);
+    } catch (Exception e) {
+      if (log != null) {
+        log.logError(
+            "Error calling extension point "
+                + HopExtensionPoint.HopGuiFindReferences.id
+                + " for "
+                + filePath,
+            e);
+      }
+    }
+    return combined;
   }
 
   /**
