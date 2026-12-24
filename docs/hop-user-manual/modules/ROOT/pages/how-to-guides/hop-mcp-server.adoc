@@ -1,0 +1,275 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+[[HowToHopMcpServer]]
+:imagesdir: ../../assets/images
+:description: Set up hop mcp serve so that an AI assistant such as Claude Code, Claude Desktop or Cursor can answer questions about a Hop project, check its pipelines and workflows, and propose changes for you to review.
+:page-marketplace: hop-misc-mcp
+
+= Use Hop with an AI assistant through MCP
+
+This guide connects an AI assistant to a Hop project with `hop mcp serve`, an MCP (Model Context Protocol) server.
+Once connected, the assistant can answer questions about the project ("which pipelines read from this table?"), check a pipeline or workflow, and propose changes that you review before anything is written.
+
+The guide uses the `samples` project that comes with Hop, so every step can be followed on a fresh install.
+For every option and tool, see the reference page xref:hop-tools/hop-mcp.adoc[hop mcp].
+
+The steps were tested with Hop 2.21 and Claude Code on Linux.
+
+== What you need
+
+* A Hop client, version 2.21 or later.
+* A project. The examples use `samples`: replace it with your own project name.
+* An MCP client, such as Claude Code, Claude Desktop or Cursor, on the same machine as Hop.
+To serve clients on other machines, see <<_serve_a_team_over_http>>.
+
+== How it works
+
+`hop mcp harvest` reads the Hop installation and the project, and writes what it finds into a knowledge store: the transform and action types, and the pipelines, workflows, metadata objects and variable names of the project, with how they refer to each other.
+Values are never harvested: no passwords, no connection settings, no variable values, no SQL.
+
+`hop mcp serve` answers the assistant from that store, and reads the files of the project to check them or to propose a change.
+The MCP client starts `hop mcp serve` itself and talks to it over standard input and output: there is no server to start by hand and no port to open.
+
+== Install the MCP plugin
+
+The MCP plugin is not part of the standard Hop client.
+Install it from the xref:hop-tools/hop-marketplace.adoc[marketplace], from the folder Hop is installed in:
+
+[source,bash]
+----
+./hop marketplace install hop-misc-mcp
+----
+
+On Windows, use `hop.bat`.
+Restart Hop GUI if it is running, so it loads the plugin.
+
+== Create a knowledge store and an MCP configuration
+
+Both are metadata objects of the project.
+In Hop GUI, select the project and open the *Metadata* perspective.
+
+. Create an *MCP Knowledge Store*.
+Name it `default`, choose the store type *SQLite* and keep the database file `+'${HOP_CONFIG_FOLDER}/mcp/knowledge-store.db'+`.
+*Test* creates the file.
+See xref:metadata-types/mcp-knowledge-store.adoc[MCP Knowledge Store].
+. Create an *MCP Configuration*.
+Name it `default` and choose the knowledge store `default`.
+Keep the other options as they are: Hop and the project are harvested, the *Read tools* are on, and the transport is STDIO.
+See xref:metadata-types/mcp-configuration.adoc[MCP Configuration].
+
+Hop saves them in the metadata folder of the project, in `mcp-knowledge-store` and `mcp-configuration`, so they go into version control with the rest of the project.
+
+== Harvest the project
+
+Click *Harvest* in the editor of the MCP configuration, or run:
+
+[source,bash]
+----
+./hop mcp harvest -n default -j samples
+----
+
+`-n` names the MCP configuration and `-j` the project.
+The first harvest writes everything it finds; the next one only writes what changed:
+
+[source]
+----
+Harvested into 'default': 772 added, 0 updated, 0 removed, 0 unchanged
+Harvested into 'default': 0 added, 0 updated, 0 removed, 772 unchanged
+----
+
+The store doesn't follow the project by itself: harvest again after changes, for example before you start a session or from a scheduled workflow.
+The assistant still sees what changed since: for a pipeline or workflow that was changed after the harvest, the server says so, and it checks and changes files as they are now.
+
+== Connect your MCP client
+
+Use the full path of `hop` (`hop.bat` on Windows): the client starts it from a folder of its own.
+
+=== Claude Code
+
+[source,bash]
+----
+claude mcp add hop -- /opt/hop/hop mcp serve -n default -j samples
+claude mcp list
+----
+
+`claude mcp list` starts the server and shows `hop: ... ✔ Connected`.
+
+=== Claude Desktop, Cursor and other clients
+
+Clients that take a JSON configuration, such as Claude Desktop and Cursor, get the same command in their MCP settings:
+
+[source,json]
+----
+{
+  "mcpServers": {
+    "hop": {
+      "command": "/opt/hop/hop",
+      "args": ["mcp", "serve", "-n", "default", "-j", "samples"]
+    }
+  }
+}
+----
+
+On Windows, double the backslashes in the path: `"command": "C:\\hop\\hop.bat"`.
+
+Restart the client after you change its configuration.
+
+=== The Hop configuration folder
+
+`hop mcp serve` finds the project in the Hop configuration, as Hop GUI does: in `config` of the Hop installation, or in the folder that `HOP_CONFIG_FOLDER` names.
+A client doesn't always start Hop with the environment of your terminal.
+The `hop` script does read the `hop-env` script that xref:hop-tools/hop-setup.adoc[hop setup] writes, so a configuration folder set there is used.
+When the project is registered in a configuration folder that is only set in your terminal, pass it to the server:
+
+[source,bash]
+----
+claude mcp add hop -e HOP_CONFIG_FOLDER=/home/me/hop-config -- /opt/hop/hop mcp serve -n default -j samples
+----
+
+In a JSON configuration, add `"env": { "HOP_CONFIG_FOLDER": "/home/me/hop-config" }` next to `args`.
+
+== Ask questions
+
+With the *Read tools*, the assistant can list, search and read what was harvested, and check the pipelines and workflows of the project.
+For example:
+
+* "Which pipelines of the samples project read from a database with a Table input transform?"
+* "Which workflows run the pipeline `loops/child-loops-copy-rows-to-result.hpl`?"
+* "Which variables does the project use, and where?"
+* "Check `transforms/tableinput-basic.hpl` for errors."
+
+To answer the first question, the assistant searches the transforms for `Table input`, then reads each one it finds to get its pipeline: a handful of tool calls, each listed by the client.
+To check a file, it uses `validate_file`, which reports what `hop schema --validate` reports: elements Hop doesn't read, and connections or other metadata that don't exist.
+
+== Let the assistant propose changes
+
+With the *Propose tools*, the assistant can work out a change to a pipeline or workflow, or a new one, and hand it to the server as a proposal.
+The server checks the proposal and keeps it with a diff; nothing is written to the project.
+
+With the *Apply tools* as well, the assistant can write a proposal to the project once you agree to it.
+Leave them off to make every change yourself, for example in Hop GUI.
+
+It is good practice to keep the read-only setup as it is and create a second MCP configuration for changes.
+Create an MCP configuration named `changes` with the same knowledge store, and check *Propose tools* and *Apply tools*.
+Then add a second server to the client:
+
+[source,bash]
+----
+claude mcp add hop-changes -- /opt/hop/hop mcp serve -n changes -j samples
+----
+
+Ask for a change, for example:
+
+* "Propose a new pipeline `mcp-guide/hello.hpl` that generates 10 rows with a field `greeting` set to `Hello` and writes them to the log."
+
+The assistant looks up the property keys of the transforms with `get_component_schema`, proposes the pipeline with `propose_pipeline_change`, and shows you the proposal.
+When you agree, it applies the proposal with `apply_proposal`, and the file is written as Hop GUI saves it.
+Clients such as Claude Code ask you before they call a tool you haven't allowed: that is where you approve or refuse `apply_proposal`.
+
+A proposal is only applied when the file hasn't changed since the proposal was made.
+Proposals are kept in memory for an hour by default, and are gone when the client stops the server.
+See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals] and xref:hop-tools/hop-mcp.adoc#_applying_a_proposal[Applying a proposal].
+
+== What the assistant never sees
+
+* Values are never harvested, see <<_how_it_works>>.
+* Every result is redacted: properties and variables whose names or values match the *Redact patterns* of the MCP configuration (`*PASSWORD*,*TOKEN*,*SECRET*` by default) come back as `[redacted]`, and so do passwords Hop encoded.
+* Files that match *Excluded files* are not harvested, read or changed.
+
+What the server returns goes to the AI provider of your client, with the rest of the conversation.
+Only serve projects whose contents you may send to that provider.
+See xref:hop-tools/hop-mcp.adoc#_threat_model[Threat model].
+
+== Serve a team over HTTP
+
+Over STDIO, each person runs their own server.
+To serve several people from one Hop installation, for example on a server next to the project's Git checkout, `hop mcp serve` can listen over Streamable HTTP.
+Every request then carries an OAuth access token from an authorization server, such as Keycloak, Microsoft Entra ID, Okta or Auth0, and the scopes of the token decide which tools each caller gets.
+
+The example below uses Keycloak on `+http://127.0.0.1:18080+`.
+In Keycloak:
+
+. Create a realm, for example `hop`.
+. Create the client scopes `hop.read`, `hop.propose` and `hop.apply`, with *Include in token scope* on.
+. Create a client for the caller, for example `hop-mcp-client`, with *Client authentication* and *Service account roles* on, and add the scopes it may have as optional client scopes.
+. Add an *Audience* mapper to the client, with `+http://127.0.0.1:8686/mcp+` as the included custom audience.
+
+Create an MCP configuration named `remote` with:
+
+* *Transport*: *Streamable HTTP with OAuth*
+* *Authorization server (issuer)*: `+http://127.0.0.1:18080/realms/hop+`
+* *JWKS URL*: `+http://127.0.0.1:18080/realms/hop/protocol/openid-connect/certs+`
+* *Read tools* and, if callers may propose, *Propose tools*
+
+Start the server; it runs until you stop it:
+
+[source,bash]
+----
+./hop mcp serve -n remote -j samples
+----
+
+[source]
+----
+Serving knowledge store 'default' for project 'samples' on http://127.0.0.1:8686/mcp as http://127.0.0.1:8686/mcp, for access tokens of http://127.0.0.1:18080/realms/hop
+----
+
+A request without a token gets `401 Unauthorized`, with a `WWW-Authenticate` header that points to the protected resource metadata at `/.well-known/oauth-protected-resource/mcp`.
+An MCP client that supports OAuth uses it to sign in to the authorization server.
+To test the server without one, get a token for the client yourself and pass it as a header:
+
+[source,bash]
+----
+TOKEN=$(curl -s -d grant_type=client_credentials -d client_id=hop-mcp-client \
+  -d client_secret=<secret> -d "scope=hop.read hop.propose" \
+  http://127.0.0.1:18080/realms/hop/protocol/openid-connect/token | jq -r .access_token)
+
+claude mcp add --transport http hop-remote http://127.0.0.1:8686/mcp \
+  --header "Authorization: Bearer $TOKEN"
+----
+
+A token with only `hop.read` gets the read tools; with `hop.propose` as well, it also gets the propose tools.
+Each caller only sees and applies its own proposals.
+Keycloak tokens expire after 5 minutes by default, so a fixed header is for testing only.
+
+Hop serves plain HTTP and only listens on `127.0.0.1` by default.
+To serve other machines, put a reverse proxy with TLS in front of it and set *Resource URL*: see xref:hop-tools/hop-mcp.adoc#_over_http[Over HTTP].
+
+== Troubleshooting
+
+*The client says the server failed to start, or lists no Hop tools.*
+Run the command of the client's configuration in a terminal:
+
+[source,bash]
+----
+/opt/hop/hop mcp serve -n default -j samples
+----
+
+Hop logs to stderr, so its messages show up in the terminal.
+A name that is wrong is reported at once, for example `MCP configuration 'default' doesn't exist`: the configuration is looked up in the metadata of the project given with `-j`.
+When the server starts, it logs `Serving knowledge store 'default' for project 'samples' over stdin and stdout` and waits for a client: press Ctrl+C to stop it.
+When this works in a terminal but not in the client, the client starts Hop with another environment: see <<_the_hop_configuration_folder>>.
+
+*The assistant finds no pipelines or workflows.*
+The knowledge store is empty, or holds another project: run `hop mcp harvest` with the same `-n` and `-j` as the server.
+The server doesn't harvest by itself.
+
+*The assistant can't propose changes.*
+The *Propose tools* are off in the MCP configuration the server uses, or no project is given with `-j` or `-e`: the propose and apply tools need a project, and Hop logs an error when it leaves them out for that reason.
+After you change the MCP configuration, restart the server: in most clients, by restarting the client.
+
+*An answer is out of date.*
+Harvest again: the store holds the project as it was at the last harvest.
