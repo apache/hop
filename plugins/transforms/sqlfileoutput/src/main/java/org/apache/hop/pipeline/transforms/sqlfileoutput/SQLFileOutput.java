@@ -86,7 +86,7 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
       } else {
         data.fieldIndexes = null;
       }
-      if (meta.getFile().isDoNotOpenNewFileInit() && !data.isBeamContext() && !openNewFile()) {
+      if (meta.getFile().isDoNotOpenNewFileInit() && !isInEngineBundle() && !openNewFile()) {
         logError("Couldn't open file [" + buildFilename() + "]");
         setErrors(1);
         return false;
@@ -114,7 +114,7 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
     }
 
     // In a Beam context every bundle writes a file of its own, opened with its first row
-    if (data.isBeamContext() && data.writer == null && !openNewFile()) {
+    if (isInEngineBundle() && data.writer == null && !openNewFile()) {
       logError("Couldn't open file [" + buildFilename() + "]");
       setErrors(1);
       return false;
@@ -228,13 +228,13 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
    * writes a file of its own. Null on other engines.
    */
   private String beamSuffix() {
-    return data.isBeamContext() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+    return isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
   }
 
   /** In a Beam context the file of the bundle is closed, so the next bundle writes a new one. */
   @Override
   public void finishBundle() throws HopException {
-    if (data.isBeamContext() && !closeFile()) {
+    if (isInEngineBundle() && !closeFile()) {
       throw new HopException("Unable to close file of transform '" + getTransformName() + "'");
     }
   }
@@ -413,7 +413,7 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
         }
 
         // In a Beam context the file of a bundle opens with its first row
-        if (!meta.getFile().isDoNotOpenNewFileInit() && !data.isBeamContext() && !openNewFile()) {
+        if (!meta.getFile().isDoNotOpenNewFileInit() && !isInEngineBundle() && !openNewFile()) {
           logError("Couldn't open file [" + buildFilename() + "]");
           setErrors(1L);
           stopAll();

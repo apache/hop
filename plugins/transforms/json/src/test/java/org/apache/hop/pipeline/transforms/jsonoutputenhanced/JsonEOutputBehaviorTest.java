@@ -526,6 +526,7 @@ class JsonEOutputBehaviorTest {
       when(h.helper.iLogChannel.getLogChannelId()).thenReturn("channel");
       h.data.setBeamContext(true);
       h.data.setBeamBundleNr(1);
+      h.helper.pipeline.setEngineBundleNr(1);
       assertTrue(h.transform.init());
       assertNull(h.data.writer, "the file opens with the first item of a bundle, not at init");
 
@@ -566,6 +567,7 @@ class JsonEOutputBehaviorTest {
       when(h.helper.iLogChannel.getLogChannelId()).thenReturn("channel");
       h.data.setBeamContext(true);
       h.data.setBeamBundleNr(1);
+      h.helper.pipeline.setEngineBundleNr(1);
       assertTrue(h.transform.init());
       assertTrue(h.transform.processRow());
       assertTrue(h.transform.processRow());
@@ -587,6 +589,36 @@ class JsonEOutputBehaviorTest {
     assertEquals(2, second.size());
     assertEquals("z", second.get(0).get("rows").get("payload").asText());
     assertEquals("w", second.get(1).get("rows").get("payload").asText());
+  }
+
+  /**
+   * Native Spark marks the transforms of a partition as running in a bundle, also the ones it runs
+   * on one partition, but sets no engine bundle number: the file keeps its name, as before.
+   */
+  @Test
+  void onNativeSparkTheFileKeepsItsName() throws Exception {
+    JsonEOutputMeta meta = meta(JsonEOutputMeta.OperationType.WRITE_TO_FILE);
+    meta.getFileSettings().setDoNotOpenNewFileInit(false);
+    try (Harness h =
+        new Harness(
+            meta, rowMeta("payload"), new Object[] {"a"}, new Object[] {"b"}, new Object[] {"c"})) {
+      h.data.setBeamContext(true);
+      h.data.setBeamBundleNr(0);
+      assertTrue(h.transform.init());
+      assertTrue(h.transform.processRow());
+      assertTrue(h.transform.processRow());
+      h.transform.batchComplete();
+      h.transform.finishBundle();
+      assertTrue(h.transform.processRow());
+      assertFalse(h.transform.processRow());
+      assertEquals(0L, h.transform.getErrors());
+    }
+    JsonNode document = parse(read(base + "/out.json"));
+    assertEquals(3, document.size());
+    assertEquals("c", document.get(2).get("payload").asText());
+    try (FileObject folder = HopVfs.getFileObject(base)) {
+      assertEquals(1, folder.getChildren().length);
+    }
   }
 
   @Test

@@ -418,7 +418,7 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
    */
   private String buildOutputFilename() {
     String beamSuffix =
-        data.isBeamContext() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+        isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
     return meta.buildFilename(
         meta.getOutputFileName(),
         this,
@@ -437,7 +437,7 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
    */
   @Override
   public void finishBundle() throws HopException {
-    if (data.isBeamContext()
+    if (isInEngineBundle()
         && "file".equalsIgnoreCase(meta.getOutputType())
         && !meta.isOutputFileNameInField()) {
       closeAllOutputFiles();

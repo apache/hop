@@ -1266,6 +1266,21 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   }
 
   /**
+   * Whether this transform runs in a bundle of a parallel engine: the engine set {@link
+   * Pipeline#getEngineBundleNr()} on its pipeline, and runs several copies of it, each with bundles
+   * of its own (see {@link ITransformData#getBeamBundleNr()}). A writer then writes a file of its
+   * own for every copy and bundle. Native Spark marks the transforms of a partition with {@link
+   * ITransformData#isBeamContext()} itself, also the ones it runs on one partition, so this is
+   * false there.
+   *
+   * @return true in a bundle of a parallel engine
+   */
+  public boolean isInEngineBundle() {
+    return pipeline instanceof Pipeline runningPipeline
+        && runningPipeline.getEngineBundleNr() != null;
+  }
+
+  /**
    * putRow is used to copy a row, to the alternate rowset(s) This should get priority over
    * everything else! (synchronized) If distribute is true, a row is copied only once to the output
    * rowsets, otherwise copies are sent to each rowset!

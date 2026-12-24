@@ -78,6 +78,7 @@ class XmlOutputBeamBundleTest {
     XmlOutputData data = new XmlOutputData();
     data.setBeamContext(true);
     data.setBeamBundleNr(1);
+    helper.pipeline.setEngineBundleNr(1);
     XmlOutput transform =
         new XmlOutput(helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline);
     RowMeta rowMeta = new RowMeta();
@@ -111,6 +112,50 @@ class XmlOutputBeamBundleTest {
     assertTrue(second.trim().endsWith("</Rows>"), second);
     try (Stream<Path> files = Files.list(tempDir)) {
       assertEquals(2, files.count());
+    }
+  }
+
+  /**
+   * Native Spark marks the transforms of a partition as running in a bundle, also the ones it runs
+   * on one partition, but sets no engine bundle number: the file keeps its name, as before.
+   */
+  @Test
+  void onNativeSparkTheFileKeepsItsName(@TempDir Path tempDir) throws Exception {
+    XmlOutputMeta meta = new XmlOutputMeta();
+    meta.getFileDetails().setFileName(tempDir.resolve("out").toString());
+    meta.getFileDetails().setExtension("xml");
+    XmlOutputData data = new XmlOutputData();
+    data.setBeamContext(true);
+    data.setBeamBundleNr(0);
+    XmlOutput transform =
+        new XmlOutput(helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline);
+    RowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("name"));
+    BlockingRowSet input = new BlockingRowSet(16);
+    transform.setInputRowSets(new ArrayList<>(Collections.singletonList(input)));
+    transform.setOutputRowSets(new ArrayList<>());
+
+    assertTrue(transform.init());
+    input.putRow(rowMeta, new Object[] {"a"});
+    input.putRow(rowMeta, new Object[] {"b"});
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    input.putRow(rowMeta, new Object[] {"c"});
+    input.setDone();
+    while (transform.processRow()) {
+      // keep going
+    }
+    transform.dispose();
+
+    String content = Files.readString(tempDir.resolve("out.xml"), StandardCharsets.UTF_8);
+    assertTrue(
+        content.contains("<name>a</name>")
+            && content.contains("<name>b</name>")
+            && content.contains("<name>c</name>"),
+        content);
+    try (Stream<Path> files = Files.list(tempDir)) {
+      assertEquals(1, files.count());
     }
   }
 

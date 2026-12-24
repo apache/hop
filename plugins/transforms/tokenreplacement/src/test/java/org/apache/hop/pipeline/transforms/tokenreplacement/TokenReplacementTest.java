@@ -193,6 +193,7 @@ class TokenReplacementTest {
     when(helper.iLogChannel.getLogChannelId()).thenReturn("channel");
     data.setBeamContext(true);
     data.setBeamBundleNr(1);
+    helper.pipeline.setEngineBundleNr(1);
     assertTrue(transform.init());
 
     rows.add(new Object[] {"Ann", "Ghent", null});
@@ -215,6 +216,54 @@ class TokenReplacementTest {
     assertEquals("Ann - Ghent\nBob - Liège\n", Files.readString(first, StandardCharsets.UTF_8));
     try (Stream<Path> files = Files.list(tempDir)) {
       assertEquals(2, files.count());
+    }
+  }
+
+  /**
+   * Native Spark marks the transforms of a partition as running in a bundle, also the ones it runs
+   * on one partition, but sets no engine bundle number: the file keeps its name, as before.
+   */
+  @Test
+  void onNativeSparkTheFileKeepsItsName() throws Exception {
+    TokenReplacementMeta meta = textToField("${name} - ${city}");
+    meta.setOutputType("File");
+    meta.setOutputFileName(tempDir.resolve("letters.txt").toString());
+    meta.setOutputFileFormat("UNIX");
+    meta.setOutputFileEncoding("UTF-8");
+    Deque<Object[]> rows = new ArrayDeque<>();
+    TokenReplacementData data = new TokenReplacementData();
+    TokenReplacement transform =
+        new TokenReplacement(
+            helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline) {
+          @Override
+          public Object[] getRow() {
+            return rows.poll();
+          }
+        };
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("name"));
+    rowMeta.addValueMeta(new ValueMetaString("city"));
+    rowMeta.addValueMeta(new ValueMetaString("template"));
+    transform.setInputRowMeta(rowMeta);
+    data.setBeamContext(true);
+    data.setBeamBundleNr(0);
+    assertTrue(transform.init());
+
+    rows.add(new Object[] {"Ann", "Ghent", null});
+    rows.add(new Object[] {"Bob", "Liège", null});
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    rows.add(new Object[] {"Cy", "Namur", null});
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+    transform.dispose();
+
+    assertEquals(
+        "Ann - Ghent\nBob - Liège\nCy - Namur\n",
+        Files.readString(tempDir.resolve("letters.txt"), StandardCharsets.UTF_8));
+    try (Stream<Path> files = Files.list(tempDir)) {
+      assertEquals(1, files.count());
     }
   }
 

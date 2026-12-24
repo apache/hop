@@ -225,6 +225,7 @@ class VCardOutputTest {
     transform.addRowSetToInputRowSets(rowSet);
     data.setBeamContext(true);
     data.setBeamBundleNr(1);
+    mockHelper.pipeline.setEngineBundleNr(1);
 
     assertTrue(transform.init());
     try (Stream<Path> files = Files.list(tempDir)) {
@@ -250,6 +251,41 @@ class VCardOutputTest {
     assertEquals(firstContent, Files.readString(first));
     try (Stream<Path> files = Files.list(tempDir)) {
       assertEquals(2, files.count());
+    }
+  }
+
+  /**
+   * Native Spark marks the transforms of a partition as running in a bundle, also the ones it runs
+   * on one partition, but sets no engine bundle number: the file keeps its name, as before.
+   */
+  @Test
+  void onNativeSparkTheFileKeepsItsName(@TempDir Path tempDir) throws Exception {
+    VCardOutputMeta meta = fileMeta(tempDir.resolve("contacts"));
+    meta.getFileSettings().setDoNotOpenNewFileInit(false);
+    IRowSet rowSet =
+        mockHelper.getMockInputRowSet(
+            new Object[] {"Ann"}, new Object[] {"Bob"}, new Object[] {"Cid"});
+    when(rowSet.getRowMeta()).thenReturn(nameRows());
+    VCardOutputData data = new VCardOutputData();
+    VCardOutput transform =
+        new VCardOutput(
+            mockHelper.transformMeta, meta, data, 0, mockHelper.pipelineMeta, mockHelper.pipeline);
+    transform.addRowSetToInputRowSets(rowSet);
+    data.setBeamContext(true);
+    data.setBeamBundleNr(0);
+
+    assertTrue(transform.init());
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+    transform.dispose();
+
+    String content = Files.readString(tempDir.resolve("contacts.vcf"));
+    assertEquals(3, count(content, "END:VCARD"));
+    try (Stream<Path> files = Files.list(tempDir)) {
+      assertEquals(1, files.count());
     }
   }
 

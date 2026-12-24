@@ -80,7 +80,7 @@ public class VCardOutput extends BaseTransform<VCardOutputMeta, VCardOutputData>
         data.staticFileName = resolve(meta.getFileSettings().buildFilename(this, data.startDate));
         // In a Beam context every bundle writes a file of its own, opened with its first row
         if (!meta.getFileSettings().isDoNotOpenNewFileInit()
-            && !data.isBeamContext()
+            && !isInEngineBundle()
             && !Utils.isEmpty(data.staticFileName)) {
           // The file has to exist even when no row arrives
           openFile(data.staticFileName);
@@ -100,7 +100,7 @@ public class VCardOutput extends BaseTransform<VCardOutputMeta, VCardOutputData>
    */
   @Override
   public void finishBundle() throws HopException {
-    if (data.isBeamContext() && meta.writesToFile() && !meta.isFileNameInField()) {
+    if (isInEngineBundle() && meta.writesToFile() && !meta.isFileNameInField()) {
       try {
         closeFile();
       } catch (IOException e) {
@@ -249,7 +249,7 @@ public class VCardOutput extends BaseTransform<VCardOutputMeta, VCardOutputData>
     String filename;
     if (meta.isFileNameInField()) {
       filename = resolve(getInputRowMeta().getString(row, data.fileNameFieldIndex));
-    } else if (data.isBeamContext()) {
+    } else if (isInEngineBundle()) {
       String beamSuffix = "_" + getLogChannelId() + "_" + data.getBeamBundleNr();
       filename = resolve(meta.getFileSettings().buildFilename(this, data.startDate, beamSuffix));
     } else {

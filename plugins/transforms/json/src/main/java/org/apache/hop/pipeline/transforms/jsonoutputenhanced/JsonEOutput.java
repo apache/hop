@@ -142,7 +142,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
       // In a Beam context every bundle writes a file of its own, opened with its first item
       if (data.isWriteToFile
           && !meta.getFileSettings().isDoNotOpenNewFileInit()
-          && !data.isBeamContext()) {
+          && !isInEngineBundle()) {
         try {
           if (!openNewFile()) {
             logError(
@@ -205,7 +205,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
    */
   @Override
   public void batchComplete() throws HopException {
-    if (data.isBeamContext() && !first) {
+    if (isInEngineBundle() && !first) {
       finishGroup(prevRow);
       // The next bundle starts a new item, also for a row with the same key
       currentNode = null;
@@ -215,7 +215,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
   /** In a Beam context the file of the bundle is complete: close the JSON document and the file. */
   @Override
   public void finishBundle() throws HopException {
-    if (data.isBeamContext() && data.isWriteToFile) {
+    if (isInEngineBundle() && data.isWriteToFile) {
       finishFile();
       if (!closeFile()) {
         throw new HopException(
@@ -899,7 +899,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
   }
 
   private String beamSuffix() {
-    return data.isBeamContext() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+    return isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
   }
 
   private boolean closeFile() {

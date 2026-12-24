@@ -105,7 +105,7 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
     }
 
     // In a Beam context every bundle writes a file of its own, opened with its first row
-    if (data.isBeamContext() && r != null && !data.OpenedNewFile) {
+    if (isInEngineBundle() && r != null && !data.OpenedNewFile) {
       if (!openNewFile()) {
         logError("Couldn't open file " + buildFilename(true));
         setErrors(1L);
@@ -283,7 +283,7 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
    * writes a file of its own. Null on other engines.
    */
   private String beamSuffix() {
-    return data.isBeamContext() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+    return isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
   }
 
   /**
@@ -292,7 +292,7 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
    */
   @Override
   public void finishBundle() throws HopException {
-    if (data.isBeamContext() && data.OpenedNewFile) {
+    if (isInEngineBundle() && data.OpenedNewFile) {
       closeFile();
       data.OpenedNewFile = false;
     }
@@ -444,7 +444,7 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
     if (super.init()) {
       data.splitnr = 0;
       // In a Beam context the file of a bundle opens with its first row
-      if (!meta.getFileDetails().isDoNotOpenNewFileInit() && !data.isBeamContext()) {
+      if (!meta.getFileDetails().isDoNotOpenNewFileInit() && !isInEngineBundle()) {
         if (openNewFile()) {
           data.OpenedNewFile = true;
           return true;
