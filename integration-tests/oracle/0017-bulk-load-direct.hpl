@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0017-bulk-load-direct</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Direct path, TRUNCATE: the row the table held is gone.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <parameters>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/24 12:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/24 12:00:00.000</modified_date>
+  </info>
+  <notepads>
+  </notepads>
+  <order>
+    <hop>
+      <from>rows</from>
+      <to>load</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>rows</name>
+    <type>DataGrid</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>id</name>
+        <type>Integer</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>name</name>
+        <type>String</type>
+        <format></format>
+        <length>100</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>amount</name>
+        <type>BigNumber</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>ratio</name>
+        <type>Number</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>born</name>
+        <type>Date</type>
+        <format>yyyy-MM-dd</format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>created</name>
+        <type>Date</type>
+        <format>yyyy-MM-dd HH:mm:ss.SSS</format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>updated</name>
+        <type>Timestamp</type>
+        <format>yyyy-MM-dd HH:mm:ss.SSSSSSSSS</format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>active</name>
+        <type>Boolean</type>
+        <format></format>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>note</name>
+        <type>String</type>
+        <format></format>
+        <length>200</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+    </fields>
+    <data>
+      <line>
+        <item>1</item>
+        <item>plain</item>
+        <item>12.50</item>
+        <item>0.25</item>
+        <item>1990-01-31</item>
+        <item>2026-12-24 10:11:12.123</item>
+        <item>2026-12-24 10:11:12.123456789</item>
+        <item>Y</item>
+        <item>a</item>
+      </line>
+      <line>
+        <item>2</item>
+        <item>Zoë Ελληνικά 日本語</item>
+        <item>-3.25</item>
+        <item>12345678.5</item>
+        <item>2000-02-29</item>
+        <item>1969-07-20 20:17:40.000</item>
+        <item>1970-01-01 00:00:00.000000001</item>
+        <item>N</item>
+        <item>comma, and &quot;quote&quot;</item>
+      </line>
+      <line>
+        <item>3</item>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+        <item/>
+      </line>
+      <line>
+        <item>4</item>
+        <item>O'Brien</item>
+        <item>0</item>
+        <item>-0.000125</item>
+        <item>1900-01-01</item>
+        <item>2038-01-19 03:14:08.999</item>
+        <item>2099-12-31 23:59:59.999999999</item>
+        <item>Y</item>
+        <item>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</item>
+      </line>
+    </data>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>144</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>load</name>
+    <type>OraBulkLoader</type>
+    <description>Direct path, TRUNCATE: the row the table held is gone.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>oracle-service-name</connection>
+    <shema/>
+    <table>HOP_ORA_BULK_DIRECT</table>
+    <sqlldr>${ORACLE_SQLLDR}</sqlldr>
+    <control_file>${java.io.tmpdir}/hop-it-0017/direct/load.ctl</control_file>
+    <data_file>${java.io.tmpdir}/hop-it-0017/direct/load.dat</data_file>
+    <log_file>${java.io.tmpdir}/hop-it-0017/direct/load.log</log_file>
+    <bad_file>${java.io.tmpdir}/hop-it-0017/direct/load.bad</bad_file>
+    <discard_file/>
+    <commit>100000</commit>
+    <bind_size>0</bind_size>
+    <read_size>0</read_size>
+    <errors>50</errors>
+    <load_method>AUTO_END</load_method>
+    <load_action>TRUNCATE</load_action>
+    <encoding>UTF-8</encoding>
+    <character_set>AL32UTF8</character_set>
+    <direct_path>Y</direct_path>
+    <erase_files>Y</erase_files>
+    <fail_on_warning>N</fail_on_warning>
+    <fail_on_error>Y</fail_on_error>
+    <parallel>N</parallel>
+    <alt_rec_term></alt_rec_term>
+    <mapping>
+      <stream_name>id</stream_name>
+      <field_name>ID</field_name>
+      <date_mask></date_mask>
+    </mapping>
+    <mapping>
+      <stream_name>name</stream_name>
+      <field_name>NAME</field_name>
+      <date_mask></date_mask>
+    </mapping>
+    <mapping>
+      <stream_name>amount</stream_name>
+      <field_name>AMOUNT</field_name>
+      <date_mask></date_mask>
+    </mapping>
+    <mapping>
+      <stream_name>ratio</stream_name>
+      <field_name>RATIO</field_name>
+      <date_mask></date_mask>
+    </mapping>
+    <mapping>
+      <stream_name>born</stream_name>
+      <field_name>BORN</field_name>
+      <date_mask>DATE</date_mask>
+    </mapping>
+    <mapping>
+      <stream_name>created</stream_name>
+      <field_name>CREATED</field_name>
+      <date_mask>DATETIME</date_mask>
+    </mapping>
+    <mapping>
+      <stream_name>updated</stream_name>
+      <field_name>UPDATED</field_name>
+      <date_mask></date_mask>
+    </mapping>
+    <mapping>
+      <stream_name>active</stream_name>
+      <field_name>ACTIVE</field_name>
+      <date_mask></date_mask>
+    </mapping>
+    <mapping>
+      <stream_name>note</stream_name>
+      <field_name>NOTE</field_name>
+      <date_mask></date_mask>
+    </mapping>
+    <attributes/>
+    <GUI>
+      <xloc>352</xloc>
+      <yloc>144</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>
