@@ -28,11 +28,13 @@ import org.apache.beam.sdk.Pipeline;
 import org.apache.beam.sdk.PipelineRunner;
 import org.apache.beam.sdk.options.PipelineOptions;
 import org.apache.beam.sdk.transforms.Flatten;
+import org.apache.beam.sdk.transforms.ParDo;
 import org.apache.beam.sdk.values.PCollection;
 import org.apache.beam.sdk.values.PCollectionList;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.beam.core.HopRow;
 import org.apache.hop.beam.core.coder.HopRowCoder;
+import org.apache.hop.beam.core.fn.ToLayoutFn;
 import org.apache.hop.beam.core.util.HopBeamUtil;
 import org.apache.hop.beam.engines.HopPipelineExecutionOptions;
 import org.apache.hop.beam.engines.IBeamPipelineEngineRunConfiguration;
@@ -61,6 +63,7 @@ import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.execution.sampler.IExecutionDataSampler;
@@ -715,7 +718,9 @@ public class HopPipelineMetaToBeamPipelineConverter {
                         + ", a previous transform to "
                         + transformMeta.getName());
               } else {
-                extraInputs.add(previousPCollection);
+                extraInputs.add(
+                    toLayoutOfFirstInput(
+                        log, transformMeta, previousTransform, previousPCollection, rowMeta));
               }
             }
 
@@ -754,6 +759,48 @@ public class HopPipelineMetaToBeamPipelineConverter {
             parentLogChannelId);
       }
     }
+  }
+
+  /**
+   * The rows of an extra input of a transform with several inputs, in the layout of its first
+   * input. Beam merges the inputs into one, and the transform reads every row with the layout of
+   * the first input, by position: rows of another layout would make it fail, or read the wrong
+   * values.
+   */
+  private PCollection<HopRow> toLayoutOfFirstInput(
+      ILogChannel log,
+      TransformMeta transformMeta,
+      TransformMeta previousTransform,
+      PCollection<HopRow> previousPCollection,
+      IRowMeta firstRowMeta)
+      throws HopException {
+    IRowMeta previousRowMeta =
+        pipelineMeta.getTransformFields(variables, previousTransform, transformMeta, null);
+    if (!ToLayoutFn.needsMapping(previousRowMeta, firstRowMeta)) {
+      return previousPCollection;
+    }
+    log.logBasic(
+        "WARNING: transform '"
+            + transformMeta.getName()
+            + "' gets rows with the fields "
+            + List.of(previousRowMeta.getFieldNames())
+            + " from '"
+            + previousTransform.getName()
+            + "' and "
+            + List.of(firstRowMeta.getFieldNames())
+            + " from its first input. Beam reads all its rows with the fields of its first input:"
+            + " the values are taken by name, and fields '"
+            + previousTransform.getName()
+            + "' lacks are null.");
+    return previousPCollection
+        .apply(
+            transformMeta.getName() + " (layout of " + previousTransform.getName() + ")",
+            ParDo.of(
+                new ToLayoutFn(
+                    transformMeta.getName(),
+                    JsonRowMeta.toJson(previousRowMeta),
+                    JsonRowMeta.toJson(firstRowMeta))))
+        .setCoder(previousPCollection.getCoder());
   }
 
   /** The handler of its own of a transform, or null when the generic handler runs it. */

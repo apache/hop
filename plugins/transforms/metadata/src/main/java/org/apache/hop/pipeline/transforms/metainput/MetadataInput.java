@@ -118,7 +118,7 @@ public class MetadataInput extends BaseTransform<MetadataInputMeta, MetadataInpu
         if (StringUtils.isNotEmpty(meta.getTypeKeyFieldName())) {
           outputRow[index++] = annotation.key();
         }
-        if (StringUtils.isNotEmpty(meta.getTypeDescriptionFieldName())) {
+        if (StringUtils.isNotEmpty(meta.getTypeNameFieldName())) {
           outputRow[index++] = annotation.name();
         }
         if (StringUtils.isNotEmpty(meta.getTypeDescriptionFieldName())) {

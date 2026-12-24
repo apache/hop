@@ -126,6 +126,30 @@ class CubeParallelFileTest {
     assertEquals(List.of("alpha", "beta"), read);
   }
 
+  /** With the filename in a field the rows hold the cube fields only, as the transform declares. */
+  @Test
+  void filenamesFromAFieldDeclareTheFieldsTheyWrite() throws Exception {
+    Path cube = tempDir.resolve("declared.cube");
+    writeCube(cube, "value", "alpha");
+    InjectorMeta injectorMeta = new InjectorMeta();
+    injectorMeta.getInjectorFields().add(new InjectorField("filename", "String", "-1", "-1"));
+    CubeInputMeta inputMeta = new CubeInputMeta();
+    inputMeta.setDefault();
+    inputMeta.setFilenameInField(true);
+    inputMeta.setFilenameField("filename");
+    inputMeta.getFile().setName(cube.toString());
+    PipelineMeta pipelineMeta = new PipelineMeta();
+    TransformMeta injector = new TransformMeta("injector", injectorMeta);
+    TransformMeta input = new TransformMeta("read", inputMeta);
+    pipelineMeta.addTransform(injector);
+    pipelineMeta.addTransform(input);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(injector, input));
+
+    IRowMeta declared = pipelineMeta.getTransformFields(new Variables(), "read");
+
+    assertEquals(List.of("value"), List.of(declared.getFieldNames()));
+  }
+
   @Test
   void aDifferentLayoutFailsAndNamesTheFile() throws Exception {
     Path first = tempDir.resolve("same.cube");
