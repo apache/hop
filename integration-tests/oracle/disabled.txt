@@ -50,3 +50,9 @@ edition is used and not Enterprise; a 403 or an authorization error means someth
 database/enterprise, which does need an Oracle account and accepted license terms. Nothing from
 the image is redistributed and the JDBC driver is downloaded on demand, never bundled. See
 docker/integration-tests/integration-tests-oracle.yaml for the rest of the setup.
+
+The bulk loader tests (0017) run SQL*Loader from Oracle Instant Client. scripts/instant-client.sh
+downloads Instant Client Basic and Tools (about 140MB, without a login, under the Oracle Free
+Distribution, Hosting, and Use Terms and Conditions) each time the test container starts, checks
+them against pinned checksums and unpacks them in /tmp/oracle-instantclient; nothing of it ends up
+in an image or the repository.

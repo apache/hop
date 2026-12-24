@@ -38,6 +38,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UnsupportedEncodingException;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -61,6 +63,12 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoaderData> {
   private static final Class<?> PKG =
       OraBulkLoaderMeta.class; // for i18n purposes, needed by Translator2!!
+
+  /**
+   * {@code host:port:SID}, the form the thin driver URL has for a SID. SQL*Loader reads an easy
+   * connect string ({@code host:port/service}), a TNS alias or a descriptor, but not this.
+   */
+  private static final Pattern THIN_SID = Pattern.compile("([^:/()\\s]+):(\\d+):([^:/()\\s]+)");
 
   public static final int EX_SUCC = 0;
 
@@ -443,7 +451,7 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
           .append("/")
           .append(resolve(pass))
           .append("@")
-          .append(resolve(connectURL))
+          .append(sqlldrConnectIdentifier(resolve(connectURL)))
           .append("\'");
 
     } else {
@@ -459,6 +467,26 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
     }
 
     return sb.toString();
+  }
+
+  /**
+   * What sqlldr gets after the {@code @} of {@code userid}: the connection's JDBC URL after its
+   * {@code @}, except that {@code host:port:SID} becomes a descriptor with the SID, the only way to
+   * reach a SID that sqlldr understands. The descriptor holds no spaces, so it stays one argument.
+   */
+  @VisibleForTesting
+  static String sqlldrConnectIdentifier(String connect) {
+    Matcher sid = THIN_SID.matcher(connect);
+    if (!sid.matches()) {
+      return connect;
+    }
+    return "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST="
+        + sid.group(1)
+        + ")(PORT="
+        + sid.group(2)
+        + "))(CONNECT_DATA=(SID="
+        + sid.group(3)
+        + ")))";
   }
 
   public void checkExitVal(int exitVal) throws HopException {
