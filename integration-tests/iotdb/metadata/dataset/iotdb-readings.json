@@ -1,0 +1,40 @@
+{
+  "base_filename": "iotdb-readings.csv",
+  "name": "iotdb-readings",
+  "description": "",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 9,
+      "field_precision": -1,
+      "field_name": "time",
+      "field_format": "yyyy-MM-dd HH:mm:ss.SSS"
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "device",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 1,
+      "field_precision": -1,
+      "field_name": "temperature",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_name": "note",
+      "field_format": ""
+    }
+  ],
+  "folder_name": ""
+}
