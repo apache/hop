@@ -70,9 +70,7 @@ public final class LineageEngineTransforms {
       return false;
     }
     PipelineEngineCapabilities capabilities = pipeline.getEngineCapabilities();
-    return capabilities != null
-        && capabilities.isTransformLineageDeclared()
-        && LineageSinkRoutes.isEnabled(pipeline);
+    return capabilities != null && capabilities.isTransformLineageDeclared();
   }
 
   /**
@@ -113,9 +111,10 @@ public final class LineageEngineTransforms {
    */
   public static void finished(IPipelineEngine<PipelineMeta> pipeline, boolean failed) {
     try {
-      if (pipeline == null
-          || !(pipeline.getExtensionDataMap().remove(EXTENSION_DATA_KEY)
-              instanceof Map<?, ?> runIds)) {
+      final var data = pipeline == null ? null : pipeline.getExtensionDataMap();
+      if (data == null
+          || !(data.remove(EXTENSION_DATA_KEY) instanceof Map<?, ?> runIds)
+          || !LineageSinkRoutes.isEnabled(pipeline)) {
         return;
       }
       PipelineMeta meta = pipeline.getPipelineMeta();

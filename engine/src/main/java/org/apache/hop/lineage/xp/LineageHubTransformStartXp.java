@@ -23,6 +23,7 @@ import org.apache.hop.core.extension.IExtensionPoint;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.LineageRunLifecycleEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
 import org.apache.hop.pipeline.transform.TransformMetaDataCombi;
 
@@ -34,6 +35,8 @@ public class LineageHubTransformStartXp implements IExtensionPoint<TransformMeta
   @Override
   public void callExtensionPoint(
       ILogChannel log, IVariables variables, TransformMetaDataCombi combi) throws HopException {
-    LineageRunLifecycleEmitter.emitTransform(combi, RunLifecyclePhase.STARTED, null);
+    if (combi != null && combi.transform != null && LineageSinkRoutes.isEnabled(combi.transform)) {
+      LineageRunLifecycleEmitter.emitTransform(combi, RunLifecyclePhase.STARTED, null);
+    }
   }
 }

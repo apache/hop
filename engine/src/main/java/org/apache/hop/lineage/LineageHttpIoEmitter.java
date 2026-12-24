@@ -37,7 +37,7 @@ public final class LineageHttpIoEmitter {
   private LineageHttpIoEmitter() {}
 
   public static void emitTransformHttpIo(ITransform transform, HttpLineagePayload payload) {
-    if (transform == null || payload == null) {
+    if (transform == null || payload == null || !LineageSinkRoutes.isEnabled(transform)) {
       return;
     }
     LineageContext.Builder ctx = LineageRunLifecycleEmitter.transformContextBuilder(transform);
@@ -52,7 +52,10 @@ public final class LineageHttpIoEmitter {
 
   public static void emitWorkflowActionHttpIo(
       IWorkflowEngine<WorkflowMeta> workflow, IAction action, HttpLineagePayload payload) {
-    if (payload == null) {
+    if (workflow == null
+        || action == null
+        || payload == null
+        || !LineageSinkRoutes.isEnabled(workflow)) {
       return;
     }
     LineageContext.Builder ctx = LineageRunLifecycleEmitter.actionContextBuilder(workflow, action);

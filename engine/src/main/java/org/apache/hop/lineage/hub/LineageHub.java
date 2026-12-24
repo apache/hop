@@ -56,7 +56,7 @@ import org.apache.hop.lineage.spi.LineageSinkHealth;
  */
 public final class LineageHub {
 
-  private static final LineageHub INSTANCE = new LineageHub(null, null, null);
+  private static volatile LineageHub instance;
 
   private final ILogChannel log = new LogChannel("LineageHub");
 
@@ -107,7 +107,7 @@ public final class LineageHub {
    * Runs that may still emit events when the JVM exits, for example a hop-run that is stopping on a
    * termination signal. {@link #shutdownOnExit()} waits until each of these is counted down.
    */
-  private final Set<CountDownLatch> exitHolds = ConcurrentHashMap.newKeySet();
+  private final Set<CountDownLatch> exitHolds;
 
   /**
    * The lineage sinks defined in metadata that runs selected, by {@link LineageSinkTarget#key()}.
@@ -172,10 +172,27 @@ public final class LineageHub {
     this.explicitSinks = explicitSinks;
     this.sinkFactory = sinkFactory != null ? sinkFactory : LineageHub::loadSink;
     this.sinksFromPlugins = sinkFactory == null;
+    this.exitHolds =
+        explicitSinks == null ? LineageHubBootstrap.exitHolds() : ConcurrentHashMap.newKeySet();
   }
 
+  /** Return the shared hub, creating it on first use. */
   public static LineageHub getInstance() {
-    return INSTANCE;
+    final var current = instance;
+    if (current != null) {
+      return current;
+    }
+    synchronized (LineageHub.class) {
+      if (instance == null) {
+        instance = new LineageHub(null, null, null);
+      }
+      return instance;
+    }
+  }
+
+  /** Return the shared hub if already created, or {@code null} otherwise. */
+  public static LineageHub getInstanceIfPresent() {
+    return instance;
   }
 
   /**
@@ -410,7 +427,7 @@ public final class LineageHub {
    * run can also report to sinks selected in its run configuration: callers with a run at hand ask
    * {@link org.apache.hop.lineage.LineageSinkRoutes#isEnabled} instead. Callers that would do
    * measurable work purely to build an event — e.g. accumulating per-row state — should check this
-   * first; it is a cheap read of the memoized configuration.
+   * first via {@link LineageHubBootstrap#isEnabled()} to avoid creating the shared hub.
    */
   public boolean isEnabled() {
     return resolveConfig().isEnabled();
@@ -626,7 +643,7 @@ public final class LineageHub {
       thread.setDaemon(true);
       worker = thread;
       thread.start();
-      if (this == INSTANCE) {
+      if (this == instance) {
         registerExitHook(Runtime.getRuntime()::addShutdownHook);
       }
     }

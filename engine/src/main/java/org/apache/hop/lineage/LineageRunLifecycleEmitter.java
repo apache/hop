@@ -596,7 +596,6 @@ public final class LineageRunLifecycleEmitter {
       RunLifecyclePhase phase,
       String detail,
       long timestampMillis) {
-    @SuppressWarnings("javabugs:S2259") // workflow never null; helper null checks serve others
     WorkflowMeta meta = workflow.getWorkflowMeta();
     LineageContext.Builder ctx =
         workflowRunContext(workflow)
@@ -693,7 +692,7 @@ public final class LineageRunLifecycleEmitter {
     ctx.putAttribute("transformErrors", String.valueOf(transform.getErrors()));
     // Once per transform run, and only when someone receives it: DataHub reads the logic from the
     // start of a run, and OpenLineage merges the job facets of a run's events.
-    if (phase == RunLifecyclePhase.STARTED && LineageSinkRoutes.isEnabled(transform)) {
+    if (phase == RunLifecyclePhase.STARTED) {
       LineageTransformLogic.put(ctx, combi.transformMeta, transform);
     }
     if (phase == RunLifecyclePhase.FINISHED || phase == RunLifecyclePhase.FAILED) {

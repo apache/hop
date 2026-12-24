@@ -34,9 +34,11 @@ import java.util.List;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.LineageEvent;
 import org.apache.hop.lineage.model.RunLifecycleLineagePayload;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
+import org.apache.hop.lineage.xp.LineageHubWorkflowActionAfterXp;
 import org.apache.hop.workflow.IActionListener;
 import org.apache.hop.workflow.WorkflowExecutionExtension;
 import org.apache.hop.workflow.WorkflowMeta;
@@ -81,7 +83,9 @@ class LineageActionLifecycleTest {
     IWorkflowEngine<WorkflowMeta> wf = workflow();
     ActionBase action = executingAction();
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       List<IActionListener> listeners = new ArrayList<>();
       when(wf.getActionListeners()).thenReturn(listeners);
@@ -111,6 +115,39 @@ class LineageActionLifecycleTest {
   }
 
   @Test
+  void actionAfterClearsTrackingEvenWhenTheWorkflowStopsReporting() throws Exception {
+    IWorkflowEngine<WorkflowMeta> wf = workflow();
+    ActionBase action = executingAction();
+    ActionMeta actionMeta = new ActionMeta(action);
+    IActionListener listener = registeredListener(wf);
+    WorkflowExecutionExtension extension =
+        new WorkflowExecutionExtension(wf, new Result(), actionMeta, true);
+    extension.actionLogChannelId = "action-run-id";
+    Result result = mock(Result.class);
+    extension.actionExecutionResult = result;
+    LineageHub hub = mock(LineageHub.class);
+
+    try (var staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      staticHub.when(LineageHub::getInstance).thenReturn(hub);
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
+      // Start while observed, then turn reporting off for the action's completion.
+      listener.beforeExecution(wf, actionMeta, action);
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(false);
+      new LineageHubWorkflowActionAfterXp().callExtensionPoint(null, null, extension);
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
+      LineageActionStartListener.failUnfinishedActions(wf);
+    }
+
+    verify(result, never()).getNrErrors();
+    ArgumentCaptor<LineageEvent> events = ArgumentCaptor.forClass(LineageEvent.class);
+    verify(hub).emit(events.capture());
+    assertEquals(
+        RunLifecyclePhase.STARTED,
+        ((RunLifecycleLineagePayload) events.getValue().getPayload()).getPhase());
+  }
+
+  @Test
   void actionStartListenerIsRegisteredOncePerWorkflow() {
     IWorkflowEngine<WorkflowMeta> wf = workflow();
     List<IActionListener> listeners = new ArrayList<>();
@@ -134,7 +171,9 @@ class LineageActionLifecycleTest {
     extension.actionLogChannelId = "action-run-id";
     extension.actionExecutionResult = new Result();
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageRunLifecycleEmitter.emitWorkflowAction(extension, RunLifecyclePhase.FINISHED, null);
     }
@@ -152,7 +191,9 @@ class LineageActionLifecycleTest {
         new WorkflowExecutionExtension(
             workflow(), new Result(), new ActionMeta(executingAction()), false);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageRunLifecycleEmitter.emitWorkflowAction(extension, RunLifecyclePhase.FINISHED, null);
     }
@@ -181,7 +222,9 @@ class LineageActionLifecycleTest {
     ActionBase action = executingAction();
     IActionListener listener = registeredListener(wf);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       assertDoesNotThrow(() -> listener.beforeExecution(wf, new ActionMeta(action), action));
     }
@@ -198,7 +241,9 @@ class LineageActionLifecycleTest {
     ActionBase action = executingAction();
     IActionListener listener = registeredListener(wf);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       listener.beforeExecution(wf, new ActionMeta(action), action);
       LineageActionStartListener.failUnfinishedActions(wf);
@@ -224,7 +269,9 @@ class LineageActionLifecycleTest {
     ActionBase action = executingAction();
     IActionListener listener = registeredListener(wf);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       listener.beforeExecution(wf, new ActionMeta(action), action);
       LineageActionStartListener.actionEnded(wf, "action-run-id");

@@ -47,6 +47,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -882,7 +883,10 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
               String.format(Locale.ROOT, "%,d", written),
               ParquetFileStats.of(writer.getFooter(), written).toString()));
     }
-    if (!data.isBeamContext() && written > 0 && filename != null) {
+    if (!data.isBeamContext()
+        && written > 0
+        && filename != null
+        && LineageSinkRoutes.isEnabled(this)) {
       try {
         FileObject outFile = HopVfs.getFileObject(filename, variables);
         LineageFileIoEmitter.emitTransformFileIo(

@@ -29,6 +29,7 @@ import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.LineageRemoteRuns.RemoteRun;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.hub.LineageSinkTarget;
 import org.apache.hop.lineage.metadata.LineageSink;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -56,6 +57,18 @@ public final class LineageSinkRoutes {
   static final String RELEASED_KEY = "lineage.sinks.released";
 
   private LineageSinkRoutes() {}
+
+  // Only resolve the production hub for a real sink. Isolated callers supply their own hub.
+  private static LineageHub hubForSink(final LineageHub hub) {
+    return hub != null ? hub : LineageHub.getInstance();
+  }
+
+  private static boolean hasNoRoutes(
+      final Set<String> parents, final String name, final RemoteRun remote) {
+    return parents.isEmpty()
+        && Utils.isEmpty(name)
+        && (remote == null || remote.sinkKeys() == null || remote.sinkKeys().isEmpty());
+  }
 
   /**
    * Set to {@code Y} on a pipeline run that runs a unit test, and on the runs it starts (the
@@ -94,7 +107,7 @@ public final class LineageSinkRoutes {
    * HOP_LINEAGE_*} variables don't get such a run either, see {@link #isForVariableSinks}.
    */
   public static Set<String> of(IPipelineEngine<PipelineMeta> pipeline) {
-    return ofRun(pipeline, LineageHub.getInstance());
+    return ofRun(pipeline, null);
   }
 
   static Set<String> ofRun(IPipelineEngine<PipelineMeta> pipeline, LineageHub hub) {
@@ -108,7 +121,7 @@ public final class LineageSinkRoutes {
 
   /** The keys of the sinks the results of the unit test a pipeline run runs report to. */
   public static Set<String> ofUnitTest(IPipelineEngine<PipelineMeta> pipeline) {
-    return of(pipeline, LineageHub.getInstance());
+    return of(pipeline, null);
   }
 
   /**
@@ -117,7 +130,7 @@ public final class LineageSinkRoutes {
    * #isEnabled(IPipelineEngine)} is false for such a run, which reports no lineage of its own.
    */
   public static boolean isUnitTestReported(IPipelineEngine<PipelineMeta> pipeline) {
-    return isUnitTestReported(pipeline, LineageHub.getInstance());
+    return LineageHubBootstrap.isEnabled() || !ofUnitTest(pipeline).isEmpty();
   }
 
   static boolean isUnitTestReported(IPipelineEngine<PipelineMeta> pipeline, LineageHub hub) {
@@ -141,7 +154,7 @@ public final class LineageSinkRoutes {
    * don't get such a run either, see {@link #isForVariableSinks}.
    */
   public static Set<String> of(IWorkflowEngine<WorkflowMeta> workflow) {
-    return ofRun(workflow, LineageHub.getInstance());
+    return ofRun(workflow, null);
   }
 
   static Set<String> ofRun(IWorkflowEngine<WorkflowMeta> workflow, LineageHub hub) {
@@ -174,7 +187,7 @@ public final class LineageSinkRoutes {
     if (!isForVariableSinks(pipeline)) {
       return false;
     }
-    return LineageHub.getInstance().isEnabled() || !of(pipeline).isEmpty();
+    return LineageHubBootstrap.isEnabled() || !of(pipeline, null).isEmpty();
   }
 
   /** Whether lineage is observed for a workflow run; see {@link #isEnabled(IPipelineEngine)}. */
@@ -182,7 +195,7 @@ public final class LineageSinkRoutes {
     if (!isForVariableSinks(workflow)) {
       return false;
     }
-    return LineageHub.getInstance().isEnabled() || !of(workflow).isEmpty();
+    return LineageHubBootstrap.isEnabled() || !of(workflow, null).isEmpty();
   }
 
   /**
@@ -191,6 +204,27 @@ public final class LineageSinkRoutes {
    */
   public static boolean isEnabled(ITransform transform) {
     return isEnabled(transform == null ? null : transform.getPipeline());
+  }
+
+  /** After handoff only the remaining client sinks need run events, unlike child events. */
+  public static boolean reportsLifecycle(final IPipelineEngine<PipelineMeta> pipeline) {
+    return pipeline != null && isEnabled(pipeline) && retainsLifecycle(pipeline);
+  }
+
+  public static boolean reportsLifecycle(final IWorkflowEngine<WorkflowMeta> workflow) {
+    return workflow != null && isEnabled(workflow) && retainsLifecycle(workflow);
+  }
+
+  public static boolean retainsLifecycle(final IPipelineEngine<PipelineMeta> pipeline) {
+    return !LineageRemoteRuns.isHandedOver(pipeline)
+        || (LineageHubBootstrap.isEnabled() && LineageRemoteRuns.reportsToVariableSinks(pipeline))
+        || !LineageRemoteRuns.clientSinks(pipeline, of(pipeline)).isEmpty();
+  }
+
+  public static boolean retainsLifecycle(final IWorkflowEngine<WorkflowMeta> workflow) {
+    return !LineageRemoteRuns.isHandedOver(workflow)
+        || (LineageHubBootstrap.isEnabled() && LineageRemoteRuns.reportsToVariableSinks(workflow))
+        || !LineageRemoteRuns.clientSinks(workflow, of(workflow)).isEmpty();
   }
 
   static Set<String> of(IPipelineEngine<PipelineMeta> pipeline, LineageHub hub) {
@@ -203,20 +237,15 @@ public final class LineageSinkRoutes {
         () -> {
           Set<String> parents = parentSinks(pipeline, hub);
           PipelineRunConfiguration runConfiguration = pipeline.getPipelineRunConfiguration();
-          List<String> own =
-              remoteSinks(
-                  LineageRemoteRuns.adopted(pipeline),
-                  pipeline,
-                  pipeline.getMetadataProvider(),
-                  pipeline.getLogChannel(),
-                  hub);
-          own.add(
-              useSink(
-                  runConfiguration == null ? null : runConfiguration.getLineageSinkName(),
-                  pipeline,
-                  pipeline.getMetadataProvider(),
-                  pipeline.getLogChannel(),
-                  hub));
+          final var name = runConfiguration == null ? null : runConfiguration.getLineageSinkName();
+          final var remote = LineageRemoteRuns.adopted(pipeline);
+          if (hasNoRoutes(parents, name, remote)) {
+            return Set.of();
+          }
+          final var metadata = pipeline.getMetadataProvider();
+          final var log = pipeline.getLogChannel();
+          final var own = remoteSinks(remote, pipeline, metadata, log, hub);
+          own.add(useSink(name, pipeline, metadata, log, hub));
           return withParents(parents, own, hub);
         });
   }
@@ -231,20 +260,15 @@ public final class LineageSinkRoutes {
         () -> {
           Set<String> parents = parentSinks(workflow, hub);
           WorkflowRunConfiguration runConfiguration = workflow.getWorkflowRunConfiguration();
-          List<String> own =
-              remoteSinks(
-                  LineageRemoteRuns.adopted(workflow),
-                  workflow,
-                  workflow.getMetadataProvider(),
-                  workflow.getLogChannel(),
-                  hub);
-          own.add(
-              useSink(
-                  runConfiguration == null ? null : runConfiguration.getLineageSinkName(),
-                  workflow,
-                  workflow.getMetadataProvider(),
-                  workflow.getLogChannel(),
-                  hub));
+          final var name = runConfiguration == null ? null : runConfiguration.getLineageSinkName();
+          final var remote = LineageRemoteRuns.adopted(workflow);
+          if (hasNoRoutes(parents, name, remote)) {
+            return Set.of();
+          }
+          final var metadata = workflow.getMetadataProvider();
+          final var log = workflow.getLogChannel();
+          final var own = remoteSinks(remote, workflow, metadata, log, hub);
+          own.add(useSink(name, workflow, metadata, log, hub));
           return withParents(parents, own, hub);
         });
   }
@@ -254,12 +278,12 @@ public final class LineageSinkRoutes {
    * was replaced by a newer version of itself can then be shut down.
    */
   public static void release(IPipelineEngine<PipelineMeta> pipeline) {
-    release(pipeline == null ? null : pipeline.getExtensionDataMap(), LineageHub.getInstance());
+    release(pipeline == null ? null : pipeline.getExtensionDataMap(), null);
   }
 
   /** Lets go of the sinks a workflow run held; see {@link #release(IPipelineEngine)}. */
   public static void release(IWorkflowEngine<WorkflowMeta> workflow) {
-    release(workflow == null ? null : workflow.getExtensionDataMap(), LineageHub.getInstance());
+    release(workflow == null ? null : workflow.getExtensionDataMap(), null);
   }
 
   @SuppressWarnings("java:S2445") // the run's shared extension data
@@ -270,6 +294,7 @@ public final class LineageSinkRoutes {
     Set<String> sinks;
     synchronized (extensionData) {
       if (!(extensionData.get(EXTENSION_DATA_KEY) instanceof Set<?> known)
+          || known.isEmpty()
           || extensionData.putIfAbsent(RELEASED_KEY, Boolean.TRUE) != null) {
         return;
       }
@@ -277,7 +302,7 @@ public final class LineageSinkRoutes {
       Set<String> held = (Set<String>) known;
       sinks = held;
     }
-    hub.release(sinks);
+    releaseHeld(sinks, hub);
   }
 
   /**
@@ -294,12 +319,14 @@ public final class LineageSinkRoutes {
     for (String key : own) {
       if (key != null && !owned.add(key)) {
         // Used twice, such as a client's sink that is also the run configuration's: held once
-        hub.release(Set.of(key));
+        hubForSink(hub).release(Set.of(key));
       }
     }
     Set<String> inherited = new LinkedHashSet<>(parentSinks);
     inherited.removeAll(owned);
-    hub.hold(inherited);
+    if (!inherited.isEmpty()) {
+      hubForSink(hub).hold(inherited);
+    }
     Set<String> sinks = new LinkedHashSet<>(parentSinks);
     sinks.addAll(owned);
     return sinks;
@@ -461,8 +488,10 @@ public final class LineageSinkRoutes {
       if (sink == null) {
         throw new IllegalArgumentException("lineage sink '" + name + "' does not exist");
       }
-      String key = hub.useSink(sink.toTarget(variables, metadataProvider));
-      String failure = hub.failure(key);
+      final var target = sink.toTarget(variables, metadataProvider);
+      final var destination = hubForSink(hub);
+      final var key = destination.useSink(target);
+      final var failure = destination.failure(key);
       if (failure != null && log != null) {
         log.logError(
             "Lineage sink '"
@@ -481,6 +510,12 @@ public final class LineageSinkRoutes {
     }
   }
 
+  private static void releaseHeld(final Set<String> sinks, final LineageHub hub) {
+    if (!sinks.isEmpty()) {
+      hubForSink(hub).release(sinks);
+    }
+  }
+
   @SuppressWarnings("java:S2445") // the run's shared extension data
   private static Set<String> cached(
       Map<String, Object> extensionData, LineageHub hub, Supplier<Set<String>> resolver) {
@@ -488,7 +523,7 @@ public final class LineageSinkRoutes {
       // Nowhere to remember them, so release() can't let go of them later: let go now, or each
       // call would hold the sinks once more, and an edited sink's old version would never retire.
       Set<String> sinks = resolver.get();
-      hub.release(sinks);
+      releaseHeld(sinks, hub);
       return Collections.unmodifiableSet(sinks);
     }
     synchronized (extensionData) {
@@ -505,7 +540,7 @@ public final class LineageSinkRoutes {
       Object known = extensionData.putIfAbsent(EXTENSION_DATA_KEY, sinks);
       if (known instanceof Set<?> set) {
         // Another thread of the run got there first: give back what this one took.
-        hub.release(sinks);
+        releaseHeld(sinks, hub);
         @SuppressWarnings("unchecked")
         Set<String> first = (Set<String>) set;
         return first;

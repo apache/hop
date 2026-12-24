@@ -74,6 +74,10 @@ public final class LineageActionStartListener implements IActionListener<Workflo
     if (listener == null || listener.unfinishedActions.isEmpty()) {
       return;
     }
+    if (!LineageSinkRoutes.isEnabled(workflow)) {
+      listener.unfinishedActions.clear();
+      return;
+    }
     List<IAction> unfinished = new ArrayList<>(listener.unfinishedActions.values());
     listener.unfinishedActions.clear();
     for (IAction action : unfinished) {
@@ -102,8 +106,11 @@ public final class LineageActionStartListener implements IActionListener<Workflo
   public void beforeExecution(
       IWorkflowEngine<WorkflowMeta> workflow, ActionMeta actionMeta, IAction action) {
     try {
+      if (workflow == null || action == null || !LineageSinkRoutes.isEnabled(workflow)) {
+        return;
+      }
       LineageRunLifecycleEmitter.emitActionStarted(workflow, action);
-      ILogChannel actionLog = action != null ? action.getLogChannel() : null;
+      ILogChannel actionLog = action.getLogChannel();
       String runId = actionLog != null ? actionLog.getLogChannelId() : null;
       if (!Utils.isEmpty(runId)) {
         unfinishedActions.put(runId, action);

@@ -38,6 +38,7 @@ import org.apache.hop.core.row.value.ValueMetaNumber;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoLineagePayload;
 import org.apache.hop.lineage.model.FileIoTabularColumn;
@@ -147,7 +148,11 @@ class BaseFileInputTransformLineageTest {
   void theFileSchemaIsTheFilesOwnFieldsWithTheirTypes() {
     LineageHub hub = mock(LineageHub.class);
     when(hub.isEnabled()).thenReturn(true);
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      final var enabled = hub.isEnabled();
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       transform.emitLineageFileRead(file);
       transform.emitLineageFileRead(file);
@@ -172,7 +177,11 @@ class BaseFileInputTransformLineageTest {
   void nothingIsWorkedOutWithLineageOff() {
     LineageHub hub = mock(LineageHub.class);
     when(hub.isEnabled()).thenReturn(false);
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      final var enabled = hub.isEnabled();
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(enabled);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       transform.emitLineageFileRead(file);
     }

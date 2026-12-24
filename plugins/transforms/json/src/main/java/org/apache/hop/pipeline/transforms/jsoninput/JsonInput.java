@@ -47,6 +47,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.lineage.model.FileIoPathSyntax;
@@ -504,7 +505,7 @@ public class JsonInput extends BaseFileInputTransform<JsonInputMeta, JsonInputDa
             } finally {
               long bytesRead = countingIn.getCount();
               addDataVolumeIn(bytesRead);
-              if (data.file != null && bytesRead > 0) {
+              if (data.file != null && bytesRead > 0 && LineageSinkRoutes.isEnabled(this)) {
                 try {
                   LineageFileIoEmitter.emitTransformFileIo(
                       this,

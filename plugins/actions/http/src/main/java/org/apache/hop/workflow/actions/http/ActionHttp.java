@@ -72,6 +72,7 @@ import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.HttpDirection;
 import org.apache.hop.lineage.model.HttpLineagePayload;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -307,12 +308,14 @@ public class ActionHttp extends ActionBase implements ILegacyXml {
       InputStream input = null;
       long bytesReadThisRow = 0L;
       long bytesWrittenThisRow = 0L;
+      final var lineageEnabled =
+          parentWorkflow != null && LineageSinkRoutes.isEnabled(parentWorkflow);
       long httpLineageStart = 0L;
       long httpLineageRequestBytes = 0L;
       long httpLineageResponseBytes = 0L;
 
       try {
-        httpLineageStart = System.currentTimeMillis();
+        httpLineageStart = lineageEnabled ? System.currentTimeMillis() : 0L;
         String urlToUse =
             restConnection == null
                 ? resolve(row.getString(urlFieldnameToUse, ""))
@@ -478,7 +481,7 @@ public class ActionHttp extends ActionBase implements ILegacyXml {
 
               rowsSucceeded++;
 
-              if (parentWorkflow != null) {
+              if (lineageEnabled) {
                 LineageHttpIoEmitter.emitWorkflowActionHttpIo(
                     parentWorkflow,
                     this,

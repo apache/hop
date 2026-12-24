@@ -40,6 +40,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionAttributes;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageFileIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -326,7 +327,7 @@ public class PropertyInput extends BaseTransform<PropertyInputMeta, PropertyInpu
   }
 
   private void emitPropertyFileReadLineage(FileObject file) {
-    if (file == null) {
+    if (file == null || !LineageSinkRoutes.isEnabled(this)) {
       return;
     }
     Long size = null;

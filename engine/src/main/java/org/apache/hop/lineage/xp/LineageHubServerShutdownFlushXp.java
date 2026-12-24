@@ -22,7 +22,7 @@ import org.apache.hop.core.extension.ExtensionPoint;
 import org.apache.hop.core.extension.IExtensionPoint;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
-import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 
 /**
  * HopServerShutdown passes {@link org.apache.hop.www.HopServer} or {@link
@@ -36,6 +36,6 @@ public class LineageHubServerShutdownFlushXp implements IExtensionPoint<Object> 
   @Override
   public void callExtensionPoint(ILogChannel log, IVariables variables, Object server)
       throws HopException {
-    LineageHub.getInstance().flushQuietly();
+    LineageHubBootstrap.flushIfPresent();
   }
 }

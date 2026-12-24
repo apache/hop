@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
@@ -33,10 +34,14 @@ import org.apache.hop.core.Result;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.lineage.context.LineageContext;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.LineageEvent;
 import org.apache.hop.lineage.model.LineageEventKind;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
 import org.apache.hop.lineage.model.UnitTestLineagePayload;
+import org.apache.hop.lineage.xp.LineageHubPipelineCompletedXp;
+import org.apache.hop.lineage.xp.LineageHubPipelineStartXp;
+import org.apache.hop.lineage.xp.LineageHubWorkflowStartXp;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.ITransform;
@@ -104,44 +109,59 @@ class LineageUnitTestRunTest {
   }
 
   @Test
-  void aUnitTestRunIsNotReportedToTheVariableSinks() {
+  void aUnitTestRunIsNotReportedToTheVariableSinks() throws Exception {
     Pipeline testRun = run(true);
     LineageHub hub = hubWithVariableSinks();
 
     LineageContext transform;
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       assertFalse(LineageSinkRoutes.isEnabled(testRun), "nothing to observe of the run itself");
       assertTrue(LineageSinkRoutes.isUnitTestReported(testRun), "its results are");
-      LineageRunLifecycleEmitter.emitPipeline(testRun, RunLifecyclePhase.STARTED, null);
-      LineageRunLifecycleEmitter.emitPipeline(testRun, RunLifecyclePhase.FINISHED, null);
+      new LineageHubPipelineStartXp().callExtensionPoint(null, null, testRun);
+      new LineageHubPipelineCompletedXp().callExtensionPoint(null, null, testRun);
       transform =
           LineageRunLifecycleEmitter.transformContextBuilder(testRun, testRun, "t", "Write", 0)
               .build();
     }
 
-    List<LineageEvent> events = emitted(hub);
-    assertFalse(events.isEmpty());
-    for (LineageEvent event : events) {
-      assertFalse(event.getContext().isForVariableSinks(), event.getKind() + " for variable sinks");
-      assertTrue(event.getContext().getSinks().isEmpty());
-    }
+    verifyNoInteractions(hub);
     assertFalse(transform.isForVariableSinks());
   }
 
   @Test
-  void aWorkflowAUnitTestRunStartedIsNotReportedToTheVariableSinks() {
+  void aWorkflowAUnitTestRunStartedIsNotReportedToTheVariableSinks() throws Exception {
     IWorkflowEngine<WorkflowMeta> workflow = workflowOfAUnitTestRun();
     LineageHub hub = hubWithVariableSinks();
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       assertFalse(LineageSinkRoutes.isEnabled(workflow));
-      LineageRunLifecycleEmitter.emitWorkflow(workflow, RunLifecyclePhase.STARTED, null);
+      new LineageHubWorkflowStartXp().callExtensionPoint(null, null, workflow);
     }
 
-    for (LineageEvent event : emitted(hub)) {
-      assertFalse(event.getContext().isForVariableSinks(), event.getKind() + " for variable sinks");
+    verifyNoInteractions(hub);
+  }
+
+  @Test
+  void disabledLineageDoesNotLookUpTheTestedTransform() {
+    final var pipeline = mock(Pipeline.class);
+    try (var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class);
+        var hub = Mockito.mockStatic(LineageHub.class)) {
+      LineageUnitTestEmitter.emit(
+          pipeline,
+          null,
+          "orders-test",
+          "Write",
+          "orders-golden",
+          UnitTestLineagePayload.Result.PASSED,
+          null);
+      Mockito.verify(pipeline, Mockito.never()).getTransform("Write", 0);
+      hub.verifyNoInteractions();
     }
   }
 
@@ -155,7 +175,9 @@ class LineageUnitTestRunTest {
     when(testRun.getTransform("Write", 0)).thenReturn(write);
     LineageHub hub = hubWithVariableSinks();
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageUnitTestEmitter.emit(
           testRun,
@@ -178,7 +200,9 @@ class LineageUnitTestRunTest {
     Pipeline pipeline = run(false);
     LineageHub hub = hubWithVariableSinks();
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       assertTrue(LineageSinkRoutes.isEnabled(pipeline));
       LineageRunLifecycleEmitter.emitPipeline(pipeline, RunLifecyclePhase.STARTED, null);
