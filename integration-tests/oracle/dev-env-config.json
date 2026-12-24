@@ -64,6 +64,11 @@
       "name": "ORACLE_NCHAR_SERVICE",
       "value": "FREEPDB1",
       "description": "Service name of its pluggable database"
+    },
+    {
+      "name": "ORACLE_SQLLDR",
+      "value": "/tmp/oracle-instantclient/sqlldr",
+      "description": "SQL*Loader of the Oracle Instant Client that scripts/instant-client.sh installs in the test container, for the bulk loader tests"
     }
   ]
 }

@@ -296,7 +296,9 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
           contents.append(binarySqlLoaderField(mapping.getFieldTable(), v.getLength()));
           break;
         case IValueMeta.TYPE_TIMESTAMP:
-          contents.append(" TIMESTAMP 'yyyy-mm-dd hh24:mi:ss.ff'");
+          // Without a precision SQL*Loader rounds the fraction to 6 digits in a conventional path
+          // load: 23:59:59.999999999 becomes 00:00:00 of the next day.
+          contents.append(" TIMESTAMP(9) 'yyyy-mm-dd hh24:mi:ss.ff'");
           break;
         default:
           break;

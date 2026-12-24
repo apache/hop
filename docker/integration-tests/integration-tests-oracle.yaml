@@ -57,6 +57,9 @@ services:
       - ORACLE_NCHAR_SERVICE=FREEPDB1
     volumes:
       - oracle-data:/opt/oracle-data:ro
+    # The bulk loader tests run SQL*Loader, from Oracle Instant Client: only this project needs it,
+    # so it is installed when the container starts, not in the image (see the script).
+    command: [ "bash", "-c", "source /files/oracle/scripts/instant-client.sh && /files/scripts/run-tests.sh ${PROJECT_NAME}" ]
 
   oracle:
     # Pinned: 23.26.4.0 (October 2026, and "latest" since) no longer ships a database in oradata or
