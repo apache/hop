@@ -87,7 +87,7 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
       } else {
         data.fieldIndexes = null;
       }
-      if (meta.getFile().isDoNotOpenNewFileInit() && !openNewFile()) {
+      if (meta.getFile().isDoNotOpenNewFileInit() && !isInEngineBundle() && !openNewFile()) {
         logError("Couldn't open file [" + buildFilename() + "]");
         setErrors(1);
         return false;
@@ -112,6 +112,13 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
         setOutputDone();
         return false;
       }
+    }
+
+    // In a Beam context every bundle writes a file of its own, opened with its first row
+    if (isInEngineBundle() && data.writer == null && !openNewFile()) {
+      logError("Couldn't open file [" + buildFilename() + "]");
+      setErrors(1);
+      return false;
     }
 
     try {
@@ -213,7 +220,24 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
   }
 
   public String buildFilename() {
-    return meta.buildFilename(this, resolve(meta.getFile().getFileName()), getCopy(), data.splitnr);
+    return meta.buildFilename(
+        this, resolve(meta.getFile().getFileName()), getCopy(), data.splitnr, beamSuffix());
+  }
+
+  /**
+   * In a Beam context the log channel id and the bundle number: every instance and every bundle
+   * writes a file of its own. Null on other engines.
+   */
+  private String beamSuffix() {
+    return isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+  }
+
+  /** In a Beam context the file of the bundle is closed, so the next bundle writes a new one. */
+  @Override
+  public void finishBundle() throws HopException {
+    if (isInEngineBundle() && !closeFile()) {
+      throw new HopException("Unable to close file of transform '" + getTransformName() + "'");
+    }
   }
 
   public boolean openNewFile() {
@@ -392,7 +416,8 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
           }
         }
 
-        if (!meta.getFile().isDoNotOpenNewFileInit() && !openNewFile()) {
+        // In a Beam context the file of a bundle opens with its first row
+        if (!meta.getFile().isDoNotOpenNewFileInit() && !isInEngineBundle() && !openNewFile()) {
           logError("Couldn't open file [" + buildFilename() + "]");
           setErrors(1L);
           stopAll();

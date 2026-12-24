@@ -140,7 +140,10 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
         return false;
       }
 
-      if (data.isWriteToFile && !meta.getFileSettings().isDoNotOpenNewFileInit()) {
+      // In a Beam context every bundle writes a file of its own, opened with its first item
+      if (data.isWriteToFile
+          && !meta.getFileSettings().isDoNotOpenNewFileInit()
+          && !isInEngineBundle()) {
         try {
           if (!openNewFile()) {
             logError(
@@ -195,6 +198,31 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
       putRow(data.inputRowMeta, r);
     }
     return true;
+  }
+
+  /**
+   * In a Beam context the bundle ends here: its last group is complete. Rows sent here still reach
+   * the output, as they are collected before the bundle is finished.
+   */
+  @Override
+  public void batchComplete() throws HopException {
+    if (isInEngineBundle() && !first) {
+      finishGroup(prevRow);
+      // The next bundle starts a new item, also for a row with the same key
+      currentNode = null;
+    }
+  }
+
+  /** In a Beam context the file of the bundle is complete: close the JSON document and the file. */
+  @Override
+  public void finishBundle() throws HopException {
+    if (isInEngineBundle() && data.isWriteToFile) {
+      finishFile();
+      if (!closeFile()) {
+        throw new HopException(
+            BaseMessages.getString(PKG, CONST_JSON_E_OUTPUT_ERROR_CLOSING_FILE, buildFilename()));
+      }
+    }
   }
 
   public void manageRowItems(Object[] row) throws HopException {
@@ -861,7 +889,18 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
 
   public String buildFilename() {
     return meta.getFileSettings()
-        .buildFilename(variables, getCopy() + "", getPartitionId(), data.splitnr + "", false);
+        .buildFilename(
+            variables,
+            getCopy() + "",
+            getPartitionId(),
+            data.splitnr + "",
+            false,
+            true,
+            beamSuffix());
+  }
+
+  private String beamSuffix() {
+    return isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
   }
 
   private boolean closeFile() {

@@ -515,6 +515,122 @@ class JsonEOutputBehaviorTest {
     assertEquals(value, data.get(rows - 1).get("payload").asText());
   }
 
+  /** In a Beam context every bundle writes a complete JSON document to a file of its own. */
+  @Test
+  void writesADocumentPerBeamBundle() throws Exception {
+    JsonEOutputMeta meta = meta(JsonEOutputMeta.OperationType.WRITE_TO_FILE);
+    meta.getFileSettings().setDoNotOpenNewFileInit(false);
+    try (Harness h =
+        new Harness(
+            meta, rowMeta("payload"), new Object[] {"a"}, new Object[] {"b"}, new Object[] {"c"})) {
+      when(h.helper.iLogChannel.getLogChannelId()).thenReturn("channel");
+      h.data.setBeamContext(true);
+      h.data.setBeamBundleNr(1);
+      h.helper.pipeline.setEngineBundleNr(1);
+      assertTrue(h.transform.init());
+      assertNull(h.data.writer, "the file opens with the first item of a bundle, not at init");
+
+      assertTrue(h.transform.processRow());
+      assertTrue(h.transform.processRow());
+      h.transform.batchComplete();
+      h.transform.finishBundle();
+      assertNull(h.data.writer);
+      JsonNode first = parse(read(base + "/out_channel_1.json"));
+      assertEquals(2, first.size());
+      assertEquals("b", first.get(1).get("payload").asText());
+
+      h.data.setBeamBundleNr(2);
+      assertTrue(h.transform.processRow());
+      h.transform.batchComplete();
+      h.transform.finishBundle();
+      assertEquals(0L, h.transform.getErrors());
+    }
+    assertEquals("c", parse(read(base + "/out_channel_2.json")).get("payload").asText());
+    try (FileObject folder = HopVfs.getFileObject(base)) {
+      assertEquals(2, folder.getChildren().length);
+    }
+  }
+
+  /** The last group of a bundle is complete when the bundle ends: it goes to that bundle's file. */
+  @Test
+  void writesTheLastGroupOfEveryBeamBundle() throws Exception {
+    JsonEOutputMeta meta = meta(JsonEOutputMeta.OperationType.BOTH);
+    meta.getKeyFields().add(new JsonEOutputKeyField("grp"));
+    try (Harness h =
+        new Harness(
+            meta,
+            rowMeta("grp", "payload"),
+            new Object[] {"a", "x"},
+            new Object[] {"a", "y"},
+            new Object[] {"a", "z"},
+            new Object[] {"b", "w"})) {
+      when(h.helper.iLogChannel.getLogChannelId()).thenReturn("channel");
+      h.data.setBeamContext(true);
+      h.data.setBeamBundleNr(1);
+      h.helper.pipeline.setEngineBundleNr(1);
+      assertTrue(h.transform.init());
+      assertTrue(h.transform.processRow());
+      assertTrue(h.transform.processRow());
+      h.transform.batchComplete();
+      h.transform.finishBundle();
+      assertEquals(1, h.written.size());
+
+      h.data.setBeamBundleNr(2);
+      assertTrue(h.transform.processRow());
+      assertTrue(h.transform.processRow());
+      h.transform.batchComplete();
+      h.transform.finishBundle();
+      assertEquals(3, h.written.size());
+    }
+    JsonNode first = parse(read(base + "/out_channel_1.json"));
+    assertEquals("a", first.get("grp").asText());
+    assertEquals(2, first.get("rows").size());
+    JsonNode second = parse(read(base + "/out_channel_2.json"));
+    assertEquals(2, second.size());
+    assertEquals("z", second.get(0).get("rows").get("payload").asText());
+    assertEquals("w", second.get(1).get("rows").get("payload").asText());
+  }
+
+  /**
+   * Native Spark marks the transforms of a partition as running in a bundle, also the ones it runs
+   * on one partition, but sets no engine bundle number: the file keeps its name, as before.
+   */
+  @Test
+  void onNativeSparkTheFileKeepsItsName() throws Exception {
+    JsonEOutputMeta meta = meta(JsonEOutputMeta.OperationType.WRITE_TO_FILE);
+    meta.getFileSettings().setDoNotOpenNewFileInit(false);
+    try (Harness h =
+        new Harness(
+            meta, rowMeta("payload"), new Object[] {"a"}, new Object[] {"b"}, new Object[] {"c"})) {
+      h.data.setBeamContext(true);
+      h.data.setBeamBundleNr(0);
+      assertTrue(h.transform.init());
+      assertTrue(h.transform.processRow());
+      assertTrue(h.transform.processRow());
+      h.transform.batchComplete();
+      h.transform.finishBundle();
+      assertTrue(h.transform.processRow());
+      assertFalse(h.transform.processRow());
+      assertEquals(0L, h.transform.getErrors());
+    }
+    JsonNode document = parse(read(base + "/out.json"));
+    assertEquals(3, document.size());
+    assertEquals("c", document.get(2).get("payload").asText());
+    try (FileObject folder = HopVfs.getFileObject(base)) {
+      assertEquals(1, folder.getChildren().length);
+    }
+  }
+
+  @Test
+  void theFileNameIsUnchangedOutsideBeam() {
+    FileSettings settings = meta(JsonEOutputMeta.OperationType.WRITE_TO_FILE).getFileSettings();
+    Variables variables = new Variables();
+    assertEquals(base + "/out.json", settings.buildFilename(variables, "0", null, "0", false));
+    assertEquals(
+        base + "/out_id_3.json",
+        settings.buildFilename(variables, "0", null, "0", false, true, "_id_3"));
+  }
+
   @Test
   void disposeClosesAFileOpenedAtInitWithNoItems() throws Exception {
     JsonEOutputMeta meta = meta(JsonEOutputMeta.OperationType.WRITE_TO_FILE);

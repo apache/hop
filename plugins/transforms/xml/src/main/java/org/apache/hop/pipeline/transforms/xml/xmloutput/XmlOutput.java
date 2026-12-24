@@ -101,6 +101,17 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
         setErrors(1);
         return false;
       }
+      data.OpenedNewFile = true;
+    }
+
+    // In a Beam context every bundle writes a file of its own, opened with its first row
+    if (isInEngineBundle() && r != null && !data.OpenedNewFile) {
+      if (!openNewFile()) {
+        logError("Couldn't open file " + buildFilename(true));
+        setErrors(1L);
+        return false;
+      }
+      data.OpenedNewFile = true;
     }
 
     if (r == null) { // no more input to be expected...
@@ -264,7 +275,27 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
   }
 
   public String buildFilename(boolean ziparchive) {
-    return meta.buildFilename(this, getCopy(), data.splitnr, ziparchive);
+    return meta.buildFilename(this, getCopy(), data.splitnr, ziparchive, beamSuffix());
+  }
+
+  /**
+   * In a Beam context the log channel id and the bundle number: every instance and every bundle
+   * writes a file of its own. Null on other engines.
+   */
+  private String beamSuffix() {
+    return isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+  }
+
+  /**
+   * In a Beam context the file of the bundle gets its end element and is closed, so the next bundle
+   * writes a new one.
+   */
+  @Override
+  public void finishBundle() throws HopException {
+    if (isInEngineBundle() && data.OpenedNewFile) {
+      closeFile();
+      data.OpenedNewFile = false;
+    }
   }
 
   public boolean openNewFile() {
@@ -412,7 +443,8 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
 
     if (super.init()) {
       data.splitnr = 0;
-      if (!meta.getFileDetails().isDoNotOpenNewFileInit()) {
+      // In a Beam context the file of a bundle opens with its first row
+      if (!meta.getFileDetails().isDoNotOpenNewFileInit() && !isInEngineBundle()) {
         if (openNewFile()) {
           data.OpenedNewFile = true;
           return true;

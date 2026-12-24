@@ -360,6 +360,14 @@ This is handled by https://beam.apache.org/documentation/patterns/side-inputs/[s
 |Writing transforms
 |Transforms that write, such as `Table Output` or `Text File Output`, complete their batch at the end of every bundle of rows: they commit and flush there, not after every row.
 
+|Writing files
+|`Text File Output`, `SQL File Output`, `XML Output`, `Enhanced JSON Output`, `Token Replacement` and `vCard Output` write a file of their own for every worker and every bundle.
+The file name gets the worker's log channel id and the bundle number before the extension, for example `out_<log channel id>_<bundle nr>.xml`.
+The file is opened with the first row of a bundle and closed when the bundle ends, so a bundle without rows writes no file.
+Every file is complete on its own: the XML root element, the JSON array and the JSON block are opened and closed in each of them.
+`SQL File Output` writes its `CREATE TABLE` and `TRUNCATE` statements only in the first file of every worker.
+A file name that comes from a field is used as it is: when several workers write rows to the same name, they overwrite each other's file.
+
 |Target transforms
 |Sometimes you want to target specific transforms like in `Switch Case` or `Filter Rows`.
 This is fully supported as well and handled by the Beam API which handles https://beam.apache.org/documentation/programming-guide/#additional-outputs[additional outputs].

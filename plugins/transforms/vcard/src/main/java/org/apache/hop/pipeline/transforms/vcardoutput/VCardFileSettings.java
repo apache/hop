@@ -76,7 +76,7 @@ public class VCardFileSettings {
     if (showSamples) {
       return buildFilename(variables, new Date());
     }
-    return buildFilename(variables, "<yyyyMMdd>", "<HHmmss>");
+    return buildFilename(variables, "<yyyyMMdd>", "<HHmmss>", null);
   }
 
   /**
@@ -85,13 +85,26 @@ public class VCardFileSettings {
    * @param date the moment that goes into the name when the date or the time is included
    */
   public String buildFilename(IVariables variables, Date date) {
+    return buildFilename(variables, date, null);
+  }
+
+  /**
+   * The name of the file to write.
+   *
+   * @param date the moment that goes into the name when the date or the time is included
+   * @param beamSuffix in a Beam context the log channel id and bundle number, so that every DoFn
+   *     instance and bundle writes a file of its own. Null outside Beam.
+   */
+  public String buildFilename(IVariables variables, Date date, String beamSuffix) {
     return buildFilename(
         variables,
         new SimpleDateFormat("yyyyMMdd").format(date),
-        new SimpleDateFormat("HHmmss").format(date));
+        new SimpleDateFormat("HHmmss").format(date),
+        beamSuffix);
   }
 
-  private String buildFilename(IVariables variables, String datePart, String timePart) {
+  private String buildFilename(
+      IVariables variables, String datePart, String timePart, String beamSuffix) {
     String filename = variables.resolve(fileName);
     String realExtension = variables.resolve(extension);
 
@@ -100,6 +113,9 @@ public class VCardFileSettings {
     }
     if (timeInFileName) {
       filename += "_" + timePart;
+    }
+    if (beamSuffix != null) {
+      filename += beamSuffix;
     }
     if (!Utils.isEmpty(realExtension)) {
       filename += "." + realExtension;

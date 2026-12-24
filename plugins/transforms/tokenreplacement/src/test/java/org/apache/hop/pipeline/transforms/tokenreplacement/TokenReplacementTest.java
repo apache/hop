@@ -26,14 +26,18 @@ import static org.mockito.Mockito.when;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.pipeline.transform.RowAdapter;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
@@ -161,6 +165,115 @@ class TokenReplacementTest {
     Path written = tempDir.resolve("letters.txt");
     assertTrue(Files.exists(written));
     assertEquals("Ann - Ghent\nBob - Liège\n", Files.readString(written, StandardCharsets.UTF_8));
+  }
+
+  /** In a Beam context every bundle writes a file of its own, closed when the bundle ends. */
+  @Test
+  void writesAFilePerBeamBundle() throws Exception {
+    TokenReplacementMeta meta = textToField("${name} - ${city}");
+    meta.setOutputType("File");
+    meta.setOutputFileName(tempDir.resolve("letters.txt").toString());
+    meta.setOutputFileFormat("UNIX");
+    meta.setOutputFileEncoding("UTF-8");
+    Deque<Object[]> rows = new ArrayDeque<>();
+    TokenReplacementData data = new TokenReplacementData();
+    TokenReplacement transform =
+        new TokenReplacement(
+            helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline) {
+          @Override
+          public Object[] getRow() {
+            return rows.poll();
+          }
+        };
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("name"));
+    rowMeta.addValueMeta(new ValueMetaString("city"));
+    rowMeta.addValueMeta(new ValueMetaString("template"));
+    transform.setInputRowMeta(rowMeta);
+    when(helper.iLogChannel.getLogChannelId()).thenReturn("channel");
+    data.setBeamContext(true);
+    data.setBeamBundleNr(1);
+    helper.pipeline.setEngineBundleNr(1);
+    assertTrue(transform.init());
+
+    rows.add(new Object[] {"Ann", "Ghent", null});
+    rows.add(new Object[] {"Bob", "Liège", null});
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    Path first = tempDir.resolve("letters_channel_1.txt");
+    assertEquals("Ann - Ghent\nBob - Liège\n", Files.readString(first, StandardCharsets.UTF_8));
+
+    data.setBeamBundleNr(2);
+    rows.add(new Object[] {"Cy", "Namur", null});
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    assertFalse(transform.processRow());
+    transform.dispose();
+
+    Path second = tempDir.resolve("letters_channel_2.txt");
+    assertEquals("Cy - Namur\n", Files.readString(second, StandardCharsets.UTF_8));
+    assertEquals("Ann - Ghent\nBob - Liège\n", Files.readString(first, StandardCharsets.UTF_8));
+    try (Stream<Path> files = Files.list(tempDir)) {
+      assertEquals(2, files.count());
+    }
+  }
+
+  /**
+   * Native Spark marks the transforms of a partition as running in a bundle, also the ones it runs
+   * on one partition, but sets no engine bundle number: the file keeps its name, as before.
+   */
+  @Test
+  void onNativeSparkTheFileKeepsItsName() throws Exception {
+    TokenReplacementMeta meta = textToField("${name} - ${city}");
+    meta.setOutputType("File");
+    meta.setOutputFileName(tempDir.resolve("letters.txt").toString());
+    meta.setOutputFileFormat("UNIX");
+    meta.setOutputFileEncoding("UTF-8");
+    Deque<Object[]> rows = new ArrayDeque<>();
+    TokenReplacementData data = new TokenReplacementData();
+    TokenReplacement transform =
+        new TokenReplacement(
+            helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline) {
+          @Override
+          public Object[] getRow() {
+            return rows.poll();
+          }
+        };
+    IRowMeta rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaString("name"));
+    rowMeta.addValueMeta(new ValueMetaString("city"));
+    rowMeta.addValueMeta(new ValueMetaString("template"));
+    transform.setInputRowMeta(rowMeta);
+    data.setBeamContext(true);
+    data.setBeamBundleNr(0);
+    assertTrue(transform.init());
+
+    rows.add(new Object[] {"Ann", "Ghent", null});
+    rows.add(new Object[] {"Bob", "Liège", null});
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    transform.finishBundle();
+    rows.add(new Object[] {"Cy", "Namur", null});
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+    transform.dispose();
+
+    assertEquals(
+        "Ann - Ghent\nBob - Liège\nCy - Namur\n",
+        Files.readString(tempDir.resolve("letters.txt"), StandardCharsets.UTF_8));
+    try (Stream<Path> files = Files.list(tempDir)) {
+      assertEquals(1, files.count());
+    }
+  }
+
+  @Test
+  void theFileNameIsUnchangedOutsideBeam() {
+    TokenReplacementMeta meta = new TokenReplacementMeta();
+    Variables variables = new Variables();
+    assertEquals("out.txt", meta.buildFilename("out.txt", variables, 0, null, 0));
+    assertEquals(
+        "out_id_3.txt", meta.buildFilename("out.txt", variables, 0, null, 0, meta, "_id_3"));
   }
 
   @Test
