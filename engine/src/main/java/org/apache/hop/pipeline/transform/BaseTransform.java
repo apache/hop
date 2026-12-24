@@ -1266,8 +1266,8 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   }
 
   /**
-   * Whether this transform runs in a bundle of a parallel engine: the engine set {@link
-   * Pipeline#getEngineBundleNr()} on its pipeline, and runs several copies of it, each with bundles
+   * Whether this transform runs in a bundle of a parallel engine: the engine set {@code
+   * Pipeline.getEngineBundleNr()} on its pipeline, and runs several copies of it, each with bundles
    * of its own (see {@link ITransformData#getBeamBundleNr()}). A writer then writes a file of its
    * own for every copy and bundle. Native Spark marks the transforms of a partition with {@link
    * ITransformData#isBeamContext()} itself, also the ones it runs on one partition, so this is
