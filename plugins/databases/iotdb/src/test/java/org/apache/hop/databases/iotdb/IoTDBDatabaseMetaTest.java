@@ -1,0 +1,189 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package org.apache.hop.databases.iotdb;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Timestamp;
+import java.util.List;
+import org.apache.hop.core.database.DatabaseMeta;
+import org.apache.hop.core.database.DriverDownload;
+import org.apache.hop.core.database.IDatabase;
+import org.apache.hop.core.database.types.DatabaseTypeMapper;
+import org.apache.hop.core.database.types.IValueBinding;
+import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.value.ValueMetaBigNumber;
+import org.apache.hop.core.row.value.ValueMetaDate;
+import org.apache.hop.core.row.value.ValueMetaTimestamp;
+import org.apache.hop.core.variables.Variables;
+import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
+
+class IoTDBDatabaseMetaTest {
+
+  @RegisterExtension
+  static RestoreHopEngineEnvironmentExtension env = new RestoreHopEngineEnvironmentExtension();
+
+  private IoTDBDatabaseMeta nativeMeta;
+
+  @BeforeEach
+  void setUp() {
+    nativeMeta = new IoTDBDatabaseMeta();
+    nativeMeta.setAccessType(DatabaseMeta.TYPE_ACCESS_NATIVE);
+    nativeMeta.addDefaultOptions();
+  }
+
+  @Test
+  void connectionSettings() {
+    assertArrayEquals(new int[] {DatabaseMeta.TYPE_ACCESS_NATIVE}, nativeMeta.getAccessTypeList());
+    assertEquals(6667, nativeMeta.getDefaultDatabasePort());
+    assertEquals("org.apache.iotdb.jdbc.IoTDBDriver", nativeMeta.getDriverClass());
+    assertEquals(
+        "jdbc:iotdb://FACTORY:6667/timeseries?sql_dialect=table",
+        nativeMeta.getURL("FACTORY", "6667", "timeseries"));
+    assertEquals(
+        "jdbc:iotdb://FACTORY:6667/timeseries?sql_dialect=table",
+        nativeMeta.getURL("FACTORY", "", "timeseries"));
+    assertEquals(
+        "jdbc:iotdb://FACTORY:6667?sql_dialect=table", nativeMeta.getURL("FACTORY", "6667", ""));
+  }
+
+  @Test
+  void extraOptionsUseTheJdbcQuerySyntax() {
+    assertEquals("?", nativeMeta.getExtraOptionIndicator());
+    assertEquals("&", nativeMeta.getExtraOptionSeparator());
+    assertTrue(nativeMeta.isSupportsOptionsInURL());
+  }
+
+  @Test
+  void extraOptionsAreAppendedToTheTableDialectUrl() throws Exception {
+    DatabaseMeta databaseMeta =
+        new DatabaseMeta() {
+          @Override
+          protected IDatabase getDbInterface(String typeCode) {
+            return nativeMeta;
+          }
+        };
+    databaseMeta.setIDatabase(nativeMeta);
+    databaseMeta.setHostname("FACTORY");
+    databaseMeta.setPort("6667");
+    databaseMeta.setDBName("timeseries");
+    databaseMeta.addExtraOption("IOTDB", "time_zone", "UTC");
+
+    assertEquals(
+        "jdbc:iotdb://FACTORY:6667/timeseries?sql_dialect=table&time_zone=UTC",
+        databaseMeta.getURL(new Variables()));
+  }
+
+  @Test
+  void driverDownloadDescriptor() {
+    DriverDownload download = nativeMeta.getDriverDownload();
+    assertEquals(
+        "org.apache.iotdb:iotdb-jdbc:jar:jar-with-dependencies", download.getMavenCoordinate());
+    assertEquals("2.0.12", download.getDefaultVersion());
+    assertEquals("A", download.getLicenseCategory());
+    assertFalse(download.isRestricted());
+    assertEquals(List.of("*:*"), download.getExcludes());
+  }
+
+  @Test
+  void capabilities() {
+    assertFalse(nativeMeta.isSupportsTransactions());
+    assertFalse(nativeMeta.isSupportsAutoInc());
+    assertFalse(nativeMeta.isSupportsAutoGeneratedKeys());
+    assertFalse(nativeMeta.isSupportsBatchUpdates());
+    assertFalse(nativeMeta.isSupportsPreparedStatementMetadataRetrieval());
+    assertFalse(nativeMeta.isSupportsSequences());
+    assertFalse(nativeMeta.isSupportsSetCharacterStream());
+    assertFalse(nativeMeta.isSupportsBitmapIndex());
+    assertFalse(nativeMeta.isSupportsSynonyms());
+    assertFalse(nativeMeta.isRequiringTransactionsOnQueries());
+    assertTrue(nativeMeta.isSupportsSchemas());
+    assertFalse(nativeMeta.isSupportsCatalogs());
+    assertTrue(nativeMeta.isSupportsBooleanDataType());
+    assertTrue(nativeMeta.isSupportsTimestampDataType());
+  }
+
+  @Test
+  void tableStructureUpdatesUseIoTDBStatements() {
+    assertEquals(
+        "ALTER TABLE readings ADD COLUMN humidity DOUBLE",
+        nativeMeta.getAddColumnStatement(
+            "readings", new ValueMetaBigNumber("humidity"), null, false, null, false));
+    assertEquals(
+        "ALTER TABLE readings ALTER COLUMN humidity SET DATA TYPE DOUBLE",
+        nativeMeta.getModifyColumnStatement(
+            "readings", new ValueMetaBigNumber("humidity"), null, false, null, false));
+    assertEquals(
+        "ALTER TABLE readings DROP COLUMN humidity",
+        nativeMeta.getDropColumnStatement(
+            "readings", new ValueMetaBigNumber("humidity"), null, false, null, false));
+    assertEquals("DELETE FROM readings", nativeMeta.getTruncateTableStatement("readings"));
+  }
+
+  @Test
+  void dateColumnsReadWithGetDateAndWriteWithTimestamp() throws Exception {
+    IValueMeta day = new ValueMetaDate("day");
+    IValueBinding binding = DatabaseTypeMapper.getBinding(nativeMeta, day);
+    assertNotNull(binding);
+
+    ResultSet resultSet = mock(ResultSet.class);
+    java.sql.Date expected = java.sql.Date.valueOf("2024-03-01");
+    when(resultSet.getDate(1)).thenReturn(expected);
+    assertSame(expected, binding.read(nativeMeta, day, resultSet, 1));
+    verify(resultSet).getDate(1);
+    verify(resultSet, never()).getTimestamp(1);
+
+    PreparedStatement preparedStatement = mock(PreparedStatement.class);
+    Timestamp value = Timestamp.valueOf("2024-03-01 12:34:56.789");
+    binding.write(nativeMeta, day, preparedStatement, 1, value);
+    verify(preparedStatement).setTimestamp(1, new Timestamp(value.getTime()));
+    verify(preparedStatement, never()).setDate(anyInt(), any(java.sql.Date.class), any());
+    verify(preparedStatement, never()).setDate(anyInt(), any(java.sql.Date.class));
+  }
+
+  @Test
+  void fieldDefinitionCoversTheTableModelTypes() {
+    assertEquals(
+        "DOUBLE",
+        nativeMeta.getFieldDefinition(
+            new ValueMetaBigNumber("amount"), null, null, false, false, false));
+    assertEquals(
+        "TIMESTAMP",
+        nativeMeta.getFieldDefinition(
+            new ValueMetaTimestamp("time"), null, null, false, false, false));
+    assertEquals(
+        "TIMESTAMP",
+        nativeMeta.getFieldDefinition(new ValueMetaDate("day"), null, null, false, false, false));
+  }
+}

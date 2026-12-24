@@ -1,0 +1,52 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+
+services:
+  integration_test_iotdb:
+    extends:
+      file: integration-tests-base.yaml
+      service: integration_test
+    depends_on:
+      iotdb:
+        condition: service_healthy
+    links:
+      - iotdb
+    environment:
+      - HOP_DRIVERS_DOWNLOAD=iotdb
+
+  iotdb:
+    image: apache/iotdb:2.0.12-standalone
+    hostname: iotdb
+    ports:
+      - "6667"
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        set_property() { key="$$1"; value="$$2"; file="$$3"; sed -i "/^$${key}=/d" "$$file"; printf '%s=%s\n' "$$key" "$$value" >> "$$file"; grep -q "^$${key}=$${value}$$" "$$file"; }
+        set_property MEMORY_SIZE 768M /iotdb/conf/datanode-env.sh
+        set_property dn_rpc_address 0.0.0.0 /iotdb/conf/iotdb-system.properties
+        exec /iotdb/sbin/entrypoint.sh all
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - grep -q 'Congratulations, IoTDB DataNode is set up successfully' /iotdb/logs/log_datanode_all.log && timeout 2 bash -c '</dev/tcp/127.0.0.1/6667'
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 120s

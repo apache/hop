@@ -52,6 +52,7 @@
         <module>informix</module>
         <module>ingres</module>
         <module>interbase</module>
+        <module>iotdb</module>
         <module>iris</module>
         <module>kingbasees</module>
         <module>mariadb</module>

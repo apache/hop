@@ -1,0 +1,48 @@
+{
+  "variableValues": [],
+  "database_replacements": [
+    {
+      "original_connection": "iotdb-test",
+      "replacement_connection": "iotdb-test"
+    }
+  ],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "time",
+          "data_set_field": "time"
+        },
+        {
+          "transform_field": "device",
+          "data_set_field": "device"
+        },
+        {
+          "transform_field": "temperature",
+          "data_set_field": "temperature"
+        },
+        {
+          "transform_field": "note",
+          "data_set_field": "note"
+        }
+      ],
+      "field_order": [
+        "time",
+        "device",
+        "temperature",
+        "note"
+      ],
+      "data_set_name": "iotdb-readings",
+      "transform_name": "Verify readings"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0001-table-output-input UNIT",
+  "description": "",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0001-table-output-input-VERIFY.hpl",
+  "test_type": "UNIT_TEST"
+}
