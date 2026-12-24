@@ -18,6 +18,7 @@ package org.apache.hop.pipeline.transforms.languagemodelchat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -26,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.QueueRowSet;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
@@ -392,6 +394,102 @@ class LanguageModelChatPromptTemplateTest {
 
     assertEquals(1, transform.getErrors());
     assertEquals(0, transform.getOutputRowSets().getFirst().size());
+    transform.dispose();
+  }
+
+  @Test
+  void fileFieldFileGoesAfterThePrompt() throws Exception {
+    Path doc = Files.writeString(dir.resolve("doc.txt"), "the attached text");
+    final var meta = mockMeta();
+    meta.setFileField("text1");
+    meta.setFileUsage(FileUsage.AUTO);
+    meta.setOutputChatJson(true);
+    final var transform =
+        transform(meta, rowMeta(), new Object[] {"Summarize this file", doc.toString(), "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("Summarize this file"), output);
+    assertTrue(output.contains("the attached text"), output);
+    assertTrue(output.indexOf("Summarize this file") < output.indexOf("the attached text"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void fileFieldFileGoesAfterTheTemplateAndItsFiles() throws Exception {
+    Path first = Files.writeString(dir.resolve("first.txt"), "from the template");
+    Path second = Files.writeString(dir.resolve("second.txt"), "from the file field");
+    final var meta = mockMeta();
+    meta.setPromptTemplate("Compare {{file:" + first + "}} with");
+    meta.setFileField("text1");
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"x", second.toString(), "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.indexOf("from the template") < output.indexOf("from the file field"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void emptyFileFieldSendsThePromptAlone() throws Exception {
+    final var meta = mockMeta();
+    meta.setFileField("text1");
+    meta.setOutputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"just the prompt", null, "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    final var row = transform.getOutputRowSets().getFirst().getRow();
+    final var output = (String) row[transform.getData().indexOfOutput];
+    assertTrue(output.contains("just the prompt"), output);
+    assertEquals(0, transform.getErrors());
+    transform.dispose();
+  }
+
+  @Test
+  void missingFileFieldFileFailsTheRow() throws Exception {
+    final var meta = mockMeta();
+    meta.setFileField("text1");
+    final var transform =
+        transform(
+            meta, rowMeta(), new Object[] {"prompt", dir.resolve("nope.pdf").toString(), "b"});
+
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    assertEquals(1, transform.getErrors());
+    assertEquals(0, transform.getOutputRowSets().getFirst().size());
+    transform.dispose();
+  }
+
+  @Test
+  void fileFieldWithChatJsonInputStopsTheTransform() throws Exception {
+    final var meta = mockMeta();
+    meta.setFileField("text1");
+    meta.setInputChatJson(true);
+    final var transform = transform(meta, rowMeta(), new Object[] {"[]", "a", "b"});
+
+    assertThrows(HopException.class, transform::processRow);
+    transform.dispose();
+  }
+
+  @Test
+  void unknownFileFieldStopsTheTransform() throws Exception {
+    final var meta = mockMeta();
+    meta.setFileField("no_such_field");
+    final var transform = transform(meta, rowMeta(), new Object[] {"prompt", "a", "b"});
+
+    assertThrows(HopException.class, transform::processRow);
     transform.dispose();
   }
 }

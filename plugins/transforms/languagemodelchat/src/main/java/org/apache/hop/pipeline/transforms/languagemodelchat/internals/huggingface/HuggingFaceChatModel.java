@@ -19,8 +19,12 @@ package org.apache.hop.pipeline.transforms.languagemodelchat.internals.huggingfa
 
 import static java.util.stream.Collectors.joining;
 import static org.apache.commons.lang3.StringUtils.isBlank;
+import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.i18nUtil.i18n;
 
 import dev.langchain4j.data.message.AiMessage;
+import dev.langchain4j.data.message.TextContent;
+import dev.langchain4j.data.message.UserMessage;
+import dev.langchain4j.exception.UnsupportedFeatureException;
 import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
@@ -62,6 +66,16 @@ public class HuggingFaceChatModel implements ChatModel {
 
   @Override
   public ChatResponse doChat(ChatRequest chatRequest) {
+    // The text generation API takes text only: refuse images and PDF files instead of dropping
+    // them.
+    boolean onlyText =
+        chatRequest.messages().stream()
+            .filter(UserMessage.class::isInstance)
+            .flatMap(message -> ((UserMessage) message).contents().stream())
+            .allMatch(TextContent.class::isInstance);
+    if (!onlyText) {
+      throw new UnsupportedFeatureException(i18n("LanguageModelChat.HuggingFace.TextOnly"));
+    }
     String inputs =
         chatRequest.messages().stream()
             .map(ChatMessages::text)

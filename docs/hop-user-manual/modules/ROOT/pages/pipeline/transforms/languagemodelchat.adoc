@@ -64,14 +64,20 @@ The following parameters are applicable to all language model selections.
 | System prompt (optional)
 | Static text sent as a system message before the prompt of every row. `${VAR}` variables are resolved; `{{field:...}}` placeholders are not.
 
+| File field (optional)
+| Row field holding the VFS path or URL of a file to send after the prompt, one file per row. A row with an empty field sends the prompt alone. See <<file-field>>. Cannot be combined with chat JSON input.
+
+| Send the file as
+| How the file of the file field is sent: *Auto (by file type)*, *Text*, *Image* or *PDF document*. *Auto* sends images as images, PDF files as PDF documents and any other file as text. See <<file-field>>.
+
 | Maximum file size (bytes)
-| Maximum size of a file read for a `{{file:...}}` or `{{image:...}}` reference in the prompt template. Larger files fail the row. Leave empty for the default of 10485760 (10 MiB). See <<prompt-templates>>.
+| Maximum size of a file read for a `{{file:...}}` or `{{image:...}}` reference in the prompt template or for the file field. Larger files fail the row. Leave empty for the default of 10485760 (10 MiB). See <<prompt-templates>>.
 
 | File encoding
-| Character set used to decode the text of `{{file:...}}` references, for example `UTF-8`. Leave empty for `UTF-8`.
+| Character set used to decode the text of `{{file:...}}` references and of a file field file sent as text, for example `UTF-8`. Leave empty for `UTF-8`.
 
 | Cache file content
-| Cache files read for `{{file:...}}` and `{{image:...}}` references by path and last-modified time, up to 100 entries, so repeated rows do not re-read the same file.
+| Cache files read for `{{file:...}}` and `{{image:...}}` references and for the file field by path and last-modified time, up to 100 entries, so repeated rows do not re-read the same file.
 
 | Output field name prefix
 | A prefix applied to all output field names.
@@ -287,7 +293,40 @@ The author-written *Prompt template* can also contain `{{file:ref}}` and `{{imag
 
 Files are read inside the transform's async worker, capped at *Maximum file size (bytes)* (larger files fail the row), decoded with *File encoding* for text, and optionally held in a bounded cache (*Cache file content*, keyed by path and last-modified time) so repeated rows do not re-read the same file. For images the MIME type comes from the VFS content info or the file extension (.png, .jpg, .gif, .webp, .bmp, .svg). File references resolve only in the author-written prompt template, never in row data or chat JSON.
 
-WARNING: File references can read any VFS scheme Hop supports — local files, FTP, cloud storage, and so on — the same risk class as the dynamic filename field of the *Load File Input* transform. Only pipeline authors you trust should write prompt templates, and templates must never be built from untrusted input.
+[[file-field]]
+==== File field
+
+Set *File field* to send one file per row without writing a file reference: the field holds the VFS path or URL of the file, and the file goes after the prompt in the same user message. The prompt is the input field or the prompt template, as without a file field, and `{{file:...}}` and `{{image:...}}` references in the template come before it. A row whose file field is empty sends the prompt alone, and a row whose prompt is blank is skipped, as without a file field. A file that is missing or too large fails the row.
+
+*Send the file as* says how the file is sent:
+
+* *Auto (by file type)*: an image as an image, a PDF file as a PDF document, any other file as text. The type comes from the VFS content info or the file extension.
+* *Text*: the file's text, decoded with *File encoding*, whatever the file is.
+* *Image*: an image for models that read images. A file that is no image fails the row.
+* *PDF document*: a PDF document for models that read PDF files.
+
+The file settings above (maximum size, encoding, cache) apply to the file field as well. The file field cannot be combined with chat JSON input.
+
+==== Images and PDF files by model API
+
+Which models read images or PDF files depends on the model, not only on its API. When a model cannot read what it gets, the row gets the provider's error in the output field and the finish reason `ERROR`. The model APIs take:
+
+[cols="2,1,1",options="header"]
+|===
+| Model API | Images | PDF files
+
+| OpenAI | yes | yes
+| Anthropic | yes | yes
+| Mistral | yes | yes
+| Ollama | yes | no
+| Hugging Face | no | no
+|===
+
+Hugging Face models get text only: a row with an image or a PDF file fails with an error in the output instead of being sent without it. *Verify* (the `check` of the transform) warns when the chosen model API cannot take what the transform may send it.
+
+For a model that reads no PDF files, extract the text first, for example with the xref:pipeline/transforms/apache-tika.adoc[Apache Tika] transform (a marketplace plugin), and put the extracted text in the prompt with a `{{field:...}}` placeholder.
+
+WARNING: File references and the file field can read any VFS scheme Hop supports — local files, FTP, cloud storage, and so on — the same risk class as the dynamic filename field of the *Load File Input* transform. A file field, or a reference naming a row field, reads whatever path the row holds: make sure those paths come from a source you trust. Only pipeline authors you trust should write prompt templates, and templates must never be built from untrusted input.
 
 === Chat Completion / Prompting
 Chat completion refers to the JSON structure used to design and control the flow of interactions in a conversational AI system (the model) via an API. This structure defines role-based communication (e.g., "system," "user," "assistant") and shapes the assistant's behaviour, enabling it to capture user intent, extend text in response to prompts, and generate relevant content even for tasks the model hasn’t been specifically fine-tuned for.

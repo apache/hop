@@ -16,12 +16,14 @@
  */
 package org.apache.hop.pipeline.transforms.languagemodelchat.internals;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.langchain4j.data.message.Content;
 import dev.langchain4j.data.message.ImageContent;
+import dev.langchain4j.data.message.PdfFileContent;
 import dev.langchain4j.data.message.TextContent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,6 +33,7 @@ import java.util.List;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.pipeline.transforms.languagemodelchat.FileUsage;
 import org.apache.hop.pipeline.transforms.languagemodelchat.LanguageModelChatMeta;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate.FilePart;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemplate.Kind;
@@ -242,5 +245,112 @@ class FilePartReaderTest {
       cache.put("file-" + i, new FileContentCache.Entry(i, new byte[0], null));
     }
     assertEquals(FileContentCache.MAX_ENTRIES, cache.size());
+  }
+
+  /** The start of a PDF file: enough for the MIME type, which goes by the extension. */
+  private static final byte[] PDF = "%PDF-1.4\n%%EOF\n".getBytes(StandardCharsets.US_ASCII);
+
+  @Test
+  void autoSendsAnImageAsAnImage() throws Exception {
+    Path png = Files.write(dir.resolve("pixel.png"), PNG);
+
+    Content content =
+        reader(meta(), new FileContentCache()).readAttachment(FileUsage.AUTO, png.toString());
+
+    ImageContent image = (ImageContent) content;
+    assertEquals("image/png", image.image().mimeType());
+    assertArrayEquals(PNG, Base64.getDecoder().decode(image.image().base64Data()));
+  }
+
+  @Test
+  void autoSendsAPdfAsAPdf() throws Exception {
+    Path pdf = Files.write(dir.resolve("doc.pdf"), PDF);
+
+    Content content =
+        reader(meta(), new FileContentCache()).readAttachment(FileUsage.AUTO, pdf.toString());
+
+    PdfFileContent document = (PdfFileContent) content;
+    assertEquals("application/pdf", document.pdfFile().mimeType());
+    assertArrayEquals(PDF, Base64.getDecoder().decode(document.pdfFile().base64Data()));
+  }
+
+  @Test
+  void autoSendsAnyOtherFileAsText() throws Exception {
+    Path csv = Files.writeString(dir.resolve("data.csv"), "a;b\n1;2");
+
+    Content content =
+        reader(meta(), new FileContentCache()).readAttachment(FileUsage.AUTO, csv.toString());
+
+    assertEquals("a;b\n1;2", ((TextContent) content).text());
+  }
+
+  @Test
+  void textUsageSendsAnyFileAsText() throws Exception {
+    Path svg = Files.writeString(dir.resolve("logo.svg"), "<svg/>");
+
+    Content content =
+        reader(meta(), new FileContentCache()).readAttachment(FileUsage.TEXT, svg.toString());
+
+    assertEquals("<svg/>", ((TextContent) content).text());
+  }
+
+  @Test
+  void pdfUsageSendsAPdfWhateverTheExtension() throws Exception {
+    Path pdf = Files.write(dir.resolve("download.bin"), PDF);
+
+    Content content =
+        reader(meta(), new FileContentCache()).readAttachment(FileUsage.PDF, pdf.toString());
+
+    assertEquals("application/pdf", ((PdfFileContent) content).pdfFile().mimeType());
+  }
+
+  @Test
+  void imageUsageRefusesAFileThatIsNoImage() throws Exception {
+    Path pdf = Files.write(dir.resolve("doc.pdf"), PDF);
+    FilePartReader reader = reader(meta(), new FileContentCache());
+
+    HopException e =
+        assertThrows(
+            HopException.class, () -> reader.readAttachment(FileUsage.IMAGE, pdf.toString()));
+    assertTrue(e.getMessage().contains("doc.pdf"), e.getMessage());
+  }
+
+  @Test
+  void attachmentKeepsTheSizeLimit() throws Exception {
+    Path pdf = Files.write(dir.resolve("doc.pdf"), PDF);
+    LanguageModelChatMeta meta = meta();
+    meta.setMaxFileSizeBytes("4");
+    FilePartReader reader = reader(meta, new FileContentCache());
+
+    HopException e =
+        assertThrows(
+            HopException.class, () -> reader.readAttachment(FileUsage.AUTO, pdf.toString()));
+    assertTrue(e.getMessage().contains("doc.pdf"), e.getMessage());
+  }
+
+  @Test
+  void aCachedTextReadServesALaterImageReadWithItsMimeType() throws Exception {
+    Path png = Files.write(dir.resolve("pixel.png"), PNG);
+    FileContentCache cache = new FileContentCache();
+    LanguageModelChatMeta meta = meta();
+    meta.setCacheFileContent(true);
+    FilePartReader reader = reader(meta, cache);
+
+    reader.readAttachment(FileUsage.TEXT, png.toString());
+    Content content = reader.readAttachment(FileUsage.AUTO, png.toString());
+
+    assertEquals("image/png", ((ImageContent) content).image().mimeType());
+    long lastModified = Files.getLastModifiedTime(png).toMillis();
+    assertEquals("image/png", cache.get(png.toString(), lastModified).mimeType());
+    assertEquals(1, cache.size());
+  }
+
+  @Test
+  void autoGoesByMimeType() {
+    assertEquals(FileUsage.IMAGE, FilePartReader.sentAs(FileUsage.AUTO, "image/jpeg"));
+    assertEquals(FileUsage.PDF, FilePartReader.sentAs(FileUsage.AUTO, "application/pdf"));
+    assertEquals(FileUsage.TEXT, FilePartReader.sentAs(FileUsage.AUTO, "text/csv"));
+    assertEquals(FileUsage.TEXT, FilePartReader.sentAs(FileUsage.AUTO, null));
+    assertEquals(FileUsage.PDF, FilePartReader.sentAs(FileUsage.PDF, null));
   }
 }

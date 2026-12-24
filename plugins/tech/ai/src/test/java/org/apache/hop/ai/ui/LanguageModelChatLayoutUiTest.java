@@ -36,6 +36,7 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.languagemodelchat.FileUsage;
 import org.apache.hop.pipeline.transforms.languagemodelchat.LanguageModelChatDialog;
 import org.apache.hop.pipeline.transforms.languagemodelchat.LanguageModelChatMeta;
 import org.apache.hop.pipeline.transforms.languagemodelchat.internals.ModelType;
@@ -49,6 +50,7 @@ import org.eclipse.swt.custom.CTabFolder;
 import org.eclipse.swt.custom.CTabItem;
 import org.eclipse.swt.graphics.Rectangle;
 import org.eclipse.swt.widgets.Button;
+import org.eclipse.swt.widgets.Combo;
 import org.eclipse.swt.widgets.Composite;
 import org.eclipse.swt.widgets.Control;
 import org.eclipse.swt.widgets.Display;
@@ -222,6 +224,93 @@ class LanguageModelChatLayoutUiTest extends SwtBotTestBase {
               .button(buttonLabel("System.Button.Cancel"))
               .click();
         });
+  }
+
+  @Test
+  void fileFieldAndChatJsonInputExcludeEachOther() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    withChatDialog(
+        meta,
+        (bot, dialog) -> {
+          // A file field cannot go with chat JSON input: naming one disables the box.
+          setComboText(dialog, LanguageModelChatMeta.WIDGET_FILE_FIELD, "document");
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON, false);
+          setComboText(dialog, LanguageModelChatMeta.WIDGET_FILE_FIELD, "");
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_INPUT_CHAT_JSON, true);
+
+          // A ticked box disables the empty file field and how its file is sent.
+          setChatJsonSelected(dialog, true);
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_FILE_FIELD, false);
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_FILE_USAGE, false);
+          setChatJsonSelected(dialog, false);
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_FILE_FIELD, true);
+          assertPromptWidgetEnabled(dialog, LanguageModelChatMeta.WIDGET_FILE_USAGE, true);
+
+          bot.shell(SHELL_TITLE)
+              .activate()
+              .bot()
+              .button(buttonLabel("System.Button.Cancel"))
+              .click();
+        });
+  }
+
+  @Test
+  void theFileUsageComboShowsDescriptionsAndOkStoresTheCode() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setFileField("document");
+    meta.setFileUsage(FileUsage.PDF);
+    withChatDialog(
+        meta,
+        (bot, dialog) -> {
+          assertEquals(
+              FileUsage.PDF.getDescription(),
+              comboText(dialog, LanguageModelChatMeta.WIDGET_FILE_USAGE));
+          setComboText(
+              dialog, LanguageModelChatMeta.WIDGET_FILE_USAGE, FileUsage.IMAGE.getDescription());
+          bot.shell(SHELL_TITLE).activate().bot().button(buttonLabel("System.Button.OK")).click();
+          assertEquals(FileUsage.IMAGE, meta.getFileUsage());
+          assertEquals("document", meta.getFileField());
+        });
+  }
+
+  private static void setComboText(LanguageModelChatDialog dialog, String widgetId, String text) {
+    runOnUi(
+        () -> {
+          try {
+            Control control = widgetsOf(dialog).getWidgetsMap().get(widgetId);
+            if (control instanceof ComboVar comboVar) {
+              comboVar.setText(text);
+              findAll(comboVar, CCombo.class).get(0).notifyListeners(SWT.Modify, new Event());
+            } else if (control instanceof Combo combo) {
+              combo.setText(text);
+              combo.notifyListeners(SWT.Modify, new Event());
+            } else {
+              throw new IllegalStateException(widgetId + " is no combo: " + control);
+            }
+          } catch (Exception e) {
+            throw new IllegalStateException(e);
+          }
+        });
+  }
+
+  private static String comboText(LanguageModelChatDialog dialog, String widgetId) {
+    AtomicReference<String> text = new AtomicReference<>();
+    runOnUi(
+        () -> {
+          try {
+            Control control = widgetsOf(dialog).getWidgetsMap().get(widgetId);
+            if (control instanceof ComboVar comboVar) {
+              text.set(comboVar.getText());
+            } else if (control instanceof Combo combo) {
+              text.set(combo.getText());
+            }
+          } catch (Exception e) {
+            throw new IllegalStateException(e);
+          }
+        });
+    return text.get();
   }
 
   private static void setPromptTemplateText(LanguageModelChatDialog dialog, String text) {

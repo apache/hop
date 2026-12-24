@@ -30,8 +30,10 @@ import static org.apache.hop.pipeline.transforms.languagemodelchat.internals.ui.
 
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.Content;
+import dev.langchain4j.data.message.TextContent;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
@@ -245,6 +247,9 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
         throw new HopException(
             BaseMessages.getString(PKG, "LanguageModelChat.Error.InputFieldMissing"));
       }
+      if (usesFileField() && meta.isInputChatJson()) {
+        throw new HopException(i18n("LanguageModelChat.Error.FileFieldWithChatJson"));
+      }
       if (usesPromptTemplate()) {
         // Author-written text: parse once, resolve variables and field placeholders per row.
         data.promptTemplate = PromptTemplate.parse(meta.getPromptTemplate());
@@ -279,6 +284,11 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     }
 
     return true;
+  }
+
+  /** Whether a row field names a file to send after the prompt. */
+  private boolean usesFileField() {
+    return isNotBlank(meta.getFileField());
   }
 
   /** Whether the dialog-level prompt template replaces the input field as the prompt source. */
@@ -408,6 +418,7 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     // flow into the error handling below.
     String resolvedMessage = message;
     List<ChatMessage> messageList = null;
+    List<Content> contents = null;
     if (usesPromptTemplate()) {
       if (data.promptTemplate.hasFileReferences() && !meta.isInputChatJson()) {
         // Author-written template with file references: resolve to parts and read the files
@@ -415,14 +426,12 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
         List<PromptTemplate.Part> parts =
             data.promptTemplate.resolveParts(
                 data.previousRowMeta, inputRow, text -> variables.resolve(text));
-        List<Content> contents =
-            new FilePartReader(meta, variables, data.fileContentCache).toContents(parts);
+        contents = new FilePartReader(meta, variables, data.fileContentCache).toContents(parts);
         if (contents.isEmpty()) {
           // Everything resolved to nothing: skip the row like a blank prompt.
           logDetailed(i18n("LanguageModelChat.PromptTemplate.BlankPrompt"));
           return;
         }
-        messageList = facade.contentsToChatMessages(contents);
       } else {
         resolvedMessage =
             data.promptTemplate.resolve(
@@ -443,7 +452,18 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
         return;
       }
     }
-    if (messageList == null) {
+    Content file = fileFieldContent(inputRow);
+    if (file != null) {
+      // The file goes after the prompt, in the same user message.
+      if (contents == null) {
+        contents = new ArrayList<>();
+        contents.add(TextContent.from(resolvedMessage));
+      }
+      contents.add(file);
+    }
+    if (contents != null) {
+      messageList = facade.contentsToChatMessages(contents);
+    } else {
       messageList = facade.inputToChatMessages(resolvedMessage);
     }
 
@@ -512,12 +532,35 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
     putRow(data.outputRowMeta, outputRow);
   }
 
+  /**
+   * The file named by the file field of this row, read through VFS as the file usage says, or null
+   * without a file field or when the field is empty.
+   */
+  private Content fileFieldContent(Object[] inputRow) throws HopException {
+    if (data.indexOfFileField < 0) {
+      return null;
+    }
+    String path = data.previousRowMeta.getString(inputRow, data.indexOfFileField);
+    if (isBlank(path)) {
+      return null;
+    }
+    return new FilePartReader(meta, variables, data.fileContentCache)
+        .readAttachment(meta.getFileUsage(), path.trim());
+  }
+
   private void cacheIndexPositions() throws HopException {
     if (!usesPromptTemplate() && data.indexOfInputField < 0) {
       data.indexOfInputField = data.previousRowMeta.indexOfValue(meta.getInputField());
       if (data.indexOfInputField < 0) {
         throw new HopException(
             i18n(CONST_LANGUAGE_MODEL_CHAT_EXCEPTION_COULDNOT_FIND_FIELD, meta.getInputField()));
+      }
+    }
+    if (usesFileField() && data.indexOfFileField < 0) {
+      data.indexOfFileField = data.previousRowMeta.indexOfValue(meta.getFileField());
+      if (data.indexOfFileField < 0) {
+        throw new HopException(
+            i18n(CONST_LANGUAGE_MODEL_CHAT_EXCEPTION_COULDNOT_FIND_FIELD, meta.getFileField()));
       }
     }
     String outputPrefix = meta.getOutputFieldNamePrefix();

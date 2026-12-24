@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>0006-file-field</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>The file field sends one file per row after the prompt</description>
+    <extended_description>The Language Model Chat transform takes its prompt from the input field and the path of a file from the file field, which Get variables fills with ${PROJECT_HOME}/files/article.txt. With Send the file as Auto, the .txt file is read through Hop VFS and sent as text after the prompt, so in mock mode with chat json output llm_output holds both the prompt and the document text. Both rows read the same file with cache file content enabled. The order of prompt and file, images, PDF files and an empty file field are covered by the unit tests.</extended_description>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters/>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/23 09:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/23 09:00:00.000</modified_date>
+  </info>
+  <notepads/>
+  <order>
+    <hop>
+      <from>rows</from>
+      <to>file path</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>file path</from>
+      <to>Language Model Chat</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Language Model Chat</from>
+      <to>check prompt</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>check prompt</from>
+      <to>prompt ok</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>check prompt</from>
+      <to>Abort</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>rows</name>
+    <type>DataGrid</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>prompt</name>
+        <type>String</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>expected</name>
+        <type>String</type>
+        <length>-1</length>
+        <precision>-1</precision>
+        <set_empty_string>N</set_empty_string>
+      </field>
+    </fields>
+    <data>
+      <line>
+        <item>Summarize the attached file</item>
+        <item>open source data orchestration</item>
+      </line>
+      <line>
+        <item>List the verbs in the attached file</item>
+        <item>design pipelines and workflows</item>
+      </line>
+    </data>
+    <attributes/>
+    <GUI>
+      <xloc>96</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>file path</name>
+    <type>GetVariable</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>document</name>
+        <variable>${PROJECT_HOME}/files/article.txt</variable>
+        <type>String</type>
+        <format/>
+        <currency/>
+        <decimal/>
+        <group/>
+        <length>-1</length>
+        <precision>-1</precision>
+        <trim_type>none</trim_type>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>224</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Language Model Chat</name>
+    <type>LanguageModelChat</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <inputField>prompt</inputField>
+    <promptTemplate/>
+    <fileField>document</fileField>
+    <fileUsage>AUTO</fileUsage>
+    <maxFileSizeBytes>10485760</maxFileSizeBytes>
+    <fileEncoding>UTF-8</fileEncoding>
+    <cacheFileContent>true</cacheFileContent>
+    <inputChatJson>false</inputChatJson>
+    <outputChatJson>true</outputChatJson>
+    <mock>true</mock>
+    <mockOutputValue>mock answer</mockOutputValue>
+    <outputFieldNamePrefix>llm_</outputFieldNamePrefix>
+    <modelType>OPEN_AI</modelType>
+    <parallelism>1</parallelism>
+    <attributes/>
+    <GUI>
+      <xloc>368</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>check prompt</name>
+    <type>FilterRows</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <send_true_to>prompt ok</send_true_to>
+    <send_false_to>Abort</send_false_to>
+    <compare>
+      <condition>
+        <negated>N</negated>
+        <conditions>
+          <condition>
+            <negated>N</negated>
+            <leftvalue>llm_output</leftvalue>
+            <function>CONTAINS</function>
+            <rightvalue>prompt</rightvalue>
+          </condition>
+          <condition>
+            <negated>N</negated>
+            <operator>AND</operator>
+            <leftvalue>llm_output</leftvalue>
+            <function>CONTAINS</function>
+            <rightvalue>expected</rightvalue>
+          </condition>
+        </conditions>
+      </condition>
+    </compare>
+    <attributes/>
+    <GUI>
+      <xloc>528</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>prompt ok</name>
+    <type>WriteToLog</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <loglevel>log_level_basic</loglevel>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <logmessage>The file of the file field was read through VFS and sent after the prompt</logmessage>
+    <fields>
+      <field>
+        <name>llm_output</name>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>704</xloc>
+      <yloc>96</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Abort</name>
+    <type>Abort</type>
+    <description/>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <row_threshold>0</row_threshold>
+    <message>The file field file was not sent as expected: compare llm_output with prompt and expected</message>
+    <always_log_rows>Y</always_log_rows>
+    <abort_option>ABORT_WITH_ERROR</abort_option>
+    <attributes/>
+    <GUI>
+      <xloc>528</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling/>
+  <attributes/>
+</pipeline>

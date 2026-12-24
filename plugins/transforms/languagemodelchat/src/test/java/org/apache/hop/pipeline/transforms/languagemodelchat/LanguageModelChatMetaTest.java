@@ -300,6 +300,121 @@ class LanguageModelChatMetaTest {
             ICheckResult.TYPE_RESULT_OK));
   }
 
+  @Test
+  void theFileFieldSurvivesASaveWithTheUsageCode() throws Exception {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setFileField("invoice_path");
+    meta.setFileUsage(FileUsage.PDF);
+
+    String xml = meta.getXml();
+    LanguageModelChatMeta copy = fromXml(xml);
+
+    assertEquals("invoice_path", copy.getFileField());
+    assertEquals(FileUsage.PDF, copy.getFileUsage());
+    assertTrue(xml.contains("<fileUsage>PDF</fileUsage>"), xml);
+  }
+
+  @Test
+  void aTransformSavedWithoutAFileFieldLoadsWithAutoUsage() throws Exception {
+    LanguageModelChatMeta meta = fromXml("<inputField>input</inputField>");
+
+    assertEquals("", meta.getFileField() == null ? "" : meta.getFileField());
+    assertEquals(FileUsage.AUTO, meta.getFileUsage());
+  }
+
+  @Test
+  void theFileFieldMustExistAndCannotGoWithChatJson() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setFileField("text1");
+
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.FileFieldOK",
+            ICheckResult.TYPE_RESULT_OK));
+
+    meta.setFileField("missing");
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.FileFieldUnknown",
+            ICheckResult.TYPE_RESULT_ERROR,
+            "missing"));
+
+    meta.setFileField("text1");
+    meta.setInputChatJson(true);
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.FileFieldWithChatJson",
+            ICheckResult.TYPE_RESULT_ERROR));
+  }
+
+  @Test
+  void theFileFieldNeedsValidFileSettings() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setFileField("text1");
+    meta.setMaxFileSizeBytes("abc");
+
+    assertTrue(
+        hasRemark(
+            check(meta, prevWithText1()),
+            "LanguageModelChatMeta.CheckResult.MaxFileSizeInvalid",
+            ICheckResult.TYPE_RESULT_ERROR,
+            "abc"));
+  }
+
+  @Test
+  void huggingFaceIsWarnedAboutFilesThatAreNoText() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setModelType(ModelType.HUGGING_FACE.code());
+    meta.setFileField("text1");
+    String key = "LanguageModelChatMeta.CheckResult.HuggingFaceTextOnly";
+
+    assertTrue(hasRemark(check(meta, prevWithText1()), key, ICheckResult.TYPE_RESULT_WARNING));
+
+    meta.setFileUsage(FileUsage.TEXT);
+    assertFalse(hasRemark(check(meta, prevWithText1()), key, ICheckResult.TYPE_RESULT_WARNING));
+
+    meta.setFileField("");
+    meta.setPromptTemplate("Describe {{image:text1}}");
+    assertTrue(hasRemark(check(meta, prevWithText1()), key, ICheckResult.TYPE_RESULT_WARNING));
+  }
+
+  @Test
+  void ollamaIsWarnedAboutPdfFilesOnly() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setModelType(ModelType.OLLAMA.code());
+    meta.setFileField("text1");
+    String key = "LanguageModelChatMeta.CheckResult.OllamaNoPdf";
+
+    meta.setFileUsage(FileUsage.PDF);
+    assertTrue(hasRemark(check(meta, prevWithText1()), key, ICheckResult.TYPE_RESULT_WARNING));
+    meta.setFileUsage(FileUsage.AUTO);
+    assertTrue(hasRemark(check(meta, prevWithText1()), key, ICheckResult.TYPE_RESULT_WARNING));
+    meta.setFileUsage(FileUsage.IMAGE);
+    assertFalse(hasRemark(check(meta, prevWithText1()), key, ICheckResult.TYPE_RESULT_WARNING));
+  }
+
+  @Test
+  void otherModelApisGetNoFileWarning() {
+    LanguageModelChatMeta meta = new LanguageModelChatMeta();
+    meta.setDefault();
+    meta.setFileField("text1");
+    for (ModelType type : List.of(ModelType.OPEN_AI, ModelType.ANTHROPIC, ModelType.MISTRAL)) {
+      meta.setModelType(type.code());
+      assertTrue(
+          check(meta, prevWithText1()).stream()
+              .noneMatch(r -> r.getType() == ICheckResult.TYPE_RESULT_WARNING),
+          type.code());
+    }
+  }
+
   private static List<ICheckResult> check(LanguageModelChatMeta meta) {
     return check(meta, new RowMeta());
   }

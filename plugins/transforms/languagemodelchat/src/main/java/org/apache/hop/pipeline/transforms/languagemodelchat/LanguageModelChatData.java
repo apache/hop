@@ -26,6 +26,10 @@ import org.apache.hop.pipeline.transforms.languagemodelchat.internals.PromptTemp
 @SuppressWarnings("java:S1104")
 public class LanguageModelChatData extends BaseTransformData implements ITransformData {
   public int indexOfInputField;
+
+  /** The position of the file field in the input row, or -1 without a file field. */
+  public int indexOfFileField;
+
   public int indexOfIdentifier;
   public int indexOfOutputFieldNamePrefix;
   public int indexOfModelType;
@@ -50,6 +54,7 @@ public class LanguageModelChatData extends BaseTransformData implements ITransfo
   public LanguageModelChatData() {
     super();
     indexOfInputField = -1;
+    indexOfFileField = -1;
     indexOfIdentifier = -1;
     indexOfOutputFieldNamePrefix = -1;
     indexOfModelType = -1;
