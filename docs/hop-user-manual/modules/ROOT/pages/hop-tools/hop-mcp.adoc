@@ -27,7 +27,7 @@ under the License.
 The MCP plugin is not part of the standard Hop client, so `hop mcp` only exists once the plugin is installed from the xref:hop-tools/hop-marketplace.adoc[marketplace].
 
 To set it up step by step, from installing the plugin to connecting Claude Code, Claude Desktop or Cursor, see xref:how-to-guides/hop-mcp-server.adoc[Use Hop with an AI assistant through MCP].
-To serve these tools from a Java process of your own, see xref:dev-manual::sdk/mcp-tools.adoc[Embedding the MCP tools] in the development manual.
+To serve these tools from a Java process of your own, see xref:{page-component-version}@dev-manual::sdk/mcp-tools.adoc[Embedding the MCP tools] in the development manual.
 
 == Usage
 

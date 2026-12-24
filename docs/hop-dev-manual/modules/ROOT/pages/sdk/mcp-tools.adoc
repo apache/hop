@@ -18,7 +18,7 @@ under the License.
 [[Sdk-McpTools]]
 = Embedding the MCP tools
 
-`hop mcp serve` serves the tools of a Hop project to MCP clients: see xref:manual::hop-tools/hop-mcp.adoc[hop mcp] in the user manual.
+`hop mcp serve` serves the tools of a Hop project to MCP clients: see xref:{page-component-version}@manual::hop-tools/hop-mcp.adoc[hop mcp] in the user manual.
 `McpToolSet`, in the MCP plugin, gives the same tools to a Java process of your own, for example a server that serves several projects, or that has its own authentication and audit log.
 The tools are the server's, with its rules: the same scopes, checks, redaction and proposals.
 

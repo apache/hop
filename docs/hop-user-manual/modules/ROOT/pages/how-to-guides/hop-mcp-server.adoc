@@ -62,11 +62,11 @@ Restart Hop GUI if it is running, so it loads the plugin.
 Both are metadata objects of the project.
 In Hop GUI, select the project and open the *Metadata* perspective.
 
-. Create an *MCP Knowledge Store*.
+. Create an *MCP knowledge store*.
 Name it `default`, choose the store type *SQLite* and keep the database file `+'${HOP_CONFIG_FOLDER}/mcp/knowledge-store.db'+`.
 *Test* creates the file.
 See xref:metadata-types/mcp-knowledge-store.adoc[MCP Knowledge Store].
-. Create an *MCP Configuration*.
+. Create an *MCP configuration*.
 Name it `default` and choose the knowledge store `default`.
 Keep the other options as they are: Hop and the project are harvested, the *Read tools* are on, and the transport is STDIO.
 See xref:metadata-types/mcp-configuration.adoc[MCP Configuration].
@@ -148,9 +148,9 @@ With the *Read tools*, the assistant can list, search and read what was harveste
 For example:
 
 * "Which pipelines of the samples project read from a database with a Table input transform?"
-* "Which workflows run the pipeline `loops/child-loops-copy-rows-to-result.hpl`?"
-* "Which variables does the project use, and where?"
-* "Check `transforms/tableinput-basic.hpl` for errors."
+* "Which workflows of the samples project run the pipeline `loops/child-loops-copy-rows-to-result.hpl`?"
+* "Where does the samples project use the variable `PRM_ID`?"
+* "Check `transforms/tableinput-basic.hpl` of the samples project for errors."
 
 To answer the first question, the assistant searches the transforms for `Table input`, then reads each one it finds to get its pipeline: a handful of tool calls, each listed by the client.
 To check a file, it uses `validate_file`, which reports what `hop schema --validate` reports: elements Hop doesn't read, and connections or other metadata that don't exist.
@@ -268,7 +268,7 @@ The knowledge store is empty, or holds another project: run `hop mcp harvest` wi
 The server doesn't harvest by itself.
 
 *The assistant can't propose changes.*
-The *Propose tools* are off in the MCP configuration the server uses, or no project is given with `-j` or `-e`: the propose and apply tools need a project, and Hop logs an error when it leaves them out for that reason.
+The *Propose tools* are off in the MCP configuration the server uses: check that the client starts the server with `-n changes`, and that *Propose tools* is checked in that configuration.
 After you change the MCP configuration, restart the server: in most clients, by restarting the client.
 
 *An answer is out of date.*
