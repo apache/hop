@@ -559,6 +559,7 @@ abstract class LockFreeRowSetPad3 extends LockFreeRowSetConsumerFields {
 
 /** Written by the consumer when it parks, read by producers for every row. */
 abstract class LockFreeRowSetParkedConsumer extends LockFreeRowSetPad3 {
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   volatile Thread parkedConsumer;
 
   /** Set during a long park: the next row wakes the consumer, not a batch. */
@@ -583,6 +584,7 @@ abstract class LockFreeRowSetPad4 extends LockFreeRowSetParkedConsumer {
 
 /** Written by a producer when it parks, read by the consumer on every wake check. */
 abstract class LockFreeRowSetParkedProducer extends LockFreeRowSetPad4 {
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   volatile Thread parkedProducer;
 
   /** How long the announced producer parks next. Only a hint, so a plain field is enough. */

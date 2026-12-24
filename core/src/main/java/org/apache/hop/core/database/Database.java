@@ -164,6 +164,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
    */
   private KeptQuery keptQuery;
 
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   private record KeptQuery(
       PreparedStatement statement,
       String sql,
@@ -178,6 +179,7 @@ public class Database implements IVariables, ILoggingObject, AutoCloseable {
    * #executeStatement(String, int)} is running, so that {@link #cancelQuery()} can stop DDL and DML
    * from another thread as well as queries.
    */
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private volatile Statement runningStatement;
 
   @Getter private PreparedStatement prepStatementLookup;

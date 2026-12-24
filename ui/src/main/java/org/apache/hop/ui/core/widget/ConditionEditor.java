@@ -144,7 +144,7 @@ public class ConditionEditor extends Canvas implements MouseMoveListener {
   private final ArrayList<ModifyListener> modListeners;
 
   private String messageString;
-  private Menu mPop;
+  private final Menu mPop;
 
   public ConditionEditor(Composite composite, int arg1, Condition co, IRowMeta inputFields) {
     this(composite, arg1, co, inputFields, null);

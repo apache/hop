@@ -44,6 +44,7 @@ public final class GuiWidgetMethodInvoker {
     resolved.method.invoke(resolved.target, sourceObject);
   }
 
+  @SuppressWarnings("java:S1872") // compares classes from other class loaders
   static Resolved resolve(Method scannedMethod, Object sourceObject) throws Exception {
     Class<?> scannedClass = scannedMethod.getDeclaringClass();
     if (sourceObject != null && scannedClass.isInstance(sourceObject)) {
@@ -71,6 +72,7 @@ public final class GuiWidgetMethodInvoker {
         sourceClass.getName() + "." + scannedMethod.getName() + " with matching parameters");
   }
 
+  @SuppressWarnings("java:S1872") // compares classes from other class loaders
   private static boolean sameParameterNames(Class<?>[] left, Class<?>[] right) {
     if (left.length != right.length) {
       return false;

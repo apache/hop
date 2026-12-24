@@ -93,7 +93,9 @@ public class BaseTransformMeta<Main extends ITransform, Data extends ITransformD
 
   protected TransformMeta parentTransformMeta;
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile ITransformIOMeta ioMetaVar;
+
   ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
 
   public BaseTransformMeta() {

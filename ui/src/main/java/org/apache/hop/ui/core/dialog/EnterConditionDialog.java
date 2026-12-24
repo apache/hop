@@ -72,10 +72,6 @@ public class EnterConditionDialog extends Dialog {
     wCond = new ConditionEditor(shell, SWT.NONE, condition, fields);
     PropsUi.setLook(wCond, Props.WIDGET_STYLE_FIXED);
 
-    if (!getData()) {
-      return null;
-    }
-
     // Buttons
     Button wOk = new Button(shell, SWT.PUSH);
     wOk.setText(BaseMessages.getString(PKG, "System.Button.OK"));
@@ -95,10 +91,6 @@ public class EnterConditionDialog extends Dialog {
     BaseDialog.defaultShellHandling(shell, c -> ok(), c -> dispose());
 
     return condition;
-  }
-
-  private boolean getData() {
-    return true;
   }
 
   public void dispose() {

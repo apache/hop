@@ -67,6 +67,7 @@ public class BeamAddSequenceTransformHandler extends BeamBaseTransformHandler
     return false;
   }
 
+  @SuppressWarnings("java:S2637") // Beam's idiom for a single null key
   @Override
   public void handleTransform(
       ILogChannel log,

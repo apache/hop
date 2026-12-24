@@ -773,6 +773,7 @@ public abstract class BaseCachingExecutionInfoLocation implements IExecutionInfo
     }
   }
 
+  @SuppressWarnings("java:S2201") // the lookup refreshes the LRU order
   protected synchronized CacheEntry findCacheEntryWithParent(String parentId) {
     if (StringUtils.isEmpty(parentId)) {
       return null;
@@ -851,6 +852,7 @@ public abstract class BaseCachingExecutionInfoLocation implements IExecutionInfo
     return entry.getChildExecutionState(executionId);
   }
 
+  @SuppressWarnings("java:S2201") // the lookup refreshes the LRU order
   protected synchronized CacheEntry findCacheEntry(String executionId) throws HopException {
     // Check the cache first...
     CacheEntry found = null;

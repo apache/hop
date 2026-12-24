@@ -39,7 +39,10 @@ final class OtelLogBridge implements IHopLoggingEventListener {
   static final int MAX_CHANNEL_LENGTH = 128;
 
   private final OtelRuntime runtime;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile OtelSdkRegistry.SdkLease cliLease;
+
   private final AtomicBoolean registered = new AtomicBoolean();
   private final AtomicLong droppedCount = new AtomicLong();
 
@@ -138,7 +141,7 @@ final class OtelLogBridge implements IHopLoggingEventListener {
       // A failing bridge must never break Hop logging; count and continue.
       droppedCount.incrementAndGet();
     } finally {
-      exporting.set(Boolean.FALSE);
+      exporting.remove();
     }
   }
 

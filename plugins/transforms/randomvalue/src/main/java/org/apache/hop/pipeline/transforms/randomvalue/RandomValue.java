@@ -58,6 +58,7 @@ public class RandomValue extends BaseTransform<RandomValueMeta, RandomValueData>
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
   }
 
+  @SuppressWarnings("java:S2676") // keeps seeded values; MIN_VALUE only adds a minus sign
   private Object[] getRandomValue(IRowMeta inputRowMeta, Object[] inputRowData) {
     Object[] row = RowDataUtil.createResizedCopy(inputRowData, data.outputRowMeta.size());
 

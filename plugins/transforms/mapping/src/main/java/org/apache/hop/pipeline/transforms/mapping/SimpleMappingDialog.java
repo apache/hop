@@ -629,8 +629,8 @@ public class SimpleMappingDialog extends BaseTransformDialog {
                     item.setText(1, mapping.getSourceString(sourceFields));
                     item.setText(2, mapping.getTargetString(targetFields));
 
-                    String source = input ? item.getText(1) : item.getText(2);
-                    String target = input ? item.getText(2) : item.getText(1);
+                    String source = item.getText(1);
+                    String target = item.getText(2);
                     definition.getValueRenames().add(new MappingValueRename(source, target));
                   }
                   wFieldMappings.removeEmptyRows();

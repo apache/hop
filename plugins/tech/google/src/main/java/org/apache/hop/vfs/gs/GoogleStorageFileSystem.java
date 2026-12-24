@@ -51,6 +51,7 @@ public class GoogleStorageFileSystem extends AbstractFileSystem {
    * Volatile, and set after {@link #stallLimits}: a thread that finds the client built by another
    * thread must also find the limits that go with it.
    */
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   volatile Storage storage = null;
 
   /** When to report or end a transfer, from the same settings {@link #storage} was built with. */

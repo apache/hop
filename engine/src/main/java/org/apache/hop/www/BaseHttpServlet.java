@@ -43,6 +43,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.xml.XmlHandler;
 import org.owasp.encoder.Encode;
 
+@SuppressWarnings("java:S2226") // set once when the servlet is registered
 public class BaseHttpServlet extends HttpServlet {
   @Serial protected static final long serialVersionUID = -1348342810327662788L;
 

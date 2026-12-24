@@ -342,6 +342,7 @@ public abstract class Pipeline
   private final List<ExecutionFailure> failures = Collections.synchronizedList(new ArrayList<>());
 
   /** The failure of the current execution as a whole, null while it has not failed. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile ExecutionFailure runFailure;
 
   private final List<IExecutionFailureListener> executionFailureListeners =
@@ -750,6 +751,7 @@ public abstract class Pipeline
     return pipelineRunConfiguration == null ? "" : pipelineRunConfiguration.getName();
   }
 
+  @SuppressWarnings("javabugs:S2259") // log is assigned earlier in this method
   private void prepareExecutionSetup() throws HopException {
     // We changed the log channel which changes a few internal variables:
     //

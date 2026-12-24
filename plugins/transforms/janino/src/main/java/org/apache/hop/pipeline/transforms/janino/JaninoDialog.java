@@ -185,6 +185,7 @@ public class JaninoDialog extends BaseTransformDialog {
 
     colinf[1].setSelectionAdapter(
         new SelectionAdapter() {
+          @SuppressWarnings("java:S2583") // set by a background thread
           @Override
           public void widgetSelected(SelectionEvent e) {
             if (inputFields == null) {

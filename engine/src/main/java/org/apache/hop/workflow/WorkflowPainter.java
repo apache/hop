@@ -118,6 +118,7 @@ public class WorkflowPainter extends BasePainter<WorkflowHopMeta, ActionMeta> {
     gc.dispose();
   }
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   @Override
   protected void drawNavigationViewContent(
       double graphX, double graphY, double scaleX, double scaleY) {

@@ -795,7 +795,7 @@ public class RedshiftBulkLoaderMeta
                   tablename,
                   v.getName(),
                   v.getName(),
-                  v != null ? v.getOrigin() : "?",
+                  v.getOrigin(),
                   "",
                   "Type = " + v.toStringMeta());
           impact.add(ii);

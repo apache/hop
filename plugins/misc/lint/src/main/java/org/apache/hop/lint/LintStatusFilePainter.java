@@ -84,6 +84,7 @@ public class LintStatusFilePainter implements IExplorerFilePaintListener {
 
   // Last Explorer tree we painted into; lets us repaint icons on result changes without a full
   // perspective.refresh() (which rebuilds the tree and loses selection/expansion state).
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile Tree lastPaintedTree;
 
   public enum LintStatus {

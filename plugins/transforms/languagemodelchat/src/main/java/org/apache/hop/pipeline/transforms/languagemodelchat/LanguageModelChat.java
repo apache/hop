@@ -68,7 +68,9 @@ public class LanguageModelChat extends BaseTransform<LanguageModelChatMeta, Lang
   private final Map<LanguageModel, LanguageModelFacade> facadeMap = new ConcurrentHashMap<>();
   private LanguageModelChatMeta modelMeta;
 
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private volatile ExecutorService executor;
+
   private volatile boolean ownsExecutor;
   private final int cores = Runtime.getRuntime().availableProcessors();
   private final AtomicInteger jobs = new AtomicInteger(0);

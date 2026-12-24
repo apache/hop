@@ -84,6 +84,7 @@ public final class VfsListingCounts {
    * Compact size for the status line, without a space before the unit: {@code 0B}, {@code 120MB},
    * {@code 2.1GB}.
    */
+  @SuppressWarnings("java:S2184") // a small loop index, cannot overflow
   public static String formatSize(long size) {
     if (size < 0) {
       size = 0;

@@ -178,10 +178,6 @@ public class ConstUi {
   public static final String getTreePath(TreeItem ti, int from) {
     String[] path = getTreeStrings(ti);
 
-    if (path == null) {
-      return null;
-    }
-
     String retval = "";
 
     for (int i = from; i < path.length; i++) {

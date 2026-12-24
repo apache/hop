@@ -116,6 +116,7 @@ public class NotificationService {
    * the configuration on first use and rebuilt when the settings are saved, rather than read on
    * every refresh: drawing the panel asks for this list once per notification on screen.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile Map<String, Integer> daysBySource;
 
   private final Map<String, ScheduledFuture<?>> scheduledTasks;

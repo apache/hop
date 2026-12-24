@@ -267,6 +267,7 @@ public class XmlOutputMeta extends BaseTransformMeta<XmlOutput, XmlOutputData> {
     return fileNames;
   }
 
+  @SuppressWarnings("java:S2184") // a split file number, cannot overflow
   public String buildFilename(IVariables variables, int copyNr, int splitNr, boolean zipArchive) {
     SimpleDateFormat daf = new SimpleDateFormat();
     DecimalFormat df = new DecimalFormat("00000");

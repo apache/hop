@@ -227,6 +227,7 @@ public class ActionFolderIsEmpty extends ActionBase implements Cloneable, IActio
       }
     }
 
+    @SuppressWarnings("java:S2583") // defensive null check
     @Override
     public boolean includeFile(FileSelectInfo info) throws ExpectedException {
       boolean returncode = false;

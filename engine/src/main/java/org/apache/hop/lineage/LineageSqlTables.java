@@ -45,6 +45,7 @@ public final class LineageSqlTables {
     Tables parse(String sql, String datasetNamespace);
   }
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile IParser parser;
 
   private LineageSqlTables() {}

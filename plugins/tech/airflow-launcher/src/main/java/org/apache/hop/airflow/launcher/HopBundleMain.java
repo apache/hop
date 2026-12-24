@@ -50,6 +50,8 @@ public final class HopBundleMain {
   public static final String QUEUE = "java";
 
   private static final Map<String, HopWorkflowFile> WORKFLOWS = new ConcurrentHashMap<>();
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile BundleManifest bundle;
 
   private HopBundleMain() {}

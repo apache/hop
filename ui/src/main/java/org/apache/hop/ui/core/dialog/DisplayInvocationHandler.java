@@ -32,7 +32,10 @@ public class DisplayInvocationHandler<T> implements InvocationHandler {
   private final boolean asyncForVoid;
 
   private class ResultHolder {
+    @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
     private volatile Throwable throwable = null;
+
+    @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
     private volatile Object result = null;
   }
 

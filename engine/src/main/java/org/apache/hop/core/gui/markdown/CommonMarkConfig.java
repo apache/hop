@@ -32,7 +32,10 @@ public final class CommonMarkConfig {
   public static final List<Extension> EXTENSIONS =
       List.of(TablesExtension.create(), TaskListItemsExtension.create());
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile Parser parser;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile HtmlRenderer htmlRenderer;
 
   private CommonMarkConfig() {}

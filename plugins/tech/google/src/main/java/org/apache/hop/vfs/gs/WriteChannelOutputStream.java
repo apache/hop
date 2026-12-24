@@ -39,6 +39,7 @@ public class WriteChannelOutputStream extends OutputStream {
    * tear the channel down from another thread (e.g. a pipeline stop) even while {@code write(...)}
    * is parked inside {@code channel.write(...)} on a stalled network socket.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile WriteChannel channel;
 
   /**

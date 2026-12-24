@@ -23,7 +23,10 @@ import org.apache.hop.pipeline.transform.BaseTransformData;
 
 public class WatchFilesData extends BaseTransformData {
   public IRowMeta outputRowMeta;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   public volatile WatchFilesEngine engine;
+
   public FileObject root;
   public String watchId;
   public long maximumRunMillis;

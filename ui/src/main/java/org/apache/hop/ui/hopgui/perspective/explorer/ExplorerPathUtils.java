@@ -31,7 +31,7 @@ final class ExplorerPathUtils {
    */
   static boolean pathsEqual(String a, String b) {
     if (a == null || b == null) {
-      return a == b;
+      return a == null && b == null;
     }
     if (a.equals(b)) {
       return true;

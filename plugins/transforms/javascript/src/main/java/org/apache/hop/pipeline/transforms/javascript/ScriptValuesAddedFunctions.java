@@ -592,6 +592,7 @@ public class ScriptValuesAddedFunctions extends ScriptableObject {
     }
   }
 
+  @SuppressWarnings("java:S2184") // whole date parts; weeks are truncated on purpose
   public static Object dateDiff(
       Context actualContext, Scriptable actualObject, Object[] argList, Function functionContext) {
     if (argList.length == 3) {

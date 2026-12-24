@@ -767,6 +767,7 @@ public class TransformBatchTransform extends TransformTransform {
      * @param context
      * @throws HopException
      */
+    @SuppressWarnings("java:S2184") // buffer sizes, cannot overflow
     private synchronized void emptyRowBuffer(TupleOutputContext<HopRow> context)
         throws HopException {
       synchronized (rowBuffer) {

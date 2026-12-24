@@ -32,6 +32,7 @@ public class ReadChannelInputStream extends InputStream {
    * own {@code close()} waits for a read in progress, so this does not break a stalled read; see
    * {@code GoogleStorageStalledDownloadTest}.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile ReadChannel channel;
 
   /**
@@ -48,6 +49,7 @@ public class ReadChannelInputStream extends InputStream {
    * Set once the watchdog ended a stuck read. Every later read fails with it too: the download is
    * incomplete, and returning end-of-stream would silently cut the file short.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile IOException failure;
 
   public ReadChannelInputStream(ReadChannel channel) {
@@ -73,6 +75,7 @@ public class ReadChannelInputStream extends InputStream {
     return r;
   }
 
+  @SuppressWarnings("java:S2583") // set by the watchdog thread
   @Override
   public int read(byte[] buf, int off, int len) throws IOException {
     // Snapshot the channel; close() may null it concurrently and that is allowed - it is how a

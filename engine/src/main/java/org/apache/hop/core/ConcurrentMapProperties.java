@@ -335,6 +335,7 @@ public class ConcurrentMapProperties extends Properties {
    * @param props
    * @return A new ConcurrentMapProperties with all properties enumerated (including defaults)
    */
+  @SuppressWarnings("java:S2445") // Properties locks on itself while it is copied
   public static ConcurrentMapProperties convertProperties(Properties props) {
     if (props != null) {
       if (!(props instanceof ConcurrentMapProperties concurrentMapProperties)) {

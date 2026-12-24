@@ -63,6 +63,7 @@ public class RuleRegistry {
    * this is computed once. Project overlays are applied per call, on a copy, because those do
    * change while Hop is running.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile Map<String, CustomLintRule> packRules;
 
   /**
@@ -72,9 +73,11 @@ public class RuleRegistry {
    * on it: a build that passes because a pack's rules never ran is a build that passed for the
    * wrong reason.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile List<String> packErrors = List.of();
 
   /** The packs that loaded, recorded with {@link #packRules}, in the order they were merged. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile List<RulePackInfo> loadedPacks = List.of();
 
   private RuleRegistry() {

@@ -67,6 +67,7 @@ public class SharePointConnectionEditor extends MetadataEditor<SharePointConnect
   private TextVar wName;
   private GuiCompositeWidgets guiCompositeWidgets;
 
+  @SuppressWarnings("java:S2637") // set in createControl, before any use
   public SharePointConnectionEditor(
       HopGui hopGui, MetadataManager<SharePointConnection> manager, SharePointConnection metadata) {
     super(hopGui, manager, metadata);

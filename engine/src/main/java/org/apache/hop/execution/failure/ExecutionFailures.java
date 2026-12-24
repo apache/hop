@@ -190,6 +190,7 @@ public final class ExecutionFailures {
    * Announce a failure: to the extension point plugins and then to the listeners. Neither can make
    * the failure handling fail: what they throw is logged.
    */
+  @SuppressWarnings("java:S2445") // the shared listener list
   public static void announce(
       ILogChannel log,
       IVariables variables,

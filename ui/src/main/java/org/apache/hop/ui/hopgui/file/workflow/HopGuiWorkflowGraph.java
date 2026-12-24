@@ -4248,6 +4248,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
     }
   }
 
+  @SuppressWarnings("java:S2583") // null in a graph built without its constructor, as tests do
   public synchronized void setWorkflow(IWorkflowEngine<WorkflowMeta> workflow) {
     if (executionGuiSession != null) {
       executionGuiSession.adopt(workflow, () -> this.workflow = workflow);
@@ -4562,6 +4563,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
     return retval;
   }
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   protected boolean pointOnThinLine(int x, int y, int[] line) {
     int x1 = line[0];
     int y1 = line[1];

@@ -5663,6 +5663,7 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
     return retval;
   }
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   private boolean pointOnThinLine(int x, int y, int[] line) {
     int x1 = line[0];
     int y1 = line[1];
@@ -7382,6 +7383,7 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
   /**
    * Publish {@code engine} as the pipeline on screen, together with the session the timers check.
    */
+  @SuppressWarnings("java:S2583") // null in a graph built without its constructor, as tests do
   private void setDisplayedPipeline(IPipelineEngine<PipelineMeta> engine) {
     if (executionGuiSession != null) {
       executionGuiSession.adopt(engine, () -> this.pipeline = engine);

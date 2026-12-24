@@ -62,6 +62,7 @@ public final class SashFormMemory {
   private static final Map<Display, Map<String, Tracked>> TRACKED_BY_DISPLAY =
       new ConcurrentHashMap<>();
 
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   private record Tracked(SashForm sashForm, int[] defaultWeights) {}
 
   private SashFormMemory() {

@@ -172,12 +172,6 @@ public class TableExistsMeta extends BaseTransformMeta<TableExists, TableExistsD
 
         database = new Database(loggingObject, variables, databaseMeta);
         database.connect();
-        if (database == null) {
-          errorMessage =
-              BaseMessages.getString(PKG, "TableExistsMeta.CheckResult.InvalidConnection");
-          cr = new CheckResult(ICheckResult.TYPE_RESULT_ERROR, errorMessage, transformMeta);
-          remarks.add(cr);
-        }
 
         if (Utils.isEmpty(resultFieldName)) {
           errorMessage =

@@ -1020,6 +1020,7 @@ public class PropsUi extends Props {
     }
   }
 
+  @SuppressWarnings("java:S2583") // defensive null check
   protected static void setLookOnMac(final Widget widget, int style) {
     final GuiResource gui = GuiResource.getInstance();
     Font font = gui.getFontDefault();
@@ -1452,6 +1453,7 @@ public class PropsUi extends Props {
     guiElement.setLocation(calculateGridPosition(new Point(x, y)));
   }
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   public static Point calculateGridPosition(Point p) {
     int gridSize = PropsUi.getInstance().getCanvasGridSize();
     if (gridSize > 1) {

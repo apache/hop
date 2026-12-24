@@ -32,6 +32,8 @@ public final class HdfsKerberosRenewer {
   private static final HdfsKerberosRenewer INSTANCE = new HdfsKerberosRenewer();
 
   private final List<HdfsKerberosSession> sessions = new CopyOnWriteArrayList<>();
+
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private volatile ScheduledExecutorService scheduler;
 
   private HdfsKerberosRenewer() {}

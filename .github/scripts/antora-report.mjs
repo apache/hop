@@ -68,7 +68,7 @@ for (const r of errors) {
   console.log(`::error ${where}title=${r.title}::${r.msg}`)
 }
 
-const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ')
+const cell = (s) => String(s).replaceAll('|', '\\|').replaceAll('\n', ' ')
 // docs/hop-user-manual/modules/ROOT/pages/x/y.adoc -> user-manual: x/y.adoc
 const short = (file) => file.replace(/^docs\/hop-([a-z]+-manual)\/modules\/ROOT\/pages\//, '$1: ')
 const table = (list, name) =>

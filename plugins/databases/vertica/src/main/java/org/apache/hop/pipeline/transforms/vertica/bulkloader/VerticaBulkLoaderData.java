@@ -41,6 +41,7 @@ public class VerticaBulkLoaderData extends BaseTransformData implements ITransfo
 
   protected PipedInputStream pipedInputStream;
 
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   protected volatile Thread workerThread;
 
   protected List<ColumnSpec> colSpecs;

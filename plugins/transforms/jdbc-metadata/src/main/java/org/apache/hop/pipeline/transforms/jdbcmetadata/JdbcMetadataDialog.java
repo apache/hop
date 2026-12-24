@@ -186,6 +186,7 @@ public class JdbcMetadataDialog extends BaseTransformDialog {
   }
 
   /** fill the fields table with output fields. */
+  @SuppressWarnings("java:S2583") // defensive null check
   private void populateFieldsTable(Object[] methodDescriptor) {
     logDebug("populateFieldsTable 1");
     List<OutputField> outputFields = getOutputFields();

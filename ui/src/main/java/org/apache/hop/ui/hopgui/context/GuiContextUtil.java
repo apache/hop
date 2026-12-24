@@ -172,6 +172,7 @@ public class GuiContextUtil {
    * @param contextHandler
    * @return true if the action dialog lost focus
    */
+  @SuppressWarnings("java:S2445") // the parent shell guards its context dialog
   public synchronized boolean handleActionSelection(
       Shell parent, String message, Point clickLocation, IGuiContextHandler contextHandler) {
     List<GuiAction> actions = filterAllowedActions(contextHandler.getSupportedActions());

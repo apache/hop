@@ -401,6 +401,7 @@ public class CustomRuleExecutor {
   }
 
   /** Extract field value from the Hop object */
+  @SuppressWarnings("java:S2583") // defensive, in an error message
   private static Object extractFieldValue(Object hopObject, String fieldName, CustomLintRule rule) {
     try {
       if (hopObject instanceof PipelineMeta) {

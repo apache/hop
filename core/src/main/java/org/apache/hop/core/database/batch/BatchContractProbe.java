@@ -51,6 +51,7 @@ public final class BatchContractProbe {
    * @param exceptionType the class of the exception the batch threw, or null if it didn't fail
    * @param survivingRows how many of the eight valid rows were in the table after the commit
    */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   public record Result(
       BatchFailureContract contract, int[] updateCounts, String exceptionType, int survivingRows) {
 

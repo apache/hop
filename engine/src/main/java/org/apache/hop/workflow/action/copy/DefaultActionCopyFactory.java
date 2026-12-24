@@ -61,6 +61,8 @@ import org.apache.hop.workflow.action.IAction;
 public class DefaultActionCopyFactory implements IActionCopyFactory {
 
   private static final ILogChannel log = LogChannel.GENERAL;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile DefaultActionCopyFactory instance;
 
   /** Private constructor to enforce singleton pattern. */

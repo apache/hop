@@ -64,6 +64,7 @@ public class Rectangle {
     return y + height / 2;
   }
 
+  @SuppressWarnings("java:S2184") // pixel values, cannot overflow
   public double distance(Rectangle r) {
     double deltaX = getCentreX() - r.getCentreX();
     double deltaY = getCentreY() - r.getCentreY();

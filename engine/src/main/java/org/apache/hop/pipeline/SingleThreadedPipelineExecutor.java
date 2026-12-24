@@ -557,6 +557,7 @@ public class SingleThreadedPipelineExecutor {
     return total;
   }
 
+  @SuppressWarnings("java:S2184") // error counts, cannot overflow
   public long getErrors() {
     return pipeline.getErrors() + this.exceptionsRaisedCounter;
   }

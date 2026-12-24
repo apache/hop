@@ -109,7 +109,7 @@ public enum LastPeriod implements IEnumHasCodeAndDescription {
   }
 
   public LocalDateTime calculateStartDate() {
-    LocalDateTime now = LocalDateTime.now();
+    LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
 
     return switch (this) {
       case FIVE_MINUTES -> now.minusMinutes(5);

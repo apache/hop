@@ -77,6 +77,7 @@ public class SwingGUIResource {
     return map;
   }
 
+  @SuppressWarnings("java:S2583") // defensive null check
   private Map<String, SwingUniversalImageSvg> loadActionImages() {
     Map<String, SwingUniversalImageSvg> map = new HashMap<>();
 

@@ -179,8 +179,7 @@ public class PipelineAiAdvisor implements IAiAdvisor {
           BaseMessages.getString(AiAdvisorEngine.class, "AiContextBuilder.NotLinked.Pipeline"));
     }
     HopGui hopGui = hopGuiFrom(request);
-    PipelineAiProposalApplier.apply(
-        pipelineMeta, selected, hopGui, request != null ? request.getMetadataProvider() : null);
+    PipelineAiProposalApplier.apply(pipelineMeta, selected, hopGui, request.getMetadataProvider());
   }
 
   @Override

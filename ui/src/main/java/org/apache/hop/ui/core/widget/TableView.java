@@ -1878,6 +1878,7 @@ public class TableView extends Composite {
     }
   }
 
+  @SuppressWarnings("java:S2445") // the control its disposers lock on
   private void safelyDisposeControl(Control control) {
     if (control == null) {
       return;

@@ -73,7 +73,10 @@ public final class HopLifecycle {
   // the logging registry/objects, without retaining every host generation forever.
   private static final Map<String, Owner> LOGGING_OWNERS =
       Collections.synchronizedMap(new WeakHashMap<>());
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile Owner environmentOwner;
+
   private static final ILogChannel LOG = new LogChannel("HopLifecycle");
 
   private HopLifecycle() {}

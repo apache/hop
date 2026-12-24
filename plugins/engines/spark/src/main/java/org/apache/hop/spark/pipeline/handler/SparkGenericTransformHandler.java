@@ -296,6 +296,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
     return transformMeta.getTransformErrorMeta().getTargetTransform();
   }
 
+  @SuppressWarnings("javabugs:S2259") // requireNonNull guards it
   private void handle(
       ILogChannel log,
       IVariables variables,

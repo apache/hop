@@ -508,7 +508,7 @@ public class HopMetadataInjector {
     // long to int
     if (fieldClass.equals(int.class) && (valueClass.equals(Long.class))) {
       //noinspection ReassignedVariable
-      fieldValue = Long.valueOf((long) fieldValue).intValue();
+      fieldValue = (int) (long) fieldValue;
     } else
     // int to long
     if (fieldClass.equals(Long.class) && (valueClass.equals(int.class))) {

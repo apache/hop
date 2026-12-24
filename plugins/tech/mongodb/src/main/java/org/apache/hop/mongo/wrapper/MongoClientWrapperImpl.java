@@ -264,6 +264,7 @@ class MongoClientWrapperImpl implements MongoClientWrapper {
     }
   }
 
+  @SuppressWarnings("java:S2583") // defensive against the driver
   @Override
   public List<String> getIndexInfo(String dbName, String collection) throws MongoDbException {
     try {
@@ -332,6 +333,7 @@ class MongoClientWrapperImpl implements MongoClientWrapper {
     return setupAllTags(getRepSetMemberRecords());
   }
 
+  @SuppressWarnings("java:S2583") // defensive against the driver
   private List<Document> getRepSetMemberRecords() throws MongoDbException {
     List<Document> setMembers = null;
     try {

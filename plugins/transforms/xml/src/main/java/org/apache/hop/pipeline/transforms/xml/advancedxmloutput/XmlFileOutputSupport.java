@@ -139,6 +139,7 @@ public class XmlFileOutputSupport {
    * @param zipArchive when true and {@link #zipped} is set, returns the .zip archive name; when
    *     false, returns the inner file name with the configured extension.
    */
+  @SuppressWarnings("java:S2184") // a split file number, cannot overflow
   public String buildFilename(IVariables variables, int copyNr, int splitNr, boolean zipArchive) {
     SimpleDateFormat daf = new SimpleDateFormat();
     DecimalFormat df = new DecimalFormat("00000");

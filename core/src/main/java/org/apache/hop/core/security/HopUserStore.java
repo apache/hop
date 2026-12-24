@@ -55,6 +55,8 @@ public final class HopUserStore {
   public static final String ENV_ADMIN_PASSWORD = "HOP_WEB_ADMIN_PASSWORD";
 
   private static final Object LOCK = new Object();
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile HopUserStore instance;
 
   private final List<HopUser> users = new CopyOnWriteArrayList<>();

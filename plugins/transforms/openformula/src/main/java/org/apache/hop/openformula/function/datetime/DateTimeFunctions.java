@@ -521,7 +521,7 @@ public final class DateTimeFunctions {
         BigDecimal bd = context.getTypeRegistry().convertToNumber(params.getType(0), raw);
         // Fractional part of day in minutes
         BigDecimal dayFraction = bd.remainder(BigDecimal.ONE).abs();
-        BigDecimal minutes = dayFraction.multiply(BigDecimal.valueOf(24 * 60));
+        BigDecimal minutes = dayFraction.multiply(BigDecimal.valueOf(24L * 60));
         BigDecimal rounded = NumberUtil.performMinuteRounding(minutes);
         return TypedValue.ofNumber(rounded.remainder(BigDecimal.valueOf(60)));
       }
@@ -541,6 +541,7 @@ public final class DateTimeFunctions {
       return DataType.NUMBER;
     }
 
+    @SuppressWarnings("java:S2184") // a month number, cannot overflow
     @Override
     public TypedValue evaluate(FormulaContext context, ParameterCallback params)
         throws EvaluationException {

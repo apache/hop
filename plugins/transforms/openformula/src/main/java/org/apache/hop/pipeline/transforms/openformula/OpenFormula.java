@@ -253,7 +253,7 @@ public class OpenFormula extends BaseTransform<OpenFormulaMeta, OpenFormulaData>
       case OpenFormulaData.RETURN_TYPE_INTEGER ->
           needDataConversion
               ? convertDataToTargetValueMeta(realIndex, formulaResult)
-              : Long.valueOf(((Integer) formulaResult).intValue());
+              : ((Integer) formulaResult).longValue();
       case OpenFormulaData.RETURN_TYPE_LONG,
           OpenFormulaData.RETURN_TYPE_DATE,
           OpenFormulaData.RETURN_TYPE_BIGDECIMAL,

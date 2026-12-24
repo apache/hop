@@ -33,6 +33,7 @@ public final class TableViewFind {
   public record Hit(int row, int dataColumn) {}
 
   /** A grid captured from a {@link TableView} for one search click. */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   public record Grid(
       String[][] cellValues,
       int[] visualDataColumns,

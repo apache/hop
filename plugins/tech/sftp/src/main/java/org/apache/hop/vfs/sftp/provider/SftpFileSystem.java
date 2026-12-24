@@ -58,8 +58,10 @@ public class SftpFileSystem extends AbstractFileSystem {
    *
    * <p>DCL pattern requires that the ivar be volatile.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile Session session;
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile ChannelSftp idleChannel;
 
   private final Duration connectTimeout;
@@ -76,6 +78,7 @@ public class SftpFileSystem extends AbstractFileSystem {
    *
    * <p>DCL pattern requires that the ivar be volatile.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile int[] groupsIds;
 
   /**

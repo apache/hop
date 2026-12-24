@@ -50,6 +50,8 @@ public class Slf4jLoggingEventListener implements IHopLoggingEventListener {
       new CopyOnWriteArrayList<>();
 
   private static final int MAX_STARTUP_EVENTS = 1024;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile StartupBuffer startupBuffer;
 
   /** Defers only SLF4J output until a standalone runner has loaded its tracing plugin. */
@@ -135,10 +137,13 @@ public class Slf4jLoggingEventListener implements IHopLoggingEventListener {
   @VisibleForTesting
   Logger pipelineLogger = LoggerFactory.getLogger("org.apache.hop.pipeline.Pipeline");
 
+  @SuppressWarnings("java:S9436") // a logger per category, events are routed by type
   @VisibleForTesting
   Logger workflowLogger = LoggerFactory.getLogger("org.apache.hop.workflow.Workflow");
 
-  @VisibleForTesting Logger hopLogger = LoggerFactory.getLogger("org.apache.hop");
+  @SuppressWarnings("java:S9436") // a logger per category, events are routed by type
+  @VisibleForTesting
+  Logger hopLogger = LoggerFactory.getLogger("org.apache.hop");
 
   @VisibleForTesting
   Function<String, ILoggingObject> logObjProvider =

@@ -205,7 +205,7 @@ public class FilePartReader {
    * full. The size check above already rejects files whose VFS size is known.
    */
   private byte[] readBytes(FileObject file, String path) throws Exception {
-    int limit = (int) Math.min(maxFileSizeBytes + 1, Integer.MAX_VALUE - 8);
+    int limit = (int) Math.min(maxFileSizeBytes + 1, Integer.MAX_VALUE - 8L);
     try (var inputStream = HopVfs.getInputStream(file)) {
       byte[] data = inputStream.readNBytes(limit);
       if (data.length > maxFileSizeBytes) {

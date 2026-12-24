@@ -49,8 +49,13 @@ public class HdfsStreamingOutputStream extends OutputStream {
   private final String path;
   private final long closeTimeoutSeconds;
   private Future<Void> upload;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile HttpUriRequestBase inflight;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile IOException uploadError;
+
   private boolean closed;
 
   public static HdfsStreamingOutputStream start(

@@ -70,6 +70,8 @@ public final class SamplingFallbackChatModel implements ChatModel {
   private final String modelName;
   private final Supplier<ChatModel> withoutSampling;
   private final ILogChannel log;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile ChatModel delegate;
 
   private SamplingFallbackChatModel(

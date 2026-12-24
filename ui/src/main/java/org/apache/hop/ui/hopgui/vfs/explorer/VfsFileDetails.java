@@ -72,6 +72,7 @@ public final class VfsFileDetails {
         permissions);
   }
 
+  @SuppressWarnings("java:S2184") // a small loop index, cannot overflow
   static String formatSize(long size) {
     if (size < 0) {
       return "";

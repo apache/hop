@@ -67,7 +67,9 @@ public class CompressionProviderFactory {
 
   private final LogChannel log = new LogChannel("CompressionProviderFactory");
 
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile List<ICompressionProvider> registeredProviders;
+
   private volatile boolean listenerInstalled;
 
   private CompressionProviderFactory() {}
@@ -158,9 +160,6 @@ public class CompressionProviderFactory {
         continue;
       }
       CompressionFormat format = toFormat(provider);
-      if (format == null) {
-        continue;
-      }
       formatsById.putIfAbsent(CompressionFormat.normalizeId(format.id()), format);
     }
     // 3. codecs contributed to the Hop registry without an annotation class (e.g. an extension
@@ -184,9 +183,6 @@ public class CompressionProviderFactory {
       Set<String> inNames,
       Set<String> outNames) {
     CompressionFormat format = toFormat(provider);
-    if (format == null) {
-      return;
-    }
     if (isProviderAvailable(provider, format, inNames, outNames)) {
       formatsById.put(CompressionFormat.normalizeId(format.id()), format);
     }
@@ -360,9 +356,6 @@ public class CompressionProviderFactory {
     final String needle = nameOrId.toLowerCase(Locale.ROOT);
     for (ICompressionProvider provider : getRegisteredProviders()) {
       CompressionFormat format = toFormat(provider);
-      if (format == null) {
-        continue;
-      }
       if (needle.equals(format.name().toLowerCase(Locale.ROOT))
           || needle.equals(format.id().toLowerCase(Locale.ROOT))) {
         return provider;

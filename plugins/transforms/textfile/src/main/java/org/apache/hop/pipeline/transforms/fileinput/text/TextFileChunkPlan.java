@@ -173,6 +173,7 @@ public final class TextFileChunkPlan {
    * @param passThruRow the row whose fields are passed through to every row read from the file;
    *     null when the files don't come from a previous transform
    */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   public record Source(FileObject file, Object[] passThruRow) {}
 
   /**
@@ -210,6 +211,7 @@ public final class TextFileChunkPlan {
    * @param blockSize the read block size the file's storage reports, 0 for none
    * @param warned the block sizes already warned about in this plan
    */
+  @SuppressWarnings("java:S2184") // a storage block size, cannot overflow
   static long splitForStorage(
       long split,
       long chunkSize,
@@ -445,6 +447,7 @@ public final class TextFileChunkPlan {
    *
    * @param reason why the file can't be split, or null when it can
    */
+  @SuppressWarnings("java:S6218") // a value holder, never compared or hashed
   record Prologue(String charset, byte[] lineFeed, long dataStart, String reason) {
 
     static Prologue unsplittable(String reason) {

@@ -155,6 +155,7 @@ public class ColumnSpec {
     this.mainBuffer = buffer;
   }
 
+  @SuppressWarnings("java:S2184") // Julian day numbers, cannot overflow
   public void encode(IValueMeta valueMeta, Object value) throws HopValueException {
     if (value == null || valueMeta == null || valueMeta.getNativeDataType(value) == null) {
       return;
@@ -266,7 +267,7 @@ public class ColumnSpec {
                 + TimeUnit.MINUTES.toMillis(calendarUTC.get(Calendar.MINUTE))
                 + TimeUnit.SECONDS.toMillis(calendarUTC.get(Calendar.SECOND))
                 + calendarUTC.get(Calendar.MILLISECOND);
-        final long utcOffsetInSeconds = 24 * 3600;
+        final long utcOffsetInSeconds = 24L * 3600;
         this.mainBuffer.putLong(
             ((TimeUnit.MILLISECONDS.toMicros(milliSeconds)) << 24) + utcOffsetInSeconds);
         break;

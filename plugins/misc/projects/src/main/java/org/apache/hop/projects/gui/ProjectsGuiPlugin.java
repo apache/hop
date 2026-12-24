@@ -1754,7 +1754,7 @@ public class ProjectsGuiPlugin {
     //
     names.sort(
         (name1, name2) -> {
-          int cmp = -lastUsedMap.get(name1).compareTo(lastUsedMap.get(name2));
+          int cmp = lastUsedMap.get(name2).compareTo(lastUsedMap.get(name1));
           if (cmp == 0) {
             cmp = name1.compareToIgnoreCase(name2);
           }

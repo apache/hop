@@ -38,6 +38,7 @@ public class HopMetadataInstance {
    * Shared configuration metadata. One instance for the whole process, including Hop Web, where the
    * current project metadata is per session.
    */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private static volatile SharedMetadataProvider sharedMetadataProvider;
 
   private IHopScope<MultiMetadataProvider> scope = IHopScope.process();

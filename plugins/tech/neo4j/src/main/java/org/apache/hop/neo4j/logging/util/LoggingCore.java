@@ -142,6 +142,7 @@ public class LoggingCore {
   }
 
   /** Run work in a write transaction. Errors are logged: logging never fails an execution. */
+  @SuppressWarnings("java:S2445") // serializes writes on the shared connection
   public static void write(
       ILogChannel log, IGraphConnection connection, IGraphTransactionWork<Object> work) {
     synchronized (connection) {

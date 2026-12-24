@@ -48,6 +48,7 @@ public class HopVfsNamespace implements AutoCloseable {
   private final String description;
 
   /** Swapped for a fresh one by {@link #rebuild()}; read without locking, so volatile. */
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
   private volatile DefaultFileSystemManager fileSystemManager;
 
   /** What the named connections were registered from, so this namespace can rebuild itself. */

@@ -91,6 +91,7 @@ public class DatabaseMeta extends HopMetadataBase implements Cloneable, IHopMeta
   @HopMetadataProperty(key = "rdbms")
   private IDatabase iDatabase;
 
+  @SuppressWarnings("java:S3077") // thread-safe type, volatile only publishes it
   private static volatile Future<Map<String, IDatabase>> allDatabaseInterfaces;
 
   static {

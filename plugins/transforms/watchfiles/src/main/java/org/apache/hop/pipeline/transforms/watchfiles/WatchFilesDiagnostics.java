@@ -42,7 +42,10 @@ public class WatchFilesDiagnostics {
   private long scanMillis;
   private long checkpointMillis;
   private String lastFailure = "";
-  @Getter private volatile Snapshot snapshot;
+
+  @SuppressWarnings("java:S3077") // replaced as a whole, never changed in place
+  @Getter
+  private volatile Snapshot snapshot;
 
   public WatchFilesDiagnostics(
       String key,
