@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UnsupportedEncodingException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -162,9 +163,9 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
     return in.toString();
   }
 
-  private String encodeRecordTerminator(String terminator, String encoding) throws HopException {
+  @VisibleForTesting
+  String encodeRecordTerminator(String terminator, String encoding) throws HopException {
     final String in = substituteRecordTerminator(terminator);
-    final StringBuilder out = new StringBuilder();
     byte[] bytes;
 
     try {
@@ -176,19 +177,12 @@ public class OraBulkLoader extends BaseTransform<OraBulkLoaderMeta, OraBulkLoade
       } else {
         bytes = in.getBytes(encoding);
       }
-      for (byte aByte : bytes) {
-        final String hex = Integer.toHexString(aByte);
-
-        if (hex.length() == 1) {
-          out.append('0');
-        }
-        out.append(hex);
-      }
     } catch (UnsupportedEncodingException e) {
       throw new HopException("Unsupported character encoding: " + encoding, e);
     }
 
-    return out.toString();
+    // Two digits per byte, unsigned: bytes from 0x80 up are negative in Java
+    return HexFormat.of().formatHex(bytes);
   }
 
   /**
