@@ -264,6 +264,7 @@ public class ProjectFolderTarget implements ITemplateTarget {
     }
   }
 
+  @SuppressWarnings("java:S5443") // an owner-only temporary folder, used by this process only
   private Path backup(FileObject file) throws IOException, HopException {
     if (backupFolder == null) {
       backupFolder = Files.createTempDirectory("hop-template-backup");
