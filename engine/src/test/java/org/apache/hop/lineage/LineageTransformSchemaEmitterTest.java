@@ -34,6 +34,7 @@ import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.lineage.hub.LineageConfiguration;
 import org.apache.hop.lineage.model.LineageFieldSchema;
+import org.apache.hop.lineage.xp.LineageHubTransformFinishXp;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.transform.ITransform;
@@ -90,7 +91,7 @@ class LineageTransformSchemaEmitterTest {
       combi.transform = transform;
       combi.transformMeta = new TransformMeta();
 
-      LineageTransformSchemaEmitter.emitTransformBoundarySchemas(combi);
+      new LineageHubTransformFinishXp().callExtensionPoint(null, null, combi);
 
       verify(pipelineMeta, never()).getTransformFields(any(), any(TransformMeta.class));
       verify(pipelineMeta, never()).getPrevTransformFields(any(), any(TransformMeta.class));

@@ -22,6 +22,7 @@ import java.util.Set;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.lineage.context.LineageContext;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.LineageEvent;
 import org.apache.hop.lineage.model.LineageEventKind;
 import org.apache.hop.lineage.model.LineagePayload;
@@ -63,10 +64,15 @@ public final class LineageUnitTestEmitter {
       String dataSetName,
       UnitTestLineagePayload.Result result,
       String comment) {
+    if (!(pipeline instanceof Pipeline local)) {
+      return;
+    }
     try {
+      if (LineageSinkRoutes.isReportedByEngine(pipeline)) {
+        return;
+      }
       Set<String> sinks = LineageSinkRoutes.ofUnitTest(pipeline);
-      if (!(pipeline instanceof Pipeline local)
-          || (!LineageHub.getInstance().isEnabled() && sinks.isEmpty())) {
+      if (sinks.isEmpty() && !LineageHubBootstrap.isEnabled()) {
         return;
       }
       ITransform transform = local.getTransform(transformName, 0);
@@ -76,7 +82,7 @@ public final class LineageUnitTestEmitter {
       }
       // The run's other events reach none of these sinks, nor the ones set up with variables: it
       // is a unit test run (LineageSinkRoutes.isForVariableSinks). Its results reach them all.
-      ctx.sinks(sinks).forVariableSinks(!LineageSinkRoutes.isReportedByEngine(pipeline));
+      ctx.sinks(sinks).forVariableSinks(true);
       PipelineMeta definition = tested != null ? tested : pipeline.getPipelineMeta();
       if (definition != null && !Utils.isEmpty(definition.getFilename())) {
         LineageRunLifecycleEmitter.fillFilenameFields(ctx, definition.getFilename(), pipeline);

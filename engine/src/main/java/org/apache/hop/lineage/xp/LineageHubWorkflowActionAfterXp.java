@@ -24,6 +24,7 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.LineageActionStartListener;
 import org.apache.hop.lineage.LineageRunLifecycleEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
 import org.apache.hop.workflow.WorkflowExecutionExtension;
 
@@ -37,11 +38,19 @@ public class LineageHubWorkflowActionAfterXp
   public void callExtensionPoint(
       ILogChannel log, IVariables variables, WorkflowExecutionExtension extension)
       throws HopException {
-    RunLifecyclePhase phase =
-        LineageRunLifecycleEmitter.workflowActionFailed(extension)
-            ? RunLifecyclePhase.FAILED
-            : RunLifecyclePhase.FINISHED;
-    LineageRunLifecycleEmitter.emitWorkflowAction(extension, phase, null);
-    LineageActionStartListener.actionEnded(extension.workflow, extension.actionLogChannelId);
+    if (extension == null || extension.workflow == null || extension.actionLogChannelId == null) {
+      return;
+    }
+    try {
+      if (LineageSinkRoutes.isEnabled(extension.workflow)) {
+        RunLifecyclePhase phase =
+            LineageRunLifecycleEmitter.workflowActionFailed(extension)
+                ? RunLifecyclePhase.FAILED
+                : RunLifecyclePhase.FINISHED;
+        LineageRunLifecycleEmitter.emitWorkflowAction(extension, phase, null);
+      }
+    } finally {
+      LineageActionStartListener.actionEnded(extension.workflow, extension.actionLogChannelId);
+    }
   }
 }

@@ -40,11 +40,14 @@ public class LineageHubWorkflowStartXp implements IExtensionPoint<IWorkflowEngin
   public void callExtensionPoint(
       ILogChannel log, IVariables variables, IWorkflowEngine<WorkflowMeta> workflow)
       throws HopException {
-    LineageRunLifecycleEmitter.emitWorkflow(workflow, RunLifecyclePhase.STARTED, null);
+    if (workflow == null || !LineageSinkRoutes.isEnabled(workflow)) {
+      return;
+    }
+    if (LineageSinkRoutes.retainsLifecycle(workflow)) {
+      LineageRunLifecycleEmitter.emitWorkflow(workflow, RunLifecyclePhase.STARTED, null);
+    }
     // Action starts are emitted from an action listener: only there does the cloned action, and
     // with it the action run's id, exist.
-    if (LineageSinkRoutes.isEnabled(workflow)) {
-      LineageActionStartListener.register(workflow);
-    }
+    LineageActionStartListener.register(workflow);
   }
 }

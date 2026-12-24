@@ -40,18 +40,27 @@ public class LineageHubWorkflowFinishXp implements IExtensionPoint<IWorkflowEngi
   public void callExtensionPoint(
       ILogChannel log, IVariables variables, IWorkflowEngine<WorkflowMeta> workflow)
       throws HopException {
-    // An action that threw never got its FINISHED or FAILED; close it before the workflow ends.
-    LineageActionStartListener.failUnfinishedActions(workflow);
-    RunLifecyclePhase phase =
-        LineageRunLifecycleEmitter.workflowFailed(workflow, workflow.getResult())
-            ? RunLifecyclePhase.FAILED
-            : RunLifecyclePhase.FINISHED;
-    LineageRunLifecycleEmitter.emitWorkflow(workflow, phase, null);
-    // After its last event: the sinks it reported to can be let go of once that is delivered.
-    LineageSinkRoutes.release(workflow);
+    if (workflow == null) {
+      return;
+    }
+    boolean enabled;
+    try {
+      // Close actions that threw, and clear their tracking even when reporting is disabled.
+      LineageActionStartListener.failUnfinishedActions(workflow);
+      enabled = LineageSinkRoutes.isEnabled(workflow);
+      if (enabled && LineageSinkRoutes.retainsLifecycle(workflow)) {
+        RunLifecyclePhase phase =
+            LineageRunLifecycleEmitter.workflowFailed(workflow, workflow.getResult())
+                ? RunLifecyclePhase.FAILED
+                : RunLifecyclePhase.FINISHED;
+        LineageRunLifecycleEmitter.emitWorkflow(workflow, phase, null);
+      }
+    } finally {
+      LineageSinkRoutes.release(workflow);
+    }
     // A top-level run waits for delivery. A nested run only waits once the queue fills up: that
     // keeps a run per row from dropping events, without a full drain after every row.
-    if (!LineageSinkRoutes.isEnabled(workflow)) {
+    if (!enabled) {
       return;
     }
     if (LineageRunLifecycleEmitter.isTopLevel(workflow)) {

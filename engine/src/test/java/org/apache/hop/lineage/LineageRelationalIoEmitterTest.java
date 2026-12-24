@@ -37,6 +37,7 @@ import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.lineage.context.LineageSubjectType;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.LineageEvent;
 import org.apache.hop.lineage.model.LineageEventKind;
 import org.apache.hop.lineage.model.RelationalIoLineagePayload;
@@ -68,7 +69,10 @@ class LineageRelationalIoEmitterTest {
     rowMeta.addValueMeta(new ValueMetaInteger("id"));
     rowMeta.addValueMeta(new ValueMetaString("name"));
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageRelationalIoEmitter.emitTransformRelationalWrite(
@@ -119,7 +123,10 @@ class LineageRelationalIoEmitterTest {
 
     String sql = "SELECT id FROM analytics.staging.orders";
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageRelationalIoEmitter.emitTransformRelationalRead(
@@ -150,7 +157,10 @@ class LineageRelationalIoEmitterTest {
     ITransform tr = transform("tr-log-dp", "Table output", "TableOutput");
     DatabaseMeta db = postgres("db", "");
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageRelationalIoEmitter.emitTransformRelationalWrite(
@@ -168,11 +178,28 @@ class LineageRelationalIoEmitterTest {
 
   /** No connection means no identity to key on — the emitter is a silent no-op. */
   @Test
+  void disabledReadDoesNotInspectTheRowSchema() {
+    ITransform transform = mock(ITransform.class);
+    IRowMeta rowMeta = mock(IRowMeta.class);
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> hub = Mockito.mockStatic(LineageHub.class)) {
+      LineageRelationalIoEmitter.emitTransformRelationalRead(
+          transform, mock(DatabaseMeta.class), "select * from t", null, rowMeta, true, null);
+      Mockito.verifyNoInteractions(rowMeta);
+      hub.verifyNoInteractions();
+    }
+  }
+
+  @Test
   void emitTransformRelationalWrite_nullDatabaseMeta_doesNotEmit() {
     LineageHub hub = mock(LineageHub.class);
     ITransform tr = mock(ITransform.class);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageRelationalIoEmitter.emitTransformRelationalWrite(
@@ -270,7 +297,10 @@ class LineageRelationalIoEmitterTest {
     ITransform tr = transform("tr-log-d", "Delete", "Delete");
     DatabaseMeta db = postgres("db", "5432");
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHubBootstrap> bootstrap =
+            Mockito.mockStatic(LineageHubBootstrap.class);
+        MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
 
       LineageRelationalIoEmitter.emitTransformRelationalDelete(
@@ -303,10 +333,13 @@ class LineageRelationalIoEmitterTest {
     // A connection that blows up the moment the emitter asks it for the catalog.
     when(db.getDatabaseName()).thenThrow(new IllegalStateException("connection meta exploded"));
 
-    assertDoesNotThrow(
-        () ->
-            LineageRelationalIoEmitter.emitTransformRelationalWrite(
-                tr, db, "analytics", "staging", "orders", null, true, null));
+    try (var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
+      assertDoesNotThrow(
+          () ->
+              LineageRelationalIoEmitter.emitTransformRelationalWrite(
+                  tr, db, "analytics", "staging", "orders", null, true, null));
+    }
   }
 
   /** A connection that cannot be resolved yields null rather than failing the transform. */

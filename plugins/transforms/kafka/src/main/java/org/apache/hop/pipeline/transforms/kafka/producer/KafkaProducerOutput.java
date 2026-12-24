@@ -122,8 +122,9 @@ public class KafkaProducerOutput
           new KafkaLineage(
               this,
               DatasetIoOperation.WRITE,
-              KafkaLineage.bootstrapServers(
-                  meta.getDirectBootstrapServers(), meta.getOptions(), this::resolve));
+              () ->
+                  KafkaLineage.bootstrapServers(
+                      meta.getDirectBootstrapServers(), meta.getOptions(), this::resolve));
 
       first = false;
     }

@@ -51,6 +51,7 @@ import org.apache.hop.lineage.LineageRemoteRuns.RemoteRun;
 import org.apache.hop.lineage.context.LineageContext;
 import org.apache.hop.lineage.hub.LineageConfiguration;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.hub.LineageSinkTarget;
 import org.apache.hop.lineage.metadata.FakeLineageSink;
 import org.apache.hop.lineage.metadata.LineageSink;
@@ -60,6 +61,7 @@ import org.apache.hop.lineage.model.RunLifecyclePhase;
 import org.apache.hop.lineage.plugin.LineageSinkPlugin;
 import org.apache.hop.lineage.plugin.LineageSinkPluginType;
 import org.apache.hop.lineage.spi.ILineageSink;
+import org.apache.hop.lineage.xp.LineageHubPipelineCompletedXp;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
@@ -176,6 +178,26 @@ class LineageRemoteRunsTest {
   }
 
   @Test
+  void remoteIdentityIsPassedAndAdoptedWithoutOpeningTheHubWhenThereAreNoSinks() {
+    IPipelineEngine<PipelineMeta> client =
+        pipeline("client-run", "/project/orders.hpl", null, null);
+    IPipelineEngine<PipelineMeta> server = pipeline("server-run", "/export/orders.hpl", null, null);
+
+    try (var staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(false);
+      assertNull(LineageRemoteRuns.adopt(server, server, metadata, Map.of(), null));
+      Map<String, String> sent = sentBy(client);
+      Answer answer = LineageRemoteRuns.adopt(server, server, metadata, sent, null);
+      assertEquals(new Answer("client-run", List.of(), false), answer);
+      assertEquals("/project/orders.hpl", LineageRemoteRuns.adopted(server).filename());
+      LineageRemoteRuns.answered(client, answer);
+      assertTrue(LineageRemoteRuns.isHandedOver(client));
+      staticHub.verifyNoInteractions();
+    }
+  }
+
+  @Test
   void theServerTakesOverTheRunTheClientPassed() {
     IPipelineEngine<PipelineMeta> server = serverRun(sentBy(clientRun()), null);
 
@@ -268,7 +290,9 @@ class LineageRemoteRunsTest {
     LineageHub hub = mock(LineageHub.class);
 
     LineageContext transformContext;
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageRunLifecycleEmitter.emitPipeline(server, RunLifecyclePhase.STARTED, null);
       transformContext = LineageRunLifecycleEmitter.transformContextBuilder(transform).build();
@@ -398,7 +422,7 @@ class LineageRemoteRunsTest {
   }
 
   @Test
-  void aClientRunTheServerReportsLeavesThoseSinksToTheServer() {
+  void aClientRunTheServerReportsLeavesThoseSinksToTheServer() throws Exception {
     LineageHub hub = mock(LineageHub.class);
     when(hub.useSink(any())).thenAnswer(i -> ((LineageSinkTarget) i.getArgument(0)).key());
     String marquez = key("marquez", "http://marquez:5000");
@@ -413,20 +437,20 @@ class LineageRemoteRunsTest {
     sentBy(notHandedOver);
     LineageRemoteRuns.answered(notHandedOver, null);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(false);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
-      LineageRunLifecycleEmitter.emitPipeline(handedOver, RunLifecyclePhase.FINISHED, null);
+      new LineageHubPipelineCompletedXp().callExtensionPoint(null, null, handedOver);
+      verify(handedOver, never()).getErrors();
       LineageRunLifecycleEmitter.emitPipeline(refused, RunLifecyclePhase.FINISHED, null);
       LineageRunLifecycleEmitter.emitPipeline(notHandedOver, RunLifecyclePhase.FINISHED, null);
-      // The run let go of the sink it held, also when the server reported to it
-      LineageSinkRoutes.release(handedOver);
     }
 
     List<LineageEvent> events = emitted(hub);
-    assertEquals(Set.of(), events.get(0).getContext().getSinks(), "variables' sinks only");
-    assertTrue(events.get(0).getContext().isForVariableSinks());
+    assertEquals(2, events.size());
+    assertEquals(Set.of(marquez), events.get(0).getContext().getSinks());
     assertEquals(Set.of(marquez), events.get(1).getContext().getSinks());
-    assertEquals(Set.of(marquez), events.get(2).getContext().getSinks());
     verify(hub).release(Set.of(marquez));
   }
 
@@ -543,7 +567,9 @@ class LineageRemoteRunsTest {
     sentBy(handedOver);
     LineageRemoteRuns.answered(
         handedOver, new Answer("client-run", List.of(key("marquez", "http://marquez:5000")), true));
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageRunLifecycleEmitter.emitPipeline(handedOver, RunLifecyclePhase.FINISHED, null);
     }
@@ -578,7 +604,9 @@ class LineageRemoteRunsTest {
     IWorkflowEngine<WorkflowMeta> workflow = workflow("client-run", "main", "/project/main.hwf");
     long sentAt;
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageRemoteRuns.submitting(workflow);
       long startedAt = System.currentTimeMillis();
@@ -610,7 +638,9 @@ class LineageRemoteRunsTest {
     ILogChannel log = mock(ILogChannel.class);
     when(workflow.getLogChannel()).thenReturn(log);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageRemoteRuns.submitting(workflow);
       LineageRunLifecycleEmitter.emitWorkflow(workflow, RunLifecyclePhase.STARTED, null);

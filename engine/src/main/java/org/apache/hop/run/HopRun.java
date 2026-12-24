@@ -32,7 +32,7 @@ import org.apache.hop.core.logging.Slf4jLoggingEventListener;
 import org.apache.hop.core.plugins.JarCache;
 import org.apache.hop.hop.Hop;
 import org.apache.hop.hop.KeyValueOptions;
-import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.metadata.api.IHasHopMetadataProvider;
 import org.apache.hop.metadata.util.HopMetadataInstance;
 import org.apache.hop.metadata.util.HopMetadataUtil;
@@ -149,7 +149,7 @@ public class HopRun extends HopRunBase implements Runnable, IHasHopMetadataProvi
    */
   private static void shutdownLineage() {
     try {
-      LineageHub.getInstance().shutdown();
+      LineageHubBootstrap.shutdownIfPresent();
     } catch (Exception e) {
       System.err.println("Error delivering the remaining lineage events: " + e.getMessage());
     }

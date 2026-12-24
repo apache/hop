@@ -24,6 +24,7 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.LineageEngineTransforms;
 import org.apache.hop.lineage.LineageRunLifecycleEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
@@ -37,7 +38,12 @@ public class LineageHubPipelineStartXp implements IExtensionPoint<IPipelineEngin
   public void callExtensionPoint(
       ILogChannel log, IVariables variables, IPipelineEngine<PipelineMeta> pipeline)
       throws HopException {
-    LineageRunLifecycleEmitter.emitPipeline(pipeline, RunLifecyclePhase.STARTED, null);
+    if (pipeline == null || !LineageSinkRoutes.isEnabled(pipeline)) {
+      return;
+    }
+    if (LineageSinkRoutes.retainsLifecycle(pipeline)) {
+      LineageRunLifecycleEmitter.emitPipeline(pipeline, RunLifecyclePhase.STARTED, null);
+    }
     // On an engine that runs the transforms elsewhere (Beam, Spark), the run reports them
     LineageEngineTransforms.started(pipeline);
   }

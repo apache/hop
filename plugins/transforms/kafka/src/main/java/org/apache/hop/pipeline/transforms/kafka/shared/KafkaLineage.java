@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.lineage.LineageDatasetIoEmitter;
@@ -54,10 +55,15 @@ public final class KafkaLineage {
   private final AtomicBoolean failureReported = new AtomicBoolean();
 
   public KafkaLineage(ITransform transform, DatasetIoOperation operation, String bootstrapServers) {
+    this(transform, operation, () -> bootstrapServers);
+  }
+
+  public KafkaLineage(
+      ITransform transform, DatasetIoOperation operation, Supplier<String> bootstrapServers) {
     this.transform = transform;
     this.operation = operation;
-    this.namespace = namespace(bootstrapServers);
-    this.enabled = namespace != null && lineageEnabled(transform);
+    this.namespace = lineageEnabled(transform) ? namespace(bootstrapServers.get()) : null;
+    this.enabled = namespace != null;
   }
 
   private static boolean lineageEnabled(ITransform transform) {

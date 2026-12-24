@@ -81,6 +81,7 @@ import org.apache.hop.core.xml.XmlParserFactoryProducer;
 import org.apache.hop.execution.context.ExecutionContexts;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageHttpIoEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.model.HttpDirection;
 import org.apache.hop.lineage.model.HttpLineagePayload;
 import org.apache.hop.pipeline.Pipeline;
@@ -381,7 +382,8 @@ public class WebService extends BaseTransform<WebServiceMeta, WebServiceData> {
     HttpPost vHttpMethod = null;
     HttpEntity httpEntity = null;
     Charset charSet = Charset.defaultCharset();
-    long httpLineageStart = System.currentTimeMillis();
+    final var lineageEnabled = LineageSinkRoutes.isEnabled(this);
+    long httpLineageStart = lineageEnabled ? System.currentTimeMillis() : 0L;
     Integer httpLineageStatus = null;
     String httpLineageUrl = null;
     Long httpLineageReqBytes = null;
@@ -394,7 +396,9 @@ public class WebService extends BaseTransform<WebServiceMeta, WebServiceData> {
               cachedOperation,
               cachedWsdl.getWsdlTypes().isElementFormQualified(cachedWsdl.getTargetNamespace()));
 
-      httpLineageReqBytes = (long) xml.getBytes(StandardCharsets.UTF_8).length;
+      if (lineageEnabled) {
+        httpLineageReqBytes = (long) xml.getBytes(StandardCharsets.UTF_8).length;
+      }
 
       if (isDetailed()) {
         logDetailed(BaseMessages.getString(PKG, "WebServices.Log.SOAPEnvelope"));
@@ -402,7 +406,11 @@ public class WebService extends BaseTransform<WebServiceMeta, WebServiceData> {
       }
 
       vHttpMethod = getHttpMethod(cachedURLService);
-      httpLineageUrl = vHttpMethod.getUri().toString();
+      if (lineageEnabled) {
+        if (lineageEnabled) {
+          httpLineageUrl = vHttpMethod.getUri().toString();
+        }
+      }
 
       HttpEntity requestEntity =
           new ByteArrayEntity(xml.getBytes(StandardCharsets.UTF_8), ContentType.TEXT_XML);
@@ -469,20 +477,24 @@ public class WebService extends BaseTransform<WebServiceMeta, WebServiceData> {
           BaseMessages.getString(PKG, "WebServices.ERROR0002.InvalidURI", cachedURLService), e);
     } finally {
       try {
-        LineageHttpIoEmitter.emitTransformHttpIo(
-            this,
-            new HttpLineagePayload(
-                HttpDirection.CLIENT,
-                "POST",
-                httpLineageUrl != null ? httpLineageUrl : cachedURLService,
-                httpLineageStatus,
-                httpLineageReqBytes != null && httpLineageReqBytes > 0 ? httpLineageReqBytes : null,
-                httpLineageRespBytes != null && httpLineageRespBytes > 0
-                    ? httpLineageRespBytes
-                    : null,
-                System.currentTimeMillis() - httpLineageStart,
-                httpLineageOk,
-                httpLineageErr));
+        if (lineageEnabled) {
+          LineageHttpIoEmitter.emitTransformHttpIo(
+              this,
+              new HttpLineagePayload(
+                  HttpDirection.CLIENT,
+                  "POST",
+                  httpLineageUrl != null ? httpLineageUrl : cachedURLService,
+                  httpLineageStatus,
+                  httpLineageReqBytes != null && httpLineageReqBytes > 0
+                      ? httpLineageReqBytes
+                      : null,
+                  httpLineageRespBytes != null && httpLineageRespBytes > 0
+                      ? httpLineageRespBytes
+                      : null,
+                  System.currentTimeMillis() - httpLineageStart,
+                  httpLineageOk,
+                  httpLineageErr));
+        }
       } catch (Exception ignored) {
         // optional lineage
       }

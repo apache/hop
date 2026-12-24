@@ -33,11 +33,13 @@ import static org.mockito.Mockito.withSettings;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.lineage.api.IDeclaresLineage;
 import org.apache.hop.lineage.context.LineageContext;
 import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.model.DatasetIoLineagePayload;
 import org.apache.hop.lineage.model.DatasetIoOperation;
 import org.apache.hop.lineage.model.FileIoLineagePayload;
@@ -46,6 +48,8 @@ import org.apache.hop.lineage.model.LineageEvent;
 import org.apache.hop.lineage.model.LineageEventKind;
 import org.apache.hop.lineage.model.RunLifecycleLineagePayload;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
+import org.apache.hop.lineage.xp.LineageHubPipelineCompletedXp;
+import org.apache.hop.lineage.xp.LineageHubPipelineStartXp;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.EngineComponent;
@@ -144,8 +148,9 @@ class LineageEngineTransformsTest {
   private static List<LineageEvent> runBoth(
       IPipelineEngine<PipelineMeta> pipeline, boolean failed) {
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageEngineTransforms.started(pipeline);
       LineageEngineTransforms.finished(pipeline, failed);
@@ -256,7 +261,6 @@ class LineageEngineTransformsTest {
   void theTransformsThatStartedEndWhenALaterOneCanNotStart() {
     IPipelineEngine<PipelineMeta> pipeline = run(true, Map.of());
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
     doAnswer(
             invocation -> {
               LineageEvent event = invocation.getArgument(0);
@@ -270,7 +274,9 @@ class LineageEngineTransformsTest {
         .when(hub)
         .emit(any());
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageEngineTransforms.started(pipeline);
       LineageEngineTransforms.finished(pipeline, false);
@@ -287,9 +293,10 @@ class LineageEngineTransformsTest {
   void anEngineThatRunsItsTransformsItselfLeavesThemToThem() {
     IPipelineEngine<PipelineMeta> pipeline = run(false, Map.of());
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
 
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       LineageEngineTransforms.started(pipeline);
       LineageEngineTransforms.finished(pipeline, false);
@@ -302,7 +309,6 @@ class LineageEngineTransformsTest {
   void aRunThatDidNotStartEndsNoTransforms() {
     IPipelineEngine<PipelineMeta> pipeline = run(true, Map.of());
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
 
     try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
@@ -313,30 +319,47 @@ class LineageEngineTransformsTest {
   }
 
   @Test
-  void aRunAnotherRunReportsReportsNothing() {
+  void suppressedCompletionStillClearsTransformStateAndReleasesHeldSinks() throws Exception {
+    IPipelineEngine<PipelineMeta> pipeline = run(true, Map.of());
+    when(pipeline.getVariable(LineageSinkRoutes.VAR_RUN_UNIT_TEST)).thenReturn("Y");
+    Map<String, Object> state = pipeline.getExtensionDataMap();
+    state.put(LineageEngineTransforms.EXTENSION_DATA_KEY, Map.of("write", "transform-run"));
+    Set<String> held = Set.of("test-sink");
+    state.put(LineageSinkRoutes.EXTENSION_DATA_KEY, held);
+    LineageHub hub = mock(LineageHub.class);
+
+    try (var staticHub = Mockito.mockStatic(LineageHub.class)) {
+      staticHub.when(LineageHub::getInstance).thenReturn(hub);
+      new LineageHubPipelineCompletedXp().callExtensionPoint(null, null, pipeline);
+    }
+
+    assertFalse(state.containsKey(LineageEngineTransforms.EXTENSION_DATA_KEY));
+    verify(pipeline, never()).getErrors();
+    verify(hub).release(held);
+    verify(hub, never()).emit(any());
+    verify(hub, never()).flushQuietly();
+    verify(hub, never()).flushIfBacklogged();
+  }
+
+  @Test
+  void aRunAnotherRunReportsReportsNothing() throws Exception {
     IPipelineEngine<PipelineMeta> pipeline = run(true, Map.of());
     when(pipeline.getVariable(LineageSinkRoutes.VAR_REPORTED_BY_ENGINE)).thenReturn("Y");
     LineageHub hub = mock(LineageHub.class);
-    when(hub.isEnabled()).thenReturn(true);
 
     LineageContext transform;
-    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class)) {
+    try (MockedStatic<LineageHub> staticHub = Mockito.mockStatic(LineageHub.class);
+        var bootstrap = Mockito.mockStatic(LineageHubBootstrap.class)) {
+      bootstrap.when(LineageHubBootstrap::isEnabled).thenReturn(true);
       staticHub.when(LineageHub::getInstance).thenReturn(hub);
       assertFalse(LineageSinkRoutes.isEnabled(pipeline), "even with variable sinks");
-      LineageEngineTransforms.started(pipeline);
-      LineageRunLifecycleEmitter.emitPipeline(pipeline, RunLifecyclePhase.STARTED, null);
+      new LineageHubPipelineStartXp().callExtensionPoint(null, null, pipeline);
       transform =
           LineageRunLifecycleEmitter.transformContextBuilder(pipeline, pipeline, "t", "Write", 0)
               .build();
     }
 
-    List<LineageEvent> events = emitted(hub);
-    assertEquals(2, events.size(), "the run's start and its graph, no transform");
-    for (LineageEvent event : events) {
-      assertEquals(null, event.getContext().getTransformName());
-      assertFalse(event.getContext().isForVariableSinks(), event.getKind() + " for variable sinks");
-      assertTrue(event.getContext().getSinks().isEmpty());
-    }
+    verify(hub, never()).emit(any());
     assertFalse(transform.isForVariableSinks());
     assertTrue(transform.getSinks().isEmpty());
   }

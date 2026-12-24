@@ -24,6 +24,7 @@ import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.lineage.LineageRelationalIoEmitter;
 import org.apache.hop.lineage.LineageRunLifecycleEmitter;
+import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.lineage.LineageTransformSchemaEmitter;
 import org.apache.hop.lineage.model.RunLifecyclePhase;
 import org.apache.hop.pipeline.transform.TransformMetaDataCombi;
@@ -38,6 +39,9 @@ public class LineageHubTransformFinishXp implements IExtensionPoint<TransformMet
   @Override
   public void callExtensionPoint(
       ILogChannel log, IVariables variables, TransformMetaDataCombi combi) throws HopException {
+    if (combi == null || combi.transform == null || !LineageSinkRoutes.isEnabled(combi.transform)) {
+      return;
+    }
     boolean failed = LineageRunLifecycleEmitter.transformFailed(combi);
     RunLifecyclePhase phase = failed ? RunLifecyclePhase.FAILED : RunLifecyclePhase.FINISHED;
     LineageRunLifecycleEmitter.emitTransform(combi, phase, null);
@@ -47,8 +51,6 @@ public class LineageHubTransformFinishXp implements IExtensionPoint<TransformMet
     // emitted by the transform itself, so every transform annotated @RelationalLineage is covered
     // without needing its own emission code. Done at finish, where the row shape is populated and
     // the outcome is known.
-    if (combi != null && combi.transform != null) {
-      LineageRelationalIoEmitter.emitDeclaredRelationalIo(combi.transform, !failed);
-    }
+    LineageRelationalIoEmitter.emitDeclaredRelationalIo(combi.transform, !failed);
   }
 }

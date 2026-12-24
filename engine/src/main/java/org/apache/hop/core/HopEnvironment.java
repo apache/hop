@@ -55,7 +55,7 @@ import org.apache.hop.execution.sampler.ExecutionDataSamplerPluginType;
 import org.apache.hop.hop.plugin.HopCommandPluginType;
 import org.apache.hop.i18n.RegionalSettings;
 import org.apache.hop.imp.ImportPluginType;
-import org.apache.hop.lineage.hub.LineageHub;
+import org.apache.hop.lineage.hub.LineageHubBootstrap;
 import org.apache.hop.lineage.plugin.LineageSinkPluginType;
 import org.apache.hop.metadata.plugin.MetadataPluginType;
 import org.apache.hop.pipeline.engine.PipelineEnginePluginType;
@@ -199,8 +199,6 @@ public class HopEnvironment {
             .registerSubjectLoader(
                 new org.apache.hop.diagram.loader.WorkflowDiagramSubjectLoader());
 
-        LineageHub.getInstance().environmentReady();
-
         // Register the native variables and the variables from the various the plugins
         //
         VariableRegistry.init();
@@ -240,6 +238,8 @@ public class HopEnvironment {
             }
           }
         }
+
+        LineageHubBootstrap.environmentReady();
 
         // Inform the outside world that we're ready with the init of the Hop Environment
         // Others might want to register extra plugins that perhaps were not found automatically
@@ -287,7 +287,7 @@ public class HopEnvironment {
   // Shutdown the Hop environment programmatically
   public static void shutdown() {
     closeEnvironmentOwner();
-    LineageHub.getInstance().shutdown();
+    LineageHubBootstrap.shutdownIfPresent();
   }
 
   /**
@@ -335,7 +335,7 @@ public class HopEnvironment {
   public static void reset() {
     closeEnvironmentOwner();
     HopLifecycle.closeOwner(HopLifecycle.OWNER_HOP_CLIENT_ENVIRONMENT);
-    LineageHub.getInstance().shutdown();
+    LineageHubBootstrap.shutdownIfPresent();
     HopClientEnvironment.reset();
     initialized.set(null);
   }

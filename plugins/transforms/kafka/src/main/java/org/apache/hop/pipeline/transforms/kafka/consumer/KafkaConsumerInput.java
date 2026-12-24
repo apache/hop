@@ -125,7 +125,8 @@ public class KafkaConsumerInput
     Set<String> topics = meta.getTopics().stream().map(this::resolve).collect(Collectors.toSet());
     data.consumer.subscribe(topics);
     data.topics = topics;
-    data.lineage = new KafkaLineage(this, DatasetIoOperation.READ, bootstrapServers(this, meta));
+    data.lineage =
+        new KafkaLineage(this, DatasetIoOperation.READ, () -> bootstrapServers(this, meta));
 
     // Load and start the single threader transformation
     //

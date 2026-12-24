@@ -146,7 +146,10 @@ public final class LineageRelationalIoEmitter {
       RelationalLifecycle lifecycle,
       boolean success,
       String message) {
-    if (transform == null || databaseMeta == null || Utils.isEmpty(table)) {
+    if (transform == null
+        || databaseMeta == null
+        || Utils.isEmpty(table)
+        || !LineageSinkRoutes.isEnabled(transform)) {
       return;
     }
     emit(
@@ -184,7 +187,7 @@ public final class LineageRelationalIoEmitter {
       IRowMeta outputRowMeta,
       boolean success,
       String message) {
-    if (transform == null || databaseMeta == null) {
+    if (transform == null || databaseMeta == null || !LineageSinkRoutes.isEnabled(transform)) {
       return;
     }
     emit(
@@ -221,7 +224,10 @@ public final class LineageRelationalIoEmitter {
       String table,
       boolean success,
       String message) {
-    if (transform == null || databaseMeta == null || Utils.isEmpty(table)) {
+    if (transform == null
+        || databaseMeta == null
+        || Utils.isEmpty(table)
+        || !LineageSinkRoutes.isEnabled(transform)) {
       return;
     }
     emit(
@@ -256,7 +262,7 @@ public final class LineageRelationalIoEmitter {
       List<RelationalTable> outputs,
       boolean success,
       String message) {
-    if (transform == null || databaseMeta == null) {
+    if (transform == null || databaseMeta == null || !LineageSinkRoutes.isEnabled(transform)) {
       return;
     }
     emit(
