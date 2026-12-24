@@ -291,7 +291,15 @@ They hold rows back until the input ends, or they count or sample the whole stre
 * xref:pipeline/transforms/uniquerowsbyhashset.adoc[Unique Rows (HashSet)]
 * xref:pipeline/transforms/groupby.adoc[Group By] without group fields: it aggregates the whole stream
 
+So do transforms that only write their result when their input ends, that write all rows into one file, or that must run in one place to stay unique:
+
+* xref:pipeline/transforms/rulesaccumulator.adoc[Rules accumulator], xref:pipeline/transforms/closure.adoc[Closure generator], xref:pipeline/transforms/metastructure.adoc[Output transform metadata structure], xref:pipeline/transforms/ddl.adoc[DDL] and xref:pipeline/transforms/surefirereport.adoc[Surefire report output]
+* xref:pipeline/transforms/neo4j-import.adoc[Neo4j import], xref:pipeline/transforms/generate-graph-csvs.adoc[Generate graph CSVs] and xref:pipeline/transforms/google-sheets-output.adoc[Google Sheets output]
+* xref:pipeline/transforms/data-stream-output.adoc[Data stream output], xref:pipeline/transforms/propertyoutput.adoc[Properties output], Cube output, xref:pipeline/transforms/datasetoutput.adoc[Data set output] and xref:pipeline/transforms/xmloutputadvanced.adoc[Advanced XML output]
+* xref:pipeline/transforms/snowflakeid.adoc[Snowflake id]
+
 The Beam engines give such a transform all the rows of its input at once, on one worker, so it sees the end of its input once, as on the Hop engine.
+When its input ends the transform is disposed right away, so that it closes its files and commits.
 Because the rows are in no particular order, the row Identify last row flags, or the rows Sample Rows picks, can differ from the Hop engine: their number does not.
 
 Keep in mind that the worker holds all these rows in memory.
