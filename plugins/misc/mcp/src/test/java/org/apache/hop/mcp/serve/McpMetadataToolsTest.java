@@ -27,10 +27,15 @@ import static org.mockito.Mockito.mock;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
+import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import io.modelcontextprotocol.spec.McpSchema.TextContent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +44,7 @@ import org.apache.hop.core.database.DatabaseMeta;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
+import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.McpTestEnvironment;
@@ -46,6 +52,7 @@ import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.harvest.McpHarvester;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.serializer.json.JsonMetadataProvider;
+import org.apache.hop.metadata.serializer.json.JsonMetadataSchema;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -112,11 +119,14 @@ class McpMetadataToolsTest {
     return object;
   }
 
+  @SuppressWarnings("unchecked")
   private Map<String, Object> propose(String type, Object object) throws HopException {
     Map<String, Object> arguments = new LinkedHashMap<>();
     arguments.put("type", type);
     arguments.put("object", object);
-    return McpMetadataTools.proposeMetadataObject(arguments, proposeTools);
+    return (Map<String, Object>)
+        new McpProposeMetadataObjectTool()
+            .call(arguments, proposeTools.agentContext(McpMetadataTools.PROPOSE_METADATA_OBJECT));
   }
 
   private IllegalArgumentException refused(String type, Object object) {
@@ -529,5 +539,119 @@ class McpMetadataToolsTest {
     assertTrue(e.getMessage().contains("can't be the name of a metadata object"), e.getMessage());
     assertFalse(Files.exists(home.resolve("metadata/escaped.json")));
     assertFalse(Files.exists(home.resolve("metadata/rdbms/warehouse.json")));
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // As hop mcp serve serves them
+  // ---------------------------------------------------------------------------------------------
+
+  /** The tools of every scope, as hop mcp serve builds them for this project. */
+  private McpToolSet toolSet() {
+    return McpToolSet.builder()
+        .scopes(EnumSet.allOf(McpScope.class))
+        .projectName("sales")
+        .projectHome(home.toString())
+        .variables(variables)
+        .metadataProvider(metadataProvider)
+        .redactor(new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS))
+        .proposals(proposals)
+        .log(LogChannel.GENERAL)
+        .build();
+  }
+
+  private static CallToolResult call(
+      List<SyncToolSpecification> tools, String name, Map<String, Object> arguments) {
+    SyncToolSpecification tool =
+        tools.stream().filter(t -> t.tool().name().equals(name)).findFirst().orElseThrow();
+    return tool.callHandler().apply(null, new CallToolRequest(name, arguments));
+  }
+
+  private static String text(CallToolResult result) {
+    return ((TextContent) result.content().get(0)).text();
+  }
+
+  @Test
+  void theSchemaToolServesHopsOwnSchemasAsPlainJson() throws Exception {
+    List<SyncToolSpecification> tools = toolSet().tools(new McpStdioServer().getJsonMapper());
+
+    CallToolResult list = call(tools, McpMetadataTools.GET_METADATA_SCHEMA, Map.of());
+    assertFalse(Boolean.TRUE.equals(list.isError()), () -> text(list));
+    // Hop's own text: not wrapped as project data
+    assertNull(list.structuredContent());
+    JsonNode types = JSON.readTree(text(list)).path("types");
+    List<String> keys = types.findValuesAsText("key");
+    assertTrue(keys.contains("rdbms"), keys.toString());
+
+    for (String key : keys) {
+      CallToolResult schema =
+          call(tools, McpMetadataTools.GET_METADATA_SCHEMA, Map.of("type", key));
+      assertFalse(Boolean.TRUE.equals(schema.isError()), () -> key + ": " + text(schema));
+      assertNull(schema.structuredContent(), key);
+      assertEquals(
+          JSON.valueToTree(
+              JsonMetadataSchema.of(McpMetadataTools.metadataClass(metadataProvider, key))),
+          JSON.readTree(text(schema)),
+          key);
+    }
+
+    CallToolResult unknown =
+        call(tools, McpMetadataTools.GET_METADATA_SCHEMA, Map.of("type", "nope"));
+    assertTrue(Boolean.TRUE.equals(unknown.isError()));
+    assertTrue(text(unknown).startsWith("There is no metadata type 'nope'"), text(unknown));
+  }
+
+  @Test
+  void aMetadataProposalBelongsToTheCallerWhoMadeIt() throws Exception {
+    Map<McpScope, McpCallerTools> tools =
+        toolSet().forCallers(new McpStdioServer().getJsonMapper());
+    McpCaller alice = new McpCaller("alice", EnumSet.allOf(McpScope.class));
+    McpCaller bob = new McpCaller("bob", EnumSet.allOf(McpScope.class));
+
+    CallToolResult proposed =
+        call(
+            tools.get(McpScope.PROPOSE).forCaller(alice),
+            McpMetadataTools.PROPOSE_METADATA_OBJECT,
+            Map.of("type", "rdbms", "object", connection("warehouse", Map.of())));
+    assertFalse(Boolean.TRUE.equals(proposed.isError()), () -> text(proposed));
+    // Project text: wrapped for the model, plain for programs
+    JsonNode proposal = JSON.valueToTree(proposed.structuredContent());
+    assertEquals(proposal, JSON.readTree(McpProjectData.unwrap(text(proposed))));
+    assertEquals("metadata", proposal.path("type").asText());
+    assertEquals("rdbms", proposal.path("metadataType").asText());
+    assertEquals("metadata/rdbms/warehouse.json", proposal.path("path").asText());
+    String id = proposal.path("id").asText();
+
+    // Another caller neither sees nor applies it
+    CallToolResult listed =
+        call(tools.get(McpScope.PROPOSE).forCaller(bob), McpProposeTools.LIST_PROPOSALS, Map.of());
+    assertEquals(0, JSON.valueToTree(listed.structuredContent()).path("proposals").size());
+    CallToolResult refused =
+        call(
+            tools.get(McpScope.APPLY).forCaller(bob),
+            McpApplyTools.APPLY_PROPOSAL,
+            Map.of("id", id));
+    assertTrue(Boolean.TRUE.equals(refused.isError()), () -> text(refused));
+    assertFalse(Files.exists(home.resolve("metadata/rdbms/warehouse.json")));
+
+    CallToolResult applied =
+        call(
+            tools.get(McpScope.APPLY).forCaller(alice),
+            McpApplyTools.APPLY_PROPOSAL,
+            Map.of("id", id));
+    assertFalse(Boolean.TRUE.equals(applied.isError()), () -> text(applied));
+    JsonNode answer = JSON.valueToTree(applied.structuredContent());
+    assertTrue(answer.path("applied").asBoolean(), answer::toString);
+    assertEquals("rdbms", answer.path("metadataType").asText());
+    assertTrue(
+        Files.readString(home.resolve("metadata/rdbms/warehouse.json"), StandardCharsets.UTF_8)
+            .contains("/data/warehouse.db"));
+
+    // Applied once: forgotten
+    CallToolResult again =
+        call(
+            tools.get(McpScope.APPLY).forCaller(alice),
+            McpApplyTools.APPLY_PROPOSAL,
+            Map.of("id", id));
+    assertTrue(Boolean.TRUE.equals(again.isError()), () -> text(again));
   }
 }

@@ -26,6 +26,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.hop.agent.IAgentTool;
+import org.apache.hop.agent.IAgentToolContext;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
@@ -90,9 +92,9 @@ public final class McpApplyTools {
                 + " now: propose the change again then. An applied proposal is forgotten.",
             ID_SCHEMA,
             McpTools.WRITES_PROJECT,
-            // One apply at a time, so a proposal is written once and the file is checked right
-            // before it is written
-            proposeTools.proposals(),
+            // Locked in applyProposal: one apply at a time, so a proposal is written once and the
+            // file is checked right before it is written
+            null,
             proposeTools.redactor(),
             this::applyProposal));
     tools.add(
@@ -111,13 +113,33 @@ public final class McpApplyTools {
 
   Map<String, Object> applyProposal(Map<String, Object> arguments) throws HopException {
     String id = McpTools.text(arguments, ID);
+    McpProposals proposals = proposeTools.proposals();
+    McpProposal found = proposals.get(proposeTools.owner(), id);
+    IAgentTool tool =
+        found == null || found.toolId() == null
+            ? null
+            : proposeTools.agentTools().tool(found.toolId());
+    if (tool == null) {
+      synchronized (proposals) {
+        return applyLocked(id);
+      }
+    }
+    // The tool first, as a call of the tool locks it before it adds a proposal
+    synchronized (tool) {
+      synchronized (proposals) {
+        return applyLocked(id);
+      }
+    }
+  }
+
+  private Map<String, Object> applyLocked(String id) throws HopException {
     String owner = proposeTools.owner();
     McpProposal proposal = proposeTools.proposals().get(owner, id);
     if (proposal == null) {
       throw new HopException(noProposal(id));
     }
-    if (McpProposeTools.TYPE_METADATA.equals(proposal.type())) {
-      return applyMetadataObject(owner, proposal);
+    if (proposal.toolId() != null) {
+      return applyAgentToolProposal(owner, proposal);
     }
     boolean pipeline = McpProposeTools.TYPE_PIPELINE.equals(proposal.type());
     McpProposeTools.ProjectFile file;
@@ -162,25 +184,55 @@ public final class McpApplyTools {
     return answer(proposal, "applied");
   }
 
-  /** Save a new metadata object, once no object of that name exists. */
-  private Map<String, Object> applyMetadataObject(String owner, McpProposal proposal)
+  /** Have the agent tool that made a proposal write it. */
+  private Map<String, Object> applyAgentToolProposal(String owner, McpProposal proposal)
       throws HopException {
-    if (proposeTools.redactor().placeholders(proposal.content()) > 0) {
+    IAgentTool tool = proposeTools.agentTools().tool(proposal.toolId());
+    if (tool == null) {
+      throw new IllegalArgumentException(
+          notApplied(proposal.id())
+              + "agent tool '"
+              + proposal.toolId()
+              + "', which made it, is not served");
+    }
+    String current = "";
+    if (!proposal.create()) {
+      McpProposeTools.ProjectFile file;
+      try {
+        file =
+            McpProposeTools.projectFile(
+                proposeTools.projectHome(),
+                proposeTools.excludedFiles(),
+                proposeTools.variables(),
+                proposal.path(),
+                null);
+      } catch (IllegalArgumentException e) {
+        throw new IllegalArgumentException(notApplied(proposal.id()) + e.getMessage(), e);
+      }
+      current = McpProposeTools.read(file);
+    }
+    McpRedactor redactor = proposeTools.redactor();
+    if (redactor.placeholders(proposal.content()) > redactor.placeholders(current)) {
       throw new IllegalArgumentException(
           notApplied(proposal.id())
               + "it writes "
               + McpRedactor.REDACTED
-              + " in place of a secret. Propose the object again.");
+              + " in place of a secret. Propose "
+              + (proposal.metadataType() == null ? "the change" : "the object")
+              + " again.");
     }
-    McpMetadataTools.apply(proposal, proposeTools);
+    IAgentToolContext context = proposeTools.agentContext(proposal.toolId());
+    tool.apply(context.getProposal(proposal.id()), context);
     proposeTools.proposals().remove(owner, proposal.id());
     log.logBasic(
         "Applied proposal "
             + proposal.id()
             + by(owner)
-            + ": created "
-            + proposal.metadataType()
-            + " object '"
+            + (proposal.create() ? ": created " : ": changed ")
+            + (proposal.metadataType() == null
+                ? proposal.type()
+                : proposal.metadataType() + " object")
+            + " '"
             + proposal.path()
             + "'");
     return answer(proposal, "applied");

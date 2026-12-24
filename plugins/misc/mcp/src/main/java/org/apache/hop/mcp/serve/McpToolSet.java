@@ -77,6 +77,8 @@ public final class McpToolSet {
    * @param knowledgeStore the knowledge store a harvest wrote, or null to leave the tools of the
    *     harvest out. The caller opens and closes it.
    * @param log where applied proposals are logged; null for the general log channel
+   * @param agentTools the agent tools to serve next to the server's own; null for those of this
+   *     plugin and every other plugin in the plugin registry (see {@link McpAgentTools})
    */
   @Builder
   private McpToolSet(
@@ -89,13 +91,16 @@ public final class McpToolSet {
       McpRedactor redactor,
       McpProposals proposals,
       IMcpKnowledgeStoreConnection knowledgeStore,
-      ILogChannel log) {
+      ILogChannel log,
+      McpAgentTools agentTools) {
     Objects.requireNonNull(variables, "variables");
     Objects.requireNonNull(metadataProvider, "metadataProvider");
     this.projectName = StringUtils.trimToNull(projectName);
     String home = StringUtils.trimToNull(projectHome);
     // The files of a project are only served when it has a name and a home
     boolean project = this.projectName != null && home != null;
+    ILogChannel logging = log == null ? LogChannel.GENERAL : log;
+    McpAgentTools agents = agentTools == null ? McpAgentTools.fromRegistry(logging) : agentTools;
     McpRedactor redacting =
         redactor == null ? new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS) : redactor;
     Set<McpScope> asked =
@@ -111,13 +116,15 @@ public final class McpToolSet {
               variables,
               metadataProvider,
               redacting,
-              proposals == null ? new McpProposals(null) : proposals);
+              proposals == null ? new McpProposals(null) : proposals,
+              this.projectName,
+              agents);
     } else {
       proposeTools = null;
     }
     applyTools =
         asked.contains(McpScope.APPLY) && proposeTools != null
-            ? new McpApplyTools(proposeTools, log == null ? LogChannel.GENERAL : log)
+            ? new McpApplyTools(proposeTools, logging)
             : null;
     if (asked.contains(McpScope.READ)) {
       // Files are validated only in a project: their paths are relative to its home
@@ -127,7 +134,7 @@ public final class McpToolSet {
               : null;
       readTools =
           new McpReadTools(
-              knowledgeStore, this.projectName, redacting, metadataProvider, validateTools);
+              knowledgeStore, this.projectName, redacting, metadataProvider, validateTools, agents);
     } else {
       readTools = null;
     }

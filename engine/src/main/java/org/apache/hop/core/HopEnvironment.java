@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.agent.plugin.AgentToolPluginType;
 import org.apache.hop.ai.advisor.AiAdvisorPluginType;
 import org.apache.hop.ai.provider.AiProviderPluginType;
 import org.apache.hop.core.auth.AuthenticationConsumerPluginType;
@@ -147,7 +148,8 @@ public class HopEnvironment {
         NotificationProviderPluginType.getInstance(),
         org.apache.hop.core.diagram.DiagramExporterPluginType.getInstance(),
         AiProviderPluginType.getInstance(),
-        AiAdvisorPluginType.getInstance());
+        AiAdvisorPluginType.getInstance(),
+        AgentToolPluginType.getInstance());
   }
 
   private static final Object ENVIRONMENT_LIFECYCLE_LOCK = new Object();

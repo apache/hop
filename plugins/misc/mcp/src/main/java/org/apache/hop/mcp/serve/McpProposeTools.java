@@ -37,6 +37,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.NameScope;
+import org.apache.hop.agent.AgentToolChange;
+import org.apache.hop.agent.AgentToolFinding;
+import org.apache.hop.agent.AgentToolProposal;
+import org.apache.hop.agent.AgentToolScope;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.edit.EditCheck;
 import org.apache.hop.core.exception.HopException;
@@ -100,6 +104,14 @@ public final class McpProposeTools {
   private final String owner;
 
   /**
+   * The agent tools of the propose scope, served among these, and the writers of their proposals.
+   */
+  private final McpAgentTools agentTools;
+
+  /** The name of the active project, as the agent tools get it; null if unknown. */
+  private final String projectName;
+
+  /**
    * @param projectHome the home folder of the active project
    * @param excludedFiles the files, relative to the project home, that can't be proposed; null for
    *     none
@@ -115,6 +127,39 @@ public final class McpProposeTools {
       IHopMetadataProvider metadataProvider,
       McpRedactor redactor,
       McpProposals proposals) {
+    this(
+        projectHome,
+        excludedFiles,
+        variables,
+        metadataProvider,
+        redactor,
+        proposals,
+        null,
+        McpAgentTools.own());
+  }
+
+  /**
+   * @param projectHome the home folder of the active project
+   * @param excludedFiles the files, relative to the project home, that can't be proposed; null for
+   *     none
+   * @param variables the variables of the active project
+   * @param metadataProvider the metadata of the active project
+   * @param redactor what keeps secrets out
+   * @param proposals where proposals are kept
+   * @param projectName the name of the active project, for the agent tools; null if unknown
+   * @param agentTools the agent tools to serve: those of the propose scope are served among these
+   */
+  public McpProposeTools(
+      String projectHome,
+      Pattern excludedFiles,
+      IVariables variables,
+      IHopMetadataProvider metadataProvider,
+      McpRedactor redactor,
+      McpProposals proposals,
+      String projectName,
+      McpAgentTools agentTools) {
+    this.projectName = projectName;
+    this.agentTools = agentTools;
     this.projectHome = projectHome;
     this.excludedFiles = excludedFiles;
     this.variables = variables;
@@ -137,6 +182,8 @@ public final class McpProposeTools {
     this.proposals = tools.proposals;
     this.fileTools = tools.fileTools;
     this.owner = owner;
+    this.projectName = tools.projectName;
+    this.agentTools = tools.agentTools;
   }
 
   /**
@@ -182,6 +229,23 @@ public final class McpProposeTools {
     return excludedFiles;
   }
 
+  McpAgentTools agentTools() {
+    return agentTools;
+  }
+
+  /** What an agent tool of the propose scope gets for a call of this caller. */
+  McpAgentToolContext agentContext(String toolId) {
+    return new McpAgentToolContext(
+        toolId,
+        projectName,
+        projectHome,
+        excludedFiles,
+        variables,
+        redactor,
+        metadataProvider,
+        this);
+  }
+
   /** The tools. */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
@@ -205,7 +269,9 @@ public final class McpProposeTools {
             null,
             redactor,
             this::proposeWorkflowChange));
-    tools.add(McpMetadataTools.proposeTool(jsonMapper, this));
+    tools.addAll(
+        agentTools.specifications(
+            jsonMapper, AgentToolScope.PROPOSE, true, redactor, this::agentContext));
     tools.add(
         McpTools.projectSpecification(
             jsonMapper,
@@ -438,13 +504,106 @@ public final class McpProposeTools {
     return served(proposal, false);
   }
 
+  /**
+   * Keep a change an agent tool worked out as a proposal of this caller.
+   *
+   * @return the proposal as this server shows it
+   */
+  Map<String, Object> proposeAgentChange(String toolId, AgentToolChange change)
+      throws HopException {
+    if (change == null || StringUtils.isBlank(change.type()) || change.content() == null) {
+      throw new HopException(
+          "Agent tool '" + toolId + "' proposed a change without type or content");
+    }
+    // The same rules as for the files this server proposes itself
+    ProjectFile file = projectFile(projectHome, excludedFiles, variables, change.path(), null);
+    int before = change.create() ? 0 : redactor.placeholders(read(file));
+    if (redactor.placeholders(change.content()) > before) {
+      throw new IllegalArgumentException(
+          "No proposal was made: the change writes "
+              + McpRedactor.REDACTED
+              + ", which this server shows in place of a secret, into '"
+              + file.path()
+              + "'");
+    }
+    List<String> warnings = new ArrayList<>();
+    for (String warning : change.warnings()) {
+      warnings.add(redactor.redactXml(warning));
+    }
+    List<McpProposal.Finding> findings = new ArrayList<>();
+    for (AgentToolFinding finding : change.findings()) {
+      findings.add(
+          new McpProposal.Finding(
+              finding.severity(),
+              finding.code(),
+              finding.source(),
+              redactor.redactXml(finding.message()),
+              finding.isNew()));
+    }
+    McpProposal proposal =
+        proposals.add(
+            owner,
+            stamp ->
+                new McpProposal(
+                    stamp.id(),
+                    change.type(),
+                    change.metadataType(),
+                    file.path(),
+                    change.create(),
+                    change.baseHash(),
+                    change.content(),
+                    change.diff() == null ? "" : change.diff(),
+                    warnings,
+                    findings,
+                    stamp.created(),
+                    stamp.expires(),
+                    toolId,
+                    change.format()));
+    return served(proposal, false);
+  }
+
+  /** A proposal of this caller as an agent tool gets it, or null. */
+  AgentToolProposal agentProposal(String id) {
+    McpProposal proposal = id == null ? null : proposals.get(owner, id);
+    if (proposal == null) {
+      return null;
+    }
+    List<AgentToolFinding> findings = new ArrayList<>();
+    for (McpProposal.Finding finding : proposal.findings()) {
+      findings.add(
+          new AgentToolFinding(
+              finding.severity(),
+              finding.code(),
+              finding.source(),
+              finding.message(),
+              finding.isNew()));
+    }
+    return new AgentToolProposal(
+        proposal.id(),
+        proposal.toolId(),
+        new AgentToolChange(
+            proposal.type(),
+            proposal.metadataType(),
+            proposal.path(),
+            proposal.create(),
+            proposal.baseHash(),
+            proposal.format(),
+            proposal.content(),
+            proposal.diff(),
+            proposal.warnings(),
+            findings),
+        proposal.created(),
+        proposal.expires());
+  }
+
   /** A proposal as this server shows it: redacted, with or without the whole file. */
   Map<String, Object> served(McpProposal proposal, boolean withFile) {
     boolean metadata = TYPE_METADATA.equals(proposal.type());
+    boolean json = proposal.format() == AgentToolChange.Format.JSON;
     Map<String, Object> result = new LinkedHashMap<>();
     result.put("id", proposal.id());
     result.put("type", proposal.type());
-    if (metadata) {
+    if (metadata || proposal.metadataType() != null) {
       result.put(METADATA_TYPE, proposal.metadataType());
     }
     result.put(PATH, proposal.path());
@@ -470,13 +629,11 @@ public final class McpProposeTools {
     result.put("findings", findings);
     result.put(
         "diff",
-        metadata ? redactor.redactJsonDiff(proposal.diff()) : redactor.redactDiff(proposal.diff()));
+        json ? redactor.redactJsonDiff(proposal.diff()) : redactor.redactDiff(proposal.diff()));
     if (withFile) {
       result.put(
           "file",
-          metadata
-              ? redactor.redactJson(proposal.content())
-              : redactor.redactXml(proposal.content()));
+          json ? redactor.redactJson(proposal.content()) : redactor.redactXml(proposal.content()));
     }
     return result;
   }
@@ -661,7 +818,7 @@ public final class McpProposeTools {
    * @param variables to find the project home with
    * @param path the path, relative to the project home
    * @param extension what the path ends in: {@link #PIPELINE_EXTENSION} or {@link
-   *     #WORKFLOW_EXTENSION}
+   *     #WORKFLOW_EXTENSION}; null for a file of any kind
    */
   static ProjectFile projectFile(
       String projectHome,
@@ -679,7 +836,7 @@ public final class McpProposeTools {
           "'"
               + path
               + "' is not a path relative to the project home, such as sub/file"
-              + extension);
+              + StringUtils.defaultString(extension));
     }
     for (String segment : relative.split("/")) {
       if (segment.isEmpty() || segment.startsWith(".")) {
@@ -687,7 +844,7 @@ public final class McpProposeTools {
             "'" + path + "' may not name a hidden file or folder, or leave the project home");
       }
     }
-    if (!Strings.CI.endsWith(relative, extension)) {
+    if (extension != null && !Strings.CI.endsWith(relative, extension)) {
       throw new IllegalArgumentException(
           "The path of a "
               + (PIPELINE_EXTENSION.equals(extension) ? TYPE_PIPELINE : TYPE_WORKFLOW)

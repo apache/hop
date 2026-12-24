@@ -282,6 +282,11 @@ See xref:internationalisation.adoc[Internationalisation] for the message bundles
 |`IAiAdvisor`
 |A kind of AI Assistant help. Locations are free-form; see xref:ai-advisor-plugins.adoc[AI advisor plugins].
 
+|`AgentToolPluginType`
+|`@AgentTool`
+|`IAgentTool`
+|A tool an agent can call, served by `hop mcp serve`.
+
 4+^s|xref:plugin-types/execution-observability.adoc[Execution and observability]
 
 |`ExtensionPointPluginType`

@@ -200,6 +200,22 @@ What the server offers depends on the scopes the MCP configuration allows.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
 The read tools and `get_proposal`, `list_proposals`, `get_transform` and `get_action` are read-only; `apply_proposal` is the only tool that writes to the project.
 
+=== Tools of other plugins
+
+A plugin can add tools of the *Read tools* or *Propose tools* scope: agent tools, see the plugin type `AgentToolPluginType` in the development manual.
+`get_metadata_schema` and `propose_metadata_object` are agent tools of the MCP plugin itself.
+The server lists them with the tools of their scope, and keeps its rules for them:
+
+* A tool is offered only in its scope, and only with a project when it needs one.
+* Every result and error is redacted, see <<_redaction>>: a text under a key that matches a pattern unless it only refers to variables, the text of an XML element whose name matches one, and passwords encoded by Hop.
+It is marked as project data unless the tool returns Hop's own text, see <<_text_of_the_project_is_data>>.
+* A tool reads only the files of the project that the other tools may, and gets the variables without those whose names match a pattern.
+* A tool of the *Propose tools* scope only proposes: its change is checked as the server's own are, on its path, *Excluded files* and `[redacted]`, and kept for the caller who made it.
+The plugin writes it only when that caller applies it with `apply_proposal`.
+* Each tool is called one call at a time.
+
+A tool that takes the name of one of the server's own tools is left out, and Hop logs an error.
+
 === Changes since the harvest
 
 The read tools answer from the knowledge store, which holds the project as the last harvest found it.
@@ -496,6 +512,8 @@ What doesn't depend on the agent:
 The instructions ask the agent to apply one only once its user agreed, but Hop can't check that.
 Leave *Apply tools* off for an agent that works on a project others can edit: a person then makes each change they agree with, for example in Hop GUI.
 * Over HTTP each caller only sees and applies its own proposals.
+* The tools of other plugins run in Hop, with the rights of Hop, as every plugin does: the server limits what they return and propose, not what their code does.
+Install only plugins you trust.
 
 ==== What redaction covers
 

@@ -157,6 +157,18 @@ public final class McpValidateTools {
     return McpProposeTools.projectFile(projectHome, excludedFiles, variables, path, extension);
   }
 
+  String projectHome() {
+    return projectHome;
+  }
+
+  Pattern excludedFiles() {
+    return excludedFiles;
+  }
+
+  IVariables variables() {
+    return variables;
+  }
+
   /** A finding as this server shows it, with the names in it redacted as in proposals. */
   private Map<String, Object> served(Finding finding) {
     Map<String, Object> served = new LinkedHashMap<>();
