@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.LogChannel;
 
 /**
  * What the tools of every scope share: how a tool is declared, called and given its arguments.
@@ -165,7 +166,13 @@ final class McpTools {
           .addTextContent(wrap(json))
           .structuredContent(OBJECT_MAPPER.readValue(json, Object.class))
           .build();
-    } catch (HopException | IllegalArgumentException | JsonProcessingException e) {
+    } catch (Exception e) {
+      // Any other exception too: the MCP SDK would send its message as it is, as a protocol error
+      if (!(e instanceof HopException
+          || e instanceof IllegalArgumentException
+          || e instanceof JsonProcessingException)) {
+        LogChannel.GENERAL.logError("MCP tool " + request.name() + " failed", e);
+      }
       // HopException wraps its message in line breaks
       String message = StringUtils.defaultString(StringUtils.strip(e.getMessage()));
       return CallToolResult.builder()
