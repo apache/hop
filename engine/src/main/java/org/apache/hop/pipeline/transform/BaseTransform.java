@@ -1266,16 +1266,16 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   }
 
   /**
-   * Whether this transform runs in a bundle of a parallel engine: the engine set {@code
-   * Pipeline.getEngineBundleNr()} on its pipeline, and runs several copies of it, each with bundles
-   * of its own (see {@link ITransformData#getBeamBundleNr()}). A writer then writes a file of its
-   * own for every copy and bundle. Native Spark marks the transforms of a partition with {@link
-   * ITransformData#isBeamContext()} itself, also the ones it runs on one partition, so this is
-   * false there.
+   * Whether other copies of this transform run at the same time on an engine that spreads the rows
+   * over them: the engine set {@code Pipeline.getEngineBundleNr()} on its pipeline. Beam does that
+   * for every transform, native Spark for a transform it runs on every partition. A writer then
+   * writes a file of its own for every copy and {@link ITransformData#getBundleNr() bundle}, so the
+   * copies do not write one file. A transform that native Spark runs once, on one partition, is no
+   * parallel copy and keeps the file name it was given.
    *
-   * @return true in a bundle of a parallel engine
+   * @return true if the transform is one of several copies an engine runs in parallel
    */
-  public boolean isInEngineBundle() {
+  public boolean isParallelCopy() {
     return pipeline instanceof Pipeline runningPipeline
         && runningPipeline.getEngineBundleNr() != null;
   }

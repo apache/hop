@@ -524,8 +524,8 @@ class JsonEOutputBehaviorTest {
         new Harness(
             meta, rowMeta("payload"), new Object[] {"a"}, new Object[] {"b"}, new Object[] {"c"})) {
       when(h.helper.iLogChannel.getLogChannelId()).thenReturn("channel");
-      h.data.setBeamContext(true);
-      h.data.setBeamBundleNr(1);
+      h.data.setBundled(true);
+      h.data.setBundleNr(1);
       h.helper.pipeline.setEngineBundleNr(1);
       assertTrue(h.transform.init());
       assertNull(h.data.writer, "the file opens with the first item of a bundle, not at init");
@@ -539,7 +539,7 @@ class JsonEOutputBehaviorTest {
       assertEquals(2, first.size());
       assertEquals("b", first.get(1).get("payload").asText());
 
-      h.data.setBeamBundleNr(2);
+      h.data.setBundleNr(2);
       assertTrue(h.transform.processRow());
       h.transform.batchComplete();
       h.transform.finishBundle();
@@ -565,8 +565,8 @@ class JsonEOutputBehaviorTest {
             new Object[] {"a", "z"},
             new Object[] {"b", "w"})) {
       when(h.helper.iLogChannel.getLogChannelId()).thenReturn("channel");
-      h.data.setBeamContext(true);
-      h.data.setBeamBundleNr(1);
+      h.data.setBundled(true);
+      h.data.setBundleNr(1);
       h.helper.pipeline.setEngineBundleNr(1);
       assertTrue(h.transform.init());
       assertTrue(h.transform.processRow());
@@ -575,7 +575,7 @@ class JsonEOutputBehaviorTest {
       h.transform.finishBundle();
       assertEquals(1, h.written.size());
 
-      h.data.setBeamBundleNr(2);
+      h.data.setBundleNr(2);
       assertTrue(h.transform.processRow());
       assertTrue(h.transform.processRow());
       h.transform.batchComplete();
@@ -602,8 +602,8 @@ class JsonEOutputBehaviorTest {
     try (Harness h =
         new Harness(
             meta, rowMeta("payload"), new Object[] {"a"}, new Object[] {"b"}, new Object[] {"c"})) {
-      h.data.setBeamContext(true);
-      h.data.setBeamBundleNr(0);
+      h.data.setBundled(true);
+      h.data.setBundleNr(0);
       assertTrue(h.transform.init());
       assertTrue(h.transform.processRow());
       assertTrue(h.transform.processRow());

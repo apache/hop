@@ -208,7 +208,7 @@ class MemoryGroupByAggregationNullsTest {
   /** On Beam or Spark a batch is a bundle of rows: the groups go on until the input ends. */
   @Test
   void batchCompleteInABundleKeepsTheGroups() throws HopException {
-    data.setBeamContext(true);
+    data.setBundled(true);
     transform.batchComplete();
     assertEquals(1, data.map.size());
     assertFalse(data.newBatch);

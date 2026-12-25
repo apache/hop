@@ -223,8 +223,8 @@ class VCardOutputTest {
         new VCardOutput(
             mockHelper.transformMeta, meta, data, 0, mockHelper.pipelineMeta, mockHelper.pipeline);
     transform.addRowSetToInputRowSets(rowSet);
-    data.setBeamContext(true);
-    data.setBeamBundleNr(1);
+    data.setBundled(true);
+    data.setBundleNr(1);
     mockHelper.pipeline.setEngineBundleNr(1);
 
     assertTrue(transform.init());
@@ -239,7 +239,7 @@ class VCardOutputTest {
     assertEquals(2, count(firstContent, "BEGIN:VCARD"));
     assertEquals(2, count(firstContent, "END:VCARD"));
 
-    data.setBeamBundleNr(2);
+    data.setBundleNr(2);
     assertTrue(transform.processRow());
     transform.finishBundle();
     assertFalse(transform.processRow());
@@ -271,8 +271,8 @@ class VCardOutputTest {
         new VCardOutput(
             mockHelper.transformMeta, meta, data, 0, mockHelper.pipelineMeta, mockHelper.pipeline);
     transform.addRowSetToInputRowSets(rowSet);
-    data.setBeamContext(true);
-    data.setBeamBundleNr(0);
+    data.setBundled(true);
+    data.setBundleNr(0);
 
     assertTrue(transform.init());
     assertTrue(transform.processRow());

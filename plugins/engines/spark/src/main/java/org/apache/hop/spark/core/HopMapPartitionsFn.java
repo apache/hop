@@ -211,6 +211,18 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
     this.fusedStages = new ArrayList<>(stages);
   }
 
+  /**
+   * True when the transform runs on every partition, so other copies of it run at the same time:
+   * its pipeline gets the partition as {@code Pipeline.getEngineBundleNr()}, and writers add it to
+   * their file names. False for a transform that runs once, on one partition or on the driver: it
+   * keeps the file names it was given.
+   */
+  private boolean parallelCopy;
+
+  public void setParallelCopy(boolean parallelCopy) {
+    this.parallelCopy = parallelCopy;
+  }
+
   public HopMapPartitionsFn(
       List<SparkVariableValue> variableValues,
       String metastoreJson,
@@ -509,6 +521,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       applySparkTransformOwnerId(variables, parentLogChannelId, transformName, copyNr);
       // A partitioned transform: the Spark partition is its partition
       SparkHopPartitioning.applyPartitionVariables(variables, copyNr);
+      // The pipelines the transforms start (Pipeline executor ...) are parallel copies too
+      variables.setVariable(SparkConst.VAR_PARALLEL_COPY, parallelCopy ? "Y" : "N");
 
       IRowMeta inputRowMeta =
           StringUtils.isNotEmpty(inputRowMetaJson)
@@ -688,6 +702,11 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       pipeline
           .getPipelineRunConfiguration()
           .setName("spark-transform-local (" + transformName + ")");
+      if (parallelCopy) {
+        // Other partitions run copies of the transform at the same time: they write files of
+        // their own. Set before the transforms initialize, since writers open their file there
+        pipeline.setEngineBundleNr(copyNr);
+      }
       try {
         pipeline.prepareExecution();
       } catch (Exception e) {
@@ -870,8 +889,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
         throw new HopException(
             "Error initializing single-threaded executor for transform '" + transformName + "'");
       }
-      // Init calls setInternalVariables() with log-channel UUID / copy 0 — re-apply partition
-      // scope and beamContext so Text File Output auto-suffix and ${Internal.Transform.*} work.
+      // Init calls setInternalVariables() with log-channel UUID / copy 0: re-apply the partition
+      // scope so ${Internal.Transform.*} works, and mark the transforms as running in bundles.
       applySparkParallelFileContext(pipeline, transformName, copyNr);
 
       pipeline.startThreads();
@@ -1500,9 +1519,12 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
   }
 
   /**
-   * Beam-parity parallel file context for classic I/O in mapPartitions: enable {@code beamContext}
-   * (Text File Output auto-appends {@code _transformId_bundleNr}) and re-apply partition-scoped
-   * internal variables after transform init overwrote them with log-channel UUIDs.
+   * Marks every transform of the mini-pipeline as {@link
+   * org.apache.hop.pipeline.transform.ITransformData#isBundled() running in bundles}, numbered
+   * after the partition: {@code batchComplete()} ends the partition's rows, not the input, and the
+   * engine reports lineage and result files. Re-applies the partition-scoped internal variables
+   * that transform init overwrote with log-channel UUIDs. Whether the transforms are parallel
+   * copies that write files of their own is up to {@link #setParallelCopy(boolean)}.
    */
   static void applySparkParallelFileContext(
       LocalPipelineEngine pipeline, String primaryTransformName, int partitionId) {
@@ -1511,8 +1533,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
     }
     for (TransformMetaDataCombi combi : pipeline.getTransforms()) {
       if (combi.data != null) {
-        combi.data.setBeamContext(true);
-        combi.data.setBeamBundleNr(partitionId);
+        combi.data.setBundled(true);
+        combi.data.setBundleNr(partitionId);
       }
     }
     applyPartitionTransformVariables(pipeline, primaryTransformName, partitionId);

@@ -87,7 +87,7 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
       } else {
         data.fieldIndexes = null;
       }
-      if (meta.getFile().isDoNotOpenNewFileInit() && !isInEngineBundle() && !openNewFile()) {
+      if (meta.getFile().isDoNotOpenNewFileInit() && !isParallelCopy() && !openNewFile()) {
         logError("Couldn't open file [" + buildFilename() + "]");
         setErrors(1);
         return false;
@@ -115,7 +115,7 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
     }
 
     // In a Beam context every bundle writes a file of its own, opened with its first row
-    if (isInEngineBundle() && data.writer == null && !openNewFile()) {
+    if (isParallelCopy() && data.writer == null && !openNewFile()) {
       logError("Couldn't open file [" + buildFilename() + "]");
       setErrors(1);
       return false;
@@ -229,13 +229,13 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
    * writes a file of its own. Null on other engines.
    */
   private String beamSuffix() {
-    return isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+    return isParallelCopy() ? "_" + getLogChannelId() + "_" + data.getBundleNr() : null;
   }
 
   /** In a Beam context the file of the bundle is closed, so the next bundle writes a new one. */
   @Override
   public void finishBundle() throws HopException {
-    if (isInEngineBundle() && !closeFile()) {
+    if (isParallelCopy() && !closeFile()) {
       throw new HopException("Unable to close file of transform '" + getTransformName() + "'");
     }
   }
@@ -322,7 +322,7 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
         if (data.fos instanceof CountingOutputStream cos) {
           long written = cos.getCount();
           addDataVolumeOut(written);
-          if (!data.isBeamContext()
+          if (!data.isBundled()
               && written > 0
               && data.currentOutputFilename != null
               && LineageSinkRoutes.isEnabled(this)) {
@@ -417,7 +417,7 @@ public class SQLFileOutput extends BaseTransform<SQLFileOutputMeta, SQLFileOutpu
         }
 
         // In a Beam context the file of a bundle opens with its first row
-        if (!meta.getFile().isDoNotOpenNewFileInit() && !isInEngineBundle() && !openNewFile()) {
+        if (!meta.getFile().isDoNotOpenNewFileInit() && !isParallelCopy() && !openNewFile()) {
           logError("Couldn't open file [" + buildFilename() + "]");
           setErrors(1L);
           stopAll();

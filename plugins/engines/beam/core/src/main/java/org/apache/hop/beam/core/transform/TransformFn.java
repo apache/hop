@@ -206,7 +206,7 @@ public class TransformFn extends TransformBaseFn {
         executor
             .getPipeline()
             .getTransforms()
-            .forEach(combi -> combi.data.setBeamBundleNr(combi.data.getBeamBundleNr() + 1));
+            .forEach(combi -> combi.data.setBundleNr(combi.data.getBundleNr() + 1));
 
         executor.startBundle();
       }

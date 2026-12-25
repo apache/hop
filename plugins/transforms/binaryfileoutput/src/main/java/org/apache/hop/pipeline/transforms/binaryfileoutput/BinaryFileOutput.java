@@ -151,7 +151,7 @@ public class BinaryFileOutput extends BaseTransform<BinaryFileOutputMeta, Binary
       long written = content.length;
       addDataVolumeOut(written);
 
-      if (!data.isBeamContext() && written > 0) {
+      if (!data.isBundled() && written > 0) {
         try {
           LineageFileIoEmitter.emitTransformFileIo(
               this, FileIoOperation.WRITE, null, file, written, true, null);

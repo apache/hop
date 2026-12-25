@@ -621,7 +621,7 @@ public class SortRows extends BaseTransform<SortRowsMeta, SortRowsData> {
    */
   @Override
   public void batchComplete() throws HopException {
-    if (!data.isBeamContext()) {
+    if (!data.isBundled()) {
       preSortBeforeFlush();
       passBuffer();
       setOutputDone();

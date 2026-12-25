@@ -1024,4 +1024,39 @@ class TextFileOutputTest {
     textFileOutput.writeRow(rowMeta, rows);
     Mockito.verify(textFileOutput.getData().writer).write(testString.getBytes(outputEncode));
   }
+
+  private TextFileOutput lettersWriter(TextFileOutputData data) {
+    TextFileOutputMeta meta = new TextFileOutputMeta();
+    meta.setDefault();
+    meta.getFileSettings().setExtension("txt");
+    return new TextFileOutput(
+        transformMockHelper.transformMeta,
+        meta,
+        data,
+        0,
+        transformMockHelper.pipelineMeta,
+        transformMockHelper.pipeline);
+  }
+
+  /** Native Spark runs a transform once, on one partition: it keeps the file name it was given. */
+  @Test
+  void aTransformInBundlesThatIsNoParallelCopyKeepsItsFileName() {
+    TextFileOutputData data = new TextFileOutputData();
+    data.setBundled(true);
+    data.setBundleNr(0);
+    assertEquals("/out/letters.txt", lettersWriter(data).buildFilename("/out/letters", false));
+  }
+
+  /** Beam, and native Spark on every partition, run copies at the same time: a file each. */
+  @Test
+  void aParallelCopyAddsItsIdAndBundleToItsFileName() {
+    transformMockHelper.pipeline.setEngineBundleNr(2);
+    TextFileOutputData data = new TextFileOutputData();
+    data.setBundled(true);
+    data.setBundleNr(2);
+    TextFileOutput writer = lettersWriter(data);
+    assertEquals(
+        "/out/letters_" + writer.getLogChannelId() + "_2.txt",
+        writer.buildFilename("/out/letters", false));
+  }
 }

@@ -105,7 +105,7 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
     }
 
     // In a Beam context every bundle writes a file of its own, opened with its first row
-    if (isInEngineBundle() && r != null && !data.OpenedNewFile) {
+    if (isParallelCopy() && r != null && !data.OpenedNewFile) {
       if (!openNewFile()) {
         logError("Couldn't open file " + buildFilename(true));
         setErrors(1L);
@@ -283,7 +283,7 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
    * writes a file of its own. Null on other engines.
    */
   private String beamSuffix() {
-    return isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+    return isParallelCopy() ? "_" + getLogChannelId() + "_" + data.getBundleNr() : null;
   }
 
   /**
@@ -292,7 +292,7 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
    */
   @Override
   public void finishBundle() throws HopException {
-    if (isInEngineBundle() && data.OpenedNewFile) {
+    if (isParallelCopy() && data.OpenedNewFile) {
       closeFile();
       data.OpenedNewFile = false;
     }
@@ -377,7 +377,7 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
   }
 
   private void emitXmlOutputLineage(long written) {
-    if (data.isBeamContext() || written <= 0 || data.outputVfsFile == null) {
+    if (data.isBundled() || written <= 0 || data.outputVfsFile == null) {
       return;
     }
     try {
@@ -444,7 +444,7 @@ public class XmlOutput extends BaseTransform<XmlOutputMeta, XmlOutputData> {
     if (super.init()) {
       data.splitnr = 0;
       // In a Beam context the file of a bundle opens with its first row
-      if (!meta.getFileDetails().isDoNotOpenNewFileInit() && !isInEngineBundle()) {
+      if (!meta.getFileDetails().isDoNotOpenNewFileInit() && !isParallelCopy()) {
         if (openNewFile()) {
           data.OpenedNewFile = true;
           return true;

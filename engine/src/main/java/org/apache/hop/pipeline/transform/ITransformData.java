@@ -84,30 +84,70 @@ public interface ITransformData {
   boolean isDisposed();
 
   /**
-   * Gets beamContext
+   * Whether the transform runs in bundles that an engine hands it, a Beam bundle or a native Spark
+   * partition, rather than on the whole stream of a local pipeline. {@code batchComplete()} then
+   * ends a bundle, not the input: a writer keeps its file open and an aggregation keeps its state
+   * until the last bundle. The engine reports lineage and result files, so the transform leaves
+   * them out.
    *
-   * @return value of beamContext
+   * <p>This does not say that other copies of the transform run at the same time and need file
+   * names of their own: see {@link BaseTransform#isParallelCopy()}.
+   *
+   * @return true if the transform runs in bundles of an engine
    */
-  public boolean isBeamContext();
+  boolean isBundled();
 
   /**
-   * Sets beamContext
-   *
-   * @param beamContext value of beamContext
+   * @param bundled true if the transform runs in bundles of an engine, see {@link #isBundled()}
    */
-  public void setBeamContext(boolean beamContext);
+  void setBundled(boolean bundled);
 
   /**
-   * Gets beamBundleNr
+   * The number of the bundle the transform works on, when it {@link #isBundled() runs in bundles}:
+   * the bundle on Beam, the partition on native Spark.
    *
-   * @return value of beamBundleNr
+   * @return the bundle number
    */
-  public int getBeamBundleNr();
+  int getBundleNr();
 
   /**
-   * Sets beamBundleNr
-   *
-   * @param beamBundleNr value of beamBundleNr
+   * @param bundleNr the number of the bundle the transform works on, see {@link #getBundleNr()}
    */
-  public void setBeamBundleNr(int beamBundleNr);
+  void setBundleNr(int bundleNr);
+
+  /**
+   * @return {@link #isBundled()}
+   * @deprecated the flag is not about Beam: use {@link #isBundled()}
+   */
+  @Deprecated(since = "2.21")
+  default boolean isBeamContext() {
+    return isBundled();
+  }
+
+  /**
+   * @param beamContext see {@link #setBundled(boolean)}
+   * @deprecated the flag is not about Beam: use {@link #setBundled(boolean)}
+   */
+  @Deprecated(since = "2.21")
+  default void setBeamContext(boolean beamContext) {
+    setBundled(beamContext);
+  }
+
+  /**
+   * @return {@link #getBundleNr()}
+   * @deprecated the number is not about Beam: use {@link #getBundleNr()}
+   */
+  @Deprecated(since = "2.21")
+  default int getBeamBundleNr() {
+    return getBundleNr();
+  }
+
+  /**
+   * @param beamBundleNr see {@link #setBundleNr(int)}
+   * @deprecated the number is not about Beam: use {@link #setBundleNr(int)}
+   */
+  @Deprecated(since = "2.21")
+  default void setBeamBundleNr(int beamBundleNr) {
+    setBundleNr(beamBundleNr);
+  }
 }

@@ -525,6 +525,9 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
 
     SparkRunMode runMode = SparkRunMode.resolve(transformMeta, runConfiguration);
     warnIfNestedSparkExecutorDistributed(log, transformMeta, runMode);
+    // Only a transform on every partition has copies that run at the same time and write files of
+    // their own: a source, one ordered stream and the driver run it once
+    mapFn.setParallelCopy(isParallelCopy(inputTransform, oneOrderedStream, runMode));
     Dataset<Row> taggedOrPlain;
     if (runMode == SparkRunMode.DRIVER_ONLY) {
       taggedOrPlain = runOnDriver(log, transformMeta, spark, source, mapFn, mapPartitionsSchema);
@@ -770,6 +773,16 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
             + " must run on the driver (set Generic transform run mode DRIVER_ONLY or use"
             + " context action Spark Run Mode → Force Driver Only). DISTRIBUTED mapPartitions on"
             + " executors cannot safely own a SparkSession.");
+  }
+
+  /**
+   * Whether a transform runs on every partition, so other copies of it run at the same time: not a
+   * source ({@code inputTransform}), a transform that gets all rows in one ordered stream, or one
+   * that runs on the driver. Only then do its writers add the partition to their file names.
+   */
+  static boolean isParallelCopy(
+      boolean inputTransform, boolean oneOrderedStream, SparkRunMode runMode) {
+    return !inputTransform && !oneOrderedStream && runMode != SparkRunMode.DRIVER_ONLY;
   }
 
   /**
