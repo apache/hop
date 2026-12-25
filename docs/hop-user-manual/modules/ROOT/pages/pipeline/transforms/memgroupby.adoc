@@ -32,9 +32,12 @@ TIP: When the number of rows is too large to fit into memory, use a combination 
 
 [NOTE]
 ====
-That fallback to xref:pipeline/transforms/sort.adoc[Sort Rows] and xref:pipeline/transforms/groupby.adoc[Group By] does not apply to the Beam engines, which run neither of those transforms.
+The Beam engines don't need that fallback to xref:pipeline/transforms/sort.adoc[Sort Rows] and xref:pipeline/transforms/groupby.adoc[Group By]: they group the rows themselves.
 
 On Beam and on the native Spark engine, Memory Group By is translated into the engine's own grouping operation (`org.apache.beam.sdk.transforms.GroupByKey` on Beam, a Spark shuffle on native Spark) rather than run as a Hop transform per worker, so neither the sorting nor the memory limit described above applies.
+
+Beam has no version of some aggregations, such as the number of distinct values, a median or a concatenation.
+With one of those, Beam only groups the rows on the group fields, and Memory Group By then aggregates every group as a Hop transform on the workers, in the memory of the worker.
 ====
 
 == Native Spark

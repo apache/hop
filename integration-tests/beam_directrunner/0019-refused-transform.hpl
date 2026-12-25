@@ -42,17 +42,17 @@ limitations under the License.
   <order>
     <hop>
       <from>input/customers-noheader-1k.txt</from>
-      <to>group by state (sorted rows)</to>
+      <to>next customer of the state</to>
       <enabled>Y</enabled>
     </hop>
     <hop>
-      <from>group by state (sorted rows)</from>
-      <to>/tmp/0019/group-by.csv</to>
+      <from>next customer of the state</from>
+      <to>/tmp/0019/next-customer.csv</to>
       <enabled>Y</enabled>
     </hop>
   </order>
   <transform>
-    <name>/tmp/0019/group-by.csv</name>
+    <name>/tmp/0019/next-customer.csv</name>
     <type>BeamOutput</type>
     <description/>
     <distribute>Y</distribute>
@@ -74,8 +74,8 @@ limitations under the License.
     </GUI>
   </transform>
   <transform>
-    <name>group by state (sorted rows)</name>
-    <type>GroupBy</type>
+    <name>next customer of the state</name>
+    <type>AnalyticQuery</type>
     <description/>
     <distribute>Y</distribute>
     <custom_distribution/>
@@ -84,12 +84,6 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
-    <add_linenr>N</add_linenr>
-    <all_rows>N</all_rows>
-    <directory>${java.io.tmpdir}</directory>
-    <prefix>grp</prefix>
-    <ignore_aggregate>N</ignore_aggregate>
-    <give_back_row>N</give_back_row>
     <group>
       <field>
         <name>stateCode</name>
@@ -100,22 +94,10 @@ limitations under the License.
     </group>
     <fields>
       <field>
-        <aggregate>count</aggregate>
+        <aggregate>nextId</aggregate>
         <subject>id</subject>
-        <type>COUNT_ALL</type>
-        <valuefield/>
-      </field>
-      <field>
-        <aggregate>minFirstName</aggregate>
-        <subject>First name</subject>
-        <type>MIN</type>
-        <valuefield/>
-      </field>
-      <field>
-        <aggregate>maxFirstName</aggregate>
-        <subject>First name</subject>
-        <type>MAX</type>
-        <valuefield/>
+        <type>LEAD</type>
+        <valuefield>1</valuefield>
       </field>
     </fields>
     <attributes/>

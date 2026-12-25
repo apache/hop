@@ -15,7 +15,7 @@ specific language governing permissions and limitations
 under the License.
 ////
 :imagesdir: ../assets/images
-:description: Partitioning routes rows to threads on the local Hop pipeline engine so related rows stay together. Native Spark keeps them together on Spark partitions; Beam (including Flink) does not apply a Hop partition schema.
+:description: Partitioning routes rows to threads on the local Hop pipeline engine so related rows stay together. Native Spark keeps them together on Spark partitions; Beam engines (Flink, Dataflow, Spark, Direct) run a partitioned transform once per partition of its schema.
 
 = Partitioning
 
@@ -23,7 +23,7 @@ Partitioning allows you to distribute all the data from a set into distinct subs
 
 Partitioning data scales a pipeline on the local Hop pipeline engine.
 It uses the cores of that one engine: each partition is a thread, and rows that belong together stay on the same thread.
-It does not spread work across a Flink, Spark or Dataflow cluster.
+On a Beam or native Spark cluster the rows that belong together stay together on one worker: see <<supported-engines>>.
 
 [[supported-engines]]
 == Supported engines
@@ -32,10 +32,27 @@ A partition schema, the copies it starts, repartitioning and swimlanes are appli
 The xref:pipeline/pipeline-run-configurations/native-remote-pipeline-engine.adoc[remote] and xref:pipeline/pipeline-run-configurations/native-load-balancing-pipeline-engine.adoc[load-balancing] engines apply them only when the Hop Server runs the pipeline on that same engine.
 The xref:pipeline/pipeline-run-configurations/single-threaded-pipeline-engine.adoc[single-threaded] engine uses the same routing, but from one thread.
 
-Beam engines do not read the partition schema.
-That includes xref:pipeline/pipeline-run-configurations/beam-flink-pipeline-engine.adoc[Flink], xref:pipeline/pipeline-run-configurations/beam-spark-pipeline-engine.adoc[Spark], xref:pipeline/pipeline-run-configurations/beam-dataflow-pipeline-engine.adoc[Dataflow] and the xref:pipeline/pipeline-run-configurations/beam-direct-pipeline-engine.adoc[Direct] runner.
-Setting a schema does not group rows onto the same Flink task or Beam worker.
-Parallelism on those engines comes from the runner.
+The Beam engines, xref:pipeline/pipeline-run-configurations/beam-flink-pipeline-engine.adoc[Flink], xref:pipeline/pipeline-run-configurations/beam-dataflow-pipeline-engine.adoc[Dataflow], xref:pipeline/pipeline-run-configurations/beam-spark-pipeline-engine.adoc[Spark] and the xref:pipeline/pipeline-run-configurations/beam-direct-pipeline-engine.adoc[Direct] runner, run a partitioned transform once per partition of its schema:
+
+* *Remainder of division* and *Hash on fields* put a row in the partition the local engine puts it in.
+* *Rebalance* spreads the rows evenly over the partitions.
+* *Mirror to all partitions* and other partitioning plugins are refused.
+
+Each partition gets all its rows at once, in one run of the transform that sees the end of its input once, as a copy does on the local engine.
+Beam does not keep the order of rows.
+With *Remainder of division* and *Hash on fields* the rows of a key still come one after the other, as a sorted input gives them to a copy, so transforms that need grouped rows, such as xref:pipeline/transforms/rowdenormaliser.adoc[Row denormaliser], work on a partition.
+A transform that needs its rows grouped on fields of its own, such as xref:pipeline/transforms/groupby.adoc[Group by], xref:pipeline/transforms/uniquerows.adoc[Unique rows] or Row denormaliser, gets the rows of a partition grouped on those fields instead, also with *Rebalance*.
+To do so the rows are shuffled twice: once on the key, once on the partition.
+The order of the keys in a partition, and of the rows of one key, is not kept.
+A partition without rows runs too.
+`Internal.Transform.Partition.NR` and `Internal.Transform.Partition.ID` give the number and the id of the partition, as on the local engine.
+The partitions run in parallel on the workers of the runner, so the number of partitions in the schema limits the parallelism of the transform.
+Keep a partition small enough for one worker: all its rows go through one run of the transform.
+
+This needs a bounded (batch) pipeline without windows: a streaming pipeline with a partitioned transform is refused, and so is a partitioned transform behind a Beam Window.
+A transform that Beam runs natively, such as xref:pipeline/transforms/memgroupby.adoc[Memory group by], xref:pipeline/transforms/mergejoin.adoc[Merge join] or xref:pipeline/transforms/sort.adoc[Sort rows], runs over all its rows and does not use the partition schema; the log says so.
+An input transform runs once, not once per partition.
+
 On the xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc[native Spark] engine a partitioned transform gets its input shuffled first:
 
 * *Remainder of division* and *Hash on fields* put the rows with the same values in the partitioning fields on the same Spark partition.

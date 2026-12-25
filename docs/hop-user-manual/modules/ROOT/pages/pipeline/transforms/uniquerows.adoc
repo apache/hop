@@ -17,7 +17,7 @@ under the License.
 :documentationPath: /pipeline/transforms/
 :language: en_US
 :description: The Unique Rows transform removes duplicate rows from the (sorted) input stream(s).
-:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=no, Beam Flink=no, Beam Dataflow=no
+:page-engines: Hop Engine=yes, Single Threaded=yes, Native Spark=native, Beam Spark=yes, Beam Flink=yes, Beam Dataflow=yes
 
 = image:transforms/icons/uniquerows.svg[Unique Rows transform Icon, role="image-doc-icon"] Unique Rows
 
@@ -32,6 +32,10 @@ For unsorted input streams, check the xref:pipeline/transforms/uniquerowsbyhashs
 On the xref:pipeline/pipeline-run-configurations/native-spark-pipeline-engine.adoc[native Spark] engine, the first row of every set of equal rows is the one kept, in the order the rows came in, and the other rows go to the error hop when the transform redirects duplicates.
 With sorted input, these are the same rows as on the local engine.
 With unsorted input the results differ: the local engine only compares a row with the one before it, while Spark brings all equal rows together first.
+
+The Beam engines also bring all equal rows together first: they group the rows on the compare fields, and Unique Rows then reads the rows of each key one after the other.
+Every key gives one row, with the number of rows that had it when the transform counts them.
+Which of the equal rows is kept is not fixed on Beam: the rows of a key come in no particular order.
 ====
 
 == Options
