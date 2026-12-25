@@ -42,12 +42,19 @@ import org.apache.hop.agent.IAgentToolContext;
 import org.apache.hop.agent.plugin.AgentTool;
 import org.apache.hop.agent.plugin.AgentToolPluginType;
 import org.apache.hop.core.HopEnvironment;
+import org.apache.hop.core.ICheckResult;
+import org.apache.hop.core.Result;
+import org.apache.hop.core.annotations.Action;
+import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.plugins.ActionPluginType;
 import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.plugins.TransformPluginType;
+import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.core.vfs.HopVfs;
@@ -57,6 +64,10 @@ import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.selectvalues.SelectValuesMeta;
+import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.action.ActionBase;
+import org.apache.hop.workflow.action.ActionMeta;
+import org.apache.hop.workflow.action.IAction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -195,7 +206,10 @@ class LintFileToolTest {
 
   // ------------------------------------------------------------------ a file
 
-  /** The findings are those of hop lint -f json on the file, with paths from the project home. */
+  /**
+   * The findings are those of hop lint -f json on the file, with paths from the project home, less
+   * the remarks of the check() of each transform, which the tool doesn't run.
+   */
   @Test
   void aFileGetsTheFindingsOfHopLint() throws Exception {
     Files.writeString(project.resolve(PIPELINE), pipelineXml(true, false));
@@ -216,10 +230,13 @@ class LintFileToolTest {
         HopJson.newMapper()
             .readValue(
                 Files.readString(report), new TypeReference<LinkedHashMap<String, Object>>() {});
-    assertEquals(cli.get("summary"), result.get("summary"));
-    List<Map<String, Object>> cliFindings = findings(cli);
+    List<Map<String, Object>> cliFindings =
+        findings(cli).stream().filter(f -> !"HOP-CHECK".equals(f.get("ruleId"))).toList();
+    assertTrue(cliFindings.size() < findings(cli).size(), "check() has remarks: " + cli);
+    assertFalse(cliFindings.isEmpty());
     List<Map<String, Object>> toolFindings = findings(result);
     assertEquals(cliFindings.size(), toolFindings.size());
+    assertEquals(cliFindings.size(), ((Map<?, ?>) result.get("summary")).get("total"));
     for (int i = 0; i < cliFindings.size(); i++) {
       // hop lint reports a file relative to the folder it lints, the tool to the project home
       Map<String, Object> expected = new LinkedHashMap<>(cliFindings.get(i));
@@ -276,6 +293,95 @@ class LintFileToolTest {
     assertTrue(hasFinding(result, ORPHANED_TRANSFORM, "Audit"), result.toString());
     assertFalse(Files.exists(project.resolve(path)));
     assertFalse(Files.exists(project.resolve("pipelines/new")));
+  }
+
+  // ------------------------------------------------------------------ Hop's own checks
+
+  /**
+   * check() of a transform or action can run what the file holds, as the JavaScript transform does
+   * with its start script, and an agent lints its own proposals: the tool calls none of them.
+   */
+  @Test
+  void theChecksOfTransformsAndActionsDontRun() throws Exception {
+    PluginRegistry registry = PluginRegistry.getInstance();
+    registry.registerPluginClass(
+        CheckedTransform.class.getName(), TransformPluginType.class, Transform.class);
+    registry.registerPluginClass(
+        CheckedAction.class.getName(), ActionPluginType.class, Action.class);
+    try {
+      PipelineMeta pipelineMeta = new PipelineMeta();
+      pipelineMeta.setName("load");
+      pipelineMeta.addTransform(new TransformMeta("Checked", new CheckedTransform()));
+      String pipeline = pipelineMeta.getXml(Variables.getADefaultVariableSpace());
+      WorkflowMeta workflowMeta = new WorkflowMeta();
+      workflowMeta.setName("run");
+      workflowMeta.addAction(new ActionMeta(new CheckedAction()));
+      String workflow = workflowMeta.getXml(Variables.getADefaultVariableSpace());
+      Files.writeString(project.resolve(PIPELINE), pipeline);
+      Files.writeString(project.resolve("run.hwf"), workflow);
+
+      checksRun = 0;
+      tool.call(Map.of("path", PIPELINE), context);
+      tool.call(Map.of("path", "run.hwf"), context);
+      tool.call(Map.of("proposal", propose(PIPELINE, pipeline).id()), context);
+      tool.call(Map.of("proposal", propose("run.hwf", workflow).id()), context);
+      assertEquals(0, checksRun);
+
+      // hop lint does run them, so the files above do hold them
+      hopLint(project.resolve(PIPELINE).toString());
+      hopLint(project.resolve("run.hwf").toString());
+      assertEquals(2, checksRun);
+    } finally {
+      registry.removePlugin(
+          TransformPluginType.class,
+          registry.findPluginWithId(TransformPluginType.class, CheckedTransform.ID));
+      registry.removePlugin(
+          ActionPluginType.class,
+          registry.findPluginWithId(ActionPluginType.class, CheckedAction.ID));
+    }
+  }
+
+  /** The static ones of Hop's checks do run: here, that the plugin of a transform is missing. */
+  @Test
+  void theStaticChecksRun() throws Exception {
+    String xml = pipelineXml(true, true);
+    int type = xml.lastIndexOf("<type>", xml.indexOf("<name>Audit</name>"));
+    String missing =
+        xml.substring(0, type)
+            + "<type>NoSuchPlugin</type>"
+            + xml.substring(xml.indexOf("</type>", type) + "</type>".length());
+
+    Object result = tool.call(Map.of("proposal", propose(PIPELINE, missing).id()), context);
+
+    assertTrue(hasFinding(result, "HOP-CHECK", "Audit"), result.toString());
+    assertFalse(
+        hasFinding(
+            tool.call(Map.of("proposal", propose(PIPELINE, xml).id()), context),
+            "HOP-CHECK",
+            "Audit"));
+  }
+
+  // ------------------------------------------------------------------ excluded files
+
+  /** An excluded file has no findings because nothing was checked, and the result says so. */
+  @Test
+  void anExcludedFileIsReportedAsExcluded() throws Exception {
+    String orphaned = pipelineXml(true, false);
+    Files.writeString(project.resolve(PIPELINE), orphaned);
+    Map<?, ?> linted = (Map<?, ?>) tool.call(Map.of("path", PIPELINE), context);
+    assertFalse(linted.containsKey("excluded"), linted.toString());
+
+    Files.writeString(project.resolve("hop-lint.yml"), "exclude:\n  - \"pipelines/**\"\n");
+
+    for (Map<String, Object> arguments :
+        List.<Map<String, Object>>of(
+            Map.of("path", PIPELINE),
+            Map.of("proposal", propose(PIPELINE, orphaned).id()),
+            Map.of("proposal", propose("pipelines/new/audit.hpl", orphaned).id()))) {
+      Map<?, ?> result = (Map<?, ?>) tool.call(arguments, context);
+      assertEquals(true, result.get("excluded"), result.toString());
+      assertEquals(List.of(), findings(result));
+    }
   }
 
   // ------------------------------------------------------------------ refusals
@@ -356,6 +462,52 @@ class LintFileToolTest {
   }
 
   // ------------------------------------------------------------------ helpers
+
+  /** How often the check() of {@link CheckedTransform} and {@link CheckedAction} ran. */
+  private static int checksRun;
+
+  @Transform(id = CheckedTransform.ID, name = "Checked", image = "ui/images/transform.svg")
+  public static class CheckedTransform extends SelectValuesMeta {
+    static final String ID = "LintFileToolTestTransform";
+
+    @Override
+    public void check(
+        List<ICheckResult> remarks,
+        PipelineMeta pipelineMeta,
+        TransformMeta transformMeta,
+        IRowMeta prev,
+        String[] input,
+        String[] output,
+        IRowMeta info,
+        IVariables variables,
+        IHopMetadataProvider metadataProvider) {
+      checksRun++;
+    }
+  }
+
+  @Action(id = CheckedAction.ID, name = "Checked", image = "ui/images/action.svg")
+  public static class CheckedAction extends ActionBase implements IAction {
+    static final String ID = "LintFileToolTestAction";
+
+    public CheckedAction() {
+      super("Checked", "");
+      setPluginId(ID);
+    }
+
+    @Override
+    public Result execute(Result previousResult, int nr) {
+      return previousResult;
+    }
+
+    @Override
+    public void check(
+        List<ICheckResult> remarks,
+        WorkflowMeta workflowMeta,
+        IVariables variables,
+        IHopMetadataProvider metadataProvider) {
+      checksRun++;
+    }
+  }
 
   private static void hopLint(String... args) {
     PrintStream systemOut = System.out;

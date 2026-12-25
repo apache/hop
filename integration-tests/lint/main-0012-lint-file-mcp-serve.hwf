@@ -68,7 +68,8 @@ limitations under the License.
 # Issue #10184: lint_file, an agent tool of the Lint plugin, served by hop mcp serve in the propose
 # scope. agent/lint-file-client.py lints agent/load-rows.hpl, then two proposals for it: one adds a
 # transform without a hop (an orphaned transform, TRANS-002), the other adds it with a hop. Only the
-# first has the finding, and the file stays as it was. A configuration with only the read scope
+# first has the finding, and the file stays as it was. A third proposal adds a JavaScript transform
+# with a start script, which linting must not run. A configuration with only the read scope
 # doesn't offer lint_file.
 #
 # Note on ${} below: Hop resolves its own variables in this script before running it, so only Hop

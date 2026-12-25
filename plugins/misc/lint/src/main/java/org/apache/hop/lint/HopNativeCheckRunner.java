@@ -23,6 +23,7 @@ import org.apache.hop.core.IProgressMonitor;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.validation.StaticChecker;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.workflow.WorkflowMeta;
 
@@ -55,11 +56,36 @@ public final class HopNativeCheckRunner {
       IHopMetadataProvider metadataProvider,
       NativeCheckClassifier classifier)
       throws HopException {
+    return runNativeChecks(hopObject, fileName, variables, metadataProvider, classifier, false);
+  }
+
+  /**
+   * As above, or only the static ones of Hop's checks.
+   *
+   * @param staticChecksOnly whether to run only {@link StaticChecker}, which connects to nothing
+   *     and runs nothing, and not the check() of each transform and action
+   */
+  public static List<LintResult> runNativeChecks(
+      Object hopObject,
+      String fileName,
+      IVariables variables,
+      IHopMetadataProvider metadataProvider,
+      NativeCheckClassifier classifier,
+      boolean staticChecksOnly)
+      throws HopException {
     List<ICheckResult> remarks = new ArrayList<>();
     IProgressMonitor monitor = new NullProgressMonitor();
 
     if (!(hopObject instanceof PipelineMeta) && !(hopObject instanceof WorkflowMeta)) {
       return List.of();
+    }
+
+    if (staticChecksOnly) {
+      remarks.addAll(
+          hopObject instanceof PipelineMeta pipelineMeta
+              ? StaticChecker.checkPipeline(pipelineMeta, variables, metadataProvider)
+              : StaticChecker.checkWorkflow((WorkflowMeta) hopObject, variables, metadataProvider));
+      return LintCheckResultAdapter.fromCheckResults(remarks, fileName, classifier);
     }
 
     // Suppressed: the caller already collected the policy findings, and checkTransforms fires

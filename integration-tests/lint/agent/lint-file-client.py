@@ -35,6 +35,27 @@ TIMEOUT = 120
 PIPELINE = "agent/load-rows.hpl"
 ORPHANED_TRANSFORM = "TRANS-002"
 
+# A JavaScript transform whose start script writes a file. Its check() runs that script.
+START_SCRIPT = """<transform>
+  <name>Script</name>
+  <type>ScriptValueMod</type>
+  <distribute>Y</distribute>
+  <copies>1</copies>
+  <jsScripts>
+    <jsScript>
+      <jsScript_type>0</jsScript_type>
+      <jsScript_name>Transform script</jsScript_name>
+      <jsScript_script>var x = 1;</jsScript_script>
+    </jsScript>
+    <jsScript>
+      <jsScript_type>1</jsScript_type>
+      <jsScript_name>Start script</jsScript_name>
+      <jsScript_script>new java.io.File("%s").createNewFile();</jsScript_script>
+    </jsScript>
+  </jsScripts>
+  <fields/>
+</transform>"""
+
 failures = []
 
 # A tool of project text wraps its result for the model: a notice, then the JSON between tags with
@@ -175,6 +196,22 @@ def propose(client, tools, project_home):
         error, linted = client.call("lint_file", {"proposal": connected["id"]})
         check(not error and orphaned(linted, "Audit") == [],
               "with a hop to Audit, lint_file finds no orphaned transform: %s" % linted)
+
+    # An agent can lint a proposal before anyone has looked at it, so linting runs nothing of it
+    marker = os.path.join(project_home, "output", "start-script-ran")
+    if os.path.exists(marker):
+        os.remove(marker)
+    error, script = client.call("propose_pipeline_change", {
+        "path": PIPELINE,
+        "edits": [{"op": "add_transform", "name": "Script", "pluginId": "ScriptValueMod",
+                   "x": 600, "y": 300, "transformXml": START_SCRIPT % marker},
+                  {"op": "add_hop", "from": "Converted", "to": "Script"}]})
+    check(not error, "propose_pipeline_change makes a proposal with a start script: %s" % script)
+    if not error:
+        error, linted = client.call("lint_file", {"proposal": script["id"]})
+        check(not error and linted.get("proposal") == script["id"],
+              "lint_file lints the proposal with a start script: %s" % linted)
+        check(not os.path.exists(marker), "lint_file doesn't run the start script")
 
     check(sha256(pipeline_file) == before, "linting the proposals leaves the file as it was")
 

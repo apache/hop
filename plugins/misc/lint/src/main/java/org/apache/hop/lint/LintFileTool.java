@@ -43,6 +43,9 @@ import org.apache.hop.lint.registry.LintConfigurationException;
  * {@code lint_file}: what {@code hop lint} finds in a file of the project, or in the file as one of
  * the caller's proposals would leave it, before it is applied. Served by {@code hop mcp serve} when
  * the Lint plugin is installed.
+ *
+ * <p>Of Hop's own checks it runs only the static ones, not the {@code check()} of each transform
+ * and action that {@code hop lint} runs too: those can run what the file holds.
  */
 @AgentTool(
     id = LintFileTool.ID,
@@ -54,15 +57,18 @@ public class LintFileTool implements IAgentTool {
 
   static final String PATH = "path";
   static final String PROPOSAL = "proposal";
+  static final String EXCLUDED = "excluded";
 
   static final String DESCRIPTION =
       "Lints a pipeline (.hpl), workflow (.hwf) or metadata file of the project with the project's"
-          + " lint rules, its hop-lint.yml, as hop lint does. Give either path, the file relative"
+          + " lint rules, its hop-lint.yml. Give either path, the file relative"
           + " to the project home, or proposal, the id of one of your proposals, to lint the file"
           + " as the proposal would leave it before you apply it. Returns the path, a summary with"
           + " the number of findings by severity, and the findings as hop lint -f json reports"
           + " them: ruleId, ruleName, severity, message, file, origin, source (the transform,"
-          + " action or metadata object) and tags.";
+          + " action or metadata object) and tags. Of Hop's own checks it runs only the static"
+          + " ones: it runs nothing and connects to nothing, so hop lint can find more. With"
+          + " excluded: true the hop-lint.yml excludes the file, and nothing was checked.";
 
   static final String INPUT_SCHEMA =
       """
@@ -144,6 +150,8 @@ public class LintFileTool implements IAgentTool {
     try {
       LintRun run = new LintRun();
       run.setTarget(target);
+      // The agent can lint what it wrote itself, before anyone has looked at it.
+      run.setStaticChecksOnly(true);
       if (change != null) {
         content = Files.createTempFile("hop-lint-file-", "-" + target.getName());
         Files.writeString(content, change.content(), StandardCharsets.UTF_8);
@@ -156,8 +164,15 @@ public class LintFileTool implements IAgentTool {
               outcome.getShown(),
               LintRun.toolVersion(),
               projectHome(context));
-      return HopJson.newMapper()
-          .readValue(report, new TypeReference<LinkedHashMap<String, Object>>() {});
+      Map<String, Object> result = new LinkedHashMap<>();
+      if (outcome.isExcluded()) {
+        // No findings would read as a file without problems.
+        result.put(EXCLUDED, true);
+      }
+      result.putAll(
+          HopJson.newMapper()
+              .readValue(report, new TypeReference<LinkedHashMap<String, Object>>() {}));
+      return result;
     } catch (LintConfigurationException e) {
       throw new HopException("The project's lint rules can't be read: " + e.getMessage(), e);
     } catch (HopException | IllegalArgumentException e) {

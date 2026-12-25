@@ -71,6 +71,13 @@ public class LintRun {
   /** Whether a folder run lints the metadata files in it too. */
   private boolean includeMetadata = true;
 
+  /**
+   * Whether to run only Hop's static checks, which connect to nothing and run nothing, in place of
+   * the {@code check()} of each transform and action. Some of those do more than look at the
+   * settings: the JavaScript transform runs its start script. For content nobody has reviewed yet.
+   */
+  private boolean staticChecksOnly;
+
   /** The lowest severity reported; null reports everything. Never changes the outcome. */
   private LintSeverity.Level severityFilter;
 
@@ -109,6 +116,9 @@ public class LintRun {
     /** The hop-lint.yml the rules were read with, or null when there was none. */
     private final File configFile;
 
+    /** Whether the target is a file the project's hop-lint.yml excludes, so nothing was checked. */
+    private final boolean excluded;
+
     Outcome(
         List<LintResult> results,
         List<LintResult> shown,
@@ -117,9 +127,11 @@ public class LintRun {
         boolean failedOnSeverity,
         boolean failedOnWarnings,
         EffectiveRuleSet ruleSet,
-        File configFile) {
+        File configFile,
+        boolean excluded) {
       this.ruleSet = ruleSet;
       this.configFile = configFile;
+      this.excluded = excluded;
       this.results = results;
       this.shown = shown;
       this.baselineHidden = baselineHidden;
@@ -160,6 +172,7 @@ public class LintRun {
 
     HopLinter linter = new HopLinter();
     linter.setIncludeMetadata(includeMetadata);
+    linter.setStaticChecksOnly(staticChecksOnly);
     linter.setProjectHome(variables == null ? null : variables.getVariable("PROJECT_HOME"));
     if (configFile != null) {
       if (!configFile.isFile()) {
@@ -200,14 +213,20 @@ public class LintRun {
         meetsFailOn(results, failOn),
         maxWarnings >= 0 && warnings > maxWarnings,
         linter.getEffectiveRuleSet(),
-        usedConfigFile);
+        usedConfigFile,
+        isFileRun() && linter.isExcluded(LintPathUtils.normalizePath(target.getAbsolutePath())));
+  }
+
+  /** Whether the target is a file, on disk or as {@link #content} would leave it. */
+  private boolean isFileRun() {
+    return target.isFile() || content != null;
   }
 
   private List<LintResult> lint(
       HopLinter linter, IHopMetadataProvider metadataProvider, IVariables variables)
       throws Exception {
     String targetPath = target.getPath();
-    if (target.isFile() || content != null) {
+    if (isFileRun()) {
       // A file in a project is judged against the whole project, so it can be reported as
       // called by nothing; outside one there is nothing to judge it against.
       CustomRuleExecutor.setProjectIndex(
