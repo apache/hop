@@ -445,7 +445,7 @@ public class PyHop {
   public void stopServer(String passwordToVerify) throws HopException {
     // Only with a stop password can the server be stopped.
     if (!StringUtil.isEmpty(this.stopPassword) && this.stopPassword.equals(passwordToVerify)) {
-      blockingQueue.add(new Object());
+      blockingQueue.offer(new Object());
     } else {
       throw new HopException("Specify a stop password, here and during server startup.");
     }

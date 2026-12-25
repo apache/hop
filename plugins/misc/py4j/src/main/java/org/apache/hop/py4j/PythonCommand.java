@@ -20,6 +20,7 @@ package org.apache.hop.py4j;
 
 import java.net.InetAddress;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -46,7 +47,7 @@ import py4j.GatewayServer;
     name = "python",
     description = "Run the Hop Python gateway (py4j)")
 @HopCommand(id = "python", description = "Run the Hop Python gateway")
-public class PythonCommand implements Runnable, IHopCommand, IHasHopMetadataProvider {
+public class PythonCommand implements Callable<Integer>, IHopCommand, IHasHopMetadataProvider {
   private ILogChannel log;
   private CommandLine cmd;
   private IVariables variables;
@@ -130,8 +131,9 @@ public class PythonCommand implements Runnable, IHopCommand, IHasHopMetadataProv
     }
   }
 
+  // Callable so picocli (hop.cmd.execute) gets the exit code; Runnable always exits 0.
   @Override
-  public void run() {
+  public Integer call() {
     // Check a few variables...
     //
     try {
@@ -158,8 +160,10 @@ public class PythonCommand implements Runnable, IHopCommand, IHasHopMetadataProv
       log.logBasic("The Hop Python Gateway server was started on " + ipAddress + ":" + port);
 
       pyHop.waitUntilStopped();
+      return 0;
     } catch (Exception e) {
       log.logError("Error running the Hop Python Gateway server (py4j)", e);
+      return 1;
     }
   }
 }
