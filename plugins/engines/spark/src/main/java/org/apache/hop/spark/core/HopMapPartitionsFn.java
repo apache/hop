@@ -55,6 +55,7 @@ import org.apache.hop.core.vfs.HopVfsNamespace;
 import org.apache.hop.core.vfs.HopVfsNamespaces;
 import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.DeclaredRowLayout;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -814,6 +815,15 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       if (direct) {
         // output captured by SparkDirectRowHandler.putRow
       } else if (!multiTarget) {
+        // The next transform reads the declared layout by position: a row written in another
+        // layout is put into it by name
+        DeclaredRowLayout outputLayout =
+            new DeclaredRowLayout(
+                transformName,
+                "the next transform",
+                outputRowMeta,
+                false,
+                transformCombi.transform.getLogChannel());
         // A transform that writes its rows to its output row sets itself (Multi mapping) hands a
         // row listener on to its child pipeline: it would see every row a second time
         if (!OUTPUT_ROW_SET_PLUGIN_IDS.contains(transformPluginId)) {
@@ -822,7 +832,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                 @Override
                 public void rowWrittenEvent(IRowMeta rowMeta, Object[] row)
                     throws HopTransformException {
-                  resultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row));
+                  resultRows.add(
+                      outputLayout.toDeclared(
+                          rowMeta, HopSparkRowConverter.toNormalStorage(rowMeta, row)));
                 }
               });
         }
@@ -830,7 +842,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
         // reaches no row listener
         transformCombi.transform.addRowToListener(
             (rowMeta, row, rowSet) ->
-                resultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row)));
+                resultRows.add(
+                    outputLayout.toDeclared(
+                        rowMeta, HopSparkRowConverter.toNormalStorage(rowMeta, row))));
       } else {
         for (int t = 0; t < captureTransforms.size(); t++) {
           List<Object[]> targetResultRows = Collections.synchronizedList(new ArrayList<>());
@@ -838,6 +852,17 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
           TransformMetaDataCombi targetCombi = findCombi(pipeline, captureTransforms.get(t));
           boolean errorRows = errorHandling != null && t == captureTransforms.size() - 1;
           final int outputSize = outputRowMeta.size();
+          // The rows of a target are read with the declared layout by position: a row written in
+          // another layout is put into it by name
+          DeclaredRowLayout targetLayout =
+              new DeclaredRowLayout(
+                  transformName,
+                  t < targetTransforms.size()
+                      ? "'" + targetTransforms.get(t) + "'"
+                      : "the next transform",
+                  outputRowMeta,
+                  false,
+                  transformCombi.transform.getLogChannel());
           targetCombi.transform.addRowListener(
               new RowAdapter() {
                 /** The layout the field indexes below were found for. */
@@ -850,7 +875,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                     throws HopTransformException {
                   Object[] normal = HopSparkRowConverter.toNormalStorage(rowMeta, row);
                   if (!errorRows) {
-                    targetResultRows.add(normal);
+                    targetResultRows.add(targetLayout.toDeclared(rowMeta, normal));
                     return;
                   }
                   // By name: the error fields follow the fields the transform passed

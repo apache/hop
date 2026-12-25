@@ -23,6 +23,7 @@ import java.util.function.Supplier;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.pipeline.DeclaredRowLayout;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.IRowListener;
 
@@ -43,6 +44,7 @@ public class SparkDirectRowHandler extends SparkRowHandler {
   private final IRowMeta inputRowMeta;
   private final IRowMeta outputRowMeta;
   private final HopSparkRowConverter.RowCodec outputCodec;
+  private final DeclaredRowLayout outputLayout;
   private final Consumer<Object[]> output;
   private final boolean handOff;
   private final Supplier<Object[]> input;
@@ -70,6 +72,15 @@ public class SparkDirectRowHandler extends SparkRowHandler {
     this.inputRowMeta = inputRowMeta;
     this.outputRowMeta = outputRowMeta;
     this.outputCodec = HopSparkRowConverter.RowCodec.of(outputRowMeta);
+    // The next transform reads the declared layout by position: a row written in another layout is
+    // put into it by name. Spark converts the values to the declared types itself.
+    this.outputLayout =
+        new DeclaredRowLayout(
+            transform.getTransformName(),
+            "the next transform",
+            outputRowMeta,
+            false,
+            transform.getLogChannel());
     this.output = output;
     this.handOff = handOff;
   }
@@ -116,8 +127,11 @@ public class SparkDirectRowHandler extends SparkRowHandler {
       }
     }
     try {
-      Object[] normal = HopSparkRowConverter.toNormalStorage(rowMeta, row);
+      Object[] normal =
+          outputLayout.toDeclared(rowMeta, HopSparkRowConverter.toNormalStorage(rowMeta, row));
       output.accept(handOff ? outputCodec.handOff(normal) : normal);
+    } catch (HopTransformException e) {
+      throw e;
     } catch (HopException e) {
       throw new HopTransformException(e);
     }

@@ -613,6 +613,11 @@ Examples: Beam-only I/O, barriers (*Blocking until transforms finish*), result-r
 |Unique Rows (error stream)
 |Reject-to-error style options may not apply; prefer Dataset-oriented dedup semantics.
 
+|Row layouts
+|A transform reads its rows with the fields the transform before it declares, by position, not with the fields each row was written with as on the local engine.
+A transform that writes its fields in another order, or with extra fields, has its rows put into the declared layout by field name.
+A transform that writes rows without a field it declares fails, and the error names the declared and the written fields.
+
 |Transform copies / partitioning GUI
 |Ignored. Parallelism comes from *Spark partitions*, not the local-engine copy count or partition schema. See xref:pipeline/specify-copies.adoc#supported-engines[Specify copies] and xref:pipeline/partitioning.adoc#supported-engines[Partitioning].
 
