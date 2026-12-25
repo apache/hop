@@ -38,7 +38,18 @@ The API is experimental.
 ----
 
 The tools need a Hop installation with the MCP plugin installed: they validate and change files with the transform and action plugins of that installation, and serve the agent tools of its plugins.
-Put the libraries of that installation on the class path: `lib/core/*`, and the MCP plugin's `plugins/misc/mcp/*` and `plugins/misc/mcp/lib/*`.
+Your program needs the MCP plugin on its class path, next to the libraries in `lib/core`.
+The plugin must then not be in a plugin folder as well: Hop would load it a second time in a class loader of its own, and opening a knowledge store would fail with `SqliteMcpKnowledgeStore cannot be cast to class IMcpKnowledgeStore`.
+
+Use a copy of the installation for your program, and move the plugin out of its `plugins` folder:
+
+[source,bash]
+----
+cp -r /opt/hop /opt/hop-embedded
+mv /opt/hop-embedded/plugins/misc/mcp /opt/hop-embedded/mcp
+----
+
+The copy has no `hop mcp` command: harvest with the original installation.
 
 == Starting Hop
 
@@ -47,17 +58,21 @@ For a process that isn't started by the `hop` script, set them as system propert
 
 [source,bash]
 ----
-java -DHOP_PLUGIN_BASE_FOLDERS=/opt/hop/plugins \
+java -DHOP_PLUGIN_BASE_FOLDERS=/opt/hop-embedded/plugins \
+  -DHOP_SHARED_JDBC_FOLDERS=/opt/hop-embedded/lib/jdbc \
   -DHOP_CONFIG_FOLDER=/srv/hop-config -DHOP_AUTO_CREATE_CONFIG=N \
-  -cp "my-server.jar:/opt/hop/lib/core/*:/opt/hop/plugins/misc/mcp/*:/opt/hop/plugins/misc/mcp/lib/*" \
+  -cp "my-server.jar:/opt/hop-embedded/lib/core/*:/opt/hop-embedded/mcp/*:/opt/hop-embedded/mcp/lib/*" \
   com.example.MyServer
 ----
+
+`HOP_SHARED_JDBC_FOLDERS` is where Hop finds the JDBC drivers, including the SQLite driver of the knowledge store.
 
 See xref:sdk/index.adoc[The Hop Java SDK] for `HopEnvironment.init()` and the plugin folders.
 
 == One client over STDIO
 
-This program serves the read and propose tools of one project to the client that starts it, as `hop mcp serve` does:
+This program serves the read and propose tools of one project to the client that starts it.
+It has no knowledge store, so it leaves out `list_nodes`, `get_node` and `search_nodes`: see <<_with_a_knowledge_store>> to serve those too.
 
 [source,java]
 ----
@@ -87,6 +102,36 @@ server.serve(System.in, protocol, tools, toolSet.instructions(server.getJsonMapp
 
 `serve` returns when the input ends.
 Once Hop has started, it logs to stdout, and a log line there breaks the client: `McpStdout.reserve()` hands out stdout for the protocol and sends everything else that would write to it to stderr.
+
+=== With a knowledge store
+
+To serve the harvested nodes as well, as `hop mcp serve` does, open the knowledge store that `hop mcp harvest` wrote and keep it open while you serve.
+This replaces the second half of the program above, from `McpToolSet toolSet` on:
+
+[source,java]
+----
+McpKnowledgeStoreMeta storeMeta = McpKnowledgeStoreMeta.load(metadata, "default");
+try (IMcpKnowledgeStoreConnection store =
+    storeMeta.connect(LogChannel.GENERAL, variables, metadata)) {
+  McpToolSet toolSet =
+      McpToolSet.builder()
+          .scopes(EnumSet.of(McpScope.READ, McpScope.PROPOSE))
+          .projectName("samples")
+          .projectHome(projectHome)
+          .variables(variables)
+          .metadataProvider(metadata)
+          .knowledgeStore(store)
+          .build();
+
+  McpStdioServer server = new McpStdioServer();
+  List<SyncToolSpecification> tools = toolSet.tools(server.getJsonMapper());
+  server.serve(System.in, protocol, tools, toolSet.instructions(server.getJsonMapper()));
+}
+----
+
+`default` is the name of the MCP knowledge store in the metadata of the project; `load` returns `null` when there is none.
+`projectName` must be the name the project was harvested under: the tools only serve its nodes.
+When the file name of the store uses `+${HOP_CONFIG_FOLDER}+`, as it does by default, set `HOP_CONFIG_FOLDER` to the folder the harvest used.
 
 == Building a tool set
 

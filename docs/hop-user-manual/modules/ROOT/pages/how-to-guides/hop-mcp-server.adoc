@@ -184,11 +184,15 @@ A proposal is only applied when the file hasn't changed since the proposal was m
 Proposals are kept in memory for an hour by default, and are gone when the client stops the server.
 See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals] and xref:hop-tools/hop-mcp.adoc#_applying_a_proposal[Applying a proposal].
 
-== What the assistant never sees
+== What the assistant sees, and what it doesn't
 
 * Values are never harvested, see <<_how_it_works>>.
 * Every result is redacted: properties and variables whose names or values match the *Redact patterns* of the MCP configuration (`*PASSWORD*,*TOKEN*,*SECRET*` by default) come back as `[redacted]`, and so do passwords Hop encoded.
 * Files that match *Excluded files* are not harvested, read or changed.
+
+With the *Propose tools* on, the assistant does see the settings of pipelines and workflows, such as SQL and URLs.
+Redaction goes by name and by Hop's encoded passwords: a secret anywhere else, such as a password in a SQL statement, a URL or a description, is served.
+Keep secrets in variables whose names match a pattern, and leave the *Propose tools* off when the assistant may not see the settings.
 
 What the server returns goes to the AI provider of your client, with the rest of the conversation.
 Only serve projects whose contents you may send to that provider.
