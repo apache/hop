@@ -1,0 +1,16 @@
+{
+  "base_filename": "0053-written-layout-count-golden.csv",
+  "name": "0053-written-layout-count-golden",
+  "description": "All 1,000 rows",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "cnt",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}

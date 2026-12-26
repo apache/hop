@@ -1,0 +1,53 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "id",
+          "data_set_field": "id"
+        },
+        {
+          "transform_field": "name",
+          "data_set_field": "name"
+        },
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "tag",
+          "data_set_field": "tag"
+        }
+      ],
+      "field_order": [
+        "id"
+      ],
+      "data_set_name": "0053-written-layout-rows-golden",
+      "transform_name": "verify rows"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "cnt"
+      ],
+      "data_set_name": "0053-written-layout-count-golden",
+      "transform_name": "verify count"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0053-written-layout-validation UNIT",
+  "description": "Checks the rows of 0053-written-layout",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0053-written-layout-validation.hpl",
+  "test_type": "UNIT_TEST"
+}
