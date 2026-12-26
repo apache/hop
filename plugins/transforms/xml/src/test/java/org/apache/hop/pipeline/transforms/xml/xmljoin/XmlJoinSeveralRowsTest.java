@@ -28,6 +28,7 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.hop.core.IRowSet;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.xml.sax.InputSource;
 
 /**
  * XML join of several source rows into one target document. The transform runs in the test thread,
@@ -85,6 +87,26 @@ class XmlJoinSeveralRowsTest {
       // One parser factory for the target document, one for all source rows.
       producer.verify(XmlParserFactoryProducer::createSecureDocBuilderFactory, times(2));
     }
+  }
+
+  @Test
+  void preservesDefaultNamespacesOnTargetAndSource() throws Exception {
+    when(tmh.iTransformMeta.getTargetXPath()).thenReturn("//root");
+    String xml =
+        join(
+            "<root xmlns='urn:target'/>",
+            sourceRowMeta("sourceField"),
+            List.<Object[]>of(new Object[] {"<item xmlns='urn:source'><value/></item>"}));
+
+    var factory = XmlParserFactoryProducer.createSecureDocBuilderFactory();
+    factory.setNamespaceAware(true);
+    var root =
+        factory
+            .newDocumentBuilder()
+            .parse(new InputSource(new StringReader(xml)))
+            .getDocumentElement();
+    assertEquals("urn:target", root.getNamespaceURI(), xml);
+    assertEquals(1, root.getElementsByTagNameNS("urn:source", "value").getLength(), xml);
   }
 
   @Test
