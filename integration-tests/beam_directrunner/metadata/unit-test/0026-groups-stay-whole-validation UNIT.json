@@ -1,0 +1,93 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode"
+      ],
+      "data_set_name": "0025-rows-per-state-golden",
+      "transform_name": "verify denormaliser"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode"
+      ],
+      "data_set_name": "0026-one-item-per-state-golden",
+      "transform_name": "verify json-items"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "cnt"
+      ],
+      "data_set_name": "0026-rows-per-partition-golden",
+      "transform_name": "verify partitions"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode",
+        "cnt"
+      ],
+      "data_set_name": "0026-rows-per-window-golden",
+      "transform_name": "verify windows"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "files",
+          "data_set_field": "files"
+        }
+      ],
+      "field_order": [
+        "files"
+      ],
+      "data_set_name": "0026-json-files-golden",
+      "transform_name": "verify json files"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0026-groups-stay-whole-validation UNIT",
+  "description": "Checks the groups of 0026-groups-stay-whole",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0026-groups-stay-whole-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

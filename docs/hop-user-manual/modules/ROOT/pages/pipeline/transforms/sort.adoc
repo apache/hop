@@ -36,7 +36,8 @@ A Beam pipeline spreads rows over many workers and does not keep their order fro
 xref:pipeline/transforms/mergejoin.adoc[Merge Join] and xref:pipeline/transforms/memgroupby.adoc[Memory Group By] don't need sorted rows on Beam, so a pipeline that sorts in front of them for the Hop engine runs unchanged on Beam.
 
 With *Only pass unique rows* Sort Rows is refused on Beam: use xref:pipeline/transforms/uniquerowsbyhashset.adoc[Unique Rows (HashSet)] or Memory Group By instead.
-A transform that needs its rows in order, such as xref:pipeline/transforms/groupby.adoc[Group By] with group fields, does not work on Beam either.
+xref:pipeline/transforms/groupby.adoc[Group By], xref:pipeline/transforms/uniquerows.adoc[Unique Rows] and xref:pipeline/transforms/rowdenormaliser.adoc[Row Denormaliser] need no sorted rows on Beam either: it groups their rows on the key fields first.
+A transform that needs the order of the rows itself, such as xref:pipeline/transforms/analyticquery.adoc[Analytic Query], is refused.
 See xref:pipeline/beam/getting-started-with-beam.adoc#_unsupported_transforms[Getting started with Beam].
 
 The native Spark engine does support this transform: it is mapped onto a Spark sort across the full data set instead of being run per partition.

@@ -21,13 +21,29 @@ import java.util.ArrayList;
 import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.beam.sdk.coders.Coder;
+import org.apache.beam.sdk.coders.IterableCoder;
+import org.apache.beam.sdk.coders.KvCoder;
 import org.apache.beam.sdk.coders.ListCoder;
+import org.apache.beam.sdk.coders.StringUtf8Coder;
+import org.apache.beam.sdk.coders.VarIntCoder;
+import org.apache.beam.sdk.coders.VoidCoder;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
 import org.apache.beam.sdk.transforms.Combine;
+import org.apache.beam.sdk.transforms.Create;
+import org.apache.beam.sdk.transforms.GroupByKey;
+import org.apache.beam.sdk.transforms.MapElements;
 import org.apache.beam.sdk.transforms.PTransform;
 import org.apache.beam.sdk.transforms.ParDo;
+import org.apache.beam.sdk.transforms.SimpleFunction;
+import org.apache.beam.sdk.transforms.Values;
+import org.apache.beam.sdk.transforms.WithKeys;
+import org.apache.beam.sdk.transforms.join.CoGbkResult;
+import org.apache.beam.sdk.transforms.join.CoGroupByKey;
+import org.apache.beam.sdk.transforms.join.KeyedPCollectionTuple;
 import org.apache.beam.sdk.transforms.windowing.GlobalWindows;
+import org.apache.beam.sdk.values.KV;
 import org.apache.beam.sdk.values.PCollection;
 import org.apache.beam.sdk.values.PCollectionTuple;
 import org.apache.beam.sdk.values.PCollectionView;
@@ -35,9 +51,13 @@ import org.apache.beam.sdk.values.TupleTag;
 import org.apache.beam.sdk.values.TupleTagList;
 import org.apache.hop.beam.core.BeamHop;
 import org.apache.hop.beam.core.HopRow;
+import org.apache.hop.beam.core.fn.GroupKeyFn;
+import org.apache.hop.beam.core.fn.RowKey;
 import org.apache.hop.beam.core.shared.VariableValue;
 import org.apache.hop.beam.core.util.HopBeamUtil;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
+import org.apache.hop.pipeline.RebalancePartitioner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,6 +94,49 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
    * all rows at once.
    */
   @Getter @Setter protected boolean readingAhead;
+
+  /**
+   * The fields Beam groups the rows on before the transform reads them, or null to read them as
+   * they come. See {@code BeamKeyedTransforms}.
+   */
+  @Getter protected List<String> groupKeyFields;
+
+  /** The key fields the transform compares without case. */
+  @Getter protected List<String> groupCaseInsensitiveFields;
+
+  /** Run the transform once for all the groups of rows, see {@link #setGroupKey}. */
+  @Getter @Setter protected boolean singleRun;
+
+  /**
+   * Groups the rows on key fields before the transform reads them: the rows of a key reach the
+   * transform one after the other.
+   *
+   * @param keyFields the key fields; none puts every row in one group
+   * @param caseInsensitiveFields the key fields the transform compares without case
+   */
+  public void setGroupKey(List<String> keyFields, List<String> caseInsensitiveFields) {
+    this.groupKeyFields = new ArrayList<>(keyFields);
+    this.groupCaseInsensitiveFields = new ArrayList<>(caseInsensitiveFields);
+  }
+
+  /**
+   * A partitioned transform: the partitioner's id and XML, and the partition ids of its schema by
+   * partition number. Null when the transform is not partitioned.
+   */
+  protected String partitionerId;
+
+  protected String partitionerXml;
+  protected List<String> partitionIds;
+
+  /**
+   * Run the transform per partition, as its copies on the local engine: the rows of a partition
+   * together, with the end of the input after the last one. Only for a bounded input.
+   */
+  public void setPartitioning(String partitionerId, String partitionerXml, List<String> ids) {
+    this.partitionerId = partitionerId;
+    this.partitionerXml = partitionerXml;
+    this.partitionIds = ids;
+  }
 
   // Execution information vectors
   protected String runConfigName;
@@ -185,6 +248,11 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
       // Rows with errors go to the error hop, also on the whole stream
       transformFn.setErrorHandlingXml(errorHandlingXml);
 
+      if (partitionIds != null) {
+        return expandPartitioned(
+            input, transformFn, infoCollectionViews, mainOutputTupleTag, targetTupleTagList);
+      }
+
       if (wholeStream) {
         // Every row in one list, on one worker: the transform sees the end of its input once
         //
@@ -206,6 +274,43 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
 
       // The actual transform functionality
       //
+      if (groupKeyFields != null) {
+        // The rows of a key together, one group after the other: as sorted rows on the local
+        // engine
+        //
+        PCollection<KV<String, Iterable<HopRow>>> groups =
+            input
+                .apply(
+                    transformName + " (key)",
+                    ParDo.of(
+                        new GroupKeyFn(
+                            transformName,
+                            inputRowMetaJson,
+                            new RowKey(groupKeyFields, groupCaseInsensitiveFields))))
+                .setCoder(KvCoder.of(StringUtf8Coder.of(), input.getCoder()))
+                .apply(transformName + " (rows by key)", GroupByKey.create());
+        if (singleRun) {
+          // All groups in one element: the runner can't spread them over several runs
+          ParDo.SingleOutput<KV<Void, Iterable<Iterable<HopRow>>>, HopRow> allGroupsFn =
+              ParDo.of(new TransformAllGroupsFn(transformFn));
+          if (!infoCollectionViews.isEmpty()) {
+            allGroupsFn = allGroupsFn.withSideInputs(infoCollectionViews);
+          }
+          return groups
+              .apply(transformName + " (groups)", Values.create())
+              .apply(transformName + " (single run)", WithKeys.of((Void) null))
+              .setCoder(KvCoder.of(VoidCoder.of(), IterableCoder.of(input.getCoder())))
+              .apply(transformName + " (all groups)", GroupByKey.create())
+              .apply(allGroupsFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
+        }
+        ParDo.SingleOutput<KV<String, Iterable<HopRow>>, HopRow> groupsFn =
+            ParDo.of(new TransformGroupsFn(transformFn));
+        if (!infoCollectionViews.isEmpty()) {
+          groupsFn = groupsFn.withSideInputs(infoCollectionViews);
+        }
+        return groups.apply(groupsFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
+      }
+
       transformFn.setPerBundle(perBundle);
 
       ParDo.SingleOutput<HopRow, HopRow> parDoTransformFn = ParDo.of(transformFn);
@@ -233,6 +338,100 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
       numErrors.inc();
       LOG.error("Error transforming data in transform '" + transformName + "'", e);
       throw new HopRuntimeException("Error transforming data in transform", e);
+    }
+  }
+
+  /**
+   * Every partition's rows together, on one worker: a copy of the transform per partition. The rows
+   * are grouped on the partition and a key first, so that the rows of a key reach the transform one
+   * after the other, as a sorted input gives them to a copy on the local engine. Beam keeps no
+   * order of rows, so without that the rows of a key would be spread over the partition. The key is
+   * that of the transform, see {@link #setGroupKey}, and otherwise the partitioning fields of
+   * Remainder of division and Hash on fields.
+   */
+  private PCollectionTuple expandPartitioned(
+      PCollection<HopRow> input,
+      TransformFn transformFn,
+      List<PCollectionView<List<HopRow>>> infoCollectionViews,
+      TupleTag<HopRow> mainOutputTupleTag,
+      TupleTagList targetTupleTagList)
+      throws HopException {
+    if (!(input.getWindowingStrategy().getWindowFn() instanceof GlobalWindows)) {
+      throw new HopException(
+          "Transform '"
+              + transformName
+              + "' is partitioned, which Beam does not run on rows in windows: remove the window"
+              + " or the partitioning");
+    }
+    Coder<HopRow> rowCoder = input.getCoder();
+    PCollection<KV<KV<Integer, String>, HopRow>> placed =
+        input
+            .apply(
+                transformName + " (partition)",
+                ParDo.of(
+                    new AssignPartitionFn(
+                        transformName,
+                        partitionerId,
+                        partitionerXml,
+                        partitionIds.size(),
+                        inputRowMetaJson,
+                        groupKeyFields == null
+                            ? null
+                            : new RowKey(groupKeyFields, groupCaseInsensitiveFields))))
+            .setCoder(KvCoder.of(KvCoder.of(VarIntCoder.of(), StringUtf8Coder.of()), rowCoder));
+
+    // One element per partition number, so that a partition without rows runs too and sees the
+    // end of its input, as its copy does on the local engine
+    List<KV<Integer, Integer>> numbers = new ArrayList<>();
+    for (int nr = 0; nr < partitionIds.size(); nr++) {
+      numbers.add(KV.of(nr, nr));
+    }
+    PCollection<KV<Integer, Integer>> partitions =
+        input
+            .getPipeline()
+            .apply(
+                transformName + " (partitions)",
+                Create.of(numbers).withCoder(KvCoder.of(VarIntCoder.of(), VarIntCoder.of())));
+    TupleTag<Integer> partitionTag = new TupleTag<>("partition") {};
+
+    TransformPartitionFn fn;
+    KeyedPCollectionTuple<Integer> grouped;
+    if (groupKeyFields == null && RebalancePartitioner.ID.equals(partitionerId)) {
+      TupleTag<HopRow> rowsTag = new TupleTag<>("rows") {};
+      PCollection<KV<Integer, HopRow>> rows =
+          placed
+              .apply(transformName + " (rows)", MapElements.via(new ToPartition<HopRow>()))
+              .setCoder(KvCoder.of(VarIntCoder.of(), rowCoder));
+      grouped = KeyedPCollectionTuple.of(rowsTag, rows);
+      fn = new TransformPartitionFn(transformFn, partitionIds, rowsTag, null);
+    } else {
+      TupleTag<Iterable<HopRow>> keysTag = new TupleTag<>("keys") {};
+      PCollection<KV<Integer, Iterable<HopRow>>> keys =
+          placed
+              .apply(transformName + " (rows by key)", GroupByKey.create())
+              .apply(
+                  transformName + " (keys)", MapElements.via(new ToPartition<Iterable<HopRow>>()))
+              .setCoder(KvCoder.of(VarIntCoder.of(), IterableCoder.of(rowCoder)));
+      grouped = KeyedPCollectionTuple.of(keysTag, keys);
+      fn = new TransformPartitionFn(transformFn, partitionIds, null, keysTag);
+    }
+
+    ParDo.SingleOutput<KV<Integer, CoGbkResult>, HopRow> partitionFn = ParDo.of(fn);
+    if (!infoCollectionViews.isEmpty()) {
+      partitionFn = partitionFn.withSideInputs(infoCollectionViews);
+    }
+    return grouped
+        .and(partitionTag, partitions)
+        .apply(transformName + " (rows by partition)", CoGroupByKey.create())
+        .apply(partitionFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
+  }
+
+  /** Drops the key values from a (partition number, key values) key. */
+  private static final class ToPartition<V>
+      extends SimpleFunction<KV<KV<Integer, String>, V>, KV<Integer, V>> {
+    @Override
+    public KV<Integer, V> apply(KV<KV<Integer, String>, V> element) {
+      return KV.of(element.getKey().getKey(), element.getValue());
     }
   }
 }
