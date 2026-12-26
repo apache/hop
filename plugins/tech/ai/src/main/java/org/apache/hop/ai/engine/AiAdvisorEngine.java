@@ -417,12 +417,11 @@ public final class AiAdvisorEngine {
           structured
               ? AiChatModelFactory.responseFormatFor(model, AiProposalSchema.schema())
               : null;
-      SystemMessage plain = new SystemMessage(prompt.getSystemPrompt());
+      String systemPrompt = tools.withServerInstructions(prompt.getSystemPrompt());
+      SystemMessage plain = new SystemMessage(systemPrompt);
       List<ChatMessage> messages = new ArrayList<>();
       messages.add(
-          format != null
-              ? new SystemMessage(structuredSystemPrompt(prompt.getSystemPrompt()))
-              : plain);
+          format != null ? new SystemMessage(structuredSystemPrompt(systemPrompt)) : plain);
       messages.addAll(prepared.history());
       messages.add(new UserMessage(prompt.getUserPrompt()));
       HopAiConfig config = HopAiConfigSingleton.getConfig();

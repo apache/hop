@@ -275,6 +275,7 @@ IMPORTANT: Tool results are sent to the AI provider of the question, together wi
 * A tool that the server marks as read-only (the MCP `readOnlyHint`) is called without asking. Before each call of any other tool, the assistant asks you, with the full arguments. A call you don't allow is not made, and the model is told so.
 +
 IMPORTANT: Read-only is what the server declares about its own tools, and Hop does not check it. A server that marks a tool read-only skips the question for that tool, whatever it does. Only use servers you trust.
+* A server can send instructions for its tools when Hop connects, such as which tool to start with. They go to the model with your question, up to 4000 characters for each server, marked as text of that server that doesn't change the assistant's own rules. A server that offers no tools to the model, or that you don't allow, is left out.
 * The connections stay open for the session: a STDIO server starts with the first question of a session and keeps running until the session is closed, Hop GUI exits, or no question was asked for 10 minutes. When a connection changes, or a server stops, the next question connects again.
 * Changes to the pipeline or workflow still come as proposals for the review dialog. The assistant never changes them through a tool.
 * *MCP tool calls per question* in Configuration → *Plugins* → *AI Assistant* limits the calls for one question; after that, the model answers with what it has. *Characters per MCP tool result* cuts long results.

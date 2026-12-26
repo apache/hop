@@ -56,6 +56,9 @@ public final class StubMcpServer implements AutoCloseable {
   /** The headers of the requests received, by lower-case name. */
   public final Map<String, String> headers = new ConcurrentHashMap<>();
 
+  /** What the server says about its tools when a client connects; null for nothing. */
+  public volatile String instructions;
+
   private HttpServer http;
 
   /** Start on a free local port; see {@link #url()}. */
@@ -113,6 +116,9 @@ public final class StubMcpServer implements AutoCloseable {
             "protocolVersion", request.path("params").path("protocolVersion").asText("2025-06-18"));
         result.putObject("capabilities").putObject("tools");
         result.putObject("serverInfo").put("name", "stub").put("version", "1");
+        if (instructions != null) {
+          result.put("instructions", instructions);
+        }
       }
       case "tools/list" -> {
         ArrayNode tools = result.putArray("tools");
