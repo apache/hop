@@ -47,7 +47,9 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.pipeline.transforms.injector.InjectorField;
 import org.apache.hop.pipeline.transforms.injector.InjectorMeta;
+import org.apache.hop.spark.core.HopSparkUtil;
 import org.apache.hop.spark.core.PassThroughTransformMeta;
+import org.apache.hop.spark.core.TwoTargetsTransformMeta;
 import org.apache.hop.spark.core.WrittenLayoutTransformMeta;
 import org.apache.hop.spark.engines.SparkPipelineRunConfiguration;
 import org.apache.hop.spark.pipeline.handler.SparkGenericTransformHandler;
@@ -61,6 +63,7 @@ import org.apache.spark.sql.types.StructType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -84,6 +87,8 @@ class SparkWrittenLayoutTest {
         WrittenLayoutTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
     registry.registerPluginClass(
         PassThroughTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
+    registry.registerPluginClass(
+        TwoTargetsTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
     spark =
         SparkSession.builder()
             .appName("hop-spark-written-layout-test")
@@ -185,6 +190,53 @@ class SparkWrittenLayoutTest {
     String message = ExceptionUtils.getStackTrace(e);
     assertTrue(message.contains("where it declares"), message);
     assertTrue(message.contains("[tag]"), message);
+  }
+
+  /**
+   * A transform with other fields for each target, as Pipeline executor writes them: every target
+   * gets its own fields, also when it has more of them than the first, or of other types.
+   */
+  @ParameterizedTest
+  @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+  void everyTargetGetsItsOwnFields(boolean internalRows, boolean errorHop) throws Exception {
+    TwoTargetsTransformMeta meta = new TwoTargetsTransformMeta();
+    meta.setFirstTarget("first");
+    meta.setSecondTarget("second");
+    PipelineMeta pipelineMeta =
+        pipeline(WrittenLayoutTransformMeta.MODE_TAG_FIRST, false, errorHop);
+    TransformMeta targets = pipelineMeta.findTransform("layout");
+    targets.setTransform(meta);
+    targets.setTransformPluginId(TwoTargetsTransformMeta.ID);
+    for (String name : List.of("first", "second")) {
+      TransformMeta target = new TransformMeta(name, new DummyMeta());
+      target.setTransformPluginId("Dummy");
+      pipelineMeta.addTransform(target);
+      pipelineMeta.addPipelineHop(new PipelineHopMeta(targets, target));
+    }
+
+    Map<String, Dataset<Row>> map = run(pipelineMeta, internalRows);
+
+    // With an error hop the row with n = 0 goes there
+    int from = errorHop ? 1 : 0;
+    Dataset<Row> first = map.get(HopSparkUtil.createTargetTupleId("layout", "first"));
+    assertArrayEquals(new String[] {"even"}, first.columns());
+    assertEquals(ROWS - from, first.count());
+    assertEquals(ROWS / 2 - from, first.filter("even").count());
+    Dataset<Row> second = map.get(HopSparkUtil.createTargetTupleId("layout", "second"));
+    assertArrayEquals(new String[] {"name", "n"}, second.columns());
+    List<Row> sorted = second.orderBy("n").collectAsList();
+    assertEquals(ROWS - from, sorted.size());
+    for (int i = 0; i < sorted.size(); i++) {
+      assertEquals("name" + (i + from), sorted.get(i).getString(0));
+      assertEquals(i + from, sorted.get(i).getLong(1));
+    }
+    if (errorHop) {
+      List<Row> errors =
+          map.get(HopSparkUtil.createTargetTupleId("layout", "errors")).collectAsList();
+      assertEquals(1, errors.size(), errors.toString());
+      assertEquals("name0", errors.get(0).getAs("name"));
+      assertEquals("zero", errors.get(0).getAs("error_description"));
+    }
   }
 
   /** The 20 rows with 'n', 'name' and 'tag', in the declared order. */

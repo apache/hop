@@ -118,16 +118,25 @@ public final class HopSparkErrorRows {
     return tagged.select(selected.toArray(new Column[0]));
   }
 
-  /** The error fields of the tagged rows, under the names of the error row. */
+  /**
+   * The error fields of the tagged rows, under the names of the error row.
+   *
+   * @param outputRowMeta the fields in front of the error fields: of the output and the targets
+   */
   @SuppressWarnings("javabugs:S2259") // only called with the error hop's row layout, never null
   public static Dataset<Row> errorColumns(
       Dataset<Row> tagged, IRowMeta outputRowMeta, IRowMeta errorRowMeta) throws HopException {
+    return columns(tagged, outputRowMeta.size(), errorRowMeta);
+  }
+
+  /** The fields of a layout from {@code offset} in the tagged rows, under their own names. */
+  static Dataset<Row> columns(Dataset<Row> tagged, int offset, IRowMeta rowMeta)
+      throws HopException {
     String[] columns = tagged.columns();
-    StructType errorSchema = HopSparkRowConverter.toStructType(errorRowMeta);
+    StructType schema = HopSparkRowConverter.toStructType(rowMeta);
     List<Column> selected = new ArrayList<>();
-    for (int i = 0; i < errorRowMeta.size(); i++) {
-      selected.add(
-          column(columns[1 + outputRowMeta.size() + i]).as(errorSchema.fields()[i].name()));
+    for (int i = 0; i < rowMeta.size(); i++) {
+      selected.add(column(columns[1 + offset + i]).as(schema.fields()[i].name()));
     }
     return tagged.select(selected.toArray(new Column[0]));
   }
