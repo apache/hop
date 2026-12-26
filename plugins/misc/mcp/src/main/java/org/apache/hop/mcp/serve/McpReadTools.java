@@ -57,6 +57,7 @@ public final class McpReadTools {
   private static final String LABEL = "label";
   private static final String NODES = "nodes";
   private static final String DESCRIPTION = "description";
+  static final String OTHER_LABELS = "otherLabels";
   static final String HARVESTED_AT = "harvestedAt";
   static final String FILE = "file";
   static final String STATUS = "status";
@@ -243,7 +244,10 @@ public final class McpReadTools {
               "Find the nodes of the active Hop project and the Hop installation whose name or"
                   + " description contains a text, ignoring case. Returns the id, label, name and"
                   + " description of each node, and when the harvest wrote it (harvestedAt);"
-                  + " get_node gives the details.",
+                  + " get_node gives the details. It doesn't search what a pipeline or workflow"
+                  + " uses: to find what uses a variable, a metadata object or a file, search for"
+                  + " that by its own name and follow its edges with get_node. When nothing with the"
+                  + " label is found, otherLabels says how many nodes with other labels match.",
               """
               {"type": "object",
                "properties": {
@@ -332,6 +336,29 @@ public final class McpReadTools {
     String label = label(arguments, false);
     int limit =
         Math.clamp(McpTools.integer(arguments, "limit", DEFAULT_SEARCH_LIMIT), 1, MAX_SEARCH_LIMIT);
+    List<Map<String, Object>> summaries = matches(text, label, limit);
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("text", text);
+    result.put(NODES, summaries);
+    if (summaries.isEmpty() && label != null) {
+      Map<String, Integer> others = otherLabels(text, label);
+      if (!others.isEmpty()) {
+        result.put(OTHER_LABELS, others);
+        result.put(
+            "message",
+            "No node with label '"
+                + label
+                + "' has this text in its name or description, but nodes with other labels do."
+                + " Search for them without the label or with one of these: get_node on a match"
+                + " shows its edges, such as what uses it");
+      }
+    }
+    return result;
+  }
+
+  /** The nodes that match as they are served: after redaction. */
+  private List<Map<String, Object>> matches(String text, String label, int limit)
+      throws HopException {
     List<HarvestNode> nodes = new ArrayList<>();
     if (project != null && (label == null || McpIds.PROJECT_LABELS.contains(label))) {
       nodes.addAll(connection.searchNodes(project, text, label, limit));
@@ -349,10 +376,25 @@ public final class McpReadTools {
         summaries.add(summary(served, true, times.get(node.sourceId())));
       }
     }
-    Map<String, Object> result = new LinkedHashMap<>();
-    result.put("text", text);
-    result.put(NODES, summaries);
-    return result;
+    return summaries;
+  }
+
+  /**
+   * How many nodes with each other label match, {@link #MAX_SEARCH_LIMIT} at most. Without it, an
+   * agent that looks for the pipelines that use a variable by the name of the variable takes an
+   * empty result for an answer.
+   */
+  private Map<String, Integer> otherLabels(String text, String label) throws HopException {
+    Map<String, Integer> others = new LinkedHashMap<>();
+    for (String other : labels()) {
+      if (!other.equals(label)) {
+        int count = matches(text, other, MAX_SEARCH_LIMIT).size();
+        if (count > 0) {
+          others.put(other, count);
+        }
+      }
+    }
+    return others;
   }
 
   private Map<String, Instant> harvestTimes(Collection<HarvestNode> nodes) throws HopException {
@@ -470,11 +512,15 @@ public final class McpReadTools {
     return label;
   }
 
-  private static String labelsJson() {
+  private static List<String> labels() {
     List<String> labels = new ArrayList<>(McpIds.PROJECT_LABELS);
     labels.addAll(McpIds.RUNTIME_LABELS);
+    return labels;
+  }
+
+  private static String labelsJson() {
     StringBuilder json = new StringBuilder("[");
-    for (String label : labels) {
+    for (String label : labels()) {
       json.append(json.length() > 1 ? "," : "").append('"').append(label).append('"');
     }
     return json.append(']').toString();

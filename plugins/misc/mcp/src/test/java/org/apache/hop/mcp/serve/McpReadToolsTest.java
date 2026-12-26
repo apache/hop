@@ -30,6 +30,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
@@ -202,6 +203,49 @@ class McpReadToolsTest {
     for (Map<String, Object> node : found) {
       assertHarvestedAt(node);
     }
+  }
+
+  @Test
+  void aSearchThatFindsNothingSaysWhichOtherLabelsMatch() throws Exception {
+    Map<String, Object> result =
+        tools.searchNodes(Map.of("text", "ORDERS", "label", McpIds.LABEL_WORKFLOW));
+    assertTrue(nodes(result).isEmpty(), result.toString());
+    assertEquals(Map.of(McpIds.LABEL_PIPELINE, 1), result.get(McpReadTools.OTHER_LABELS));
+    String message = String.valueOf(result.get("message"));
+    assertTrue(message.contains("'workflow'") && message.contains("get_node"), message);
+  }
+
+  @Test
+  void theOtherLabelsCoverTheHopInstallation() throws Exception {
+    Map<String, Object> result =
+        tools.searchNodes(Map.of("text", "Dummy", "label", McpIds.LABEL_PIPELINE));
+    assertTrue(nodes(result).isEmpty(), result.toString());
+    Map<?, ?> others = (Map<?, ?>) result.get(McpReadTools.OTHER_LABELS);
+    assertTrue(others.containsKey(McpIds.LABEL_TRANSFORM_TYPE), others.toString());
+  }
+
+  @Test
+  void aSearchHasNoHintWhenThereIsNothingToAdd() throws Exception {
+    for (Map<String, Object> arguments :
+        List.<Map<String, Object>>of(
+            Map.of("text", "orders", "label", McpIds.LABEL_PIPELINE),
+            Map.of("text", "no node has this", "label", McpIds.LABEL_PIPELINE),
+            Map.of("text", "no node has this"))) {
+      Map<String, Object> result = tools.searchNodes(arguments);
+      assertEquals(Set.of("text", "nodes"), result.keySet(), arguments.toString());
+    }
+  }
+
+  @Test
+  void theOtherLabelsDontTellWhatRedactedTextContains() throws Exception {
+    writePipeline("Encrypted 2be98afc86aa7f2e4cb79ce10df90acde");
+    harvest();
+    String secret = "2be98afc86aa7f2e4";
+    assertFalse(
+        connection.searchNodes(PROJECT, secret, null, 10).isEmpty(), "the store has the text");
+    Map<String, Object> result =
+        tools.searchNodes(Map.of("text", secret, "label", McpIds.LABEL_WORKFLOW));
+    assertEquals(Set.of("text", "nodes"), result.keySet(), result.toString());
   }
 
   @Test
