@@ -378,7 +378,7 @@ class UpdateCompareInDatabaseTest {
     meta.setErrorIgnored(false);
     meta.setIgnoreFlagField("found");
 
-    assertNull(meta.getCompareInDatabaseConflict());
+    assertNull(meta.getCompareInDatabaseConflict(new Variables()));
   }
 
   @Test

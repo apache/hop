@@ -90,6 +90,8 @@ public class UpdateData extends BaseTransformData implements ITransformData {
   /** The lookup SELECT, to prepare it again when the driver closed it after a failed lookup. */
   public String lookupSql;
 
+  public boolean skipLookup;
+
   /**
    * How many rows of {@link #batchBuffer} the recovered batch has given a verdict while it runs.
    */

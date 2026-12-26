@@ -42,6 +42,7 @@ When the pipeline runs, the types still come from the table.
 The transform's check (*Verify this pipeline*) compares it with the table: a missing column or a changed type is an error, a column the schema definition does not declare is a warning.
 |Enable cache?|Enables caching of database lookups.
 This means that once a key (or group of key) has been looked up, the looked up values are stored, and returned again the next time this key (or group of key) is being looked up (without incurring the cost of a database call).
+The checkbox value can be overridden by a variable.
 
 *Important*: If other processes are changing values in the table where you perform a lookup, do not cache values.
 In all other instances, caching values increases the performance substantially because database lookups are relatively slow.
@@ -52,6 +53,7 @@ See Launching several copies of a transform.
 |Load all data from table|Pre-loads the cache with all the data present in the lookup table.
 This may improve performance by avoiding database calls.
 However, if you have a large table, you risk running out of memory.
+The checkbox value can be overridden by a variable.
 
 *IMPORTANT*: In memory look-ups can lead to different results because of the differences in the way your database compares data.
 For example, if your database table allows case-insensitive comparisons, you may get different results with this option.
