@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
@@ -32,6 +33,8 @@ import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.store.HarvestNode;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.Timeout.ThreadMode;
 
 class McpRedactorTest {
 
@@ -182,6 +185,16 @@ class McpRedactorTest {
     assertTrue(redacted.contains("<multi>line one\nline two</multi>"), redacted);
     assertFalse(redacted.contains("hunter2") || redacted.contains("plain"), redacted);
     assertNull(DEFAULT.redactXml(null));
+  }
+
+  /** When each {@code <} was followed up to the next {@code >}, this text took minutes. */
+  @Test
+  @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = ThreadMode.SEPARATE_THREAD)
+  void textThatOnlyLooksLikeXmlIsReadOnce() {
+    String text = "a <b and ".repeat(100_000);
+    assertEquals(
+        text + "<password type=\"x\">" + McpRedactor.REDACTED + "</password>",
+        DEFAULT.redactXml(text + "<password type=\"x\">tiger</password>"));
   }
 
   @Test

@@ -1,0 +1,14 @@
+{
+  "executionInfoLocation": {
+    "local-folder": {
+      "pluginName": "File location",
+      "pluginId": "local-folder",
+      "rootFolder": "${PROJECT_HOME}/output/executions",
+      "createParentFolder": true
+    }
+  },
+  "dataLoggingDelay": "2000",
+  "name": "executions",
+  "description": "Where the runs that hop mcp serve lists are recorded",
+  "dataLoggingInterval": "5000"
+}
