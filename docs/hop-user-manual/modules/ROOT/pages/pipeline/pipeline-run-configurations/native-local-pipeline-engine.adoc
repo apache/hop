@@ -107,7 +107,7 @@ The settings below control warnings and when Hop may make room beyond that capac
 
 |Mitigate buffer deadlocks (spill to disk)
 |On
-|Enables relief on eligible hops. With eager spill off, Hop retains the selected blocking or lock-free queue and grants overflow only after confirming a circular wait. Turning mitigation off disables both adaptive and eager spill for this feature, but not static warnings.
+|Enables relief on eligible hops. With eager spill off, Hop retains the selected blocking or lock-free queue. It grants overflow after confirming a circular wait or when a reader has waited about one second for a specific empty input while a different eligible input is full. Turning mitigation off disables both adaptive and eager spill for this feature, but not static warnings.
 
 |Buffer deadlock spill directory
 |System temporary directory
@@ -122,19 +122,19 @@ The settings below control warnings and when Hop may make room beyond that capac
 |Maximum number of serialized rows grouped into one temporary spill segment. An incomplete batch remains readable without waiting for it to be written. Larger batches can reduce file open and close operations, but can stage more bytes in memory and make individual writes longer. This is I/O batching, not a queue size or a grant of extra capacity.
 
 |Maximum overflow per queue (rows)
-|1,000,000
-|Caps the number of unread rows transferred out of each native queue, including overflow still in memory. Consuming those rows restores allowance. If a confirmed cycle needs more room and the selected queue has no allowance left, the pipeline fails instead of waiting indefinitely. This is neither a lifetime row count nor a byte or disk quota.
+|0 (unlimited)
+|A positive value caps the number of unread rows transferred out of each native queue, including overflow still in memory. Consuming those rows restores allowance. At the cap, a confirmed cycle fails instead of waiting indefinitely, while the stalled-reader fallback grants no more overflow and keeps waiting for input. This is neither a lifetime row count nor a byte or disk quota.
 
-|Additional rows per cycle
-|256
-|An adaptive credit grant lets Hop move up to this many of the oldest rows out of a full native queue, subject to the outstanding cap. A grant can be used across several transfers. After it is exhausted or expires, another cycle confirmation is needed for additional relief. Moving a row into overflow does not necessarily write it to disk.
+|Additional rows per relief grant
+|0 (row set size)
+|An adaptive credit grant lets Hop move up to this many of the oldest rows out of a full native queue, subject to the outstanding cap. A grant can be used across several transfers. After it is exhausted or expires, Hop grants more credit only if the conditions for relief are met again. Moving a row into overflow does not necessarily write it to disk.
 
 |Expire credits below queue occupancy (0–99%)
 |50%
 |On a consumer read, unused credit expires when the combined native and overflow backlog is *at or below* this percentage of the native capacity, rounded down. For a 1,000-row queue at 50%, that is 500 pending rows or fewer. Already transferred rows are not discarded.
 |===
 
-The spill batch, outstanding cap, and credit count must be positive in adaptive mode. Leave eager spill off to retain normal backpressure during ordinary runs.
+The spill batch must be positive in adaptive mode. The outstanding cap and credit count cannot be negative. Leave eager spill off to retain normal backpressure during ordinary runs.
 An older Hop version may ignore the additional settings and discard them on save; its mitigation behavior is not governed by the new limits. These settings apply to the Local engine, not Beam or Spark.
 
 See xref:how-to-guides/avoiding-deadlocks.adoc#adaptive-overflow[how queues behave before and after a confirmed cycle] for a worked example.

@@ -42,6 +42,56 @@ class AdaptiveRowSetTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
+  void zeroMaxAllowsRepeatedGrantsOfOneQueueCapacity(boolean lockFree) {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            2, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 0, 0, 50));
+    try {
+      for (long i = 0; i < 6; i += 2) {
+        assertTrue(queue.putRow(meta, new Object[] {i}));
+        assertTrue(queue.putRow(meta, new Object[] {i + 1}));
+        assertTrue(queue.relieve(true));
+        assertFalse(queue.hasReliefCredit());
+        assertEquals(i + 2, queue.getRelievedRows());
+      }
+      for (long i = 0; i < 6; i++) {
+        assertEquals(i, queue.getRowImmediate()[0]);
+      }
+    } finally {
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void stalledReaderHonorsCapWithoutFailingOnSlowInput(boolean lockFree) {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            1, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 1, 0, 50));
+    try {
+      assertTrue(queue.putRow(meta, new Object[] {0L}));
+      assertFalse(queue.relieveStalledReader());
+      queue.bindReader();
+      assertTrue(queue.relieveStalledReader());
+      assertTrue(queue.putRow(meta, new Object[] {1L}));
+      assertFalse(queue.relieveStalledReader());
+      final var failure = assertThrows(IllegalStateException.class, () -> queue.relieve(true));
+      assertTrue(failure.getMessage().contains("buffer_deadlock_max_rows=1"));
+      assertEquals(0L, queue.getRowImmediate()[0]);
+      assertTrue(queue.relieveStalledReader());
+      assertEquals(1L, queue.getRowImmediate()[0]);
+    } finally {
+      queue.releaseReader();
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
   void closeClearsSpillWithoutWaitingForBoundReaderToExit(boolean lockFree) throws Exception {
     final var meta = new RowMeta();
     meta.addValueMeta(new ValueMetaInteger("sequence"));

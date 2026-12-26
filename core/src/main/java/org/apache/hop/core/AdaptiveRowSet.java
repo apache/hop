@@ -26,8 +26,8 @@ import org.apache.hop.core.row.IRowMeta;
 
 /**
  * Candidate physical hop. Writers always use the original bounded queue, including its MPSC
- * reservation and signalling protocol. Only a confirmed cycle can move a prefix out of that queue.
- * There is never a choice between two write destinations, even during activation.
+ * reservation and signalling protocol. A confirmed cycle or a stalled reader can move a prefix out
+ * of that queue. There is never a choice between two write destinations, even during activation.
  */
 public final class AdaptiveRowSet extends BaseRowSet {
   private final IRowSet queue;
@@ -49,17 +49,18 @@ public final class AdaptiveRowSet extends BaseRowSet {
   @Getter private volatile long relievedRows;
   private volatile int remaining;
   // SpillingRowSet.size() is a throttling hint, not an occupancy counter.
-  private volatile int overflow;
+  private volatile long overflow;
 
   public record Limits(int batchRows, int maxRows, int creditRows, int lowWaterPercent) {
     public Limits {
       if (batchRows <= 0
-          || maxRows <= 0
-          || creditRows <= 0
+          || maxRows < 0
+          || creditRows < 0
           || lowWaterPercent < 0
           || lowWaterPercent >= 100) {
         throw new IllegalArgumentException(
-            "Expected positive overflow limits and low water between 0 and 99 percent");
+            "Expected a positive spill batch size, non-negative max and credit rows, "
+                + "and low water between 0 and 99 percent");
       }
     }
   }
@@ -131,6 +132,19 @@ public final class AdaptiveRowSet extends BaseRowSet {
 
   /** A finite grant is consumed only while the original queue remains under pressure. */
   public boolean relieve(boolean confirmed) {
+    return relieve(confirmed, confirmed);
+  }
+
+  /**
+   * Let the bound reader grant relief while it is stalled on another input, even when the writer
+   * cannot participate in cycle detection. A speculative grant must not fail the pipeline at the
+   * overflow cap.
+   */
+  public boolean relieveStalledReader() {
+    return reader == Thread.currentThread() && relieve(true, false);
+  }
+
+  private boolean relieve(boolean grant, boolean failAtLimit) {
     if (!transfer.tryLock()) {
       return false;
     }
@@ -144,24 +158,27 @@ public final class AdaptiveRowSet extends BaseRowSet {
           return false;
         }
         if (remaining == 0) {
-          if (!confirmed) {
+          if (!grant) {
             return false;
           }
-          remaining = limits.creditRows();
+          remaining = limits.creditRows() == 0 ? capacity : limits.creditRows();
+        }
+        final long room = limits.maxRows() == 0 ? capacity : limits.maxRows() - overflow;
+        if (room <= 0) {
+          remaining = 0;
+          if (failAtLimit) {
+            throw new IllegalStateException(
+                "Buffer cycle overflow limit reached on "
+                    + getName()
+                    + ": buffer_deadlock_max_rows="
+                    + limits.maxRows());
+          }
+          return false;
         }
         if (prefix == null) {
           prefix = new SpillingRowSet(1, directory, limits.batchRows());
         }
-        int room = limits.maxRows() - overflow;
-        if (room <= 0) {
-          remaining = 0;
-          if (confirmed) {
-            throw new IllegalStateException(
-                "Buffer cycle overflow limit reached on " + getName() + ": " + limits.maxRows());
-          }
-          return false;
-        }
-        int count = Math.min(Math.min(room, remaining), capacity);
+        final int count = (int) Math.min(room, Math.min(remaining, capacity));
         for (int i = 0; i < count; i++) {
           Object[] row = queue.getRowImmediate();
           if (row == null) {
@@ -277,7 +294,7 @@ public final class AdaptiveRowSet extends BaseRowSet {
     } else {
       row = timeout == 0 ? queue.getRowImmediate() : queue.getRow();
     }
-    if (remaining > 0 && (long) queue.size() + overflow <= lowWaterRows) {
+    if (remaining > 0 && queue.size() + overflow <= lowWaterRows) {
       remaining = 0;
     }
     return row;
@@ -306,7 +323,7 @@ public final class AdaptiveRowSet extends BaseRowSet {
 
   @Override
   public int size() {
-    return (int) Math.min(Integer.MAX_VALUE, (long) queue.size() + overflow);
+    return (int) Math.min(Integer.MAX_VALUE, queue.size() + overflow);
   }
 
   @Override

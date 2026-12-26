@@ -69,6 +69,8 @@ class LocalPipelineEngineTest {
     }
     assertFalse(config.isBufferDeadlockEagerSpill());
     assertEquals(256, config.getBufferDeadlockBatchRows());
+    assertEquals(0, config.getBufferDeadlockMaxRows());
+    assertEquals(0, config.getBufferDeadlockCreditRows());
     config.setBufferDeadlockBatchRows(37);
     config.setBufferDeadlockMaxRows(1234);
     config.setBufferDeadlockCreditRows(19);

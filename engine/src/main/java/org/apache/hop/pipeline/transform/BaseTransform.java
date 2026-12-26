@@ -179,6 +179,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   // An unpark can wake awaitAny, but does not end a native queue's timed operation.
   // Bound the time between mailbox checkpoints once a transform has registered a wait.
   private static final long RELIEF_CHECK_MILLIS = 2;
+  private static final long STALLED_INPUT_NANOS = TimeUnit.SECONDS.toNanos(1);
 
   private static final VarHandle LINES_READ;
   private static final VarHandle LINES_WRITTEN;
@@ -2358,6 +2359,20 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     return row;
   }
 
+  private void relieveStalledInputs(final IRowSet requiredInput) {
+    inputRowSetsLock.readLock().lock();
+    try {
+      for (final var input : inputRowSets) {
+        // Only consider sibling queues: the required input needs more rows, not more room.
+        if (input != requiredInput && input instanceof AdaptiveRowSet adaptive) {
+          adaptive.relieveStalledReader();
+        }
+      }
+    } finally {
+      inputRowSetsLock.readLock().unlock();
+    }
+  }
+
   public Object[] handleGetRowFrom(IRowSet rowSet) throws HopTransformException {
     // Are we pausing the transform? If so, stall forever...
     //
@@ -2397,10 +2412,16 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     final var graph = currentWaitGraph();
     rowData = graph == null ? rowSet.getRow() : rowSet.getRowImmediate();
     if (rowData == null && !rowSet.isDone()) {
+      final long waitStarted = graph == null ? 0 : System.nanoTime();
       try (final var wait = graph == null ? null : graph.reading(List.of(rowSet))) {
         while (rowData == null && !rowSet.isDone() && !stopped.get()) {
           if (wait != null) {
             wait.serviceRelief();
+            if (System.nanoTime() - waitStarted >= STALLED_INPUT_NANOS
+                && !rowSet.isDone()
+                && rowSet.size() == 0) {
+              relieveStalledInputs(rowSet);
+            }
           }
           rowData =
               wait == null

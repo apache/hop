@@ -232,9 +232,10 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       groupType = GuiWidgetGroupType.BOXES,
       group = BUFFER_GROUP,
       type = GuiElementType.TEXT,
-      label = BUFFER_LABEL + "Max.Label")
+      label = BUFFER_LABEL + "Max.Label",
+      toolTip = BUFFER_LABEL + "Max.ToolTip")
   @HopMetadataProperty(key = "buffer_deadlock_max_rows")
-  private int bufferDeadlockMaxRows = 1_000_000;
+  private int bufferDeadlockMaxRows;
 
   @GuiWidgetElement(
       id = "bufferDeadlockCreditRows",
@@ -243,9 +244,10 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       groupType = GuiWidgetGroupType.BOXES,
       group = BUFFER_GROUP,
       type = GuiElementType.TEXT,
-      label = BUFFER_LABEL + "Credit.Label")
+      label = BUFFER_LABEL + "Credit.Label",
+      toolTip = BUFFER_LABEL + "Credit.ToolTip")
   @HopMetadataProperty(key = "buffer_deadlock_credit_rows")
-  private int bufferDeadlockCreditRows = 256;
+  private int bufferDeadlockCreditRows;
 
   @GuiWidgetElement(
       id = "bufferDeadlockLowWaterPercent",
