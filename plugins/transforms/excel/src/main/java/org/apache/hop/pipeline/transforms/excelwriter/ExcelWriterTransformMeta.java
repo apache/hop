@@ -209,7 +209,7 @@ public class ExcelWriterTransformMeta
       IVariables variables,
       int transformNr,
       int splitNr,
-      boolean beamContext,
+      boolean parallelCopy,
       String transformId,
       int bundleNr) {
     SimpleDateFormat daf = new SimpleDateFormat();
@@ -242,7 +242,7 @@ public class ExcelWriterTransformMeta
     if (file.getSplitEvery() > 0) {
       retval += "_" + splitNr;
     }
-    if (beamContext) {
+    if (parallelCopy) {
       retval += "_" + transformId + "_" + bundleNr;
     }
 

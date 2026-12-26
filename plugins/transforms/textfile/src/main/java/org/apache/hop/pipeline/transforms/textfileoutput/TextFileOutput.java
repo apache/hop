@@ -456,7 +456,7 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
           coll.forEachOpenStream(this::collectDataVolumeOut);
           // Emit FILE_IO WRITE lineage for each output file before it is closed. This is the
           // normal end-of-stream path; dispose()/close() is a safety-net for abrupt teardowns.
-          if (!data.isBeamContext()) {
+          if (!data.isBundled()) {
             if (LineageSinkRoutes.isEnabled(this)) {
               coll.forEachOpenFile(this::emitWriteLineageForOpenStream);
             }
@@ -874,9 +874,9 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
         getCopy(),
         getPartitionId(),
         data.splitnr,
-        data.isBeamContext(),
+        isParallelCopy(),
         getLogChannelId(),
-        data.getBeamBundleNr(),
+        data.getBundleNr(),
         ziparchive,
         meta);
   }
@@ -937,7 +937,7 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
           written = cos.getCount();
         }
         collectDataVolumeOut(fs);
-        if (!data.isBeamContext() && written > 0 && LineageSinkRoutes.isEnabled(this)) {
+        if (!data.isBundled() && written > 0 && LineageSinkRoutes.isEnabled(this)) {
           try {
             FileObject outFile = HopVfs.getFileObject(filename, this);
             LineageFileIoEmitter.emitTransformFileIo(
@@ -1137,7 +1137,7 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
       // Emit FILE_IO WRITE lineage for any still-open output streams before they are closed.
       // closeFile(String) already handles rolled / split files mid-pipeline; this covers the
       // common case of a single (or final) output file closed only at dispose time.
-      if (!data.isBeamContext()) {
+      if (!data.isBundled()) {
         if (LineageSinkRoutes.isEnabled(this)) {
           coll.forEachOpenFile(this::emitWriteLineageForOpenStream);
         }
@@ -1307,7 +1307,7 @@ public class TextFileOutput extends BaseTransform<TextFileOutputMeta, TextFileOu
 
   @Override
   public void batchComplete() throws HopException {
-    if (!data.isBeamContext()) {
+    if (!data.isBundled()) {
       try {
         close();
       } catch (IOException e) {

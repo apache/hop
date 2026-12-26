@@ -353,7 +353,7 @@ public class AvroOutput extends BaseTransform<AvroOutputMeta, AvroOutputData> {
         schemaWriter.close();
         long schemaWritten = countingStream.getCount();
         addDataVolumeOut(schemaWritten);
-        if (!data.isBeamContext() && schemaWritten > 0 && LineageSinkRoutes.isEnabled(this)) {
+        if (!data.isBundled() && schemaWritten > 0 && LineageSinkRoutes.isEnabled(this)) {
           try {
             FileObject schemaFile = HopVfs.getFileObject(schemaFileName, variables);
             LineageFileIoEmitter.emitTransformFileIo(
@@ -606,9 +606,9 @@ public class AvroOutput extends BaseTransform<AvroOutputMeta, AvroOutputData> {
         this,
         getCopy(),
         getPartitionId(),
-        data.isBeamContext(),
+        isParallelCopy(),
         getLogChannelId(),
-        data.getBeamBundleNr());
+        data.getBundleNr());
   }
 
   public void openNewFile(String baseFilename) throws HopException {
@@ -665,7 +665,7 @@ public class AvroOutput extends BaseTransform<AvroOutputMeta, AvroOutputData> {
         if (data.countingOutputStream != null) {
           long written = data.countingOutputStream.getCount();
           addDataVolumeOut(written);
-          if (!data.isBeamContext()
+          if (!data.isBundled()
               && written > 0
               && data.outputDataFilename != null
               && LineageSinkRoutes.isEnabled(this)) {
@@ -762,7 +762,7 @@ public class AvroOutput extends BaseTransform<AvroOutputMeta, AvroOutputData> {
 
   @Override
   public void batchComplete() throws HopException {
-    if (!data.isBeamContext()) {
+    if (!data.isBundled()) {
       closeOutput();
     }
   }

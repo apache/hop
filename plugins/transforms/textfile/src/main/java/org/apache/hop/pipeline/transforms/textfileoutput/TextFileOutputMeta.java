@@ -437,7 +437,7 @@ public class TextFileOutputMeta extends BaseTransformMeta<TextFileOutput, TextFi
       int transformnr,
       String partnr,
       int splitnr,
-      boolean beamContext,
+      boolean parallelCopy,
       String transformId,
       int bundleNr,
       boolean ziparchive,
@@ -452,7 +452,7 @@ public class TextFileOutputMeta extends BaseTransformMeta<TextFileOutput, TextFi
         Integer.toString(transformnr),
         partnr,
         Integer.toString(splitnr),
-        beamContext,
+        parallelCopy,
         transformId,
         bundleNr,
         new Date(),
@@ -782,7 +782,7 @@ public class TextFileOutputMeta extends BaseTransformMeta<TextFileOutput, TextFi
       final String transformNr,
       final String partNr,
       final String splitNr,
-      final boolean beamContext,
+      final boolean parallelCopy,
       final String transformId,
       final int bundleNr,
       final Date date,
@@ -794,7 +794,7 @@ public class TextFileOutputMeta extends BaseTransformMeta<TextFileOutput, TextFi
         transformNr,
         partNr,
         splitNr,
-        beamContext,
+        parallelCopy,
         transformId,
         bundleNr,
         date,
@@ -809,7 +809,7 @@ public class TextFileOutputMeta extends BaseTransformMeta<TextFileOutput, TextFi
       final String transformNr,
       final String partNr,
       final String splitNr,
-      final boolean beamContext,
+      final boolean parallelCopy,
       final String transformId,
       final int bundleNr,
       final Date date,
@@ -823,7 +823,7 @@ public class TextFileOutputMeta extends BaseTransformMeta<TextFileOutput, TextFi
         transformNr,
         partNr,
         splitNr,
-        beamContext,
+        parallelCopy,
         transformId,
         bundleNr,
         date,
@@ -839,7 +839,7 @@ public class TextFileOutputMeta extends BaseTransformMeta<TextFileOutput, TextFi
       final String transformNr,
       final String partNr,
       final String splitNr,
-      final boolean beamContext,
+      final boolean parallelCopy,
       final String transformId,
       final int bundleNr,
       final Date date,
@@ -888,9 +888,9 @@ public class TextFileOutputMeta extends BaseTransformMeta<TextFileOutput, TextFi
     if (meta.getSplitEvery(variables) > 0) {
       retval += "_" + splitNr;
     }
-    // In a Beam context, always add the transform ID and bundle number
+    // A parallel copy always adds the transform ID and bundle number
     //
-    if (beamContext) {
+    if (parallelCopy) {
       retval += "_" + transformId + "_" + bundleNr;
     }
 

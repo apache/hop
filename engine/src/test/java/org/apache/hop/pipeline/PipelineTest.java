@@ -392,7 +392,7 @@ class PipelineTest {
         @Override
         public boolean init() {
           inits.incrementAndGet();
-          bundleAtInit.set(data.isBeamContext() ? data.getBeamBundleNr() : 0);
+          bundleAtInit.set(data.isBundled() ? data.getBundleNr() : 0);
           return super.init();
         }
       };

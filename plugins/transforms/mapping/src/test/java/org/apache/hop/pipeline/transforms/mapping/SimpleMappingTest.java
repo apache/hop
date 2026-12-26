@@ -370,7 +370,7 @@ class SimpleMappingTest {
     when(transformMockHelper.iTransformMeta.isNoInput()).thenReturn(false);
     when(transformMockHelper.iTransformMeta.isNoOutput()).thenReturn(true);
     simpleMpData.mappingOutput = null;
-    simpleMpData.setBeamContext(true);
+    simpleMpData.setBundled(true);
     SingleThreadedPipelineExecutor executor = mock(SingleThreadedPipelineExecutor.class);
     simpleMpData.executor = executor;
 
@@ -388,7 +388,7 @@ class SimpleMappingTest {
   /** The end of a Beam bundle completes the batch of the mapping too. */
   @Test
   void onBeamTheBatchOfTheMappingCompletesWithTheBundle() throws HopException {
-    simpleMpData.setBeamContext(true);
+    simpleMpData.setBundled(true);
     SingleThreadedPipelineExecutor executor = mock(SingleThreadedPipelineExecutor.class);
     simpleMpData.executor = executor;
 

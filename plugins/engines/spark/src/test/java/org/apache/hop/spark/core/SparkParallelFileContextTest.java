@@ -32,7 +32,7 @@ import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-/** Partition-scoped Internal.Transform.* and beamContext for classic I/O on native Spark. */
+/** Partition-scoped Internal.Transform.* and the bundle marking for classic I/O on native Spark. */
 class SparkParallelFileContextTest {
 
   @BeforeAll
@@ -53,7 +53,7 @@ class SparkParallelFileContextTest {
   }
 
   @Test
-  void sparkParallelFileContextSetsBeamContextAndOverridesId() throws Exception {
+  void sparkParallelFileContextMarksBundlesAndOverridesId() throws Exception {
     PipelineMeta pipelineMeta = new PipelineMeta();
     pipelineMeta.setName("writer");
     TransformMeta dummyTm = new TransformMeta("writer", new DummyMeta());
@@ -77,8 +77,8 @@ class SparkParallelFileContextTest {
     HopMapPartitionsFn.applySparkParallelFileContext(pipeline, "writer", 2);
 
     var combi = pipeline.getTransforms().get(0);
-    assertTrue(combi.data.isBeamContext());
-    assertEquals(2, combi.data.getBeamBundleNr());
+    assertTrue(combi.data.isBundled());
+    assertEquals(2, combi.data.getBundleNr());
     assertEquals("writer-2", combi.transform.getVariable(Const.INTERNAL_VARIABLE_TRANSFORM_ID));
     assertEquals("2", combi.transform.getVariable(Const.INTERNAL_VARIABLE_TRANSFORM_COPYNR));
     assertEquals("2", combi.transform.getVariable(Const.INTERNAL_VARIABLE_TRANSFORM_BUNDLE_NR));
