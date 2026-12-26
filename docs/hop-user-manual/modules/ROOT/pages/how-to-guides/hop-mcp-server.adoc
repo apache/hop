@@ -33,7 +33,7 @@ The steps were tested with Hop 2.21 and Claude Code on Linux.
 
 * A Hop client, version 2.21 or later.
 * A project. The examples use `samples`: replace it with your own project name.
-* An MCP client, such as Claude Code, Claude Desktop or Cursor, on the same machine as Hop.
+* An MCP client, such as Claude Code, Claude Desktop or Cursor, on the same machine as Hop, or the xref:hop-gui/perspective-ai-advisor.adoc[AI Assistant] of Hop GUI.
 To serve clients on other machines, see <<_serve_a_team_over_http>>.
 
 == How it works
@@ -127,6 +127,28 @@ Clients that take a JSON configuration, such as Claude Desktop and Cursor, get t
 On Windows, double the backslashes in the path: `"command": "C:\\hop\\hop.bat"`.
 
 Restart the client after you change its configuration.
+
+=== The AI Assistant of Hop GUI
+
+The xref:hop-gui/perspective-ai-advisor.adoc[AI Assistant] in Hop GUI can use the same server to look things up while it answers.
+It has to be enabled, with an xref:metadata-types/ai-provider.adoc[AI Provider] whose model can call tools.
+
+. In the *Metadata* perspective, create an *MCP Server Connection* named `hop`.
+. On the *Server* tab, choose the transport *STDIO (start a process)*.
+Enter the full path of `hop`, such as `/opt/hop/hop`, as the *Command*, and these *Arguments*, one per row: `mcp`, `serve`, `-n`, `default`, `-j` and `+${HOP_PROJECT_NAME}+`.
+Hop fills in the name of the open project.
+. On the *Tools* tab, check *Use in the AI Assistant*.
+. Click *Test*: it starts the server and lists its tools, all marked `(read-only)`. Then save the connection.
+
+Open a pipeline or workflow and ask the AI Assistant a question.
+The first time, it shows the command and asks whether to allow the server.
+Each tool the model calls is listed under your question.
+A question gets 10 tool calls by default: raise *MCP tool calls per question* in Configuration → *Plugins* → *AI Assistant* when an answer stops short.
+
+Use the read-only MCP configuration `default` here: the AI Assistant proposes changes itself, in its own review dialog, and doesn't need the propose tools of the server.
+Hop starts the server with the environment of Hop GUI, so it uses the same configuration folder.
+In Hop Web, the AI Assistant can't start a server.
+See xref:metadata-types/mcp-server-connection.adoc[MCP Server Connection] and xref:hop-gui/perspective-ai-advisor.adoc#mcp-tools[AI Assistant: MCP tools].
 
 === The Hop configuration folder
 
