@@ -48,11 +48,12 @@
             <artifactId>py4j</artifactId>
             <scope>provided</scope>
         </dependency>
-        <!-- JUnit 4 API needed by org.eclipse.jgit.junit.RepositoryTestCase (TemporaryFolder, etc.) -->
+        <!-- junit-jupiter is inherited from the root pom. hop-action-success provides a real
+             action plugin to register in the test environment. -->
         <dependency>
-            <groupId>junit</groupId>
-            <artifactId>junit</artifactId>
-            <version>4.13.2</version>
+            <groupId>org.apache.hop</groupId>
+            <artifactId>hop-action-success</artifactId>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
