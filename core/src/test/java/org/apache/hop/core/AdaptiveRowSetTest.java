@@ -1,0 +1,226 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package org.apache.hop.core;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.DataOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.apache.hop.core.exception.HopFileException;
+import org.apache.hop.core.row.RowMeta;
+import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class AdaptiveRowSetTest {
+
+  @TempDir Path directory;
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void zeroMaxAllowsRepeatedGrantsOfOneQueueCapacity(boolean lockFree) {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            2, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 0, 0, 50));
+    try {
+      for (long i = 0; i < 6; i += 2) {
+        assertTrue(queue.putRow(meta, new Object[] {i}));
+        assertTrue(queue.putRow(meta, new Object[] {i + 1}));
+        assertTrue(queue.relieve(true));
+        assertFalse(queue.hasReliefCredit());
+        assertEquals(i + 2, queue.getRelievedRows());
+      }
+      for (long i = 0; i < 6; i++) {
+        assertEquals(i, queue.getRowImmediate()[0]);
+      }
+    } finally {
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void stalledReaderHonorsCapWithoutFailingOnSlowInput(boolean lockFree) {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            1, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 1, 0, 50));
+    try {
+      assertTrue(queue.putRow(meta, new Object[] {0L}));
+      assertFalse(queue.relieveStalledReader());
+      queue.bindReader();
+      assertTrue(queue.relieveStalledReader());
+      assertTrue(queue.putRow(meta, new Object[] {1L}));
+      assertFalse(queue.relieveStalledReader());
+      final var failure = assertThrows(IllegalStateException.class, () -> queue.relieve(true));
+      assertTrue(failure.getMessage().contains("buffer_deadlock_max_rows=1"));
+      assertEquals(0L, queue.getRowImmediate()[0]);
+      assertTrue(queue.relieveStalledReader());
+      assertEquals(1L, queue.getRowImmediate()[0]);
+    } finally {
+      queue.releaseReader();
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void closeClearsSpillWithoutWaitingForBoundReaderToExit(boolean lockFree) throws Exception {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            3, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 8, 3, 50));
+    queue.bindReader();
+    try (var workers = Executors.newSingleThreadExecutor()) {
+      try {
+        for (long i = 0; i < 3; i++) {
+          assertTrue(queue.putRow(meta, new Object[] {i}));
+        }
+        assertTrue(queue.relieve(true));
+        assertTrue(queue.getPersistedRowCount() > 0);
+        assertTrue(queue.putRow(meta, new Object[] {3L}));
+        workers.submit(queue::close).get(5, TimeUnit.SECONDS);
+        assertTrue(queue.isDone());
+        assertNull(queue.getRowImmediate());
+        assertFalse(queue.putRow(meta, new Object[] {4L}));
+        try (var files = Files.list(directory)) {
+          assertEquals(0, files.count());
+        }
+      } finally {
+        queue.releaseReader();
+      }
+    } finally {
+      queue.close();
+    }
+    assertEquals(0, queue.size());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void repeatedTransfersPreserveEachProducersSequence(boolean lockFree) throws Exception {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("producer"));
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            4, lockFree, directory.toString(), new AdaptiveRowSet.Limits(3, 16, 4, 50));
+    try (var workers = Executors.newFixedThreadPool(2)) {
+      for (int round = 0; round < 20; round++) {
+        final var first = workers.submit(() -> writePair(queue, meta, 0L));
+        final var second = workers.submit(() -> writePair(queue, meta, 1L));
+        first.get(5, TimeUnit.SECONDS);
+        second.get(5, TimeUnit.SECONDS);
+        assertTrue(workers.submit(() -> queue.relieve(true)).get(5, TimeUnit.SECONDS));
+        assertTrue(queue.putRow(meta, new Object[] {0L, 2L}));
+        final long[] next = {0, 0};
+        for (int i = 0; i < 5; i++) {
+          final var row = queue.getRowImmediate();
+          assertEquals(next[Math.toIntExact((Long) row[0])]++, row[1]);
+        }
+        assertEquals(3L, next[0]);
+        assertEquals(2L, next[1]);
+        assertNull(queue.getRowImmediate());
+      }
+      assertEquals(80L, queue.getRelievedRows());
+    } finally {
+      queue.close();
+    }
+  }
+
+  private static void writePair(AdaptiveRowSet queue, RowMeta meta, long producer) {
+    assertTrue(queue.putRow(meta, new Object[] {producer, 0L}));
+    assertTrue(queue.putRow(meta, new Object[] {producer, 1L}));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void consumerCannotOvertakeAPrefixBeingTransferred(boolean lockFree) throws Exception {
+    final var serializing = new CountDownLatch(1);
+    final var allowTransfer = new CountDownLatch(1);
+    final var consumerStarted = new CountDownLatch(1);
+    final var meta =
+        new RowMeta() {
+          @Override
+          public void writeData(DataOutputStream output, Object[] row) throws HopFileException {
+            serializing.countDown();
+            try {
+              if (!allowTransfer.await(10, TimeUnit.SECONDS)) {
+                throw new HopFileException("Timed out waiting to resume transfer");
+              }
+            } catch (InterruptedException e) {
+              Thread.currentThread().interrupt();
+              throw new HopFileException(e);
+            }
+            super.writeData(output, row);
+          }
+        };
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            3, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 8, 2, 50));
+
+    try (var workers = Executors.newFixedThreadPool(2)) {
+      try {
+        for (long value = 1; value <= 3; value++) {
+          assertTrue(queue.putRow(meta, new Object[] {value}));
+        }
+        final var relief = workers.submit(() -> queue.relieve(true));
+        assertTrue(serializing.await(5, TimeUnit.SECONDS));
+        assertTrue(queue.putRow(meta, new Object[] {4L}));
+        assertTrue(queue.putRow(meta, new Object[] {5L}));
+        final var consumer =
+            workers.submit(
+                () -> {
+                  consumerStarted.countDown();
+                  final var result = new Object[5];
+                  for (int i = 0; i < result.length; i++) {
+                    result[i] = queue.getRowImmediate()[0];
+                  }
+                  return result;
+                });
+        assertTrue(consumerStarted.await(5, TimeUnit.SECONDS));
+        assertThrows(TimeoutException.class, () -> consumer.get(100, TimeUnit.MILLISECONDS));
+        allowTransfer.countDown();
+        assertTrue(relief.get(5, TimeUnit.SECONDS));
+        final var rows = consumer.get(5, TimeUnit.SECONDS);
+        for (int i = 0; i < rows.length; i++) {
+          assertEquals(i + 1L, rows[i]);
+        }
+        assertNull(queue.getRowImmediate());
+        assertEquals(2, queue.getRelievedRows());
+      } finally {
+        allowTransfer.countDown();
+      }
+    } finally {
+      queue.close();
+    }
+  }
+}

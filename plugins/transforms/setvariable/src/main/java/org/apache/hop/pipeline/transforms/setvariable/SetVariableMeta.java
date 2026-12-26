@@ -30,6 +30,8 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -46,7 +48,24 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/setvariable.html",
     // Must match SparkConst.PLUGIN_ID — do not import engines-spark from transform modules.
     excludedEngines = {"SparkPipelineEngine"})
-public class SetVariableMeta extends BaseTransformMeta<SetVariable, SetVariableData> {
+public class SetVariableMeta extends BaseTransformMeta<SetVariable, SetVariableData>
+    implements BufferDeadlockCapabilities {
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
+  }
+
+  @Override
+  public OutputBound bufferOutputBound() {
+    return OutputBound.PER_INPUT;
+  }
+
+  @Override
+  public StaticRow bufferOutputRow(List<StaticRow> inputs, String name) {
+    return StaticRow.singleInput(inputs);
+  }
+
   private static final Class<?> PKG = SetVariableMeta.class;
 
   @HopMetadataProperty(groupKey = "fields", key = "field")

@@ -1,0 +1,32 @@
+{
+  "base_filename": "golden-stream-lookup-buffer-deadlock-simple-mapping.csv",
+  "name": "golden-stream-lookup-buffer-deadlock-simple-mapping",
+  "description": "Expected Stream Lookup row count and lookup value with Stream Lookup with 60,000 rows and Simple Mapping on the main branch",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_format": "",
+      "field_name": "group"
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_format": "####0;-####0",
+      "field_name": "row_count"
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": -1,
+      "field_format": "",
+      "field_name": "value2"
+    }
+  ],
+  "folder_name": ""
+}

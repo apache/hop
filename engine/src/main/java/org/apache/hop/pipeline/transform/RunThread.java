@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transform;
 
 import java.util.Date;
 import java.util.List;
+import org.apache.hop.core.AdaptiveRowSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.failure.FailurePhase;
 import org.apache.hop.core.logging.HopLogStore;
@@ -66,8 +67,12 @@ public class RunThread implements Runnable {
   @SuppressWarnings({"java:S4507", "java:S1143"})
   private void runActivated() {
     Throwable failure = null;
+    List<AdaptiveRowSet> ownedInputs = List.of();
     try {
       transform.setRunning(true);
+      if (transform instanceof BaseTransform<?, ?> base) {
+        ownedInputs = base.bindAdaptiveInputs();
+      }
       transform.setExecutionStartDate(new Date());
       transform.getLogChannel().snap(Metrics.METRIC_TRANSFORM_EXECUTION_START);
 
@@ -200,7 +205,11 @@ public class RunThread implements Runnable {
           }
         } finally {
           try {
-            combi.announceDisposal();
+            try {
+              ownedInputs.forEach(AdaptiveRowSet::releaseReader);
+            } finally {
+              combi.announceDisposal();
+            }
           } finally {
             transform.markStop();
           }

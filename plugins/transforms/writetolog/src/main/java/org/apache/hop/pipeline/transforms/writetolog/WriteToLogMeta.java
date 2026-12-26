@@ -38,6 +38,8 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.w3c.dom.Node;
@@ -53,7 +55,24 @@ import org.w3c.dom.Node;
 @GuiPlugin
 @Getter
 @Setter
-public class WriteToLogMeta extends BaseTransformMeta<WriteToLog, WriteToLogData> {
+public class WriteToLogMeta extends BaseTransformMeta<WriteToLog, WriteToLogData>
+    implements BufferDeadlockCapabilities {
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
+  }
+
+  @Override
+  public OutputBound bufferOutputBound() {
+    return OutputBound.PER_INPUT;
+  }
+
+  @Override
+  public StaticRow bufferOutputRow(List<StaticRow> inputs, String name) {
+    return StaticRow.singleInput(inputs);
+  }
+
   private static final Class<?> PKG = WriteToLogMeta.class;
 
   public static final String GUI_PLUGIN_ELEMENT_PARENT_ID = "WRITE_TO_LOG_DIALOG_OPTIONS";

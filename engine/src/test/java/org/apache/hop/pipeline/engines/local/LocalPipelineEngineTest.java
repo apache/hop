@@ -26,14 +26,18 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
+import com.fasterxml.jackson.core.JsonFactory;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.metadata.serializer.json.JsonMetadataParser;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.engine.EngineComponent.ComponentExecutionStatus;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransform;
@@ -45,6 +49,53 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 @ExtendWith(RestoreHopEngineEnvironmentExtension.class)
 class LocalPipelineEngineTest {
+
+  @Test
+  void overflowPolicyUsesFlatScalarsAndPreservesLegacySwitches() throws Exception {
+    final var type = PipelineRunConfiguration.class;
+    final var parser = new JsonMetadataParser<>(type, new MemoryMetadataProvider());
+    final var factory = new JsonFactory();
+    final LocalPipelineRunConfiguration config;
+    try (var input =
+        factory.createParser(
+            """
+        {"engineRunConfiguration":{"Local":{"detect_buffer_deadlocks":false,"mitigate_buffer_deadlocks":true,
+         "buffer_deadlock_spill_directory":"spill","future_scalar":123}}}
+        """)) {
+      input.nextToken();
+      config =
+          (LocalPipelineRunConfiguration)
+              parser.loadJsonObject(type, input).getEngineRunConfiguration();
+    }
+    assertFalse(config.isBufferDeadlockEagerSpill());
+    assertEquals(256, config.getBufferDeadlockBatchRows());
+    assertEquals(0, config.getBufferDeadlockMaxRows());
+    assertEquals(0, config.getBufferDeadlockCreditRows());
+    config.setBufferDeadlockBatchRows(37);
+    config.setBufferDeadlockMaxRows(1234);
+    config.setBufferDeadlockCreditRows(19);
+    config.setBufferDeadlockLowWaterPercent(15);
+    config.setBufferDeadlockEagerSpill(true);
+    final var wrapper = new PipelineRunConfiguration();
+    wrapper.setEngineRunConfiguration(new LocalPipelineRunConfiguration(config));
+    final var json = parser.getJsonObject(wrapper).toJSONString();
+    assertTrue(json.contains("\"buffer_deadlock_batch_rows\":37"), json);
+    assertTrue(json.contains("\"buffer_deadlock_eager_spill\":true"), json);
+    try (var input = factory.createParser(json)) {
+      input.nextToken();
+      final var loaded =
+          (LocalPipelineRunConfiguration)
+              parser.loadJsonObject(type, input).getEngineRunConfiguration();
+      assertFalse(loaded.isDetectBufferDeadlocks());
+      assertTrue(loaded.isMitigateBufferDeadlocks());
+      assertEquals("spill", loaded.getBufferDeadlockSpillDirectory());
+      assertTrue(loaded.isBufferDeadlockEagerSpill());
+      assertEquals(37, loaded.getBufferDeadlockBatchRows());
+      assertEquals(1234, loaded.getBufferDeadlockMaxRows());
+      assertEquals(19, loaded.getBufferDeadlockCreditRows());
+      assertEquals(15, loaded.getBufferDeadlockLowWaterPercent());
+    }
+  }
 
   @BeforeAll
   static void beforeClass() throws HopException {

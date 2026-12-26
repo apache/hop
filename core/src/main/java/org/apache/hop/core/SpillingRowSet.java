@@ -19,17 +19,19 @@ package org.apache.hop.core;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import org.apache.commons.vfs2.FileName;
 import org.apache.commons.vfs2.FileObject;
+import org.apache.commons.vfs2.FileSystem;
+import org.apache.commons.vfs2.FileSystemException;
 import org.apache.hop.core.exception.HopFileException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.vfs.HopVfs;
@@ -39,34 +41,38 @@ import org.jspecify.annotations.NonNull;
  * Bounded in-memory rowset that spills excess rows to temporary files instead of blocking the
  * producer when the memory capacity is full.
  *
- * <p>While the in-memory queue has room and nothing is waiting on disk, behaviour matches {@link
- * BlockingRowSet}. When the queue is full (or unread spilled rows already exist, so FIFO order must
- * be preserved), further {@link #putRow} calls serialize rows to a temp file and return {@code
- * true} without waiting on the consumer. {@link #size()} reports the in-memory size only so
- * existing backpressure heuristics on other hops are unchanged.
+ * <p>While the in-memory queue has room and no spill rows are pending, behaviour matches {@link
+ * BlockingRowSet}. Otherwise {@link #putRow} serializes rows in bounded batches without waiting on
+ * the consumer. A consumer catching up before completion drains the partial batch directly from
+ * memory. {@link #size()} reports an occupancy signal for flow control.
  *
  * <p>Temp files are created under a configurable directory (default: {@code java.io.tmpdir}) via
  * {@link HopVfs}.
  */
 public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, IRowSet {
 
+  private static final int DEFAULT_BATCH_ROWS = 256;
+  private static final int STREAM_BUFFER_BYTES = 65536;
+
   private final int capacity;
   private final String directory;
-  private final ArrayDeque<Object[]> memory;
-  private final Object lock = new Object();
-
-  /** Rows written to spill that have not yet been read back. */
-  private long unreadSpilled;
-
-  private final List<SpillSegment> segments = new ArrayList<>();
-  private SpillSegment writeSegment;
-  private int readSegmentIndex;
-  private long readRowsInSegment;
-
-  private boolean firstSpillLogged;
-  private volatile boolean spillIoFailed;
-
+  private final int batchRows;
   private final int timeoutGet;
+  private final Object lock = new Object();
+  private final ArrayDeque<Object[]> memory;
+
+  // All spill state is guarded by lock. No stream or FileObject survives a batch operation.
+  private final ArrayDeque<SpillSegment> segments = new ArrayDeque<>();
+  private final ArrayDeque<SpillFile> pendingDeletes = new ArrayDeque<>();
+  private IRowMeta tailMeta;
+  private int tailRows;
+  private ByteArrayOutputStream tailBytes;
+  private ArrayDeque<Object[]> readBatch = new ArrayDeque<>();
+  private long unreadSpilled;
+  private long spilledRowCount;
+  private long persistedRowCount;
+  private boolean hasSpilled;
+  private IllegalStateException failure;
 
   public SpillingRowSet(int maxSize) {
     this(maxSize, null);
@@ -77,16 +83,28 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
    * @param directory spill directory; null or blank uses {@code java.io.tmpdir}
    */
   public SpillingRowSet(int maxSize, String directory) {
-    super();
-    if (maxSize < 1) {
+    this(maxSize, directory, DEFAULT_BATCH_ROWS);
+  }
+
+  /**
+   * @param capacity in-memory capacity before spilling
+   * @param directory spill directory; null or blank uses {@code java.io.tmpdir}
+   * @param batchRows maximum rows staged, written or read in a single spill batch
+   */
+  public SpillingRowSet(int capacity, String directory, int batchRows) {
+    if (capacity < 1) {
       throw new IllegalArgumentException("SpillingRowSet capacity must be >= 1");
     }
-    this.capacity = maxSize;
+    if (batchRows < 1) {
+      throw new IllegalArgumentException("SpillingRowSet batchRows must be >= 1");
+    }
+    this.capacity = capacity;
+    this.batchRows = batchRows;
     this.directory =
         (directory == null || directory.isBlank())
             ? System.getProperty("java.io.tmpdir")
             : directory;
-    this.memory = new ArrayDeque<>(Math.min(maxSize, 1024));
+    this.memory = new ArrayDeque<>(Math.min(capacity, 1024));
     this.timeoutGet =
         Const.toInt(System.getProperty(Const.HOP_ROWSET_GET_TIMEOUT), Const.TIMEOUT_GET_MILLIS);
   }
@@ -98,24 +116,40 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
 
   @Override
   public boolean putRowWait(IRowMeta rowMeta, Object[] rowData, long time, TimeUnit tu) {
-    if (rowMeta == null || rowData == null || spillIoFailed) {
+    if (rowMeta == null || rowData == null) {
       return false;
     }
     synchronized (lock) {
+      retryDeletes(1);
+      if (failure != null) {
+        throw failure;
+      }
+      if (Thread.currentThread().isInterrupted()) {
+        return false;
+      }
       try {
         this.rowMeta = rowMeta;
         if (unreadSpilled == 0 && memory.size() < capacity) {
           memory.addLast(rowData);
         } else {
-          spillRow(rowMeta, rowData);
+          if (tailMeta != rowMeta) {
+            sealTail();
+            tailMeta = rowMeta;
+            tailBytes = new ByteArrayOutputStream();
+          }
+          // Serialize now, so a caller can reuse its overflow row array after putRow returns.
+          rowMeta.writeData(new DataOutputStream(tailBytes), rowData);
+          if (++tailRows == batchRows) {
+            sealTail();
+          }
           unreadSpilled++;
+          spilledRowCount++;
+          hasSpilled = true;
         }
         lock.notifyAll();
         return true;
       } catch (Exception e) {
-        spillIoFailed = true;
-        lock.notifyAll();
-        return false;
+        throw failSpill(e);
       }
     }
   }
@@ -137,14 +171,11 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
     long deadlineNanos = System.nanoTime() + tu.toNanos(timeout);
     synchronized (lock) {
       while (true) {
-        Object[] row = takeAvailable();
+        final var row = takeAvailable();
         if (row != null) {
           return row;
         }
-        if (spillIoFailed) {
-          return null;
-        }
-        if (isDone() && memory.isEmpty() && unreadSpilled == 0) {
+        if (isDone() || Thread.currentThread().isInterrupted()) {
           return null;
         }
         long remaining = deadlineNanos - System.nanoTime();
@@ -178,8 +209,7 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
   @Override
   public int size() {
     synchronized (lock) {
-      long pending = memory.size() + unreadSpilled;
-      if (pending <= 0L) {
+      if (memory.isEmpty() && unreadSpilled == 0) {
         return 0;
       }
       // Stay strictly below upperBufferBoundary (0.99 * capacity) and above lower (0.01 * capacity)
@@ -194,28 +224,30 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
 
   @Override
   public void setDone() {
-    super.setDone();
     synchronized (lock) {
-      closeWriteSegmentQuietly();
-      lock.notifyAll();
+      try {
+        retryDeletes(1);
+        if (failure == null && !Thread.currentThread().isInterrupted()) {
+          sealTail();
+        }
+      } catch (Exception e) {
+        throw failSpill(e);
+      } finally {
+        super.setDone();
+        lock.notifyAll();
+      }
     }
   }
 
   @Override
   public void clear() {
     synchronized (lock) {
-      memory.clear();
-      closeWriteSegmentQuietly();
-      closeReadQuietly();
-      deleteAllSegments();
-      segments.clear();
-      writeSegment = null;
-      readSegmentIndex = 0;
-      readRowsInSegment = 0;
-      unreadSpilled = 0;
-      spillIoFailed = false;
-      firstSpillLogged = false;
+      discardRows();
+      retryDeletes(pendingDeletes.size());
+      failure = null;
+      hasSpilled = false;
       done.set(false);
+      lock.notifyAll();
     }
   }
 
@@ -224,7 +256,24 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
     return true;
   }
 
-  /** For tests: rows still only on disk. */
+  /**
+   * Returns the cumulative number of accepted rows routed through spill storage, including staged
+   * rows. Reading rows or clearing the row set does not reset this count.
+   */
+  public long getSpilledRowCount() {
+    synchronized (lock) {
+      return spilledRowCount;
+    }
+  }
+
+  /** Rows in successfully closed VFS segments, excluding batches drained from memory. */
+  public long getPersistedRowCount() {
+    synchronized (lock) {
+      return persistedRowCount;
+    }
+  }
+
+  /** For tests: unread rows routed through spill storage. */
   long getUnreadSpilled() {
     synchronized (lock) {
       return unreadSpilled;
@@ -233,124 +282,134 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
 
   boolean hasSpilled() {
     synchronized (lock) {
-      return firstSpillLogged || !segments.isEmpty();
+      return hasSpilled;
     }
   }
 
   private Object[] takeAvailable() {
-    Object[] row = memory.pollFirst();
-    if (row != null) {
+    retryDeletes(1);
+    if (failure != null) {
+      throw failure;
+    }
+    if (Thread.currentThread().isInterrupted()) {
+      return null;
+    }
+    final var row = memory.pollFirst();
+    if (row != null || unreadSpilled == 0) {
       return row;
     }
-    if (unreadSpilled > 0) {
-      try {
-        row = readSpilledRow();
-        if (row != null) {
-          unreadSpilled--;
+    try {
+      if (readBatch.isEmpty()) {
+        if (segments.isEmpty()) {
+          try (final var input =
+              new DataInputStream(new ByteArrayInputStream(tailBytes.toByteArray()))) {
+            for (int i = 0; i < tailRows; i++) {
+              readBatch.addLast(tailMeta.readData(input));
+            }
+          }
+          resetTail();
+        } else {
+          readNextSegment();
         }
-        return row;
-      } catch (Exception e) {
-        spillIoFailed = true;
+      }
+      if (Thread.currentThread().isInterrupted()) {
         return null;
       }
-    }
-    return null;
-  }
-
-  private void spillRow(IRowMeta meta, Object[] row) throws HopFileException, IOException {
-    if (writeSegment == null || writeSegment.closedForWrite) {
-      openNewWriteSegment();
-    }
-    meta.writeData(writeSegment.output, row);
-    writeSegment.rowCount++;
-    firstSpillLogged = true;
-  }
-
-  private void openNewWriteSegment() throws HopFileException, IOException {
-    closeWriteSegmentQuietly();
-    FileObject file = HopVfs.createTempFile("spilling-rowset", ".tmp", directory);
-    // Belt-and-suspenders if the JVM exits without pipeline cleanup (kill -9 still loses these).
-    try {
-      new File(file.getName().getPath()).deleteOnExit();
+      unreadSpilled--;
+      return readBatch.removeFirst();
     } catch (Exception e) {
-      // non-local VFS or path mapping issues — pipeline cleanupRowSets still deletes via VFS
+      throw failSpill(e);
     }
-    OutputStream os = HopVfs.getOutputStream(file, false);
-    DataOutputStream dos = new DataOutputStream(new BufferedOutputStream(os, 65536));
-    writeSegment = new SpillSegment(file, dos);
-    segments.add(writeSegment);
   }
 
-  private Object[] readSpilledRow() throws HopFileException, IOException {
-    closeWriteSegmentQuietly();
-
-    while (readSegmentIndex < segments.size()) {
-      SpillSegment segment = segments.get(readSegmentIndex);
-      if (segment.input == null) {
-        InputStream is = HopVfs.getInputStream(segment.file);
-        segment.input = new DataInputStream(new BufferedInputStream(is, 65536));
+  private void sealTail() throws HopFileException, IOException {
+    if (tailRows == 0) {
+      return;
+    }
+    final SpillFile location;
+    try (final var file = HopVfs.createTempFile("spilling-rowset", ".tmp", directory)) {
+      location = new SpillFile(file.getFileSystem(), file.getName());
+      // Register before opening: even a failed open/write/close may have created a file.
+      pendingDeletes.addLast(location);
+      ShutdownCleanup.FILES.add(location);
+      try (final var output =
+          new BufferedOutputStream(HopVfs.getOutputStream(file, false), STREAM_BUFFER_BYTES)) {
+        tailBytes.writeTo(output);
       }
-      if (readRowsInSegment < segment.rowCount) {
-        Object[] row = rowMeta.readData(segment.input);
-        readRowsInSegment++;
-        return row;
+    }
+    // Publish only after both the output stream and the FileObject successfully close.
+    segments.addLast(new SpillSegment(location, tailMeta, tailRows));
+    persistedRowCount += tailRows;
+    pendingDeletes.removeLast();
+    resetTail();
+  }
+
+  private void readNextSegment() throws IOException, HopFileException {
+    final var segment = segments.getFirst();
+    final var rows = new ArrayDeque<Object[]>(segment.rows());
+    try (final var file = segment.location().resolve();
+        final var input =
+            new DataInputStream(
+                new BufferedInputStream(HopVfs.getInputStream(file), STREAM_BUFFER_BYTES))) {
+      for (int i = 0; i < segment.rows(); i++) {
+        rows.addLast(segment.meta().readData(input));
       }
-      // Segment exhausted
-      closeSegmentInput(segment);
-      deleteSegmentFile(segment);
-      readSegmentIndex++;
-      readRowsInSegment = 0;
     }
-    return null;
+    readBatch = rows;
+    segments.removeFirst();
+    deleteOrDefer(segment.location());
   }
 
-  private void closeWriteSegmentQuietly() {
-    if (writeSegment != null && !writeSegment.closedForWrite) {
-      try {
-        writeSegment.output.flush();
-        writeSegment.output.close();
-      } catch (IOException e) {
-        // ignore on close
+  private void resetTail() {
+    tailMeta = null;
+    tailRows = 0;
+    tailBytes = null;
+  }
+
+  private void discardRows() {
+    memory.clear();
+    readBatch.clear();
+    resetTail();
+    while (!segments.isEmpty()) {
+      pendingDeletes.addLast(segments.removeFirst().location());
+    }
+    unreadSpilled = 0;
+  }
+
+  private IllegalStateException failSpill(Exception error) {
+    failure =
+        new IllegalStateException("Could not store or read a spill batch on " + getName(), error);
+    discardRows();
+    retryDeletes(pendingDeletes.size());
+    super.setDone();
+    lock.notifyAll();
+    return failure;
+  }
+
+  private void retryDeletes(int limit) {
+    for (int i = 0;
+        i < limit && !pendingDeletes.isEmpty() && !Thread.currentThread().isInterrupted();
+        i++) {
+      deleteOrDefer(pendingDeletes.removeFirst());
+    }
+  }
+
+  private void deleteOrDefer(SpillFile location) {
+    if (Thread.currentThread().isInterrupted() || !deleteSpillFile(location)) {
+      pendingDeletes.addLast(location);
+    }
+  }
+
+  private static boolean deleteSpillFile(SpillFile location) {
+    try (final var file = location.resolve()) {
+      if (!file.delete() && file.exists()) {
+        return false;
       }
-      writeSegment.closedForWrite = true;
-      writeSegment.output = null;
+    } catch (Exception e) {
+      return false;
     }
-  }
-
-  private void closeReadQuietly() {
-    for (SpillSegment segment : segments) {
-      closeSegmentInput(segment);
-    }
-  }
-
-  private static void closeSegmentInput(SpillSegment segment) {
-    if (segment.input != null) {
-      try {
-        segment.input.close();
-      } catch (IOException e) {
-        // ignore
-      }
-      segment.input = null;
-    }
-  }
-
-  private void deleteAllSegments() {
-    for (SpillSegment segment : segments) {
-      deleteSegmentFile(segment);
-    }
-  }
-
-  private static void deleteSegmentFile(SpillSegment segment) {
-    if (segment.file != null) {
-      try {
-        if (segment.file.exists()) {
-          segment.file.delete();
-        }
-      } catch (Exception e) {
-        // best-effort cleanup
-      }
-      segment.file = null;
-    }
+    ShutdownCleanup.FILES.remove(location);
+    return true;
   }
 
   @Override
@@ -358,16 +417,26 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
     return super.compareTo(rowSet);
   }
 
-  private static final class SpillSegment {
-    private FileObject file;
-    private DataOutputStream output;
-    private DataInputStream input;
-    private long rowCount;
-    private boolean closedForWrite;
+  private record SpillSegment(SpillFile location, IRowMeta meta, int rows) {}
 
-    private SpillSegment(FileObject file, DataOutputStream output) {
-      this.file = file;
-      this.output = output;
+  // Keep the original file system (including its options and namespace), not a live FileObject
+  // or a URI that might resolve differently on a consumer or shutdown thread.
+  private record SpillFile(FileSystem fileSystem, FileName name) {
+    FileObject resolve() throws FileSystemException {
+      return fileSystem.resolveFile(name);
+    }
+  }
+
+  private static final class ShutdownCleanup {
+    private static final Set<SpillFile> FILES = ConcurrentHashMap.newKeySet();
+
+    static {
+      Runtime.getRuntime()
+          .addShutdownHook(
+              Thread.ofPlatform()
+                  .name("spilling-rowset-cleanup")
+                  .inheritInheritableThreadLocals(false)
+                  .unstarted(() -> FILES.forEach(SpillingRowSet::deleteSpillFile)));
     }
   }
 }

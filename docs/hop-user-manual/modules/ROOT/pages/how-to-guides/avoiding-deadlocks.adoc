@@ -38,11 +38,11 @@ image:how-to-guides/deadlocks-stream-lookup/deadlock-sample-stream-lookup-pipeli
 
 1. **Pipeline configuration**: The pipeline includes a `Generate Rows` transform that splits data into two streams, one going directly to the xref:pipeline/transforms/streamlookup.adoc[Stream Lookup] transform and the other passing through an intermediate transform, like `Group By`.
 2. **Rowset limit**: Assume the Rowset size for the local Pipeline Run Configuration is set to 10,000 rows, meaning each hop can temporarily store up to 10,000 rows between transforms.
-3. **Overflow**: If the pipeline generates 10,001 rows, the rowset buffer will reach its 10,000-row capacity, causing the pipeline to halt until downstream transforms process some rows.
+3. **Backpressure**: If the direct rowset is still full when the producer tries to send row 10,001, the producer must wait for space under normal bounded operation.
 
 image:how-to-guides/deadlocks-stream-lookup/deadlock-sample-stream-lookup-rowset-size.png[Deadlocks in pipelines using Stream lookup - rowset size, width="100%"]
 
-When xref:pipeline/transforms/streamlookup.adoc[Stream Lookup] waits for data from both streams but encounters a full buffer in one stream, both streams are unable to proceed, causing the entire pipeline to deadlock.
+A full buffer alone does not cause a deadlock. A circular wait can arise if Stream Lookup waits for its lookup input to finish before draining the main input, while the shared producer cannot finish the lookup branch because it is blocked writing to the full main-input queue.
 
 == Solutions to Avoid Deadlocks
 
@@ -80,18 +80,44 @@ image:how-to-guides/deadlocks-stream-lookup/deadlock-stream-lookup-use-blocking-
 
 For the *Local* pipeline engine, Hop can detect split–rejoin topologies that risk bounded-rowset deadlocks (for example Stream Lookup or Merge Join with a shared upstream source).
 
-On the local *Pipeline Run Configuration*:
+Detection and mitigation are enabled by default and can be switched independently.
+With *Eager spill* off (the default), a full queue applies backpressure unless runtime monitoring confirms a circular wait or a reader stalls waiting for a different input.
+Eager spill instead allows statically recommended queues to overflow as soon as they fill, without applying the adaptive limits.
+See the xref:pipeline/pipeline-run-configurations/native-local-pipeline-engine.adoc#buffer-overflow-policy[Local engine settings] for defaults, scope, and tuning trade-offs.
 
-* *Detect buffer deadlocks* (enabled by default) — analyzes the pipeline during prepare and logs any risks. Pipeline verify also reports them as warnings.
-* *Mitigate buffer deadlocks (spill to disk)* (enabled by default) — when risks are found, only the recommended hops use a spilling rowset: rows stay in memory up to the rowset size, then excess rows spill to temporary files so producers do not block. Other hops keep normal bounded buffers. Prefer progress over hanging; turn this off if you want strict bounded memory only.
-* *Buffer deadlock spill directory* — optional temp directory for spill files (defaults to the system temporary directory).
+[[adaptive-overflow]]
+==== What happens to the rows in adaptive mode?
 
-This avoids redesigning the pipeline for many common cases, at the cost of disk I/O on the hops that actually fill. Beam and Spark engines are unaffected (they materialize between stages).
+This example shows a four-slot native queue, with row 1 oldest. After a confirmed cycle, a grant permits moving two rows in this example. The producer uses the freed slots for rows 5 and 6. The native queue still has only four slots.
+
+[mermaid]
+....
+flowchart TB
+    accTitle: Adaptive overflow preserves queue order
+    accDescr: After a confirmed circular wait, rows 1 and 2 move to overflow. The consumer reads them before rows 3 through 6 in the native queue.
+    A["1. Full native queue: 1 · 2 · 3 · 4<br/>Producer waits; no overflow yet"]
+    G["2. Confirm circular wait and grant credit"]
+    B["Overflow: 1 · 2<br/>Oldest rows moved first"]
+    C["Native queue: 3 · 4 · 5 · 6<br/>Producer refills the freed slots"]
+    D["3. Consumer reads: 1 · 2 · 3 · 4 · 5 · 6"]
+    A --> G
+    G --> B
+    G --> C
+    B -->|Read overflow first| D
+    C -->|Then read native rows| D
+....
+
+The producer always writes to the native queue. The consumer drains the older overflow prefix first, preserving first-in, first-out (FIFO) order.
+If a *maximum overflow per queue* is configured, the unread overflow prefix counts against it, whether in memory or on disk. The *spill batch size* controls how serialized rows are grouped for I/O; it does not determine how many slots a credit grant frees.
+For example, with the default 50% low-water threshold, a read leaving two or fewer pending rows in total would revoke any remaining credit for this four-slot queue. It would not remove rows already in overflow.
 
 ==== How detection and mitigation work
 
-* *Detection* looks for multi-input transforms (main and/or info streams) whose inbound predecessors share a common ancestor — the classic split–rejoin shape behind Stream Lookup and Merge Join hangs. Structural hop cycles are already forbidden; this is a *bounded-buffer wait-for* risk, not a graph cycle.
-* *Mitigation* replaces only the recommended inbound hops into those transforms with a *spilling rowset*: in-memory up to the configured rowset size, then excess rows are serialized to temporary files (row *data* only, not metadata per row). Producers no longer block forever on a full buffer, so the pipeline can finish and call end-of-stream.
+* *Static detection* looks for plausible coordinated-input waits behind split–rejoin shapes such as Stream Lookup and Merge Join. Hop can rule out some hops when the metadata proves a safe output bound or mutually exclusive routing. Pipeline Verify can report static warnings without running the pipeline. Structural hop cycles are already forbidden; this is a *bounded-buffer wait-for* risk, not a graph cycle.
+* *Runtime confirmation* follows blocked writers downstream and waiting readers upstream by transform copy. A reader that can consume any input must have no ready alternative. A slow database, a full queue, or a temporarily idle branch alone does not grant overflow.
+* *Stalled-reader fallback* covers dependencies that runtime monitoring cannot see. When a destination worker waits about one second for a specific empty input, it can also relieve its other full adaptive input queues. This can temporarily spill rows even if the required branch is slow rather than deadlocked. Set a positive overflow cap to limit this spill per queue.
+* *Actual relief* moves the oldest rows into an ordered overflow buffer. When the blocked producer requests relief, the destination worker services it at a read or write wait, after checking that the request is still valid. The destination remains the only thread that removes rows from its input queue during the run. Detailed logs distinguish candidate selection, rows moved, and rows written to disk. A candidate is not a confirmed cycle, and rows moved to overflow need not reach disk.
+* This is not a general deadlock detector. Plugin-specific waits, external worker threads, direct queue access outside the standard transform retry loops, and dependencies across pipeline executions may be invisible.
 * Spilling is *not* applied to info hops alone. For Stream Lookup the critical hop is often the *main* input (the one not drained while the lookup cache loads); the analyzer therefore targets all risky inbound hops at the reconvergence.
 * Existing design-time workarounds (separate sources, Blocking transform, larger rowset size) remain valid. Mitigation is the automatic safety net for the local multi-threaded engine.
 
@@ -102,8 +128,8 @@ Deadlocks can also occur with the xref:pipeline/transforms/mergejoin.adoc[Merge 
 image:how-to-guides/deadlocks-merge-join/deadlock-sample-merge-join-pipeline.png[Deadlocks in pipelines using Merge Join - sample pipeline, width="100%"]
 
 1. **Pipeline Configuration**: The pipeline generates rows, splits into two streams, and merges back at the xref:pipeline/transforms/mergejoin.adoc[Merge Join] transform. One stream goes directly to *Merge Join*, while the other passes through an *Add Constants* transform and then a *Sort Rows* transform.
-2. **Rowset Limit**: Suppose the Rowset size for the local Pipeline Run Configuration is set to 10,000 rows. If this pipeline generates 20,003 rows, the two streams might exceed the combined buffer capacity of 20,000 rows (10,000 for each hop), resulting in a pipeline stall.
-3. **Deadlock Trigger**: As the rowset fills up, *Merge Join* may wait for rows from both sorted streams. However, if one stream's buffer is full, neither stream can proceed, leading to a deadlock.
+2. **Rowset Limit**: Suppose the *Row set size* is 10,000 rows. That limit applies to each queue independently; free slots on one input do not make room on the other.
+3. **Circular wait**: If *Merge Join* is waiting for the first sorted row, *Sort Rows* may still be waiting for its input to finish. If the shared producer is blocked on the full direct-input queue, it cannot finish feeding *Sort Rows*, and the join never starts draining that queue.
 
 ==== Solutions to Avoid Deadlocks with Merge Join
 
@@ -133,11 +159,6 @@ image:how-to-guides/deadlocks-merge-join/deadlock-merge-join-blocking-transform.
 
 * Set the Blocking transform’s *Pass all rows* option to enable sequential row processing.
 * Fine-tune the *cache size* in the Blocking transform settings as necessary for optimal performance.
-
-
-
-
-
 
 
 
