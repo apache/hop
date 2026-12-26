@@ -95,6 +95,9 @@ public class HopLinter {
   /** Whether a folder run lints metadata files too; null follows the Linter configuration. */
   private Boolean includeMetadata;
 
+  /** Whether Hop's static checks run in place of the check() of each transform and action. */
+  private boolean staticChecksOnly;
+
   /** What reports the findings of {@code hop schema --validate}, when the project asks for them. */
   private final HopSchemaCheckRunner schemaChecks = new HopSchemaCheckRunner();
 
@@ -863,7 +866,12 @@ public class HopLinter {
     if (shouldIncludeNativeChecks() && hopObject != null) {
       results.addAll(
           HopNativeCheckRunner.runNativeChecks(
-              hopObject, fileName, variables, metadataProvider, nativeClassifier()));
+              hopObject,
+              fileName,
+              variables,
+              metadataProvider,
+              nativeClassifier(),
+              staticChecksOnly));
     }
     // Suppressions are applied last, so they cover Hop's native remarks as well as policy
     // findings — a team accepting something should not have to care which produced it.
@@ -1009,6 +1017,14 @@ public class HopLinter {
     } catch (Exception e) {
       return true;
     }
+  }
+
+  /**
+   * @param staticChecksOnly whether {@link #processFile} runs only the checks that connect to
+   *     nothing and run nothing, in place of the check() of each transform and action
+   */
+  public void setStaticChecksOnly(boolean staticChecksOnly) {
+    this.staticChecksOnly = staticChecksOnly;
   }
 
   /**

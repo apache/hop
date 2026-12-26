@@ -192,18 +192,19 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
 |Propose tools|`get_transform`|Returns the XML of one transform of a pipeline of the project as it is now, as `replace_transform` takes it. See <<_reading_a_transform_or_action>>.
 |Propose tools|`get_action`|The same for an action of a workflow, as `replace_action` takes it.
+|Propose tools|`lint_file`|Lints a pipeline, workflow or metadata file of the project, or the file as one of the caller's proposals would leave it, with the project's lint rules and Hop's static checks. Runs nothing the file holds and connects to nothing. Offered when the Lint plugin is installed. See xref:hop-tools/hop-lint.adoc#_agents[hop lint].
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
 |Apply tools|`reject_proposal`|Drops a proposal by id, without writing anything.
 |===
 
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
-The read tools and `get_proposal`, `list_proposals`, `get_transform` and `get_action` are read-only; `apply_proposal` is the only tool that writes to the project.
+The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action` and `lint_file` are read-only; `apply_proposal` is the only tool that writes to the project.
 
 === Tools of other plugins
 
 A plugin can add tools of the *Read tools* or *Propose tools* scope: agent tools, see the plugin type `AgentToolPluginType` in the development manual.
-`get_metadata_schema` and `propose_metadata_object` are agent tools of the MCP plugin itself.
+`get_metadata_schema` and `propose_metadata_object` are agent tools of the MCP plugin itself, and the Lint plugin adds `lint_file`.
 The server lists them with the tools of their scope, and keeps its rules for them:
 
 * A tool is offered only in its scope, and only with a project when it needs one.
@@ -486,7 +487,7 @@ Over HTTP a caller is who its access token says it is, and the scopes of the tok
 What each scope gives:
 
 * *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, and what `validate_file` finds in a file of the project. No settings of transforms or actions.
-* *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`. Nothing is written.
+* *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting. Nothing is written, and nothing a proposal holds is run.
 * *Apply tools*: `apply_proposal` writes a proposal to the project.
 
 The files of the project are named by a path relative to the project home.
