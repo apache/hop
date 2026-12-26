@@ -128,15 +128,16 @@ install_jdbc_drivers() {
 #                               the auth type is token. Never passed as --password.
 #   HOP_PLUGINS_REPO_AUTH_TYPE  optional authentication type: auto (default), none, basic, token
 #   HOP_PLUGINS_REPO_TYPE       optional browse API: auto (default), nexus, forgejo, jfrog, or maven
-#   HOP_PLUGINS_ENV_FILE        optional install spec file or URL (hop-env.yaml / hop-marketplace-repo.yaml)
+#   HOP_PLUGINS_ENV_FILE        optional install spec (hop-env.yaml): a path in the container or an https URL
 #   HOP_PLUGIN_BASE_FOLDERS     optional writable plugins directory. The first one that is not the
 #                               image's own plugins folder receives the install.
 install_marketplace_plugins() {
   local env_file="${HOP_PLUGINS_ENV_FILE:-}"
   if [ -n "${env_file}" ]; then
-    log "Applying Hop marketplace environment file: ${env_file}"
+    # The value is not logged: a URL can hold a token. The command prints it without one.
+    log "Applying the install spec in HOP_PLUGINS_ENV_FILE"
     if ! "${DEPLOYMENT_PATH}"/hop marketplace apply -f "${env_file}"; then
-      log "Error: failed to apply marketplace environment file '${env_file}'"
+      log "Error: failed to apply the install spec in HOP_PLUGINS_ENV_FILE"
       exitWithCode 8
     fi
   fi

@@ -36,6 +36,8 @@ import org.apache.hop.core.http.HopHttp;
  */
 public final class MarketplaceHttp {
 
+  private static final String HTTPS_PREFIX = "https://";
+
   private MarketplaceHttp() {}
 
   public static HttpClient newClient() {
@@ -110,7 +112,7 @@ public final class MarketplaceHttp {
                 + response.statusCode()
                 + " for "
                 + url
-                + authHint(response.statusCode(), repository));
+                + failureHint(response.statusCode(), repository));
       }
       return response.body();
     } catch (HopException e) {
@@ -138,6 +140,38 @@ public final class MarketplaceHttp {
 
   public static boolean isAuthFailure(int status) {
     return HopHttp.isAuthFailure(status);
+  }
+
+  /** Whether the address is https; the scheme is compared without case. */
+  public static boolean isHttps(String url) {
+    return url != null && url.regionMatches(true, 0, HTTPS_PREFIX, 0, HTTPS_PREFIX.length());
+  }
+
+  /**
+   * Explains a failed request to a repository: an authentication failure, or a 404 that may be one.
+   */
+  public static String failureHint(int status, MarketplaceRepository repository) {
+    return status == 404 ? notFoundHint(repository) : authHint(status, repository);
+  }
+
+  /**
+   * Several repository servers answer 404 instead of 401 or 403 for a private repository, so as not
+   * to give away that it exists. For the public default repositories a 404 only means that the file
+   * is not there.
+   */
+  private static String notFoundHint(MarketplaceRepository repository) {
+    if (repository == null || MarketplaceRepositoryDefinition.isPublicDefault(repository)) {
+      return "";
+    }
+    String hint = ". A private repository can also answer 404 when you have no access to it";
+    if (!repository.hasCredentials()) {
+      return hint + nothingSentHint(repository);
+    }
+    return hint
+        + (MarketplaceRepository.AUTH_TOKEN.equals(repository.effectiveAuthType())
+            ? ". Check that the token"
+            : ". Check that user '" + repository.effectiveUsername() + "'")
+        + " has read access to this repository.";
   }
 
   /** Explains an auth failure in terms of what was actually sent. */
