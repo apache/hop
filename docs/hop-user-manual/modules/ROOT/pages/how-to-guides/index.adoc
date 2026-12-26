@@ -35,4 +35,5 @@ This page contains a collection of how-to guides to perform a variety of tasks, 
 * xref:how-to-guides/run-hop-in-apache-airflow.adoc[Run Pipelines and Workflows from Apache Airflow]
 * xref:how-to-guides/catch-failures-and-rerun-safely.adoc[Catch failures before a run and rerun safely]
 * xref:how-to-guides/apache-hop-web-services-docker.adoc[Using Apache Hop web services in Docker]
+* xref:how-to-guides/hop-mcp-server.adoc[Use Hop with an AI assistant through MCP]
 * xref:hop-server/deploying.adoc[Deploying Hop Server]

@@ -76,6 +76,7 @@ under the License.
 *** xref:sdk/metadata.adoc[Metadata and Providers]
 *** xref:sdk/vfs.adoc[File Handling with HopVFS]
 *** xref:sdk/logging.adoc[Logging Subsystem]
+*** xref:sdk/mcp-tools.adoc[Embedding the MCP tools]
 *** xref:sdk/plugins/index.adoc[Plugin Development Guide]
 **** xref:sdk/plugins/transforms.adoc[Transforms]
 **** xref:sdk/plugins/actions.adoc[Actions]
