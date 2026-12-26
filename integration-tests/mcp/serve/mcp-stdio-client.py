@@ -581,6 +581,11 @@ def main():
             found_ids = [node["id"] for node in found["nodes"]]
             check("metadata:default:rdbms/warehouse" in found_ids, "search_nodes: %s" % found_ids)
 
+            # A connection is no database type: the search says where the text does occur
+            _, found = client.call("search_nodes", {"text": "warehouse", "label": "database-type"})
+            check(found["nodes"] == [] and found.get("otherLabels", {}).get("metadata", 0) >= 1,
+                  "search_nodes with a label that doesn't match names the labels that do: %s" % found)
+
             error, message = client.call("get_node", {"id": "pipeline:other:x.hpl"})
             check(error, "get_node of an unknown id is an error: %s" % message)
 
