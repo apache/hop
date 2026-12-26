@@ -219,7 +219,6 @@ public class PyHop {
    */
   public ActionMeta newActionMeta(String name, String pluginId) throws HopPluginException {
     ActionMeta actionMeta = new ActionMeta();
-    actionMeta.setName(name);
 
     PluginRegistry registry = PluginRegistry.getInstance();
     IAction action = registry.loadClass(ActionPluginType.class, pluginId, IAction.class);
@@ -232,6 +231,8 @@ public class PyHop {
               + describeAvailableActionPlugins());
     }
     actionMeta.setAction(action);
+    // ActionMeta.setName dereferences the action, so the name can only be set after it
+    actionMeta.setName(name);
     return actionMeta;
   }
 
