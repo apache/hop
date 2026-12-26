@@ -62,6 +62,9 @@ public final class AiMcpTools implements AutoCloseable {
    */
   static final String PROTOCOL_VERSION = "2025-11-25";
 
+  /** The most characters of the instructions of one server that go to the model. */
+  static final int MAX_INSTRUCTIONS_CHARS = 4000;
+
   /** A tool the model may call, and where it comes from. */
   public record Tool(
       String connectionName, McpClient client, ToolSpecification specification, boolean readOnly) {}
@@ -313,6 +316,41 @@ public final class AiMcpTools implements AutoCloseable {
   /** The offered tool with this name, or null. */
   public Tool tool(String name) {
     return tools.get(name);
+  }
+
+  /**
+   * The system prompt, with what the servers of the offered tools say about using them. A server
+   * sends its instructions when Hop connects. They are text from outside Hop: each goes in a block
+   * of its own, cut when it is long, after a note that it doesn't change the rules of the prompt.
+   *
+   * @return the system prompt as it was when no server has instructions
+   */
+  String withServerInstructions(String systemPrompt) throws HopException {
+    StringBuilder blocks = new StringBuilder();
+    for (Server server : servers) {
+      if (tools.values().stream().noneMatch(tool -> tool.client() == server.client())) {
+        continue;
+      }
+      String instructions = Const.NVL(server.client().instructions(), "").strip();
+      if (instructions.isEmpty()) {
+        continue;
+      }
+      if (instructions.length() > MAX_INSTRUCTIONS_CHARS) {
+        instructions = instructions.substring(0, MAX_INSTRUCTIONS_CHARS) + "\n[cut]";
+      }
+      AiTextUtil.appendSection(
+          blocks,
+          "mcp_server_instructions",
+          "Server: " + server.connection().getName() + "\n" + instructions);
+    }
+    if (blocks.isEmpty()) {
+      return systemPrompt;
+    }
+    return systemPrompt
+        + "\n\n"
+        + AiPromptLoader.load(AiM2PromptSupport.PROMPT_ROOT, "mcp-server-instructions.txt")
+        + "\n"
+        + blocks.toString().stripTrailing();
   }
 
   /** Run a call on the server of its tool. */
