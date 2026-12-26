@@ -310,17 +310,7 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
                   + "' is partitioned, which needs all the rows of a partition at once: an"
                   + " unbounded (streaming) Beam pipeline does not have them.");
         }
-        partitionIds =
-            transformMeta
-                .getTransformPartitioningMeta()
-                .getPartitionSchema()
-                .calculatePartitionIds(variables);
-        if (partitionIds.isEmpty()) {
-          throw new HopException(
-              "The partition schema of transform '"
-                  + transformMeta.getName()
-                  + "' has no partitions");
-        }
+        partitionIds = partitionIds(transformMeta, variables);
       }
     }
     boolean partitioned = partitionIds != null;
@@ -408,6 +398,8 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
       if (key != null) {
         ((TransformTransform) transformTransform)
             .setGroupKey(key.fields(), key.caseInsensitiveFields());
+        // One run for all the groups, where the rows of another transform go to a single thread
+        ((TransformTransform) transformTransform).setSingleRun(runsOnce(transformMeta));
       }
       if (partitioned) {
         IPartitioner partitioner = transformMeta.getTransformPartitioningMeta().getPartitioner();
@@ -438,11 +430,7 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
       //
       String tupleId = HopBeamUtil.createMainInputTupleId(transformMeta.getName());
       transformCollectionMap.put(tupleId, input);
-    } else if (!wholeStream
-        && key == null
-        && !partitioned
-        && (checkTransformCopiesForReducedParallelism(transformMeta)
-            || needsSingleThreading(transformMeta))) {
+    } else if (!wholeStream && key == null && !partitioned && runsOnce(transformMeta)) {
       PCollection.IsBounded isBounded = input.isBounded();
       if (isBounded == PCollection.IsBounded.BOUNDED) {
         // group across all fields to get down to a single thread...
@@ -497,6 +485,31 @@ public class BeamGenericTransformHandler extends BeamBaseTransformHandler
             + infoTransforms.size()
             + (key != null ? ", grouped on " + key.fields() : "")
             + (partitioned ? ", partitioned " + placement + " in " + partitionIds.size() : ""));
+  }
+
+  /**
+   * The partition ids of a partitioned transform.
+   *
+   * @throws HopException when its partition schema has none
+   */
+  public static List<String> partitionIds(TransformMeta transformMeta, IVariables variables)
+      throws HopException {
+    List<String> ids =
+        transformMeta
+            .getTransformPartitioningMeta()
+            .getPartitionSchema()
+            .calculatePartitionIds(variables);
+    if (ids.isEmpty()) {
+      throw new HopException(
+          "The partition schema of transform '" + transformMeta.getName() + "' has no partitions");
+    }
+    return ids;
+  }
+
+  /** Whether the transform is set to run once: {@code SINGLE_BEAM} in its number of copies. */
+  private boolean runsOnce(TransformMeta transformMeta) {
+    return checkTransformCopiesForReducedParallelism(transformMeta)
+        || needsSingleThreading(transformMeta);
   }
 
   public static boolean needsBatching(IVariables variables, TransformMeta transformMeta) {

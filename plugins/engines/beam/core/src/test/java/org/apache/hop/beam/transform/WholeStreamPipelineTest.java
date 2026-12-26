@@ -70,6 +70,8 @@ import org.apache.hop.pipeline.transforms.uniquerows.UniqueRowsMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * How the Beam engines feed rows to a Hop transform: row by row with one completed batch per
@@ -270,6 +272,70 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
             HashPartitioner.ID, new PartitionSchema("one", List.of("P1")));
     ((HashPartitioner) partitioning.getPartitioner()).getFields().add(new HashPartitionField("id"));
     pipelineMeta.findTransform("transform").setTransformPartitioningMeta(partitioning);
+
+    List<String> lines = runAndGetOutputLines(pipelineMeta);
+
+    assertEquals(countsPerColumn(9), countsPerFirstAndLastValue(lines));
+  }
+
+  /**
+   * After a Beam window a bundle holds the same key for several windows: every group stays in its
+   * window, as with a Memory group by Beam runs itself.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"1", "SINGLE_BEAM"})
+  void aGroupByInAWindowGivesOneRowPerGroupOfAWindow(String copies) throws Exception {
+    MemoryGroupByMeta memoryGroupBy = new MemoryGroupByMeta();
+    memoryGroupBy.setGroups(List.of(new GGroup("stateCode")));
+    memoryGroupBy.setAggregates(
+        List.of(new GAggregate("rows", "id", MemoryGroupByMeta.GroupType.CountAll, null)));
+    List<String> nativeLines =
+        sorted(
+            runAndGetOutputLines(windowedGroups("window-native", "MemoryGroupBy", memoryGroupBy)));
+    GroupByMeta groupBy = countAll();
+    groupBy.setGroupingFields(new ArrayList<>(List.of(new GroupingField("stateCode"))));
+    PipelineMeta pipelineMeta = windowedGroups("window-group", "GroupBy", groupBy);
+    pipelineMeta.findTransform("transform").setCopiesString(copies);
+
+    List<String> lines = sorted(runAndGetOutputLines(pipelineMeta));
+
+    assertEquals(withoutSpaces(nativeLines), withoutSpaces(lines));
+    // The rows are spread over several windows: several groups of one state
+    assertTrue(lines.size() > distinctStates(lines), lines.toString());
+  }
+
+  /** {@link #windowed} without the grouping after the transform. */
+  private PipelineMeta windowedGroups(String name, String pluginId, ITransformMeta groupBy)
+      throws Exception {
+    PipelineMeta pipelineMeta = windowed(name, true, pluginId, groupBy);
+    TransformMeta after = pipelineMeta.findTransform("GROUP");
+    for (int i = pipelineMeta.nrPipelineHops() - 1; i >= 0; i--) {
+      PipelineHopMeta hop = pipelineMeta.getPipelineHop(i);
+      if (hop.getFromTransform().equals(after) || hop.getToTransform().equals(after)) {
+        pipelineMeta.removePipelineHop(i);
+      }
+    }
+    pipelineMeta.removeTransform(pipelineMeta.indexOfTransform(after));
+    pipelineMeta.addPipelineHop(
+        new PipelineHopMeta(
+            pipelineMeta.findTransform("transform"), pipelineMeta.findTransform("OUTPUT")));
+    return pipelineMeta;
+  }
+
+  private static List<String> withoutSpaces(List<String> lines) {
+    return lines.stream().map(line -> line.replace(" ", "")).toList();
+  }
+
+  /**
+   * With SINGLE_BEAM as its number of copies a transform that needs its rows grouped on a key gets
+   * all the groups in one run, each still whole.
+   */
+  @Test
+  void aGroupByThatIsSetToRunOnceKeepsItsGroupsWhole() throws Exception {
+    GroupByMeta groupBy = countAll();
+    groupBy.setGroupingFields(new ArrayList<>(List.of(new GroupingField("state"))));
+    PipelineMeta pipelineMeta = pipeline("group-single", INPUT_CUSTOMERS_FILE, groupBy, "GroupBy");
+    pipelineMeta.findTransform("transform").setCopiesString("SINGLE_BEAM");
 
     List<String> lines = runAndGetOutputLines(pipelineMeta);
 

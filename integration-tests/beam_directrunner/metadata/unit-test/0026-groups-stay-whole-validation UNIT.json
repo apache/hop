@@ -50,6 +50,37 @@
       ],
       "data_set_name": "0026-rows-per-partition-golden",
       "transform_name": "verify partitions"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode",
+        "cnt"
+      ],
+      "data_set_name": "0026-rows-per-window-golden",
+      "transform_name": "verify windows"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "files",
+          "data_set_field": "files"
+        }
+      ],
+      "field_order": [
+        "files"
+      ],
+      "data_set_name": "0026-json-files-golden",
+      "transform_name": "verify json files"
     }
   ],
   "input_data_sets": [],

@@ -21,18 +21,29 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+import org.apache.hop.beam.core.BeamDefaults;
 import org.apache.hop.beam.engines.direct.BeamDirectPipelineRunConfiguration;
 import org.apache.hop.beam.transform.PipelineTestBase;
+import org.apache.hop.beam.transforms.window.BeamWindowMeta;
 import org.apache.hop.beam.util.BeamPipelineMetaUtil;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.partition.PartitionSchema;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.RebalancePartitioner;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engine.PipelineEngineFactory;
+import org.apache.hop.pipeline.transform.ITransform;
+import org.apache.hop.pipeline.transform.ITransformData;
 import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transform.TransformPartitioningMeta;
+import org.apache.hop.pipeline.transforms.dummy.Dummy;
+import org.apache.hop.pipeline.transforms.dummy.DummyData;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,14 +54,31 @@ import org.junit.jupiter.api.Test;
  */
 class BeamRefusedBeforePrepareOnceTest extends PipelineTestBase {
 
-  /** How often the engine asked the transform for its once-per-run work. */
-  private int asked;
+  /** How often the once-per-run work of the transform ran. */
+  private int prepared;
 
   private class PrepareOnceMeta extends DummyMeta {
     @Override
     public boolean needsPrepareOnce(IVariables variables) {
-      asked++;
-      return false;
+      return true;
+    }
+
+    @Override
+    public ITransform createTransform(
+        TransformMeta transformMeta,
+        ITransformData data,
+        int copyNr,
+        PipelineMeta pipelineMeta,
+        Pipeline pipeline) {
+      return new Dummy(transformMeta, this, (DummyData) data, copyNr, pipelineMeta, pipeline) {
+        @Override
+        public void prepareOnce() {
+          // As a transform that leaves out what the engine did already
+          if (!isPreparedOnce()) {
+            prepared++;
+          }
+        }
+      };
     }
 
     @Override
@@ -80,7 +108,56 @@ class BeamRefusedBeforePrepareOnceTest extends PipelineTestBase {
   void anAcceptedPipelineIsPrepared() throws Exception {
     prepare();
 
-    assertEquals(1, asked);
+    assertEquals(1, prepared);
+  }
+
+  @Test
+  void aPartitioningMethodBeamLacksIsRefusedBeforeToo() throws Exception {
+    add("mirrored", "Dummy")
+        .setTransformPartitioningMeta(
+            new TransformPartitioningMeta("Mirror", new PartitionSchema("two", List.of("1", "2"))));
+
+    String messages = causes(assertThrows(HopException.class, this::prepare));
+
+    assertTrue(messages.contains("which Beam does not run"), messages);
+    assertEquals(0, prepared);
+  }
+
+  @Test
+  void aPartitionSchemaWithoutPartitionsIsRefusedBeforeToo() throws Exception {
+    add("no partitions", "Dummy")
+        .setTransformPartitioningMeta(
+            new TransformPartitioningMeta(
+                RebalancePartitioner.ID, new PartitionSchema("none", List.of())));
+
+    String messages = causes(assertThrows(HopException.class, this::prepare));
+
+    assertTrue(messages.contains("has no partitions"), messages);
+    assertEquals(0, prepared);
+  }
+
+  /** Only building the Beam pipeline shows the window: that too comes before the preparation. */
+  @Test
+  void aPartitionedTransformInAWindowIsRefusedBeforeToo() throws Exception {
+    BeamWindowMeta windowMeta = new BeamWindowMeta();
+    windowMeta.setWindowType(BeamDefaults.WINDOW_TYPE_FIXED);
+    windowMeta.setDuration("60");
+    TransformMeta window = new TransformMeta("window", windowMeta);
+    window.setTransformPluginId("BeamWindow");
+    pipelineMeta.addTransform(window);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(pipelineMeta.findTransform("INPUT"), window));
+    TransformMeta partitioned = new TransformMeta("partitioned", new DummyMeta());
+    partitioned.setTransformPluginId("Dummy");
+    partitioned.setTransformPartitioningMeta(
+        new TransformPartitioningMeta(
+            RebalancePartitioner.ID, new PartitionSchema("two", List.of("1", "2"))));
+    pipelineMeta.addTransform(partitioned);
+    pipelineMeta.addPipelineHop(new PipelineHopMeta(window, partitioned));
+
+    String messages = causes(assertThrows(HopException.class, this::prepare));
+
+    assertTrue(messages.contains("rows in windows"), messages);
+    assertEquals(0, prepared);
   }
 
   @Test
@@ -92,7 +169,7 @@ class BeamRefusedBeforePrepareOnceTest extends PipelineTestBase {
 
     assertTrue(messages.contains("Get rows from result"), messages);
     assertTrue(messages.contains("Set variables"), messages);
-    assertEquals(0, asked);
+    assertEquals(0, prepared);
   }
 
   @Test
@@ -107,7 +184,7 @@ class BeamRefusedBeforePrepareOnceTest extends PipelineTestBase {
     String messages = causes(assertThrows(HopException.class, this::prepare));
 
     assertTrue(messages.contains("which has no error hop"), messages);
-    assertEquals(0, asked);
+    assertEquals(0, prepared);
   }
 
   private void prepare() throws HopException {

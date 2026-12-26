@@ -19,7 +19,6 @@ package org.apache.hop.beam.core.transform;
 
 import java.io.Serial;
 import java.util.List;
-import java.util.stream.StreamSupport;
 import org.apache.beam.sdk.transforms.DoFn;
 import org.apache.beam.sdk.transforms.join.CoGbkResult;
 import org.apache.beam.sdk.values.KV;
@@ -67,11 +66,7 @@ public class TransformPartitionFn extends DoFn<KV<Integer, CoGbkResult>, HopRow>
     if (keysTag == null) {
       return grouped.getAll(rowsTag);
     }
-    Iterable<Iterable<HopRow>> keys = grouped.getAll(keysTag);
-    return () ->
-        StreamSupport.stream(keys.spliterator(), false)
-            .flatMap(key -> StreamSupport.stream(key.spliterator(), false))
-            .iterator();
+    return TransformAllGroupsFn.rows(grouped.getAll(keysTag));
   }
 
   @ProcessElement

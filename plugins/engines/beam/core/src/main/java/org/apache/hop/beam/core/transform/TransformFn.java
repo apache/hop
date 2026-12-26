@@ -147,6 +147,13 @@ public class TransformFn extends TransformBaseFn {
 
   private transient int partitionNr;
 
+  /**
+   * In {@link #processGroup}: the rows waiting since the last iteration, counted over the groups of
+   * a run. Small groups would never trigger an iteration otherwise, and wait in memory until the
+   * bundle ends.
+   */
+  private transient int pendingGroupRows;
+
   public TransformFn() {
     super(null, null, null);
   }
@@ -328,13 +335,12 @@ public class TransformFn extends TransformBaseFn {
     }
     lastWindow = window;
     lastTimestamp = timestamp;
-    int pending = 0;
     for (HopRow row : rows) {
       rowProducer.putRow(inputRowMeta, HopBeamUtil.copyHopRow(row, inputRowMeta).getRow(), false);
       readCounter.inc();
-      if (++pending == WHOLE_STREAM_ITERATION_SIZE) {
+      if (++pendingGroupRows == WHOLE_STREAM_ITERATION_SIZE) {
         iterate(output);
-        pending = 0;
+        pendingGroupRows = 0;
       }
     }
   }
@@ -354,7 +360,8 @@ public class TransformFn extends TransformBaseFn {
    * end of its input, writes what it owes and is disposed, so that it closes what it opened. The
    * next bundle starts a new run.
    */
-  private void finishRun(TupleOutputContext<HopRow> output) throws HopException {
+  void finishRun(TupleOutputContext<HopRow> output) throws HopException {
+    pendingGroupRows = 0;
     if (executor == null) {
       return;
     }

@@ -20,6 +20,7 @@ package org.apache.hop.beam.core.transform;
 import java.io.Serial;
 import org.apache.beam.sdk.transforms.DoFn;
 import org.apache.beam.sdk.transforms.windowing.BoundedWindow;
+import org.apache.beam.sdk.transforms.windowing.GlobalWindow;
 import org.apache.beam.sdk.values.KV;
 import org.apache.hop.beam.core.HopRow;
 import org.apache.hop.core.exception.HopRuntimeException;
@@ -29,6 +30,10 @@ import org.apache.hop.core.exception.HopRuntimeException;
  * rows of a key next to each other, as sorted rows arrive on the local engine. A {@code GroupByKey}
  * on the key fields gives them that. The groups of a bundle go into one run of the transform, one
  * group after the other, and the run ends with the bundle, so a group never ends half way.
+ *
+ * <p>After a Beam window a bundle can hold the same key for several windows, one after the other:
+ * in one run the transform would make one group of them. So in windows every group is a run of its
+ * own, and its rows stay in its window.
  */
 public class TransformGroupsFn extends DoFn<KV<String, Iterable<HopRow>>, HopRow> {
   @Serial private static final long serialVersionUID = 95700000000000003L;
@@ -42,6 +47,13 @@ public class TransformGroupsFn extends DoFn<KV<String, Iterable<HopRow>>, HopRow
   @ProcessElement
   public void processElement(ProcessContext context, BoundedWindow window) {
     try {
+      if (window != GlobalWindow.INSTANCE) {
+        transformFn.processWholeStream(
+            context.element().getValue(),
+            new TransformFn.ProcessInitContext(context),
+            (tupleTag, row) -> context.output(tupleTag, row));
+        return;
+      }
       transformFn.processGroup(
           context.element().getValue(),
           new TransformFn.ProcessInitContext(context),

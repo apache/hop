@@ -69,6 +69,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.execution.sampler.IExecutionDataSampler;
 import org.apache.hop.execution.sampler.IExecutionDataSamplerStore;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.DistributedPartitioning;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.transform.TransformMeta;
@@ -727,10 +728,7 @@ public class HopPipelineMetaToBeamPipelineConverter {
           }
         }
 
-        if (transformHandler != null
-            && transformMeta.isPartitioned()
-            && !(transformHandler instanceof BeamMemoryGroupByTransformHandler memoryGroupBy
-                && !memoryGroupBy.runsNatively(transformMeta))) {
+        if (transformMeta.isPartitioned() && ignoresPartitioning(transformMeta, transformHandler)) {
           // Memory group by, Merge join, Sort rows ... group on their keys over all the rows
           log.logBasic(
               CONST_TRANSFORM
@@ -859,6 +857,10 @@ public class HopPipelineMetaToBeamPipelineConverter {
     if (declared != null) {
       return declared;
     }
+    String partitioning = partitioningRefusal(transformMeta, transformHandler);
+    if (partitioning != null) {
+      return partitioning;
+    }
     if (transformHandler != null && transformMeta.isDoingErrorHandling()) {
       // A native handler has no rows with errors to hand on: the error transform would read the
       // transform's output instead
@@ -870,6 +872,36 @@ public class HopPipelineMetaToBeamPipelineConverter {
           + pluginId;
     }
     return null;
+  }
+
+  /**
+   * Why Beam can't run the partitioning of the transform, or null. A transform that runs natively
+   * doesn't use its partition schema, and one without input runs once.
+   */
+  private String partitioningRefusal(
+      TransformMeta transformMeta, IBeamPipelineTransformHandler transformHandler)
+      throws HopException {
+    if (!transformMeta.isPartitioned()
+        || ignoresPartitioning(transformMeta, transformHandler)
+        || pipelineMeta.findPreviousTransforms(transformMeta, false).isEmpty()) {
+      return null;
+    }
+    try {
+      DistributedPartitioning.placement(transformMeta, "Beam");
+      BeamGenericTransformHandler.partitionIds(transformMeta, variables);
+      return null;
+    } catch (HopException e) {
+      return e.getSuperMessage();
+    }
+  }
+
+  /** Whether the transform runs natively on Beam: over all its rows, not per partition. */
+  private static boolean ignoresPartitioning(
+      TransformMeta transformMeta, IBeamPipelineTransformHandler transformHandler)
+      throws HopException {
+    return transformHandler != null
+        && !(transformHandler instanceof BeamMemoryGroupByTransformHandler memoryGroupBy
+            && !memoryGroupBy.runsNatively(transformMeta));
   }
 
   /** The id of the Beam engine plugin this pipeline runs on. */

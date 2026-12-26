@@ -224,6 +224,7 @@ The Beam engines group the rows on the key fields first, with `org.apache.beam.s
 The transform then reads the rows of a key one after the other, so every key gives one result, as on the Hop engine with sorted input.
 The rows within a key come in no particular order: a result that depends on that order, such as the first or last value, a cumulative sum or the row Unique Rows keeps, can differ from a run on sorted rows.
 A Row Denormaliser without group fields gets all rows as one group, on one worker.
+After a xref:pipeline/transforms/beamwindow.adoc[Beam Window] transform the rows of a key are grouped per window, and the transform starts again for every group: with many small groups that takes longer.
 
 [#_unsupported_transforms]
 === Unsupported transforms
@@ -392,6 +393,7 @@ image:beam-getting-started-input-transforms-on-dataflow.png[Non-Beam input trans
 |The insistence of a Beam pipeline to run work in an embarrassingly parallel way can trip you up on the output side.  In general, it is NOT possible to limit the number of copies of a particular transform.  What Hop tries to do is perform a series of operations to try and force a single thread.  However, this does not work on all runners.  Flink for example insists on doing even this in parallel: `GroupByKey(Void)` -> `Values()` -> `Flatten()`.
 
 You can set the number of copies string of a transform to include *`SINGLE_BEAM`* (click on the transform and select `Number of copies` in the Hop GUI).
+A transform that gets its rows grouped on a key, such as Group By, Unique Rows or Enhanced JSON Output with key fields, then runs once for all its groups, on every runner.
 
 A better way to deal with this problem is NOT to insist on creating a single file.  You can include the unique ID of a transform in the filename with variable `${Internal.Transform.ID}`.  This will allow the various transform copies to write unique files to the same folder.
 

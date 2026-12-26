@@ -27,6 +27,7 @@ import org.apache.beam.sdk.coders.KvCoder;
 import org.apache.beam.sdk.coders.ListCoder;
 import org.apache.beam.sdk.coders.StringUtf8Coder;
 import org.apache.beam.sdk.coders.VarIntCoder;
+import org.apache.beam.sdk.coders.VoidCoder;
 import org.apache.beam.sdk.metrics.Counter;
 import org.apache.beam.sdk.metrics.Metrics;
 import org.apache.beam.sdk.transforms.Combine;
@@ -36,6 +37,8 @@ import org.apache.beam.sdk.transforms.MapElements;
 import org.apache.beam.sdk.transforms.PTransform;
 import org.apache.beam.sdk.transforms.ParDo;
 import org.apache.beam.sdk.transforms.SimpleFunction;
+import org.apache.beam.sdk.transforms.Values;
+import org.apache.beam.sdk.transforms.WithKeys;
 import org.apache.beam.sdk.transforms.join.CoGbkResult;
 import org.apache.beam.sdk.transforms.join.CoGroupByKey;
 import org.apache.beam.sdk.transforms.join.KeyedPCollectionTuple;
@@ -100,6 +103,9 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
 
   /** The key fields the transform compares without case. */
   @Getter protected List<String> groupCaseInsensitiveFields;
+
+  /** Run the transform once for all the groups of rows, see {@link #setGroupKey}. */
+  @Getter @Setter protected boolean singleRun;
 
   /**
    * Groups the rows on key fields before the transform reads them: the rows of a key reach the
@@ -272,22 +278,37 @@ public class TransformTransform extends PTransform<PCollection<HopRow>, PCollect
         // The rows of a key together, one group after the other: as sorted rows on the local
         // engine
         //
+        PCollection<KV<String, Iterable<HopRow>>> groups =
+            input
+                .apply(
+                    transformName + " (key)",
+                    ParDo.of(
+                        new GroupKeyFn(
+                            transformName,
+                            inputRowMetaJson,
+                            new RowKey(groupKeyFields, groupCaseInsensitiveFields))))
+                .setCoder(KvCoder.of(StringUtf8Coder.of(), input.getCoder()))
+                .apply(transformName + " (rows by key)", GroupByKey.create());
+        if (singleRun) {
+          // All groups in one element: the runner can't spread them over several runs
+          ParDo.SingleOutput<KV<Void, Iterable<Iterable<HopRow>>>, HopRow> allGroupsFn =
+              ParDo.of(new TransformAllGroupsFn(transformFn));
+          if (!infoCollectionViews.isEmpty()) {
+            allGroupsFn = allGroupsFn.withSideInputs(infoCollectionViews);
+          }
+          return groups
+              .apply(transformName + " (groups)", Values.create())
+              .apply(transformName + " (single run)", WithKeys.of((Void) null))
+              .setCoder(KvCoder.of(VoidCoder.of(), IterableCoder.of(input.getCoder())))
+              .apply(transformName + " (all groups)", GroupByKey.create())
+              .apply(allGroupsFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
+        }
         ParDo.SingleOutput<KV<String, Iterable<HopRow>>, HopRow> groupsFn =
             ParDo.of(new TransformGroupsFn(transformFn));
         if (!infoCollectionViews.isEmpty()) {
           groupsFn = groupsFn.withSideInputs(infoCollectionViews);
         }
-        return input
-            .apply(
-                transformName + " (key)",
-                ParDo.of(
-                    new GroupKeyFn(
-                        transformName,
-                        inputRowMetaJson,
-                        new RowKey(groupKeyFields, groupCaseInsensitiveFields))))
-            .setCoder(KvCoder.of(StringUtf8Coder.of(), input.getCoder()))
-            .apply(transformName + " (rows by key)", GroupByKey.create())
-            .apply(groupsFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
+        return groups.apply(groupsFn.withOutputTags(mainOutputTupleTag, targetTupleTagList));
       }
 
       transformFn.setPerBundle(perBundle);
