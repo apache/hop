@@ -144,6 +144,8 @@ public class PythonCommand implements Runnable, IHopCommand, IHasHopMetadataProv
         ipAddress = "127.0.0.1";
       }
       String token = Encr.decryptPasswordOptionallyEncrypted(variables.resolve(gatewayToken));
+      pyHop.setStopPassword(
+          Encr.decryptPasswordOptionallyEncrypted(variables.resolve(stopPassword)));
 
       // Run the gateway
       //
