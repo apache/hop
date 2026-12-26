@@ -17,6 +17,9 @@
 
 package org.apache.hop.mcp.serve;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -25,13 +28,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BinaryOperator;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.encryption.ITwoWayPasswordEncoder;
+import org.apache.hop.core.util.CredentialRedactor;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
@@ -51,9 +58,11 @@ import org.apache.hop.mcp.store.HarvestNode;
  *       redacted wherever it appears.
  *   <li>In the XML of a pipeline or workflow, the text of an element whose name matches a pattern,
  *       such as {@code <password>}, is redacted.
- *   <li>In the JSON of a metadata object, the text value of a key that matches a pattern is
- *       redacted, unless it only refers to variables, such as {@code ${DB_PASSWORD}}: a variable
- *       name is no secret, and the person who reviews a proposal needs to see it.
+ *   <li>In the JSON of a metadata object, the text value of a key that matches a pattern, or that
+ *       its type marks as a password, is redacted, unless it only refers to variables, such as
+ *       {@code ${DB_PASSWORD}}: a variable name is no secret, and the person who reviews a proposal
+ *       needs to see it. Credentials in its other texts are redacted too, such as {@code
+ *       password=...} in a JDBC URL.
  * </ul>
  *
  * <p>A pattern matches a whole name or value, ignoring case: {@code *} matches any text and {@code
@@ -75,9 +84,13 @@ public final class McpRedactor {
   private static final Pattern ELEMENT =
       Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^>]*)?>([^<\\r\\n]+)</\\1>");
 
-  /** A key with a text value, on one line of pretty-printed JSON: key, value. */
+  /**
+   * A text in JSON, on one line: a key, what is between it and its value, and the value when that
+   * is a text; or only a text, which is an element of a list.
+   */
   private static final Pattern JSON_TEXT =
-      Pattern.compile("\"((?:[^\"\\\\]++|\\\\.)*+)\"(\\s*+:\\s*+)\"((?:[^\"\\\\]++|\\\\.)*+)\"");
+      Pattern.compile(
+          "\"((?:[^\"\\\\]++|\\\\.)*+)\"(?:(\\s*+:\\s*+)(?:\"((?:[^\"\\\\]++|\\\\.)*+)\")?+)?+");
 
   /**
    * A text that only refers to variables: {@code ${NAME}}, {@code %%NAME%%} or a variable resolver
@@ -86,8 +99,49 @@ public final class McpRedactor {
   private static final Pattern ONLY_VARIABLES =
       Pattern.compile("(?:\\$\\{[^{}]+}|%%[^%]+%%|#\\{(?:[^{}]|\\$\\{[^{}]+})+})+");
 
+  /** The user info of a URL, up to the last {@code @} of its authority: a user, a password. */
+  private static final Pattern USER_INFO =
+      Pattern.compile("(?<=://)([^/?#:\\r\\n]*)(:[^/?#\\r\\n]*)?@");
+
+  /**
+   * User info with a {@code /}, {@code ?} or {@code #} in the password, which should have been
+   * encoded: what follows the first colon is no port.
+   */
+  private static final Pattern RAW_USER_INFO =
+      Pattern.compile(
+          "(?<=://)([^/?#:\\r\\n]*)"
+              + "(:(?!(?:\\d+|\\$\\{[^{}]+}|%%[^%]+%%)(?:[/?#;]|$))[^\\r\\n]*)@");
+
+  /** What only looks like user info: a host with options, {@code //host:1433;user=me@corp}. */
+  private static final Pattern HOST_WITH_OPTIONS =
+      Pattern.compile("[\\w.\\\\-]*(?::\\d+)?;[^=]*=.*");
+
+  /** The user and password in a JDBC URL of Oracle: {@code jdbc:oracle:thin:scott/tiger@host}. */
+  private static final Pattern ORACLE_USER_INFO =
+      Pattern.compile("(?i)(?<=jdbc:oracle:(?:thin|oci8?|kprb):)([^/@\\r\\n]*)(/[^\\r\\n]*)@");
+
+  /** The name of a value, as in the query of a URL or the options of a JDBC URL. */
+  private static final Pattern VALUE_NAME =
+      Pattern.compile("(?<![\\w.%\\[\\]-])([\\w.%\\[\\]-]++)=");
+
+  /** The value that goes with it, which can have spaces, or a {@code ;} between braces. */
+  private static final Pattern VALUE = Pattern.compile("\\{[^{}]*}|[^&;\"'\\r\\n]*");
+
+  /**
+   * What an authorization header sends: {@code Bearer} and a token, or {@code Basic} and Base64
+   * text, which an ordinary word after "basic" is not.
+   */
+  private static final Pattern AUTHORIZATION =
+      Pattern.compile(
+          "((?i:\\bBearer)\\s+|(?i:\\bBasic)\\s+(?=[a-zA-Z]+[A-Z0-9+/=]))[\\w.~+/=-]{8,}");
+
+  private static final ObjectMapper MAPPER = new ObjectMapper();
+
   private final List<Pattern> patterns;
   private final Pattern encodedPassword;
+
+  /** The prefixes of an encoded password, without spaces: what an empty one is stored as. */
+  private final Set<String> encodedPrefixes;
 
   /**
    * @param redactPatterns comma-separated patterns, such as {@code *PASSWORD*,*TOKEN*}; may be
@@ -100,7 +154,9 @@ public final class McpRedactor {
         patterns.add(glob(pattern.trim()));
       }
     }
-    encodedPassword = encodedPasswordPattern();
+    Set<String> prefixes = encodedPasswordPrefixes();
+    encodedPassword = encodedPasswordPattern(prefixes);
+    encodedPrefixes = prefixes.stream().map(String::trim).collect(Collectors.toSet());
   }
 
   /** Whether a name or value matches one of the redact patterns. */
@@ -162,12 +218,17 @@ public final class McpRedactor {
     return redactDiff(diff, this::redactXml);
   }
 
+  /** A unified diff of the JSON of a metadata object, redacted as {@link #redactJson(String)}. */
+  public String redactJsonDiff(String diff) {
+    return redactJsonDiff(diff, key -> false);
+  }
+
   /**
    * A unified diff of the JSON of a metadata object as it may be served, redacted as {@link
-   * #redactJson(String)} does.
+   * #redactJson(String, Predicate)} does.
    */
-  public String redactJsonDiff(String diff) {
-    return redactDiff(diff, this::redactJson);
+  public String redactJsonDiff(String diff, Predicate<String> secretKey) {
+    return redactDiff(diff, json -> redactJson(json, secretKey));
   }
 
   private String redactDiff(String diff, UnaryOperator<String> redactLine) {
@@ -218,25 +279,136 @@ public final class McpRedactor {
     return String.join("\n", served) + (diff.endsWith("\n") ? "\n" : "");
   }
 
-  /**
-   * The JSON of a metadata object as it may be served: the text value of each key that matches a
-   * pattern is redacted unless it only refers to variables, and encoded passwords are.
-   */
+  /** The JSON of a metadata object as it may be served, when no more is known about its keys. */
   public String redactJson(String json) {
+    return redactJson(json, key -> false);
+  }
+
+  /**
+   * The JSON of a metadata object as it may be served: the text value of each key that holds a
+   * secret is redacted unless it is empty or only refers to variables, encoded passwords are, and
+   * the credentials in other texts are, such as in a URL. A text that holds JSON itself, as a list
+   * of SSH jump hosts is stored, is redacted the same way.
+   *
+   * @param secretKey the keys that hold a secret on top of those that match a pattern, such as the
+   *     passwords of the metadata type
+   */
+  public String redactJson(String json, Predicate<String> secretKey) {
     if (json == null) {
       return null;
     }
-    Matcher matcher = JSON_TEXT.matcher(json);
-    StringBuilder redacted = new StringBuilder();
-    while (matcher.find()) {
-      String replacement =
-          matches(matcher.group(1)) && !isOnlyVariables(matcher.group(3))
-              ? "\"" + matcher.group(1) + "\"" + matcher.group(2) + "\"" + REDACTED + "\""
-              : matcher.group();
-      matcher.appendReplacement(redacted, Matcher.quoteReplacement(replacement));
-    }
-    matcher.appendTail(redacted);
+    String redacted =
+        changeTexts(
+            json,
+            (key, text) -> {
+              if (key != null && (matches(key) || secretKey.test(key))) {
+                return isEmptyPassword(text) ? "" : isOnlyVariables(text) ? text : REDACTED;
+              }
+              return redactCredentials(holdsJson(text) ? redactJson(text, secretKey) : text);
+            });
     return encodedPassword.matcher(redacted).replaceAll(REDACTED);
+  }
+
+  /**
+   * Changes the texts in JSON, or in a line of it, and leaves everything else as it is written.
+   *
+   * @param change gives what a text becomes, from its key, null for an element of a list, and the
+   *     text itself
+   */
+  private static String changeTexts(String json, BinaryOperator<String> change) {
+    Matcher matcher = JSON_TEXT.matcher(json);
+    StringBuilder changed = new StringBuilder();
+    while (matcher.find()) {
+      String key = matcher.group(2) == null ? null : matcher.group(1);
+      String value = key == null ? matcher.group(1) : matcher.group(3);
+      if (value == null) {
+        // The key of a number, an object or a list
+        continue;
+      }
+      String text = unescape(value);
+      String becomes = change.apply(key == null ? null : unescape(key), text);
+      if (!becomes.equals(text)) {
+        String start = key == null ? "" : "\"" + key + "\"" + matcher.group(2);
+        matcher.appendReplacement(
+            changed, Matcher.quoteReplacement(start + "\"" + escape(becomes) + "\""));
+      }
+    }
+    matcher.appendTail(changed);
+    return changed.toString();
+  }
+
+  /** Whether a text holds a JSON list or object, as Hop stores the SSH jump hosts. */
+  static boolean holdsJson(String text) {
+    return StringUtils.startsWithAny(text.stripLeading(), "[", "{");
+  }
+
+  /** Whether the text of a password property holds no password: Hop encodes an empty one too. */
+  boolean isEmptyPassword(String text) {
+    return text.isEmpty() || encodedPrefixes.contains(text.trim());
+  }
+
+  /**
+   * A text without the credentials that sit in it, such as the password of a user in a URL or
+   * {@code password=...} in the options of a JDBC URL. One that only refers to variables stays: it
+   * is no secret, and says which variable holds it.
+   */
+  private String redactCredentials(String text) {
+    String redacted = redactUserInfo(USER_INFO, text);
+    redacted = redactUserInfo(RAW_USER_INFO, redacted);
+    redacted = redactUserInfo(ORACLE_USER_INFO, redacted);
+    redacted = redactNamedValues(redacted);
+    return AUTHORIZATION.matcher(redacted).replaceAll("$1" + Matcher.quoteReplacement(REDACTED));
+  }
+
+  /** A user without a password is redacted too: it can be a token. */
+  private static String redactUserInfo(Pattern pattern, String text) {
+    return pattern
+        .matcher(text)
+        .replaceAll(
+            m -> {
+              String userInfo = StringUtils.chop(m.group());
+              String secret = m.group(2) == null ? m.group(1) : m.group(2).substring(1);
+              boolean keep =
+                  secret.isEmpty()
+                      || isOnlyVariables(secret)
+                      || HOST_WITH_OPTIONS.matcher(userInfo).matches();
+              return Matcher.quoteReplacement(keep ? m.group() : REDACTED + "@");
+            });
+  }
+
+  /** The values whose name says they are a secret, up to where the next value starts. */
+  private String redactNamedValues(String text) {
+    Matcher name = VALUE_NAME.matcher(text);
+    Matcher value = VALUE.matcher(text);
+    StringBuilder redacted = new StringBuilder();
+    int done = 0;
+    while (name.find()) {
+      if (name.start() < done
+          || !(matches(name.group(1)) || CredentialRedactor.isSensitiveName(name.group(1)))) {
+        continue;
+      }
+      value.region(name.end(), text.length());
+      if (value.lookingAt() && !value.group().isEmpty() && !isOnlyVariables(value.group())) {
+        redacted.append(text, done, name.end()).append(REDACTED);
+        done = value.end();
+      }
+    }
+    return redacted.append(text, done, text.length()).toString();
+  }
+
+  /** The text of a JSON string, from between its quotes. */
+  private static String unescape(String json) {
+    try {
+      return MAPPER.readValue("\"" + json + "\"", String.class);
+    } catch (JsonProcessingException e) {
+      // Not JSON after all, such as a line of another text
+      return json;
+    }
+  }
+
+  /** A text as it goes between the quotes of a JSON string. */
+  private static String escape(String text) {
+    return new String(JsonStringEncoder.getInstance().quoteAsString(text));
   }
 
   /**
@@ -287,6 +459,12 @@ public final class McpRedactor {
                       ? m.group()
                       : Encr.PASSWORD_ENCRYPTED_PREFIX + COMPARABLE_ENCODER.encode(decoded, false));
             });
+  }
+
+  /** The JSON of a metadata object with its encoded passwords as {@link #comparable} has them. */
+  public String comparableJson(String json) {
+    return changeTexts(
+        json, (key, text) -> holdsJson(text) ? comparableJson(text) : comparable(text));
   }
 
   /**
@@ -422,11 +600,8 @@ public final class McpRedactor {
         regex.toString(), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.DOTALL);
   }
 
-  /**
-   * Hop's own prefix, {@code Encrypted }, and the prefixes of the password encoder in use, each
-   * followed by the encoded text.
-   */
-  private static Pattern encodedPasswordPattern() {
+  /** Hop's own prefix, {@code Encrypted }, and the prefixes of the password encoder in use. */
+  private static Set<String> encodedPasswordPrefixes() {
     Set<String> prefixes = new LinkedHashSet<>();
     prefixes.add(Encr.PASSWORD_ENCRYPTED_PREFIX);
     ITwoWayPasswordEncoder encoder = Encr.getEncoder();
@@ -437,6 +612,11 @@ public final class McpRedactor {
         }
       }
     }
+    return prefixes;
+  }
+
+  /** An encoded password: one of the prefixes, followed by the encoded text. */
+  private static Pattern encodedPasswordPattern(Set<String> prefixes) {
     List<String> alternatives = new ArrayList<>();
     for (String prefix : prefixes) {
       alternatives.add(Pattern.quote(prefix));

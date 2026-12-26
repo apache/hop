@@ -502,7 +502,8 @@ class McpProposeToolsTest {
     for (SyncToolSpecification specification :
         tools.specifications(new McpStdioServer().getJsonMapper())) {
       String name = specification.tool().name();
-      if (name.startsWith("propose_") && name.endsWith("_change")) {
+      if (name.equals(McpProposeTools.PROPOSE_PIPELINE_CHANGE)
+          || name.equals(McpProposeTools.PROPOSE_WORKFLOW_CHANGE)) {
         assertTrue(
             specification.tool().description().contains("every delete_hop is applied first"), name);
       }

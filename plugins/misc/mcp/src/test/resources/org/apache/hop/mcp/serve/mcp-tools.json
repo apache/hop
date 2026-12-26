@@ -330,6 +330,32 @@
       "openWorldHint" : false
     }
   }, {
+    "name" : "propose_metadata_change",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "type" : {
+          "type" : "string",
+          "description" : "The key of the metadata type, such as rdbms"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : "The name of the object"
+        },
+        "changes" : {
+          "type" : "object",
+          "description" : "The properties to change, nested as in the object, such as {\"rdbms\": {\"POSTGRESQL\": {\"hostname\": \"db2\"}}}"
+        }
+      },
+      "required" : [ "type", "name", "changes" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : false,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
+  }, {
     "name" : "propose_metadata_object",
     "inputSchema" : {
       "type" : "object",
@@ -418,6 +444,28 @@
         }
       },
       "required" : [ "path", "name" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_metadata_object",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "type" : {
+          "type" : "string",
+          "description" : "The key of the metadata type, such as rdbms"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : "The name of the object"
+        }
+      },
+      "required" : [ "type", "name" ]
     },
     "annotations" : {
       "readOnlyHint" : true,

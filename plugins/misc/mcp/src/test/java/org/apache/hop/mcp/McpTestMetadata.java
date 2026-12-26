@@ -17,6 +17,7 @@
 
 package org.apache.hop.mcp;
 
+import java.util.List;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -28,7 +29,8 @@ import org.apache.hop.metadata.api.IHopMetadata;
 
 /**
  * A metadata type that refers to database connections in both ways Hop has: by a name in a text
- * property, and as a connection stored by its name. It used to have another key.
+ * property, and as a connection stored by its name. It used to have another key, and holds secrets
+ * under names that don't say so.
  */
 @HopMetadata(
     key = "mcp-test-metadata",
@@ -45,4 +47,12 @@ public class McpTestMetadata extends HopMetadataBase implements IHopMetadata {
 
   @HopMetadataProperty(storeWithName = true)
   private DatabaseMeta database;
+
+  /** A secret under a name that no default redact pattern matches. */
+  @HopMetadataProperty(password = true)
+  private String apiKey;
+
+  @HopMetadataProperty private List<String> endpoints;
+
+  @HopMetadataProperty private List<McpTestHeader> headers;
 }

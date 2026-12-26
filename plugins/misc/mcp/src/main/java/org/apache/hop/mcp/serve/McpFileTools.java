@@ -34,10 +34,11 @@ import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionMeta;
 
 /**
- * The get_transform and get_action tools of the {@code propose} scope: the XML of one transform or
- * action of a pipeline or workflow of the active project, as Hop writes it and as replace_transform
- * and replace_action take it. They read the file as it is now, not as the harvest found it, and
- * change nothing. The XML goes through the {@link McpRedactor} first.
+ * The get_transform, get_action and get_metadata_object tools of the {@code propose} scope: the XML
+ * of one transform or action of a pipeline or workflow of the active project, as Hop writes it and
+ * as replace_transform and replace_action take it, and the JSON of one metadata object, as
+ * propose_metadata_change takes it. They read the file as it is now, not as the harvest found it,
+ * and change nothing. What they return goes through the {@link McpRedactor} first.
  *
  * <p>They are propose tools, not read tools, because they serve settings, such as SQL or a URL: the
  * read tools serve what a harvest stores, which holds no values, and only proposals show settings.
@@ -45,6 +46,7 @@ import org.apache.hop.workflow.action.ActionMeta;
 public final class McpFileTools {
   public static final String GET_TRANSFORM = "get_transform";
   public static final String GET_ACTION = "get_action";
+  public static final String GET_METADATA_OBJECT = "get_metadata_object";
 
   private static final String PATH = "path";
   private static final String NAME = "name";
@@ -95,7 +97,30 @@ public final class McpFileTools {
             McpTools.READ_ONLY,
             null,
             redactor,
-            this::getAction));
+            this::getAction),
+        McpTools.projectSpecification(
+            jsonMapper,
+            GET_METADATA_OBJECT,
+            "Get the settings of one metadata object of the active Hop project, such as a database"
+                + " connection (type rdbms), as the JSON Hop saves it as and "
+                + McpMetadataChanges.PROPOSE_METADATA_CHANGE
+                + " changes. It reads the file as it is now, not as the harvest found it, and"
+                + " changes nothing. A secret shows as [redacted], one that only refers to"
+                + " variables as it is, and an empty one as an empty text. An unknown name gives"
+                + " an error with the names there are. Objects the project inherits, such as from"
+                + " a parent project, are not shown.",
+            """
+            {"type": "object",
+             "properties": {
+               "type": {"type": "string",
+                 "description": "The key of the metadata type, such as rdbms"},
+               "name": {"type": "string", "description": "The name of the object"}},
+             "required": ["type", "name"]}
+            """,
+            McpTools.READ_ONLY,
+            null,
+            redactor,
+            this::getMetadataObject));
   }
 
   private static String description(String part, String type, String extension, String replace) {
@@ -162,6 +187,21 @@ public final class McpFileTools {
                   ", ", workflowMeta.getActions().stream().map(ActionMeta::getName).toList()));
     }
     return result(file, action.getName(), action.getAction().getPluginId(), action.getXml());
+  }
+
+  Map<String, Object> getMetadataObject(Map<String, Object> arguments) throws HopException {
+    return McpMetadataChanges.getMetadataObject(
+        arguments,
+        new McpAgentToolContext(
+            GET_METADATA_OBJECT,
+            null,
+            projectHome,
+            excludedFiles,
+            variables,
+            redactor,
+            metadataProvider,
+            null),
+        redactor);
   }
 
   /** A pipeline or workflow of the project that exists and may be read. */

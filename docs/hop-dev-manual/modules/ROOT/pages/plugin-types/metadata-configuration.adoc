@@ -136,7 +136,7 @@ The API is experimental.
 Annotation:: `@AgentTool`; its `id` is the name the agent calls the tool by: letters, digits, underscores and hyphens, at most 64
 Implement:: `IAgentTool`
 Plugin type:: `AgentToolPluginType`, id `AGENT_TOOLS`
-Examples:: `plugins/misc/mcp` (`get_metadata_schema`, `propose_metadata_object`)
+Examples:: `plugins/misc/mcp` (`get_metadata_schema`, `propose_metadata_object`, `propose_metadata_change`)
 
 A tool gives the agent its description, the JSON Schema of its arguments as text, and its scope:
 
