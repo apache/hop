@@ -26,8 +26,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
@@ -50,9 +52,11 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.hop.core.AdaptiveRowSet;
 import org.apache.hop.core.BlockingRowSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.IRowSet;
+import org.apache.hop.core.LockFreeRowSet;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.ResultFile;
 import org.apache.hop.core.SingleRowRowSet;
@@ -72,6 +76,7 @@ import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.util.TestUtil;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.pipeline.BufferWaitGraph;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.engines.local.LocalPipelineEngine;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
@@ -79,6 +84,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
@@ -104,6 +111,76 @@ class BaseTransformTest {
   @AfterEach
   void tearDown() {
     mockHelper.cleanUp();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void mandatoryReadReleasesBlockedWriterOnAnotherInput(boolean ring) throws Exception {
+    doReturn(new BufferWaitGraph(1)).when(mockHelper.pipeline).getBufferWaitGraph();
+    doReturn(true).when(mockHelper.pipeline).isRunning();
+    doReturn(ring).when(mockHelper.pipeline).isLockFreeRowSets();
+    final var writer =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var reader =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var first = new AdaptiveRowSet(1, ring, null, new AdaptiveRowSet.Limits(2, 4, 1, 50));
+    final IRowSet required = ring ? new LockFreeRowSet(1) : new BlockingRowSet(1);
+    first.setThreadNameFromToCopy("source", 0, "join", 0);
+    required.setThreadNameFromToCopy("source", 0, "join", 0);
+    reader.addRowSetToInputRowSets(first);
+    final var pool = Executors.newFixedThreadPool(2);
+    try {
+      final var producer =
+          pool.submit(
+              () -> {
+                writer.setRunning(true);
+                writer.handlePutRowTo(meta, new Object[] {0L}, first);
+                writer.handlePutRowTo(meta, new Object[] {1L}, first);
+                writer.handlePutRowTo(meta, new Object[] {2L}, required);
+                return null;
+              });
+      final var consumer =
+          pool.submit(
+              () -> {
+                reader.setRunning(true);
+                final var owned = reader.bindAdaptiveInputs();
+                try {
+                  assertTrue(first.hasBoundReader());
+                  assertEquals(2L, reader.handleGetRowFrom(required)[0]);
+                  assertEquals(0L, reader.handleGetRowFrom(first)[0]);
+                  assertEquals(1L, reader.handleGetRowFrom(first)[0]);
+                } finally {
+                  owned.forEach(AdaptiveRowSet::releaseReader);
+                }
+                return null;
+              });
+      producer.get(10, TimeUnit.SECONDS);
+      consumer.get(10, TimeUnit.SECONDS);
+      assertEquals(1, first.getRelievedRows());
+      assertEquals(0, first.getSpilledRowCount());
+    } finally {
+      writer.setStopped(true);
+      reader.setStopped(true);
+      required.setDone();
+      first.setDone();
+      pool.shutdownNow();
+      assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
+      first.close();
+    }
   }
 
   @Test
@@ -722,6 +799,39 @@ class BaseTransformTest {
 
     assertThrows(
         HopTransformException.class, () -> baseTransform.putRow(rowMeta, new Object[] {0}));
+  }
+
+  @Test
+  void blockingReadKeepsConfiguredWaitWithoutMitigation() throws HopException {
+    final var pipeline = new LocalPipelineEngine();
+    final var transform =
+        spy(
+            new BaseTransform<>(
+                mockHelper.transformMeta,
+                mockHelper.iTransformMeta,
+                mockHelper.iTransformData,
+                0,
+                mockHelper.pipelineMeta,
+                pipeline));
+    doNothing().when(transform).waitUntilPipelineIsStarted();
+
+    final var rowSet = spy(new BlockingRowSet(1));
+    final var rowMeta = new RowMeta();
+    rowMeta.addValueMeta(new ValueMetaInteger("sequence"));
+    rowSet.setRowMeta(rowMeta);
+    final Object[] row = {1L};
+    final List<Long> waits = new ArrayList<>();
+    doAnswer(
+            call -> {
+              waits.add(call.getArgument(0));
+              return waits.size() < 3 ? null : row;
+            })
+        .when(rowSet)
+        .getRowWait(anyLong(), eq(TimeUnit.MILLISECONDS));
+    transform.setInputRowSets(List.of(rowSet));
+
+    assertSame(row, transform.getRow());
+    assertEquals(List.of(1L, 2L, 4L), waits);
   }
 
   @Test

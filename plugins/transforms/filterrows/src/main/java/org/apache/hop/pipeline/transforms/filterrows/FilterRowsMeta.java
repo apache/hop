@@ -40,6 +40,8 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.api.IStringObjectConverter;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
@@ -59,7 +61,29 @@ import org.apache.hop.pipeline.transform.stream.StreamIcon;
     documentationUrl = "/pipeline/transforms/filterrows.html")
 @Getter
 @Setter
-public class FilterRowsMeta extends BaseTransformMeta<FilterRows, FilterRowsData> {
+public class FilterRowsMeta extends BaseTransformMeta<FilterRows, FilterRowsData>
+    implements BufferDeadlockCapabilities {
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
+  }
+
+  @Override
+  public OutputBound bufferOutputBound() {
+    return OutputBound.PER_INPUT;
+  }
+
+  @Override
+  public StaticRow bufferOutputRow(List<StaticRow> inputs, String name) {
+    return StaticRow.singleInput(inputs);
+  }
+
+  @Override
+  public ConditionalRoute bufferConditionalRoute() {
+    return new ConditionalRoute(getCondition(), getTrueTransformName(), getFalseTransformName());
+  }
+
   private static final Class<?> PKG = FilterRowsMeta.class;
 
   /** This is the main condition for the complete filter. */

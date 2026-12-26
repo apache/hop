@@ -25,6 +25,7 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.gui.plugin.GuiElementType;
 import org.apache.hop.core.gui.plugin.GuiPlugin;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
+import org.apache.hop.core.gui.plugin.GuiWidgetGroupType;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.util.EnvUtil;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -197,6 +198,66 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
   @HopMetadataProperty(key = "buffer_deadlock_spill_directory")
   protected String bufferDeadlockSpillDirectory;
 
+  private static final String BUFFER_LABEL =
+      "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.BufferDeadlock";
+  private static final String BUFFER_GROUP = BUFFER_LABEL + "Group.Label";
+
+  @GuiWidgetElement(
+      id = "bufferDeadlockEagerSpill",
+      order = "131",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = BUFFER_GROUP,
+      type = GuiElementType.CHECKBOX,
+      label = BUFFER_LABEL + "Eager.Label",
+      toolTip = BUFFER_LABEL + "Eager.ToolTip")
+  @HopMetadataProperty(key = "buffer_deadlock_eager_spill")
+  private boolean bufferDeadlockEagerSpill;
+
+  @GuiWidgetElement(
+      id = "bufferDeadlockBatchRows",
+      order = "132",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = BUFFER_GROUP,
+      type = GuiElementType.TEXT,
+      label = BUFFER_LABEL + "Batch.Label")
+  @HopMetadataProperty(key = "buffer_deadlock_batch_rows")
+  private int bufferDeadlockBatchRows = 256;
+
+  @GuiWidgetElement(
+      id = "bufferDeadlockMaxRows",
+      order = "133",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = BUFFER_GROUP,
+      type = GuiElementType.TEXT,
+      label = BUFFER_LABEL + "Max.Label")
+  @HopMetadataProperty(key = "buffer_deadlock_max_rows")
+  private int bufferDeadlockMaxRows = 1_000_000;
+
+  @GuiWidgetElement(
+      id = "bufferDeadlockCreditRows",
+      order = "134",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = BUFFER_GROUP,
+      type = GuiElementType.TEXT,
+      label = BUFFER_LABEL + "Credit.Label")
+  @HopMetadataProperty(key = "buffer_deadlock_credit_rows")
+  private int bufferDeadlockCreditRows = 256;
+
+  @GuiWidgetElement(
+      id = "bufferDeadlockLowWaterPercent",
+      order = "135",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.BOXES,
+      group = BUFFER_GROUP,
+      type = GuiElementType.TEXT,
+      label = BUFFER_LABEL + "Low.Label")
+  @HopMetadataProperty(key = "buffer_deadlock_low_water_percent")
+  private int bufferDeadlockLowWaterPercent = 50;
+
   /**
    * Experimental: lock-free row sets between transforms. The wait time for buffer checks is not
    * used then.
@@ -254,6 +315,11 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
     this.detectBufferDeadlocks = config.detectBufferDeadlocks;
     this.mitigateBufferDeadlocks = config.mitigateBufferDeadlocks;
     this.bufferDeadlockSpillDirectory = config.bufferDeadlockSpillDirectory;
+    this.bufferDeadlockEagerSpill = config.bufferDeadlockEagerSpill;
+    this.bufferDeadlockBatchRows = config.bufferDeadlockBatchRows;
+    this.bufferDeadlockMaxRows = config.bufferDeadlockMaxRows;
+    this.bufferDeadlockCreditRows = config.bufferDeadlockCreditRows;
+    this.bufferDeadlockLowWaterPercent = config.bufferDeadlockLowWaterPercent;
     this.lockFreeRowSets = config.lockFreeRowSets;
   }
 

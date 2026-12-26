@@ -25,10 +25,13 @@ import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.Transform;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.value.ValueMetaFactory;
+import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.i18n.BaseMessages;
@@ -36,6 +39,8 @@ import org.apache.hop.lineage.api.IDeclaresTransformLogic;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -51,7 +56,61 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 @Getter
 @Setter
 public class CalculatorMeta extends BaseTransformMeta<Calculator, CalculatorData>
-    implements IDeclaresTransformLogic {
+    implements IDeclaresTransformLogic, BufferDeadlockCapabilities {
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
+  }
+
+  @Override
+  public OutputBound bufferOutputBound() {
+    return OutputBound.PER_INPUT;
+  }
+
+  @Override
+  public StaticRow bufferOutputRow(List<StaticRow> inputs, String name) throws HopException {
+    StaticRow input = StaticRow.singleInput(inputs);
+    if (input == null) {
+      return null;
+    }
+    IRowMeta columns = input.schema();
+    for (CalculatorMetaFunction fn : functions) {
+      // The runtime resolves calculation targets by name, also for temporary fields.
+      if (Utils.isEmpty(fn.getFieldName()) || columns.indexOfValue(fn.getFieldName()) >= 0) {
+        return null;
+      }
+      IValueMeta field = getValueMeta(fn, name);
+      if (field == null) {
+        return null;
+      }
+      columns.addValueMeta(field);
+    }
+    StaticRow output = input.appendFields(this, name);
+    IRowMeta schema = output.schema();
+    for (CalculatorMetaFunction fn : functions) {
+      if (fn.isRemovedFromResult()
+          || fn.getCalcType() != CalculationType.CONSTANT
+          || Utils.isEmpty(fn.getFieldA())
+          || !Utils.isEmpty(fn.getFieldB())
+          || !Utils.isEmpty(fn.getFieldC())
+          || StringUtil.containsVariableToken(fn.getFieldA())) {
+        continue;
+      }
+      int index = schema.indexOfValue(fn.getFieldName());
+      IValueMeta target = schema.getValueMeta(index);
+      if (StaticRow.isScalarType(target.getType())) {
+        IValueMeta source = new ValueMetaString("result");
+        source.setConversionMask(fn.getConversionMask());
+        source.setGroupingSymbol(fn.getGroupingSymbol());
+        source.setDecimalSymbol(fn.getDecimalSymbol());
+        source.setCurrencySymbol(fn.getCurrencySymbol());
+        output.setConstant(
+            index, target.isString() ? fn.getFieldA() : target.convertData(source, fn.getFieldA()));
+      }
+    }
+    return output;
+  }
 
   private static final Class<?> PKG = CalculatorMeta.class;
 

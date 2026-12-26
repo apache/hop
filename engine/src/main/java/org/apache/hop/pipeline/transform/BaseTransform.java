@@ -45,6 +45,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.AdaptiveRowSet;
 import org.apache.hop.core.BlockingRowSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.IExtensionData;
@@ -73,6 +74,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.BasePartitioner;
+import org.apache.hop.pipeline.BufferWaitGraph;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.IPipelineEngineRunConfiguration;
@@ -152,6 +154,8 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   @Getter @Setter private String containerId;
 
   private final IPipelineEngine<PipelineMeta> pipeline;
+  private BufferWaitGraph bufferWaitGraph;
+  private volatile Thread executionThread;
 
   private final Object statusCountersLock = new Object();
 
@@ -171,6 +175,10 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
 
   /** The longest a transform parks once its lock-free inputs have been idle for a while. */
   private static final long LOCK_FREE_MAX_IDLE_NANOS = TimeUnit.MILLISECONDS.toNanos(20);
+
+  // An unpark can wake awaitAny, but does not end a native queue's timed operation.
+  // Bound the time between mailbox checkpoints once a transform has registered a wait.
+  private static final long RELIEF_CHECK_MILLIS = 2;
 
   private static final VarHandle LINES_READ;
   private static final VarHandle LINES_WRITTEN;
@@ -1570,11 +1578,60 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
       toBeSent = metaFromRs;
     }
 
-    while (!rs.putRow(toBeSent, row)) {
-      if (isStopped() && !safeStopped.get()) {
-        return;
+    putWithBackpressure(rs, toBeSent, row, true);
+  }
+
+  private BufferWaitGraph currentWaitGraph() {
+    return Thread.currentThread() == executionThread ? bufferWaitGraph : null;
+  }
+
+  // Only RunThread owns the input dequeues for a complete execution, including disposal.
+  final List<AdaptiveRowSet> bindAdaptiveInputs() {
+    if (currentWaitGraph() == null) {
+      return List.of();
+    }
+    final List<AdaptiveRowSet> owned = new ArrayList<>();
+    try {
+      for (final var input : getInputRowSets()) {
+        if (input instanceof AdaptiveRowSet adaptive) {
+          adaptive.bindReader();
+          owned.add(adaptive);
+        }
+      }
+      return owned;
+    } catch (RuntimeException | Error failure) {
+      owned.forEach(AdaptiveRowSet::releaseReader);
+      throw failure;
+    }
+  }
+
+  private void putWithBackpressure(IRowSet output, IRowMeta meta, Object[] row, boolean drain) {
+    if (output.putRow(meta, row)) {
+      return;
+    }
+
+    final var graph = currentWaitGraph();
+    try (final var wait = graph == null ? null : graph.writing(output)) {
+      while (!isStopped() || (drain && safeStopped.get())) {
+        if (wait != null) {
+          wait.serviceRelief();
+          wait.checkCycle();
+        }
+        if (retryPut(output, meta, row, wait)) {
+          return;
+        }
       }
     }
+  }
+
+  private boolean retryPut(IRowSet output, IRowMeta meta, Object[] row, BufferWaitGraph.Wait wait) {
+    if (wait != null
+        && (output instanceof BlockingRowSet
+            || output instanceof LockFreeRowSet
+            || output instanceof AdaptiveRowSet adaptive && adaptive.hasBoundReader())) {
+      return output.putRowWait(meta, row, RELIEF_CHECK_MILLIS, TimeUnit.MILLISECONDS);
+    }
+    return output.putRow(meta, row);
   }
 
   /**
@@ -1637,11 +1694,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
 
     // Don't distribute or anything, only go to this rowset!
     //
-    while (!rowSet.putRow(rowMeta, row)) {
-      if (isStopped()) {
-        break;
-      }
-    }
+    putWithBackpressure(rowSet, rowMeta, row, false);
     incrementLinesWritten();
   }
 
@@ -1709,11 +1762,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     }
 
     if (errorRowSet != null) {
-      while (!errorRowSet.putRow(errorRowMeta, errorRowData)) {
-        if (isStopped()) {
-          break;
-        }
-      }
+      putWithBackpressure(errorRowSet, errorRowMeta, errorRowData, false);
       // Nothing is logged here on purpose. The row was handled: it went down the error handling
       // hop that is by definition connected in this branch, carrying the description as a field,
       // so anyone who wants it in the log routes that hop to a "Write to log" transform. An error
@@ -1942,7 +1991,22 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
           // Timeout immediately if nothing is there to read.
           // We will then switch to the next row set to read from...
           //
-          row = inputRowSet.getRowWait(waitingTime.get(), TimeUnit.MILLISECONDS);
+          final var graph = currentWaitGraph();
+          if (graph == null) {
+            row = inputRowSet.getRowWait(waitingTime.get(), TimeUnit.MILLISECONDS);
+          } else {
+            row = inputRowSet.getRowImmediate();
+            if (row == null) {
+              try (final var wait = graph.reading(inputRowSets)) {
+                row =
+                    inputRowSet.getRowWait(
+                        Math.min(waitingTime.get(), RELIEF_CHECK_MILLIS), TimeUnit.MILLISECONDS);
+                if (row == null && !isStopped()) {
+                  wait.serviceRelief();
+                }
+              }
+            }
+          }
           boolean timeout = false;
           if (row != null) {
             obtainInputRowMeta(row, inputRowSet);
@@ -2080,8 +2144,14 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
       }
       if (++emptyInputs >= inputRowSets.size()) {
         // back off while nothing arrives: lock-free inputs then wake us on their next row
-        if (LockFreeRowSet.awaitAny(inputRowSets, idleWait)) {
-          idleWait = Math.min(idleWait * 2, LOCK_FREE_MAX_IDLE_NANOS);
+        final var graph = currentWaitGraph();
+        try (final var wait = graph == null ? null : graph.reading(inputRowSets)) {
+          if (LockFreeRowSet.awaitAny(inputRowSets, idleWait)) {
+            idleWait = Math.min(idleWait * 2, LOCK_FREE_MAX_IDLE_NANOS);
+          }
+          if (wait != null && !isStopped()) {
+            wait.serviceRelief();
+          }
         }
         emptyInputs = 0;
       }
@@ -2324,9 +2394,20 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
 
     // Grab a row... If nothing received after a timeout, try again.
     //
-    rowData = rowSet.getRow();
-    while (rowData == null && !rowSet.isDone() && !stopped.get()) {
-      rowData = rowSet.getRow();
+    final var graph = currentWaitGraph();
+    rowData = graph == null ? rowSet.getRow() : rowSet.getRowImmediate();
+    if (rowData == null && !rowSet.isDone()) {
+      try (final var wait = graph == null ? null : graph.reading(List.of(rowSet))) {
+        while (rowData == null && !rowSet.isDone() && !stopped.get()) {
+          if (wait != null) {
+            wait.serviceRelief();
+          }
+          rowData =
+              wait == null
+                  ? rowSet.getRow()
+                  : rowSet.getRowWait(RELIEF_CHECK_MILLIS, TimeUnit.MILLISECONDS);
+        }
+      }
     }
 
     // Still nothing: no more rows to be had?
@@ -3176,6 +3257,12 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    */
   @Override
   public void setRunning(boolean running) {
+    if (running && pipeline instanceof Pipeline local) {
+      bufferWaitGraph = local.getBufferWaitGraph();
+      executionThread = bufferWaitGraph == null ? null : Thread.currentThread();
+    } else {
+      executionThread = null;
+    }
     this.running.set(running);
   }
 

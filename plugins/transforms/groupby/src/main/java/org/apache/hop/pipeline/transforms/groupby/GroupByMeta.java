@@ -38,6 +38,8 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
+import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -52,7 +54,37 @@ import org.apache.hop.pipeline.transform.TransformMeta;
         "i18n:org.apache.hop.pipeline.transform:BaseTransform.Category.Statistics",
     documentationUrl = "/pipeline/transforms/groupby.html",
     keywords = "i18n::GroupByMeta.keyword")
-public class GroupByMeta extends BaseTransformMeta<GroupBy, GroupByData> {
+public class GroupByMeta extends BaseTransformMeta<GroupBy, GroupByData>
+    implements BufferDeadlockCapabilities {
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
+  }
+
+  @Override
+  public OutputBound bufferOutputBound() {
+    if (!passAllRows && groupingFields != null && groupingFields.isEmpty()) {
+      return OutputBound.ONE;
+    }
+    return OutputBound.UNKNOWN;
+  }
+
+  @Override
+  public StaticRow bufferOutputRow(List<StaticRow> inputs, String name) {
+    StaticRow input = StaticRow.singleInput(inputs);
+    // COUNT(*) has a complete output schema even when the source schema is unknown.
+    if (input == null
+        && (passAllRows
+            || !groupingFields.isEmpty()
+            || !aggregations.stream()
+                .allMatch(a -> a.getType() == Aggregation.TYPE_GROUP_COUNT_ANY))) {
+      return null;
+    }
+    IRowMeta output = input == null ? new RowMeta() : input.schema();
+    getFields(output, name, null, null, null, null);
+    return new StaticRow(output);
+  }
 
   private static final Class<?> PKG = GroupByMeta.class;
 

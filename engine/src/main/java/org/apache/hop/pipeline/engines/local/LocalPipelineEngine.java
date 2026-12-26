@@ -27,6 +27,7 @@ import java.util.TimerTask;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.hop.core.AdaptiveRowSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.IExtensionData;
 import org.apache.hop.core.Result;
@@ -154,6 +155,7 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
     // Reset so nested/reused engines do not keep a previous spill set
     setBufferDeadlockSpillHops(java.util.Set.of());
     setBufferDeadlockSpillDirectory(null);
+    overflowLimits = null;
     pendingBufferDeadlockRisks = List.of();
     pendingBufferDeadlockMitigated = false;
 
@@ -167,10 +169,20 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
     if (detect) {
       pendingBufferDeadlockRisks = risks;
     }
-    pendingBufferDeadlockMitigated = mitigate && !risks.isEmpty();
-
-    if (mitigate && !risks.isEmpty()) {
-      setBufferDeadlockSpillHops(PipelineBufferDeadlockAnalyzer.collectSpillHops(risks));
+    if (mitigate) {
+      if (config.isBufferDeadlockEagerSpill()) {
+        setBufferDeadlockSpillHops(PipelineBufferDeadlockAnalyzer.collectSpillHops(risks));
+      } else {
+        overflowLimits =
+            new AdaptiveRowSet.Limits(
+                config.getBufferDeadlockBatchRows(),
+                config.getBufferDeadlockMaxRows(),
+                config.getBufferDeadlockCreditRows(),
+                config.getBufferDeadlockLowWaterPercent());
+        setBufferDeadlockSpillHops(
+            PipelineBufferDeadlockAnalyzer.observationHops(getPipelineMeta()));
+      }
+      pendingBufferDeadlockMitigated = !getBufferDeadlockSpillHops().isEmpty();
       String dir = resolve(Const.NVL(config.getBufferDeadlockSpillDirectory(), ""));
       setBufferDeadlockSpillDirectory(dir);
     }
@@ -193,8 +205,10 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
       }
     }
     if (pendingBufferDeadlockMitigated) {
-      log.logMinimal(
-          "Buffer deadlock mitigation: using spilling rowsets for "
+      log.logDetailed(
+          (overflowLimits == null
+                  ? "Buffer deadlock mitigation: eager spill enabled for "
+                  : "Buffer deadlock mitigation: watching ")
               + getBufferDeadlockSpillHops().size()
               + " hop(s).");
     }

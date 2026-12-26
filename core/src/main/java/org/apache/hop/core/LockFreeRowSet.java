@@ -353,14 +353,15 @@ public class LockFreeRowSet extends LockFreeRowSetPad5 implements Comparable<IRo
     // a long park only when every input can wake us; other row sets are polled every 1 ms
     boolean deep = maxNanos > MAX_PARK_NANOS;
     for (IRowSet rowSet : rowSets) {
-      if (!(rowSet instanceof LockFreeRowSet)) {
+      if (wakeTarget(rowSet) == null) {
         deep = false;
         maxNanos = MAX_PARK_NANOS;
         break;
       }
     }
     for (IRowSet rowSet : rowSets) {
-      if (rowSet instanceof LockFreeRowSet lockFree) {
+      final var lockFree = wakeTarget(rowSet);
+      if (lockFree != null) {
         if (deep) {
           lockFree.wakeOnAnyRow = true;
         }
@@ -373,7 +374,8 @@ public class LockFreeRowSet extends LockFreeRowSetPad5 implements Comparable<IRo
       timedOut = parkTimedOut(rowSets, maxNanos);
     }
     for (IRowSet rowSet : rowSets) {
-      if (rowSet instanceof LockFreeRowSet lockFree) {
+      final var lockFree = wakeTarget(rowSet);
+      if (lockFree != null) {
         PARKED_CONSUMER.compareAndSet(lockFree, current, null);
         if (deep) {
           lockFree.wakeOnAnyRow = false;
@@ -398,6 +400,13 @@ public class LockFreeRowSet extends LockFreeRowSetPad5 implements Comparable<IRo
     long start = System.nanoTime();
     LockSupport.parkNanos(blocker, nanos);
     return System.nanoTime() - start >= nanos / 2;
+  }
+
+  private static LockFreeRowSet wakeTarget(IRowSet input) {
+    if (input instanceof AdaptiveRowSet adaptive) {
+      return adaptive.wakeTarget();
+    }
+    return input instanceof LockFreeRowSet ring ? ring : null;
   }
 
   private static boolean anyReady(List<IRowSet> rowSets) {
