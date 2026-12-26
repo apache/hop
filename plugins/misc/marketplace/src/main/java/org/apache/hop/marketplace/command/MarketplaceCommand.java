@@ -36,7 +36,6 @@ import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.plugins.installspec.HopInstallSpec;
-import org.apache.hop.core.plugins.installspec.HopInstallSpecLoader;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.hop.plugin.HopCommand;
 import org.apache.hop.hop.plugin.IHopCommand;
@@ -49,6 +48,7 @@ import org.apache.hop.marketplace.config.MarketplaceRepository;
 import org.apache.hop.marketplace.config.MarketplaceRepositoryDefinition;
 import org.apache.hop.marketplace.env.EnvironmentApplier;
 import org.apache.hop.marketplace.env.EnvironmentDrift;
+import org.apache.hop.marketplace.env.InstallSpecSource;
 import org.apache.hop.marketplace.install.HopHome;
 import org.apache.hop.marketplace.install.InstallReceipt;
 import org.apache.hop.marketplace.install.PendingChanges;
@@ -1197,7 +1197,7 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
     @Option(
         names = {"-f", "--file"},
         required = true,
-        description = "Path to the install spec file (hop-env.yaml or hop-env.json)")
+        description = "Path or https URL of the install spec file (hop-env.yaml or hop-env.json)")
     private String file;
 
     @Option(
@@ -1214,8 +1214,8 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
           throw new HopException("Marketplace is disabled in hop-config.json");
         }
         Path hopHome = HopHome.resolve();
-        Path envPath = Path.of(file).toAbsolutePath().normalize();
-        HopInstallSpec env = HopInstallSpecLoader.load(envPath);
+        InstallSpecSource source = InstallSpecSource.of(file);
+        HopInstallSpec env = source.load();
         ConsoleInstallListener progress = ConsoleInstallListener.forStdOut();
         try {
           new EnvironmentApplier(log, hopHome, config).apply(env, prune, progress);
@@ -1225,7 +1225,7 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
         }
         System.out.println(
             "Install spec applied from "
-                + envPath
+                + source
                 + ". Restart Hop (or re-run) so new plugins are loaded.");
         printPendingChanges(hopHome, log);
       } catch (Exception e) {
@@ -1249,8 +1249,8 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
     @Option(
         names = {"-f", "--file"},
         description =
-            "Path to the install spec file (hop-env.yaml or hop-env.json; default: discover hop-env.*"
-                + " under project/Hop home)")
+            "Path or https URL of the install spec file (hop-env.yaml or hop-env.json; default:"
+                + " discover hop-env.* under project/Hop home)")
     private String file;
 
     @Option(
@@ -1262,12 +1262,8 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
     public void run() {
       try {
         Path hopHome = HopHome.resolve();
-        Path envPath = EnvironmentApplier.resolveEnvironmentFile(hopHome, file);
-        if (envPath == null) {
-          throw new HopException(
-              "No install spec file found. Pass -f hop-env.yaml or set HOP_ENV_FILE.");
-        }
-        HopInstallSpec env = HopInstallSpecLoader.load(envPath);
+        InstallSpecSource source = findInstallSpec(hopHome);
+        HopInstallSpec env = source.load();
         EnvironmentDrift drift =
             new EnvironmentApplier(log, hopHome, MarketplaceConfig.load()).validate(env);
         boolean hard =
@@ -1281,12 +1277,12 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
           hard = hard || !drift.getExtraMarketplacePlugins().isEmpty();
         }
         if (!hard) {
-          System.out.println("OK: install spec matches " + envPath);
+          System.out.println("OK: install spec matches " + source);
           return;
         }
-        System.err.println("Install spec drift against " + envPath + ":");
+        System.err.println("Install spec drift against " + source + ":");
         System.err.print(drift.formatReport());
-        System.err.println("Run: hop marketplace apply -f " + envPath);
+        System.err.println("Run: hop marketplace apply -f " + source);
         throw new CommandLine.ExecutionException(new CommandLine(this), "install spec drift");
       } catch (CommandLine.ExecutionException e) {
         throw e;
@@ -1295,6 +1291,18 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
         throw new CommandLine.ExecutionException(
             new CommandLine(this), e.getMessage() == null ? "validate failed" : e.getMessage(), e);
       }
+    }
+
+    private InstallSpecSource findInstallSpec(Path hopHome) throws HopException {
+      if (InstallSpecSource.isUrl(file)) {
+        return InstallSpecSource.of(file);
+      }
+      Path envPath = EnvironmentApplier.resolveEnvironmentFile(hopHome, file);
+      if (envPath == null) {
+        throw new HopException(
+            "No install spec file found. Pass -f hop-env.yaml or set HOP_ENV_FILE.");
+      }
+      return InstallSpecSource.of(envPath);
     }
 
     private static void addExtraPlugins(Path hopHome, HopInstallSpec env, EnvironmentDrift drift)

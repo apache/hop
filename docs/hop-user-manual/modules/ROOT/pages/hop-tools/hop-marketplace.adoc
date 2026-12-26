@@ -367,7 +367,7 @@ Installs missing plugins and dependencies declared in the install spec file. Alr
 | Option | Description
 
 | `-f`, `--file` *(required)*
-| Path to `hop-env.yaml` or `hop-env.json`.
+| Path or `https://` URL of `hop-env.yaml` or `hop-env.json`. A URL is read without credentials; plain `http://` is refused.
 
 | `--prune`
 | After installing what the file requires, *uninstall* marketplace-managed plugins that have an install receipt but are *not* listed under `plugins`. Core/bundled plugins and plugins present on disk without a marketplace receipt are not removed by prune.
@@ -382,6 +382,9 @@ Examples:
 
 # Also remove marketplace plugins that are no longer in the file
 ./hop marketplace apply -f ./deploy/hop-env.yaml --prune
+
+# Read the file from a web server
+./hop marketplace apply -f https://example.com/hop/hop-env.yaml
 ----
 
 Behaviour notes:
@@ -403,7 +406,7 @@ Compares the local install to the install spec file *without* downloading or ins
 | Option | Description
 
 | `-f`, `--file`
-| Path to the install spec file. If omitted, Hop discovers a file (see <<hop-env-discovery>>).
+| Path or `https://` URL of the install spec file. If omitted, Hop discovers a file (see <<hop-env-discovery>>).
 
 | `--strict`
 | Also fail when *extra* marketplace-installed plugins (receipts under `plugins/.marketplace/`) are present that are not listed in the file. Without `--strict`, extras are ignored.
@@ -626,6 +629,8 @@ From the command line:
 ----
 
 When a request comes back `401` or `403`, the error names the type that was used and, if nothing was sent, why not — an `authType` whose credentials do not resolve reports that instead of silently falling back to anonymous.
+
+Some repository servers answer `404` for a private repository you have no access to. The error for a `404` therefore also says whether credentials were sent, except for the default ASF and Maven Central repositories.
 
 === How stored passwords are protected
 

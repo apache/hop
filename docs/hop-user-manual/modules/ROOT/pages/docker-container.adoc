@@ -635,12 +635,12 @@ RUN /opt/hop/hop marketplace install \
     --repo-id my-nexus
 ----
 
-If you maintain a declarative Hop environment install spec (`hop-env.yaml`) or repository definition (`hop-marketplace-repo.yaml`), you can point to it directly using `HOP_PLUGINS_ENV_FILE`:
+If you maintain a declarative Hop environment install spec (`hop-env.yaml`), you can point to it directly using `HOP_PLUGINS_ENV_FILE`. It takes a path in the container or an `https://` URL that can be read without credentials:
 
 [source,shell]
 ----
 docker run -it --rm \
-  --env HOP_PLUGINS_ENV_FILE=https://example.com/hop/hop-marketplace-repo.yaml \
+  --env HOP_PLUGINS_ENV_FILE=https://example.com/hop/hop-env.yaml \
   ... \
   apache/hop
 ----

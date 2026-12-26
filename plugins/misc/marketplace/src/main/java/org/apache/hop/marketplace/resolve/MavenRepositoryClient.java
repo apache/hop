@@ -280,7 +280,11 @@ public class MavenRepositoryClient {
       }
       if (response.statusCode() != 200) {
         throw new HopException(
-            "HTTP " + response.statusCode() + " fetching maven-metadata from " + url);
+            "HTTP "
+                + response.statusCode()
+                + " fetching maven-metadata from "
+                + url
+                + MarketplaceHttp.failureHint(response.statusCode(), repository));
       }
       return response.body();
     } catch (IOException | InterruptedException e) {
@@ -314,7 +318,13 @@ public class MavenRepositoryClient {
       }
       if (response.statusCode() != 200) {
         throw new HopException(
-            "HTTP " + response.statusCode() + " downloading " + label + " from " + url);
+            "HTTP "
+                + response.statusCode()
+                + " downloading "
+                + label
+                + " from "
+                + url
+                + MarketplaceHttp.failureHint(response.statusCode(), repository));
       }
       long totalBytes = contentLength(response);
       progress.started(label, totalBytes);

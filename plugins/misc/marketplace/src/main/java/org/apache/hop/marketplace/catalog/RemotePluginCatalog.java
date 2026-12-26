@@ -110,6 +110,8 @@ public final class RemotePluginCatalog {
           message.append(
               ". No credentials were sent; set HOP_MARKETPLACE_USERNAME / HOP_MARKETPLACE_PASSWORD"
                   + " if the catalog is hosted in a private repository.");
+        } else if (response.statusCode() == 404) {
+          message.append(MarketplaceHttp.failureHint(404, repository));
         }
         throw new HopException(message.toString());
       }
