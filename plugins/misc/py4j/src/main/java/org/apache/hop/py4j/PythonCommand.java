@@ -67,13 +67,13 @@ public class PythonCommand implements Runnable, IHopCommand, IHasHopMetadataProv
   @CommandLine.Option(
       names = {"--gateway-token"},
       description =
-          "Only allow connections to the Hop Python (py4j) gateway that provide this token")
+          "Only allow connections to the Hop Python (py4j) gateway that provide this token.  Can be an encrypted password or a variable expression.")
   private String gatewayToken;
 
   @CommandLine.Option(
       names = {"--gateway-stop-password"},
       description =
-          "If you specify this password it can be used when halting the server in a Python script.  Without a password the server can not be stopped this way.")
+          "If you specify this password it can be used when halting the server in a Python script.  Without a password the server can not be stopped this way.  Can be an encrypted password or a variable expression.")
   private String stopPassword;
 
   private PyHop pyHop;

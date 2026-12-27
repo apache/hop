@@ -67,10 +67,12 @@ Run the Hop Python gateway (py4j)
       --gateway-stop-password=<stopPassword>
                   If you specify this password it can be used when halting the
                     server in a Python script.  Without a password the server
-                    can not be stopped this way.
+                    can not be stopped this way.  Can be an encrypted password
+                    or a variable expression.
       --gateway-token=<gatewayToken>
                   Only allow connections to the Hop Python (py4j) gateway that
-                    provide this token
+                    provide this token.  Can be an encrypted password or a
+                    variable expression.
   -h, --help      Show this help message and exit.
   -j, --project=<projectOption>
                   The name of the project to use
@@ -92,10 +94,10 @@ To run the gateway on different ports or make it available on different IP addre
 |The IP address on which to run the Hop Python (py4j) gateway service.  The default is `127.0.0.1` (localhost).  Use `0.0.0.0` to make the service widely available.
 
 |`--gateway-token`
-|Only allow connections to the Hop Python (py4j) gateway that provide this token.
+|Only allow connections to the Hop Python (py4j) gateway that provide this token.  Can be an encrypted password or a variable expression.
 
 |`--gateway-stop-password`
-|If you specify this password it can be used when stopping the server xref:hop-tools/hop-python/hop-python.adoc#_stopping_the_server[in a Python script].  Without a password the server can't be stopped this way.
+|If you specify this password it can be used when stopping the server xref:hop-tools/hop-python/hop-python.adoc#_stopping_the_server[in a Python script].  Without a password the server can't be stopped this way.  Can be an encrypted password or a variable expression.
 
 |===
 
