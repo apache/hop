@@ -58,11 +58,25 @@ public class LintRun {
   /** The file or folder to lint. */
   private File target;
 
+  /**
+   * The file to read in place of the target file, or null to read the target. The findings are
+   * those of the target, as if it held this: the change of an agent's proposal, before it is
+   * written. The target need not exist then.
+   */
+  private File content;
+
   /** A hop-lint.yml to use instead of the project's, or null. */
   private File configFile;
 
   /** Whether a folder run lints the metadata files in it too. */
   private boolean includeMetadata = true;
+
+  /**
+   * Whether to run only Hop's static checks, which connect to nothing and run nothing, in place of
+   * the {@code check()} of each transform and action. Some of those do more than look at the
+   * settings: the JavaScript transform runs its start script. For content nobody has reviewed yet.
+   */
+  private boolean staticChecksOnly;
 
   /** The lowest severity reported; null reports everything. Never changes the outcome. */
   private LintSeverity.Level severityFilter;
@@ -102,6 +116,9 @@ public class LintRun {
     /** The hop-lint.yml the rules were read with, or null when there was none. */
     private final File configFile;
 
+    /** Whether the target is a file the project's hop-lint.yml excludes, so nothing was checked. */
+    private final boolean excluded;
+
     Outcome(
         List<LintResult> results,
         List<LintResult> shown,
@@ -110,9 +127,11 @@ public class LintRun {
         boolean failedOnSeverity,
         boolean failedOnWarnings,
         EffectiveRuleSet ruleSet,
-        File configFile) {
+        File configFile,
+        boolean excluded) {
       this.ruleSet = ruleSet;
       this.configFile = configFile;
+      this.excluded = excluded;
       this.results = results;
       this.shown = shown;
       this.baselineHidden = baselineHidden;
@@ -142,13 +161,18 @@ public class LintRun {
    */
   public Outcome execute(IHopMetadataProvider metadataProvider, IVariables variables)
       throws Exception {
-    if (target == null || !target.exists()) {
+    if (target == null || (content == null && !target.exists())) {
       throw new IllegalArgumentException("Target does not exist: " + target);
+    }
+    if (content != null && (target.isDirectory() || !content.isFile())) {
+      throw new IllegalArgumentException(
+          "The content of a file is linted as a file, not a folder, and must exist: " + content);
     }
     checkRulePacks();
 
     HopLinter linter = new HopLinter();
     linter.setIncludeMetadata(includeMetadata);
+    linter.setStaticChecksOnly(staticChecksOnly);
     linter.setProjectHome(variables == null ? null : variables.getVariable("PROJECT_HOME"));
     if (configFile != null) {
       if (!configFile.isFile()) {
@@ -189,20 +213,26 @@ public class LintRun {
         meetsFailOn(results, failOn),
         maxWarnings >= 0 && warnings > maxWarnings,
         linter.getEffectiveRuleSet(),
-        usedConfigFile);
+        usedConfigFile,
+        isFileRun() && linter.isExcluded(LintPathUtils.normalizePath(target.getAbsolutePath())));
+  }
+
+  /** Whether the target is a file, on disk or as {@link #content} would leave it. */
+  private boolean isFileRun() {
+    return target.isFile() || content != null;
   }
 
   private List<LintResult> lint(
       HopLinter linter, IHopMetadataProvider metadataProvider, IVariables variables)
       throws Exception {
     String targetPath = target.getPath();
-    if (target.isFile()) {
+    if (isFileRun()) {
       // A file in a project is judged against the whole project, so it can be reported as
       // called by nothing; outside one there is nothing to judge it against.
       CustomRuleExecutor.setProjectIndex(
           linter.buildProjectIndex(targetPath, metadataProvider, variables));
       try {
-        return new ArrayList<>(linter.processFile(target, metadataProvider, variables));
+        return new ArrayList<>(linter.processFile(target, content, metadataProvider, variables));
       } finally {
         CustomRuleExecutor.setProjectIndex(null);
       }

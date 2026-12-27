@@ -152,6 +152,50 @@ Hop's log lines and notes such as the baseline count go to stderr.
 To lint from a workflow instead, on Hop Server or in a container, use the xref:workflow/actions/runlinter.adoc[Run Linter] action.
 It gives the same findings and the same outcome as `hop lint` on the same project.
 
+== Agents
+
+With the MCP plugin installed as well, `hop mcp serve` offers agents the tool `lint_file`, in the *Propose tools* scope. See xref:hop-tools/hop-mcp.adoc[hop mcp].
+It takes one of:
+
+* `path`: a pipeline (`.hpl`), workflow (`.hwf`) or metadata file of the project, relative to the project home;
+* `proposal`: the id of one of the caller's proposals, to lint the file as the proposal would leave it, before it is applied.
+
+It lints the file with the project's rules, and returns the findings as `hop lint -f json` reports them, with `file` relative to the project home, for example (shortened):
+
+[source,json]
+----
+{
+  "path": "pipelines/load.hpl",
+  "proposal": "6f1c2b9e-4d0a-4c8e-9b1e-2a7d5f3c8e10",
+  "summary": { "total": 1, "errors": 0, "warnings": 1, "info": 0 },
+  "findings": [
+    {
+      "ruleId": "TRANS-002",
+      "ruleName": "Orphaned Transform",
+      "severity": "WARNING",
+      "message": "This transform has no incoming or outgoing hop. It still runs, as a separate stream next to the rest of the pipeline",
+      "file": "pipelines/load.hpl",
+      "origin": "LINT",
+      "source": { "kind": "TRANSFORM", "name": "Audit" }
+    }
+  ]
+}
+----
+
+A proposal is linted under the path of its file, also when it creates the file, and nothing is written to the project.
+An agent can lint its own proposal before anyone has looked at it, so `lint_file` runs nothing the file holds and connects to nothing.
+Of Hop's own checks it runs only the static ones: the structure of the pipeline or workflow, missing plugins, and whether the connections and other metadata objects it names exist.
+`hop lint` also runs the check of each transform and action, so it can report `HOP-CHECK` findings that `lint_file` doesn't.
+
+When the project's `hop-lint.yml` excludes the file, the result has `"excluded": true` and no findings: nothing was checked.
+See xref:linting/lint-rules.adoc#_excluding_files_and_accepting_findings[Excluding files, and accepting findings].
+
+Every finding is returned: `--baseline`, `--severity` and `--fail-on` don't apply.
+A `hop-lint.yml` that can't be read is an error, as it is for `hop lint`.
+
+`lint_file` is in the *Propose tools* scope because a finding can quote a setting, such as the SQL of a transform, and the *Read tools* give no settings.
+Findings are redacted as the results of the other tools are.
+
 [[baseline]]
 == Adopting the linter on an existing project
 

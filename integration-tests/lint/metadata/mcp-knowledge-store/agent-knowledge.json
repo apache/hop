@@ -1,0 +1,8 @@
+{
+  "store": {
+    "sqlite": {
+      "filename": "${PROJECT_HOME}/output/agent-knowledge.db"
+    }
+  },
+  "name": "agent-knowledge"
+}
