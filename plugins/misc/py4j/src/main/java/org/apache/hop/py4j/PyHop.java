@@ -134,12 +134,9 @@ public class PyHop {
       throw new HopPluginException(
           "Unable to find transform plugin ID: "
               + pluginId
-              + ".  These are available:"
-              + Const.CR
-              + describeAvailableActionPlugins()
               + ". These transform plugins are available:"
               + Const.CR
-              + describeAvailableActionPlugins());
+              + describeAvailableTransformPlugins());
     }
     transformMeta.setTransform(transform);
     return transformMeta;

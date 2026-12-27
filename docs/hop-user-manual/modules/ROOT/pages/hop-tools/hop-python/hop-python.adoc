@@ -231,7 +231,7 @@ Create a new field in case we don't have a schema:
 
 [source,python]
 ----
-f1 = csv.newInputField()
+f1 = hop.newTransformObject(csv, "org.apache.hop.pipeline.transforms.csvinput.CsvInputField")
 f1.setName("id")
 f1.setTypeWithString("Integer")
 f1.setFormat("00#")
@@ -388,7 +388,7 @@ To create new objects in the classpath of a plugin, you can use the following me
 #
 from py4j.java_gateway import JavaGateway
 hop = JavaGateway().entry_point.getPyHop()
-t=hop.newTransform("t1", "CSVInput")
+t=hop.newTransformMeta("t1", "CSVInput")
 csv = t.getTransform()
 
 # Create a new CSV Input Field:
@@ -469,7 +469,7 @@ print("Status: "+pipeline.getStatusDescription())
 #
 pipeline.waitUntilFinished()
 
-# Evaluate the result of the pip# Get the logging from this execution
+# Get the logging from this execution
 #
 pipelineLog = hop.getLogging(pipeline.getLogChannelId())
 print("The logging of the pipeline:")
