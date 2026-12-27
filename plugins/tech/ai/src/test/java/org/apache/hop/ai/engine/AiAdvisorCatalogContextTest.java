@@ -157,7 +157,7 @@ class AiAdvisorCatalogContextTest {
     return transformMeta;
   }
 
-  private static PipelineMeta pipeline() {
+  static PipelineMeta pipeline() {
     PipelineMeta meta = new PipelineMeta();
     meta.setName("orders");
     meta.addTransform(
@@ -170,7 +170,7 @@ class AiAdvisorCatalogContextTest {
     return meta;
   }
 
-  private static AiAdvisorRequest request(boolean reachable) throws Exception {
+  static AiAdvisorRequest request(boolean reachable) throws Exception {
     MemoryMetadataProvider metadata = new MemoryMetadataProvider();
     metadata
         .getSerializer(DataCatalog.class)

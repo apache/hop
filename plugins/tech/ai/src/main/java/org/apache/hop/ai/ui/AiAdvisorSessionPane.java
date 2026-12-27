@@ -1478,7 +1478,7 @@ public class AiAdvisorSessionPane extends Composite {
     applySharingPanelExpanded();
   }
 
-  /** Show exactly what the next question would send, without sending it. */
+  /** Show what the next question would send, without sending it. */
   private void previewPayload() {
     if (session == null) {
       return;
