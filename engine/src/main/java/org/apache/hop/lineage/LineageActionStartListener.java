@@ -116,7 +116,7 @@ public final class LineageActionStartListener implements IActionListener<Workflo
         unfinishedActions.put(runId, action);
       }
     } catch (RuntimeException e) {
-      ILogChannel log = workflow != null ? workflow.getLogChannel() : null;
+      ILogChannel log = workflow.getLogChannel();
       if (log != null) {
         log.logError(
             "Unable to emit the lineage start event of action "
