@@ -709,4 +709,5 @@ under the License.
 ** xref:how-to-guides/run-hop-in-apache-airflow.adoc[Run Hop workflows and pipelines in Apache Airflow]
 ** xref:how-to-guides/catch-failures-and-rerun-safely.adoc[Catch failures before a run and rerun safely]
 ** xref:how-to-guides/avoiding-deadlocks.adoc[Avoiding deadlocks]
+** xref:how-to-guides/hop-mcp-server.adoc[Use Hop with an AI assistant through MCP]
 * xref:community-blogs/index.adoc[Community Posts]

@@ -1,0 +1,172 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+:description: Serving the MCP tools of hop mcp serve from a Java process of your own with McpToolSet: dependencies, starting Hop, scopes, one client or many callers.
+[[Sdk-McpTools]]
+= Embedding the MCP tools
+
+`hop mcp serve` serves the tools of a Hop project to MCP clients: see xref:{page-component-version}@manual::hop-tools/hop-mcp.adoc[hop mcp] in the user manual.
+`McpToolSet`, in the MCP plugin, gives the same tools to a Java process of your own, for example a server that serves several projects, or that has its own authentication and audit log.
+The tools are the server's, with its rules: the same scopes, checks, redaction and proposals.
+
+The API is experimental.
+
+== Dependencies
+
+`McpToolSet` is in `org.apache.hop:hop-misc-mcp`, next to `hop-core` and `hop-engine`:
+
+[source,xml]
+----
+<dependency>
+  <groupId>org.apache.hop</groupId>
+  <artifactId>hop-misc-mcp</artifactId>
+  <version>${hop.version}</version>
+</dependency>
+----
+
+The tools need a Hop installation with the MCP plugin installed: they validate and change files with the transform and action plugins of that installation, and serve the agent tools of its plugins.
+Your program needs the MCP plugin on its class path, next to the libraries in `lib/core`.
+The plugin must then not be in a plugin folder as well: Hop would load it a second time in a class loader of its own, and opening a knowledge store would fail with `SqliteMcpKnowledgeStore cannot be cast to class IMcpKnowledgeStore`.
+
+Use a copy of the installation for your program, and move the plugin out of its `plugins` folder:
+
+[source,bash]
+----
+cp -r /opt/hop /opt/hop-embedded
+mv /opt/hop-embedded/plugins/misc/mcp /opt/hop-embedded/mcp
+----
+
+The copy has no `hop mcp` command: harvest with the original installation.
+
+== Starting Hop
+
+Start Hop once, before you build a tool set, with the plugin folders of the installation.
+For a process that isn't started by the `hop` script, set them as system properties:
+
+[source,bash]
+----
+java -DHOP_PLUGIN_BASE_FOLDERS=/opt/hop-embedded/plugins \
+  -DHOP_SHARED_JDBC_FOLDERS=/opt/hop-embedded/lib/jdbc \
+  -DHOP_CONFIG_FOLDER=/srv/hop-config -DHOP_AUTO_CREATE_CONFIG=N \
+  -cp "my-server.jar:/opt/hop-embedded/lib/core/*:/opt/hop-embedded/mcp/*:/opt/hop-embedded/mcp/lib/*" \
+  com.example.MyServer
+----
+
+`HOP_SHARED_JDBC_FOLDERS` is where Hop finds the JDBC drivers, including the SQLite driver of the knowledge store.
+
+See xref:sdk/index.adoc[The Hop Java SDK] for `HopEnvironment.init()` and the plugin folders.
+
+== One client over STDIO
+
+This program serves the read and propose tools of one project to the client that starts it.
+It has no knowledge store, so it leaves out `list_nodes`, `get_node` and `search_nodes`: see <<_with_a_knowledge_store>> to serve those too.
+
+[source,java]
+----
+// Over STDIO, stdout carries the protocol: take it before Hop logs anything
+OutputStream protocol = McpStdout.reserve();
+HopEnvironment.init();
+
+Variables variables = new Variables();
+variables.initializeFrom(null);
+variables.setVariable("PROJECT_HOME", projectHome);
+JsonMetadataProvider metadata =
+    new JsonMetadataProvider(Encr.getEncoder(), projectHome + "/metadata", variables);
+
+McpToolSet toolSet =
+    McpToolSet.builder()
+        .scopes(EnumSet.of(McpScope.READ, McpScope.PROPOSE))
+        .projectName("my-project")
+        .projectHome(projectHome)
+        .variables(variables)
+        .metadataProvider(metadata)
+        .build();
+
+McpStdioServer server = new McpStdioServer();
+List<SyncToolSpecification> tools = toolSet.tools(server.getJsonMapper());
+server.serve(System.in, protocol, tools, toolSet.instructions(server.getJsonMapper()));
+----
+
+`serve` returns when the input ends.
+Once Hop has started, it logs to stdout, and a log line there breaks the client: `McpStdout.reserve()` hands out stdout for the protocol and sends everything else that would write to it to stderr.
+
+=== With a knowledge store
+
+To serve the harvested nodes as well, as `hop mcp serve` does, open the knowledge store that `hop mcp harvest` wrote and keep it open while you serve.
+This replaces the second half of the program above, from `McpToolSet toolSet` on:
+
+[source,java]
+----
+McpKnowledgeStoreMeta storeMeta = McpKnowledgeStoreMeta.load(metadata, "default");
+try (IMcpKnowledgeStoreConnection store =
+    storeMeta.connect(LogChannel.GENERAL, variables, metadata)) {
+  McpToolSet toolSet =
+      McpToolSet.builder()
+          .scopes(EnumSet.of(McpScope.READ, McpScope.PROPOSE))
+          .projectName("samples")
+          .projectHome(projectHome)
+          .variables(variables)
+          .metadataProvider(metadata)
+          .knowledgeStore(store)
+          .build();
+
+  McpStdioServer server = new McpStdioServer();
+  List<SyncToolSpecification> tools = toolSet.tools(server.getJsonMapper());
+  server.serve(System.in, protocol, tools, toolSet.instructions(server.getJsonMapper()));
+}
+----
+
+`default` is the name of the MCP knowledge store in the metadata of the project; `load` returns `null` when there is none.
+`projectName` must be the name the project was harvested under: the tools only serve its nodes.
+When the file name of the store uses `+${HOP_CONFIG_FOLDER}+`, as it does by default, set `HOP_CONFIG_FOLDER` to the folder the harvest used.
+
+== Building a tool set
+
+[options="header"]
+|===
+|Builder method|What it sets
+|`scopes`|The scopes to serve: `READ`, `PROPOSE` and `APPLY`. `getScopes()` gives the scopes that are served.
+|`projectName`, `projectHome`|The project the tools are for. Without both, only the Hop installation is served. File paths are relative to the project home.
+|`variables`|What resolves the variables in the files of the project. Required.
+|`metadataProvider`|The metadata of the project. Required.
+|`excludedFiles`|A pattern of paths, relative to the project home, that the tools don't read or change. Optional.
+|`redactor`|An `McpRedactor` with the redact patterns. Optional: the default patterns of an MCP configuration.
+|`proposals`|Where proposals are kept, an `McpProposals` with their expiry. Optional: a new store, with an expiry of 60 minutes.
+|`knowledgeStore`|An open connection to a knowledge store that `hop mcp harvest` wrote. Optional: without it, `list_nodes`, `get_node` and `search_nodes` are left out. You open and close it.
+|`log`|Where applied proposals are logged. Optional: the general log channel.
+|`agentTools`|The agent tools to serve. Optional: those of the MCP plugin and of every plugin in the plugin registry. See xref:plugin-types/metadata-configuration.adoc#_agent_tool[Agent tool].
+|===
+
+A scope is left out when there is nothing to serve it with: the propose and apply scopes need a project, and the apply scope needs the propose scope.
+Without a knowledge store, the read scope offers `get_component_schema`, `get_metadata_schema` and, in a project, `validate_file`.
+
+A tool set is for one project.
+Its proposals are kept in memory: build one tool set per project and keep it for as long as callers may apply their proposals.
+
+== Many callers
+
+`tools(jsonMapper)` gives the tools for one client: every proposal is that client's.
+For a server with many callers, `forCallers(jsonMapper)` gives the tools per scope, as `hop mcp serve` serves them over HTTP:
+
+* `definitions()` lists the tools of the scope, the same for every caller, for `tools/list`.
+* `forCaller(new McpCaller(subject, scopes))` gives the tools to call for one caller, who only sees and applies their own proposals.
+
+Offer a caller only the scopes they may use, for example from the scopes of their access token, as `hop mcp serve` does.
+
+== Your own MCP server
+
+The tools are `SyncToolSpecification` objects of the https://github.com/modelcontextprotocol/java-sdk[MCP Java SDK], so they can be registered on any server of that SDK, with `toolSet.instructions(jsonMapper)` as its instructions.
+Give the server its JSON mapper and JSON schema validator yourself, as `McpStdioServer` does: the SDK finds them with a `ServiceLoader` otherwise, which looks in the context class loader.
