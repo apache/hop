@@ -121,7 +121,7 @@ An all-purpose cluster keeps the libraries of earlier runs installed until it re
 
 To keep the pipeline as a job in Databricks, use a workflow with the xref:workflow/actions/databricks-job-run.adoc[Databricks job run] action in *Deploy & run* mode, with the connection of step 4 and the compute of step 1. As *Upload base directory (Volume or DBFS)*, use a folder of its own on the volume of step 3, for example `/Volumes/main/default/hop/jobs`, to keep the files of the job apart from the runs from Hop. The fat jar of the job gets a `.keep` sidecar: the staging cleanup never removes it, also when Databricks runs the job on its own schedule. As *Pipeline run configuration*, give the run configuration of step 5: in the job, the pipeline runs on the job's cluster with it, and the compute and upload folder of the action apply.
 
-A run from Hop packs the variables of the run into the project package; a deployed job does not. Give the job its variables with an *Environment config file*, and turn on *Upload Spark project package* when the pipeline uses other files of the project, such as mappings. The rest of this page goes into the details of this path. The rest of this page goes into the details of this path.
+A run from Hop packs the variables of the run into the project package; a deployed job does not. Give the job its variables with an *Environment config file*, and turn on *Upload Spark project package* when the pipeline uses other files of the project, such as mappings. The rest of this page goes into the details of this path.
 
 == Sample project shape
 
