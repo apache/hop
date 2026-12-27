@@ -14,7 +14,7 @@ KIND, either express or implied.  See the License for the
 specific language governing permissions and limitations
 under the License.
 ////
-[[RunningTheBeamSamples]]
+[[RunningTheBeamSamplesDataflow]]
 :imagesdir: ../assets/images
 :description: Follow the instruction on this page to set up a minimal installation to run the Apache Hop samples for the Apache Beam run configurations for Google Cloud Dataflow.
 

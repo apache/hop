@@ -1,0 +1,101 @@
+////
+Licensed to the Apache Software Foundation (ASF) under one
+or more contributor license agreements.  See the NOTICE file
+distributed with this work for additional information
+regarding copyright ownership.  The ASF licenses this file
+to you under the Apache License, Version 2.0 (the
+"License"); you may not use this file except in compliance
+with the License.  You may obtain a copy of the License at
+  http://www.apache.org/licenses/LICENSE-2.0
+Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an
+"AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+KIND, either express or implied.  See the License for the
+specific language governing permissions and limitations
+under the License.
+////
+[[ChoosingAnEngine]]
+:description: How to choose between Apache Hop's Local, Remote, Native Spark, and Apache Beam (Direct, Spark, Flink, Dataflow) pipeline execution engines.
+:toc:
+
+= Choosing an execution engine
+
+Apache Hop separates **pipeline design** (`.hpl` metadata) from **execution**. You choose where and how a pipeline runs using a xref:pipeline/pipeline-run-configurations/pipeline-run-configurations.adoc[pipeline run configuration].
+
+Start simple on the **Native Local** engine during development, then move to another engine only when data volume, streaming requirements, or infrastructure require it.
+
+== Quick comparison
+
+[options="header",cols="2,1,1,2,2"]
+|===
+|Engine |Workload |Target runtime |Best for |Key limitations
+
+|xref:pipeline/pipeline-run-configurations/native-local-pipeline-engine.adoc[Native Local]
+|Batch & streaming rows inside one JVM
+|Hop JVM (Java {java-version})
+|Development, debugging, preview, unit tests, small-to-medium jobs, edge nodes
+|Single machine; memory bound for accumulating transforms
+
+|xref:pipeline/pipeline-run-configurations/native-remote-pipeline-engine.adoc[Native Remote] / xref:pipeline/pipeline-run-configurations/native-load-balancing-pipeline-engine.adoc[Load-balancing]
+|Batch
+|One or more xref:hop-server/index.adoc[Hop Server] instances
+|Running jobs remotely near data sources without spinning up Spark/Flink
+|No distributed Dataset/windowing model; still JVM-per-node
+
+|xref:pipeline/spark/getting-started-with-native-spark.adoc[Native Spark]
+|Batch & lakehouse (Delta / Iceberg)
+|Spark 4.1.x (pinned {spark-version}, Scala 2.13, Java {java-version})
+|Large batch files, lakehouse tables, YARN, standalone Spark, Databricks
+|Batch only (no streaming/windows); no Beam-only transforms; copy count / partition schemas ignored
+
+|xref:pipeline/pipeline-run-configurations/beam-direct-pipeline-engine.adoc[Beam Direct]
+|Batch & streaming (local validation)
+|Apache Beam {beam-version} in-process
+|Checking Beam semantics locally before submitting to a cluster
+|Slow by design; not for production throughput
+
+|xref:pipeline/pipeline-run-configurations/beam-spark-pipeline-engine.adoc[Beam Spark]
+|Batch & streaming
+|Spark 3.5.x (pinned {beam-spark-version}, Scala 2.12, Java {java-version})
+|Existing Spark 3.5 clusters, streaming/windowing on Spark, Beam-only I/O
+|Requires Spark 3.5+ on Java {java-version}; no preview/debugging; no Delta/Iceberg lakehouse transforms
+
+|xref:pipeline/pipeline-run-configurations/beam-flink-pipeline-engine.adoc[Beam Flink]
+|Streaming-first & batch
+|Apache Flink {flink-version}.x (Beam {beam-version})
+|Low-latency streaming, checkpointing, stateful windows, Flink Kubernetes Operator
+|Fat jar required; some order-dependent Hop transforms refused
+
+|xref:pipeline/pipeline-run-configurations/beam-dataflow-pipeline-engine.adoc[Beam Dataflow]
+|Batch & streaming (managed)
+|Google Cloud Dataflow (Beam {beam-version})
+|Fully managed GCP jobs with autoscaling, BigQuery/Pub/Sub/GCS pipelines
+|Cold-start overhead (unsuitable for tiny files); GCP only; no preview/debugging
+|===
+
+== Decision rules of thumb
+
+1. **Developing, previewing, or running unit tests?**
+   Use **Native Local**. Preview, step-by-step debugging, and full unit-test interactivity work best here.
+2. **Data fits on one workstation or server (especially under a few GB with streaming rows)?**
+   Stay on **Native Local** or **Native Remote** — distributed engines add startup latency (seconds to minutes) and fat-jar packaging overhead. Tune first with xref:best-practices/index.adoc#PerformanceBasics[Performance basics] and xref:sizing.adoc[Sizing Apache Hop].
+3. **Large batch files, Parquet/CSV/JSON at scale, Delta Lake, Apache Iceberg, or Databricks?**
+   Use **Native Spark** (`hop-engines-spark` Marketplace plugin). It executes directly on Spark 4.1 Datasets without translating through Beam.
+4. **Streaming, unbounded sources (Kafka, Pub/Sub, Kinesis), or event-time windows?**
+   Use **Apache Beam** (`hop-engines-beam-flink`, `hop-engines-beam-dataflow`, or `hop-engines-beam-spark` from the Marketplace).
+5. **Already on Spark 3.5 and cannot upgrade to Spark 4.1?**
+   Use **Beam Spark** (pinned {beam-spark-version}). Do not mix Beam Spark 3.5 jars with Native Spark 4.1.
+
+== What changes when moving off Native Local
+
+* **Copies and partitioning are ignored:** Spark and Beam control parallelism via cluster partitions/parallelism, not Hop's xref:pipeline/specify-copies.adoc[copy count] or xref:pipeline/partitioning.adoc[partition schema].
+* **File paths:** Native Spark uses Hadoop/Spark URIs (`s3a://`, `/Volumes/...`), not Hop VFS aliases. See xref:pipeline/spark/paths-and-filesystems.adoc[Paths and file systems].
+* **Order-dependent transforms:** Distributed engines shuffle rows across workers; check the engine's supported/refused transform lists before porting an existing local pipeline.
+* **Observability and lineage:** Attach an xref:metadata-types/execution-information-location.adoc[Execution information location] or xref:metadata-types/lineage-sink.adoc[Lineage sink] where supported; note that cluster-mode Spark runs do not report per-transform row counters in Hop yet.
+
+== Related pages
+
+* xref:sizing.adoc[Sizing Apache Hop]
+* xref:pipeline/pipeline-run-configurations/pipeline-run-configurations.adoc[Pipeline run configurations]
+* xref:pipeline/spark/getting-started-with-native-spark.adoc[Getting started with the native Spark engine]
+* xref:pipeline/beam/getting-started-with-beam.adoc[Getting started with Apache Beam]
