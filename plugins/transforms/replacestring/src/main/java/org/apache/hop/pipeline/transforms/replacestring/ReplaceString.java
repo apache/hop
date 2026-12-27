@@ -235,13 +235,9 @@ public class ReplaceString extends BaseTransform<ReplaceStringMeta, ReplaceStrin
       }
     } // end if first
 
+    final Object[] output;
     try {
-      Object[] output = handleOneRow(getInputRowMeta(), r);
-      putRow(data.outputRowMeta, output);
-
-      if (checkFeedback(getLinesRead()) && isDetailed()) {
-        logDetailed(BaseMessages.getString(PKG, "ReplaceString.Log.LineNumber") + getLinesRead());
-      }
+      output = handleOneRow(getInputRowMeta(), r);
     } catch (HopException e) {
       if (getTransformMeta().isDoingErrorHandling()) {
         putError(getInputRowMeta(), r, 1, e.toString(), null, "ReplaceString001");
@@ -252,6 +248,12 @@ public class ReplaceString extends BaseTransform<ReplaceStringMeta, ReplaceStrin
         setOutputDone(); // signal end to receiver(s)
         return false;
       }
+      return true;
+    }
+
+    putRow(data.outputRowMeta, output);
+    if (checkFeedback(getLinesRead()) && isDetailed()) {
+      logDetailed(BaseMessages.getString(PKG, "ReplaceString.Log.LineNumber") + getLinesRead());
     }
     return true;
   }

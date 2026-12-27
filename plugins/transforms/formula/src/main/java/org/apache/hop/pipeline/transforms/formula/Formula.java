@@ -291,11 +291,11 @@ public class Formula extends BaseTransform<FormulaMeta, FormulaData> {
       }
     }
 
+    final var outputLog = isRowLevel() ? data.outputRowMeta.getString(outputRowData) : null;
     putRow(data.outputRowMeta, outputRowData);
 
-    if (isRowLevel()) {
-      logRowlevel(
-          "Wrote row #" + getLinesWritten() + " : " + data.outputRowMeta.getString(outputRowData));
+    if (outputLog != null) {
+      logRowlevel("Wrote row #" + getLinesWritten() + " : " + outputLog);
     }
     if (checkFeedback(getLinesRead()) && isBasic()) {
       logBasic("Linenr " + getLinesRead());

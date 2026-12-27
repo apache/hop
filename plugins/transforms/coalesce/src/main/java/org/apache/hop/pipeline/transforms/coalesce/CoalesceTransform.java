@@ -155,13 +155,16 @@ public class CoalesceTransform extends BaseTransform<CoalesceMeta, CoalesceData>
       }
     }
 
-    // put the row to the output row stream
+    // Format the message before an inline downstream transform can mutate the row.
+    final var rowMessage =
+        isRowLevel()
+            ? BaseMessages.getString(
+                PKG, "CoalesceTransform.Log.WroteRowToNextTransform", outputRowValues)
+            : null;
     putRow(data.outputRowMeta, outputRowValues);
 
-    if (isRowLevel()) {
-      logRowlevel(
-          BaseMessages.getString(
-              PKG, "CoalesceTransform.Log.WroteRowToNextTransform", outputRowValues));
+    if (rowMessage != null) {
+      logRowlevel(rowMessage);
     }
 
     // log progress if it is time to to so

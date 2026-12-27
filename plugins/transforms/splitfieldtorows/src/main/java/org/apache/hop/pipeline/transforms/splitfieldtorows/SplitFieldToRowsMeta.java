@@ -34,6 +34,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 @Transform(
@@ -162,6 +163,18 @@ public class SplitFieldToRowsMeta
    */
   public void setSplitField(String splitField) {
     this.splitField = splitField;
+  }
+
+  @Override
+  public boolean supportsInlineChaining() {
+    // One read per call; every split value is written in order in its own row array.
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    // Even a literal split can emit multiple rows; regex matching adds data-dependent work.
+    return isIsDelimiterRegex() ? InlineChainingCost.HEAVY : InlineChainingCost.MODERATE;
   }
 
   @Override

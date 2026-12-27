@@ -30,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -154,6 +155,11 @@ public class Condition implements Cloneable {
   // Cached values for performance:
   private int leftFieldIndex;
   private int rightFieldIndex;
+
+  @Getter(AccessLevel.NONE)
+  @Setter(AccessLevel.NONE)
+  private IRowMeta fieldPositionsRowMeta;
+
   private String rightString;
 
   // Cache for constant right values (only used when rightFieldIndex == -2)
@@ -303,16 +309,50 @@ public class Condition implements Cloneable {
     return (isAtomic() && (leftValueName == null || leftValueName.isEmpty()));
   }
 
-  /**
-   * We cache the position of a value in a row. If ever we want to change the rowtype, we need to
-   * clear these cached field positions...
-   */
+  /** Clears cached field positions and right-operand metadata and data throughout the tree. */
   public void clearFieldPositions() {
+    fieldPositionsRowMeta = null;
     leftFieldIndex = -2;
     rightFieldIndex = -2;
     rightValueCached = false;
     cachedFieldMeta2 = null;
     cachedField2 = null;
+    for (final var child : children) {
+      child.clearFieldPositions();
+    }
+  }
+
+  /**
+   * Resolves field positions once for repeated evaluation of this condition tree against stable row
+   * metadata. Only evaluations with the same metadata instance reuse these positions. Use a private
+   * condition tree and clear or prepare the positions again if its field names or the layout
+   * change. Constants and row values are still evaluated on demand.
+   *
+   * @param rowMeta the stable row metadata to evaluate against
+   */
+  public void prepareFieldPositions(final IRowMeta rowMeta) {
+    fieldPositionsRowMeta = null;
+    if (isAtomic()) {
+      if (function != TRUE) {
+        leftFieldIndex = -2;
+        rightFieldIndex = -2;
+        lookupFieldPositions(rowMeta);
+        fieldPositionsRowMeta = rowMeta;
+      }
+    } else {
+      for (final var child : children) {
+        child.prepareFieldPositions(rowMeta);
+      }
+    }
+  }
+
+  private void lookupFieldPositions(final IRowMeta rowMeta) {
+    if (StringUtils.isNotEmpty(leftValueName)) {
+      leftFieldIndex = rowMeta.indexOfValue(leftValueName);
+    }
+    if (StringUtils.isNotEmpty(rightValueName)) {
+      rightFieldIndex = rowMeta.indexOfValue(rightValueName);
+    }
   }
 
   /**
@@ -335,19 +375,14 @@ public class Condition implements Cloneable {
           return !negated;
         }
 
-        // Get field index: left value name
-        //
-        // Check out the field index if we don't have them...
-        if (StringUtils.isNotEmpty(leftValueName)) {
-          leftFieldIndex = rowMeta.indexOfValue(leftValueName);
+        if (fieldPositionsRowMeta == null || fieldPositionsRowMeta != rowMeta) {
+          // Unprepared conditions (or a different row layout) still resolve names dynamically.
+          fieldPositionsRowMeta = null;
+          lookupFieldPositions(rowMeta);
         }
 
-        // Get field index: right value name
-        //
-        if (StringUtils.isNotEmpty(rightValueName)) {
-          rightFieldIndex = rowMeta.indexOfValue(rightValueName);
-
-          // We can't have a right value in this case
+        // A named right operand takes precedence over a constant, even if the field is missing.
+        if (rightValue != null && StringUtils.isNotEmpty(rightValueName)) {
           rightValue = null;
         }
 

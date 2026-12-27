@@ -36,6 +36,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 /** Lets you combine multiple fields into one, selecting the first value that is non-null. */
@@ -68,6 +69,16 @@ public class CoalesceMeta extends BaseTransformMeta<CoalesceTransform, CoalesceD
 
   public CoalesceMeta() {
     fields = new ArrayList<>();
+  }
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    return InlineChainingCost.LIGHT;
   }
 
   @Override

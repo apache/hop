@@ -17,6 +17,13 @@
 
 package org.apache.hop.pipeline.transforms.csvinput;
 
+import java.io.BufferedInputStream;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +31,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.vfs2.FileObject;
+import org.apache.commons.vfs2.provider.local.LocalFile;
 import org.apache.hop.core.CheckResult;
 import org.apache.hop.core.ICheckResult;
 import org.apache.hop.core.annotations.Transform;
@@ -51,10 +59,13 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.source.ISplittableSource;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.common.ICsvInputAwareMeta;
 import org.apache.hop.pipeline.transforms.file.BaseFileErrorHandling;
+import org.apache.hop.pipeline.transforms.fileinput.text.BOMDetector;
 import org.apache.hop.pipeline.transforms.fileinput.text.TextFileInputMeta;
 import org.apache.hop.resource.IResourceNaming;
 import org.apache.hop.resource.ResourceDefinition;
@@ -75,7 +86,7 @@ import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 @Getter
 @Setter
 public class CsvInputMeta extends BaseTransformMeta<CsvInput, CsvInputData>
-    implements ICsvInputAwareMeta<CsvInputField>, IDeclaresLineage {
+    implements ICsvInputAwareMeta<CsvInputField>, IDeclaresLineage, ISplittableSource {
 
   private static final Class<?> PKG = CsvInput.class;
 
@@ -214,6 +225,171 @@ public class CsvInputMeta extends BaseTransformMeta<CsvInput, CsvInputData>
   @Override
   public boolean canStartWithoutInput() {
     return !consumesMainInput();
+  }
+
+  @Override
+  public boolean supportsInlineChaining() {
+    final var owner = getParentTransformMeta();
+    return runningInParallel
+        && owner != null
+        && owner.getParentPipelineMeta() != null
+        && owner.getParentPipelineMeta().findPreviousTransforms(owner).isEmpty();
+  }
+
+  @Override
+  public List<SourceSplit> planSourceSplits(
+      PipelineMeta pipelineMeta,
+      TransformMeta transformMeta,
+      IVariables variables,
+      int desiredSplits)
+      throws HopException {
+    if (desiredSplits <= 0
+        || !supportsSourceSplits(variables)
+        || !pipelineMeta.findPreviousTransforms(transformMeta).isEmpty()) {
+      return List.of();
+    }
+
+    String resolvedFilename = variables.resolve(filename);
+    if (Utils.isEmpty(resolvedFilename)) {
+      return List.of();
+    }
+
+    try (FileObject file = HopVfs.getFileObject(resolvedFilename, variables)) {
+      if (!(file instanceof LocalFile)) {
+        return List.of();
+      }
+      Path path = Path.of(HopVfs.getFilename(file)).toAbsolutePath().normalize();
+      if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
+        return List.of();
+      }
+
+      int bomSize;
+      try (var input = new BufferedInputStream(HopVfs.getInputStream(file))) {
+        var bom = new BOMDetector(input);
+        if (bom.bomExist() && !StandardCharsets.UTF_8.name().equals(bom.getCharset())) {
+          return List.of();
+        }
+        bomSize = bom.getBomSize();
+      }
+
+      return planFileRanges(path, bomSize, desiredSplits);
+    } catch (IOException | IllegalArgumentException e) {
+      throw new HopException(
+          BaseMessages.getString(PKG, "CsvInput.Exception.ErrorPreparingParallelRun"), e);
+    }
+  }
+
+  boolean supportsSourceSplits(IVariables variables) {
+    if (!runningInParallel
+        || newlinePossibleInFields
+        || !Utils.isEmpty(rowNumField)
+        || addResult
+        // The descriptor carries the resolved absolute path, not the original filename value.
+        || (includingFilename && consumesMainInput())
+        || ignoreFields
+        || Utils.isEmpty(inputFields)) {
+      return false;
+    }
+
+    String resolvedEncoding = variables.resolve(encoding);
+    Charset charset;
+    try {
+      charset =
+          Utils.isEmpty(resolvedEncoding)
+              ? Charset.defaultCharset()
+              : Charset.forName(resolvedEncoding);
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
+    if (!StandardCharsets.UTF_8.equals(charset)
+        && !StandardCharsets.US_ASCII.equals(charset)
+        && !StandardCharsets.ISO_8859_1.equals(charset)) {
+      return false;
+    }
+
+    // The existing multi-byte matcher does not refill at a partial match. Starting a new
+    // range shifts buffer boundaries, so only single-byte delimiters/enclosures are safe.
+    return isSplitSafeSeparator(variables.resolve(delimiter), charset)
+        && (Utils.isEmpty(enclosure)
+            || isSplitSafeSeparator(variables.resolve(enclosure), charset));
+  }
+
+  private static boolean isSplitSafeSeparator(String value, Charset charset) {
+    return !Utils.isEmpty(value)
+        && value.length() == 1
+        && value.charAt(0) != '\r'
+        && value.charAt(0) != '\n'
+        && charset.newEncoder().canEncode(value)
+        && value.getBytes(charset).length == 1;
+  }
+
+  private static List<SourceSplit> planFileRanges(Path path, int bomSize, int desiredSplits)
+      throws IOException {
+    try (var input = new RandomAccessFile(path.toFile(), "r")) {
+      long size = input.length();
+      if (size <= bomSize) {
+        return List.of();
+      }
+
+      int count = (int) Math.min(size, desiredSplits);
+      String location = path.toString();
+      List<SourceSplit> splits = new ArrayList<>();
+      // Share the remainder across cumulative targets, without rounding away the file tail.
+      long quotient = size / count;
+      long remainder = size % count;
+      long start = 0;
+      final var scanner = new RowBoundaryScanner(input, size);
+      for (int i = 1; i < count; i++) {
+        long target = i * quotient + (i * remainder + count / 2) / count;
+        if (target <= Math.max(start, bomSize)) {
+          continue;
+        }
+        long boundary = scanner.nextRowStart(target);
+        if (boundary >= size) {
+          break;
+        }
+        splits.add(new SourceSplit(location, start, boundary));
+        start = boundary;
+      }
+      splits.add(new SourceSplit(location, start, size));
+      return List.copyOf(splits);
+    }
+  }
+
+  private static final class RowBoundaryScanner {
+    private final RandomAccessFile file;
+    private final long size;
+    private final byte[] buffer = new byte[8192];
+    private long bufferStart;
+    private int bufferLength;
+
+    private RowBoundaryScanner(RandomAccessFile file, long size) {
+      this.file = file;
+      this.size = size;
+    }
+
+    private long nextRowStart(long target) throws IOException {
+      // A boundary cannot be inside a run of newline bytes: the parser can consume several
+      // of them together. Reuse read-ahead for nearby targets and seek over untouched regions.
+      boolean afterLineBreak = false;
+      for (long position = target - 1; position < size; position++) {
+        if (position >= bufferStart + bufferLength) {
+          file.seek(position);
+          bufferStart = position;
+          bufferLength = file.read(buffer);
+          if (bufferLength < 0) {
+            return size;
+          }
+        }
+        final byte value = buffer[(int) (position - bufferStart)];
+        final boolean lineBreak = value == '\r' || value == '\n';
+        if (!lineBreak && afterLineBreak) {
+          return position;
+        }
+        afterLineBreak = lineBreak;
+      }
+      return size;
+    }
   }
 
   @Override

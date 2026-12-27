@@ -31,6 +31,8 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.lineage.api.IDeclaresTransformLogic.FieldLogic;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
+import org.apache.hop.pipeline.transforms.formula.fast.FastFormulaCompiler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -41,6 +43,58 @@ class FormulaMetaTest {
   @BeforeEach
   void setUp() {
     formulaMeta = new FormulaMeta();
+  }
+
+  @Test
+  void inlineChainingCostWeighsFormulaReferencesAndOperations() {
+    final var variables = new Variables();
+    final var formula = new FormulaMetaFunction("result", "[a]+[b]", 1, 10, 2, "", false);
+    formulaMeta.getFormulas().add(formula);
+    assertEquals(InlineChainingCost.LIGHT, formulaMeta.estimateInlineChainingCost(variables));
+
+    formula.setFormula("[a]+[b]+[c]");
+    assertEquals(InlineChainingCost.MODERATE, formulaMeta.estimateInlineChainingCost(variables));
+
+    formula.setFormula("[a]+[b]+[c]+[d]+[e]+[f]");
+    assertEquals(InlineChainingCost.HEAVY, formulaMeta.estimateInlineChainingCost(variables));
+
+    formula.setFormula("1+2+3+4+5");
+    assertEquals(InlineChainingCost.MODERATE, formulaMeta.estimateInlineChainingCost(variables));
+  }
+
+  @Test
+  void inlineChainingCostAggregatesVariableResolvedFormulas() {
+    final var variables = new Variables();
+    variables.setVariable("TEST_FORMULA", "[a]+[b]");
+    formulaMeta
+        .getFormulas()
+        .add(new FormulaMetaFunction("one", "${TEST_FORMULA}", 1, 10, 2, "", false));
+    formulaMeta
+        .getFormulas()
+        .add(new FormulaMetaFunction("two", "${TEST_FORMULA}", 1, 10, 2, "", false));
+    assertEquals(InlineChainingCost.MODERATE, formulaMeta.estimateInlineChainingCost(variables));
+
+    variables.setVariable("TEST_FORMULA", "[a]+[b]+[c]");
+    assertEquals(InlineChainingCost.HEAVY, formulaMeta.estimateInlineChainingCost(variables));
+  }
+
+  @Test
+  void inlineChainingCostIsHeavyForUnknownOrFallbackFormulas() {
+    final var variables = new Variables();
+    final var formula =
+        new FormulaMetaFunction("result", "${UNRESOLVED_FORMULA}", 1, 10, 2, "", false);
+    formulaMeta.getFormulas().add(formula);
+    assertEquals(InlineChainingCost.HEAVY, formulaMeta.estimateInlineChainingCost(variables));
+
+    formula.setFormula("SUM([a],[b])");
+    assertEquals(InlineChainingCost.HEAVY, formulaMeta.estimateInlineChainingCost(variables));
+
+    formula.setFormula("[a]+");
+    assertEquals(InlineChainingCost.HEAVY, formulaMeta.estimateInlineChainingCost(variables));
+
+    formula.setFormula("[a]+[b]");
+    variables.setVariable(FastFormulaCompiler.FAST_PATH_VARIABLE, "N");
+    assertEquals(InlineChainingCost.HEAVY, formulaMeta.estimateInlineChainingCost(variables));
   }
 
   @Test

@@ -106,6 +106,7 @@ public class DefaultTransformMetaCopyFactory implements ITransformMetaCopyFactor
     if (context.isCopyAttributes()) {
       copy.setAttributesMap(copyAttributesMap(source.getAttributesMap()));
     }
+    copy.setInlineChainingPolicy(source.getInlineChainingPolicy());
 
     // Preserve parent references if requested
     if (context.isPreserveParentReferences()) {

@@ -32,6 +32,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 @Transform(
@@ -268,6 +269,16 @@ public class IfNullMeta extends BaseTransformMeta<IfNull, IfNullData>
               transformMeta);
       remarks.add(cr);
     }
+  }
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    return InlineChainingCost.LIGHT;
   }
 
   @Override

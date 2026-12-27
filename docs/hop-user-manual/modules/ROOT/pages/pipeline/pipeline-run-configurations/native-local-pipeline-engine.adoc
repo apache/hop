@@ -88,7 +88,44 @@ The native queue holds at most the configured *Row set size*, as lock-based queu
 With this option the *Wait time buffer check (ms)* setting is not used: transforms no longer poll their inputs.
 Adaptive mitigation uses the selected bounded queue. Eager spill, including automatic relief for risky completion waits, replaces selected queues with spilling buffers.
 |false
+
+|Enable inline chaining
+|Lets the local engine run eligible chains of transforms on the same thread, reducing the overhead of passing rows between transforms.
+Only transforms that explicitly support chaining are eligible, and only along forward, one-to-one hops.
+An eligible source can head a chain. Sink transforms are not certified for inline chaining and keep their own workers and buffered inputs.
+A transform with multiple outputs can end a chain.
+A supported single-copy transform with mutually exclusive targeted outputs, such as Filter Rows with a configured target, can also inline one eligible output; its sibling routes retain their buffers.
+Chains that inline such an output deliver rows immediately rather than batching.
+Chained hops deliver rows on the same worker without a cross-thread queue. Other hops keep their normal buffers.
+Debug runs and pipelines with detected buffer deadlock risks or spill mitigation in use retain ordinary scheduling.
+The planner keeps split/rejoin paths and their incident hops buffered. Eligible linear segments outside these regions can still chain if no run-wide safeguard vetoes chaining.
+This topology restriction applies even if buffer deadlock detection is disabled.
+Row listeners and row producers attached before launch can prevent chaining; a producer cannot be added to a chain once it has been selected for launch.
+Disable this option if the pipeline depends on independent worker timing.
+|false
+
+|Inline handoff batch size
+|Maximum rows collected per chained hop when the chain starts at a known finite source, such as a standalone Table Input.
+The worker uses a fixed-size buffer and flushes it when full or at end of input.
+Set to 1 for immediate delivery. Streaming inputs and chains without a known finite source always use 1 to avoid holding a partial batch indefinitely.
+This setting only applies with inline chaining enabled; it does not change ordinary rowset capacity or JDBC batch sizes.
+|256
 |===
+
+[[inline-chaining-per-transform]]
+=== Control incoming chaining for a transform
+
+In the pipeline editor, open the transform's context menu or context dialog and choose an incoming chaining policy under *Data routing*.
+The current policy is not offered as an action, and sources without an incoming main hop do not show these actions.
+
+* *Inline chaining: Auto* (default) uses the engine's estimate of the transform's per-row work:
+** `LIGHT`: chain an eligible incoming hop without a lane threshold.
+** `MODERATE`: chain only if the number of prepared upstream transform copies (lanes) is at least 50% of the available CPU count. From 50% up to but not including 75%, auto mode admits at most one moderate transform per chain. At 75% or more, there is no moderate-transform quota; normal chain limits still apply.
+** `HEAVY`: keep the incoming hop buffered.
+* *Inline chaining: Always* bypasses the cost heuristic. It does not override the Local run configuration setting, safety checks, or other eligibility rules.
+* *Inline chaining: Never* keeps the incoming hop buffered and the transform on a separate worker from its upstream transform. The transform can still head a chain with eligible downstream transforms. For example, choosing *Never* on B in A → B → C keeps A → B buffered and leaves B → C eligible for chaining.
+
+Save the pipeline to keep the policy. *Auto* is not written to the pipeline file. All three policies respect the engine's safety rules, and chaining only occurs when *Enable inline chaining* is on in the Local run configuration.
 
 [[buffer-overflow-policy]]
 === Buffer deadlock detection and spill settings

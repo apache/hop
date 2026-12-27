@@ -65,6 +65,8 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.BufferDeadlock";
   private static final String BUFFER_GROUP = BUFFER_LABEL + "Group.Label";
   private static final String BUFFER_GROUP_ORDER = "20";
+  public static final String WIDGET_ID_ENABLE_INLINE_CHAINING = "enableInlineChaining";
+  public static final String WIDGET_ID_INLINE_HANDOFF_BATCH_SIZE = "inlineHandoffBatchSize";
 
   @GuiWidgetElement(
       id = "rowSetSize",
@@ -352,6 +354,36 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
   @HopMetadataProperty(key = "lock_free_rowsets")
   protected boolean lockFreeRowSets;
 
+  @GuiWidgetElement(
+      id = WIDGET_ID_ENABLE_INLINE_CHAINING,
+      order = "150",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
+      type = GuiElementType.CHECKBOX,
+      label =
+          "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.EnableInlineChaining.Label",
+      toolTip =
+          "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.EnableInlineChaining.ToolTip")
+  @HopMetadataProperty(key = "enable_inline_chaining")
+  private boolean enableInlineChaining;
+
+  @GuiWidgetElement(
+      id = WIDGET_ID_INLINE_HANDOFF_BATCH_SIZE,
+      order = "151",
+      parentId = PipelineRunConfiguration.GUI_PLUGIN_ELEMENT_PARENT_ID,
+      groupType = GuiWidgetGroupType.TABS,
+      group = GENERAL_GROUP,
+      groupOrder = GENERAL_GROUP_ORDER,
+      type = GuiElementType.TEXT,
+      label =
+          "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.InlineHandoffBatchSize.Label",
+      toolTip =
+          "i18n:org.apache.hop.ui.pipeline.config:PipelineRunConfigurationDialog.InlineHandoffBatchSize.ToolTip")
+  @HopMetadataProperty(key = "inline_handoff_batch_size")
+  private int inlineHandoffBatchSize = 256;
+
   @SuppressWarnings("java:S115")
   public enum SampleType {
     None,
@@ -399,6 +431,8 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
     this.bufferDeadlockCreditRows = config.bufferDeadlockCreditRows;
     this.bufferDeadlockLowWaterPercent = config.bufferDeadlockLowWaterPercent;
     this.lockFreeRowSets = config.lockFreeRowSets;
+    this.enableInlineChaining = config.enableInlineChaining;
+    this.inlineHandoffBatchSize = config.inlineHandoffBatchSize;
   }
 
   @Override

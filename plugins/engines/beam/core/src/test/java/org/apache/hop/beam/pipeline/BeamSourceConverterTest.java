@@ -26,22 +26,29 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Predicate;
 import org.apache.beam.sdk.Pipeline;
+import org.apache.beam.sdk.io.Read;
 import org.apache.beam.sdk.runners.TransformHierarchy;
+import org.apache.beam.sdk.transforms.PTransform;
 import org.apache.beam.sdk.values.PCollection;
 import org.apache.beam.sdk.values.PValue;
 import org.apache.hop.beam.core.coder.HopRowCoder;
+import org.apache.hop.beam.core.source.HopSplitBoundedSource;
 import org.apache.hop.beam.engines.direct.BeamDirectPipelineRunConfiguration;
 import org.apache.hop.beam.transforms.debezium.BeamDebeziumInputMeta;
 import org.apache.hop.beam.transforms.elasticsearch.BeamElasticsearchInputMeta;
 import org.apache.hop.beam.transforms.mqtt.BeamMqttInputMeta;
 import org.apache.hop.beam.transforms.mqtt.BeamMqttOutputMeta;
 import org.apache.hop.core.HopEnvironment;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
+import org.apache.hop.pipeline.source.ISplittableSource;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
@@ -71,6 +78,52 @@ class BeamSourceConverterTest {
         .save(
             new PipelineRunConfiguration(
                 "direct", "", null, Collections.emptyList(), direct, null, false));
+  }
+
+  @Test
+  void genericSourceWithPlanUsesBoundedRead() throws Exception {
+    final var meta = new PlanningMeta(List.of(new SourceSplit("test", 0, 10)));
+    final var source = new TransformMeta("Dummy", "read", meta);
+    source.setCopies(3);
+    final var hop = pipeline("split-source", source);
+    final var sink = new TransformMeta("write", new DummyMeta());
+    hop.addTransform(sink);
+    hop.addPipelineHop(new PipelineHopMeta(source, sink));
+
+    final var graph = convert(hop);
+    assertTrue(hasHopSplitRead(graph));
+    assertTrue(hasOutputCoder(graph, HopRowCoder.class));
+    assertEquals(3, meta.desiredSplits);
+  }
+
+  @Test
+  void onlyUnconfiguredInfoSlotAllowsSplitPlanning() throws Exception {
+    for (final var subject : List.of("", "lookup")) {
+      final var meta = new PlanningMeta(List.of(new SourceSplit("test", 0, 10)));
+      meta.getTransformIOMeta()
+          .addStream(new Stream(IStream.StreamType.INFO, null, "lookup", StreamIcon.INFO, subject));
+      final var source = new TransformMeta("Dummy", "read", meta);
+      final var graph = convert(pipeline("optional-info", source));
+      assertEquals(subject.isEmpty(), hasHopSplitRead(graph));
+      assertEquals(subject.isEmpty() ? 1 : 0, meta.desiredSplits);
+    }
+  }
+
+  @Test
+  void genericSourceWithEmptyPlanUsesLegacyPath() throws Exception {
+    final var meta = new PlanningMeta(List.of());
+    final var graph = convert(pipeline("empty-plan", new TransformMeta("Dummy", "read", meta)));
+    assertFalse(hasHopSplitRead(graph));
+    assertTrue(hasClassName(graph, "TransformTransform"));
+    assertEquals(1, meta.desiredSplits);
+  }
+
+  @Test
+  void genericTransformWithEnabledInputDoesNotPlanSplits() throws Exception {
+    final var meta = new PlanningMeta(List.of(new SourceSplit("test", 0, 10)));
+    final var graph = convert(incoming(new TransformMeta("Dummy", "read", meta), false));
+    assertFalse(hasHopSplitRead(graph));
+    assertEquals(0, meta.desiredSplits);
   }
 
   @Test
@@ -236,23 +289,31 @@ class BeamSourceConverterTest {
     return new TransformMeta("BeamElasticsearchInput", name, meta);
   }
 
+  private static boolean hasHopSplitRead(Pipeline pipeline) {
+    return hasTransform(
+        pipeline,
+        transform ->
+            transform instanceof Read.Bounded<?> read
+                && read.getSource() instanceof HopSplitBoundedSource);
+  }
+
   private static boolean hasClassName(Pipeline pipeline, String fragment) {
+    return hasTransform(pipeline, transform -> transform.getClass().getName().contains(fragment));
+  }
+
+  private static boolean hasTransform(Pipeline pipeline, Predicate<PTransform<?, ?>> predicate) {
     boolean[] found = {false};
     pipeline.traverseTopologically(
         new Pipeline.PipelineVisitor.Defaults() {
           @Override
           public CompositeBehavior enterCompositeTransform(TransformHierarchy.Node node) {
-            if (node.getTransform() != null
-                && node.getTransform().getClass().getName().contains(fragment)) {
-              found[0] = true;
-            }
+            visitPrimitiveTransform(node);
             return CompositeBehavior.ENTER_TRANSFORM;
           }
 
           @Override
           public void visitPrimitiveTransform(TransformHierarchy.Node node) {
-            if (node.getTransform() != null
-                && node.getTransform().getClass().getName().contains(fragment)) {
+            if (node.getTransform() != null && predicate.test(node.getTransform())) {
               found[0] = true;
             }
           }
@@ -283,6 +344,25 @@ class BeamSourceConverterTest {
       }
     }
     return text.toString();
+  }
+
+  private static final class PlanningMeta extends DummyMeta implements ISplittableSource {
+    private final List<SourceSplit> splits;
+    private int desiredSplits;
+
+    private PlanningMeta(List<SourceSplit> splits) {
+      this.splits = splits;
+    }
+
+    @Override
+    public List<SourceSplit> planSourceSplits(
+        PipelineMeta pipelineMeta,
+        TransformMeta transformMeta,
+        IVariables variables,
+        int desiredSplits) {
+      this.desiredSplits = desiredSplits;
+      return splits;
+    }
   }
 
   /** MQTT source whose only declared info stream is not a row input. */

@@ -55,6 +55,8 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.validation.ReferencedDatabaseConnectionChecker;
 import org.apache.hop.pipeline.DatabaseImpact;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.source.ISplittableSource;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
@@ -80,9 +82,10 @@ import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
 @Getter
 @Setter
 public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData>
-    implements IDeclaresLineage, IDeclaresDatasetFields {
+    implements IDeclaresLineage, IDeclaresDatasetFields, ISplittableSource {
   private static final String CONST_TABLE_INPUT_EXCEPTION_SPECIFY_FIELDS_EMPTY =
       "TableInput.Exception.SpecifyFieldsEmpty";
+  static final String JDBC_PARTITION_SPLIT = "jdbc-partition";
 
   private static final Class<?> PKG = TableInputMeta.class;
 
@@ -199,6 +202,70 @@ public class TableInputMeta extends BaseTransformMeta<TableInput, TableInputData
   @Override
   public boolean canStartWithoutInput() {
     return true;
+  }
+
+  @Override
+  public boolean isBoundedInlineSource() {
+    return true; // An ordinary JDBC query has a finite result; chain eligibility is separate.
+  }
+
+  @Override
+  public boolean supportsInlineChaining() {
+    if (executeEachInputRow
+        || !Utils.isEmpty(lookup)
+        || TableInputPartitioning.isPartitioningRequested(this)) {
+      return false;
+    }
+    // Even a regular incoming hop can supply sequencing or SQL parameter rows.
+    final var owner = getParentTransformMeta();
+    final var pipeline = owner == null ? null : owner.getParentPipelineMeta();
+    return pipeline == null || pipeline.findPreviousTransforms(owner).isEmpty();
+  }
+
+  @Override
+  public List<SourceSplit> planSourceSplits(
+      PipelineMeta pipeline, TransformMeta owner, IVariables variables, int desiredSplits)
+      throws HopException {
+    if (desiredSplits <= 0
+        || executeEachInputRow
+        || !Utils.isEmpty(lookup)
+        || specifyFields
+        || owner.isPartitioned()
+        || owner.isDoingErrorHandling()
+        || !pipeline.findPreviousTransforms(owner).isEmpty()
+        || Const.toIntExpanded(variables.resolve(rowLimit), 0) > 0
+        || !TableInputPartitioning.isPartitioningConfigured(this, variables)) {
+      return List.of();
+    }
+    final int count;
+    try {
+      count =
+          TableInputPartitioning.effectiveNumPartitions(
+              TableInputPartitioning.parseBound(variables.resolve(jdbcLowerBound)),
+              TableInputPartitioning.parseBound(variables.resolve(jdbcUpperBound)),
+              TableInputPartitioning.resolveNumPartitions(this, variables));
+    } catch (IllegalArgumentException e) {
+      throw new HopException("Invalid JDBC partition configuration: " + e.getMessage(), e);
+    }
+    if (count < 2) {
+      return List.of();
+    }
+    String effectiveSql = getEffectiveSql(variables);
+    if (variableReplacementActive) {
+      effectiveSql = variables.resolve(effectiveSql);
+    }
+    if (Utils.isEmpty(effectiveSql)) {
+      return List.of();
+    }
+    final var parsed = TableInputSql.parse(effectiveSql);
+    if (parsed.hasNamedParameters() || parsed.getPositionalParameterCount() > 0) {
+      return List.of();
+    }
+    final var splits = new ArrayList<SourceSplit>(count);
+    for (int i = 0; i < count; i++) {
+      splits.add(new SourceSplit(JDBC_PARTITION_SPLIT, i, i + 1L));
+    }
+    return List.copyOf(splits);
   }
 
   @Override

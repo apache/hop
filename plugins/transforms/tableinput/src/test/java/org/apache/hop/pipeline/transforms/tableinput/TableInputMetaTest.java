@@ -40,6 +40,7 @@ import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.XmlMetadataUtil;
 import org.apache.hop.metadata.validation.ReferencedDatabaseConnectionChecker;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
 import org.junit.jupiter.api.Assertions;
@@ -281,6 +282,30 @@ class TableInputMetaTest {
     Assertions.assertEquals("0", metaCopy.getJdbcLowerBound());
     Assertions.assertEquals("1000", metaCopy.getJdbcUpperBound());
     Assertions.assertEquals("8", metaCopy.getJdbcNumPartitions());
+  }
+
+  @Test
+  void jdbcSplitPlanOmitsEmptySlicesWhenBoundsReduceThePartitionCount() throws Exception {
+    final var meta = new TableInputMeta();
+    meta.setSql("SELECT id FROM T");
+    meta.setJdbcPartitionColumn("id");
+    meta.setJdbcLowerBound("10");
+    meta.setJdbcUpperBound("12");
+    meta.setJdbcNumPartitions("8");
+    final var pipeline = new PipelineMeta();
+    final var owner = new TransformMeta("TableInput", "source", meta);
+    pipeline.addTransform(owner);
+    final var variables = new Variables();
+
+    Assertions.assertEquals(
+        List.of(new SourceSplit("jdbc-partition", 0, 1), new SourceSplit("jdbc-partition", 1, 2)),
+        meta.planSourceSplits(pipeline, owner, variables, 8));
+    Assertions.assertTrue(meta.planSourceSplits(pipeline, owner, variables, 0).isEmpty());
+
+    meta.setJdbcUpperBound("11");
+    Assertions.assertTrue(meta.planSourceSplits(pipeline, owner, variables, 8).isEmpty());
+    meta.setJdbcUpperBound("10");
+    Assertions.assertTrue(meta.planSourceSplits(pipeline, owner, variables, 8).isEmpty());
   }
 
   @Test

@@ -44,6 +44,8 @@ import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
+import org.apache.hop.pipeline.transform.InlineRegexCost;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
@@ -85,6 +87,9 @@ public class FilterRowsMeta extends BaseTransformMeta<FilterRows, FilterRowsData
   }
 
   private static final Class<?> PKG = FilterRowsMeta.class;
+  private static final int LIGHT_CRITERIA_BUDGET = 6;
+  private static final int MODERATE_CRITERIA_BUDGET = 12;
+  private static final int MAX_SIMPLE_GROUP_DEPTH = 3;
 
   /** This is the main condition for the complete filter. */
   @HopMetadataProperty(
@@ -122,6 +127,76 @@ public class FilterRowsMeta extends BaseTransformMeta<FilterRows, FilterRowsData
   @Override
   public FilterRowsMeta clone() {
     return new FilterRowsMeta(this);
+  }
+
+  @Override
+  public boolean supportsInlineChaining() {
+    // Each input emits at most one row, via putRow or putRowTo, or is dropped.
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    final int work = estimateConditionWork(getCondition(), variables, 0);
+    if (work > MODERATE_CRITERIA_BUDGET) {
+      return InlineChainingCost.HEAVY;
+    }
+    return work > LIGHT_CRITERIA_BUDGET ? InlineChainingCost.MODERATE : InlineChainingCost.LIGHT;
+  }
+
+  private static int estimateConditionWork(
+      final Condition condition, final IVariables variables, final int depth) {
+    if (condition == null || condition.isEmpty()) {
+      return 0;
+    }
+    if (condition.isComposite()) {
+      if (depth >= MAX_SIMPLE_GROUP_DEPTH) {
+        return MODERATE_CRITERIA_BUDGET + 1;
+      }
+      int work = depth == 0 ? 0 : 1;
+      for (int i = 0; i < condition.nrConditions(); i++) {
+        work += estimateConditionWork(condition.getCondition(i), variables, depth + 1);
+        if (work > MODERATE_CRITERIA_BUDGET) {
+          break;
+        }
+      }
+      return work;
+    }
+
+    final var function = condition.getFunction();
+    final boolean rowOperand = !Utils.isEmpty(condition.getRightValueName());
+    if (function == Condition.Function.REGEXP || function == Condition.Function.LIKE) {
+      if (rowOperand) {
+        return MODERATE_CRITERIA_BUDGET + 1;
+      }
+      String pattern = condition.getRightValueString();
+      if (pattern == null) {
+        return 1;
+      }
+      if (variables != null) {
+        pattern = variables.resolve(pattern);
+      }
+      if (function == Condition.Function.LIKE && pattern != null) {
+        pattern = pattern.replace("%", ".*").replace("?", ".");
+      }
+      // Condition evaluates these via Pattern.matches, compiling the expression per row.
+      return switch (InlineRegexCost.estimate(pattern)) {
+        case LIGHT -> LIGHT_CRITERIA_BUDGET + 1;
+        case MODERATE -> 10;
+        case HEAVY -> MODERATE_CRITERIA_BUDGET + 1;
+      };
+    }
+    // A row-supplied list must be split and sorted for every evaluation.
+    return function == Condition.Function.IN_LIST && rowOperand ? 4 : 1;
+  }
+
+  @Override
+  public boolean supportsTargetedInlineOutput(String destination) {
+    return getTransformIOMeta().getTargetStreams().stream()
+        .anyMatch(
+            stream ->
+                stream.getTransformMeta() != null
+                    && destination.equals(stream.getTransformMeta().getName()));
   }
 
   @Override

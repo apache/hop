@@ -492,23 +492,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       SparkHop.init();
 
       IHopMetadataProvider metadataProvider = new SerializableMetadataProvider(metastoreJson);
-      IVariables variables = new Variables();
-      for (SparkVariableValue variableValue : variableValues) {
-        if (StringUtils.isNotEmpty(variableValue.getVariable())) {
-          variables.setVariable(variableValue.getVariable(), variableValue.getValue());
-        }
-      }
-      // Spark project package: extract once per JVM into java.io.tmpdir and set PROJECT_HOME
-      // so Simple Mapping / Pipeline Executor path loads work on executors.
-      SparkProjectPackage.ensureMaterializedOnWorker(variables);
-      validateProjectHomeOnWorker(variables);
-      // Partition-scoped internal variables for classic I/O filenames (e.g. Text File Output
-      // with ${Internal.Transform.ID}). Readable stable ID = transform name + partition id.
-      applyPartitionInternalVariables(variables, transformName, copyNr);
-      // Nested Workflow/Pipeline Executor parent linkage for execution perspective drill-down.
-      applySparkTransformOwnerId(variables, parentLogChannelId, transformName, copyNr);
-      // A partitioned transform: the Spark partition is its partition
-      SparkHopPartitioning.applyPartitionVariables(variables, copyNr);
+      IVariables variables =
+          workerVariables(variableValues, transformName, parentLogChannelId, copyNr);
 
       IRowMeta inputRowMeta =
           StringUtils.isNotEmpty(inputRowMetaJson)
@@ -1288,7 +1273,33 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
     }
   }
 
-  private static int partitionId() {
+  static IVariables workerVariables(
+      List<SparkVariableValue> variableValues,
+      String transformName,
+      String parentLogChannelId,
+      int copyNr)
+      throws HopException {
+    IVariables variables = new Variables();
+    for (SparkVariableValue variableValue : variableValues) {
+      if (StringUtils.isNotEmpty(variableValue.getVariable())) {
+        variables.setVariable(variableValue.getVariable(), variableValue.getValue());
+      }
+    }
+    // Spark project package: extract once per JVM into java.io.tmpdir and set PROJECT_HOME
+    // so Simple Mapping / Pipeline Executor path loads work on executors.
+    SparkProjectPackage.ensureMaterializedOnWorker(variables);
+    validateProjectHomeOnWorker(variables);
+    // Partition-scoped internal variables for classic I/O filenames (e.g. Text File Output
+    // with ${Internal.Transform.ID}). Readable stable ID = transform name + partition id.
+    applyPartitionInternalVariables(variables, transformName, copyNr);
+    // Nested Workflow/Pipeline Executor parent linkage for execution perspective drill-down.
+    applySparkTransformOwnerId(variables, parentLogChannelId, transformName, copyNr);
+    // A partitioned transform: the Spark partition is its partition
+    SparkHopPartitioning.applyPartitionVariables(variables, copyNr);
+    return variables;
+  }
+
+  static int partitionId() {
     TaskContext ctx = TaskContext.get();
     return ctx != null ? ctx.partitionId() : 0;
   }

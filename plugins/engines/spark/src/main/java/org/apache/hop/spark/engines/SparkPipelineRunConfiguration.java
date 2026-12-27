@@ -325,8 +325,8 @@ public class SparkPipelineRunConfiguration extends EmptyPipelineRunConfiguration
   private String genericTransformRunMode;
 
   /**
-   * Partitions a source transform's rows are spread over. A source transform runs once and produces
-   * one partition; empty or 1 keeps it that way.
+   * Requested splits for an opted-in Hop source, or partitions to spread a single source's rows
+   * over after reading. Empty defaults to 1.
    */
   @GuiWidgetElement(
       id = "sourcePartitions",

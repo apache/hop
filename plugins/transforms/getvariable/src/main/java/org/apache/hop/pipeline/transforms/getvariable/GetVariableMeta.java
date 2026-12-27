@@ -37,6 +37,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 @Transform(
@@ -49,6 +50,19 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/getvariable.html")
 public class GetVariableMeta extends BaseTransformMeta<GetVariable, GetVariableData>
     implements BufferDeadlockCapabilities {
+
+  @Override
+  public boolean supportsInlineChaining() {
+    // The planner excludes source mode. Intermediate mode caches the converted values across
+    // rows, so do not pass mutable cached values to synchronous downstream consumers.
+    return fieldDefinitions != null
+        && fieldDefinitions.stream().allMatch(field -> StaticRow.isScalarType(field.getHopType()));
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    return InlineChainingCost.LIGHT;
+  }
 
   @Override
   public InputMode bufferInputMode() {

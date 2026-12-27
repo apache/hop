@@ -57,6 +57,7 @@ import org.apache.hop.core.AdaptiveRowSet;
 import org.apache.hop.core.BlockingRowSet;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.IRowSet;
+import org.apache.hop.core.InlineRowSet;
 import org.apache.hop.core.LockFreeRowSet;
 import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.ResultFile;
@@ -910,6 +911,97 @@ class BaseTransformTest {
 
     assertSame(row, transform.getRow());
     assertEquals(List.of(1L, 2L, 4L), waits);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void ordinaryInlineRowsPreserveHooksAndMetrics(boolean measureVolume) throws HopException {
+    final var pipeline = spy(new LocalPipelineEngine());
+    pipeline.setRunning(true);
+    pipeline.setVariable(Const.HOP_METRIC_DATA_VOLUME, measureVolume ? "Y" : "N");
+    doReturn(true).when(pipeline).isSafeModeEnabled();
+    final var transform =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            pipeline);
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final Object[] row = {7L};
+    final var input = mock(InlineTransformChain.Link.class);
+    final var output = mock(InlineTransformChain.Link.class);
+    final var inputBinding = new InlineRowSet();
+    final var outputBinding = new InlineRowSet();
+    inputBinding.setRowMeta(meta);
+    transform.setInputRowSets(new ArrayList<>(List.of(inputBinding)));
+    transform.setOutputRowSets(List.of(outputBinding));
+    assertTrue(transform.init());
+    transform.setAllowEmptyFieldNamesAndTypes(false);
+    transform.bindInlineInput(input);
+    transform.bindInlineOutput(output);
+    when(input.binding()).thenReturn(inputBinding);
+    when(input.read()).thenReturn(row).thenReturn(null);
+    when(output.binding()).thenReturn(outputBinding);
+
+    final var listener = mock(IRowListener.class);
+    transform.addRowListener(listener);
+    transform.setLinesRead(10L);
+    transform.setLinesWritten(20L);
+    assertSame(row, transform.getRow());
+    assertSame(meta, transform.getInputRowMeta());
+    assertEquals(11L, transform.getLinesRead());
+    transform.putRow(meta, row);
+    assertEquals(21L, transform.getLinesWritten());
+    verify(listener).rowReadEvent(meta, row);
+    verify(listener).rowWrittenEvent(meta, row);
+    verify(output).deliver(any(IRowMeta.class), eq(row));
+    verify(mockHelper.pipelineMeta)
+        .checkRowMixingStatically(transform, mockHelper.transformMeta, null);
+    assertEquals(
+        measureVolume ? RowMeta.getRowSizeEstimateFromRow(row) : null, transform.getDataVolume());
+
+    final var invalidMeta = new RowMeta();
+    invalidMeta.addValueMeta(new ValueMetaInteger(" "));
+    assertThrows(HopTransformException.class, () -> transform.putRow(invalidMeta, row));
+    assertEquals(21L, transform.getLinesWritten());
+    assertNull(transform.getRow());
+    assertTrue(transform.getInputRowSets().isEmpty());
+    assertEquals(11L, transform.getLinesRead());
+    assertNotNull(transform.getFirstRowReadDate());
+  }
+
+  @Test
+  void ordinaryInlineRowsDoNotBypassOverriddenRowHandlerGetter() throws HopException {
+    final var handler = rowHandler;
+    final var transform =
+        new BaseTransform<ITransformMeta, ITransformData>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline) {
+          @Override
+          public IRowHandler getRowHandler() {
+            return handler;
+          }
+        };
+    final var input = mock(InlineTransformChain.Link.class);
+    final var output = mock(InlineTransformChain.Link.class);
+    transform.bindInlineInput(input);
+    transform.bindInlineOutput(output);
+
+    final var meta = new RowMeta();
+    final Object[] row = {};
+    when(handler.getRow()).thenReturn(row);
+    assertSame(row, transform.getRow());
+    transform.putRow(meta, row);
+    verify(handler).putRow(meta, row);
+    verify(input, never()).read();
+    verify(output, never()).deliver(any(), any());
   }
 
   @Test

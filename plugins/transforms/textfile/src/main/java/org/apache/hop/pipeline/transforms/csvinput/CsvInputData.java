@@ -21,7 +21,6 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
-import java.util.List;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.file.EncodingType;
 import org.apache.hop.core.row.IRowMeta;
@@ -46,21 +45,11 @@ public class CsvInputData extends BaseTransformData implements ITransformData {
   public int preferredBufferSize;
   public String[] filenames;
   public int filenr;
-  public int startFilenr;
   public byte[] binaryFilename;
   public FileInputStream fis;
 
   public boolean isAddingRowNumber;
   public long rowNumber;
-  public boolean stopReading;
-  public int transformNumber;
-  public int totalNumberOfTransforms;
-  public List<Long> fileSizes;
-  public long totalFileSize;
-  public long blockToRead;
-  public long startPosition;
-  public long endPosition;
-  public long bytesToSkipInFirstFile;
 
   public long totalBytesRead;
 
@@ -76,7 +65,6 @@ public class CsvInputData extends BaseTransformData implements ITransformData {
    */
   public boolean lineageEmitPending;
 
-  public boolean parallel;
   public int filenameFieldIndex;
   public int rownumFieldIndex;
   public EncodingType encodingType;
@@ -201,25 +189,15 @@ public class CsvInputData extends BaseTransformData implements ITransformData {
    * @throws IOException In case we get an error reading from the input file.
    */
   boolean moveEndBufferPointer() throws IOException {
-    return moveEndBufferPointer(true);
+    endBuffer++;
+    totalBytesRead++;
+    return resizeBufferIfNeeded();
   }
 
   void moveEndBufferPointerXTimes(int xTimes) throws IOException {
     for (int i = 0; i < xTimes; i++) {
-      moveEndBufferPointer(true);
+      moveEndBufferPointer();
     }
-  }
-
-  /**
-   * This method should be used very carefully. Moving pointer without increasing number of written
-   * bytes can lead to data corruption.
-   */
-  boolean moveEndBufferPointer(boolean increaseTotalBytes) throws IOException {
-    endBuffer++;
-    if (increaseTotalBytes) {
-      totalBytesRead++;
-    }
-    return resizeBufferIfNeeded();
   }
 
   /**

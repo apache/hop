@@ -146,6 +146,15 @@ class ConstantTest {
         .when(mockHelper.iTransformMeta)
         .getFields(any(), any(), any(), any(), any(), any());
     when(mockHelper.iLogChannel.isRowLevel()).thenReturn(true);
+    // Simulate an inline consumer replacing the field before putRow() returns.
+    Mockito.doAnswer(
+            invocation -> {
+              Object[] row = invocation.getArgument(1);
+              row[1] = "MUTATED";
+              return null;
+            })
+        .when(constantSpy)
+        .putRow(any(), any());
 
     assertTrue(constantSpy.processRow());
 

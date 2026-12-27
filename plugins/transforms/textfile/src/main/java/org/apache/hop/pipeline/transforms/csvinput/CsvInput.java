@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UnsupportedEncodingException;
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,8 @@ import org.apache.hop.lineage.model.FileIoContentSchema;
 import org.apache.hop.lineage.model.FileIoOperation;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.source.ISplitSourceTransform;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.fileinput.LineReader;
@@ -58,9 +61,19 @@ import org.apache.hop.pipeline.transforms.fileinput.text.TextFileInputMeta;
 import org.apache.hop.ui.pipeline.transform.common.TextFileLineUtil;
 
 /** Read a simple CSV file Just output Strings found in the file... */
-public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
+public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData>
+    implements ISplitSourceTransform {
 
   private static final Class<?> PKG = CsvInput.class;
+
+  private SourceSplit sourceSplit;
+  private long fileReadStart;
+  private boolean inactiveCopy;
+
+  @Override
+  public void setSourceSplit(SourceSplit split) {
+    sourceSplit = split;
+  }
 
   public CsvInput(
       TransformMeta transformMeta,
@@ -74,6 +87,10 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
 
   @Override
   public boolean processRow() throws HopException {
+    if (inactiveCopy) {
+      setOutputDone();
+      return false;
+    }
 
     if (first) {
       first = false;
@@ -86,11 +103,6 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
         //
         getFilenamesFromPreviousTransforms();
       }
-
-      // We only run in parallel if we have at least one file to process
-      // AND if we have more than one transform copy running...
-      //
-      data.parallel = meta.isRunningInParallel() && data.totalNumberOfTransforms > 1;
 
       // The conversion logic for when the lazy conversion is turned of is simple:
       // Pretend it's a lazy conversion object anyway and get the native type during conversion.
@@ -115,14 +127,6 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
         }
       }
 
-      // Now handle the parallel reading aspect: determine total of all the file sizes
-      // Then skip to the appropriate file and location in the file to start reading...
-      // Also skip to right after the first newline
-      //
-      if (data.parallel) {
-        prepareToRunInParallel();
-      }
-
       // Open the next file...
       //
       if (!openNextFile()) {
@@ -131,31 +135,16 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
       }
     }
 
-    // If we are running in parallel, make sure we don't read too much in this transform copy...
-    //
-    if (data.parallel && data.totalBytesRead >= data.blockToRead) {
-      setOutputDone(); // stop reading
+    // Use the parser cursor, not the channel's read-ahead position. A split owns a row
+    // if its first byte is before the exclusive end; finish any such row with the normal parser.
+    if (sourceSplit != null && fileReadStart + data.totalBytesRead >= sourceSplit.end()) {
+      setOutputDone();
       return false;
     }
 
+    final Object[] outputRowData;
     try {
-      Object[] outputRowData = readOneRow(false, false); // get row, set busy!
-      // no more input to be expected...
-      if (outputRowData == null) {
-        if (openNextFile()) {
-          return true; // try again on the next loop...
-        } else {
-          setOutputDone(); // last file, end here
-          return false;
-        }
-      } else {
-        putRow(data.outputRowMeta, outputRowData); // copy row to possible alternate rowset(s).
-        if (checkFeedback(getLinesInput()) && isBasic()) {
-          logBasic(
-              BaseMessages.getString(
-                  PKG, "CsvInput.Log.LineNumber", Long.toString(getLinesInput())));
-        }
-      }
+      outputRowData = readOneRow(false);
     } catch (HopConversionException e) {
       if (getTransformMeta().isDoingErrorHandling()) {
         StringBuilder errorDescriptions = new StringBuilder(100);
@@ -181,88 +170,23 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
         //
         throw new HopException(e.getMessage(), e.getCauses().get(0));
       }
+      return true;
+    }
+
+    if (outputRowData == null) {
+      if (openNextFile()) {
+        return true;
+      }
+      setOutputDone();
+      return false;
+    }
+    putRow(data.outputRowMeta, outputRowData);
+    if (checkFeedback(getLinesInput()) && isBasic()) {
+      logBasic(
+          BaseMessages.getString(PKG, "CsvInput.Log.LineNumber", Long.toString(getLinesInput())));
     }
 
     return true;
-  }
-
-  public void prepareToRunInParallel() throws HopException {
-    try {
-      // At this point it doesn't matter if we have 1 or more files.
-      // We'll use the same algorithm...
-      //
-      for (String filename : data.filenames) {
-        long size = HopVfs.getFileObject(filename, variables).getContent().getSize();
-        data.fileSizes.add(size);
-        data.totalFileSize += size;
-      }
-
-      // Now we can determine the range to read.
-      //
-      // For example, the total file size is 50000, spread over 5 files of 10000
-      // Suppose we have 2 transform copies running (clustered or not)
-      // That means transform 0 has to read 0-24999 and transform 1 has to read 25000-49999
-      //
-      // The size of the block to read (25000 in the example) :
-      //
-      data.blockToRead =
-          Math.round((double) data.totalFileSize / (double) data.totalNumberOfTransforms);
-
-      // Now we calculate the position to read (0 and 25000 in our sample) :
-      //
-      data.startPosition = data.blockToRead * data.transformNumber;
-      data.endPosition = data.startPosition + data.blockToRead;
-
-      // Determine the start file number (0 or 2 in our sample) :
-      // >0<,1000,>2000<,3000,4000
-      //
-      long totalFileSize = 0L;
-      for (int i = 0; i < data.fileSizes.size(); i++) {
-        long size = data.fileSizes.get(i);
-
-        // Start of file range: totalFileSize
-        // End of file range: totalFileSize+size
-
-        if (data.startPosition >= totalFileSize && data.startPosition < totalFileSize + size) {
-          // This is the file number to start reading from...
-          //
-          data.filenr = i;
-
-          // remember where we started to read to allow us to know that we have to skip the header
-          // row in the next files
-          // (if any)
-          //
-          data.startFilenr = i;
-
-          // How many bytes do we skip in that first file?
-          //
-          if (data.startPosition == 0) {
-            data.bytesToSkipInFirstFile = 0L;
-          } else {
-            data.bytesToSkipInFirstFile = data.startPosition - totalFileSize;
-          }
-
-          break;
-        }
-        totalFileSize += size;
-      }
-
-      if (data.filenames.length > 0) {
-        if (isBasic()) {
-          logBasic(
-              BaseMessages.getString(
-                  PKG,
-                  "CsvInput.Log.ParallelFileNrAndPositionFeedback",
-                  data.filenames[data.filenr],
-                  Long.toString(data.fileSizes.get(data.filenr)),
-                  Long.toString(data.bytesToSkipInFirstFile),
-                  Long.toString(data.blockToRead)));
-        }
-      }
-    } catch (Exception e) {
-      throw new HopException(
-          BaseMessages.getString(PKG, "CsvInput.Exception.ErrorPreparingParallelRun"), e);
-    }
   }
 
   private void getFilenamesFromPreviousTransforms() throws HopException {
@@ -352,7 +276,7 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
       // Open the next one...
       //
       data.fieldsMapping = createFieldMapping(data.filenames[data.filenr], meta);
-      FileObject fileObject = HopVfs.getFileObject(data.filenames[data.filenr], variables);
+      FileObject fileObject = getInputFile(data.filenames[data.filenr]);
       if (!(fileObject instanceof LocalFile)) {
         // We can only use NIO on local files at the moment, so that's what we limit ourselves to.
         //
@@ -369,42 +293,15 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
       int bomSize = getBOMSize(vfsFilename);
 
       data.fis = new FileInputStream(vfsFilename);
-      if (0 != bomSize) {
-        data.fis.skipNBytes(bomSize);
-      }
-
       data.fc = data.fis.getChannel();
-      data.bb = ByteBuffer.allocateDirect(data.preferredBufferSize);
-
-      // If we are running in parallel and we need to skip bytes in the first file, let's do so
-      // here.
-      //
-      if (data.parallel && data.bytesToSkipInFirstFile > 0) {
-        data.fc.position(data.bytesToSkipInFirstFile);
-
-        // evaluate whether there is a need to skip a row
-        if (needToSkipRow()) {
-          // when reading in parallel, the previous code would introduce additional rows and / or
-          // invalid data in the output.
-          // in parallel mode we don't support new lines inside field data so it's safe to fast
-          // forward until we find a new line.
-          // when a newline is found we need to check for an additional new line character, while
-          // in unix systems it's just a single '\n',
-          // on windows systems, it's a sequence of '\r' and '\n'. finally we set the start of the
-          // buffer to the end buffer position.
-          while (!data.newLineFound()) {
-            data.moveEndBufferPointer();
-          }
-
-          data.moveEndBufferPointer();
-
-          if (data.newLineFound()) {
-            data.moveEndBufferPointer();
-          }
-        }
-
-        data.setStartBuffer(data.getEndBuffer());
+      fileReadStart =
+          sourceSplit == null || sourceSplit.start() == 0 ? bomSize : sourceSplit.start();
+      if (sourceSplit != null && (fileReadStart < bomSize || sourceSplit.end() > data.fc.size())) {
+        throw new HopException(
+            BaseMessages.getString(PKG, "CsvInput.Exception.InvalidSourceSplit"));
       }
+      data.fc.position(fileReadStart);
+      data.bb = ByteBuffer.allocateDirect(data.preferredBufferSize);
 
       // Add filename to result filenames ?
       if (meta.isAddResult()) {
@@ -429,30 +326,22 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
       //
       data.filenr++;
 
-      // See if we need to skip a row...
-      // - If you have a header row checked and if you're not running in parallel
-      // - If you're running in parallel, if a header row is checked, if you're at the beginning of
-      // a file
-      //
-      if (meta.isHeaderPresent() && (!data.parallel || data.bytesToSkipInFirstFile <= 0)) {
+      // Every split needs the header's field mapping, but only the first split consumes it.
+      if (meta.isHeaderPresent() && (sourceSplit == null || sourceSplit.start() == 0)) {
         // Standard flat file : skip header
-        readOneRow(true, false); // skip this row.
+        readOneRow(true); // skip this row.
         if (isBasic()) {
           logBasic(
               BaseMessages.getString(
                   PKG, "CsvInput.Log.HeaderRowSkipped", data.filenames[data.filenr - 1]));
         }
-        if (data.fieldsMapping.size() == 0) {
-          return false;
-        }
+      }
+      if (meta.isHeaderPresent() && data.fieldsMapping.size() == 0) {
+        return false;
       }
       // Reset the row number pointer...
       //
       data.rowNumber = 1L;
-
-      // Don't skip again in the next file...
-      //
-      data.bytesToSkipInFirstFile = -1L;
 
       return true;
     } catch (HopException e) {
@@ -494,7 +383,7 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
     String enclosure = resolve(csvInputMeta.getEnclosure());
     String realEncoding = resolve(csvInputMeta.getEncoding());
 
-    try (FileObject fileObject = HopVfs.getFileObject(fileName, variables);
+    try (FileObject fileObject = getInputFile(fileName);
         BOMInputStream inputStream =
             new BOMInputStream(
                 HopVfs.getInputStream(fileObject),
@@ -557,66 +446,13 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
     }
   }
 
-  /**
-   * We need to skip row only if a line, that we are currently on is read by the previous transform
-   * <b>partly</b>. In other words, we DON'T skip a line if we are just beginning to read it from
-   * the first symbol. We have to do some work for this: read last byte from the previous transform
-   * and make sure that it is a new line byte. But it's not enough. There could be a situation,
-   * where new line is indicated by '\r\n' construction. And if we are <b>between</b> this
-   * construction, we want to skip last '\n', and don't want to include it in our line.
-   *
-   * <p>So, we DON'T skip line only if the previous char is new line indicator AND we are not
-   * between '\r\n'.
-   */
-  // Safe: the stack trace goes to the local stderr only, never to a remote client
-  @SuppressWarnings("java:S4507")
-  private boolean needToSkipRow() {
-    try {
-      // first we move pointer to the last byte of the previous transform
-      data.fc.position(data.fc.position() - 1);
-      // read data, if not yet
-      data.resizeBufferIfNeeded();
-
-      // check whether the last symbol from the previous transform is a new line
-      if (data.newLineFound()) {
-        // don't increase bytes read for this transform, as it is actually content of another
-        // transform
-        // and we are reading this just for evaluation.
-        data.moveEndBufferPointer(false);
-        // now we are at the first char of our thread.
-        // there is still a situation we want to avoid: when there is a windows style "/r/n", and we
-        // are between two
-        // of this chars. In this case we need to skip a line. Otherwise we don't skip it.
-        return data.newLineFound();
-      } else {
-        // moving to the first char of our line.
-        data.moveEndBufferPointer(false);
-      }
-
-    } catch (IOException e) {
-      e.printStackTrace();
-    } finally {
-      try {
-        data.fc.position(data.fc.position() + 1);
-      } catch (IOException e) {
-        // nothing to do here
-      }
-    }
-
-    return true;
+  private FileObject getInputFile(String filename) throws HopFileException {
+    // The descriptor contains an already-resolved path. Do not expand variables on a worker.
+    return HopVfs.getFileObject(filename, sourceSplit == null ? variables : null);
   }
 
-  /**
-   * Read a single row of data from the file...
-   *
-   * @param skipRow if row should be skipped: header row or part of row in case of parallel read
-   * @param ignoreEnclosures if enclosures should be ignored, i.e. in case of we need to skip part
-   *     of the row during parallel read
-   * @return a row of data...
-   * @throws HopException
-   */
-  private Object[] readOneRow(boolean skipRow, boolean ignoreEnclosures) throws HopException {
-
+  /** Read a single row, optionally consuming it without converting its fields (the header). */
+  private Object[] readOneRow(boolean skipRow) throws HopException {
     try {
 
       Object[] outputRowData = RowDataUtil.allocateRowData(data.outputRowMeta.size());
@@ -675,7 +511,7 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
         boolean enclosureFound = false;
         boolean doubleLineEnd = false;
         int escapedEnclosureFound = 0;
-        boolean ignoreEnclosuresInField = ignoreEnclosures;
+        boolean ignoreEnclosuresInField = false;
         while (!delimiterFound && !newLineFound && !endOfBuffer) {
           // If we find the first char, we might find others as well ;-)
           // Single byte delimiters only for now.
@@ -719,6 +555,10 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
                 if (data.moveEndBufferPointer()) {
                   enclosureFound = false;
                   break;
+                }
+                if (sourceSplit != null && data.newLineFound()) {
+                  throw new HopException(
+                      BaseMessages.getString(PKG, "CsvInput.Exception.MultilineSourceSplit"));
                 }
                 keepGoing = !data.enclosureFound();
                 if (!keepGoing) {
@@ -882,9 +722,7 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
         outputRowData[data.rownumFieldIndex] = data.rowNumber++;
       }
 
-      if (!ignoreEnclosures) {
-        incrementLinesInput();
-      }
+      incrementLinesInput();
 
       if (!Utils.isEmpty(conversionExceptions)) {
         // Forward the first exception
@@ -946,24 +784,8 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
       data.preferredBufferSize =
           Integer.parseInt(expandedBufferSize != null ? expandedBufferSize : bufferSize);
 
-      // If the transform doesn't have any previous transforms, we just get the filename.
-      // Otherwise, we'll grab the list of file names later...
-      //
-      if (getPipelineMeta().findPreviousTransforms(getTransformMeta()).isEmpty()) {
-        String filename = resolve(meta.getFilename());
-
-        if (Utils.isEmpty(filename)) {
-          logError(BaseMessages.getString(PKG, "CsvInput.MissingFilename.Message"));
-          return false;
-        }
-
-        data.filenames =
-            new String[] {
-              filename,
-            };
-      } else {
-        data.filenames = null;
-        data.filenr = 0;
+      if (!configureInput()) {
+        return false;
       }
 
       data.totalBytesRead = 0L;
@@ -987,22 +809,6 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
       }
 
       data.isAddingRowNumber = !Utils.isEmpty(meta.getRowNumField());
-
-      // Handle parallel reading capabilities...
-      //
-      data.stopReading = false;
-
-      if (meta.isRunningInParallel()) {
-        data.transformNumber = getCopyNr();
-        data.totalNumberOfTransforms = getTransformMeta().getCopies(this);
-
-        // We are not handling a single file, but possibly a list of files...
-        // As such, the fair thing to do is calculate the total size of the files
-        // Then read the required block.
-        //
-        data.fileSizes = new ArrayList<>();
-        data.totalFileSize = 0L;
-      }
 
       // Set the most efficient pattern matcher to match the delimiter.
       //
@@ -1039,5 +845,62 @@ public class CsvInput extends BaseTransform<CsvInputMeta, CsvInputData> {
       return true;
     }
     return false;
+  }
+
+  private boolean configureInput() {
+    boolean standalone = getPipelineMeta().findPreviousTransforms(getTransformMeta()).isEmpty();
+    if (sourceSplit == null && meta.isRunningInParallel()) {
+      int copies = getTransformMeta().getCopies(this);
+      if (copies > 1) {
+        if (!standalone) {
+          // Copies may receive different filename lists. Applying byte quotas would lose rows,
+          // and reading each list in full would duplicate rows if filenames were broadcast.
+          logError(
+              BaseMessages.getString(PKG, "CsvInput.Exception.ParallelInputFromPreviousTransform"));
+          return false;
+        }
+        try {
+          List<SourceSplit> splits =
+              meta.planSourceSplits(getPipelineMeta(), getTransformMeta(), this, copies);
+          if (splits.isEmpty()) {
+            inactiveCopy = getCopyNr() != 0;
+            if (!inactiveCopy) {
+              logBasic(BaseMessages.getString(PKG, "CsvInput.Log.SerialSourceFallback"));
+            }
+          } else if (getCopyNr() < splits.size()) {
+            sourceSplit = splits.get(getCopyNr());
+          } else {
+            inactiveCopy = true;
+          }
+        } catch (HopException e) {
+          logError(e.getMessage(), e);
+          return false;
+        }
+      }
+    }
+
+    if (sourceSplit != null) {
+      if (!standalone
+          || !meta.supportsSourceSplits(this)
+          || sourceSplit.location() == null
+          || !Path.of(sourceSplit.location()).isAbsolute()
+          || sourceSplit.start() < 0
+          || sourceSplit.end() <= sourceSplit.start()) {
+        logError(BaseMessages.getString(PKG, "CsvInput.Exception.InvalidSourceSplit"));
+        return false;
+      }
+      data.filenames = new String[] {sourceSplit.location()};
+    } else if (standalone) {
+      String filename = resolve(meta.getFilename());
+      if (Utils.isEmpty(filename)) {
+        logError(BaseMessages.getString(PKG, "CsvInput.MissingFilename.Message"));
+        return false;
+      }
+      data.filenames = new String[] {filename};
+    } else {
+      data.filenames = null;
+    }
+    data.filenr = 0;
+    return true;
   }
 }

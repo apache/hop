@@ -42,6 +42,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 /** Contains the meta-data for the Calculator transform: calculates predefined formula's */
@@ -57,6 +58,148 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 @Setter
 public class CalculatorMeta extends BaseTransformMeta<Calculator, CalculatorData>
     implements IDeclaresTransformLogic, BufferDeadlockCapabilities {
+
+  @Override
+  public boolean supportsInlineChaining() {
+    // File calculations can end processing on a missing file instead of consuming until EOF.
+    return functions != null
+        && functions.stream().allMatch(CalculatorMeta::supportsInlineCalculation);
+  }
+
+  private static boolean supportsInlineCalculation(CalculatorMetaFunction function) {
+    return switch (function.getCalcType()) {
+      case null -> false;
+      case CRC32,
+          ADLER32,
+          MD5,
+          SHA1,
+          SHA256,
+          SHA384,
+          SHA512,
+          LOAD_FILE_CONTENT_BINARY,
+          CHECK_XML_FILE_WELL_FORMED,
+          GET_FILE_ENCODING ->
+          false;
+      default -> true;
+    };
+  }
+
+  private static final int LIGHT_INLINE_WORK_LIMIT = 3;
+  private static final int MODERATE_INLINE_WORK_LIMIT = 8;
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    if (functions == null) {
+      return InlineChainingCost.HEAVY;
+    }
+    int work = 0;
+    for (final var function : functions) {
+      if (function == null || function.getCalcType() == null) {
+        return InlineChainingCost.HEAVY;
+      }
+      if (Utils.isEmpty(function.getFieldName())) {
+        continue;
+      }
+      work += inlineCalculationWork(function.getCalcType());
+      if (work > MODERATE_INLINE_WORK_LIMIT) {
+        return InlineChainingCost.HEAVY;
+      }
+    }
+    return work <= LIGHT_INLINE_WORK_LIMIT ? InlineChainingCost.LIGHT : InlineChainingCost.MODERATE;
+  }
+
+  private static int inlineCalculationWork(final CalculationType type) {
+    return switch (type) {
+      case CONSTANT,
+          COPY_OF_FIELD,
+          NVL,
+          ADD,
+          ADD3,
+          SUBTRACT,
+          MULTIPLY,
+          DIVIDE,
+          SQUARE,
+          SQUARE_ROOT,
+          PERCENT_1,
+          PERCENT_2,
+          PERCENT_3,
+          COMBINATION_1,
+          COMBINATION_2,
+          ROUND_1,
+          ROUND_2,
+          ROUND_STD_1,
+          ROUND_STD_2,
+          ROUND_CUSTOM_1,
+          ROUND_CUSTOM_2,
+          CEIL,
+          FLOOR,
+          ABS,
+          REMAINDER,
+          STRING_LEN ->
+          1;
+      case ADD_DAYS,
+          ADD_MONTHS,
+          ADD_HOURS,
+          ADD_MINUTES,
+          ADD_SECONDS,
+          ADD_TIME_TO_DATE,
+          YEAR_OF_DATE,
+          MONTH_OF_DATE,
+          DAY_OF_YEAR,
+          DAY_OF_MONTH,
+          DAY_OF_WEEK,
+          WEEK_OF_YEAR,
+          WEEK_OF_YEAR_ISO8601,
+          YEAR_OF_DATE_ISO8601,
+          QUARTER_OF_DATE,
+          HOUR_OF_DAY,
+          MINUTE_OF_HOUR,
+          SECOND_OF_MINUTE,
+          REMOVE_TIME_FROM_DATE,
+          FIRST_DAY_OF_MONTH,
+          LAST_DAY_OF_MONTH,
+          DATE_TO_JDE_JULIAN,
+          JDE_JULIAN_TO_DATE,
+          DATE_DIFF,
+          DATE_DIFF_MSEC,
+          DATE_DIFF_SEC,
+          DATE_DIFF_MN,
+          DATE_DIFF_HR ->
+          2;
+      case BYTE_TO_HEX_ENCODE,
+          HEX_TO_BYTE_DECODE,
+          CHAR_TO_HEX_ENCODE,
+          HEX_TO_CHAR_DECODE,
+          INIT_CAP,
+          UPPER_CASE,
+          LOWER_CASE,
+          MASK_XML,
+          USE_CDATA,
+          REMOVE_CR,
+          REMOVE_LF,
+          REMOVE_CRLF,
+          REMOVE_TAB,
+          GET_ONLY_DIGITS,
+          REMOVE_DIGITS,
+          SUBSTITUTE_VARIABLE,
+          UNESCAPE_XML,
+          ESCAPE_HTML,
+          UNESCAPE_HTML,
+          ESCAPE_SQL,
+          METAPHONE,
+          DOUBLE_METAPHONE,
+          SOUNDEX,
+          REFINED_SOUNDEX,
+          BASE64_ENCODE,
+          BASE64_ENCODE_PADDED,
+          BASE64_DECODE,
+          URL_ENCODE,
+          URL_DECODE ->
+          4;
+      // File I/O, XML parsing, working-day loops, string distances, and unknown operations.
+      default -> MODERATE_INLINE_WORK_LIMIT + 1;
+    };
+  }
 
   @Override
   public InputMode bufferInputMode() {

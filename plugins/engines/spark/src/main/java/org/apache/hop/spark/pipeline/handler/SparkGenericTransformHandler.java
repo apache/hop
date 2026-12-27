@@ -32,6 +32,8 @@ import org.apache.hop.core.row.JsonRowMeta;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.source.ISplittableSource;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
@@ -43,12 +45,14 @@ import org.apache.hop.spark.core.SparkExecutionDataAccumulator;
 import org.apache.hop.spark.core.SparkHopPartitioning;
 import org.apache.hop.spark.core.SparkInfoStreamSupport;
 import org.apache.hop.spark.core.SparkInternalRows;
+import org.apache.hop.spark.core.SparkSplitSourceFn;
 import org.apache.hop.spark.core.SparkTransformMetricsAccumulator;
 import org.apache.hop.spark.core.SparkVariableValue;
 import org.apache.hop.spark.engines.ISparkPipelineEngineRunConfiguration;
 import org.apache.hop.spark.pipeline.HopPipelineMetaToSparkConverter;
 import org.apache.hop.spark.pipeline.ISparkPipelineTransformHandler;
 import org.apache.hop.spark.pipeline.SparkPersistedDatasets;
+import org.apache.hop.spark.util.SparkConst;
 import org.apache.hop.spark.util.SparkRunMode;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.JavaSparkContext;
@@ -448,6 +452,38 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
                     : HopSparkErrorRows.combinedRowMeta(outputRowMeta, errorRowMeta))
             : payloadSchema;
 
+    SparkRunMode runMode = SparkRunMode.resolve(transformMeta, runConfiguration);
+    int sourcePartitions = sourcePartitions(variables, runConfiguration);
+    if (inputTransform
+        && !separateInputs
+        && infoTransformMetas.isEmpty()
+        && !multiTarget
+        && !transformMeta.isDoingErrorHandling()
+        && !transformMeta.isPartitioned()
+        && followers.isEmpty()
+        && runMode == SparkRunMode.DISTRIBUTED
+        && (runConfiguration == null || runConfiguration.isNativeTransforms())
+        // Table Input's native JDBC selection and its generic fallback are independent of this.
+        && !SparkConst.TABLE_INPUT_PLUGIN_ID.equals(transformMeta.getTransformPluginId())
+        && transformMeta.getTransform() instanceof ISplittableSource splitSource) {
+      List<SourceSplit> splits =
+          splitSource.planSourceSplits(pipelineMeta, transformMeta, variables, sourcePartitions);
+      if (!splits.isEmpty()) {
+        Dataset<Row> splitRows =
+            readSplits(spark, splits, transformMeta, variables, metastoreJson, payloadSchema);
+        transformDatasetMap.put(
+            transformMeta.getName(),
+            copiesToSeveral ? persistedDatasets.persist(splitRows) : splitRows);
+        log.logBasic(
+            "Reading source '"
+                + transformMeta.getName()
+                + "' in "
+                + splits.size()
+                + " Spark splits");
+        return;
+      }
+    }
+
     String transformMetaXml = SparkMultiMapping.transformXml(transformMeta);
 
     List<SparkVariableValue> variableValues = collectVariables(variables);
@@ -523,7 +559,6 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
       }
     }
 
-    SparkRunMode runMode = SparkRunMode.resolve(transformMeta, runConfiguration);
     warnIfNestedSparkExecutorDistributed(log, transformMeta, runMode);
     Dataset<Row> taggedOrPlain;
     if (runMode == SparkRunMode.DRIVER_ONLY) {
@@ -548,7 +583,6 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
         taggedOrPlain = spark.createDataFrame(outRdd, mapPartitionsSchema);
       }
     }
-    int sourcePartitions = sourcePartitions(variables, runConfiguration);
     if ((inputTransform || oneOrderedStream) && sourcePartitions > 1) {
       // A source runs once, in one partition: spread its rows so the transforms after it run in
       // parallel. In order: partition 1 holds the first rows, partition 2 the next ..., so a
@@ -630,6 +664,31 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
                 ? ""
                 : ", fused with " + followers.stream().map(TransformMeta::getName).toList())
             + ")");
+  }
+
+  // The JavaSparkContext only wraps the running SparkContext: closing it would stop Spark.
+  @SuppressWarnings("java:S2095")
+  private Dataset<Row> readSplits(
+      SparkSession spark,
+      List<SourceSplit> splits,
+      TransformMeta transformMeta,
+      IVariables variables,
+      String metastoreJson,
+      StructType schema)
+      throws HopException {
+    SparkSplitSourceFn reader =
+        new SparkSplitSourceFn(
+            transformMeta.getName(),
+            transformMeta.getTransformPluginId(),
+            transformMeta.getXml(),
+            collectVariables(variables),
+            metastoreJson,
+            parentLogChannelId);
+    JavaRDD<Row> rows =
+        new JavaSparkContext(spark.sparkContext())
+            .parallelize(splits, splits.size())
+            .flatMap(reader);
+    return spark.createDataFrame(rows, schema);
   }
 
   /**

@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.concatfields;
 
 import java.util.List;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.pipeline.transform.BaseTransformData;
 import org.apache.hop.pipeline.transform.ITransformData;
 
@@ -45,6 +46,9 @@ public class ConcatFieldsData extends BaseTransformData implements ITransformDat
 
   /** Per concatenated field: the trim type id to apply, worked out on the first row */
   public int[] fieldTrimTypes;
+
+  /** Private conversion metadata, in concatenation order. */
+  public IValueMeta[] fieldValueMetas;
 
   public int targetFieldLength; // for fast data dump (StringBuilder size)
 

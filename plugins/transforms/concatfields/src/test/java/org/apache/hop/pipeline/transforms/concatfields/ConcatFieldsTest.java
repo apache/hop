@@ -18,15 +18,25 @@ package org.apache.hop.pipeline.transforms.concatfields;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.hop.core.IRowSet;
+import org.apache.hop.core.QueueRowSet;
 import org.apache.hop.core.exception.HopTransformException;
 import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.IRowMeta;
+import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
@@ -116,6 +126,57 @@ class ConcatFieldsTest {
     assertEquals(1, collector.getRowsWritten().size());
     Object[] resultRow = collector.getRowsWritten().get(0);
     assertEquals("A ;B;C", resultRow[3]);
+  }
+
+  @Test
+  void inlineHandoffDoesNotReuseOutputOrChangeInputMetadata() throws Exception {
+    final var field = new ValueMetaString("source");
+    field.setTrimType(IValueMeta.TRIM_TYPE_BOTH);
+    final var sharedField = spy(field);
+    final var inputMeta = new RowMeta();
+    inputMeta.addValueMeta(sharedField);
+    final Object[] firstRow = {" first "};
+    final Object[] secondRow = {" second "};
+
+    final var meta = new ConcatFieldsMeta();
+    meta.setDefault();
+    meta.getExtraFields().setTargetFieldName("joined");
+    meta.getExtraFields().setRemoveSelectedFields(true);
+    assertTrue(meta.supportsInlineChaining());
+
+    final var transform =
+        new ConcatFields(
+            tmh.transformMeta, meta, new ConcatFieldsData(), 0, tmh.pipelineMeta, tmh.pipeline);
+    transform.setInputRowMeta(inputMeta);
+    transform.addRowSetToInputRowSets(tmh.getMockInputRowSet(firstRow, secondRow));
+    when(tmh.iLogChannel.isRowLevel()).thenReturn(true);
+    final List<Object[]> handedOff = new ArrayList<>();
+    transform.addRowSetToOutputRowSets(
+        new QueueRowSet() {
+          @Override
+          public boolean putRow(IRowMeta rowMeta, Object[] row) {
+            assertEquals(1, rowMeta.size());
+            assertEquals("joined", rowMeta.getValueMeta(0).getName());
+            assertEquals(handedOff.isEmpty() ? " first " : " second ", row[0]);
+            handedOff.add(row);
+            row[0] = "consumed";
+            return true;
+          }
+        });
+    assertTrue(transform.init());
+
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    assertFalse(transform.processRow());
+
+    assertNotSame(handedOff.get(0), handedOff.get(1));
+    assertEquals("consumed", handedOff.get(0)[0]);
+    assertEquals(" first ", firstRow[0]);
+    assertEquals(" second ", secondRow[0]);
+    assertEquals(IValueMeta.TRIM_TYPE_BOTH, sharedField.getTrimType());
+    verify(sharedField, never()).setTrimType(anyInt());
+    verify(tmh.iLogChannel).logRowlevel(contains(" first "));
+    verify(tmh.iLogChannel).logRowlevel(contains(" second "));
   }
 
   /** Simple test row collector to avoid anonymous inner class compilation issues */

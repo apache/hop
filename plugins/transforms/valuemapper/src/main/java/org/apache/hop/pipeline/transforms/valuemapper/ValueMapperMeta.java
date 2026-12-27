@@ -38,6 +38,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 /** Maps String values of a certain field to new values. */
@@ -120,6 +121,16 @@ public class ValueMapperMeta extends BaseTransformMeta<ValueMapper, ValueMapperD
       injectionGroupKey = "VALUES",
       injectionGroupDescription = "ValueMapper.Injection.VALUES")
   private List<Values> values;
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    return InlineChainingCost.LIGHT;
+  }
 
   public ValueMapperMeta() {
     super(); // allocate BaseTransformMeta

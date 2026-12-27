@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -39,6 +40,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.apache.hop.core.gui.plugin.GuiElements;
 import org.apache.hop.core.gui.plugin.GuiWidgetElement;
@@ -184,5 +186,26 @@ class LocalPipelineRunConfigurationWidgetsListenerTest {
       assertEquals(adaptiveEnabled, widgets.get(id).getEnabled(), id);
       assertEquals(adaptiveEnabled, labels.get(id).getEnabled(), id);
     }
+  }
+
+  @Test
+  void batchSizeVisibilityFollowsInlineChainingCheckbox() {
+    final var configuration = new LocalPipelineRunConfiguration();
+    final var listener = new LocalPipelineRunConfigurationWidgetsListener(configuration);
+    final var widgets = mock(GuiCompositeWidgets.class);
+    final var checkbox = mock(Button.class);
+    final var checkboxId = LocalPipelineRunConfiguration.WIDGET_ID_ENABLE_INLINE_CHAINING;
+    final var hidden = Set.of(LocalPipelineRunConfiguration.WIDGET_ID_INLINE_HANDOFF_BATCH_SIZE);
+    when(widgets.getWidgetsMap()).thenReturn(Map.of(checkboxId, checkbox));
+    when(checkbox.getSelection()).thenReturn(false, true, false);
+
+    listener.widgetsPopulated(widgets);
+    listener.widgetModified(widgets, checkbox, checkboxId);
+    listener.widgetModified(widgets, checkbox, checkboxId);
+
+    final var order = inOrder(widgets);
+    order.verify(widgets).setWidgetsHidden(configuration, hidden);
+    order.verify(widgets).setWidgetsHidden(configuration, Set.of());
+    order.verify(widgets).setWidgetsHidden(configuration, hidden);
   }
 }

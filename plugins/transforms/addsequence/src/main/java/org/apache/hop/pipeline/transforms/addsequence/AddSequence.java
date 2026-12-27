@@ -133,22 +133,16 @@ public class AddSequence extends BaseTransform<AddSequenceMeta, AddSequenceData>
               + getInputRowMeta().getString(r));
     }
 
+    final Object[] outputRowData;
     try {
-      // The row we wrote is the row with the sequence value in it, so render it with the output
-      // metadata: the incoming metadata doesn't know about the value we just added.
-      //
-      Object[] outputRowData = addSequence(getInputRowMeta(), r);
-      putRow(data.outputRowMeta, outputRowData);
-
+      outputRowData = addSequence(getInputRowMeta(), r);
+      // Log with the output metadata before an inline consumer can mutate the row.
       if (isRowLevel()) {
         logRowlevel(
             BaseMessages.getString(PKG, "AddSequence.Log.WriteRow")
-                + getLinesWritten()
+                + (getLinesWritten() + 1)
                 + " : "
                 + data.outputRowMeta.getString(outputRowData));
-      }
-      if (checkFeedback(getLinesRead()) && isBasic()) {
-        logBasic(BaseMessages.getString(PKG, "AddSequence.Log.LineNumber") + getLinesRead());
       }
     } catch (HopException e) {
       logError(BaseMessages.getString(PKG, "AddSequence.Log.ErrorInTransform") + e.getMessage());
@@ -158,6 +152,12 @@ public class AddSequence extends BaseTransform<AddSequenceMeta, AddSequenceData>
       return false;
     }
 
+    // addSequence has released both the transform monitor and the counter lock. Let transport
+    // failures propagate rather than reporting an inline consumer failure as a sequence failure.
+    putRow(data.outputRowMeta, outputRowData);
+    if (checkFeedback(getLinesRead()) && isBasic()) {
+      logBasic(BaseMessages.getString(PKG, "AddSequence.Log.LineNumber") + getLinesRead());
+    }
     return true;
   }
 

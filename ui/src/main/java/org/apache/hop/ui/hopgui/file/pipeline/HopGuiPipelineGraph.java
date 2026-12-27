@@ -141,6 +141,7 @@ import org.apache.hop.pipeline.engines.local.LocalPipelineRunConfiguration.Sampl
 import org.apache.hop.pipeline.transform.IRowDistribution;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingPolicy;
 import org.apache.hop.pipeline.transform.RowDistributionPluginType;
 import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
@@ -355,6 +356,12 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
       "pipeline-graph-transform-10100-copies";
   public static final String ACTION_ID_PIPELINE_GRAPH_TRANSFORM_ERROR_HANDLING =
       "pipeline-graph-transform-10800-error-handling";
+  public static final String ACTION_ID_PIPELINE_GRAPH_TRANSFORM_AUTO_UPSTREAM_CHAINING =
+      "pipeline-graph-transform-10890-auto-upstream-chaining";
+  public static final String ACTION_ID_PIPELINE_GRAPH_TRANSFORM_ALLOW_UPSTREAM_CHAINING =
+      "pipeline-graph-transform-10900-allow-upstream-chaining";
+  public static final String ACTION_ID_PIPELINE_GRAPH_TRANSFORM_BLOCK_UPSTREAM_CHAINING =
+      "pipeline-graph-transform-10910-block-upstream-chaining";
   public static final String ACTION_ID_PIPELINE_GRAPH_TRANSFORM_VIEW_EXECUTION_INFO =
       "pipeline-graph-transform-11000-view-execution-info";
   public static final String CONST_ERROR = "Error";
@@ -4021,6 +4028,82 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
   }
 
   @GuiContextAction(
+      id = ACTION_ID_PIPELINE_GRAPH_TRANSFORM_AUTO_UPSTREAM_CHAINING,
+      parentId = HopGuiPipelineTransformContext.CONTEXT_ID,
+      type = GuiActionType.Modify,
+      name = "i18n::HopGuiPipelineGraph.TransformAction.AutoUpstreamChaining.Name",
+      tooltip = "i18n::HopGuiPipelineGraph.TransformAction.AutoUpstreamChaining.Tooltip",
+      image = "ui/images/hop-enable.svg",
+      category = "i18n::HopGuiPipelineGraph.ContextualAction.Category.Routing.Text",
+      categoryOrder = "2")
+  public void autoUpstreamChaining(HopGuiPipelineTransformContext context) {
+    setUpstreamChainingPolicy(context, InlineChainingPolicy.AUTO);
+  }
+
+  @GuiContextAction(
+      id = ACTION_ID_PIPELINE_GRAPH_TRANSFORM_ALLOW_UPSTREAM_CHAINING,
+      parentId = HopGuiPipelineTransformContext.CONTEXT_ID,
+      type = GuiActionType.Modify,
+      name = "i18n::HopGuiPipelineGraph.TransformAction.AllowUpstreamChaining.Name",
+      tooltip = "i18n::HopGuiPipelineGraph.TransformAction.AllowUpstreamChaining.Tooltip",
+      image = "ui/images/hop-enable.svg",
+      category = "i18n::HopGuiPipelineGraph.ContextualAction.Category.Routing.Text",
+      categoryOrder = "2")
+  public void allowUpstreamChaining(HopGuiPipelineTransformContext context) {
+    setUpstreamChainingPolicy(context, InlineChainingPolicy.ALWAYS);
+  }
+
+  @GuiContextAction(
+      id = ACTION_ID_PIPELINE_GRAPH_TRANSFORM_BLOCK_UPSTREAM_CHAINING,
+      parentId = HopGuiPipelineTransformContext.CONTEXT_ID,
+      type = GuiActionType.Modify,
+      name = "i18n::HopGuiPipelineGraph.TransformAction.BlockUpstreamChaining.Name",
+      tooltip = "i18n::HopGuiPipelineGraph.TransformAction.BlockUpstreamChaining.Tooltip",
+      image = "ui/images/hop-disable.svg",
+      category = "i18n::HopGuiPipelineGraph.ContextualAction.Category.Routing.Text",
+      categoryOrder = "2")
+  public void blockUpstreamChaining(HopGuiPipelineTransformContext context) {
+    setUpstreamChainingPolicy(context, InlineChainingPolicy.NEVER);
+  }
+
+  private boolean canConfigureUpstreamChaining(HopGuiPipelineTransformContext context) {
+    final var transform = context.getTransformMeta();
+    final var plugin = transform.getTransform();
+    return plugin == null
+        || (plugin.consumesMainInput()
+            && (!plugin.canStartWithoutInput()
+                || !context.getPipelineMeta().findPreviousMainTransforms(transform).isEmpty()));
+  }
+
+  private boolean canSetUpstreamChainingPolicy(
+      final HopGuiPipelineTransformContext context, final InlineChainingPolicy policy) {
+    return canConfigureUpstreamChaining(context)
+        && context.getTransformMeta().getInlineChainingPolicy() != policy;
+  }
+
+  private void setUpstreamChainingPolicy(
+      final HopGuiPipelineTransformContext context, final InlineChainingPolicy policy) {
+    if (!canSetUpstreamChainingPolicy(context, policy)) {
+      return;
+    }
+    final var transformMeta = context.getTransformMeta();
+    final var meta = context.getPipelineMeta();
+    final var before = (TransformMeta) transformMeta.clone();
+    transformMeta.setInlineChainingPolicy(policy);
+    meta.setChanged();
+    final var undo = getUndoDelegate();
+    if (undo != null) {
+      undo.addUndoChange(
+          meta,
+          new TransformMeta[] {before},
+          new TransformMeta[] {(TransformMeta) transformMeta.clone()},
+          new int[] {meta.indexOfTransform(transformMeta)});
+    }
+    redraw();
+    updateGui();
+  }
+
+  @GuiContextAction(
       id = ACTION_ID_PIPELINE_GRAPH_TRANSFORM_ROWS_DISTRIBUTE,
       parentId = HopGuiPipelineTransformContext.CONTEXT_ID,
       type = GuiActionType.Modify,
@@ -4330,6 +4413,15 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
       }
       case ACTION_ID_PIPELINE_GRAPH_TRANSFORM_ERROR_HANDLING -> {
         return context.getTransformMeta().supportsErrorHandling();
+      }
+      case ACTION_ID_PIPELINE_GRAPH_TRANSFORM_AUTO_UPSTREAM_CHAINING -> {
+        return canSetUpstreamChainingPolicy(context, InlineChainingPolicy.AUTO);
+      }
+      case ACTION_ID_PIPELINE_GRAPH_TRANSFORM_ALLOW_UPSTREAM_CHAINING -> {
+        return canSetUpstreamChainingPolicy(context, InlineChainingPolicy.ALWAYS);
+      }
+      case ACTION_ID_PIPELINE_GRAPH_TRANSFORM_BLOCK_UPSTREAM_CHAINING -> {
+        return canSetUpstreamChainingPolicy(context, InlineChainingPolicy.NEVER);
       }
       case ACTION_ID_PIPELINE_GRAPH_TRANSFORM_VIEW_EXECUTION_INFO -> {
         // See if the pipeline is running and that the transform is running in one or more copies.

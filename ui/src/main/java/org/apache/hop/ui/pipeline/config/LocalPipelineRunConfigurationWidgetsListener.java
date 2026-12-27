@@ -27,24 +27,29 @@ import static org.apache.hop.pipeline.engines.local.LocalPipelineRunConfiguratio
 import static org.apache.hop.pipeline.engines.local.LocalPipelineRunConfiguration.WIDGET_ID_MITIGATE_BUFFER_DEADLOCKS;
 import static org.apache.hop.pipeline.engines.local.LocalPipelineRunConfiguration.WIDGET_ID_WAIT_TIME;
 
+import java.util.Set;
 import org.apache.hop.pipeline.config.IPipelineEngineRunConfiguration;
+import org.apache.hop.pipeline.engines.local.LocalPipelineRunConfiguration;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgets;
 import org.apache.hop.ui.core.gui.GuiCompositeWidgetsAdapter;
 import org.eclipse.swt.widgets.Button;
 import org.eclipse.swt.widgets.Control;
 
-/** Enables only the options used by the selected rowset and buffer deadlock policies. */
+/** Updates local engine options that depend on other settings in the form. */
 public class LocalPipelineRunConfigurationWidgetsListener extends GuiCompositeWidgetsAdapter {
 
+  private final IPipelineEngineRunConfiguration runConfiguration;
+
   public LocalPipelineRunConfigurationWidgetsListener(
-      final IPipelineEngineRunConfiguration runConfiguration) {
-    // Use current widget selections, including changes not yet saved to the configuration.
+      IPipelineEngineRunConfiguration runConfiguration) {
+    this.runConfiguration = runConfiguration;
   }
 
   @Override
   public void widgetsPopulated(final GuiCompositeWidgets compositeWidgets) {
     enableWaitTime(compositeWidgets);
     enableSpillSettings(compositeWidgets);
+    updateBatchSizeVisibility(compositeWidgets);
   }
 
   @Override
@@ -57,6 +62,22 @@ public class LocalPipelineRunConfigurationWidgetsListener extends GuiCompositeWi
     } else if (WIDGET_ID_MITIGATE_BUFFER_DEADLOCKS.equals(widgetId)
         || WIDGET_ID_BUFFER_DEADLOCK_EAGER_SPILL.equals(widgetId)) {
       enableSpillSettings(compositeWidgets);
+    } else if (LocalPipelineRunConfiguration.WIDGET_ID_ENABLE_INLINE_CHAINING.equals(widgetId)) {
+      updateBatchSizeVisibility(compositeWidgets);
+    }
+  }
+
+  private void updateBatchSizeVisibility(final GuiCompositeWidgets compositeWidgets) {
+    final var checkbox =
+        compositeWidgets
+            .getWidgetsMap()
+            .get(LocalPipelineRunConfiguration.WIDGET_ID_ENABLE_INLINE_CHAINING);
+    if (checkbox instanceof Button button && !button.isDisposed()) {
+      compositeWidgets.setWidgetsHidden(
+          runConfiguration,
+          button.getSelection()
+              ? Set.of()
+              : Set.of(LocalPipelineRunConfiguration.WIDGET_ID_INLINE_HANDOFF_BATCH_SIZE));
     }
   }
 

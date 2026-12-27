@@ -187,29 +187,32 @@ public class Calculator extends BaseTransform<CalculatorMeta, CalculatorData> {
               + getInputRowMeta().getString(r));
     }
 
+    final Object[] row;
+    final String outputLog;
     try {
-      Object[] row = calcFields(getInputRowMeta(), r);
-      putRow(data.getOutputRowMeta(), row); // copy row to possible alternate rowset(s).
-
-      if (isRowLevel()) {
-        logRowlevel(
-            "Wrote row #" + getLinesWritten() + " : " + data.getOutputRowMeta().getString(row));
-      }
-      if (checkFeedback(getLinesRead()) && isBasic()) {
-        logBasic(BaseMessages.getString(PKG, "Calculator.Log.Linenr", "" + getLinesRead()));
-      }
+      row = calcFields(getInputRowMeta(), r);
+      outputLog = isRowLevel() ? data.getOutputRowMeta().getString(row) : null;
     } catch (HopFileNotFoundException e) {
       if (meta.isFailIfNoFile()) {
         logError(BaseMessages.getString(PKG, "Calculator.Log.NoFile") + " : " + e.getFilepath());
         setErrors(getErrors() + 1);
         return false;
       }
+      return true;
     } catch (HopException e) {
       logError(
           BaseMessages.getString(
               PKG, "Calculator.ErrorInTransformRunning" + " : " + e.getMessage()));
       throw new HopTransformException(
           BaseMessages.getString(PKG, "Calculator.ErrorInTransformRunning"), e);
+    }
+
+    putRow(data.getOutputRowMeta(), row);
+    if (outputLog != null) {
+      logRowlevel("Wrote row #" + getLinesWritten() + " : " + outputLog);
+    }
+    if (checkFeedback(getLinesRead()) && isBasic()) {
+      logBasic(BaseMessages.getString(PKG, "Calculator.Log.Linenr", "" + getLinesRead()));
     }
     return true;
   }

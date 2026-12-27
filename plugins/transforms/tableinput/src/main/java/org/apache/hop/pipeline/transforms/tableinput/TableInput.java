@@ -41,12 +41,22 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.lineage.LineageRelationalIoEmitter;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.source.ISplitSourceTransform;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.jetbrains.annotations.Nullable;
 
 /** Reads information from a database table by using freehand SQL */
-public class TableInput extends BaseTransform<TableInputMeta, TableInputData> {
+public class TableInput extends BaseTransform<TableInputMeta, TableInputData>
+    implements ISplitSourceTransform {
+  private SourceSplit sourceSplit;
+
+  @Override
+  public void setSourceSplit(SourceSplit split) {
+    sourceSplit = split;
+  }
+
   private static final Class<?> PKG = TableInputMeta.class;
 
   public TableInput(
@@ -543,40 +553,30 @@ public class TableInput extends BaseTransform<TableInputMeta, TableInputData> {
       data.db = new Database(this, this, databaseMeta);
       data.db.setQueryLimit(Const.toIntExpanded(resolve(meta.getRowLimit()), 0));
 
-      // Parallel (partitioned) read: when all four jdbc_partition_* properties are set, this copy
-      // reads only its own range of the partition column (Spark-compatible slices). The number of
-      // transform copies should match jdbc_num_partitions; extra copies read an empty range.
-      if (TableInputPartitioning.isPartitioningRequested(meta)
-          && !TableInputPartitioning.isPartitioningConfigured(meta, variables)) {
+      // Classic copies retain their routing and configured count. A standalone split reader
+      // must use its assigned slice, even though its pipeline contains only one copy.
+      final boolean partitioningConfigured =
+          TableInputPartitioning.isPartitioningConfigured(meta, variables);
+      if (!partitioningConfigured && TableInputPartitioning.isPartitioningRequested(meta)) {
         logError(
             "Incomplete or invalid JDBC partition configuration: all four options are required.");
         return false;
       }
-      boolean fullRead = true;
-      if (TableInputPartitioning.isPartitioningConfigured(meta, variables)) {
-        int copies = getTransformMeta() != null ? getTransformMeta().getCopies(this) : 1;
-        int configured = TableInputPartitioning.resolveNumPartitions(meta, variables);
-        // A single copy reads the whole result without any partition predicate, matching the
-        // classic non-partitioned behavior (the GUI dialog preview also runs a single copy).
-        // Multiple copies are only restricted when there are fewer copies than configured
-        // partitions (extra copies read empty ranges).
-        if (copies == 1) {
-          try {
-            // Validate bounds even though no predicate is applied (single reader).
-            TableInputPartitioning.resolveSlice(meta, variables, databaseMeta, 0);
-          } catch (IllegalArgumentException e) {
-            logError("Invalid JDBC partition configuration: " + e.getMessage());
+      if (sourceSplit != null || partitioningConfigured) {
+        final int configured = TableInputPartitioning.resolveNumPartitions(meta, variables);
+        final int copies = getTransformMeta() != null ? getTransformMeta().getCopies(this) : 1;
+        final int sliceIndex;
+        if (sourceSplit != null) {
+          if (!partitioningConfigured
+              || !TableInputMeta.JDBC_PARTITION_SPLIT.equals(sourceSplit.location())
+              || sourceSplit.start() >= configured
+              || sourceSplit.end() != sourceSplit.start() + 1) {
+            logError("Invalid JDBC partition source split");
             return false;
           }
-          if (isDetailed()) {
-            logDetailed(
-                "JDBC partitioning configured but a single copy reads the whole result ("
-                    + configured
-                    + " partitions configured)");
-          }
+          sliceIndex = (int) sourceSplit.start();
         } else {
-          fullRead = false;
-          if (copies < configured) {
+          if (copies != 1 && copies < configured) {
             logError(
                 "Table Input requires at least "
                     + configured
@@ -584,23 +584,27 @@ public class TableInput extends BaseTransform<TableInputMeta, TableInputData> {
                     + copies);
             return false;
           }
+          sliceIndex = getCopy();
         }
-      }
-      if (TableInputPartitioning.isPartitioningConfigured(meta, variables) && !fullRead) {
         try {
-          data.partitionSlice =
-              TableInputPartitioning.resolveSlice(meta, variables, databaseMeta, getCopy());
-          if (data.partitionSlice != null) {
+          final var slice =
+              TableInputPartitioning.resolveSlice(meta, variables, databaseMeta, sliceIndex);
+          if (sourceSplit != null || copies != 1) {
+            data.partitionSlice = slice;
             if (isDetailed()) {
-              int copies = getTransformMeta() != null ? getTransformMeta().getCopies(this) : 1;
               logDetailed(
                   BaseMessages.getString(
                       PKG,
                       "TableInput.Log.PartitionedReadEnabled",
-                      Integer.toString(getCopy()),
-                      Integer.toString(copies),
-                      String.valueOf(data.partitionSlice.getWhereClause())));
+                      Integer.toString(sliceIndex),
+                      Integer.toString(sourceSplit == null ? copies : configured),
+                      String.valueOf(slice.getWhereClause())));
             }
+          } else if (isDetailed()) {
+            logDetailed(
+                "JDBC partitioning configured but a single copy reads the whole result ("
+                    + configured
+                    + " partitions configured)");
           }
         } catch (IllegalArgumentException e) {
           logError("Invalid JDBC partition configuration: " + e.getMessage());

@@ -60,20 +60,10 @@ public class RunThread implements Runnable {
     }
   }
 
-  // Safe: the stack trace goes to the local stderr only, never to a remote client.
-  // The throw in the finally block is a dispose failure: it is added to the run failure with
-  // addSuppressed first, so the run failure is never lost.
-  @SuppressWarnings({"java:S4507", "java:S1143"})
   private void runActivated() {
     Throwable failure = null;
     try {
-      transform.setRunning(true);
-      transform.setExecutionStartDate(new Date());
-      transform.getLogChannel().snap(Metrics.METRIC_TRANSFORM_EXECUTION_START);
-
-      if (log.isDetailed()) {
-        log.logDetailed(BaseMessages.getString("System.Log.StartingToRun"));
-      }
+      startTransform();
 
       // A debug session parks the thread here until the controller grants a row.
       // A normal run leaves the controller null and keeps the tight processRow loop.
@@ -101,109 +91,129 @@ public class RunThread implements Runnable {
       }
     } catch (Throwable t) {
       failure = t;
-      try {
-        // check for OOME
-        if (t instanceof OutOfMemoryError) {
-          // Handle this different with as less overhead as possible to get an error message in the
-          // log.
-          // Otherwise it crashes likely with another OOME in Me$$ages.getString() and does not log
-          // nor call the setErrors() and stopAll() below.
-          log.logError("UnexpectedError: ", t);
-        } else {
-          t.printStackTrace();
-          log.logError(BaseMessages.getString("System.Log.UnexpectedError"), t);
-        }
+      reportRunFailure(t);
+    } finally {
+      finishTransform(failure);
+    }
+  }
 
-        String logChannelId = log.getLogChannelId();
-        ILoggingObject loggingObject = LoggingRegistry.getInstance().getLoggingObject(logChannelId);
-        String parentLogChannelId = loggingObject.getParent().getLogChannelId();
-        List<String> logChannelChildren =
-            LoggingRegistry.getInstance().getLogChannelChildren(parentLogChannelId);
-        int childIndex = Const.indexOfString(log.getLogChannelId(), logChannelChildren);
-        if (log.isDebug()) {
-          log.logDebug(
-              "child index = "
-                  + childIndex
-                  + ", logging object : "
-                  + loggingObject
-                  + " parent="
-                  + parentLogChannelId);
-        }
-        HopLogStore.getAppender().getBuffer("2bcc6b3f-c660-4a8b-8b17-89e8cbd5b29b", false);
-      } catch (OutOfMemoryError e) {
-        e.printStackTrace();
-      } finally {
-        transform.setErrors(1);
-        // Before stopping the others: the first transform to report is the root cause
-        if (transform.getPipeline() instanceof Pipeline pipeline) {
-          pipeline.reportTransformFailure(transform, FailurePhase.RUN, t);
-        }
-        transform.stopAll();
+  void startTransform() {
+    transform.setRunning(true);
+    transform.setExecutionStartDate(new Date());
+    transform.getLogChannel().snap(Metrics.METRIC_TRANSFORM_EXECUTION_START);
+
+    if (log.isDetailed()) {
+      log.logDetailed(BaseMessages.getString("System.Log.StartingToRun"));
+    }
+  }
+
+  @SuppressWarnings("java:S4507")
+  void reportRunFailure(Throwable t) {
+    try {
+      // check for OOME
+      if (t instanceof OutOfMemoryError) {
+        // Handle this different with as less overhead as possible to get an error message in the
+        // log.
+        // Otherwise it crashes likely with another OOME in Me$$ages.getString() and does not log
+        // nor call the setErrors() and stopAll() below.
+        log.logError("UnexpectedError: ", t);
+      } else {
+        t.printStackTrace();
+        log.logError(BaseMessages.getString("System.Log.UnexpectedError"), t);
       }
+
+      String logChannelId = log.getLogChannelId();
+      ILoggingObject loggingObject = LoggingRegistry.getInstance().getLoggingObject(logChannelId);
+      String parentLogChannelId = loggingObject.getParent().getLogChannelId();
+      List<String> logChannelChildren =
+          LoggingRegistry.getInstance().getLogChannelChildren(parentLogChannelId);
+      int childIndex = Const.indexOfString(log.getLogChannelId(), logChannelChildren);
+      if (log.isDebug()) {
+        log.logDebug(
+            "child index = "
+                + childIndex
+                + ", logging object : "
+                + loggingObject
+                + " parent="
+                + parentLogChannelId);
+      }
+      HopLogStore.getAppender().getBuffer("2bcc6b3f-c660-4a8b-8b17-89e8cbd5b29b", false);
+    } catch (OutOfMemoryError e) {
+      e.printStackTrace();
+    } finally {
+      transform.setErrors(1);
+      // Before stopping the others: the first transform to report is the root cause
+      if (transform.getPipeline() instanceof Pipeline pipeline) {
+        pipeline.reportTransformFailure(transform, FailurePhase.RUN, t);
+      }
+      transform.stopAll();
+    }
+  }
+
+  @SuppressWarnings("java:S1143")
+  void finishTransform(Throwable failure) {
+    try {
+      transform.dispose();
+    } catch (Throwable t) {
+      if (failure != null && failure != t) {
+        failure.addSuppressed(t);
+      }
+      transform.setErrors(transform.getErrors() + 1);
+      if (transform.getPipeline() instanceof Pipeline pipeline) {
+        pipeline.reportTransformFailure(transform, FailurePhase.FINISH, t);
+      }
+      throw t;
     } finally {
       try {
-        transform.dispose();
-      } catch (Throwable t) {
-        if (failure != null && failure != t) {
-          failure.addSuppressed(t);
+        transform.setExecutionEndDate(new Date());
+        // If the transform was stopped it never flagged the last row
+        if (transform.getLastRowWrittenDate() == null) {
+          transform.setLastRowWrittenDate(transform.getExecutionEndDate());
         }
-        transform.setErrors(transform.getErrors() + 1);
-        if (transform.getPipeline() instanceof Pipeline pipeline) {
-          pipeline.reportTransformFailure(transform, FailurePhase.FINISH, t);
+        transform.getLogChannel().snap(Metrics.METRIC_TRANSFORM_EXECUTION_STOP);
+        try {
+          long li = transform.getLinesInput();
+          long lo = transform.getLinesOutput();
+          long lr = transform.getLinesRead();
+          long lw = transform.getLinesWritten();
+          long lu = transform.getLinesUpdated();
+          long lj = transform.getLinesRejected();
+          long e = transform.getErrors();
+          if (li > 0 || lo > 0 || lr > 0 || lw > 0 || lu > 0 || lj > 0 || e > 0) {
+            log.logBasic(
+                BaseMessages.getString(
+                    PKG,
+                    "BaseTransform.Log.SummaryInfo",
+                    String.valueOf(li),
+                    String.valueOf(lo),
+                    String.valueOf(lr),
+                    String.valueOf(lw),
+                    String.valueOf(lu),
+                    String.valueOf(e + lj)));
+          } else {
+            log.logDetailed(
+                BaseMessages.getString(
+                    PKG,
+                    "BaseTransform.Log.SummaryInfo",
+                    String.valueOf(li),
+                    String.valueOf(lo),
+                    String.valueOf(lr),
+                    String.valueOf(lw),
+                    String.valueOf(lu),
+                    String.valueOf(e + lj)));
+          }
+        } catch (Throwable t) {
+          //
+          // it's likely an OOME, so we don't want to introduce overhead by using
+          // BaseMessages.getString(), see above
+          //
+          log.logError("UnexpectedError: " + Const.getStackTracker(t));
         }
-        throw t;
       } finally {
         try {
-          transform.setExecutionEndDate(new Date());
-          // If the transform was stopped it never flagged the last row
-          if (transform.getLastRowWrittenDate() == null) {
-            transform.setLastRowWrittenDate(transform.getExecutionEndDate());
-          }
-          transform.getLogChannel().snap(Metrics.METRIC_TRANSFORM_EXECUTION_STOP);
-          try {
-            long li = transform.getLinesInput();
-            long lo = transform.getLinesOutput();
-            long lr = transform.getLinesRead();
-            long lw = transform.getLinesWritten();
-            long lu = transform.getLinesUpdated();
-            long lj = transform.getLinesRejected();
-            long e = transform.getErrors();
-            if (li > 0 || lo > 0 || lr > 0 || lw > 0 || lu > 0 || lj > 0 || e > 0) {
-              log.logBasic(
-                  BaseMessages.getString(
-                      PKG,
-                      "BaseTransform.Log.SummaryInfo",
-                      String.valueOf(li),
-                      String.valueOf(lo),
-                      String.valueOf(lr),
-                      String.valueOf(lw),
-                      String.valueOf(lu),
-                      String.valueOf(e + lj)));
-            } else {
-              log.logDetailed(
-                  BaseMessages.getString(
-                      PKG,
-                      "BaseTransform.Log.SummaryInfo",
-                      String.valueOf(li),
-                      String.valueOf(lo),
-                      String.valueOf(lr),
-                      String.valueOf(lw),
-                      String.valueOf(lu),
-                      String.valueOf(e + lj)));
-            }
-          } catch (Throwable t) {
-            //
-            // it's likely an OOME, so we don't want to introduce overhead by using
-            // BaseMessages.getString(), see above
-            //
-            log.logError("UnexpectedError: " + Const.getStackTracker(t));
-          }
+          combi.announceDisposal();
         } finally {
-          try {
-            combi.announceDisposal();
-          } finally {
-            transform.markStop();
-          }
+          transform.markStop();
         }
       }
     }

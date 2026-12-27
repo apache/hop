@@ -41,6 +41,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.analysis.StaticRow;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.w3c.dom.Node;
 
@@ -57,6 +58,17 @@ import org.w3c.dom.Node;
 @Setter
 public class WriteToLogMeta extends BaseTransformMeta<WriteToLog, WriteToLogData>
     implements BufferDeadlockCapabilities {
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    // Formatting and publishing each logged row can be expensive.
+    return InlineChainingCost.HEAVY;
+  }
 
   @Override
   public InputMode bufferInputMode() {

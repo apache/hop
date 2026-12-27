@@ -37,6 +37,8 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
+import org.apache.hop.pipeline.transform.InlineRegexCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 @Transform(
@@ -49,6 +51,44 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/replacestring.html")
 public class ReplaceStringMeta extends BaseTransformMeta<ReplaceString, ReplaceStringData>
     implements BufferDeadlockCapabilities {
+
+  private static final int LIGHT_WORK_BUDGET = 4;
+  private static final int MODERATE_WORK_BUDGET = 12;
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    int work = 0;
+    if (fields != null) {
+      for (final var field : fields) {
+        if (field.isUsingRegEx()) {
+          final var search = field.getReplaceString();
+          final var pattern = variables == null ? search : variables.resolve(search);
+          switch (InlineRegexCost.estimate(pattern)) {
+            case HEAVY -> {
+              return InlineChainingCost.HEAVY;
+            }
+            case MODERATE -> work += LIGHT_WORK_BUDGET + 1;
+            case LIGHT -> work += 2;
+          }
+        } else {
+          work += field.isReplacingWholeWord() ? 2 : 1;
+        }
+        if (!field.isSettingEmptyString() && !Utils.isEmpty(field.getReplaceFieldByString())) {
+          work++;
+        }
+        if (work > MODERATE_WORK_BUDGET) {
+          return InlineChainingCost.HEAVY;
+        }
+      }
+    }
+    return work > LIGHT_WORK_BUDGET ? InlineChainingCost.MODERATE : InlineChainingCost.LIGHT;
+  }
+
   private static final Class<?> PKG = ReplaceStringMeta.class;
 
   @HopMetadataProperty(

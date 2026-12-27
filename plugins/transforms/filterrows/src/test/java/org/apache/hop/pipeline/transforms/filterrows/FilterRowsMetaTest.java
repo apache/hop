@@ -44,6 +44,7 @@ import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.analysis.PipelineBufferDeadlockAnalyzer;
 import org.apache.hop.pipeline.analysis.StaticRow;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformSerializationTestUtil;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
@@ -54,6 +55,64 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class FilterRowsMetaTest {
+  @Test
+  void inlineChainingCostIsLightForSixSimpleCriteriaAndModerateForSeven() {
+    final var meta = new FilterRowsMeta();
+    final var condition = new Condition();
+    meta.setCondition(condition);
+    for (int i = 0; i < 6; i++) {
+      condition.addCondition(simpleCriterion());
+    }
+    assertEquals(InlineChainingCost.LIGHT, meta.estimateInlineChainingCost(null));
+
+    condition.addCondition(simpleCriterion());
+    assertEquals(InlineChainingCost.MODERATE, meta.estimateInlineChainingCost(null));
+  }
+
+  @Test
+  void inlineChainingCostIsHeavyForDeeplyNestedCriteria() {
+    final var meta = new FilterRowsMeta();
+    var condition = simpleCriterion();
+    for (int i = 0; i < 4; i++) {
+      final var parent = new Condition();
+      parent.addCondition(simpleCriterion());
+      parent.addCondition(condition);
+      condition = parent;
+    }
+    meta.setCondition(condition);
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(null));
+  }
+
+  @Test
+  void inlineChainingCostAccountsForPerRowRegexCompilationAndDynamicPatterns() {
+    final var meta = new FilterRowsMeta();
+    final var condition = simpleCriterion();
+    condition.setFunction(Condition.Function.REGEXP);
+    condition.setRightValueName(null);
+    final var value = new Condition.CValue();
+    value.setText("${FILTER_PATTERN}");
+    condition.setRightValue(value);
+    meta.setCondition(condition);
+    final var variables = new Variables();
+    variables.setVariable("FILTER_PATTERN", "a.b");
+    assertEquals(InlineChainingCost.MODERATE, meta.estimateInlineChainingCost(variables));
+
+    variables.setVariable("FILTER_PATTERN", "((a+)+)+$");
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+    assertEquals("${FILTER_PATTERN}", value.getText());
+
+    variables.setVariable("FILTER_PATTERN", "a.b");
+    condition.setRightValueName("patternField");
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
+  }
+
+  private static Condition simpleCriterion() {
+    final var condition = new Condition();
+    condition.setLeftValueName("left");
+    condition.setFunction(EQUAL);
+    condition.setRightValueName("right");
+    return condition;
+  }
 
   @Test
   void staticRoutingUsesTypedConditionsAndBothConfiguredTargets() throws Exception {

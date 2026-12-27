@@ -38,7 +38,9 @@ import org.apache.hop.core.logging.ILoggingObject;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaString;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transforms.mock.TransformMockHelper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,6 +75,17 @@ class SplitFieldToRowsTest {
   @AfterEach
   void tearDown() {
     transformMockHelper.cleanUp();
+  }
+
+  @Test
+  void estimatesInlineCostForLiteralAndRegexDelimiters() {
+    final var meta = new SplitFieldToRowsMeta();
+    final var variables = new Variables();
+    meta.setDefault();
+    assertEquals(InlineChainingCost.MODERATE, meta.estimateInlineChainingCost(variables));
+
+    meta.setIsDelimiterRegex(true);
+    assertEquals(InlineChainingCost.HEAVY, meta.estimateInlineChainingCost(variables));
   }
 
   @Test

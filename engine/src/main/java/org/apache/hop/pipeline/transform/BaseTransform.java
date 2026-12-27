@@ -162,11 +162,10 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   /**
    * Experimental lock-free row sets ({@link Pipeline#isLockFreeRowSets()}, an option of the local
    * run configuration): the row set lists are copy-on-write and read without a lock on the per-row
-   * paths, the line counters are updated atomically instead of under {@link #statusCountersLock},
-   * row sets that wait efficiently themselves skip the per-row size() check and sleep, and inputs
-   * are read without the run configuration's wait times: the transform parks on all its inputs at
-   * once and any of them wakes it (see {@link #getRowLockFree(IRowSet)}). With the option off,
-   * every one of these spots runs the original code.
+   * paths, the remaining line counters are updated atomically instead of under {@link
+   * #statusCountersLock}, row sets that wait efficiently themselves skip the per-row size() check
+   * and sleep, and inputs are read without the run configuration's wait times: the transform parks
+   * on all its inputs at once and any of them wakes it (see {@link #getRowLockFree(IRowSet)}).
    */
   private final boolean lockFreeRowSets;
 
@@ -207,6 +206,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   protected Date firstRowReadDate;
   protected Date lastRowWrittenDate;
   protected Date executionEndDate;
+
+  // Use one atomic access protocol before and after inline binding. Public counter setters and
+  // increments can race with monitoring or each other, even though row delivery has one worker.
 
   /** Number of lines read from previous transform(s) */
   private long linesRead;
@@ -280,6 +282,49 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
 
   /** the rowset for the error rows */
   private IRowSet errorRowSet;
+
+  private volatile InlineTransformChain.Link inlineInput;
+  private volatile InlineTransformChain.Link inlineOutput;
+  // Set before publishing the links; overridden getters must still see ordinary row calls.
+  private boolean directInlineInput;
+  private boolean directInlineOutput;
+
+  boolean allowsInlineChaining() {
+    return (rowHandler == null || rowHandler instanceof BaseTransform<?, ?>.DefaultRowHandler)
+        && rowDistribution == null
+        && errorRowSet == null
+        && repartitioning == TransformPartitioningMeta.PARTITIONING_METHOD_NONE
+        && rowListeners.isEmpty()
+        && rowToListeners.isEmpty();
+  }
+
+  boolean inlineOutputIsDone() {
+    final var output = inlineOutput;
+    return output != null && output.binding().isDone();
+  }
+
+  void bindInlineOutput(InlineTransformChain.Link link) {
+    directInlineOutput = usesOwnDefaultRowHandler();
+    inlineOutput = link;
+  }
+
+  void bindInlineInput(InlineTransformChain.Link link) {
+    directInlineInput = usesOwnDefaultRowHandler();
+    inlineInput = link;
+  }
+
+  private boolean usesOwnDefaultRowHandler() {
+    if (rowHandler != null
+        && !(rowHandler instanceof BaseTransform<?, ?>.DefaultRowHandler handler
+            && handler.isOwnedBy(this))) {
+      return false;
+    }
+    try {
+      return getClass().getMethod("getRowHandler").getDeclaringClass() == BaseTransform.class;
+    } catch (NoSuchMethodException | SecurityException e) {
+      return false;
+    }
+  }
 
   private final AtomicBoolean running;
 
@@ -737,12 +782,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    */
   @Override
   public long getLinesRead() {
-    if (lockFreeRowSets) {
-      return (long) LINES_READ.getVolatile(this);
-    }
-    synchronized (statusCountersLock) {
-      return linesRead;
-    }
+    return (long) LINES_READ.getVolatile(this);
   }
 
   /**
@@ -754,12 +794,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    * @return Returns the new value
    */
   public long incrementLinesRead() {
-    if (lockFreeRowSets) {
-      return (long) LINES_READ.getAndAdd(this, 1L) + 1L;
-    }
-    synchronized (statusCountersLock) {
-      return ++linesRead;
-    }
+    return (long) LINES_READ.getAndAdd(this, 1L) + 1L;
   }
 
   /**
@@ -768,12 +803,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    * @return Returns the new value
    */
   public long decrementLinesRead() {
-    if (lockFreeRowSets) {
-      return (long) LINES_READ.getAndAdd(this, -1L) - 1L;
-    }
-    synchronized (statusCountersLock) {
-      return --linesRead;
-    }
+    return (long) LINES_READ.getAndAdd(this, -1L) - 1L;
   }
 
   /**
@@ -783,13 +813,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    * @see #decrementLinesRead()
    */
   public void setLinesRead(long newLinesReadValue) {
-    if (lockFreeRowSets) {
-      LINES_READ.setVolatile(this, newLinesReadValue);
-      return;
-    }
-    synchronized (statusCountersLock) {
-      linesRead = newLinesReadValue;
-    }
+    LINES_READ.setVolatile(this, newLinesReadValue);
   }
 
   /**
@@ -894,12 +918,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    */
   @Override
   public long getLinesWritten() {
-    if (lockFreeRowSets) {
-      return (long) LINES_WRITTEN.getVolatile(this);
-    }
-    synchronized (statusCountersLock) {
-      return linesWritten;
-    }
+    return (long) LINES_WRITTEN.getVolatile(this);
   }
 
   /**
@@ -910,12 +929,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    * @return Returns the new value
    */
   public long incrementLinesWritten() {
-    if (lockFreeRowSets) {
-      return (long) LINES_WRITTEN.getAndAdd(this, 1L) + 1L;
-    }
-    synchronized (statusCountersLock) {
-      return ++linesWritten;
-    }
+    return (long) LINES_WRITTEN.getAndAdd(this, 1L) + 1L;
   }
 
   /**
@@ -926,12 +940,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    * @return Returns the new value
    */
   public long decrementLinesWritten() {
-    if (lockFreeRowSets) {
-      return (long) LINES_WRITTEN.getAndAdd(this, -1L) - 1L;
-    }
-    synchronized (statusCountersLock) {
-      return --linesWritten;
-    }
+    return (long) LINES_WRITTEN.getAndAdd(this, -1L) - 1L;
   }
 
   /**
@@ -943,13 +952,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    * @see #decrementLinesWritten()
    */
   public void setLinesWritten(long newLinesWrittenValue) {
-    if (lockFreeRowSets) {
-      LINES_WRITTEN.setVolatile(this, newLinesWrittenValue);
-      return;
-    }
-    synchronized (statusCountersLock) {
-      linesWritten = newLinesWrittenValue;
-    }
+    LINES_WRITTEN.setVolatile(this, newLinesWrittenValue);
   }
 
   /**
@@ -1038,14 +1041,11 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    * @param row The row to count (may be null)
    */
   private void addDataVolumeInIfEnabled(Object[] row) {
+    if (!dataVolumeMetricEnabled || row == null) {
+      return;
+    }
     try {
-      if (row == null) {
-        return;
-      }
       if (getPipeline() == null) {
-        return;
-      }
-      if (!dataVolumeMetricEnabled) {
         return;
       }
       Long size = RowMeta.getRowSizeEstimateFromRow(row);
@@ -1315,7 +1315,12 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         }
       }
     }
-    getRowHandler().putRow(rowMeta, row);
+    final var output = inlineOutput;
+    if (output != null && directInlineOutput) {
+      putInline(output, rowMeta, row);
+    } else {
+      getRowHandler().putRow(rowMeta, row);
+    }
 
     // This transform is not reading data, only writing
     //
@@ -1324,7 +1329,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     }
   }
 
-  private void handlePutRow(IRowMeta rowMeta, Object[] row) throws HopTransformException {
+  private boolean preparePutRow(IRowMeta rowMeta, Object[] row) throws HopTransformException {
     // Are we pausing the transform? If so, stall forever...
     //
     while (paused.get() && !stopped.get()) {
@@ -1344,7 +1349,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         logDebug(BaseMessages.getString(PKG, "BaseTransform.Log.StopPuttingARow"));
       }
       stopAll();
-      return;
+      return false;
     }
 
     // Have all threads started?
@@ -1366,8 +1371,10 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
 
     // call all row listeners...
     //
-    for (IRowListener listener : rowListeners) {
-      listener.rowWrittenEvent(rowMeta, row);
+    if (!rowListeners.isEmpty()) {
+      for (IRowListener listener : rowListeners) {
+        listener.rowWrittenEvent(rowMeta, row);
+      }
     }
 
     // Keep adding to terminator_rows buffer...
@@ -1379,6 +1386,32 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         throw new HopTransformException(
             "Unable to clone row while adding rows to the terminator rows.", e);
       }
+    }
+
+    return true;
+  }
+
+  private void putInline(InlineTransformChain.Link output, IRowMeta rowMeta, Object[] row)
+      throws HopTransformException {
+    if (!preparePutRow(rowMeta, row)) {
+      return;
+    }
+    if (outputRowSets.size() != 1) {
+      throw new HopTransformException("Mixed inline outputs require targeted row delivery");
+    }
+    // A downstream call can block at a chain boundary. Never hold a rowset lock across it.
+    final var outgoingMeta = output.binding().getRowMeta();
+    writeInline(output, outgoingMeta == null ? rowMeta.clone() : outgoingMeta, row);
+  }
+
+  private void handlePutRow(IRowMeta rowMeta, Object[] row) throws HopTransformException {
+    final var output = inlineOutput;
+    if (output != null) {
+      putInline(output, rowMeta, row);
+      return;
+    }
+    if (!preparePutRow(rowMeta, row)) {
+      return;
     }
 
     if (!lockFreeRowSets) {
@@ -1669,6 +1702,16 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
 
     // Don't distribute or anything, only go to this rowset!
     //
+    final var output = inlineOutput;
+    if (output != null) {
+      if (rowSet == output.binding()) {
+        writeInline(output, rowMeta, row);
+        return;
+      }
+      if (!outputRowSets.contains(rowSet)) {
+        throw new HopTransformException("Invalid targeted output in inline chain: " + rowSet);
+      }
+    }
     putWithBackpressure(rowSet, rowMeta, row, false);
     incrementLinesWritten();
   }
@@ -1857,7 +1900,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    */
   @Override
   public Object[] getRow() throws HopException {
-    Object[] row = getRowHandler().getRow();
+    final var input = inlineInput;
+    final var row =
+        input != null && directInlineInput ? readInline(input) : getRowHandler().getRow();
 
     if (firstRowReadDate == null) {
       firstRowReadDate = new Date();
@@ -1866,8 +1911,13 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     return row;
   }
 
-  private Object[] handleGetRow() throws HopException {
+  private void writeInline(InlineTransformChain.Link output, IRowMeta rowMeta, Object[] row)
+      throws HopTransformException {
+    incrementLinesWritten();
+    output.deliver(rowMeta, row);
+  }
 
+  private boolean prepareGetRow() throws HopException {
     // Are we pausing the transform? If so, stall forever...
     //
     while (paused.get() && !stopped.get()) {
@@ -1884,12 +1934,44 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         logDebug(BaseMessages.getString(PKG, "BaseTransform.Log.StopLookingForMoreRows"));
       }
       stopAll();
-      return null;
+      return false;
     }
 
     // Small startup check
     //
     waitUntilPipelineIsStarted();
+    return true;
+  }
+
+  private Object[] readInline(InlineTransformChain.Link input) throws HopException {
+    if (!prepareGetRow()) {
+      return null;
+    }
+    final Object[] row = input.read();
+    if (row == null) {
+      // Only EOF changes the rowset list; keep it synchronized with monitoring and lookup.
+      inputRowSetsLock.writeLock().lock();
+      try {
+        removeRowSetFromInputRowSets(input.binding());
+      } finally {
+        inputRowSetsLock.writeLock().unlock();
+      }
+    } else {
+      obtainInputRowMeta(row, input.binding());
+      incrementLinesRead();
+      addDataVolumeInIfEnabled(row);
+    }
+    return completeRead(row);
+  }
+
+  private Object[] handleGetRow() throws HopException {
+    final var input = inlineInput;
+    if (input != null) {
+      return readInline(input);
+    }
+    if (!prepareGetRow()) {
+      return null;
+    }
 
     IRowSet inputRowSet = null;
     Object[] row = null;
@@ -2061,6 +2143,10 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
       }
     }
 
+    return completeRead(row);
+  }
+
+  private Object[] completeRead(Object[] row) throws HopException {
     if (row != null) {
       // OK, before we return the row, let's see if we need to check on mixing
       // row compositions...
@@ -2069,8 +2155,10 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         pipelineMeta.checkRowMixingStatically(this, transformMeta, null);
       }
 
-      for (IRowListener listener : rowListeners) {
-        listener.rowReadEvent(inputRowMeta, row);
+      if (!rowListeners.isEmpty()) {
+        for (IRowListener listener : rowListeners) {
+          listener.rowReadEvent(inputRowMeta, row);
+        }
       }
     }
 
@@ -2173,7 +2261,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
 
     // Extra sanity check
     //
-    if (row != null && inputRowMeta == null) {
+    if (inputRowMeta == null) {
       int nr = 0;
       for (IRowSet rowSet : inputRowSets) {
         log.logMinimal(
@@ -2206,6 +2294,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    */
   public void setRowHandler(IRowHandler rowHandler) {
     Preconditions.checkNotNull(rowHandler);
+    if (inlineInput != null || inlineOutput != null) {
+      throw new IllegalStateException("Cannot change the row handler of a chained transform");
+    }
     this.rowHandler = rowHandler;
   }
 
@@ -2342,6 +2433,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    * @throws HopTransformException the hop transform exception
    */
   public Object[] getRowFrom(IRowSet rowSet) throws HopTransformException {
+    if (inlineInput != null) {
+      throw new HopTransformException("Inline consumers must use getRow()");
+    }
     Object[] row = getRowHandler().getRowFrom(rowSet);
     if (firstRowReadDate == null) {
       firstRowReadDate = new Date();
@@ -3570,6 +3664,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   public void addRowSetToInputRowSets(IRowSet rowSet) {
     inputRowSetsLock.writeLock().lock();
     try {
+      if (inlineInput != null || inlineOutput != null) {
+        throw new IllegalStateException("Cannot add an input to a chained transform");
+      }
       inputRowSets.add(rowSet);
       // The wait times track one entry per input: rebuild them so they include this row set.
       // Rebuild in place, a reader must never see null once they were built.
@@ -3644,6 +3741,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   public void setInputRowSets(List<IRowSet> inputRowSets) {
     inputRowSetsLock.writeLock().lock();
     try {
+      if (inlineInput != null || inlineOutput != null) {
+        throw new IllegalStateException("Cannot replace inputs of a chained transform");
+      }
       this.inputRowSets = lockFreeRowSets ? new CopyOnWriteArrayList<>(inputRowSets) : inputRowSets;
     } finally {
       inputRowSetsLock.writeLock().unlock();
@@ -3667,6 +3767,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   public void addRowSetToOutputRowSets(IRowSet rowSet) {
     outputRowSetsLock.writeLock().lock();
     try {
+      if (inlineInput != null || inlineOutput != null) {
+        throw new IllegalStateException("Cannot add an output to a chained transform");
+      }
       outputRowSets.add(rowSet);
     } finally {
       outputRowSetsLock.writeLock().unlock();
@@ -3688,6 +3791,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   public void setOutputRowSets(List<IRowSet> outputRowSets) {
     outputRowSetsLock.writeLock().lock();
     try {
+      if (inlineInput != null || inlineOutput != null) {
+        throw new IllegalStateException("Cannot replace outputs of a chained transform");
+      }
       this.outputRowSets =
           lockFreeRowSets ? new CopyOnWriteArrayList<>(outputRowSets) : outputRowSets;
     } finally {
@@ -4458,6 +4564,10 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   }
 
   private class DefaultRowHandler implements IRowHandler {
+    private boolean isOwnedBy(BaseTransform<?, ?> transform) {
+      return BaseTransform.this == transform;
+    }
+
     @Override
     public Object[] getRow() throws HopException {
       return handleGetRow();

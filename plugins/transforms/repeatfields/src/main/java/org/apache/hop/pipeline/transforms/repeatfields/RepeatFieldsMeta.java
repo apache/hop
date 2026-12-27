@@ -33,6 +33,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 @Transform(
@@ -85,6 +86,16 @@ public class RepeatFieldsMeta extends BaseTransformMeta<RepeatFields, RepeatFiel
    *     impacting the output fields
    * @throws HopTransformException in case there is a missing source field
    */
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    return InlineChainingCost.LIGHT;
+  }
+
   @Override
   public void getFields(
       IRowMeta inputRowMeta,

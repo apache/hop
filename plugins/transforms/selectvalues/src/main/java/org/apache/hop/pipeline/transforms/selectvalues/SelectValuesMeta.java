@@ -40,6 +40,7 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
+import org.apache.hop.pipeline.transform.InlineChainingCost;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
 @Transform(
@@ -52,6 +53,23 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     documentationUrl = "/pipeline/transforms/selectvalues.html")
 public class SelectValuesMeta extends BaseTransformMeta<SelectValues, SelectValuesData>
     implements BufferDeadlockCapabilities {
+
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    if (selectOption == null || selectOption.getMeta() == null) {
+      return InlineChainingCost.HEAVY;
+    }
+    // Projection and removal mostly copy references; metadata changes can convert values per row.
+    return selectOption.getMeta().isEmpty()
+        ? InlineChainingCost.LIGHT
+        : InlineChainingCost.MODERATE;
+  }
+
   private static final Class<?> PKG = SelectValuesMeta.class;
 
   public static final int UNDEFINED = -2;

@@ -64,7 +64,10 @@ import org.apache.hop.pipeline.engine.IEngineComponent;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engine.PipelineEngineCapabilities;
 import org.apache.hop.pipeline.engine.PipelineEnginePlugin;
+import org.apache.hop.pipeline.source.ISplittableSource;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.IRowListener;
+import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformMetaDataCombi;
 
 @PipelineEnginePlugin(
@@ -250,6 +253,22 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
   }
 
   @Override
+  @SuppressWarnings("deprecation")
+  protected List<SourceSplit> planSourceSplits(TransformMeta transform, int copies)
+      throws HopException {
+    if (copies <= 1
+        || isPreview()
+        || getPipelineType() != PipelineMeta.PipelineType.Normal
+        || transform.isPartitioned()
+        || !(transform.getTransform() instanceof ISplittableSource source)
+        || !getPipelineMeta().findPreviousTransforms(transform).isEmpty()) {
+      return List.of();
+    }
+    final var splits = source.planSourceSplits(getPipelineMeta(), transform, this, copies);
+    return splits.size() == copies ? splits : List.of();
+  }
+
+  @Override
   public void prepareExecution() throws HopException {
     if (!(pipelineRunConfiguration.getEngineRunConfiguration()
         instanceof LocalPipelineRunConfiguration config)) {
@@ -271,6 +290,9 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
     // Buffer deadlock detection / optional minimal spill (classic local engine only)
     //
     configureBufferDeadlockHandling(config);
+    setInlineChainingEnabled(
+        config.isEnableInlineChaining() && pendingBufferDeadlockRisks.isEmpty());
+    setInlineHandoffBatchSize(config.getInlineHandoffBatchSize());
 
     // See if we need to enable transactions...
     //

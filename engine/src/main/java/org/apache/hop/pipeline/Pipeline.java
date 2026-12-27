@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -123,10 +124,13 @@ import org.apache.hop.pipeline.engine.IPipelineComponentRowsReceived;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engines.EmptyPipelineRunConfiguration;
 import org.apache.hop.pipeline.performance.PerformanceSnapShot;
+import org.apache.hop.pipeline.source.ISplitSourceTransform;
+import org.apache.hop.pipeline.source.SourceSplit;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.ITransform;
 import org.apache.hop.pipeline.transform.ITransformData;
 import org.apache.hop.pipeline.transform.ITransformFinishedListener;
+import org.apache.hop.pipeline.transform.InlineTransformChain;
 import org.apache.hop.pipeline.transform.RowAdapter;
 import org.apache.hop.pipeline.transform.RunThread;
 import org.apache.hop.pipeline.transform.TransformInitThread;
@@ -455,6 +459,15 @@ public abstract class Pipeline
    */
   @Getter @Setter protected boolean lockFreeRowSets;
 
+  @Setter protected boolean inlineChainingEnabled;
+  @Setter protected int inlineHandoffBatchSize = 1;
+
+  // Serializes startup binding changes with addRowProducer(); row processing never takes it.
+  private final Object inlineBindingsLock = new Object();
+
+  private final Set<ITransform> inlineTransforms =
+      Collections.newSetFromMap(new IdentityHashMap<>());
+
   /**
    * Whether this pipeline does the once-per-run preparation of its transforms (see {@link
    * TransformPrepareOnce}). Off for the per-partition pipelines of a distributed engine.
@@ -693,6 +706,19 @@ public abstract class Pipeline
     }
   }
 
+  /**
+   * Installs source assignments before runtime initialization without changing physical routing.
+   */
+  protected List<SourceSplit> planSourceSplits(TransformMeta transform, int copies)
+      throws HopException {
+    return List.of();
+  }
+
+  /** Bind this execution's VFS namespace for a caller driving it without RunThread. */
+  protected HopVfsNamespace bindExecutionVfsNamespace() {
+    return HopVfsNamespaces.bindThread(vfsNamespace);
+  }
+
   /** Let go of the VFS namespace of this execution, once and by the key it was taken with. */
   private void releaseVfsNamespace() {
     if (vfsNamespace != null) {
@@ -878,7 +904,10 @@ public abstract class Pipeline
     // Keep track of all the row sets and allocated transforms
     //
     transforms = Collections.synchronizedList(new ArrayList<>());
-    rowsets = new ArrayList<>();
+    synchronized (inlineBindingsLock) {
+      inlineTransforms.clear();
+      rowsets = new ArrayList<>();
+    }
     bufferWaitGraph = null;
 
     List<TransformMeta> hopTransforms = pipelineMeta.getPipelineHopTransforms(false);
@@ -1113,6 +1142,12 @@ public abstract class Pipeline
                 PKG, "Pipeline.Log.TransformHasNumberRowCopies", String.valueOf(nrCopies)));
       }
 
+      final var sourceSplits = planSourceSplits(transformMeta, nrCopies);
+      if (!sourceSplits.isEmpty() && sourceSplits.size() != nrCopies) {
+        throw new HopException(
+            "Source split count does not match copies of " + transformMeta.getName());
+      }
+
       // At least run once...
       for (int c = 0; c < nrCopies; c++) {
         // Make sure we haven't started it yet!
@@ -1133,6 +1168,13 @@ public abstract class Pipeline
           // Allocate the transform
           ITransform transform =
               combi.meta.createTransform(transformMeta, data, c, pipelineMeta, this);
+
+          if (!sourceSplits.isEmpty()) {
+            if (!(transform instanceof ISplitSourceTransform source)) {
+              throw new HopException("No split runtime for " + transformMeta.getName());
+            }
+            source.setSourceSplit(sourceSplits.get(c));
+          }
 
           // Copy the variables of the pipeline to the transform...
           // don't share. Each copy of the transform has its own variables.
@@ -1702,6 +1744,13 @@ public abstract class Pipeline
 
     switch (getPipelineType()) {
       case Normal:
+        if (inlineChainingEnabled
+            && debugController == null
+            && bufferWaitGraph == null
+            && bufferDeadlockSpillHops.isEmpty()) {
+          startInlineWorkers(launched);
+          break;
+        }
 
         // Now start all the threads...
         //
@@ -1746,6 +1795,38 @@ public abstract class Pipeline
               "Pipeline.Log.PipelineHasAllocated",
               String.valueOf(transforms.size()),
               String.valueOf(rowsets.size())));
+    }
+  }
+
+  private void startInlineWorkers(List<TransformMetaDataCombi> launched) throws HopException {
+    // TransformStart extensions may attach samplers or change bindings. Let them finish before
+    // validating the physical graph and replacing any transport.
+    for (final var combi : transforms) {
+      registerTransformExtensionPoints(combi);
+    }
+
+    final Map<TransformMetaDataCombi, List<TransformMetaDataCombi>> units;
+    final var workers = new IdentityHashMap<TransformMetaDataCombi, InlineTransformChain>();
+    synchronized (inlineBindingsLock) {
+      units = debugController == null ? InlineTransformChain.plan(this) : Map.of();
+      for (final var entry : units.entrySet()) {
+        final var chain = new InlineTransformChain(this, entry.getValue(), inlineHandoffBatchSize);
+        entry.getValue().forEach(combi -> inlineTransforms.add(combi.transform));
+        workers.put(entry.getKey(), chain);
+      }
+    }
+    final Set<TransformMetaDataCombi> chainedFollowers =
+        Collections.newSetFromMap(new IdentityHashMap<>());
+    units.values().forEach(unit -> chainedFollowers.addAll(unit.subList(1, unit.size())));
+    for (final var combi : transforms) {
+      final var chain = workers.get(combi);
+      if (chainedFollowers.contains(combi)) {
+        continue;
+      }
+      final var thread = new Thread(chain == null ? new RunThread(combi) : chain);
+      thread.setName(getName() + " - " + combi.transformName);
+      thread.start();
+      launched.addAll(chain == null ? List.of(combi) : units.get(combi));
     }
   }
 
@@ -2801,7 +2882,13 @@ public abstract class Pipeline
     }
 
     // Add this rowset to the list of active rowsets for the selected transform
-    transform.addRowSetToInputRowSets(rowSet);
+    synchronized (inlineBindingsLock) {
+      if (inlineTransforms.contains(transform)) {
+        throw new HopException(
+            "Cannot add a row producer after inline chaining starts: " + transformName);
+      }
+      transform.addRowSetToInputRowSets(rowSet);
+    }
 
     return new RowProducer(transform, rowSet);
   }
