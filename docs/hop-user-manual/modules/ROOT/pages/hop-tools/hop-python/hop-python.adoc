@@ -229,7 +229,7 @@ Create a new field in case we don't have a schema:
 
 [source,python]
 ----
-f1 = csv.newInputField()
+f1 = hop.newTransformObject(csv, "org.apache.hop.pipeline.transforms.csvinput.CsvInputField")
 f1.setName("id")
 f1.setTypeWithString("Integer")
 f1.setFormat("00#")
