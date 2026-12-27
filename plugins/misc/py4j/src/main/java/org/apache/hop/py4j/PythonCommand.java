@@ -68,13 +68,13 @@ public class PythonCommand implements Callable<Integer>, IHopCommand, IHasHopMet
   @CommandLine.Option(
       names = {"--gateway-token"},
       description =
-          "Only allow connections to the Hop Python (py4j) gateway that provide this token")
+          "Only allow connections to the Hop Python (py4j) gateway that provide this token.  Can be an encrypted password or a variable expression.")
   private String gatewayToken;
 
   @CommandLine.Option(
       names = {"--gateway-stop-password"},
       description =
-          "If you specify this password it can be used when halting the server in a Python script.  Without a password the server can not be stopped this way.")
+          "If you specify this password it can be used when halting the server in a Python script.  Without a password the server can not be stopped this way.  Can be an encrypted password or a variable expression.")
   private String stopPassword;
 
   private PyHop pyHop;
@@ -146,6 +146,8 @@ public class PythonCommand implements Callable<Integer>, IHopCommand, IHasHopMet
         ipAddress = "127.0.0.1";
       }
       String token = Encr.decryptPasswordOptionallyEncrypted(variables.resolve(gatewayToken));
+      pyHop.setStopPassword(
+          Encr.decryptPasswordOptionallyEncrypted(variables.resolve(stopPassword)));
 
       // Run the gateway
       //
