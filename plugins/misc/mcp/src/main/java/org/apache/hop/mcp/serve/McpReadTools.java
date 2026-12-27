@@ -245,9 +245,12 @@ public final class McpReadTools {
                   + " description contains a text, ignoring case. Returns the id, label, name and"
                   + " description of each node, and when the harvest wrote it (harvestedAt);"
                   + " get_node gives the details. It doesn't search what a pipeline or workflow"
-                  + " uses: to find what uses a variable, a metadata object or a file, search for"
-                  + " that by its own name and follow its edges with get_node. When nothing with the"
-                  + " label is found, otherLabels says how many nodes with other labels match.",
+                  + " uses: to find what uses a variable, a metadata object, a pipeline or a"
+                  + " workflow, search for that by its own name, a pipeline or workflow without"
+                  + " the .hpl or .hwf extension, and follow its edges with get_node. Data files,"
+                  + " such as a CSV file, aren't nodes: finding nothing doesn't mean that nothing"
+                  + " uses the file. When nothing with the label is found, otherLabels says how"
+                  + " many nodes with other labels match.",
               """
               {"type": "object",
                "properties": {
@@ -356,8 +359,19 @@ public final class McpReadTools {
     return result;
   }
 
-  /** The nodes that match as they are served: after redaction. */
+  /** The nodes that match as they are served: after redaction, up to the limit. */
   private List<Map<String, Object>> matches(String text, String label, int limit)
+      throws HopException {
+    List<HarvestNode> stored = storedMatches(text, label, limit);
+    List<Map<String, Object>> served = servedMatches(stored, text);
+    if (served.size() < limit && stored.size() >= limit && limit < MAX_SEARCH_LIMIT) {
+      // Matches that redaction drops took the place of others: look further for those
+      served = servedMatches(storedMatches(text, label, MAX_SEARCH_LIMIT), text);
+    }
+    return served.subList(0, Math.min(limit, served.size()));
+  }
+
+  private List<HarvestNode> storedMatches(String text, String label, int limit)
       throws HopException {
     List<HarvestNode> nodes = new ArrayList<>();
     if (project != null && (label == null || McpIds.PROJECT_LABELS.contains(label))) {
@@ -366,6 +380,11 @@ public final class McpReadTools {
     if (nodes.size() < limit && (label == null || McpIds.RUNTIME_LABELS.contains(label))) {
       nodes.addAll(connection.searchNodes(null, text, label, limit - nodes.size()));
     }
+    return nodes;
+  }
+
+  private List<Map<String, Object>> servedMatches(List<HarvestNode> nodes, String text)
+      throws HopException {
     List<Map<String, Object>> summaries = new ArrayList<>();
     Map<String, Instant> times = harvestTimes(nodes);
     for (HarvestNode node : nodes) {
