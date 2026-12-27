@@ -199,7 +199,9 @@ public interface IExecutionInfoLocation extends Cloneable {
   List<Execution> findExecutions(String parentExecutionId) throws HopException;
 
   /**
-   * Find the previous successful execution of a pipeline or workflow.
+   * Find the previous successful execution of a pipeline or workflow: the most recent one that
+   * ended without failing and without being stopped. An execution that is still running is skipped,
+   * so a pipeline that asks while it runs never gets itself back.
    *
    * @param executionType The type of execution to look for
    * @param name The name of the executor

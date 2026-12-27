@@ -26,11 +26,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.apache.commons.io.FileUtils;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.execution.Execution;
+import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -143,6 +146,52 @@ class FileExecutionInfoLocationTest {
     assertEquals(1, byLauncher.size());
     assertEquals("pipe", byLauncher.get(0).getId());
     assertEquals("workflow", location.findParentId("pipe"));
+  }
+
+  @Test
+  void previousSuccessfulExecutionSkipsRunningAndFailedExecutions() throws Exception {
+    FileExecutionInfoLocation location = openLocation();
+    registerRun(location, "ok", new Date(1_000L), new Date(2_000L), false);
+    registerRun(location, "failed", new Date(3_000L), new Date(4_000L), true);
+    // Never wrote its end: a killed JVM, or the execution that is asking
+    registerRun(location, "running", new Date(5_000L), null, false);
+    // Stopped by the user: it ended without errors, and its status reads "Finished"
+    registerRun(location, "stopped", new Date(7_000L), new Date(8_000L), false);
+    ExecutionState stopped = location.getExecutionState("stopped");
+    stopped.setStatusDescription("Finished");
+    stopped.setDetails(new HashMap<>(Map.of(ExecutionState.DETAIL_STOPPED, "true")));
+    stopped.setLastLogLineNr(null);
+    location.updateExecutionState(stopped);
+
+    Execution previous = location.findPreviousSuccessfulExecution(ExecutionType.Pipeline, "run");
+
+    assertEquals("ok", previous.getId());
+  }
+
+  @Test
+  void previousSuccessfulExecutionIsNullWhenNothingEndedWell() throws Exception {
+    FileExecutionInfoLocation location = openLocation();
+    registerRun(location, "failed", new Date(1_000L), new Date(2_000L), true);
+    registerRun(location, "running", new Date(3_000L), null, false);
+
+    assertNull(location.findPreviousSuccessfulExecution(ExecutionType.Pipeline, "run"));
+  }
+
+  private static void registerRun(
+      FileExecutionInfoLocation location, String id, Date start, Date end, boolean failed)
+      throws Exception {
+    Execution execution = execution(id, null, start);
+    execution.setName("run");
+    location.registerExecution(execution);
+
+    ExecutionState state = new ExecutionState();
+    state.setId(id);
+    state.setName("run");
+    state.setExecutionType(ExecutionType.Pipeline);
+    state.setFailed(failed);
+    state.setExecutionEndDate(end);
+    state.setUpdateTime(end == null ? start : end);
+    location.updateExecutionState(state);
   }
 
   private FileExecutionInfoLocation openLocation() throws Exception {

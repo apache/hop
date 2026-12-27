@@ -63,6 +63,44 @@ class ExecutionStateRejectedRowsTest {
   }
 
   @Test
+  void aStoppedRunningOrFailedRunDidNotFinishSuccessfully() {
+    assertTrue(finished(0, false).isFinishedSuccessfully());
+    assertTrue(finished(5, false).isFinishedSuccessfully());
+    assertFalse(finished(0, true).isFinishedSuccessfully());
+
+    ExecutionState running = finished(0, false);
+    running.setExecutionEndDate(null);
+    assertFalse(running.isFinishedSuccessfully());
+
+    // A stopped pipeline whose transforms all ended reads "Finished": only the detail tells
+    ExecutionState stopped =
+        ExecutionStateBuilder.of()
+            .withStatusDescription("Finished")
+            .withDetail(ExecutionState.DETAIL_STOPPED, "true")
+            .withExecutionEndDate(new Date())
+            .build();
+    assertTrue(stopped.isStopped());
+    assertFalse(stopped.isFinishedSuccessfully());
+
+    // A state written before the detail existed
+    ExecutionState stoppedOld = finished(0, false);
+    stoppedOld.setStatusDescription("Stopped");
+    assertTrue(stoppedOld.isStopped());
+    assertFalse(stoppedOld.isFinishedSuccessfully());
+  }
+
+  @Test
+  void theStoppedMarkIsADetailNotANewPropertyOfTheJson() throws Exception {
+    ExecutionState stopped =
+        ExecutionStateBuilder.of().withDetail(ExecutionState.DETAIL_STOPPED, "true").build();
+    JsonNode json = HopJson.newMapper().valueToTree(stopped);
+
+    assertEquals("true", json.get("details").get(ExecutionState.DETAIL_STOPPED).asText());
+    assertFalse(json.has("stopped"), json.toString());
+    assertFalse(json.has("finishedSuccessfully"), json.toString());
+  }
+
+  @Test
   void theRejectedRowsAreADetailNotANewPropertyOfTheJson() throws Exception {
     JsonNode json = HopJson.newMapper().valueToTree(finished(5, false));
 

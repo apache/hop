@@ -43,6 +43,14 @@ public class ExecutionState {
    */
   public static final String DETAIL_REJECTED_ROWS = "rejectedRows";
 
+  /**
+   * The key in {@code details} that is "true" when the execution was stopped before it was done: by
+   * a user, a parent or one of its own transforms or actions. The status description doesn't tell:
+   * a stopped pipeline whose transforms all ended reads "Finished". A detail for the same reason as
+   * {@link #DETAIL_REJECTED_ROWS}.
+   */
+  public static final String DETAIL_STOPPED = "stopped";
+
   /** The type of execution to update */
   private ExecutionType executionType;
 
@@ -123,6 +131,29 @@ public class ExecutionState {
   @JsonIgnore
   public boolean isFinished() {
     return executionEndDate != null;
+  }
+
+  /**
+   * Whether the execution was stopped before it was done. States written before {@link
+   * #DETAIL_STOPPED} existed only have their status description to tell.
+   */
+  @JsonIgnore
+  public boolean isStopped() {
+    if (details != null && "true".equalsIgnoreCase(details.get(DETAIL_STOPPED))) {
+      return true;
+    }
+    return statusDescription != null
+        && (statusDescription.startsWith("Stopped") || statusDescription.startsWith("Halting"));
+  }
+
+  /**
+   * Whether the execution ended, did not fail and was not stopped. An execution that is still
+   * running, or that never wrote its end (a killed JVM), is not a successful one, and neither is
+   * one that was stopped half way: it did not do all of its work.
+   */
+  @JsonIgnore
+  public boolean isFinishedSuccessfully() {
+    return isFinished() && !failed && !isStopped();
   }
 
   /** The rows the transforms of a pipeline sent down error hops, 0 when none or not known. */
