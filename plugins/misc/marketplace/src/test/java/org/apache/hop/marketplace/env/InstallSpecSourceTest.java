@@ -194,6 +194,20 @@ class InstallSpecSourceTest {
   }
 
   @Test
+  void theApplyHintSaysWhenItLeavesOutTheQuery() throws Exception {
+    String command = "Run: hop marketplace apply -f https://example.com/hop-env.yaml";
+    assertEquals(command, InstallSpecSource.of("https://example.com/hop-env.yaml#top").applyHint());
+
+    String hint = InstallSpecSource.of("https://example.com/hop-env.yaml?token=s3cret").applyHint();
+    assertEquals(command, hint.lines().findFirst().orElseThrow());
+    assertTrue(hint.contains("query string"), hint);
+    assertFalse(hint.contains("s3cret"), hint);
+
+    Path file = tempDir.resolve("hop-env.yaml").toAbsolutePath().normalize();
+    assertEquals("Run: hop marketplace apply -f " + file, InstallSpecSource.of(file).applyHint());
+  }
+
+  @Test
   void anAddressIsShownWithoutItsSecrets() throws Exception {
     assertEquals(
         "https://example.com:8443/hop-env.yaml",

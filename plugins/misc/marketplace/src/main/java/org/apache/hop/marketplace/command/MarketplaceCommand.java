@@ -1282,7 +1282,7 @@ public class MarketplaceCommand implements Runnable, IHopCommand, IHasHopMetadat
         }
         System.err.println("Install spec drift against " + source + ":");
         System.err.print(drift.formatReport());
-        System.err.println("Run: hop marketplace apply -f " + source);
+        System.err.println(source.applyHint());
         throw new CommandLine.ExecutionException(new CommandLine(this), "install spec drift");
       } catch (CommandLine.ExecutionException e) {
         throw e;

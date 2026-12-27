@@ -177,6 +177,15 @@ public final class InstallSpecSource {
         "Unable to download install spec file " + withoutSecrets(address) + ": " + reason);
   }
 
+  /** How to install what this file asks for, without repeating a token in the address. */
+  public String applyHint() {
+    String hint = "Run: hop marketplace apply -f " + this;
+    if (address == null || StringUtils.isEmpty(address.getRawQuery())) {
+      return hint;
+    }
+    return hint + "\nThe query string of the URL is left out here. Add it to the command.";
+  }
+
   /** The address without its user info and query, either of which can hold a token. */
   private static String withoutSecrets(URI address) {
     return address.getScheme()

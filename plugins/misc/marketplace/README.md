@@ -107,6 +107,7 @@ dependencies:
 
 `hop-run` checks the env file only when `enforceOnRun: true` or `-Dhop.env.enforce=true`.
 Discovery order: `-f` / `HOP_ENV_FILE` / `PROJECT_HOME/hop-env.yaml` / install-root `hop-env.yaml`.
+`-f` takes a path or an `https://` URL, `HOP_ENV_FILE` only a path.
 
 ### Projects lifecycle environments
 
