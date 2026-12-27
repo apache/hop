@@ -323,7 +323,9 @@ public final class AdaptiveRowSet extends BaseRowSet {
 
   @Override
   public int size() {
-    return (int) Math.min(Integer.MAX_VALUE, queue.size() + overflow);
+    // Like SpillingRowSet, report a mid-level throttling hint while overflow is pending.
+    // Actual queue pressure and the overflow limit use their own counts.
+    return overflow > 0 ? Math.max(1, capacity / 2) : queue.size();
   }
 
   @Override

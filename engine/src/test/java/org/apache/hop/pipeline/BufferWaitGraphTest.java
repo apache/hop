@@ -84,7 +84,8 @@ class BufferWaitGraphTest {
         for (long i = 1; i <= 4; i++) {
           assertTrue(output.putRow(meta, new Object[] {i}));
         }
-        assertEquals(5, output.size());
+        assertEquals(4, output.getRelievedRows());
+        assertTrue(output.isFull());
         assertTrue(output.getSpilledRowCount() > 0);
         assertThrows(IllegalStateException.class, writer::checkCycle);
       }

@@ -180,6 +180,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   // Bound the time between mailbox checkpoints once a transform has registered a wait.
   private static final long RELIEF_CHECK_MILLIS = 2;
   private static final long STALLED_INPUT_NANOS = TimeUnit.SECONDS.toNanos(1);
+  private static final long REPEATED_STALL_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
 
   private static final VarHandle LINES_READ;
   private static final VarHandle LINES_WRITTEN;
@@ -385,6 +386,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    * prevent excessive locking
    */
   private final int lowerBufferBoundary;
+
+  // Only the execution thread sets this, and only after the fallback moved rows.
+  private boolean stalledInputRelieved;
 
   /** maximum number of errors to allow */
   private Long maxErrors = -1L;
@@ -2359,18 +2363,22 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     return row;
   }
 
-  private void relieveStalledInputs(final IRowSet requiredInput) {
+  private boolean relieveStalledInputs(final IRowSet requiredInput) {
+    boolean relieved = false;
     inputRowSetsLock.readLock().lock();
     try {
       for (final var input : inputRowSets) {
         // Only consider sibling queues: the required input needs more rows, not more room.
-        if (input != requiredInput && input instanceof AdaptiveRowSet adaptive) {
-          adaptive.relieveStalledReader();
+        if (input != requiredInput
+            && input instanceof AdaptiveRowSet adaptive
+            && adaptive.relieveStalledReader()) {
+          relieved = true;
         }
       }
     } finally {
       inputRowSetsLock.readLock().unlock();
     }
+    return relieved;
   }
 
   public Object[] handleGetRowFrom(IRowSet rowSet) throws HopTransformException {
@@ -2412,15 +2420,22 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     final var graph = currentWaitGraph();
     rowData = graph == null ? rowSet.getRow() : rowSet.getRowImmediate();
     if (rowData == null && !rowSet.isDone()) {
-      final long waitStarted = graph == null ? 0 : System.nanoTime();
       try (final var wait = graph == null ? null : graph.reading(List.of(rowSet))) {
+        long nextStallCheck =
+            wait == null
+                ? 0
+                : System.nanoTime()
+                    + (stalledInputRelieved ? REPEATED_STALL_NANOS : STALLED_INPUT_NANOS);
         while (rowData == null && !rowSet.isDone() && !stopped.get()) {
           if (wait != null) {
             wait.serviceRelief();
-            if (System.nanoTime() - waitStarted >= STALLED_INPUT_NANOS
-                && !rowSet.isDone()
-                && rowSet.size() == 0) {
-              relieveStalledInputs(rowSet);
+            if (System.nanoTime() - nextStallCheck >= 0 && !rowSet.isDone() && rowSet.size() == 0) {
+              if (relieveStalledInputs(rowSet)) {
+                stalledInputRelieved = true;
+              } else {
+                // Back off when no sibling can make progress, without delaying mailbox service.
+                nextStallCheck = System.nanoTime() + REPEATED_STALL_NANOS;
+              }
             }
           }
           rowData =

@@ -107,7 +107,7 @@ The settings below control warnings and when Hop may make room beyond that capac
 
 |Mitigate buffer deadlocks (spill to disk)
 |On
-|Enables relief on eligible hops. With eager spill off, Hop retains the selected blocking or lock-free queue. It grants overflow after confirming a circular wait or when a reader has waited about one second for a specific empty input while a different eligible input is full. Turning mitigation off disables both adaptive and eager spill for this feature, but not static warnings.
+|Enables relief on eligible hops. With eager spill off, Hop retains the selected blocking or lock-free queue. It grants overflow after confirming a circular wait or when a reader has waited about one second for a specific empty input while a different eligible input is full. After the fallback first moves rows, that reader uses a shorter wait (about 100 ms) on subsequent stalled reads. Turning mitigation off disables both adaptive and eager spill for this feature, but not static warnings.
 
 |Buffer deadlock spill directory
 |System temporary directory

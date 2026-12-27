@@ -42,6 +42,36 @@ class AdaptiveRowSetTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
+  void overflowReportsThrottlingHintWithoutMaskingNativeFullness(boolean lockFree) {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            4, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 0, 0, 50));
+    try {
+      for (long i = 0; i < 4; i++) {
+        assertTrue(queue.putRow(meta, new Object[] {i}));
+      }
+      assertEquals(4, queue.size());
+      assertTrue(queue.relieve(true));
+      assertEquals(2, queue.size());
+      assertFalse(queue.isFull());
+      for (long i = 4; i < 8; i++) {
+        assertTrue(queue.putRow(meta, new Object[] {i}));
+      }
+      assertTrue(queue.isFull());
+      assertEquals(2, queue.size());
+      for (long i = 0; i < 4; i++) {
+        assertEquals(i, queue.getRowImmediate()[0]);
+      }
+      assertEquals(4, queue.size());
+    } finally {
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
   void zeroMaxAllowsRepeatedGrantsOfOneQueueCapacity(boolean lockFree) {
     final var meta = new RowMeta();
     meta.addValueMeta(new ValueMetaInteger("sequence"));

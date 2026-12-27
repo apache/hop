@@ -183,6 +183,58 @@ class BaseTransformTest {
     }
   }
 
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void mandatoryReadUsesShorterDelayAfterFallbackMovesRows(boolean ring) throws Exception {
+    doReturn(new BufferWaitGraph(1)).when(mockHelper.pipeline).getBufferWaitGraph();
+    doReturn(true).when(mockHelper.pipeline).isRunning();
+    doReturn(ring).when(mockHelper.pipeline).isLockFreeRowSets();
+    final var reader =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var sibling = new AdaptiveRowSet(1, ring, null, new AdaptiveRowSet.Limits(8, 0, 1, 50));
+    final IRowSet required = ring ? new LockFreeRowSet(1) : new BlockingRowSet(1);
+    sibling.setThreadNameFromToCopy("source", 0, "join", 0);
+    required.setThreadNameFromToCopy("source", 0, "join", 0);
+    reader.addRowSetToInputRowSets(sibling);
+    reader.setRunning(true);
+    final var owned = reader.bindAdaptiveInputs();
+    try (var pool = Executors.newSingleThreadExecutor()) {
+      assertTrue(sibling.putRow(meta, new Object[] {0L}));
+      final var producer =
+          pool.submit(
+              () -> {
+                try {
+                  // No writer registration: only the fallback can free these slots.
+                  for (long i = 1; i <= 2; i++) {
+                    assertTrue(sibling.putRowWait(meta, new Object[] {i}, 4, TimeUnit.SECONDS));
+                    assertTrue(required.putRowWait(meta, new Object[] {i}, 4, TimeUnit.SECONDS));
+                  }
+                } finally {
+                  required.setDone();
+                }
+              });
+      final long firstReadStarted = System.nanoTime();
+      assertEquals(1L, reader.handleGetRowFrom(required)[0]);
+      assertTrue(System.nanoTime() - firstReadStarted >= TimeUnit.SECONDS.toNanos(1));
+      final long secondReadStarted = System.nanoTime();
+      assertEquals(2L, reader.handleGetRowFrom(required)[0]);
+      assertTrue(System.nanoTime() - secondReadStarted < TimeUnit.MILLISECONDS.toNanos(900));
+      producer.get(4, TimeUnit.SECONDS);
+      assertEquals(2, sibling.getRelievedRows());
+    } finally {
+      owned.forEach(AdaptiveRowSet::releaseReader);
+      sibling.close();
+    }
+  }
+
   @Test
   void testBaseTransformGetLogLevelWontThrowNPEWithNullLog() {
     when(mockHelper.logChannelFactory.create(any(), any(ILoggingObject.class)))
