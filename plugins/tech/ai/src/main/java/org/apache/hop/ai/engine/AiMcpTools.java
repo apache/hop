@@ -309,6 +309,15 @@ public final class AiMcpTools implements AutoCloseable {
     return specifications;
   }
 
+  /** About how many characters of JSON the definitions of the offered tools add to a question. */
+  int definitionChars() {
+    int chars = 0;
+    for (Tool tool : tools.values()) {
+      chars += tool.specification().toJson().length();
+    }
+    return chars;
+  }
+
   public Map<String, Tool> tools() {
     return Collections.unmodifiableMap(tools);
   }

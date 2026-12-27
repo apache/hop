@@ -40,6 +40,7 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -47,12 +48,18 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import org.apache.hop.ai.advisor.AiAdvisorPrompt;
 import org.apache.hop.ai.advisor.AiAdvisorRequest;
+import org.apache.hop.ai.advisors.pipeline.PipelineAiAdvisor;
 import org.apache.hop.ai.config.HopAiConfigSingleton;
 import org.apache.hop.ai.metadata.AiProvider;
 import org.apache.hop.ai.metadata.McpServerArgument;
 import org.apache.hop.ai.metadata.McpServerConnection;
 import org.apache.hop.ai.metadata.McpServerHeader;
 import org.apache.hop.ai.metadata.McpTransportType;
+import org.apache.hop.ai.provider.AiChatRequest;
+import org.apache.hop.ai.provider.AiChatResponse;
+import org.apache.hop.ai.provider.BaseAiProvider;
+import org.apache.hop.ai.provider.IAiChatProvider;
+import org.apache.hop.ai.providers.OpenAiProvider;
 import org.apache.hop.ai.session.AiAdvisorSession;
 import org.apache.hop.ai.session.AiAdvisorSessionArchiveTestAccess;
 import org.apache.hop.ai.session.AiAdvisorSessionStore;
@@ -60,11 +67,14 @@ import org.apache.hop.ai.session.AiAdvisorToolCall;
 import org.apache.hop.ai.session.AiAdvisorToolCall.Outcome;
 import org.apache.hop.ai.session.AiAdvisorTurn;
 import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.pipeline.PipelineMeta;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -722,6 +732,134 @@ class AiToolLoopTest {
       assertTrue(system.contains("x\n[cut]\n"), system);
       assertTrue(system.length() < AiMcpTools.MAX_INSTRUCTIONS_CHARS + 1000, system);
     }
+  }
+
+  /** A question that waits for a data catalog's answers, for a provider with this context size. */
+  private static AiAdvisorEngine.Prepared preparedWithCatalog(
+      int contextSize, List<McpServerConnection> connections) throws Exception {
+    AiAdvisorRequest request = AiAdvisorCatalogContextTest.request(true);
+    StringBuilder question = new StringBuilder();
+    AiAdvisorCatalogContext.appendToPrompt(
+        question, request, AiAdvisorCatalogContextTest.pipeline());
+    request.setArtifact(AiAdvisorCatalogContextTest.pipeline());
+    AiProvider provider = new AiProvider();
+    provider.setName("test-provider");
+    provider.setContextSize(Integer.toString(contextSize));
+    return new AiAdvisorEngine.Prepared(
+        provider,
+        new AiAdvisorPrompt("You help with Hop.", question.toString()),
+        List.of(),
+        request,
+        connections);
+  }
+
+  /** The question sent with the tools of the stub server. */
+  private String questionWithTools(int contextSize) throws Exception {
+    AiAdvisorEngine.Prepared prepared =
+        preparedWithCatalog(contextSize, List.of(httpConnection("")));
+    ScriptedModel model = lookupThenAnswer();
+    AiAdvisorEngine.askWithTools(
+        model, new AiAdvisorSession(), prepared, variables, false, new RecordingHandler(false));
+    return ((UserMessage) model.requests.get(0).messages().get(1)).singleText();
+  }
+
+  private static final String CATALOG_ANSWER = "\"inCatalog\":";
+  private static final String CATALOG_LEFT_OUT = "\"notIncluded\":";
+
+  @Test
+  void theInstructionsOfAServerLeaveLessRoomForTheCatalog() throws Exception {
+    // Room for about 2000 characters of the catalog; the instructions take 1000 tokens.
+    int contextSize = 1_200;
+    assertTrue(questionWithTools(contextSize).contains(CATALOG_ANSWER));
+
+    AiMcpSessionTools.closeAll();
+    server.instructions = "x".repeat(AiMcpTools.MAX_INSTRUCTIONS_CHARS);
+    String question = questionWithTools(contextSize);
+    assertTrue(question.contains(CATALOG_LEFT_OUT), question);
+    assertFalse(question.contains(CATALOG_ANSWER), question);
+  }
+
+  @Test
+  void theToolDefinitionsLeaveLessRoomForTheCatalog() throws Exception {
+    // The smallest context in which the catalog is still asked when there are no tools
+    AiAdvisorPrompt prompt = preparedWithCatalog(1, List.of()).prompt();
+    int contextSize = 1;
+    while (AiAdvisorEngine.roomLeft(
+            contextSize, null, prompt.getSystemPrompt(), prompt.getUserPrompt(), List.of())
+        < AiAdvisorCatalogContext.MIN_CHARS) {
+      contextSize++;
+    }
+
+    AiAdvisorEngine.Prepared withoutTools = preparedWithCatalog(contextSize, List.of());
+    // The provider here has no type, so nothing is sent; the question is complete by then.
+    assertThrows(
+        HopException.class,
+        () ->
+            AiAdvisorEngine.ask(
+                new AiAdvisorSession(),
+                new PipelineAiAdvisor(),
+                withoutTools,
+                variables,
+                IAiToolCallHandler.NONE));
+    String question = withoutTools.prompt().getUserPrompt();
+    assertFalse(question.contains(CATALOG_LEFT_OUT), question);
+
+    question = questionWithTools(contextSize);
+    assertTrue(question.contains(CATALOG_LEFT_OUT), question);
+  }
+
+  /** A provider type that answers itself, without LangChain4j: it can't take tools. */
+  private static final class NoToolsProvider extends BaseAiProvider implements IAiChatProvider {
+    @Override
+    public AiChatResponse chat(AiChatRequest request, IVariables variables) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<String> listModelNames(IVariables variables, Duration timeout) {
+      return List.of();
+    }
+  }
+
+  private String preview(IHopMetadataProvider metadata) throws Exception {
+    PipelineMeta pipeline = new PipelineMeta();
+    pipeline.setName("orders");
+    AiAdvisorSession session = new AiAdvisorSession();
+    session.setArtifact(pipeline);
+    session.setProviderName("test-provider");
+    return AiAdvisorEngine.preview(
+        session, new PipelineAiAdvisor(), variables, metadata, null, "Which fields?");
+  }
+
+  @Test
+  void thePreviewNamesTheServersWithoutConnecting() throws Exception {
+    MemoryMetadataProvider metadata = new MemoryMetadataProvider();
+    AiProvider provider = new AiProvider();
+    provider.setName("test-provider");
+    provider.setProvider(new OpenAiProvider());
+    metadata.getSerializer(AiProvider.class).save(provider);
+    McpServerConnection notUsed = httpConnection("");
+    notUsed.setName("server-not-used");
+    metadata.getSerializer(McpServerConnection.class).save(notUsed);
+    String without = preview(metadata);
+    assertFalse(without.contains("server-not-used"), without);
+
+    for (String name : List.of("server-b", "server-a")) {
+      McpServerConnection used = httpConnection("");
+      used.setName(name);
+      used.setUsedByAiAssistant(true);
+      metadata.getSerializer(McpServerConnection.class).save(used);
+    }
+    String with = preview(metadata);
+    assertTrue(with.contains("server-a, server-b"), with);
+    assertFalse(with.contains("server-not-used"), with);
+    assertTrue(server.methods.isEmpty(), "not contacted: " + server.methods);
+
+    // A provider type that can't take tools: the servers add nothing to its questions.
+    provider.setProvider(new NoToolsProvider());
+    metadata.getSerializer(AiProvider.class).save(provider);
+    String cannotTakeTools = preview(metadata);
+    assertFalse(cannotTakeTools.contains("server-a"), cannotTakeTools);
   }
 
   private static ScriptedModel lookupThenAnswer() {
