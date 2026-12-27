@@ -19,30 +19,48 @@
 package org.apache.hop.py4j;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopPluginException;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.plugins.IPlugin;
+import org.apache.hop.core.plugins.Plugin;
+import org.apache.hop.core.plugins.PluginRegistry;
+import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.api.IHopMetadata;
+import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engines.local.LocalPipelineRunConfiguration;
+import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.workflow.WorkflowHopMeta;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.actions.success.ActionSuccess;
+import org.apache.hop.workflow.config.WorkflowRunConfiguration;
+import org.apache.hop.workflow.engine.IWorkflowEngine;
+import org.apache.hop.workflow.engines.local.LocalWorkflowEngine;
+import org.apache.hop.workflow.engines.local.LocalWorkflowRunConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class PyHopTest {
 
@@ -105,8 +123,7 @@ class PyHopTest {
     assertThrows(HopPluginException.class, () -> pyHop.newTransformMeta("t1", "NoSuchPlugin"));
   }
 
-  // newActionMeta tests are intentionally absent: on main PyHop.newActionMeta always throws
-  // NullPointerException (setName is called before setAction). They belong with that fix.
+  // The newActionMeta tests are in PyHopActionMetaTest.
 
   @Test
   void newPipelineHopMetaConnectsFromTo() {
@@ -147,6 +164,24 @@ class PyHopTest {
 
     IHopMetadata loaded = pyHop.loadMetadataElement("pyhop-test", "test1");
     assertEquals("test1", loaded.getName());
+  }
+
+  @Test
+  void getMetadataSerializerGivesTheSerializerOfTheKey() throws Exception {
+    IHopMetadataSerializer<IHopMetadata> serializer = pyHop.getMetadataSerializer("pyhop-test");
+    assertEquals(PyHopTestMetadata.class, serializer.getManagedClass());
+
+    PyHopTestMetadata element = new PyHopTestMetadata();
+    element.setName("test1");
+    serializer.save(element);
+    assertSame(element, metadataProvider.getSerializer(PyHopTestMetadata.class).load("test1"));
+  }
+
+  @Test
+  void getMetadataSerializerWithUnknownKeyThrows() {
+    HopException e =
+        assertThrows(HopException.class, () -> pyHop.getMetadataSerializer("no-such-key"));
+    assertTrue(e.getMessage().contains("no-such-key"), e.getMessage());
   }
 
   @Test
@@ -207,6 +242,20 @@ class PyHopTest {
         HopException.class, () -> pyHop.newWorkflowEngine(workflowMeta, "no-such-config", "Basic"));
   }
 
+  @Test
+  void newWorkflowEngineWithLocalRunConfigurationCreatesAnEngine() throws Exception {
+    WorkflowRunConfiguration runConfiguration = new WorkflowRunConfiguration();
+    runConfiguration.setName("local");
+    runConfiguration.setEngineRunConfiguration(new LocalWorkflowRunConfiguration());
+    metadataProvider.getSerializer(WorkflowRunConfiguration.class).save(runConfiguration);
+    WorkflowMeta workflowMeta = pyHop.newWorkflowMeta();
+
+    IWorkflowEngine<WorkflowMeta> engine = pyHop.newWorkflowEngine(workflowMeta, "local", "Basic");
+
+    assertInstanceOf(LocalWorkflowEngine.class, engine);
+    assertSame(workflowMeta, engine.getWorkflowMeta());
+  }
+
   // stopServer tests live in PyHopStopServerTest on the #10252 branch (PR #10254): the
   // full-queue guard there exercises the offer() change, which is not on main yet.
 
@@ -231,11 +280,66 @@ class PyHopTest {
   }
 
   @Test
-  void newTransformObjectInstantiatesAClassFromThePluginClasspath() throws Exception {
+  void newTransformObjectInstantiatesAClassForANativePlugin() throws Exception {
     TransformMeta transformMeta = pyHop.newTransformMeta("t1", "PyHopTestTransform");
     Object field =
         pyHop.newTransformObject(
             transformMeta.getTransform(), "org.apache.hop.py4j.PyHopTestField");
     assertTrue(field instanceof PyHopTestField);
+  }
+
+  @Test
+  void newTransformObjectLoadsTheClassWithTheClassLoaderOfThePlugin(@TempDir Path pluginFolder)
+      throws Exception {
+    String className = "sample.PluginOnlyField";
+    compilePluginClass(pluginFolder);
+    assertThrows(
+        ClassNotFoundException.class, () -> PyHop.class.getClassLoader().loadClass(className));
+
+    PluginRegistry registry = PluginRegistry.getInstance();
+    IPlugin plugin = externalPlugin(pluginFolder);
+    registry.registerPlugin(TransformPluginType.class, plugin);
+    try {
+      Object field = pyHop.newTransformObject(new ExternalTransformMeta(), className);
+
+      assertEquals(className, field.getClass().getName());
+      assertSame(registry.getClassLoader(plugin), field.getClass().getClassLoader());
+    } finally {
+      registry.removePlugin(TransformPluginType.class, plugin);
+    }
+  }
+
+  /** The main class of a plugin that isn't native, so that has its own class loader. */
+  static class ExternalTransformMeta extends PyHopTestTransformMeta {}
+
+  /** Builds a class that is only in the plugin folder, not on the class path of Hop. */
+  private static void compilePluginClass(Path pluginFolder) throws Exception {
+    JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+    assertNotNull(compiler, "needs a JDK to build the plugin class");
+    Path source = pluginFolder.resolve("PluginOnlyField.java");
+    Files.writeString(source, "package sample; public class PluginOnlyField {}");
+    assertEquals(
+        0,
+        compiler.run(
+            null, null, null, "-proc:none", "-d", pluginFolder.toString(), source.toString()));
+  }
+
+  private static IPlugin externalPlugin(Path pluginFolder) throws Exception {
+    return new Plugin(
+        new String[] {"PyHopExternalTransform"},
+        TransformPluginType.class,
+        ITransformMeta.class,
+        null,
+        "PyHop external transform",
+        "For tests",
+        null,
+        false,
+        false,
+        Map.of(ITransformMeta.class, ExternalTransformMeta.class.getName()),
+        List.of(pluginFolder.toString()),
+        null,
+        new String[0],
+        pluginFolder.toUri().toURL(),
+        false);
   }
 }
