@@ -73,6 +73,16 @@ public class RepeatFieldsMeta extends BaseTransformMeta<RepeatFields, RepeatFiel
     this.repeats = new ArrayList<>();
   }
 
+  @Override
+  public boolean supportsInlineChaining() {
+    return true;
+  }
+
+  @Override
+  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
+    return InlineChainingCost.LIGHT;
+  }
+
   /**
    * We only add an optional target field containing a corrected copy of the source field.
    *
@@ -86,16 +96,6 @@ public class RepeatFieldsMeta extends BaseTransformMeta<RepeatFields, RepeatFiel
    *     impacting the output fields
    * @throws HopTransformException in case there is a missing source field
    */
-  @Override
-  public boolean supportsInlineChaining() {
-    return true;
-  }
-
-  @Override
-  public InlineChainingCost estimateInlineChainingCost(final IVariables variables) {
-    return InlineChainingCost.LIGHT;
-  }
-
   @Override
   public void getFields(
       IRowMeta inputRowMeta,
