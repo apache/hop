@@ -1880,8 +1880,6 @@ public class UIGit extends VCS {
         }
       }
 
-      // TODO: get rid of message box
-      //
       showError(
           BaseMessages.getString(PKG, CONST_MERGE_FAILED_HEADER),
           getMergeFailureMessage(value, result));

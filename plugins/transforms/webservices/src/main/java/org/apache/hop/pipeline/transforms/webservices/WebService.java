@@ -822,8 +822,6 @@ public class WebService extends BaseTransform<WebServiceMeta, WebServiceData> {
             // Sticking with the multiple-results scenario...
             //
 
-            // TODO: remove next 2 lines, added for debug reasons.
-            //
             if (isDetailed()) {
               StringWriter nodeXML = new StringWriter();
               transformer.transform(new DOMSource(node), new StreamResult(nodeXML));
@@ -921,7 +919,6 @@ public class WebService extends BaseTransform<WebServiceMeta, WebServiceData> {
     //
     StringReader stringReader = new StringReader(response);
 
-    // TODO Very empirical : see if we can do something better here
     try {
       XMLInputFactory vFactory = XmlParserFactoryProducer.createSecureXmlInputFactory();
       XMLStreamReader vReader = vFactory.createXMLStreamReader(stringReader);

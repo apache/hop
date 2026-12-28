@@ -72,7 +72,6 @@ import org.eclipse.swt.widgets.Shell;
 
 public class HopGuiPipelineTransformDelegate {
 
-  // TODO: move i18n package to HopGui
   private static final Class<?> PKG = HopGui.class;
 
   private final HopGui hopGui;
@@ -269,11 +268,6 @@ public class HopGuiPipelineTransformDelegate {
         }
       }
       pipelineGraph.updateGui();
-
-      // TODO: verify "double pathway" transforms for bug #4365
-      // After the transform was edited we can complain about the possible
-      // deadlock here.
-      //
     } catch (Throwable e) {
       if (hopGui.getShell().isDisposed()) {
         return null;

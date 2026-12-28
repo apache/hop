@@ -92,7 +92,6 @@ public class HopGuiWorkflowHopContext extends BaseGuiContextHandler implements I
 
     // Filter routing action on the first hop after Start
     //
-    // TODO: Find a more robust way to detect routing actions
     if (hopMeta.getFromAction().isStart() && guiAction.getCategory().equals(ROUTING_CATEGORY)) {
       return false;
     }

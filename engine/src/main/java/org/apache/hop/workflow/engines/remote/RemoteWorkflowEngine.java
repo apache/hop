@@ -384,7 +384,7 @@ public class RemoteWorkflowEngine extends Variables implements IWorkflowEngine<W
       finished = workflowStatus.isFinished();
       stopped = workflowStatus.isStopped();
       running = workflowStatus.isRunning();
-      active = running; // TODO: differentiate
+      active = running;
       statusDescription = workflowStatus.getStatusDescription();
       result = workflowStatus.getResult();
 

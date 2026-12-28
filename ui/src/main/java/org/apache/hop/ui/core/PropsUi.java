@@ -1093,7 +1093,6 @@ public class PropsUi extends Props {
       case WIDGET_STYLE_DEFAULT:
         break;
       case WIDGET_STYLE_OSX_GROUP:
-        // TODO: Adjust for Linux
         break;
       case WIDGET_STYLE_FIXED:
         font = gui.getFontFixed();
@@ -1106,7 +1105,6 @@ public class PropsUi extends Props {
         table.setHeaderForeground(gui.getColorDarkGray());
         break;
       case WIDGET_STYLE_TREE:
-        // TODO: Adjust for Linux
         break;
       case WIDGET_STYLE_TOOLBAR:
         if (PropsUi.getInstance().isDarkMode()) {

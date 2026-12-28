@@ -832,8 +832,6 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
           }
           break;
         default:
-          // TODO raise an error here because we cannot continue successfully maybe the UI should
-          // validate this
           throw new HopException(
               "Please specify an aggregation type for field '" + fieldName + "'");
       }

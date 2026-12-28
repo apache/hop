@@ -41,12 +41,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
-/**
- * Looks up information by first reading data into a hash table (in memory)
- *
- * <p>TODO: add warning with conflicting types OR modify the lookup values to the input row type.
- * (this is harder to do as currently we don't know the types)
- */
+/** Looks up information by first reading data into a hash table (in memory) */
 public class StreamLookup extends BaseTransform<StreamLookupMeta, StreamLookupData> {
   private static final Class<?> PKG = StreamLookupMeta.class;
 
