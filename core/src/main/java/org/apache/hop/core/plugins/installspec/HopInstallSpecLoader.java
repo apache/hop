@@ -63,25 +63,42 @@ public final class HopInstallSpecLoader {
       if (fileObject == null || !fileObject.exists() || !fileObject.isFile()) {
         throw new HopException("Install spec file not found: " + resolved);
       }
-      String name = fileObject.getName().getBaseName().toLowerCase(Locale.ROOT);
       try (InputStream in = HopVfs.getInputStream(fileObject)) {
-        if (name.endsWith(".json")) {
-          return HopJson.newMapper().readValue(in, HopInstallSpec.class);
-        }
-        Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
-        Object loaded = yaml.load(in);
-        if (loaded == null) {
-          return new HopInstallSpec();
-        }
-        if (!(loaded instanceof Map)) {
-          throw new HopException("Install spec file root must be a YAML mapping: " + resolved);
-        }
-        return HopJson.newMapper().convertValue(loaded, HopInstallSpec.class);
+        return load(in, fileObject.getName().getBaseName(), resolved);
       }
     } catch (HopException e) {
       throw e;
     } catch (Exception e) {
       throw new HopException("Unable to read install spec file: " + resolved, e);
+    }
+  }
+
+  /**
+   * Parses an install spec from a stream that the caller opened and closes.
+   *
+   * @param name the file name, which decides the format: JSON when it ends with {@code .json},
+   *     otherwise YAML
+   * @param source where the stream comes from, for error messages
+   */
+  public static HopInstallSpec load(InputStream in, String name, String source)
+      throws HopException {
+    try {
+      if (name.toLowerCase(Locale.ROOT).endsWith(".json")) {
+        return HopJson.newMapper().readValue(in, HopInstallSpec.class);
+      }
+      Yaml yaml = new Yaml(new SafeConstructor(new LoaderOptions()));
+      Object loaded = yaml.load(in);
+      if (loaded == null) {
+        return new HopInstallSpec();
+      }
+      if (!(loaded instanceof Map)) {
+        throw new HopException("Install spec file root must be a YAML mapping: " + source);
+      }
+      return HopJson.newMapper().convertValue(loaded, HopInstallSpec.class);
+    } catch (HopException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new HopException("Unable to read install spec file: " + source, e);
     }
   }
 

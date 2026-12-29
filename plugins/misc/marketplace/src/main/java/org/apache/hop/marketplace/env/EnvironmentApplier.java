@@ -536,18 +536,28 @@ public class EnvironmentApplier {
     return list == null ? List.of() : list;
   }
 
-  /** Locate hop-env.yaml/json relative to hop home / project / properties. */
-  public static Path resolveEnvironmentFile(Path hopHome, String explicitPath) {
-    if (StringUtils.isNotBlank(explicitPath)) {
-      return Path.of(explicitPath).toAbsolutePath().normalize();
-    }
-    String prop = System.getProperty("hop.env.file");
-    if (StringUtils.isNotBlank(prop)) {
-      return Path.of(prop).toAbsolutePath().normalize();
-    }
-    String env = System.getenv("HOP_ENV_FILE");
-    if (StringUtils.isNotBlank(env)) {
-      return Path.of(env).toAbsolutePath().normalize();
+  /**
+   * Locate hop-env.yaml/json relative to hop home / project / properties.
+   *
+   * @throws HopException when the setting that names the file is a URL. hop-run reads that setting
+   *     every time it starts, and should not need a web server for that.
+   */
+  public static Path resolveEnvironmentFile(Path hopHome, String explicitPath) throws HopException {
+    String[] settings = {
+      explicitPath, System.getProperty("hop.env.file"), System.getenv("HOP_ENV_FILE")
+    };
+    for (String setting : settings) {
+      if (StringUtils.isBlank(setting)) {
+        continue;
+      }
+      if (InstallSpecSource.isUrl(setting)) {
+        // The value is not repeated: a URL can hold a token.
+        throw new HopException(
+            "HOP_ENV_FILE and hop.env.file take the path of an install spec file, not a URL."
+                + " Download the file and set its path, or pass the URL with -f to"
+                + " 'hop marketplace apply' or 'hop marketplace validate'.");
+      }
+      return Path.of(setting).toAbsolutePath().normalize();
     }
     String projectHome = System.getProperty("PROJECT_HOME");
     if (StringUtils.isBlank(projectHome)) {

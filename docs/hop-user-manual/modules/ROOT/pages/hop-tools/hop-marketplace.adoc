@@ -367,11 +367,17 @@ Installs missing plugins and dependencies declared in the install spec file. Alr
 | Option | Description
 
 | `-f`, `--file` *(required)*
-| Path to `hop-env.yaml` or `hop-env.json`.
+| Path or `https://` URL of `hop-env.yaml` or `hop-env.json`. A URL is read without credentials; plain `http://` is refused.
 
 | `--prune`
 | After installing what the file requires, *uninstall* marketplace-managed plugins that have an install receipt but are *not* listed under `plugins`. Core/bundled plugins and plugins present on disk without a marketplace receipt are not removed by prune.
 |===
+
+[[install-spec-from-url]]
+[NOTE]
+====
+A file read from a URL has to list at least one plugin (with an `artifactId`) or dependency (with a `groupId`, `artifactId` and `version`). Otherwise `apply` and `validate` refuse it, because an error page or an empty answer from the web server would look like a file without plugins. A local file is not checked for this: `apply --prune` with a local file that lists no plugins removes all marketplace-managed plugins.
+====
 
 Examples:
 
@@ -382,6 +388,9 @@ Examples:
 
 # Also remove marketplace plugins that are no longer in the file
 ./hop marketplace apply -f ./deploy/hop-env.yaml --prune
+
+# Read the file from a web server
+./hop marketplace apply -f https://example.com/hop/hop-env.yaml
 ----
 
 Behaviour notes:
@@ -403,7 +412,7 @@ Compares the local install to the install spec file *without* downloading or ins
 | Option | Description
 
 | `-f`, `--file`
-| Path to the install spec file. If omitted, Hop discovers a file (see <<hop-env-discovery>>).
+| Path or `https://` URL of the install spec file (see <<install-spec-from-url,what a file read from a URL has to contain>>). If omitted, Hop discovers a file (see <<hop-env-discovery>>).
 
 | `--strict`
 | Also fail when *extra* marketplace-installed plugins (receipts under `plugins/.marketplace/`) are present that are not listed in the file. Without `--strict`, extras are ignored.
@@ -448,7 +457,7 @@ If a hop-env file is present but `enforceOnRun` is false and the property is uns
 
 Used by `validate` (when `-f` is omitted) and by hop-run:
 
-. Explicit path: `-f` / `--file` (validate only), or variable / property `HOP_ENV_FILE` / `hop.env.file`
+. Explicit path: `-f` / `--file` (validate only), or variable / property `HOP_ENV_FILE` / `hop.env.file`. The variable and the property only take a path: a URL is refused, use `-f` for that. (`HOP_PLUGINS_ENV_FILE` of the Docker images is a different variable, and does take a URL.)
 . Under `PROJECT_HOME` (system property or env): `hop-env.yaml`, then `.yml`, then `.json`
 . Under the Hop install root: same file names
 
@@ -626,6 +635,8 @@ From the command line:
 ----
 
 When a request comes back `401` or `403`, the error names the type that was used and, if nothing was sent, why not — an `authType` whose credentials do not resolve reports that instead of silently falling back to anonymous.
+
+Some repository servers answer `404` for a private repository you have no access to. The error for a `404` therefore also says whether credentials were sent, except for the default ASF and Maven Central repositories.
 
 === How stored passwords are protected
 

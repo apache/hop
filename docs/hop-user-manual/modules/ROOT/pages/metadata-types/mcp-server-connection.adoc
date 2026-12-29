@@ -68,4 +68,4 @@ Read-only is the server's own claim, which Hop does not check: only use servers 
 == Limitations
 
 * Static headers only: sign-in to an MCP server with OAuth is not supported yet.
-* Only tools are used. MCP resources and prompts are not.
+* Only tools are used, with the instructions the server sends for them. MCP resources and prompts are not.

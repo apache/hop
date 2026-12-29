@@ -14,7 +14,7 @@ KIND, either express or implied.  See the License for the
 specific language governing permissions and limitations
 under the License.
 ////
-:description: Hop differentiates itself from other platforms through an absolute focus on metadata, a visual code editor, a kernel + plugins architecture, portable run configurations, unit and integration testing and life cycle management.
+:description: Hop differentiates itself from other platforms through metadata-driven design, a visual IDE, a lightweight kernel with a Marketplace, portable execution engines (Local, Remote, Native Spark, Apache Beam), built-in testing and linting, OpenLineage/DataHub/OpenTelemetry integrations, and AI/MCP tooling.
 
 [[USPs]]
 
@@ -22,45 +22,56 @@ under the License.
 
 Hop is not the only data integration and data orchestration platform out there. Many of the tasks that can be performed with Hop can also be achieved with other data platforms.
 
-In the next paragraphs, we’ll take a closer look at what makes Hop unique, and why the Hop team truly believes Hop is exploring the future of data integration and orchestration.
+In the next paragraphs, we’ll take a closer look at what makes Hop unique, and why the Hop team believes Hop offers a frictionless developer experience for data engineers.
 
 == Metadata Driven
 
-Metadata is the single most important concept in Apache Hop. Metadata is what drives everything: from workflows and pipelines over connections to a large variety of platforms to run configurations, every item you work with in Hop is defined as metadata.
+Metadata is the single most important concept in Apache Hop. Metadata is what drives everything: from workflows and pipelines over connections, schemas, and run configurations to lineage sinks and data catalogs, every item you work with in Hop is defined as metadata.
 
-
-Hop's metadata-driven approach is taken to the next level with metadata injection (MDI). Metadata injection pipelines use a template pipeline and inject the necessary metadata in runtime. This significantly reduces the amount of repetitive manual development, resulting in smaller and more manageable pipeline code.
+Hop's metadata-driven approach is taken to the next level with xref:pipeline/metadata-injection.adoc[metadata injection (MDI)]. Metadata injection pipelines use a template pipeline and inject the necessary metadata at runtime. This significantly reduces repetitive manual development, resulting in smaller and more manageable pipeline code.
 
 == Visual Code Editor
 
-Hop GUI is a full-blown visual IDE that is available on the desktop (Windows, Mac OS and Linux) and in your browser (Hop Web). With Hop GUI, data developers can visually design, run and debug workflows and pipelines. This visual way of working gives developers the power to be more productive than they could ever be with “real” hand-crafted code.
+Hop GUI is a full-blown visual IDE that is available on the desktop (Windows, macOS and Linux) and in your browser (xref:hop-gui/hop-web.adoc[Hop Web]). With Hop GUI, data developers can visually design, run, preview, and debug workflows and pipelines.
 
-Not only are Hop workflows and pipelines easy to create with the visual editor, maintaining visual code is a lot easier as well. Identifying and fixing a problem in a well-defined visual layout is a lot easier than it would be if you had to scroll through lines and lines of source code.
+Not only are Hop workflows and pipelines easy to create with the visual editor, maintaining visual code is a lot easier as well. Identifying and fixing a problem in a well-defined visual layout — with live transform metrics, error hops, and execution history — is faster than scrolling through lines of ad-hoc scripts.
 
-== Kernel Architecture and plugins
+== Kernel Architecture, Plugins, and Marketplace
 
-Hop’s architecture has been designed from the ground up to keep the core functionality in a clean, fast, robust and lightweight kernel. All other functionality is added through plugins that can be added or removed at will. This allows Hop to work from edge devices in IoT scenarios to processing the largest amounts of data in realtime, streaming, batch or hybrid scenarios.
+Hop’s architecture keeps the core functionality in a clean, fast, robust and lightweight kernel. Everything else is added through plugins that can be installed or removed at will through the xref:hop-tools/hop-marketplace.adoc[Hop Marketplace], including modular Apache Beam runner plugins (`hop-engines-beam-dataflow`, `hop-engines-beam-flink`, `hop-engines-beam-spark`) and the native Spark engine (`hop-engines-spark`). This allows Hop to scale from edge devices to distributed clusters without shipping unused dependencies.
 
-This plugin architecture is open to external developers, enabling them to add their own plugins and taking the already extensive Hop functionality even further.
+This plugin architecture is open to external developers, enabling teams to add their own plugins and distribute them via Marketplace repositories.
 
-== Portable Runtime Configurations
+== Portable Execution Engines
 
-Hop’s portable runtime configurations allow data developers to design a workflow or pipeline once and run it on the environment and configuration where it fits best.
+Hop’s portable runtime configurations allow data developers to design a workflow or pipeline once and run it on the engine that fits the workload:
 
-Hop supports its own native runtime engine that can be used both locally and on a remote server. Additionally, your pipelines can run on Apache Spark or Flink clusters, or on Google Cloud’s Dataflow over Apache Beam, with support for additional runtimes to be added in later versions. This ability gives you the unparalleled flexibility to let your Hop projects grow with your data volumes and data architecture.
+* **Native Local & Remote** engines for low-latency development, streaming rows through a single JVM or on xref:hop-server/index.adoc[Hop Server].
+* **xref:pipeline/spark/getting-started-with-native-spark.adoc[Native Spark 4.1]** for batch and lakehouse pipelines (Delta Lake and Apache Iceberg) directly on Spark Datasets, locally, on YARN, standalone clusters, or Databricks.
+* **xref:pipeline/beam/getting-started-with-beam.adoc[Apache Beam]** for batch and streaming pipelines with windows across Google Cloud Dataflow, Apache Flink, Apache Spark 3.5, and the Direct runner.
 
-== Unit and Integration Testing
+See xref:pipeline/choosing-an-engine.adoc[Choosing an execution engine] to compare them.
 
-Through proper logging and monitoring, you’ll know if your Hop workflows and pipelines run without any errors. However, that doesn’t tell you anything about whether your data has been processed correctly. Hop’s unit testing offers data developers a way to validate the data processing against a golden data set, so you’ll not only know your workflows and pipelines run without any errors, but also that the data was processed as expected. Regression tests guarantee that a bug that was once fixed remains fixed. A library of integration tests that are run periodically allow Hop projects to continuously guarantee your workflows and pipelines process your data exactly the way they were designed to.
+== Open Observability and Lineage
 
-== Projects and environments
+Hop emits open-standard telemetry and lineage directly from the engine, without locking you into a vendor platform:
 
-All major data endeavours cover more than a single topic. Typical data teams cover multiple topics and run those in a number of environments. Hop projects and environments allow data teams to organize their work in separate Hop projects, typically with different environment configurations per project.
+* **xref:opentelemetry.adoc[OpenTelemetry]** exports traces, metrics, and logs over OTLP (HTTP or gRPC), with `trace_id` and `span_id` correlation.
+* **xref:technology/openlineage/index.adoc[OpenLineage]** emits spec-correct run events, SQL-derived and stream column lineage, and a versioned dataset identity contract to collectors such as Marquez.
+* **xref:technology/datahub/index.adoc[DataHub]** writes pipelines, tasks, runs, operations, schemas, and unit-test assertions directly to DataHub GMS, and reads catalog metadata back into workflows, masking, and the AI Assistant.
 
-Hop projects and environments, both in separate version control repositories, allow your projects to be taken over development, through testing, into production while keeping complete control and overview.
+== Unit Testing, Linting, and Schema Validation
 
-== Life Cycle Management
+Through proper logging and monitoring, you’ll know if your Hop workflows and pipelines run without errors. However, that doesn’t tell you whether your data was processed correctly:
 
-Hop offers all the tools required to keep full control over your data project’s life cycle. Hop integrates and evolves with your data architecture and your projects and environments both managed in version control, managed runtime configurations and a library of unit, regression and integration tests, your Hop implementation is in perfect shape.
+* xref:pipeline/pipeline-unit-testing.adoc[Pipeline unit tests] validate output against golden data sets and can report assertion results to OpenLineage/DataHub.
+* xref:linting/index.adoc[Linting] (`hop lint`) checks projects against configurable rule packs in Hop GUI and CI.
+* xref:hop-tools/hop-schema.adoc[Schema validation] (`hop schema --validate`) validates pipeline and workflow XML and metadata definitions before deployment.
 
-The workflows and pipelines in your Hop projects can be run continuously from CI/CD pipelines, validating and testing every step in the process and processing your data exactly the way you intend it to. Even though other platforms allow to be implemented this way, Hop is unique in that it was designed exactly to build robust, end-to-end data processing and orchestration solutions.
+== Templates, AI Assistant, and MCP
+
+Hop speeds up everyday engineering with reusable xref:hop-tools/hop-template.adoc[project and item templates], an in-IDE xref:hop-gui/perspective-ai-advisor.adoc[AI Assistant], and a built-in xref:hop-tools/hop-mcp.adoc[MCP server] (`hop mcp serve`) that lets AI tools inspect, validate, and propose edits to Hop pipelines, workflows, and metadata safely.
+
+== Projects, Environments, and Life Cycle Management
+
+Hop projects and environments separate logic from environment-specific configuration, both managed in version control. Combined with `hop-run`, `hop-conf`, unit tests, linting, and schema validation, Hop projects fit naturally into CI/CD pipelines from development through production.

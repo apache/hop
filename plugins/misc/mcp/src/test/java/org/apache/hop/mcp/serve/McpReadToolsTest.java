@@ -30,6 +30,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
@@ -146,8 +147,12 @@ class McpReadToolsTest {
   }
 
   private void writePipeline(String description) throws Exception {
+    writePipeline("load", description);
+  }
+
+  private void writePipeline(String name, String description) throws Exception {
     PipelineMeta pipelineMeta = new PipelineMeta();
-    pipelineMeta.setName("load");
+    pipelineMeta.setName(name);
     pipelineMeta.setDescription(description);
     TransformMeta read = new TransformMeta("Dummy", "read", new DummyMeta());
     TransformMeta out = new TransformMeta("Dummy", "out", new DummyMeta());
@@ -155,7 +160,7 @@ class McpReadToolsTest {
     pipelineMeta.addTransform(out);
     pipelineMeta.addPipelineHop(new PipelineHopMeta(read, out));
     Files.writeString(
-        home.resolve("load.hpl"), pipelineMeta.getXml(variables), StandardCharsets.UTF_8);
+        home.resolve(name + ".hpl"), pipelineMeta.getXml(variables), StandardCharsets.UTF_8);
   }
 
   private void writeWorkflow() throws Exception {
@@ -180,6 +185,10 @@ class McpReadToolsTest {
     return (List<Map<String, Object>>) result.get("nodes");
   }
 
+  private static List<Object> ids(Map<String, Object> result) {
+    return nodes(result).stream().map(node -> node.get("id")).toList();
+  }
+
   private void assertHarvestedAt(Map<String, Object> node) {
     Object harvestedAt = node.get(McpReadTools.HARVESTED_AT);
     assertNotNull(harvestedAt, node.toString());
@@ -202,6 +211,79 @@ class McpReadToolsTest {
     for (Map<String, Object> node : found) {
       assertHarvestedAt(node);
     }
+  }
+
+  @Test
+  void aSearchThatFindsNothingSaysWhichOtherLabelsMatch() throws Exception {
+    Map<String, Object> result =
+        tools.searchNodes(Map.of("text", "ORDERS", "label", McpIds.LABEL_WORKFLOW));
+    assertTrue(nodes(result).isEmpty(), result.toString());
+    assertEquals(Map.of(McpIds.LABEL_PIPELINE, 1), result.get(McpReadTools.OTHER_LABELS));
+    String message = String.valueOf(result.get("message"));
+    assertTrue(message.contains("'workflow'") && message.contains("get_node"), message);
+  }
+
+  @Test
+  void theOtherLabelsCoverTheHopInstallation() throws Exception {
+    Map<String, Object> result =
+        tools.searchNodes(Map.of("text", "Dummy", "label", McpIds.LABEL_PIPELINE));
+    assertTrue(nodes(result).isEmpty(), result.toString());
+    Map<?, ?> others = (Map<?, ?>) result.get(McpReadTools.OTHER_LABELS);
+    assertTrue(others.containsKey(McpIds.LABEL_TRANSFORM_TYPE), others.toString());
+  }
+
+  @Test
+  void aSearchHasNoHintWhenThereIsNothingToAdd() throws Exception {
+    for (Map<String, Object> arguments :
+        List.<Map<String, Object>>of(
+            Map.of("text", "orders", "label", McpIds.LABEL_PIPELINE),
+            Map.of("text", "no node has this", "label", McpIds.LABEL_PIPELINE),
+            Map.of("text", "no node has this"))) {
+      Map<String, Object> result = tools.searchNodes(arguments);
+      assertEquals(Set.of("text", "nodes"), result.keySet(), arguments.toString());
+    }
+  }
+
+  @Test
+  void theOtherLabelsDontTellWhatRedactedTextContains() throws Exception {
+    writePipeline("Encrypted 2be98afc86aa7f2e4cb79ce10df90acde");
+    harvest();
+    String secret = "2be98afc86aa7f2e4";
+    assertFalse(
+        connection.searchNodes(PROJECT, secret, null, 10).isEmpty(), "the store has the text");
+    Map<String, Object> result =
+        tools.searchNodes(Map.of("text", secret, "label", McpIds.LABEL_WORKFLOW));
+    assertEquals(Set.of("text", "nodes"), result.keySet(), result.toString());
+  }
+
+  @Test
+  void aRedactedMatchDoesntTakeThePlaceOfAnother() throws Exception {
+    String text = "2be98";
+    writePipeline("a", "Encrypted 2be98afc86aa7f2e4cb79ce10df90acde");
+    writePipeline("b", "Loads batch 2be98");
+    writePipeline("c", "Checks batch 2be98");
+    harvest();
+    String first = McpIds.fileNode(McpIds.LABEL_PIPELINE, PROJECT, "a.hpl");
+    String second = McpIds.fileNode(McpIds.LABEL_PIPELINE, PROJECT, "b.hpl");
+    String third = McpIds.fileNode(McpIds.LABEL_PIPELINE, PROJECT, "c.hpl");
+    assertEquals(
+        List.of(first),
+        connection.searchNodes(PROJECT, text, McpIds.LABEL_PIPELINE, 1).stream()
+            .map(HarvestNode::id)
+            .toList(),
+        "the store finds the redacted one first");
+
+    for (Map<String, Object> arguments :
+        List.<Map<String, Object>>of(
+            Map.of("text", text, "label", McpIds.LABEL_PIPELINE, "limit", 1),
+            Map.of("text", text, "limit", 1))) {
+      Map<String, Object> result = tools.searchNodes(arguments);
+      assertEquals(List.of(second), ids(result), arguments.toString());
+      assertEquals(Set.of("text", "nodes"), result.keySet(), arguments.toString());
+    }
+    assertEquals(
+        List.of(second, third),
+        ids(tools.searchNodes(Map.of("text", text, "label", McpIds.LABEL_PIPELINE, "limit", 2))));
   }
 
   @Test

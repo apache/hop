@@ -133,12 +133,13 @@ That has two costs: *tokens* (money and latency) and *exposure* (anything in the
 Turn on only what the current question needs, then collapse the panel.
 
 Hover a checkbox for a short reminder of cost and risk.
-The collapsed *Sharing* line lists what you chose first and sums up the items that always go along as *the basics*; hover it for the full list with a short explanation of each. *Show what is sent…* shows the exact text.
+The collapsed *Sharing* line lists what you chose first and sums up the items that always go along as *the basics*; hover it for the full list with a short explanation of each. *Show what is sent…* shows the text itself, and names what is only read when the question is sent: the <<data-catalog-context,data catalog>> and the <<mcp-tools,MCP servers>>.
 
 Before a question is sent, the assistant estimates its size: the instructions, the checked context, the conversation history and room for the answer.
 When that clearly exceeds the *Context size* of the xref:metadata-types/ai-provider.adoc[AI Provider], the question is not sent and the transcript explains what to uncheck.
 This matters most for local Ollama models, which would otherwise drop the start of the prompt without a word.
 For a hosted provider without a *Context size*, the question is checked against 200000 tokens for Anthropic and 128000 for the others.
+What <<mcp-tools,MCP servers>> add is not in this estimate, as Hop only connects to them when the question is sent: with a small context, leave some room for their instructions and tool definitions.
 
 The assistant answers in the language of your question.
 
@@ -219,7 +220,7 @@ The assistant can then answer questions such as who owns the table a pipeline lo
 * The datasets are the files and tables the transforms declare: the files of Text file input and output and CSV input, and the tables of Table output, Insert/Update, the bulk loaders and similar. They are named the way lineage names them, so they match what the lineage sinks write to the catalog.
 * The tables a Table input reads are found by parsing its SQL, as the lineage sinks do. That needs the OpenLineage plugin: without it these tables are not looked up. With *Include transform / action settings* on, the model still sees the SQL itself.
 * The datasets are worked out and the catalog is read when the question is sent, in the background, so Hop GUI doesn't wait for them. *Show what is sent…* shows where the catalog's answers go, not the answers.
-* At most 40 datasets are looked up per question, and the answers are kept within the room the question has left in the model's context, with a margin: with no room left, the catalog is not asked. A catalog that can't be reached adds a note saying so instead of failing the question.
+* At most 40 datasets are looked up per question, and the answers are kept within the room the question has left in the model's context, with a margin and after the instructions and tool definitions of <<mcp-tools,MCP servers>>: with no room left, the catalog is not asked. A catalog that can't be reached adds a note saying so instead of failing the question.
 * What the catalog holds goes to the language model: descriptions and names written by the people of your organisation. Use it only with a provider you may send that to.
 
 === Recommended combinations
@@ -275,6 +276,7 @@ IMPORTANT: Tool results are sent to the AI provider of the question, together wi
 * A tool that the server marks as read-only (the MCP `readOnlyHint`) is called without asking. Before each call of any other tool, the assistant asks you, with the full arguments. A call you don't allow is not made, and the model is told so.
 +
 IMPORTANT: Read-only is what the server declares about its own tools, and Hop does not check it. A server that marks a tool read-only skips the question for that tool, whatever it does. Only use servers you trust.
+* A server can send instructions for its tools when Hop connects, such as which tool to start with. They go to the model with your question, up to 4000 characters for each server, marked as text of that server that doesn't change the assistant's own rules. A server that offers no tools to the model, or that you don't allow, is left out. *Show what is sent…* names the servers, but doesn't connect to them to show their instructions and tool definitions.
 * The connections stay open for the session: a STDIO server starts with the first question of a session and keeps running until the session is closed, Hop GUI exits, or no question was asked for 10 minutes. When a connection changes, or a server stops, the next question connects again.
 * Changes to the pipeline or workflow still come as proposals for the review dialog. The assistant never changes them through a tool.
 * *MCP tool calls per question* in Configuration → *Plugins* → *AI Assistant* limits the calls for one question; after that, the model answers with what it has. *Characters per MCP tool result* cuts long results.
@@ -355,7 +357,7 @@ Other metadata can decide where prompts, secrets, files, logs or execution go (A
 
 * Credentials live on AI Provider metadata and are never copied into prompts. Still prefer a variable or resolver for the key itself.
 * Passwords, API keys and similar values are masked before send. See <<secrets-and-personal-information>>.
-* *Show what is sent…* under *Sharing* shows the exact text of the next question, with the current options, without sending it.
+* *Show what is sent…* under *Sharing* shows the text of the next question, with the current options, without sending it. What a data catalog or an MCP server adds when the question is sent is named, not shown.
 * Full XML is included only when both the session checkbox *and* the configuration option are on.
 * To hide the UI without deleting the plugin, add ids to `disabledGuiElements.xml` (see xref:hop-gui/disable-ui-elements.adoc[Customize the UI]):
 ** perspective `175-HopAiAdvisorPerspective`

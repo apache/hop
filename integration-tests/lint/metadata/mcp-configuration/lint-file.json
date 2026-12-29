@@ -1,0 +1,7 @@
+{
+  "description": "Serves the read and propose tools, lint_file of the Lint plugin among them",
+  "knowledgeStore": "agent-knowledge",
+  "readScope": true,
+  "proposeScope": true,
+  "name": "lint-file"
+}

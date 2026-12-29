@@ -78,7 +78,7 @@ A run configuration for an engine whose plugin is not installed does not load un
 ====
 *Java:* Hop requires *Java {java-version}* for the Hop process (GUI, hop-run, hop-server) and for the fat jar executed on Beam workers. Spark/Flink clusters must run a JVM that can load that bytecode (Java {java-version}).
 
-*Spark (measured):* With Hop 2.19 / Beam 2.74 on *Java 21*, only *Spark 3.5.x* is supported for client-mode submit (`spark://…`). Spark 3.4 and earlier fail on Java 21 with `NoSuchMethodException: java.nio.DirectByteBuffer.<init>(long,int)` ([SPARK-42369](https://issues.apache.org/jira/browse/SPARK-42369), fixed in Spark 3.5.0). Matching client packs to the cluster does not overcome that JDK limit. See `integration-tests/spark/MATRIX-REPORT.md`. Beam upstream docs may still mention 3.2.x; that is not Hop’s measured support on Java 21.
+*Spark (measured):* With Hop {page-component-version} / Beam {beam-version} on *Java {java-version}*, only *Spark 3.5.x* is supported for client-mode submit (`spark://…`). Spark 3.4 and earlier fail on Java {java-version} with `NoSuchMethodException: java.nio.DirectByteBuffer.<init>(long,int)` ([SPARK-42369](https://issues.apache.org/jira/browse/SPARK-42369), fixed in Spark 3.5.0). Matching client packs to the cluster does not overcome that JDK limit. See `integration-tests/spark/MATRIX-REPORT.md`. Beam upstream docs may still mention 3.2.x; that is not Hop’s measured support on Java {java-version}.
 ====
 
 |===
@@ -195,7 +195,7 @@ The copies field carries the `SINGLE_BEAM` and `BATCH` flags described below.
 There are a number of Beam specific transforms available which only work on the provided Beam pipeline execution engines.
 For example: xref:pipeline/transforms/beamfileinput.adoc[Beam Input] which reads text file data from one or more files or xref:pipeline/transforms/beambigqueryoutput.adoc[Beam BigQuery Output] which writes data to BigQuery.
 
-You can find these transforms in the `Big Data` category and their names all start with `Beam` to make is easy to recognize them.
+You can find these transforms in the `Big Data` category and their names all start with `Beam` to make it easy to recognize them.
 
 Here is an example of a simple pipeline which read files in a folder (on `gs://`), filters out data from California, removes and renames a few fields and writes the data back to another set of files:
 
@@ -431,9 +431,9 @@ A fat jar is often used to package up all the code you need for a particular pro
 The Spark, Flink and Dataflow execution engines like it since it massively simplifies the Java classpath when executing pipelines.
 Apache Hop allows you to create a fat jar in the Hop GUI with the `Tools/Generate a Hop fat jar...` menu (choose *Apache Beam engines* if Hop asks for the engine) or using the following command:
 
-[source]
+[source,shell]
 ----
-sh hop-conf.sh -fj /path/to/fat.jar
+sh hop-conf.sh -fj /path/to/fat.jar --fat-jar-engine=beam
 ----
 
 The path to this fat jar can then be referenced in the various Beam runtime configurations.

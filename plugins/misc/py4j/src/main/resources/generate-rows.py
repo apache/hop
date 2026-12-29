@@ -43,7 +43,7 @@ pipelineMeta.addPipelineHop(hop.newPipelineHopMeta(generate, dummy))
 # The "local" pipeline run configuration is picked up from the project metadata.
 # This project is specified with the "--project" option when you run "hop python".
 #
-pipeline = hop.newPipeline(pipelineMeta, "local", "Basic")
+pipeline = hop.newPipelineEngine(pipelineMeta, "local", "Basic")
 
 # Execute this pipeline
 #
@@ -58,7 +58,7 @@ print("Status: "+pipeline.getStatusDescription())
 #
 pipeline.waitUntilFinished()
 
-# Evaluate the result of the pip# Get the logging from this execution
+# Get the logging from this execution
 #
 pipelineLog = hop.getLogging(pipeline.getLogChannelId())
 print("The logging of the pipeline:")

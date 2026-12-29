@@ -260,8 +260,8 @@ public class ProjectEnvironmentAfterEnabledExtensionPoint
     }
   }
 
-  private static Path resolveEnvFile(
-      AttributesContext context, IVariables variables, Path hopHome) {
+  private static Path resolveEnvFile(AttributesContext context, IVariables variables, Path hopHome)
+      throws HopException {
     String explicit = MarketplaceAttributes.envFile(context);
     if (StringUtils.isNotBlank(explicit)) {
       // A relative reference belongs to the project, not to the Hop install (issue #8012).

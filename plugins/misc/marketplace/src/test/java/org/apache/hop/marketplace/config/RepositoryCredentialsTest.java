@@ -121,4 +121,38 @@ class RepositoryCredentialsTest {
     // Not an auth failure: no hint at all.
     assertEquals("", MarketplaceHttp.authHint(404, fromEnv));
   }
+
+  @Test
+  void aNotFoundFromAPrivateRepositorySaysWhetherCredentialsWereSent() {
+    env(Map.of());
+    String anonymous =
+        MarketplaceHttp.failureHint(404, new MarketplaceRepository("acme", "https://example.org/"));
+    assertTrue(anonymous.contains("No credentials were sent"), anonymous);
+    assertTrue(anonymous.contains("set HOP_MARKETPLACE_USERNAME"), anonymous);
+
+    MarketplaceRepository basic =
+        new MarketplaceRepository("acme", "https://example.org/", "reader", "s3cret");
+    String sent = MarketplaceHttp.failureHint(404, basic);
+    assertTrue(sent.contains("'reader'"), sent);
+    assertFalse(sent.contains("s3cret"), sent);
+    assertFalse(sent.contains("No credentials were sent"), sent);
+
+    basic.setAuthType(MarketplaceRepository.AUTH_TOKEN);
+    String token = MarketplaceHttp.failureHint(404, basic);
+    assertTrue(token.contains("the token"), token);
+    assertFalse(token.contains("s3cret"), token);
+  }
+
+  @Test
+  void aNotFoundFromADefaultRepositoryHasNoHint() {
+    env(Map.of());
+    for (MarketplaceRepository repository : new MarketplaceConfig().getRepositories()) {
+      assertEquals("", MarketplaceHttp.failureHint(404, repository));
+    }
+    assertEquals("", MarketplaceHttp.failureHint(404, null));
+    assertEquals(
+        "",
+        MarketplaceHttp.failureHint(
+            500, new MarketplaceRepository("acme", "https://example.org/")));
+  }
 }
