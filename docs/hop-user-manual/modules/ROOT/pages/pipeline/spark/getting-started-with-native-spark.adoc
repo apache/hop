@@ -113,7 +113,7 @@ If you need streaming, windowing, or Beam-only connectors, stay on the Beam engi
 ** wraps the transform in `mapPartitions` so each Spark partition runs that transform in a tiny local Hop pipeline.
 . Spark File and Lake table outputs write while the graph is built. At the end the engine runs an action on every transform without a successor, so every branch runs, including branches that end in a wrapped output such as Text File Output or Table Output.
 . The output of a transform that several transforms read, such as the true and false targets of Filter Rows or the cases of Switch / Case, is cached: that transform runs once, not once per branch.
-
++
 Each transform's reference page says which of the two it gets: a double check on the *Native Spark* tag means the engine has its own implementation (xref:pipeline/transforms/sort.adoc[Sort rows], xref:pipeline/transforms/mergejoin.adoc[Merge join], xref:pipeline/transforms/memgroupby.adoc[Memory group by], xref:pipeline/transforms/groupby.adoc[Group by], xref:pipeline/transforms/uniquerows.adoc[Unique rows], the Spark file and lake table transforms and xref:pipeline/transforms/spark-sql.adoc[Spark SQL]); a single check means the Hop transform runs wrapped, one partition at a time. Wrapped transforms work, but anything that needs to see the whole dataset — grouping, deduplicating, sorting — must be done by a native transform or preceded by one.
 . Transform metrics are collected via Spark accumulators and shown in Hop like any other engine when Hop is the Spark driver (client mode). Runs in cluster mode and on Databricks show the state of the run, not yet the metrics per transform.
 
@@ -697,7 +697,7 @@ image::pipeline/spark/spark-native-0099-complex.png[0099 complex sample,width=95
 * [ ] `spark-submit`: fat jar with `--fat-jar-engine=spark` (runs started by Hop build it themselves)
 * [ ] Cluster: `SPARK_HOME` pinned to Spark *4.1.x*
 * [ ] `spark-submit`: metadata JSON or project package exported; run configuration name matches submit args
-* [ ] No sorted Group By; no reliance on Copy/Distribute multi-hop behaviour
+* [ ] No reliance on Copy/Distribute multi-hop behaviour (sorted Group By is supported natively)
 * [ ] Classic writers use `${Internal.Transform.ID}` (or accept Spark file output for bulk writes)
 * [ ] Lakehouse (optional): confirm `plugins/engines/spark/lib/{delta,iceberg}` present; see xref:pipeline/spark/lakehouse.adoc[lakehouse guide]
 

@@ -444,8 +444,13 @@ public class MarketplaceDialog extends Dialog {
         return fullClient;
       }
     }
-    Path discovered = EnvironmentApplier.resolveEnvironmentFile(hopHome, null);
-    return discovered == null ? null : discovered.toString();
+    try {
+      Path discovered = EnvironmentApplier.resolveEnvironmentFile(hopHome, null);
+      return discovered == null ? null : discovered.toString();
+    } catch (HopException e) {
+      // no usable default: the dialog opens without a file
+      return null;
+    }
   }
 
   private org.apache.hop.core.variables.IVariables hopGuiVariables() {

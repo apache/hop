@@ -18,9 +18,36 @@ under the License.
 [[PerformanceBasics]]
 :imagesdir: ../../assets/images
 
-Here are a few things to consider when looking at performance in a pipeline:
+Optimizing a Hop pipeline starts with measuring where time and memory actually go, before changing parallelism or JVM settings.
 
-* Pipelines are networks: the speed of the network is limited by the slowest transform in it.
-* Slow transforms are indicated when running in Hop GUI. You'll see a dotted line around the slow transforms.
-* Adding more copies and increasing parallelism is not always beneficial, but it can be. Definitely don't overdo it. Running all of the transforms in your pipeline with multiple copies definitely will **not** help. Test, measure and iterate to improve performance.
-* Optimizing performance requires measuring: take note of execution times and see if you should increase or decrease parallelism to help performance.
+=== 1. Find the bottleneck first
+
+* Pipelines run as streaming networks: throughput is capped by the slowest transform in the graph.
+* While running in Hop GUI, slow transforms are highlighted with a dotted border — check their read/write/input/output counters and row speed in the metrics grid.
+* Compare **lines read** vs **lines written** and watch which transform fills its input buffer while downstream transforms sit idle.
+* For end-to-end timing across transforms and parent workflows, inspect the xref:hop-gui/perspective-execution-information.adoc[Execution Information] perspective or enable xref:opentelemetry.adoc[OpenTelemetry] tracing.
+
+=== 2. Cut unnecessary I/O and per-row round trips
+
+* **Databases:** use database bulk loaders where available (instead of row-by-row `Table Output`) for large loads. When using `Table Input` / `Table Output`, tune JDBC fetch size and batch commit size, and keep joins/filters in SQL when the source database can execute them cheaply.
+* **Lookups and joins:** `Database Lookup` and `Database Join` incur network round trips on cache misses. Size lookup caches intentionally (remember a cache size of `0` loads the entire table into memory), or switch to a stream-based join (`Merge Join` on sorted streams, or `Stream Lookup` when the lookup set fits safely in memory).
+* **Files:** use streaming readers for large files (for example *Excel XLSX (Streaming)* in xref:pipeline/transforms/excelinput.adoc[Excel input]), read only the columns you need, and avoid parsing huge documents into memory unnecessarily.
+* **REST / HTTP:** latency dominates row-by-row calls. Batch requests where APIs allow it, and avoid unnecessary retries or verbose logging per row.
+
+=== 3. Understand memory vs disk spill
+
+* On the local engine, rows stream with a bounded buffer per hop (default **10,000 rows** via *Row set size* in the xref:pipeline/pipeline-run-configurations/native-local-pipeline-engine.adoc[local pipeline engine]).
+* Only accumulating transforms grow with dataset size: `Memory Group By`, `Sort Rows` (spills to disk once its in-memory batch fills — put the sort directory on fast SSD), `Database Lookup` cache, `Stream Lookup`, `JSON input`, and non-streaming Excel.
+* Do **not** blindly raise `-Xmx` in `HOP_OPTIONS` to mask a transform that buffers everything in memory. Stream, spill to disk, push work into SQL, or move to a distributed engine. See xref:sizing.adoc[Sizing Apache Hop] for measured memory footprints.
+
+=== 4. Scale parallelism carefully
+
+* Adding xref:pipeline/specify-copies.adoc[transform copies] only helps the specific transform that is CPU- or I/O-bound. Setting multiple copies on every transform wastes threads and contention.
+* Use xref:pipeline/partitioning.adoc[partitioning] when stateful transforms (such as `Sort` or `Group By`) need rows grouped by key across copies.
+* Test, measure, and iterate one change at a time — record execution duration and throughput after each change.
+* Copy counts and partition schemas apply only to the local engine. When a pipeline outgrows one JVM, switch engines instead of forcing it locally: see xref:pipeline/choosing-an-engine.adoc[Choosing an execution engine].
+
+=== 5. Keep logging and profiling lightweight
+
+* Run production jobs at `Basic` or `Minimal` log level. `Detailed` or `Rowlevel` logging adds heavy overhead on hot pipelines.
+* When investigating CPU or allocation bottlenecks inside Java transforms or the engine itself, record a Java Flight Recorder (JFR) profile instead of guessing from wall-clock logs.

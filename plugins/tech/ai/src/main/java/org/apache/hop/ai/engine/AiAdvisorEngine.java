@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import org.apache.hop.ai.advisor.AiAdvisorPrompt;
 import org.apache.hop.ai.advisor.AiAdvisorRequest;
 import org.apache.hop.ai.advisor.AiAdvisorResponse;
@@ -235,17 +236,6 @@ public final class AiAdvisorEngine {
       throw new HopException(BaseMessages.getString(PKG, "AiAdvisorEngine.Cancelled"));
     }
     AiAdvisorPrompt prompt = prepared.prompt();
-    // Read here, in the background: the UI thread built the prompt and must not wait for a catalog.
-    // Only as much as still fits the context the question was checked against.
-    AiAdvisorCatalogContext.fill(
-        prepared.request(),
-        prompt,
-        roomLeft(
-            AiProviderSettings.contextBudget(prepared.provider(), variables),
-            AiProviderSettings.maxOutputTokens(prepared.provider(), variables),
-            prompt.getSystemPrompt(),
-            prompt.getUserPrompt(),
-            prepared.history()));
     AiChatResult chat = ask(session, advisor, prepared, variables, toolCalls);
     if (session.isCancelled() || Thread.currentThread().isInterrupted()) {
       throw new HopException(BaseMessages.getString(PKG, "AiAdvisorEngine.Cancelled"));
@@ -306,6 +296,27 @@ public final class AiAdvisorEngine {
   }
 
   /**
+   * Put the data catalog's answers in the question. Read here, in the background: the UI thread
+   * built the prompt and must not wait for a catalog. Only as much as still fits the context the
+   * question was checked against. Does nothing when the answers are already in the question.
+   *
+   * @param systemPrompt the instructions as they are sent, with those of the MCP servers
+   * @param toolChars the characters of JSON the tool definitions take
+   */
+  private static void fillCatalog(
+      Prepared prepared, IVariables variables, String systemPrompt, int toolChars) {
+    AiAdvisorPrompt prompt = prepared.prompt();
+    int room =
+        roomLeft(
+            AiProviderSettings.contextBudget(prepared.provider(), variables),
+            AiProviderSettings.maxOutputTokens(prepared.provider(), variables),
+            systemPrompt,
+            prompt.getUserPrompt(),
+            prepared.history());
+    AiAdvisorCatalogContext.fill(prepared.request(), prompt, room - toolChars);
+  }
+
+  /**
    * Send the question. With Structured answers on the provider, the answer is held to {@link
    * AiProposalSchema} where the provider type allows it, and turned back into the usual text. When
    * the provider refuses the schema, the question is asked again without it.
@@ -328,6 +339,7 @@ public final class AiAdvisorEngine {
     if (withTools != null) {
       return withTools;
     }
+    fillCatalog(prepared, variables, prompt.getSystemPrompt(), 0);
     if (structuredAnswers) {
       try {
         AiChatResult structured =
@@ -377,7 +389,7 @@ public final class AiAdvisorEngine {
       IAiToolCallHandler toolCalls)
       throws HopException {
     AiProvider provider = prepared.provider();
-    if (prepared.toolConnections().isEmpty() || provider.getProvider() instanceof IAiChatProvider) {
+    if (prepared.toolConnections().isEmpty() || !canTakeTools(provider)) {
       return null;
     }
     ChatModel model;
@@ -388,6 +400,11 @@ public final class AiAdvisorEngine {
       return null;
     }
     return askWithTools(model, session, prepared, variables, structured, toolCalls);
+  }
+
+  /** Whether questions to this provider can go with MCP tools; the model may still refuse them. */
+  private static boolean canTakeTools(AiProvider provider) {
+    return !(provider.getProvider() instanceof IAiChatProvider);
   }
 
   static AiChatResult askWithTools(
@@ -417,12 +434,13 @@ public final class AiAdvisorEngine {
           structured
               ? AiChatModelFactory.responseFormatFor(model, AiProposalSchema.schema())
               : null;
-      SystemMessage plain = new SystemMessage(prompt.getSystemPrompt());
+      String systemPrompt = tools.withServerInstructions(prompt.getSystemPrompt());
+      // Only now is it known what the servers add, which leaves less room for the catalog.
+      fillCatalog(prepared, variables, systemPrompt, tools.definitionChars());
+      SystemMessage plain = new SystemMessage(systemPrompt);
       List<ChatMessage> messages = new ArrayList<>();
       messages.add(
-          format != null
-              ? new SystemMessage(structuredSystemPrompt(prompt.getSystemPrompt()))
-              : plain);
+          format != null ? new SystemMessage(structuredSystemPrompt(systemPrompt)) : plain);
       messages.addAll(prepared.history());
       messages.add(new UserMessage(prompt.getUserPrompt()));
       HopAiConfig config = HopAiConfigSingleton.getConfig();
@@ -884,8 +902,10 @@ public final class AiAdvisorEngine {
   }
 
   /**
-   * Exactly what the next question would send, for the user to read before sending it: the
-   * instructions, how much conversation history goes along, and the question with its context.
+   * What the next question would send, for the user to read before sending it: the instructions,
+   * how much conversation history goes along, and the question with its context. Nothing is
+   * connected to or looked up for it, so the MCP servers that add their instructions and tools are
+   * only named.
    *
    * @param question the text in the question field; a placeholder is used when it is empty
    */
@@ -926,6 +946,7 @@ public final class AiAdvisorEngine {
         + estimateTokens(prompt.getSystemPrompt())
         + " tokens) ===\n"
         + prompt.getSystemPrompt()
+        + mcpServersNote(session, metadataProvider)
         + "\n\n=== Conversation history: "
         + history.size() / 2
         + " earlier question(s) and answer(s), about "
@@ -935,6 +956,29 @@ public final class AiAdvisorEngine {
         + estimateTokens(prompt.getUserPrompt())
         + " tokens) ===\n"
         + prompt.getUserPrompt();
+  }
+
+  /** For the preview: which MCP servers add to the question when it is sent, or an empty text. */
+  private static String mcpServersNote(
+      AiAdvisorSession session, IHopMetadataProvider metadataProvider) {
+    List<McpServerConnection> connections = AiMcpTools.assistantConnections(metadataProvider);
+    if (connections.isEmpty()) {
+      return "";
+    }
+    try {
+      if (!canTakeTools(loadProvider(session, metadataProvider))) {
+        return "";
+      }
+    } catch (HopException e) {
+      // No provider to ask yet: the servers are named, as most providers take tools.
+    }
+    String names =
+        connections.stream()
+            .map(connection -> Const.NVL(connection.getName(), ""))
+            .collect(Collectors.joining(", "));
+    return "\n\n=== "
+        + BaseMessages.getString(PKG, "AiAdvisorEngine.Preview.McpServers", names)
+        + " ===";
   }
 
   /** For the preview: whether the session's provider asks for structured answers. */

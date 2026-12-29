@@ -51,8 +51,6 @@ public final class MarketplaceRepositoryDefinition {
   public static final String KIND = "hop-marketplace-repository";
   public static final String SCHEMA_VERSION = "1.0";
 
-  private static final String HTTPS_PREFIX = "https://";
-
   private MarketplaceRepositoryDefinition() {}
 
   public static MarketplaceRepository load(Path file) throws HopException {
@@ -71,7 +69,7 @@ public final class MarketplaceRepositoryDefinition {
       throw new HopException("Repository definition path or URL is required");
     }
     String s = uriOrPath.trim();
-    if (s.startsWith("http://") || s.startsWith(HTTPS_PREFIX)) {
+    if (s.startsWith("http://") || s.startsWith("https://")) {
       return loadFromHttp(s);
     }
     return load(Path.of(s));
@@ -110,7 +108,7 @@ public final class MarketplaceRepositoryDefinition {
       throw new HopException("Repository definition URL is required");
     }
     String trimmed = url.trim();
-    if (!trimmed.regionMatches(true, 0, HTTPS_PREFIX, 0, HTTPS_PREFIX.length())) {
+    if (!MarketplaceHttp.isHttps(trimmed)) {
       throw new HopException(
           "Repository definitions can only be imported over https, so that they cannot be modified"
               + " in transit. Download the file and import it from disk if the host has no TLS: "
@@ -180,12 +178,12 @@ public final class MarketplaceRepositoryDefinition {
 
   /**
    * Explain a failed download. The anonymous path cannot act on the environment credentials {@link
-   * MarketplaceHttp#authHint} suggests, so it says what actually applies: the definition itself has
-   * to be readable without credentials.
+   * MarketplaceHttp#failureHint} suggests, so it says what actually applies: the definition itself
+   * has to be readable without credentials.
    */
   private static String downloadHint(int status, MarketplaceRepository credentials) {
     if (credentials != null) {
-      return MarketplaceHttp.authHint(status, credentials);
+      return MarketplaceHttp.failureHint(status, credentials);
     }
     if (MarketplaceHttp.isAuthFailure(status)) {
       return ". The definition was requested without credentials, which is deliberate for an"
@@ -490,7 +488,7 @@ public final class MarketplaceRepositoryDefinition {
    * The shipped public repositories, matched on id or URL: an id can be renamed, and a URL can be
    * pointed at a mirror, so either identifies one.
    */
-  private static boolean isPublicDefault(MarketplaceRepository repo) {
+  static boolean isPublicDefault(MarketplaceRepository repo) {
     String url = repo.normalizedUrl();
     return MarketplaceConfig.DEFAULT_ASF_ID.equals(repo.getId())
         || MarketplaceConfig.DEFAULT_CENTRAL_ID.equals(repo.getId())
