@@ -206,6 +206,34 @@ A proposal is only applied when the file hasn't changed since the proposal was m
 Proposals are kept in memory for an hour by default, and are gone when the client stops the server.
 See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals] and xref:hop-tools/hop-mcp.adoc#_applying_a_proposal[Applying a proposal].
 
+== Let the assistant set up projects and plugins
+
+With the *Manage tools*, the assistant can create a project and its environments, set their variables, and install a plugin of the marketplace.
+
+Say first where new projects may go:
+
+[source,bash]
+----
+./hop conf --standard-projects-folder=/home/me/hop-projects
+----
+
+Then create an MCP configuration named `manage` with the same knowledge store, check *Manage tools*, and add it to the client for as long as you need it:
+
+[source,bash]
+----
+claude mcp add hop-manage -- /opt/hop/hop mcp serve -n manage -j samples
+----
+
+For example:
+
+* "Create a Hop project `sales` with an environment `sales-development` for the database on 10.0.0.7."
+* "This pipeline needs the Parquet transforms: is there a plugin for it? Install it."
+
+The assistant never asks for a password: it creates the variable without a value, and tells you which file to fill it in.
+It gives you the command to serve the new project or environment, to add to your client.
+Restart Hop GUI if it is open, before you do anything else in it.
+See xref:hop-tools/hop-mcp.adoc#_projects_environments_and_plugins[Projects, environments and plugins].
+
 == What the assistant sees, and what it doesn't
 
 * Values are never harvested, see <<_how_it_works>>.

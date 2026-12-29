@@ -462,5 +462,185 @@
       "idempotentHint" : false,
       "openWorldHint" : false
     }
+  } ],
+  "hop.manage" : [ {
+    "name" : "list_projects",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : { }
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "create_project",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "name" : {
+          "type" : "string",
+          "description" : "The name of the new project"
+        },
+        "variables" : {
+          "type" : "array",
+          "maxItems" : 200,
+          "description" : "Variables with their value and what they are for. A secret, such as a password, goes without a value: a person fills it in",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "name" : {
+                "type" : "string"
+              },
+              "value" : {
+                "type" : "string"
+              },
+              "description" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "name" ]
+          }
+        }
+      },
+      "required" : [ "name" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "create_environment",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "project" : {
+          "type" : "string",
+          "description" : "The project it is for"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : "The name of the environment, unique in Hop, such as sales-development"
+        },
+        "purpose" : {
+          "type" : "string",
+          "description" : "What it is for, such as Development, Testing, Acceptance or Production"
+        },
+        "variables" : {
+          "type" : "array",
+          "maxItems" : 200,
+          "description" : "Variables with their value and what they are for. A secret, such as a password, goes without a value: a person fills it in",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "name" : {
+                "type" : "string"
+              },
+              "value" : {
+                "type" : "string"
+              },
+              "description" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "name" ]
+          }
+        }
+      },
+      "required" : [ "project", "name" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "set_variables",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "project" : {
+          "type" : "string",
+          "description" : "The project whose variables to change; or give environment"
+        },
+        "environment" : {
+          "type" : "string",
+          "description" : "The environment whose variables to change; or give project"
+        },
+        "variables" : {
+          "type" : "array",
+          "maxItems" : 200,
+          "description" : "Variables with their value and what they are for. A secret, such as a password, goes without a value: a person fills it in",
+          "items" : {
+            "type" : "object",
+            "properties" : {
+              "name" : {
+                "type" : "string"
+              },
+              "value" : {
+                "type" : "string"
+              },
+              "description" : {
+                "type" : "string"
+              }
+            },
+            "required" : [ "name" ]
+          }
+        },
+        "remove" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          },
+          "description" : "The names of variables to remove"
+        }
+      }
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "list_plugins",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "search" : {
+          "type" : "string",
+          "description" : "A text to find in the id, name, category or description"
+        }
+      }
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : true
+    }
+  }, {
+    "name" : "install_plugin",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "plugin" : {
+          "type" : "string",
+          "description" : "The id of the plugin as list_plugins gives it, such as hop-tech-parquet"
+        }
+      },
+      "required" : [ "plugin" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : true
+    }
   } ]
 }

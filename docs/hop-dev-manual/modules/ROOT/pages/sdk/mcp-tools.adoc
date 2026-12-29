@@ -138,19 +138,21 @@ When the file name of the store uses `+${HOP_CONFIG_FOLDER}+`, as it does by def
 [options="header"]
 |===
 |Builder method|What it sets
-|`scopes`|The scopes to serve: `READ`, `PROPOSE` and `APPLY`. `getScopes()` gives the scopes that are served.
+|`scopes`|The scopes to serve: `READ`, `PROPOSE`, `APPLY` and `MANAGE`. `getScopes()` gives the scopes that are served.
 |`projectName`, `projectHome`|The project the tools are for. Without both, only the Hop installation is served. File paths are relative to the project home.
 |`variables`|What resolves the variables in the files of the project. Required.
 |`metadataProvider`|The metadata of the project. Required.
+|`configurationName`|The name of an MCP configuration in that metadata, for the manage tools to give a new project, so that `hop mcp serve` can serve it. Optional.
 |`excludedFiles`|A pattern of paths, relative to the project home, that the tools don't read or change. Optional.
 |`redactor`|An `McpRedactor` with the redact patterns. Optional: the default patterns of an MCP configuration.
 |`proposals`|Where proposals are kept, an `McpProposals` with their expiry. Optional: a new store, with an expiry of 60 minutes.
 |`knowledgeStore`|An open connection to a knowledge store that `hop mcp harvest` wrote. Optional: without it, `list_nodes`, `get_node` and `search_nodes` are left out. You open and close it.
-|`log`|Where applied proposals are logged. Optional: the general log channel.
+|`log`|Where applied proposals, and changes to the Hop installation, are logged. Optional: the general log channel.
 |`agentTools`|The agent tools to serve. Optional: those of the MCP plugin and of every plugin in the plugin registry. See xref:plugin-types/metadata-configuration.adoc#_agent_tool[Agent tool].
 |===
 
 A scope is left out when there is nothing to serve it with: the propose and apply scopes need a project, and the apply scope needs the propose scope.
+The manage scope needs none, as its tools change the Hop installation: its projects and its plugins. They are the same for every caller.
 Without a knowledge store, the read scope offers `get_component_schema`, `get_metadata_schema` and, in a project, `validate_file`.
 
 A tool set is for one project.

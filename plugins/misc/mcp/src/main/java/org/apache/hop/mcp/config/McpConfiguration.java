@@ -173,6 +173,18 @@ public class McpConfiguration extends HopMetadataBase implements IHopMetadata {
   private boolean applyScope;
 
   @GuiWidgetElement(
+      id = "manageScope",
+      order = "0106",
+      parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,
+      type = GuiElementType.CHECKBOX,
+      label = "i18n::McpConfiguration.manageScope.Label",
+      toolTip = "i18n::McpConfiguration.manageScope.Tooltip",
+      groupType = GuiWidgetGroupType.BOXES,
+      group = GROUP_SERVE)
+  @HopMetadataProperty
+  private boolean manageScope;
+
+  @GuiWidgetElement(
       id = "proposalExpiryMinutes",
       order = "0104",
       parentId = GUI_PLUGIN_ELEMENT_PARENT_ID,

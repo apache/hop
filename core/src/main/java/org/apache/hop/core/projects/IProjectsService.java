@@ -36,9 +36,24 @@ public interface IProjectsService {
   List<String> listProjectNames();
 
   /**
+   * Read the projects and environments from hop-config.json again. Another Hop process, such as Hop
+   * GUI, may have saved some since this one started, and a change here would undo that. For a
+   * process that runs for a long time and changes little.
+   */
+  default void reload() throws HopException {}
+
+  /**
    * @return the resolved home folder of the project, or {@code null} when it is not registered
    */
   String getProjectHome(String projectName, IVariables variables) throws HopException;
+
+  /**
+   * @return the project whose variables and metadata this one inherits, or {@code null} when it has
+   *     no parent project
+   */
+  default String getParentProject(String projectName, IVariables variables) throws HopException {
+    return null;
+  }
 
   /**
    * Register a project whose files are in {@code projectHome}, the way <i>Add project → In a

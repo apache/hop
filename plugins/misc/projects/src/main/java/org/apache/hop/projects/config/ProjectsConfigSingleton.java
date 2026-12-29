@@ -71,6 +71,18 @@ public class ProjectsConfigSingleton {
     return configSingleton.projectsConfig;
   }
 
+  /**
+   * Read the configuration from hop-config.json again: another Hop process may have saved it. What
+   * is only in memory is kept, as the file doesn't have it.
+   */
+  public static void reload() {
+    if (HopConfig.isInMemoryMode()) {
+      return;
+    }
+    HopConfig.getInstance().reload();
+    configSingleton = null;
+  }
+
   public static void saveConfig() throws HopException {
     HopConfig.getInstance()
         .saveOption(ProjectsConfig.HOP_CONFIG_PROJECTS_CONFIG_KEY, configSingleton.projectsConfig);

@@ -23,12 +23,15 @@
 #   mcp-stdio-client.py propose -- hop mcp serve -n propose -j default
 #   mcp-stdio-client.py apply <project home> -- hop mcp serve -n apply -j default
 #   mcp-stdio-client.py apply-only -- hop mcp serve -n apply-only -j default
+#   mcp-stdio-client.py manage <folder> -- hop mcp serve -n manage -j default
+#   mcp-stdio-client.py managed <folder> -- hop mcp serve -n manage -e sales-dev
 #
 # Prints OK and FAIL lines, exits 1 when anything failed.
 
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -40,6 +43,8 @@ READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema", 
               "validate_file"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
                  "get_proposal", "list_proposals", "get_transform", "get_action"]
+MANAGE_TOOLS = ["list_projects", "create_project", "create_environment", "set_variables", "list_plugins",
+                "install_plugin"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
@@ -516,6 +521,97 @@ def stale(client, tools):
           "a file that is gone since the harvest says so: %s" % gone)
 
 
+def manage(client, tools, folder):
+    check(tools == READ_TOOLS + MANAGE_TOOLS, "the read and manage tools: %s" % tools)
+    config = os.path.join(folder, "config", "hop-config.json")
+    projects = os.path.join(folder, "projects")
+
+    _, listed = client.call("list_projects", {})
+    default = listed["projects"][0]
+    check([p["name"] for p in listed["projects"]] == ["default"]
+          and [e["name"] for e in default["environments"]] == ["dev"]
+          and "WAREHOUSE_PASSWORD" in default["variables"],
+          "list_projects lists the project, its environment and the names of its variables: %s" % listed)
+    check(os.path.realpath(listed["newProjects"]) == os.path.realpath(projects),
+          "and says where new projects go: %s" % listed.get("newProjects"))
+
+    error, message = client.call("create_project", {"name": "../escape"})
+    check(error and "can't be the name of a project" in message, "a path is no name: %s" % message)
+    error, created = client.call("create_project", {
+        "name": "sales", "variables": [{"name": "REGION", "value": "EMEA", "description": "The region"}]})
+    check(not error, "create_project creates a project: %s" % created)
+    check(created.get("serve") == "hop mcp serve -n manage -j sales",
+          "and says how to serve it: %s" % created.get("serve"))
+    saved = json.load(open(os.path.join(projects, "sales", "project-config.json"), encoding="utf-8"))
+    check(saved["config"]["variables"] == [{"name": "REGION", "value": "EMEA", "description": "The region"}]
+          and saved["parentProjectName"] == "default", "its variables and its parent are saved: %s" % saved)
+    error, message = client.call("create_project", {"name": "Sales"})
+    check(error and "already" in message, "a project is created once: %s" % message)
+
+    error, message = client.call("create_environment", {
+        "project": "sales", "name": "sales-dev",
+        "variables": [{"name": "WAREHOUSE_PASSWORD", "value": SECRETS[2]}]})
+    check(error and "looks like a secret" in message, "a secret is refused: %s" % message)
+    error, created = client.call("create_environment", {
+        "project": "sales", "name": "sales-dev", "purpose": "Development",
+        "variables": [{"name": "WAREHOUSE_HOST", "value": "10.0.0.7"},
+                      {"name": "WAREHOUSE_PASSWORD", "description": "Of the user etl"}]})
+    check(not error and created["toFillIn"] == ["WAREHOUSE_PASSWORD"]
+          and created["serve"] == "hop mcp serve -n manage -e sales-dev",
+          "create_environment says what a person has to fill in: %s" % created)
+    file = created["configFile"]
+    check(os.path.realpath(os.path.dirname(file)) == os.path.realpath(projects),
+          "in a file next to the folder of the project: %s" % file)
+
+    # What a person does
+    values = json.load(open(file, encoding="utf-8"))
+    values["variables"][1]["value"] = SECRETS[1]
+    json.dump(values, open(file, "w", encoding="utf-8"), indent=2)
+    error, changed = client.call("set_variables", {
+        "environment": "sales-dev",
+        "variables": [{"name": "WAREHOUSE_HOST", "value": "10.0.0.8"},
+                      {"name": "WAREHOUSE_PASSWORD", "description": "Of the user loader"}]})
+    values = {v["name"]: v["value"] for v in json.load(open(file, encoding="utf-8"))["variables"]}
+    check(not error and "toFillIn" not in changed
+          and values == {"WAREHOUSE_HOST": "10.0.0.8", "WAREHOUSE_PASSWORD": SECRETS[1]},
+          "set_variables changes one and keeps the value of the other: %s" % changed)
+
+    # Another Hop process, such as Hop GUI, adds a project while this server runs
+    other = json.load(open(config, encoding="utf-8"))
+    other["projectsConfig"]["projectConfigurations"].append(
+        {"projectName": "other", "projectHome": projects, "configFilename": "project-config.json"})
+    json.dump(other, open(config, "w", encoding="utf-8"), indent=2)
+    error, created = client.call("create_project", {"name": "stock"})
+    names = [p["projectName"] for p in
+             json.load(open(config, encoding="utf-8"))["projectsConfig"]["projectConfigurations"]]
+    check(not error and names == ["default", "sales", "other", "stock"],
+          "what another Hop process saved is kept: %s" % names)
+
+    error, plugins = client.call("list_plugins", {"search": "parquet"})
+    found = {p["plugin"]: p for p in plugins["plugins"]} if not error else {}
+    check("hop-tech-parquet" in found and "hop-misc-mcp" not in found,
+          "list_plugins lists the optional plugins of Hop: %s" % (message if error else sorted(found)))
+    error, message = client.call("install_plugin", {"plugin": "com.example:no-such-plugin"})
+    check(error and "has no plugin" in message, "only a plugin it lists is installed: %s" % message)
+
+
+def managed(client, tools, folder):
+    check(tools == READ_TOOLS + MANAGE_TOOLS, "the new environment is served: %s" % tools)
+    _, listed = client.call("list_projects", {})
+    sales = next(p for p in listed["projects"] if p["name"] == "sales")
+    check([e["name"] for e in sales["environments"]] == ["sales-dev"] and sales["parent"] == "default",
+          "with its environment and its parent project: %s" % sales)
+    # validate_file looks up the connection in the metadata of the project, which inherits it, and
+    # the license header where HOP_LICENSE_HEADER_FILE of the parent project says
+    home = os.path.join(folder, "projects", "sales")
+    shutil.copy(os.path.join(folder, "..", "..", "subject", "load-orders.hpl"), home)
+    shutil.copy(os.path.join(folder, "..", "..", "..", "asf-header.txt"), os.path.dirname(home))
+    error, result = client.call("validate_file", {"path": "load-orders.hpl"})
+    # Only what is wrong in the file itself, as in the read run: it loads and its connection is found
+    check(not error and [f["check"] for f in result["findings"]] == ["schema", "schema"],
+          "a file of the new project finds the connection it inherits: %s" % result)
+
+
 def main():
     mode = sys.argv[1]
     command = sys.argv[sys.argv.index("--") + 1:]
@@ -539,6 +635,12 @@ def main():
             apply(client, tools, sys.argv[2])
         elif mode == "stale":
             stale(client, tools)
+        elif mode == "manage":
+            manage(client, tools, sys.argv[2])
+        elif mode == "managed":
+            check("project 'sales'" in init["instructions"], "the new project is served: %s"
+                  % init["instructions"][:160])
+            managed(client, tools, sys.argv[2])
         elif mode == "apply-only":
             check(tools == READ_TOOLS,
                   "the apply scope without the propose scope offers no apply tools: %s" % tools)

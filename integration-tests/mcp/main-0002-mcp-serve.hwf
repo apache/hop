@@ -69,7 +69,8 @@ limitations under the License.
 # serve/mcp-stdio-client.py, checks that stdout carries nothing but JSON-RPC from the start of Hop
 # on, that the read tools answer from the harvested project, that the description of a password
 # variable is redacted, that the propose tools make proposals without writing to the project, that the
-# apply tools write a proposal unless its file changed since and reject one without writing, that a
+# apply tools write a proposal unless its file changed since and reject one without writing, that the
+# manage tools create a project and an environment that can be served, that a
 # configuration without any scope offers no tools, that get_node tells whether a file changed or is
 # gone since the harvest, and that the server ends when the client closes stdin.
 #
@@ -161,6 +162,28 @@ fi
 # Leave the store as the first harvest wrote it
 rm -rf "$PROJECT_DIR/output/stale"
 "$HOP_CLI" mcp harvest -n default -j default &gt; "$PROJECT_DIR/output/stale-harvest.log" 2&gt;&amp;1
+
+echo "=== serve with the manage tools ==="
+# With a configuration of its own, as these tools change hop-config.json
+MANAGED="$PROJECT_DIR/output/managed"
+rm -rf "$MANAGED"
+mkdir -p "$MANAGED/config" "$MANAGED/projects"
+cp -r "$PROJECT_DIR/hop-config.json" "$PROJECT_DIR/project-config.json" "$PROJECT_DIR/dev-env-config.json" "$PROJECT_DIR/metadata" "$MANAGED/config/"
+export HOP_CONFIG_FOLDER="$MANAGED/config"
+if ! "$HOP_CLI" conf --standard-projects-folder="$MANAGED/projects" &gt; "$PROJECT_DIR/output/managed-conf.log" 2&gt;&amp;1; then
+  echo "FAIL: hop conf --standard-projects-folder failed"
+  cat "$PROJECT_DIR/output/managed-conf.log"
+  failures=$((failures + 1))
+fi
+if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" manage "$MANAGED" -- "$HOP_CLI" mcp serve -n manage -j default; then
+  failures=$((failures + 1))
+fi
+# The environment it created, with the command it gave
+if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" managed "$MANAGED" -- "$HOP_CLI" mcp serve -n manage -e sales-dev; then
+  failures=$((failures + 1))
+fi
+export HOP_CONFIG_FOLDER="$PROJECT_DIR"
+rm -rf "$MANAGED"
 
 echo "=== serve without a scope ==="
 if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" no-tools -- "$HOP_CLI" mcp serve -n no-tools -j default; then

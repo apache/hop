@@ -44,10 +44,21 @@ public class ProjectsService implements IProjectsService {
   }
 
   @Override
+  public void reload() {
+    ProjectsConfigSingleton.reload();
+  }
+
+  @Override
   public String getProjectHome(String projectName, IVariables variables) {
     ProjectConfig projectConfig =
         ProjectsConfigSingleton.getConfig().findProjectConfig(projectName);
     return projectConfig == null ? null : variables.resolve(projectConfig.getProjectHome());
+  }
+
+  @Override
+  public String getParentProject(String projectName, IVariables variables) throws HopException {
+    return StringUtils.trimToNull(
+        variables.resolve(loadProject(projectName, variables).getParentProjectName()));
   }
 
   @Override

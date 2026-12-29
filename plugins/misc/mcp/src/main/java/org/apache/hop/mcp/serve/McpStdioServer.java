@@ -109,6 +109,16 @@ public final class McpStdioServer {
           " apply_proposal writes a proposal to the project: call it only once the person agreed"
               + " to the change; reject_proposal drops one they turned down.");
     }
+    if (offers(tools, McpManageTools.CREATE_PROJECT)) {
+      instructions.append(
+          " The manage tools change this Hop installation, for everyone who uses it: say what you"
+              + " are going to do and call create_project, create_environment, set_variables or"
+              + " install_plugin only once the person agreed. When a transform or action isn't"
+              + " there, list_plugins shows whether a plugin has it. Put what differs between"
+              + " environments, such as hosts and users, in the variables of an environment, and"
+              + " use them as ${NAME}. Never ask for a password or a token: leave its variable"
+              + " without a value and tell the person which file to fill it in.");
+    }
     // Last, so it is read with the tools it is about
     instructions.append(' ').append(McpTools.PROJECT_DATA_NOTICE);
     instructions.append(
