@@ -746,6 +746,8 @@ public abstract class Workflow extends Variables
       // Save this result...
       workflowTracker.addWorkflowTracker(new WorkflowTracker(workflowMeta, jerEnd));
 
+      // First the result: whoever sees that the workflow is finished asks how it went
+      result = res;
       setActive(false);
       if (!isStopped()) {
         setFinished(true);
@@ -1708,6 +1710,9 @@ public abstract class Workflow extends Variables
   @Override
   public String getStatusDescription() {
     String message;
+    // A workflow that was stopped before it ran has none
+    Result current = getResult();
+    boolean withErrors = current != null && current.getNrErrors() > 0;
 
     if (isActive()) {
       if (isStopped()) {
@@ -1717,12 +1722,12 @@ public abstract class Workflow extends Variables
       }
     } else if (isFinished()) {
       message = Pipeline.STRING_FINISHED;
-      if (getResult().getNrErrors() > 0) {
+      if (withErrors) {
         message += " (with errors)";
       }
     } else if (isStopped()) {
       message = Pipeline.STRING_STOPPED;
-      if (getResult().getNrErrors() > 0) {
+      if (withErrors) {
         message += " (with errors)";
       }
     } else {
