@@ -36,8 +36,8 @@ import threading
 TIMEOUT = 120
 # The last one is a password the propose run gives as a value, which the server refuses
 SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretValue"]
-READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema", "get_metadata_schema",
-              "validate_file"]
+READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema",
+              "get_documentation", "get_metadata_schema", "validate_file"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
                  "get_proposal", "list_proposals", "get_transform", "get_action"]
 APPLIED_CONNECTION = "mcp-applied-connection"
@@ -302,6 +302,21 @@ def sample(plugin_id, prop):
     return SAMPLES.get((plugin_id, prop.get("key"))) or {
         "boolean": "Y", "integer": "2", "number": "2.5", "text": "text"}.get(
         prop["type"]) or prop["values"][0]
+
+
+def documentation(client):
+    error, page = client.call("get_documentation", {"kind": "transform", "id": "FilterRows"})
+    check(not error and page["page"] == "pipeline/transforms/filterrows.adoc"
+          and "IN LIST" in page["text"] and "Licensed to the" not in page["text"],
+          "get_documentation gives the page of a transform: %s" % str(page)[:300])
+    error, page = client.call("get_documentation", {"kind": "metadata", "id": "rdbms"})
+    check(not error and page["page"] == "metadata-types/rdbms-connection.adoc",
+          "get_documentation gives the page of a metadata type: %s" % str(page)[:300])
+    error, found = client.call("get_documentation", {"search": "error handling"})
+    check(not error and found["pages"][0]["page"] == "pipeline/errorhandling.adoc",
+          "get_documentation finds pages by their words: %s" % str(found)[:300])
+    error, message = client.call("get_documentation", {"page": "../../nav.adoc"})
+    check(error and "has no page" in message, "a path outside the manual is refused: %s" % message)
 
 
 def component_schemas(client):

@@ -187,6 +187,7 @@ class McpToolSetTest {
     assertEquals(
         List.of(
             McpComponentTools.GET_COMPONENT_SCHEMA,
+            McpGetDocumentationTool.ID,
             McpMetadataTools.GET_METADATA_SCHEMA,
             McpValidateTools.VALIDATE_FILE),
         names(tools));

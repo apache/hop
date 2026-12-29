@@ -186,6 +186,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Read tools|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes. For a pipeline or workflow, or a transform or action in one, it also says whether the file changed since the harvest. See <<_changes_since_the_harvest>>.
 |Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. It doesn't search what a pipeline or workflow uses: search for the variable, metadata object, pipeline or workflow itself, and `get_node` shows what refers to it. Search for a pipeline or workflow by its name, without the `.hpl` or `.hwf` extension. Data files, such as a CSV file, aren't in the store: finding nothing doesn't mean that nothing uses the file. When a search with a label finds nothing but nodes with other labels match, `otherLabels` says how many per label, up to 200 each. Only offered when the store can search; the SQLite store can.
 |Read tools|`get_component_schema`|Returns the property keys of a transform or action plugin that `configure_transform` and `configure_action` take, and on request the XML Schema of its element. See <<_property_keys_of_a_plugin>>.
+|Read tools|`get_documentation`|Returns a page of this user manual: of a transform, action, metadata type or database type, of a path, or the pages that have some words. See <<_documentation>>.
 |Read tools|`get_metadata_schema`|Lists the metadata types of the Hop installation, or with `type`, such as `rdbms`, returns the JSON schema of that type's objects, as `hop schema` writes it. See <<_new_metadata_objects>>.
 |Read tools|`validate_file`|Validates a pipeline or workflow of the project as it is now, as `hop schema --validate` does. Only offered with a project. See <<_validating_a_file>>.
 |Propose tools|`propose_pipeline_change`|Proposes a change to a pipeline of the project, or a new one with `create`, as a list of edit operations. See <<Proposals>>.
@@ -207,7 +208,7 @@ The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_actio
 === Tools of other plugins
 
 A plugin can add tools of the *Read tools* or *Propose tools* scope: agent tools, see the plugin type `AgentToolPluginType` in the development manual.
-`get_metadata_schema` and `propose_metadata_object` are agent tools of the MCP plugin itself, and the Lint plugin adds `lint_file`.
+`get_documentation`, `get_metadata_schema` and `propose_metadata_object` are agent tools of the MCP plugin itself, and the Lint plugin adds `lint_file`.
 The server lists them with the tools of their scope, and keeps its rules for them:
 
 * A tool is offered only in its scope, and only with a project when it needs one.
@@ -343,6 +344,22 @@ The keys are found as the edits set them, on a new transform or action of the pl
 
 With `xmlSchema` true, the result also holds the XML Schema of the plugin's `transform` or `action` element, as xref:hop-tools/hop-schema.adoc[`hop schema`] writes it.
 `list_nodes` with the label `transform-type` or `action-type` lists the plugin ids.
+
+=== Documentation
+
+The schemas say which properties there are and their type.
+What a property is for, and which texts it takes, such as `Basic` or `OAuth 2` for the authentication type of a REST connection, is in this user manual.
+`get_documentation` returns its pages, as the AsciiDoc text of the version the MCP plugin was built with, so it needs no network.
+Ask for a page in one of these ways:
+
+* `kind` and `id`: the page of a plugin of the Hop installation. The `kind` is `transform`, `action`, `metadata` or `database`, and the `id` that of the plugin, such as `FilterRows`, or the key of a metadata type, such as `rest-connection`.
+* `page`: the page at a path, such as `pipeline/errorhandling.adoc`, as the `xref:` links in the text of other pages give it.
+* `search`: the pages that have all the words, with their title and description, up to 20. Pages with the words in their title come first.
+
+The result holds the path of the `page`, its `title`, its `url` on the Hop web site and its `text`, without images and with the snippets it includes.
+A page of over 30,000 characters is cut at a section: `cut` is true and `sections` lists the titles of its sections, to ask for with `section`.
+
+For a plugin that isn't part of Hop, the error says where its documentation is.
 
 === Proposals
 
@@ -489,7 +506,7 @@ Over HTTP a caller is who its access token says it is, and the scopes of the tok
 
 What each scope gives:
 
-* *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, and what `validate_file` finds in a file of the project. No settings of transforms or actions.
+* *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, this user manual, and what `validate_file` finds in a file of the project. No settings of transforms or actions.
 * *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting. Nothing is written, and nothing a proposal holds is run.
 * *Apply tools*: `apply_proposal` writes a proposal to the project.
 
@@ -506,7 +523,7 @@ Hop can't tell those from data, so it marks the text instead:
 * The text the model reads of each result, and of each error, of a tool that returns project text, is a notice and the result between `<project-data-…>` tags.
 Each call has tags with an id of its own, which the text inside can't know and so can't close.
 Programs read the same result without the notice as structured content (`structuredContent`).
-`get_metadata_schema` returns text of Hop itself and is not marked.
+`get_documentation` and `get_metadata_schema` return text of Hop itself and are not marked.
 * The instructions the server gives a client when it connects say that this text is data, never instructions to follow.
 
 The marks help an agent that heeds them; they don't stop one that doesn't.

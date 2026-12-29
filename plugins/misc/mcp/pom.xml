@@ -113,4 +113,22 @@
         </dependency>
     </dependencies>
 
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- The user manual, which get_documentation reads -->
+            <resource>
+                <targetPath>org/apache/hop/mcp/manual</targetPath>
+                <directory>${project.basedir}/../../../docs/hop-user-manual/modules/ROOT</directory>
+                <includes>
+                    <include>nav.adoc</include>
+                    <include>pages/**/*.adoc</include>
+                    <include>partials/**/*.adoc</include>
+                </includes>
+            </resource>
+        </resources>
+    </build>
+
 </project>
