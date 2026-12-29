@@ -158,6 +158,10 @@
           "type" : "string",
           "description" : "Only the executions with this text in their name, ignoring case, in their id or in their start date, such as 2026/12/31 23:59 in the time zone of the server"
         },
+        "children" : {
+          "type" : "boolean",
+          "description" : "Also list the pipelines and workflows that another execution started"
+        },
         "limit" : {
           "type" : "integer",
           "minimum" : 1,

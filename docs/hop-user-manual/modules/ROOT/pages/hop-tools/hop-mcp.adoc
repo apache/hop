@@ -188,7 +188,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Read tools|`get_component_schema`|Returns the property keys of a transform or action plugin that `configure_transform` and `configure_action` take, and on request the XML Schema of its element. See <<_property_keys_of_a_plugin>>.
 |Read tools|`get_metadata_schema`|Lists the metadata types of the Hop installation, or with `type`, such as `rdbms`, returns the JSON schema of that type's objects, as `hop schema` writes it. See <<_new_metadata_objects>>.
 |Read tools|`validate_file`|Validates a pipeline or workflow of the project as it is now, as `hop schema --validate` does. Only offered with a project. See <<_validating_a_file>>.
-|Read tools|`list_executions`|Lists the newest executions of the pipelines and workflows of the project, with their status and times. Takes `type`, `status`, `text` and `limit`. Only offered with a project. See <<_executions>>.
+|Read tools|`list_executions`|Lists the newest executions of the pipelines and workflows of the project, with their status and times. Takes `type`, `status`, `text`, `children` and `limit`. Only offered with a project. See <<_executions>>.
 |Read tools|`get_execution`|Returns one execution by id: the row counts of its transforms, what kind of failure it had and where that started, and with `children` what it started. Only offered with a project.
 |Propose tools|`propose_pipeline_change`|Proposes a change to a pipeline of the project, or a new one with `create`, as a list of edit operations. See <<Proposals>>.
 |Propose tools|`propose_workflow_change`|The same for a workflow.
@@ -309,7 +309,11 @@ Both tools take the name of the `location`, which can be left out when the proje
 
 `list_executions` returns the newest executions first, 50 of them unless `limit` says otherwise, and `more` when there can be older ones.
 `type` is `pipeline` or `workflow`, `status` is `failed`, `running` or `finished`, and `text` is part of the name, the id or the start date, such as `2026/12/31`.
-It leaves out what an execution started, such as the pipelines of a workflow: `get_execution` gives those.
+It leaves out what another execution started, such as the pipelines of a workflow: `get_execution` gives what a listed execution started, and with `children` true they are listed as well, each with the `parentId` of the execution that started it.
+
+Ask for the children to find every failure.
+When the run configuration of a workflow names no location, or its file is one of the *Excluded files*, the workflow isn't listed, but a pipeline it started can still be recorded, and nothing else leads to it.
+A File location lists no children, and neither does a Remote location when the location on the server is a File location: the result has a `note` that says so, and such a pipeline can only be read by its id.
 
 [source,json]
 ----

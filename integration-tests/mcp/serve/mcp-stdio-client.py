@@ -413,7 +413,8 @@ def read_parts(client):
 
 
 def executions(client):
-    """The script ran load-orders.hpl, which can't connect, and old-load.hpl, which is excluded."""
+    """The script ran load-orders.hpl, which can't connect, old-load.hpl, which is excluded, and
+    load-orders.hpl again from a workflow whose own run isn't recorded."""
     error, listed = client.call("list_executions", {})
     runs = [] if error else listed["executions"]
     check(not error and listed["location"] == "executions" and listed["more"] is False
@@ -422,6 +423,11 @@ def executions(client):
           "list_executions lists the run of load-orders.hpl only: %s" % listed)
     if len(runs) != 1:
         return None
+    error, listed = client.call("list_executions", {"status": "failed", "children": True})
+    children = [] if error else [run for run in listed["executions"] if "parentId" in run]
+    check(not error and [run["name"] for run in listed["executions"]] == ["load-orders"] * 2
+          and len(children) == 1 and children[0]["id"] != runs[0]["id"],
+          "list_executions with children lists the run that the workflow started: %s" % listed)
     error, run = client.call("get_execution", {"id": runs[0]["id"]})
     failure = {} if error else run.get("failure", {})
     check(not error and run["runConfiguration"] == "recorded"

@@ -1,8 +1,8 @@
 {
   "executionInfoLocation": {
-    "local-folder": {
-      "pluginName": "File location",
-      "pluginId": "local-folder",
+    "caching-file-location": {
+      "pluginName": "Caching File location",
+      "pluginId": "caching-file-location",
       "rootFolder": "${PROJECT_HOME}/output/executions",
       "createParentFolder": true
     }

@@ -107,6 +107,14 @@ for pipeline in subject/load-orders archive/old-load; do
     failures=$((failures + 1))
   fi
 done
+# The run of this workflow isn't recorded, but that of the pipeline it starts is
+sed 's#&lt;run_configuration&gt;local&lt;#&lt;run_configuration&gt;recorded&lt;#' \
+  "$PROJECT_DIR/subject/run-load.hwf" &gt; "$PROJECT_DIR/output/run-load-recorded.hwf"
+if "$HOP_CLI" run -j default -r local -f "$PROJECT_DIR/output/run-load-recorded.hwf" \
+  &gt; "$PROJECT_DIR/output/serve-run-load.log" 2&gt;&amp;1; then
+  echo "FAIL: run-load-recorded.hwf connected to a warehouse"
+  failures=$((failures + 1))
+fi
 
 echo "=== serve with the read tools ==="
 if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" read -- "$HOP_CLI" mcp serve -n default -j default; then

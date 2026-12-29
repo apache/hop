@@ -45,6 +45,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -173,6 +174,44 @@ class McpExecutionToolsTest {
     }
   }
 
+  /** A location on a server that lists {@link #CHILD}, or nothing when that is null. */
+  @ExecutionInfoLocationPlugin(
+      id = "mcp-test-remote",
+      name = "Remote test location",
+      description = "")
+  public static class ServerLocation extends RemoteExecutionInfoLocation {
+    static final AtomicReference<Execution> CHILD = new AtomicReference<>();
+
+    public ServerLocation() {
+      setPluginId("mcp-test-remote");
+    }
+
+    @Override
+    public ServerLocation clone() {
+      return new ServerLocation();
+    }
+
+    @Override
+    public void initialize(IVariables variables, IHopMetadataProvider metadataProvider) {
+      // There is no server to look up
+    }
+
+    @Override
+    public List<String> getExecutionIds(boolean includeChildren, int limit) {
+      return CHILD.get() == null ? List.of() : List.of(CHILD.get().getId());
+    }
+
+    @Override
+    public Execution getExecution(String executionId) {
+      return CHILD.get();
+    }
+
+    @Override
+    public ExecutionState getExecutionState(String executionId) {
+      return finished(CHILD.get());
+    }
+  }
+
   /** Answers a list without a text only when {@link #ANSWER} says so. */
   @ExecutionInfoLocationPlugin(id = "mcp-test-slow", name = "Slow test location", description = "")
   public static class SlowLocation extends FileExecutionInfoLocation {
@@ -239,6 +278,7 @@ class McpExecutionToolsTest {
     ExecutionInfoLocationPluginType.getInstance()
         .registerClassPathPlugin(WithoutFilesLocation.class);
     ExecutionInfoLocationPluginType.getInstance().registerClassPathPlugin(SlowLocation.class);
+    ExecutionInfoLocationPluginType.getInstance().registerClassPathPlugin(ServerLocation.class);
   }
 
   @BeforeEach
@@ -590,6 +630,96 @@ class McpExecutionToolsTest {
     assertTrue(
         refused(() -> tools().getExecution(Map.of("id", load.getId())))
             .startsWith("There is no execution of a pipeline or workflow with id '"));
+  }
+
+  /**
+   * Nothing leads to a pipeline when the workflow that started it wasn't recorded, as its run
+   * configuration names no location, or when the file of that workflow is excluded.
+   */
+  @Test
+  void whatAnotherExecutionStartedIsListedOnRequest() throws Exception {
+    Execution nightly =
+        execution(ExecutionType.Workflow, "nightly", home.resolve("nightly.hwf").toString(), 0);
+    Execution orders = startedBy(nightly.getId(), pipeline("orders", 1));
+    String notRecorded = UUID.randomUUID().toString();
+    Execution customers = startedBy(notRecorded, pipeline("customers", 2));
+    record(
+        "local",
+        Location.CACHING.in(tempDir.resolve("executions")),
+        location -> {
+          record(location, nightly, finished(nightly));
+          record(location, orders, finished(orders));
+          record(location, customers, failed(customers, transformFailure(customers)));
+        });
+
+    // An empty list says that it isn't all there is
+    JsonNode result = json(tools().listExecutions(Map.of("status", "failed")));
+    assertEquals(0, result.path("executions").size(), result.toString());
+    assertTrue(result.path("note").asText().contains("'children'"), result.toString());
+
+    result = json(tools().listExecutions(Map.of("status", "failed", "children", true)));
+    assertEquals(List.of("customers"), texts(result.path("executions"), "name"));
+    assertEquals(notRecorded, result.path("executions").get(0).path("parentId").asText());
+    assertFalse(result.path("more").asBoolean(true), result.toString());
+    assertFalse(result.has("note"), result.toString());
+
+    result = json(tools().listExecutions(Map.of("children", true)));
+    JsonNode executions = result.path("executions");
+    assertEquals(
+        List.of("customers", "nightly", "orders"),
+        texts(executions, "name").stream().sorted().toList());
+    JsonNode listed = executions.get(texts(executions, "name").indexOf("orders"));
+    assertEquals(nightly.getId(), listed.path("parentId").asText());
+    listed = executions.get(texts(executions, "name").indexOf("nightly"));
+    assertFalse(listed.has("parentId"), listed.toString());
+
+    McpExecutionTools excluding = tools("nightly\\.hwf");
+    assertEquals(List.of(), listed(excluding));
+    assertEquals(
+        List.of("customers", "orders"),
+        listed(excluding, "children", true).stream().sorted().toList());
+    assertEquals(List.of("nightly"), listed(tools()));
+  }
+
+  @Test
+  void aFileLocationSaysThatItListsNoChildren() throws Exception {
+    Execution orders = startedBy(UUID.randomUUID().toString(), pipeline("orders", 0));
+    Execution customers = pipeline("customers", 1);
+    record(
+        "files",
+        Location.FILES.in(tempDir.resolve("executions")),
+        location -> {
+          record(location, orders, failed(orders, transformFailure(orders)));
+          record(location, customers, finished(customers));
+        });
+    // The location on the server can be a File location: only a child in the list tells it isn't
+    location("remote", new ServerLocation());
+    ServerLocation.CHILD.set(null);
+
+    for (String name : List.of("files", "remote")) {
+      JsonNode result = json(tools().listExecutions(Map.of("location", name, "children", true)));
+      assertTrue(
+          result.path("note").asText().startsWith("A File location, here or behind a Remote"),
+          result.toString());
+    }
+    ServerLocation.CHILD.set(orders);
+    JsonNode remote = json(tools().listExecutions(Map.of("location", "remote", "children", true)));
+    assertEquals(List.of("orders"), texts(remote.path("executions"), "name"));
+    assertFalse(remote.has("note"), remote.toString());
+
+    assertEquals(List.of("customers"), listed(tools(), "location", "files", "children", true));
+    assertEquals(
+        "orders",
+        json(tools().getExecution(Map.of("location", "files", "id", orders.getId())))
+            .path("name")
+            .asText());
+    // Nobody asked for the children
+    assertFalse(json(tools().listExecutions(Map.of("location", "files"))).has("note"));
+  }
+
+  private static Execution startedBy(String parentId, Execution execution) {
+    execution.setParentId(parentId);
+    return execution;
   }
 
   private static Execution action(Execution workflow, String name, int seconds) {

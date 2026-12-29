@@ -56,6 +56,8 @@ import org.apache.hop.execution.IExecutionInfoLocation;
 import org.apache.hop.execution.IExecutionSelector;
 import org.apache.hop.execution.LastPeriod;
 import org.apache.hop.execution.ListedExecution;
+import org.apache.hop.execution.local.FileExecutionInfoLocation;
+import org.apache.hop.execution.remote.RemoteExecutionInfoLocation;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.harvest.McpHarvester;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
@@ -109,6 +111,8 @@ public final class McpExecutionTools {
   private static final String CHILDREN = "children";
   private static final String FAILURE = "failure";
   private static final String STARTED_AT = "startedAt";
+  private static final String PARENT_ID = "parentId";
+  private static final String NOTE = "note";
 
   private static final String FAILED = "failed";
   private static final String RUNNING = "running";
@@ -165,9 +169,12 @@ public final class McpExecutionTools {
                 + " (startedAt and endedAt, in UTC), how long it took, and the path of its file"
                 + " when that is in the project. One that hasn't ended has secondsSinceUpdate: Hop"
                 + " updates a running execution every few seconds, so one that wasn't updated for"
-                + " minutes was most likely killed. The pipelines and workflows an execution"
-                + " started aren't listed: get_execution gives them. 'more' says that there can be"
-                + " older ones.",
+                + " minutes was most likely killed. What another execution started, such as the"
+                + " pipelines of a workflow, is only listed with children, and has the parentId of"
+                + " that execution. Ask for the children to find every failure: a pipeline can be"
+                + " recorded while the workflow that started it isn't, and nothing else leads to it"
+                + " then. A File location, here or behind a Remote location, lists no children, and"
+                + " a note says so. 'more' says that there can be older ones.",
             """
             {"type": "object",
              "properties": {
@@ -176,6 +183,7 @@ public final class McpExecutionTools {
                "status": {"type": "string", "enum": ["failed", "running", "finished"],
                  "description": "A failed execution can be a finished one as well"},
                "text": {"type": "string", "description": "%s"},
+               "children": {"type": "boolean", "description": "%s"},
                "limit": {"type": "integer", "minimum": 1, "maximum": %d,
                  "description": "The most executions to return, %d by default"}}}
             """
@@ -184,6 +192,7 @@ public final class McpExecutionTools {
                     "Only the executions with this text in their name, ignoring case, in their id"
                         + " or in their start date, such as 2026/12/31 23:59 in the time zone of"
                         + " the server",
+                    "Also list the pipelines and workflows that another execution started",
                     MAX_LIST_LIMIT,
                     DEFAULT_LIST_LIMIT),
             this::listExecutions),
@@ -265,13 +274,13 @@ public final class McpExecutionTools {
             arguments, TYPE, List.of(McpProposeTools.TYPE_PIPELINE, McpProposeTools.TYPE_WORKFLOW));
     String status = choice(arguments, STATUS, List.of(FAILED, RUNNING, FINISHED));
     Object text = arguments.get(TEXT);
+    boolean children = McpTools.bool(arguments, CHILDREN, false);
     int limit =
         Math.clamp(McpTools.integer(arguments, LIMIT, DEFAULT_LIST_LIMIT), 1, MAX_LIST_LIMIT);
     ServedSelector selector =
         new ServedSelector(
             new DefaultExecutionSelector(
-                // Not every location can list what an execution started
-                true,
+                !children,
                 FAILED.equals(status),
                 RUNNING.equals(status),
                 FINISHED.equals(status),
@@ -293,15 +302,41 @@ public final class McpExecutionTools {
               execution = location.getExecution(execution.getId());
             }
             if (execution != null && isRun(execution) && isServed(execution)) {
-              executions.add(summary(execution, listed.state()));
+              Map<String, Object> summary = summary(execution, listed.state());
+              putText(summary, PARENT_ID, execution.getParentId());
+              executions.add(summary);
             }
           }
           Map<String, Object> result = new LinkedHashMap<>();
           result.put(LOCATION, locationName);
           result.put("executions", executions);
           result.put("more", listing.more());
+          if (children && canMissChildren(location, executions)) {
+            result.put(
+                NOTE,
+                "A File location, here or behind a Remote location, doesn't list what another"
+                    + " execution started: get_execution gives what a listed execution started, but"
+                    + " one whose parent isn't listed can't be found");
+          } else if (!children && executions.isEmpty()) {
+            result.put(
+                NOTE,
+                "What another execution started isn't listed: set 'children' to true to look for"
+                    + " that as well");
+          }
           return result;
         });
+  }
+
+  /**
+   * Whether a list with children has none because the location can't list them. A File location
+   * only gives {@link DefaultExecutionSelector#listNewestExecutions} the executions that nothing
+   * started; a Remote location gives what the one on the server does, which can be a File location.
+   */
+  private static boolean canMissChildren(
+      IExecutionInfoLocation location, List<Map<String, Object>> executions) {
+    return (location instanceof FileExecutionInfoLocation
+            || location instanceof RemoteExecutionInfoLocation)
+        && executions.stream().noneMatch(execution -> execution.containsKey(PARENT_ID));
   }
 
   Map<String, Object> getExecution(Map<String, Object> arguments) throws HopException {
@@ -320,7 +355,7 @@ public final class McpExecutionTools {
           if (execution.getLogLevel() != null) {
             result.put("logLevel", execution.getLogLevel().getCode());
           }
-          putText(result, "parentId", execution.getParentId());
+          putText(result, PARENT_ID, execution.getParentId());
           if (state != null) {
             if (state.getRejectedRows() > 0) {
               result.put(ExecutionState.DETAIL_REJECTED_ROWS, state.getRejectedRows());
@@ -371,7 +406,7 @@ public final class McpExecutionTools {
           putLines(result, redactLog(log, secrets).lines().toList(), offset, limit);
           if (log.length() >= READ_LOG_CHARACTERS) {
             result.put(
-                "note",
+                NOTE,
                 "Hop reads no more than the first "
                     + READ_LOG_CHARACTERS
                     + " characters of a log: the end of this one is missing");
