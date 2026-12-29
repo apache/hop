@@ -168,7 +168,7 @@ public class WebServer {
               .transport(Constraint.Transport.ANY);
 
       ConstraintSecurityHandler securityHandler = new ConstraintSecurityHandler();
-      securityHandler.setAuthenticationType(Authenticator.BASIC_AUTH);
+      securityHandler.setAuthenticator(LoginEncoding.authenticator());
 
       // basic authentication
       if (System.getProperty("loginmodulename") != null
@@ -185,7 +185,7 @@ public class WebServer {
           UserStore userStore = new UserStore();
           userStore.addUser(
               hopServer.getUsername(),
-              new Password(hopServer.getPassword()),
+              new Password(LoginEncoding.decode(hopServer.getPassword())),
               new String[] {"default"});
           hashLoginService.setUserStore(userStore);
         } else {
@@ -193,7 +193,7 @@ public class WebServer {
             passwordFile = Const.getHopLocalServerPasswordFile();
           }
           hashLoginService = new HashLoginService("Hop");
-          PropertyUserStore userStore = new PropertyUserStore();
+          PropertyUserStore userStore = LoginEncoding.userStore();
           userStore.setConfig(ResourceFactory.of(server).newResource(passwordFile));
           hashLoginService.setUserStore(userStore);
         }
