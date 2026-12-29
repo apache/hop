@@ -351,7 +351,11 @@ public abstract class Workflow extends Variables
       this.workflowTracker.setWorkflowFilename(workflowMeta.getFilename());
 
       executionStartDate = new Date();
-      setStopped(false);
+      // Only a run before this one leaves its stop behind. On the first run it is a stop of this
+      // one, that came while the engine was getting ready.
+      if (isInitialized()) {
+        setStopped(false);
+      }
       setFinished(false);
       setInitialized(true);
 
@@ -578,7 +582,6 @@ public abstract class Workflow extends Variables
       log.snap(Metrics.METRIC_WORKFLOW_START);
 
       setFinished(false);
-      setStopped(false);
       claimedJoins.clear();
       HopEnvironment.setExecutionInformation(this);
 
@@ -716,7 +719,8 @@ public abstract class Workflow extends Variables
 
         ActionStart jes = (ActionStart) startpoint.getAction();
         boolean repeat = jes.isRepeat() && !ActionStart.isRepeatIgnored(this);
-        while ((repeat || isFirst) && !isStopped()) {
+        // The first time also when it was stopped while it started: the result says so then
+        while (isFirst || (repeat && !isStopped())) {
           isFirst = false;
           res =
               executeFromStart(
