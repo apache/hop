@@ -20,6 +20,7 @@ package org.apache.hop.www;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -37,6 +38,7 @@ import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.owasp.encoder.Encode;
 
 class StartPipelineServletTest {
@@ -67,6 +69,26 @@ class StartPipelineServletTest {
 
     startPipelineServlet.doGet(mockHttpServletRequest, mockHttpServletResponse);
     assertFalse(ServletTestUtils.hasBadText(ServletTestUtils.getInsideOfTag("H1", out.toString())));
+  }
+
+  /** A pipeline that was stopped while it waited on the server can still be started. */
+  @Test
+  void aStopFromBeforeTheStartIsCleared() throws Exception {
+    HopLogStore.init();
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+    Pipeline pipeline = mock(Pipeline.class);
+    when(pipeline.getLogChannelId()).thenReturn("test");
+    when(request.getContextPath()).thenReturn(StartPipelineServlet.CONTEXT_PATH);
+    when(request.getParameter(anyString())).thenReturn("Y");
+    when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
+    when(mockPipelineMap.getPipeline(any(HopServerObjectEntry.class))).thenReturn(pipeline);
+
+    startPipelineServlet.doGet(request, response);
+
+    InOrder order = inOrder(pipeline);
+    order.verify(pipeline).setStopped(false);
+    order.verify(pipeline).execute();
   }
 
   @Test

@@ -353,6 +353,9 @@ public abstract class Pipeline
 
   private boolean preparedWithoutWorkers;
 
+  /** This isn't the first time that this pipeline is prepared. */
+  private boolean preparedBefore;
+
   @Getter @Setter private Map<String, List<PerformanceSnapShot>> transformPerformanceSnapShots;
 
   /** The transform performance snapshot timer. */
@@ -723,6 +726,12 @@ public abstract class Pipeline
 
   private void prepareExecutionInternal() throws HopException {
     preparedWithoutWorkers = false;
+    if (preparedBefore) {
+      // Only a run before this one leaves its stop behind. On the first run it is a stop of this
+      // one, that came while the engine was getting ready.
+      setStopped(false);
+    }
+    preparedBefore = true;
     setPreparing(true);
     failures.clear();
     runFailure = null;
@@ -1420,7 +1429,9 @@ public abstract class Pipeline
     // Once-per-run work of the transforms (truncate a table, create it ...): on one copy, before
     // any copy reads a row
     try {
-      TransformPrepareOnce.prepare(this);
+      if (!isStopRequested()) {
+        TransformPrepareOnce.prepare(this);
+      }
     } catch (HopException e) {
       log.logError(e.getMessage(), e);
       disposeInitializedTransforms();
@@ -1675,7 +1686,13 @@ public abstract class Pipeline
     //
     setFinished(false);
     setPaused(false);
-    setStopped(false);
+    if (isStopRequested()) {
+      // Stopped while it was getting ready. The transforms that were created after the stop don't
+      // know that yet.
+      for (TransformMetaDataCombi combi : transforms) {
+        combi.transform.setStopped(true);
+      }
+    }
 
     pipelineWaitUntilFinishedBlockingQueue = new ArrayBlockingQueue<>(10);
 
@@ -2293,6 +2310,11 @@ public abstract class Pipeline
       }
       fireExecutionStoppedListeners();
     }
+  }
+
+  /** Whether this run is stopped, also when {@link #stopAll()} is still busy with that. */
+  private boolean isStopRequested() {
+    return isAlreadyStopped.get() || isStopped();
   }
 
   public void stopTransform(TransformMetaDataCombi combi, boolean safeStop) {
@@ -3340,6 +3362,10 @@ public abstract class Pipeline
   }
 
   public void setStopped(boolean stopped) {
+    if (!stopped) {
+      // Else the next stop would be taken for a repeated one
+      isAlreadyStopped.set(false);
+    }
     status.updateAndGet(v -> stopped ? v | STOPPED.mask : (BIT_STATUS_SUM ^ STOPPED.mask) & v);
   }
 

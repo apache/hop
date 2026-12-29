@@ -263,9 +263,10 @@ class PipelineExecutionContextTest {
 
   private void joinWorkers(final ProbeMeta meta) throws InterruptedException {
     // waitUntilFinished publishes completion before the worker's outer activation scope closes.
+    // A worker that is stopped before its first row only disposes its transform.
     for (final var thread :
         meta.visits.stream()
-            .filter(v -> v.phase().equals("run"))
+            .filter(v -> v.phase().equals("run") || v.phase().equals("dispose"))
             .map(Visit::thread)
             .distinct()
             .toList()) {
