@@ -276,6 +276,55 @@ class WorkflowTest {
     }
   }
 
+  /** A Hop server stops a workflow that waits when it is asked to: there is no result then. */
+  @Test
+  void aWorkflowThatWasStoppedBeforeItRanHasAStatus() {
+    LocalWorkflowEngine engine = repeatingWorkflow(ActionStart.INTERVAL);
+    engine.stopExecution();
+
+    assertNull(engine.getResult());
+    assertEquals(Pipeline.STRING_STOPPED, engine.getStatusDescription());
+  }
+
+  /** Someone can ask how it went as soon as the workflow says that it is finished. */
+  @Test
+  void aWorkflowThatIsFinishedHasItsResult() {
+    AtomicReference<String> statusWhenFinished = new AtomicReference<>();
+    AtomicReference<Result> resultWhenFinished = new AtomicReference<>();
+    WorkflowMeta meta = repeatingWorkflow(ActionStart.INTERVAL).getWorkflowMeta();
+    LocalWorkflowEngine engine =
+        new LocalWorkflowEngine(meta) {
+          @Override
+          public void setFinished(boolean finished) {
+            super.setFinished(finished);
+            if (finished) {
+              resultWhenFinished.set(getResult());
+              statusWhenFinished.set(getStatusDescription());
+            }
+          }
+        };
+    engine.setVariable(Const.HOP_IGNORE_START_REPEAT, "Y");
+
+    Result result = assertTimeoutPreemptively(Duration.ofSeconds(30), engine::startExecution);
+
+    assertSame(result, resultWhenFinished.get());
+    assertEquals(Pipeline.STRING_FINISHED, statusWhenFinished.get());
+  }
+
+  @Test
+  void theStatusTellsOfErrors() {
+    LocalWorkflowEngine engine = repeatingWorkflow(ActionStart.INTERVAL);
+    Result result = new Result();
+    result.setNrErrors(1);
+    engine.setResult(result);
+    engine.setFinished(true);
+    assertEquals(Pipeline.STRING_FINISHED_WITH_ERRORS, engine.getStatusDescription());
+
+    engine.setFinished(false);
+    engine.stopExecution();
+    assertEquals(Pipeline.STRING_STOPPED_WITH_ERRORS, engine.getStatusDescription());
+  }
+
   private static LocalWorkflowEngine repeatingWorkflow(int schedulerType) {
     WorkflowMeta meta = new WorkflowMeta();
     meta.setName("start-repeat-test");
@@ -340,54 +389,5 @@ class WorkflowTest {
     assertTimeoutPreemptively(Duration.ofSeconds(30), engine::startExecution);
 
     assertEquals(3, countedRuns.get());
-  }
-
-  /** A Hop server stops a workflow that waits when it is asked to: there is no result then. */
-  @Test
-  void aWorkflowThatWasStoppedBeforeItRanHasAStatus() {
-    LocalWorkflowEngine engine = repeatingWorkflow(ActionStart.INTERVAL);
-    engine.stopExecution();
-
-    assertNull(engine.getResult());
-    assertEquals(Pipeline.STRING_STOPPED, engine.getStatusDescription());
-  }
-
-  /** Someone can ask how it went as soon as the workflow says that it is finished. */
-  @Test
-  void aWorkflowThatIsFinishedHasItsResult() {
-    AtomicReference<String> statusWhenFinished = new AtomicReference<>();
-    AtomicReference<Result> resultWhenFinished = new AtomicReference<>();
-    WorkflowMeta meta = repeatingWorkflow(ActionStart.INTERVAL).getWorkflowMeta();
-    LocalWorkflowEngine engine =
-        new LocalWorkflowEngine(meta) {
-          @Override
-          public void setFinished(boolean finished) {
-            super.setFinished(finished);
-            if (finished) {
-              resultWhenFinished.set(getResult());
-              statusWhenFinished.set(getStatusDescription());
-            }
-          }
-        };
-    engine.setVariable(Const.HOP_IGNORE_START_REPEAT, "Y");
-
-    Result result = assertTimeoutPreemptively(Duration.ofSeconds(30), engine::startExecution);
-
-    assertSame(result, resultWhenFinished.get());
-    assertEquals(Pipeline.STRING_FINISHED, statusWhenFinished.get());
-  }
-
-  @Test
-  void theStatusTellsOfErrors() {
-    LocalWorkflowEngine engine = repeatingWorkflow(ActionStart.INTERVAL);
-    Result result = new Result();
-    result.setNrErrors(1);
-    engine.setResult(result);
-    engine.setFinished(true);
-    assertEquals(Pipeline.STRING_FINISHED_WITH_ERRORS, engine.getStatusDescription());
-
-    engine.setFinished(false);
-    engine.stopExecution();
-    assertEquals(Pipeline.STRING_STOPPED_WITH_ERRORS, engine.getStatusDescription());
   }
 }
