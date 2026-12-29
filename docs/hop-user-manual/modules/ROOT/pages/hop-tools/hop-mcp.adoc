@@ -309,9 +309,11 @@ It returns the keys that `configure_transform` and `configure_action` set, which
   "pluginId": "TableInput",
   "name": "Table input",
   "properties": [
-    { "key": "connection", "type": "text" },
+    { "key": "connection", "type": "text", "metadataType": "rdbms" },
     { "key": "execute_each_row", "type": "boolean" },
-    { "key": "sql", "type": "text" }
+    { "key": "limit", "type": "text", "default": "0" },
+    { "key": "use_named_parameters", "type": "boolean", "default": true,
+      "description": "Enable this option to bind incoming fields with named {fieldName} parameters in SQL." }
   ],
   "otherKeys": []
 }
@@ -321,7 +323,14 @@ A `type` is `text`, `boolean`, `integer`, `number`, `enum` or `list`; an enum li
 A dotted key, such as `file.name`, sets a property of a nested object.
 `otherKeys` are properties these edits can't set, such as maps: change those with `replace_transform` or `replace_action`.
 
+What else the plugin tells about a key is there too:
+
+* `description`: what it is for.
+* `default`: what a new transform or action has. A key without one is empty, or false.
+* `metadataType`: its value is the name of a metadata object of this type, such as a database connection for `rdbms`.
+
 A `list`, such as the fields of Add constants, has `items`: their `type`, or for an object the keys of its `properties`.
+An object in an item, such as the value of a condition of Filter rows, has the type `object` and `properties` as well, and is given as a JSON object.
 The edits take a list as a JSON array that replaces the whole list.
 The items and their values are written as in the XML of the file, as `get_transform` and `get_action` show them: a data type by its name, such as `Integer`, and an enum as the file holds it.
 For example, `configure_transform` with these `properties` gives an Add constants transform two fields:
@@ -340,6 +349,7 @@ A list goes by the tag around its items, such as `fields` for `<fields><field>`,
 An item with a key its properties don't have, or a value they don't take, isn't set, and nor is the rest of the list.
 A plugin without keys gets a `note` that says so.
 The keys are found as the edits set them, on a new transform or action of the plugin, so every key the tool lists is one the edits set, given a value the plugin takes: some plugins only take certain texts, such as `csv` or `json` for the `data_type` of Snowflake bulk loader.
+A key whose value the plugin doesn't take, and one the file of the transform or action doesn't hold, is reported as not set.
 
 With `xmlSchema` true, the result also holds the XML Schema of the plugin's `transform` or `action` element, as xref:hop-tools/hop-schema.adoc[`hop schema`] writes it.
 `list_nodes` with the label `transform-type` or `action-type` lists the plugin ids.

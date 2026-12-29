@@ -18,7 +18,9 @@
 package org.apache.hop.core.edit;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,6 +31,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IEnumHasCode;
 import org.apache.hop.metadata.api.IEnumHasCodeAndDescription;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.api.IIntCodeConverter;
 import org.apache.hop.metadata.util.ReflectionUtil;
 
 /**
@@ -42,7 +45,8 @@ import org.apache.hop.metadata.util.ReflectionUtil;
  *   <li>text;
  *   <li>booleans: {@code Y}, {@code yes}, {@code true} or {@code 1}, and {@code N}, {@code no},
  *       {@code false} or {@code 0};
- *   <li>integers, longs and doubles;
+ *   <li>integers, longs and doubles; an integer the file holds as a code, such as the search scope
+ *       of LDAP input, by that code or by its number;
  *   <li>enums: by code, then by description for an {@link IEnumHasCodeAndDescription}, then by
  *       constant name;
  *   <li>lists, from a JSON array that replaces the whole list. An item is a JSON object with the
@@ -50,8 +54,8 @@ import org.apache.hop.metadata.util.ReflectionUtil;
  *       pipeline or workflow file: see {@link MetadataPropertyLists}.
  * </ul>
  *
- * <p>Other types, such as maps, and values that do not convert are not set: {@link #set} returns
- * their keys.
+ * <p>Other types, such as maps, values that do not convert or that the plugin doesn't take, and
+ * properties the file doesn't hold are not set: {@link #set} returns their keys.
  */
 public final class MetadataPropertySetter {
 
@@ -121,11 +125,13 @@ public final class MetadataPropertySetter {
     }
     String[] parts = path.split("\\.");
     Object current = target;
+    HopMetadataProperty holder = null;
     for (int i = 0; i < parts.length - 1; i++) {
       Field field = findPropertyField(current.getClass(), parts[i]);
-      if (field == null) {
+      if (field == null || !isStored(field, holder)) {
         return false;
       }
+      holder = field.getAnnotation(HopMetadataProperty.class);
       Object nested =
           ReflectionUtil.getFieldValue(current, field.getName(), isBooleanType(field.getType()));
       if (nested == null) {
@@ -139,7 +145,7 @@ public final class MetadataPropertySetter {
       current = nested;
     }
     Field leaf = findPropertyField(current.getClass(), parts[parts.length - 1]);
-    if (leaf == null) {
+    if (leaf == null || !isStored(leaf, holder)) {
       return false;
     }
     if (List.class.equals(leaf.getType())) {
@@ -152,12 +158,91 @@ public final class MetadataPropertySetter {
       ReflectionUtil.setFieldValue(current, leaf.getName(), leaf.getType(), list);
       return true;
     }
-    Object converted = convertValue(leaf.getType(), value);
+    HopMetadataProperty property = leaf.getAnnotation(HopMetadataProperty.class);
+    Object converted =
+        isCoded(leaf.getType(), property)
+            ? numberOf(property.intCodeConverter(), value.trim())
+            : convertValue(leaf.getType(), value);
     if (converted == null) {
       return false;
     }
+    Object before = valueOf(current, leaf);
     ReflectionUtil.setFieldValue(current, leaf.getName(), leaf.getType(), converted);
-    return true;
+    return isTaken(current, leaf, converted, before);
+  }
+
+  /**
+   * Whether a property took a value. The setter of a plugin can keep what there was when it doesn't
+   * know a value, as that of the operation of Zip file does.
+   */
+  private static boolean isTaken(Object owner, Field field, Object value, Object before) {
+    Object after;
+    try {
+      after = ReflectionUtil.getFieldValue(owner, field.getName(), isBooleanType(field.getType()));
+    } catch (HopException e) {
+      // Without a getter there is nothing to tell it by
+      return true;
+    }
+    // A property kept for older files can pass its value on and hold none, as in Ping
+    return after == null || value.equals(after) || !after.equals(before);
+  }
+
+  /** The value of a property, or null when it has none or can't be read. */
+  static Object valueOf(Object owner, Field field) {
+    try {
+      return ReflectionUtil.getFieldValue(owner, field.getName(), isBooleanType(field.getType()));
+    } catch (HopException e) {
+      return null;
+    }
+  }
+
+  /**
+   * Whether the XML of a file holds a property. It leaves out transient and volatile fields, and in
+   * an object the ones its own property leaves out, such as those of the file of JSON input that
+   * JSON input has itself.
+   *
+   * @param field the field of the property
+   * @param holder the property of the object it is in, null for the transform or action itself
+   */
+  static boolean isStored(Field field, HopMetadataProperty holder) {
+    if (Modifier.isTransient(field.getModifiers()) || Modifier.isVolatile(field.getModifiers())) {
+      return false;
+    }
+    if (holder == null) {
+      return true;
+    }
+    List<String> only = Arrays.asList(holder.serializeOnly());
+    HopMetadataProperty property = field.getAnnotation(HopMetadataProperty.class);
+    return (only.isEmpty() || only.contains(field.getName()))
+        && !Arrays.asList(holder.childKeysToIgnore()).contains(property.key());
+  }
+
+  /** Whether the file holds an integer as a code. */
+  static boolean isCoded(Class<?> type, HopMetadataProperty property) {
+    return (int.class.equals(type) || Integer.class.equals(type))
+        && property != null
+        && !IIntCodeConverter.None.class.equals(property.intCodeConverter());
+  }
+
+  /** The number of a code, or this number when it has a code; null when there is no such code. */
+  static Integer numberOf(Class<? extends IIntCodeConverter> converterClass, String value) {
+    try {
+      IIntCodeConverter converter = converterClass.getDeclaredConstructor().newInstance();
+      if (value.matches("[0-9]{1,9}")) {
+        int number = Integer.parseInt(value);
+        String code = converter.getCode(number);
+        return code != null && converter.getType(code) == number ? number : null;
+      }
+      for (String code : MetadataPropertyKeys.codes(converterClass)) {
+        if (code.equalsIgnoreCase(value)) {
+          return converter.getType(code);
+        }
+      }
+      return null;
+    } catch (Exception e) {
+      // Not a code of this converter
+      return null;
+    }
   }
 
   /**

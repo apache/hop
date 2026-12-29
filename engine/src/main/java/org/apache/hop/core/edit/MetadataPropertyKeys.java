@@ -28,7 +28,11 @@ import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.gui.plugin.GuiWidgetElement;
+import org.apache.hop.core.util.TranslateUtil;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
+import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IEnumHasCode;
 import org.apache.hop.metadata.api.IIntCodeConverter;
 import org.apache.hop.metadata.util.ReflectionUtil;
@@ -43,18 +47,40 @@ public final class MetadataPropertyKeys {
   /** How deep dotted keys reach into nested objects. */
   static final int MAX_DEPTH = 5;
 
+  /** A longer default, such as a script, is no value to show. */
+  private static final int MAX_DEFAULT_LENGTH = 200;
+
   /**
    * A property the setter can set.
    *
    * @param key the key, dotted for a property of a nested object, such as {@code file.name}
    * @param type the type of the property
    * @param password whether the property holds a password
-   * @param values the values an enum takes, or the codes of an integer an item of a list holds as a
+   * @param values the values an enum takes, or the codes of an integer that the file holds as a
    *     code, such as a data type by name; null for other types
    * @param items the items of a list, null for other types
+   * @param keys the keys of an object in an item of a list, without dots; null for other types. An
+   *     object that isn't in a list has no key of its own: its properties have dotted keys
+   * @param description what the property is for, when the plugin says so; else null
+   * @param defaultValue what it has in the target: a text, a number or a boolean; null when that is
+   *     nothing, false or a password
+   * @param propertyType what its value names, such as a database connection
    */
   public record Settable(
-      String key, Class<?> type, boolean password, List<String> values, Items items) {
+      String key,
+      Class<?> type,
+      boolean password,
+      List<String> values,
+      Items items,
+      Keys keys,
+      String description,
+      Object defaultValue,
+      HopMetadataPropertyType propertyType) {
+
+    /** A property without an object, a description or a default. */
+    public Settable(String key, Class<?> type, boolean password, List<String> values, Items items) {
+      this(key, type, password, values, items, null, null, null, HopMetadataPropertyType.NONE);
+    }
 
     /** A property that isn't a list, with the values the setter takes for an enum. */
     public Settable(String key, Class<?> type, boolean password) {
@@ -94,7 +120,7 @@ public final class MetadataPropertyKeys {
     List<Settable> settable = new ArrayList<>();
     List<String> other = new ArrayList<>();
     if (target != null) {
-      collect(target, "", new HashSet<>(), settable, other);
+      collect(target, "", null, target.getClass(), new HashSet<>(), settable, other);
     }
     settable.sort(Comparator.comparing(Settable::key, String.CASE_INSENSITIVE_ORDER));
     other.sort(String.CASE_INSENSITIVE_ORDER);
@@ -120,9 +146,15 @@ public final class MetadataPropertyKeys {
         || Double.class.equals(type);
   }
 
+  /**
+   * @param holder the property the current object is the value of, null for the target
+   * @param root the class of the target, whose plugin has the texts
+   */
   private static void collect(
       Object current,
       String prefix,
+      HopMetadataProperty holder,
+      Class<?> root,
       Set<Class<?>> path,
       List<Settable> settable,
       List<String> other) {
@@ -130,7 +162,7 @@ public final class MetadataPropertyKeys {
     path.add(clazz);
     for (Field field : ReflectionUtil.findAllFields(clazz)) {
       HopMetadataProperty property = field.getAnnotation(HopMetadataProperty.class);
-      if (property == null) {
+      if (property == null || !MetadataPropertySetter.isStored(field, holder)) {
         continue;
       }
       String key = keyOf(clazz, field);
@@ -142,9 +174,19 @@ public final class MetadataPropertyKeys {
       String fullKey = prefix + key;
       Class<?> type = field.getType();
       if (List.class.equals(type)) {
-        Items items = hasSetter(clazz, field) ? items(field, path.size()) : null;
+        Items items = hasSetter(clazz, field) ? items(field, root, path.size()) : null;
         if (items != null && setsAnEmptyList(current, field)) {
-          settable.add(new Settable(fullKey, type, false, null, items));
+          settable.add(
+              new Settable(
+                  fullKey,
+                  type,
+                  false,
+                  null,
+                  items,
+                  null,
+                  description(root, field, property),
+                  null,
+                  property.hopMetadataPropertyType()));
         } else {
           other.add(fullKey);
         }
@@ -152,7 +194,21 @@ public final class MetadataPropertyKeys {
       }
       if (isSettableType(type)) {
         if (hasSetter(clazz, field)) {
-          settable.add(new Settable(fullKey, type, property.password()));
+          List<String> values =
+              MetadataPropertySetter.isCoded(type, property)
+                  ? codes(property.intCodeConverter())
+                  : enumValues(type, true);
+          settable.add(
+              new Settable(
+                  fullKey,
+                  type,
+                  property.password(),
+                  values,
+                  null,
+                  null,
+                  description(root, field, property),
+                  property.password() ? null : defaultValue(current, field, property),
+                  property.hopMetadataPropertyType()));
         } else {
           other.add(fullKey);
         }
@@ -162,7 +218,7 @@ public final class MetadataPropertyKeys {
       int settableBefore = settable.size();
       int otherBefore = other.size();
       if (nested != null) {
-        collect(nested, fullKey + ".", path, settable, other);
+        collect(nested, fullKey + ".", property, root, path, settable, other);
       }
       if (settable.size() == settableBefore && other.size() == otherBefore) {
         other.add(fullKey);
@@ -212,7 +268,7 @@ public final class MetadataPropertyKeys {
    * The items of a list property, or null when the setter can't set it: items of no known type,
    * such as maps or interfaces, or objects it can't create.
    */
-  private static Items items(Field field, int depth) {
+  private static Items items(Field field, Class<?> root, int depth) {
     Class<?> itemClass = MetadataPropertyLists.itemClass(field);
     HopMetadataProperty property = field.getAnnotation(HopMetadataProperty.class);
     if (itemClass == null || property == null) {
@@ -224,37 +280,43 @@ public final class MetadataPropertyKeys {
     if (isSettableType(itemClass)) {
       return new Items(itemClass, enumValues(itemClass, property.storeWithCode()), null);
     }
-    if (itemClass.isPrimitive()
-        || itemClass.isEnum()
-        || itemClass.isInterface()
-        || Modifier.isAbstract(itemClass.getModifiers())
-        || Collection.class.isAssignableFrom(itemClass)
-        || Map.class.isAssignableFrom(itemClass)
-        || itemClass.getName().startsWith("java.")
-        || depth >= MAX_DEPTH) {
-      return null;
-    }
-    try {
-      itemClass.getDeclaredConstructor();
-    } catch (NoSuchMethodException e) {
-      return null;
-    }
-    return new Items(itemClass, null, itemKeys(itemClass, depth + 1));
+    Keys keys = objectKeys(itemClass, property, root, depth);
+    return keys == null ? null : new Items(itemClass, null, keys);
   }
 
   /**
-   * The keys of the properties of an item of a list: values and lists. A nested object of an item
-   * isn't looked into and is listed with the other keys.
+   * The keys of an object that XML is read into: an item of a list, or an object in one. Null when
+   * Hop can't create it, or it is too deep.
    */
-  private static Keys itemKeys(Class<?> itemClass, int depth) {
+  private static Keys objectKeys(
+      Class<?> type, HopMetadataProperty holder, Class<?> root, int depth) {
+    if (type.isPrimitive()
+        || type.isArray()
+        || type.isEnum()
+        || type.isInterface()
+        || Modifier.isAbstract(type.getModifiers())
+        || Collection.class.isAssignableFrom(type)
+        || Map.class.isAssignableFrom(type)
+        || type.getName().startsWith("java.")
+        || depth > MAX_DEPTH) {
+      return null;
+    }
+    try {
+      type.getDeclaredConstructor();
+    } catch (NoSuchMethodException e) {
+      return null;
+    }
+    return itemKeys(type, holder, root, depth + 1);
+  }
+
+  /** The keys of the properties of an item of a list, or of an object in one. */
+  private static Keys itemKeys(
+      Class<?> itemClass, HopMetadataProperty holder, Class<?> root, int depth) {
     List<Settable> settable = new ArrayList<>();
     List<String> other = new ArrayList<>();
     for (Field field : ReflectionUtil.findAllFields(itemClass)) {
       HopMetadataProperty property = field.getAnnotation(HopMetadataProperty.class);
-      // The XML of a file leaves out transient and volatile fields
-      if (property == null
-          || Modifier.isTransient(field.getModifiers())
-          || Modifier.isVolatile(field.getModifiers())) {
+      if (property == null || !MetadataPropertySetter.isStored(field, holder)) {
         continue;
       }
       String key = keyOf(itemClass, field);
@@ -262,22 +324,30 @@ public final class MetadataPropertyKeys {
         continue;
       }
       Class<?> type = field.getType();
-      if (!hasSetter(itemClass, field)) {
-        other.add(key);
-      } else if (List.class.equals(type)) {
-        Items items = items(field, depth);
-        if (items != null) {
-          settable.add(new Settable(key, type, false, null, items));
-        } else {
-          other.add(key);
-        }
+      List<String> values = null;
+      Items items = null;
+      Keys keys = null;
+      if (List.class.equals(type)) {
+        items = items(field, root, depth);
+      } else if (MetadataPropertySetter.isCoded(type, property)) {
+        values = codes(property.intCodeConverter());
       } else if (isSettableType(type)) {
-        List<String> values =
-            (int.class.equals(type) || Integer.class.equals(type))
-                    && !IIntCodeConverter.None.class.equals(property.intCodeConverter())
-                ? codes(property.intCodeConverter())
-                : enumValues(type, property.storeWithCode());
-        settable.add(new Settable(key, type, property.password(), values, null));
+        values = enumValues(type, property.storeWithCode());
+      } else if (!property.storeWithName()) {
+        keys = objectKeys(type, property, root, depth);
+      }
+      if (hasSetter(itemClass, field) && (isSettableType(type) || items != null || keys != null)) {
+        settable.add(
+            new Settable(
+                key,
+                type,
+                property.password(),
+                values,
+                items,
+                keys,
+                description(root, field, property),
+                null,
+                property.hopMetadataPropertyType()));
       } else {
         other.add(key);
       }
@@ -323,8 +393,70 @@ public final class MetadataPropertyKeys {
     return MetadataPropertyLists.key(field);
   }
 
+  /**
+   * What a property is for: the text of its injection key, or of its widget; null when it has none.
+   * A plugin has its texts in the messages of its own package, also for the objects it nests.
+   */
+  private static String description(Class<?> root, Field field, HopMetadataProperty property) {
+    String text = null;
+    if (StringUtils.isNotEmpty(property.injectionKeyDescription())) {
+      text = shown(BaseMessages.getString(root, property.injectionKeyDescription()));
+    }
+    GuiWidgetElement widget = field.getAnnotation(GuiWidgetElement.class);
+    if (text == null && widget != null) {
+      text = shown(TranslateUtil.translate(widget.toolTip(), field.getDeclaringClass()));
+      if (text == null) {
+        text = shown(TranslateUtil.translate(widget.label(), field.getDeclaringClass()));
+      }
+    }
+    return text;
+  }
+
+  /**
+   * A translated text, or null when it is empty or the key of a text that is missing. A plugin can
+   * give the text itself instead of a key: that has spaces, and comes back between exclamation
+   * marks.
+   */
+  private static String shown(String text) {
+    if (StringUtils.isBlank(text)) {
+      return null;
+    }
+    String shown = text.strip().replaceAll("\\s+", " ");
+    if (shown.length() > 2 && shown.startsWith("!") && shown.endsWith("!")) {
+      return shown.contains(" ") ? shown.substring(1, shown.length() - 1) : null;
+    }
+    return shown;
+  }
+
+  /** The value a property has, as an edit gives it; null when there is none worth showing. */
+  private static Object defaultValue(Object owner, Field field, HopMetadataProperty property) {
+    Object value = MetadataPropertySetter.valueOf(owner, field);
+    if (value instanceof IEnumHasCode code) {
+      value = code.getCode();
+    } else if (value instanceof Enum<?> constant) {
+      value = constant.name();
+    } else if (value instanceof Integer number
+        && MetadataPropertySetter.isCoded(field.getType(), property)) {
+      List<String> codes = codes(property.intCodeConverter());
+      value =
+          codes.stream()
+              .filter(
+                  code ->
+                      number.equals(
+                          MetadataPropertySetter.numberOf(property.intCodeConverter(), code)))
+              .findFirst()
+              .orElse(null);
+    }
+    if (Boolean.FALSE.equals(value)) {
+      return null;
+    }
+    return value instanceof String text && (text.isEmpty() || text.length() > MAX_DEFAULT_LENGTH)
+        ? null
+        : value;
+  }
+
   /** The codes of an integer converter: those of 0 to 255 that convert back to their number. */
-  private static List<String> codes(Class<? extends IIntCodeConverter> converterClass) {
+  static List<String> codes(Class<? extends IIntCodeConverter> converterClass) {
     List<String> codes = new ArrayList<>();
     IIntCodeConverter converter;
     try {
