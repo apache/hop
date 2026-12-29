@@ -422,6 +422,26 @@ class McpSecurityTest {
     assertTrue(text(hopText).startsWith("Unable to read"), text(hopText));
   }
 
+  /**
+   * So is a class that can't be loaded, as that of a plugin that misses a library or is for another
+   * version of Hop: the MCP SDK sends nothing for it, and the client would wait for an answer.
+   */
+  @Test
+  void aClassThatCantBeLoadedIsAToolErrorToo() {
+    McpTools.ToolCall failing =
+        arguments -> {
+          throw new NoClassDefFoundError("org/example/Missing");
+        };
+    for (McpRedactor redactor :
+        new McpRedactor[] {null, new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS)}) {
+      CallToolResult result =
+          McpTools.call(failing, new CallToolRequest("any", Map.of()), null, redactor);
+      assertTrue(result.isError());
+      assertTrue(text(result).contains("org/example/Missing"), text(result));
+      assertTrue(text(result).contains("another version of Hop"), text(result));
+    }
+  }
+
   @Test
   void noResultHoldsASecret() throws Exception {
     String encoded = Encr.encryptPasswordIfNotUsingVariables(SECRET);
