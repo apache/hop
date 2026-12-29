@@ -84,7 +84,8 @@ public class SnowflakeBulkLoader
 
     if (row == null) {
       // no more input to be expected...
-      if (first && meta.isTruncateTable() && !meta.isOnlyWhenHaveRows()) {
+      // A pipeline that was stopped, or in which another transform failed, isn't one without rows
+      if (first && !isStopped() && meta.isTruncateTable() && !meta.isOnlyWhenHaveRows()) {
         truncateTable();
       }
       // Only close/load when files were written; empty input has nothing to bulk load
