@@ -179,7 +179,7 @@ To check a file, it uses `validate_file`, which reports what `hop schema --valid
 
 == Let the assistant propose changes
 
-With the *Propose tools*, the assistant can work out a change to a pipeline or workflow, or a new one, and hand it to the server as a proposal.
+With the *Propose tools*, the assistant can work out a change to a pipeline, a workflow or a metadata object, such as a database connection, or a new one, and hand it to the server as a proposal.
 The server checks the proposal and keeps it with a diff; nothing is written to the project.
 
 With the *Apply tools* as well, the assistant can write a proposal to the project once you agree to it.
@@ -202,6 +202,14 @@ The assistant looks up the property keys of the transforms with `get_component_s
 When you agree, it applies the proposal with `apply_proposal`, and the file is written as Hop GUI saves it.
 Clients such as Claude Code ask you before they call a tool you haven't allowed: that is where you approve or refuse `apply_proposal`.
 
+A metadata object is changed the same way, for example:
+
+* "Propose a rowset size of 5000 for the pipeline run configuration `local`."
+
+The assistant reads the object with `get_metadata_object` and proposes the change with `propose_metadata_change`.
+It never sees the passwords of an object, and a change keeps them as they are.
+See xref:hop-tools/hop-mcp.adoc#_changing_a_metadata_object[Changing a metadata object].
+
 A proposal is only applied when the file hasn't changed since the proposal was made.
 Proposals are kept in memory for an hour by default, and are gone when the client stops the server.
 See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals] and xref:hop-tools/hop-mcp.adoc#_applying_a_proposal[Applying a proposal].
@@ -212,7 +220,7 @@ See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals] and xref:hop-tools/hop-mcp
 * Every result is redacted: properties and variables whose names or values match the *Redact patterns* of the MCP configuration (`*PASSWORD*,*TOKEN*,*SECRET*` by default) come back as `[redacted]`, and so do passwords Hop encoded.
 * Files that match *Excluded files* are not harvested, read or changed.
 
-With the *Propose tools* on, the assistant does see the settings of pipelines and workflows, such as SQL and URLs.
+With the *Propose tools* on, the assistant does see the settings of pipelines, workflows and metadata objects, such as SQL, URLs and the host and user of a database connection.
 Redaction goes by name and by Hop's encoded passwords: a secret anywhere else, such as a password in a SQL statement, a URL or a description, is served.
 Keep secrets in variables whose names match a pattern, and leave the *Propose tools* off when the assistant may not see the settings.
 
