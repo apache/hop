@@ -68,6 +68,18 @@ See below for detailed information.
 
 |===
 
+=== When the server does not answer
+
+Hop asks the server for the status of the workflow at every poll.
+When the server does not answer a poll, for example because the network is down for a moment, Hop writes that to the log and tries again at the next poll.
+
+After 5 failed polls in a row the run ends with an error.
+The same happens when the server was restarted and no longer knows the workflow.
+Unless the server went down, the workflow can still be running there.
+
+To bridge a longer outage, use a longer *Server poll interval*, or set the variable `HOP_SERVER_RETRIES` to have Hop repeat every request for the status a number of times.
+See xref:variables.adoc[Variables].
+
 === Export linked resources to server
 
 This option sends not just the parent workflow to the server but also all other referenced pipelines and workflows.

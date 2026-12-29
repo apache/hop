@@ -327,7 +327,7 @@ See xref:hop-server/index.adoc[Hop Server].
 |HOP_SERVER_OBJECT_TIMEOUT_MINUTES|1440|This project variable will set a time-out after which waiting, completed or stopped pipelines and workflows will be automatically cleaned up.
 The default value is 1440 (one day).
 |HOP_SERVER_REFRESH_STATUS|-|A variable to configure refresh for Hop server workflow/pipeline status page
-|HOP_SERVER_RETRIES|0|The number of times Hop retries a failed request for the status of a pipeline running on a Hop Server, for example while it monitors a pipeline it runs remotely.
+|HOP_SERVER_RETRIES|0|The number of times Hop retries a failed request for the status of a pipeline or workflow running on a Hop Server, for example while it monitors one it runs remotely.
 With 0 (default), the first failure is reported.
 Other requests to the server are not retried.
 |HOP_SERVER_RETRY_BACKOFF_INCREMENTS|1000|The base wait in milliseconds between the retries set with HOP_SERVER_RETRIES.

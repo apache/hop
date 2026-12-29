@@ -57,6 +57,7 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.IExecutionFinishedListener;
 import org.apache.hop.pipeline.IExecutionStartedListener;
 import org.apache.hop.pipeline.IExecutionStoppedListener;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.engines.remote.RemotePipelineEngine;
@@ -353,19 +354,58 @@ public class RemoteWorkflowEngine extends Variables implements IWorkflowEngine<W
 
       long serverPollInterval =
           Const.toLong(resolve(remoteWorkflowRunConfiguration.getServerPollInterval()), 500L);
+      int failedPolls = 0;
       while (!stopped && !finished) {
-        getWorkflowStatus();
+        try {
+          getWorkflowStatus();
+          failedPolls = 0;
+        } catch (HopException e) {
+          // One lost answer must not end the follow-up of a workflow that goes on running
+          failedPolls++;
+          if (failedPolls >= RemoteHopServer.MAX_FAILED_POLLS) {
+            throw e;
+          }
+          logChannel.logBasic(
+              "Could not read the status of workflow '"
+                  + workflowMeta.getName()
+                  + "' from hop server '"
+                  + hopServer.getName()
+                  + "' ("
+                  + failedPolls
+                  + " time(s) in a row), trying again: "
+                  + Const.getRootCauseMessage(e));
+        }
         Thread.sleep(serverPollInterval);
       }
 
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
-      logChannel.logError("Error monitoring remote workflow", e);
-      result.setNrErrors(1);
+      endWithoutStatus(e);
     } catch (Exception e) {
-      logChannel.logError("Error monitoring remote workflow", e);
-      result.setNrErrors(1);
+      endWithoutStatus(e);
     }
+  }
+
+  /** The run is over on this side, with an error, because its status can't be read any more. */
+  private void endWithoutStatus(Exception e) {
+    logChannel.logError(
+        "Workflow '"
+            + workflowMeta.getName()
+            + "' ends with an error, because its status can't be read from hop server '"
+            + hopServer.getName()
+            + "' any more. It may still be running there.",
+        e);
+    if (result == null) {
+      // The server only sends one when the workflow has ended
+      result = new Result();
+    }
+    result.setNrErrors(1);
+    result.setResult(false);
+    statusDescription = Pipeline.STRING_FINISHED_WITH_ERRORS;
+    activeActions.clear();
+    active = false;
+    running = false;
+    finished = true;
   }
 
   public synchronized void getWorkflowStatus() throws HopException {
@@ -374,8 +414,13 @@ public class RemoteWorkflowEngine extends Variables implements IWorkflowEngine<W
       return;
     }
     try {
-      workflowStatus =
+      HopServerWorkflowStatus serverStatus =
           hopServer.requestWorkflowStatus(this, workflowMeta.getName(), containerId, lastLogLineNr);
+      if (serverStatus.getWorkflowName() == null) {
+        // Not a status but an error. Read as a status, it's that of a run that never ends
+        throw new HopException("The server doesn't know this workflow, it may have been restarted");
+      }
+      workflowStatus = serverStatus;
       lastLogLineNr = workflowStatus.getLastLoggingLineNr();
       if (StringUtils.isNotEmpty(workflowStatus.getLoggingString())) {
         // TODO implement detailed logging and add option to log at all

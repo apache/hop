@@ -19,27 +19,38 @@ package org.apache.hop.workflow.engines.remote;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.WorkflowTracker;
+import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.workflow.ActionResult;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.config.WorkflowRunConfiguration;
 import org.apache.hop.workflow.engines.local.LocalWorkflowRunConfiguration;
 import org.apache.hop.www.HopServerWorkflowStatus;
 import org.apache.hop.www.RemoteHopServer;
+import org.apache.hop.www.WebResult;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
+@ExtendWith(RestoreHopEngineEnvironmentExtension.class)
 class RemoteWorkflowEngineTest {
 
   private static final String WORKFLOW_NAME = "remote-workflow";
@@ -86,6 +97,98 @@ class RemoteWorkflowEngineTest {
     engine.getWorkflowStatus();
 
     assertEquals(0, engine.getWorkflowTracker().nrWorkflowTrackers());
+  }
+
+  /** One lost answer doesn't end the follow-up of a workflow that goes on running on the server. */
+  @Test
+  void aLostAnswerDoesNotEndTheRun() throws Exception {
+    Result result = new Result();
+    result.setResult(true);
+    HopServerWorkflowStatus finished = status(Pipeline.STRING_FINISHED);
+    finished.setResult(result);
+    RemoteWorkflowEngine engine = startedEngine();
+    when(requestStatus(engine))
+        .thenReturn(status(Pipeline.STRING_RUNNING))
+        .thenThrow(new HopException("Connection refused"))
+        .thenReturn(status(Pipeline.STRING_RUNNING), finished);
+
+    Result outcome = assertTimeoutPreemptively(Duration.ofSeconds(20), engine::startExecution);
+
+    assertTrue(outcome.getResult());
+    assertEquals(0, outcome.getNrErrors());
+  }
+
+  /**
+   * The server sends no result while the workflow runs. The end with an error ran into that: a
+   * NullPointerException hid what was wrong and nobody was told that the run was over.
+   */
+  @Test
+  void aRunWhoseServerStopsAnsweringEndsWithAnError() throws Exception {
+    RemoteWorkflowEngine engine = startedEngine();
+    when(requestStatus(engine))
+        .thenReturn(status(Pipeline.STRING_RUNNING))
+        .thenThrow(new HopException("Connection refused"));
+
+    assertEndsWithAnError(engine);
+    verify(engine.hopServer, times(1 + RemoteHopServer.MAX_FAILED_POLLS))
+        .requestWorkflowStatus(any(), eq(WORKFLOW_NAME), eq(CONTAINER_ID), anyInt());
+  }
+
+  /** A server that was restarted doesn't know the workflow: it will never report its end. */
+  @Test
+  void aWorkflowTheServerNoLongerKnowsEndsWithAnError() throws Exception {
+    HopServerWorkflowStatus unknown =
+        HopServerWorkflowStatus.fromXml(
+            new WebResult(WebResult.STRING_ERROR, "The workflow can't be found").getXml());
+    RemoteWorkflowEngine engine = startedEngine();
+    when(requestStatus(engine)).thenReturn(status(Pipeline.STRING_RUNNING), unknown);
+
+    assertEndsWithAnError(engine);
+  }
+
+  private static void assertEndsWithAnError(RemoteWorkflowEngine engine) {
+    AtomicInteger finished = new AtomicInteger();
+    engine.addExecutionFinishedListener(workflow -> finished.incrementAndGet());
+
+    Result outcome = assertTimeoutPreemptively(Duration.ofSeconds(20), engine::startExecution);
+
+    assertEquals(1, finished.get(), "The finished listeners are called once");
+    assertFalse(outcome.getResult());
+    assertEquals(1, outcome.getNrErrors());
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isRunning());
+    assertFalse(engine.isActive());
+    assertEquals(Pipeline.STRING_FINISHED_WITH_ERRORS, engine.getStatusDescription());
+  }
+
+  /** An engine that has a server run the workflow, and polls it every few milliseconds. */
+  private static RemoteWorkflowEngine startedEngine() {
+    RemoteWorkflowEngine engine =
+        new RemoteWorkflowEngine() {
+          @Override
+          protected void submitToRemoteServer() {
+            containerId = CONTAINER_ID;
+          }
+        };
+    WorkflowMeta workflowMeta = new WorkflowMeta();
+    workflowMeta.setName(WORKFLOW_NAME);
+    engine.setWorkflowMeta(workflowMeta);
+    RemoteWorkflowRunConfiguration runConfiguration = new RemoteWorkflowRunConfiguration();
+    runConfiguration.setServerPollDelay("1");
+    runConfiguration.setServerPollInterval("20");
+    engine.remoteWorkflowRunConfiguration = runConfiguration;
+    engine.hopServer = mock(RemoteHopServer.class);
+    return engine;
+  }
+
+  private static HopServerWorkflowStatus requestStatus(RemoteWorkflowEngine engine)
+      throws Exception {
+    return engine.hopServer.requestWorkflowStatus(
+        any(), eq(WORKFLOW_NAME), eq(CONTAINER_ID), anyInt());
+  }
+
+  private static HopServerWorkflowStatus status(String statusDescription) {
+    return new HopServerWorkflowStatus(WORKFLOW_NAME, CONTAINER_ID, statusDescription);
   }
 
   private RemoteWorkflowEngine createEngine(WorkflowTracker<WorkflowMeta> serverTracker)
