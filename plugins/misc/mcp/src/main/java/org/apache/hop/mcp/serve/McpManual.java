@@ -22,21 +22,24 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.LogChannel;
 
 /**
  * The Hop user manual as this plugin ships it: the AsciiDoc pages of the version it was built with,
  * so that an agent reads about the options this installation has, also without a network.
  *
  * <p>A page is served as its text: without the license, the attributes and the images, and with the
- * snippets it includes.
+ * snippets it includes and the values of the attributes it refers to.
  */
 final class McpManual {
   /** The folder of the pages on the class path, see the resources in the pom of this plugin. */
@@ -44,6 +47,7 @@ final class McpManual {
 
   private static final String PAGES = "pages/";
   private static final String NAVIGATION = "nav.adoc";
+  private static final String SITE = "antora.yml";
   private static final String EXTENSION = ".adoc";
   private static final int MAX_INCLUDE_DEPTH = 3;
 
@@ -51,8 +55,21 @@ final class McpManual {
   private static final Pattern XREF = Pattern.compile("xref:([^\\[#\\s]+\\.adoc)[^\\[]*\\[");
   private static final Pattern INCLUDE = Pattern.compile("include::([^\\[]+)\\[.*]\\s*");
   private static final Pattern IMAGE = Pattern.compile("image::?[^\\s\\[]+\\[[^\\]]*]\\s?");
-  private static final Pattern ATTRIBUTE = Pattern.compile(":!?[A-Za-z0-9_-]+!?:.*");
+  private static final Pattern ATTRIBUTE = Pattern.compile(":!?([A-Za-z0-9_-]+)!?:(?:\\s+(.*))?");
+
+  /** A reference to an attribute. An expression such as ${NAME} or #{name} isn't one. */
+  private static final Pattern REFERENCE =
+      Pattern.compile("(?<![$#])\\{([A-Za-z0-9_][A-Za-z0-9_-]*)}");
+
+  private static final Pattern ANCHOR = Pattern.compile("\\[\\[[^\\]]+]]\\s*");
   private static final Pattern HEADING = Pattern.compile("(={1,6})\\s+(\\S.*)");
+  private static final Pattern LISTING = Pattern.compile("-{4,}|\\.{4,}|```.*");
+
+  /** An attribute of all pages in the description of the site, and the version of the manual. */
+  private static final Pattern SITE_ATTRIBUTE =
+      Pattern.compile("(?m)^(?: {4}([a-z0-9-]+)|version): *'?([^'\\n]*?)'? *$");
+
+  private static final Map<String, String> SITE_ATTRIBUTES = siteAttributes();
 
   /**
    * A page.
@@ -192,18 +209,26 @@ final class McpManual {
   }
 
   private static Page parse(String path, String source) throws HopException {
-    String description = "";
+    Map<String, String> attributes = new HashMap<>(SITE_ATTRIBUTES);
     String title = "";
     boolean header = true;
+    boolean listing = false;
     StringBuilder text = new StringBuilder();
     for (String line : included(path, source, 0)) {
-      if (header && ATTRIBUTE.matcher(line).matches()) {
-        if (line.startsWith(":description:")) {
-          description = line.substring(":description:".length()).trim();
-        }
+      listing ^= LISTING.matcher(line.strip()).matches();
+      Matcher attribute = ATTRIBUTE.matcher(line);
+      if (!listing && attribute.matches()) {
+        attributes.put(
+            attribute.group(1).toLowerCase(Locale.ROOT),
+            StringUtils.defaultString(attribute.group(2)).trim());
         continue;
       }
-      String withoutImages = IMAGE.matcher(line).replaceAll("").stripTrailing();
+      if (header && ANCHOR.matcher(line).matches()) {
+        // One for the whole page: its attributes can come after it
+        continue;
+      }
+      String withoutImages =
+          IMAGE.matcher(withValues(line, attributes)).replaceAll("").stripTrailing();
       if (withoutImages.isEmpty() && !line.isBlank()) {
         // It only had an image
         continue;
@@ -222,7 +247,36 @@ final class McpManual {
       List<Heading> headings = headings(shown);
       title = headings.isEmpty() ? path : headings.getFirst().title();
     }
+    String description = withValues(attributes.getOrDefault("description", ""), attributes);
     return new Page(path, title, description, shown);
+  }
+
+  /** A text with the values of the attributes it refers to, such as {java-version}. */
+  private static String withValues(String text, Map<String, String> attributes) {
+    return REFERENCE
+        .matcher(text)
+        .replaceAll(
+            reference ->
+                Matcher.quoteReplacement(
+                    attributes.getOrDefault(
+                        reference.group(1).toLowerCase(Locale.ROOT), reference.group())));
+  }
+
+  /** The attributes that every page can refer to. Without them, a reference stays as it is. */
+  private static Map<String, String> siteAttributes() {
+    // AsciiDoc itself has these
+    Map<String, String> attributes = new HashMap<>(Map.of("nbsp", " ", "sp", " "));
+    try {
+      Matcher matcher = SITE_ATTRIBUTE.matcher(StringUtils.defaultString(read(SITE)));
+      while (matcher.find()) {
+        attributes.put(
+            matcher.group(1) == null ? "page-component-version" : matcher.group(1),
+            matcher.group(2));
+      }
+    } catch (HopException e) {
+      LogChannel.GENERAL.logError("Unable to read the attributes of the user manual", e);
+    }
+    return attributes;
   }
 
   /** The lines of a page without comments, and with those of the snippets it includes. */
@@ -277,9 +331,7 @@ final class McpManual {
     boolean listing = false;
     int start = 0;
     for (String line : text.split("\n", -1)) {
-      if (line.strip().matches("-{4,}|\\.{4,}|```.*")) {
-        listing = !listing;
-      }
+      listing ^= LISTING.matcher(line.strip()).matches();
       Matcher heading = HEADING.matcher(line);
       if (!listing && heading.matches()) {
         headings.add(new Heading(heading.group(1).length(), heading.group(2).trim(), start));

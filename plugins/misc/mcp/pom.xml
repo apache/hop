@@ -128,6 +128,13 @@
                     <include>partials/**/*.adoc</include>
                 </includes>
             </resource>
+            <resource>
+                <targetPath>org/apache/hop/mcp/manual</targetPath>
+                <directory>${project.basedir}/../../../docs/hop-user-manual</directory>
+                <includes>
+                    <include>antora.yml</include>
+                </includes>
+            </resource>
         </resources>
     </build>
 

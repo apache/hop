@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.apache.hop.agent.IAgentToolContext;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.mcp.McpTestEnvironment;
@@ -114,6 +115,28 @@ class McpGetDocumentationToolTest {
   }
 
   @Test
+  void aPageHasTheValuesOfTheAttributesItRefersTo() throws HopException {
+    // Of the page itself, which writes a named parameter with them
+    String text =
+        McpManual.page("pipeline/transforms/tableinput.adoc")
+            .section("Use Fields from a Previous Transform");
+    assertTrue(text.contains("changed_date >= {fromDate};"), text);
+
+    // Of all pages
+    text = McpManual.page("supported-jvms.adoc").text();
+    assertTrue(Pattern.compile("runtimes for version \\d+").matcher(text).find(), text);
+  }
+
+  /** Nearly all pages of databases start with an anchor, and then their attributes. */
+  @Test
+  void aPageThatStartsWithAnAnchorHasItsDescription() throws HopException {
+    McpManual.Page page = McpManual.page("database/databases/sqlite.adoc");
+
+    assertTrue(page.description().startsWith("Connect Apache Hop to SQLite"), page.description());
+    assertTrue(page.text().startsWith("= "), page.text());
+  }
+
+  @Test
   void aLongPageIsCutAtASectionAndNamesTheOthers() throws HopException {
     Map<String, Object> page = call(Map.of("page", "pipeline/transforms/formula.adoc"));
     assertEquals(true, page.get("cut"));
@@ -147,7 +170,11 @@ class McpGetDocumentationToolTest {
     List<String> wrong = new ArrayList<>();
     for (String path : paths) {
       McpManual.Page page = McpManual.page(path);
-      if (page == null || page.title().isEmpty() || page.text().contains("include::")) {
+      if (page == null
+          || page.title().isEmpty()
+          || page.text().contains("include::")
+          || page.text().contains(":description:")
+          || page.text().contains("-version}")) {
         wrong.add(path);
       }
     }

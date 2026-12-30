@@ -285,6 +285,7 @@ def propose(client, tools):
           "an existing connection is not proposed again: %s" % message)
 
     component_schemas(client)
+    documentation(client)
 
 
 # Text keys whose setter takes only some values, and throws on others
