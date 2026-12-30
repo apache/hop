@@ -130,12 +130,16 @@ public final class McpRedactor {
   private static final Pattern ORACLE_USER_INFO =
       Pattern.compile("(?i)(?<=jdbc:oracle:(?:thin|oci8?|kprb):)([^/@\\r\\n]*)(/[^\\r\\n]*)@");
 
-  /** The name of a value, as in the query of a URL or the options of a JDBC URL. */
+  /**
+   * The name of a value, as in the query of a URL or the options of a JDBC URL, but not in SQL such
+   * as {@code WHERE key='17'}.
+   */
   private static final Pattern VALUE_NAME =
-      Pattern.compile("(?<![\\w.%\\[\\]-])([\\w.%\\[\\]-]++)=");
+      Pattern.compile("(?<![\\w.%\\[\\]-])(?!(?i:key)=[\"'])([\\w.%\\[\\]-]++)=");
 
-  /** The value that goes with it, which can have spaces, or a {@code ;} between braces. */
-  private static final Pattern VALUE = Pattern.compile("\\{[^{}]*}|[^&;\"'\\r\\n]*");
+  /** The value that goes with it, which can have spaces, or a {@code ;} in quotes or braces. */
+  private static final Pattern VALUE =
+      Pattern.compile("\"[^\"\\r\\n]*\"?|'[^'\\r\\n]*'?|\\{[^{}]*}|[^&;\"'\\r\\n]*");
 
   /**
    * What an authorization header sends: {@code Bearer} and a token, or {@code Basic} and Base64
@@ -526,7 +530,8 @@ public final class McpRedactor {
         continue;
       }
       value.region(name.end(), text.length());
-      if (value.lookingAt() && !value.group().isEmpty() && !isOnlyVariables(value.group())) {
+      String secret = value.lookingAt() ? StringUtils.strip(value.group(), "\"'") : "";
+      if (!secret.isEmpty() && !isOnlyVariables(secret)) {
         redacted.append(text, done, name.end()).append(REDACTED);
         done = value.end();
       }
