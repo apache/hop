@@ -159,7 +159,7 @@
             "properties" : {
               "op" : {
                 "type" : "string",
-                "enum" : [ "add_transform", "delete_transform", "rename_transform", "configure_transform", "replace_transform", "move_transform", "add_hop", "delete_hop", "change_hop", "add_note" ]
+                "enum" : [ "add_transform", "delete_transform", "rename_transform", "configure_transform", "replace_transform", "move_transform", "arrange_transforms", "add_hop", "delete_hop", "change_hop", "add_note" ]
               },
               "name" : {
                 "type" : "string",
@@ -180,6 +180,14 @@
               "y" : {
                 "type" : "integer",
                 "description" : "add_transform, move_transform, add_note: position on the canvas"
+              },
+              "names" : {
+                "type" : "array",
+                "minItems" : 1,
+                "items" : {
+                  "type" : "string"
+                },
+                "description" : "arrange_transforms, optional: the transforms to arrange along their hops, as a block where they are now; without it, all of them. It arranges what the edits before it leave, so any x and y will do for those they add"
               },
               "properties" : {
                 "type" : "object",
@@ -251,7 +259,7 @@
             "properties" : {
               "op" : {
                 "type" : "string",
-                "enum" : [ "add_action", "delete_action", "rename_action", "configure_action", "replace_action", "move_action", "add_hop", "delete_hop", "change_hop", "add_note" ]
+                "enum" : [ "add_action", "delete_action", "rename_action", "configure_action", "replace_action", "move_action", "arrange_actions", "add_hop", "delete_hop", "change_hop", "add_note" ]
               },
               "name" : {
                 "type" : "string",
@@ -272,6 +280,14 @@
               "y" : {
                 "type" : "integer",
                 "description" : "add_action, move_action, add_note: position on the canvas"
+              },
+              "names" : {
+                "type" : "array",
+                "minItems" : 1,
+                "items" : {
+                  "type" : "string"
+                },
+                "description" : "arrange_actions, optional: the actions to arrange along their hops, as a block where they are now; without it, all of them. It arranges what the edits before it leave, so any x and y will do for those they add"
               },
               "properties" : {
                 "type" : "object",
