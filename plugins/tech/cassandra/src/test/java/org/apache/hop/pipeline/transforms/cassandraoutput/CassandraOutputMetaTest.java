@@ -75,8 +75,7 @@ class CassandraOutputMetaTest {
       CassandraOutputMeta meta = new CassandraOutputMeta();
       meta.setTtlUnit(unit);
       Node node =
-          XmlHandler.loadXmlString(
-              XmlHandler.aroundTag("transform", meta.getXml()), "transform");
+          XmlHandler.loadXmlString(XmlHandler.aroundTag("transform", meta.getXml()), "transform");
 
       CassandraOutputMeta read = new CassandraOutputMeta();
       read.loadXml(node, new MemoryMetadataProvider());
