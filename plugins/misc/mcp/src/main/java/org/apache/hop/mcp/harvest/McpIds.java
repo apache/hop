@@ -30,6 +30,7 @@ public final class McpIds {
   public static final String LABEL_ACTION = "action";
   public static final String LABEL_METADATA = "metadata";
   public static final String LABEL_VARIABLE = "variable";
+  public static final String LABEL_TABLE = "table";
 
   public static final String LABEL_TRANSFORM_TYPE = "transform-type";
   public static final String LABEL_ACTION_TYPE = "action-type";
@@ -47,6 +48,15 @@ public final class McpIds {
   public static final String EDGE_DEFINES_VARIABLE = "DEFINES_VARIABLE";
   public static final String EDGE_HAS_PARENT = "HAS_PARENT";
 
+  /** From a transform or action to a table it reads rows of. */
+  public static final String EDGE_READS = "READS";
+
+  /** From a transform or action to a table it writes, changes or deletes rows of. */
+  public static final String EDGE_WRITES = "WRITES";
+
+  /** From a transform or action to a table it uses in another way, or in one that isn't known. */
+  public static final String EDGE_USES_TABLE = "USES_TABLE";
+
   /** The labels of the nodes of a project. */
   public static final List<String> PROJECT_LABELS =
       List.of(
@@ -56,7 +66,8 @@ public final class McpIds {
           LABEL_TRANSFORM,
           LABEL_ACTION,
           LABEL_METADATA,
-          LABEL_VARIABLE);
+          LABEL_VARIABLE,
+          LABEL_TABLE);
 
   /** The labels of the nodes the Hop installation provides. */
   public static final List<String> RUNTIME_LABELS =
@@ -130,6 +141,10 @@ public final class McpIds {
     return projectPrefix(project) + "variables";
   }
 
+  public static String tablesSource(String project) {
+    return projectPrefix(project) + "tables";
+  }
+
   public static String fileSource(String project, String relativePath) {
     return projectPrefix(project) + "file:" + escapePath(relativePath);
   }
@@ -159,5 +174,10 @@ public final class McpIds {
 
   public static String variableNode(String project, String name) {
     return LABEL_VARIABLE + ":" + escape(project) + ":" + escape(name);
+  }
+
+  /** A database table, by the connection it is reached with and its name, schema included. */
+  public static String tableNode(String project, String connection, String table) {
+    return LABEL_TABLE + ":" + escape(project) + ":" + escape(connection) + "/" + escape(table);
   }
 }

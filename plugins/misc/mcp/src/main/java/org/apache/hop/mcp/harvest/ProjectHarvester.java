@@ -73,12 +73,13 @@ import org.apache.hop.workflow.action.ActionMeta;
  * to each other, and the names of the variables they use.
  *
  * <p>Nothing that could be a secret is harvested. Of metadata objects only the name and type are
- * kept, of variables only the name and description, never a value.
+ * kept, of variables only the name and description, never a value, and of SQL only the names of the
+ * tables in it.
  */
 public class ProjectHarvester {
 
   /** The name of a variable in an expression like {@code ${NAME}}. */
-  private static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([^${}\\s]+)}");
+  static final Pattern VARIABLE_REFERENCE = Pattern.compile("\\$\\{([^${}\\s]+)}");
 
   /** The file a project's own variables are in, next to its pipelines. */
   static final String PROJECT_CONFIG_FILENAME = "project-config.json";
@@ -94,6 +95,10 @@ public class ProjectHarvester {
 
   private static final String PROPERTY_PLUGIN_ID = "pluginId";
   private static final String PROPERTY_LOAD_ERROR = "loadError";
+
+  /** The connection a table is reached with. */
+  public static final String PROPERTY_CONNECTION = "connection";
+
   static final String PROPERTY_DEFINED_IN = "definedIn";
   static final String PROPERTY_INHERITED = "inherited";
 
@@ -124,6 +129,11 @@ public class ProjectHarvester {
 
   /** Variable name to description, collected over the whole project. */
   private final Map<String, String> variableNames = new TreeMap<>();
+
+  /** The tables the transforms and actions of the project use, by node id. */
+  private final Map<String, HarvestNode> tables = new TreeMap<>();
+
+  private TableFinder tableFinder;
 
   /** The source id prefixes of the metadata types that couldn't be listed this time. */
   private final List<String> unlistedSourcePrefixes = new ArrayList<>();
@@ -174,6 +184,8 @@ public class ProjectHarvester {
     this.project = projectName;
     this.home = HopVfs.getFileObject(projectHome, variables);
     variableNames.clear();
+    tables.clear();
+    tableFinder = new TableFinder(metadataProvider, variables, this::projectFileText);
     unlistedSourcePrefixes.clear();
     collectMetadataKeys();
 
@@ -187,6 +199,11 @@ public class ProjectHarvester {
     }
     sources.addAll(metadataSources());
     sources.add(variablesSource());
+    if (!tables.isEmpty()) {
+      sources.add(
+          new HarvestSource(
+              McpIds.tablesSource(project), project, List.copyOf(tables.values()), List.of()));
+    }
     return new Harvest(sources, List.copyOf(unlistedSourcePrefixes));
   }
 
@@ -453,6 +470,7 @@ public class ProjectHarvester {
                 McpIds.runtimeNode(McpIds.LABEL_TRANSFORM_TYPE, pluginId)));
       }
       addReferences(transformId, transformMeta.getTransform(), edges);
+      addTables(transformId, transformMeta.getTransform(), edges);
     }
     for (int i = 0; i < pipelineMeta.nrPipelineHops(); i++) {
       PipelineHopMeta hop = pipelineMeta.getPipelineHop(i);
@@ -502,6 +520,7 @@ public class ProjectHarvester {
                 McpIds.runtimeNode(McpIds.LABEL_ACTION_TYPE, pluginId)));
       }
       addReferences(actionId, actionMeta.getAction(), edges);
+      addTables(actionId, actionMeta.getAction(), edges);
     }
     for (int i = 0; i < workflowMeta.nrWorkflowHops(); i++) {
       WorkflowHopMeta hop = workflowMeta.getWorkflowHop(i);
@@ -552,6 +571,45 @@ public class ProjectHarvester {
               ? McpIds.EDGE_USES
               : McpIds.EDGE_REFERENCES;
       edges.add(new HarvestEdge(fromId, type, target));
+    }
+  }
+
+  /** Edges to the database tables a transform or action uses. */
+  private void addTables(String fromId, Object object, List<HarvestEdge> edges) {
+    if (object == null) {
+      return;
+    }
+    for (TableFinder.Use use : tableFinder.find(object)) {
+      String tableId = McpIds.tableNode(project, use.connection(), use.table());
+      tables.computeIfAbsent(
+          tableId,
+          id ->
+              new HarvestNode(
+                  id,
+                  project,
+                  McpIds.LABEL_TABLE,
+                  use.table(),
+                  McpIds.tablesSource(project),
+                  Map.of(PROPERTY_CONNECTION, use.connection()),
+                  null));
+      edges.add(new HarvestEdge(fromId, use.type(), tableId));
+    }
+  }
+
+  /** The text of a file of the project, or null when it isn't one, is excluded or can't be read. */
+  private String projectFileText(String reference) {
+    try {
+      String resolved = variables.resolve(reference);
+      FileObject file = resolved.contains("${") ? null : HopVfs.getFileObject(resolved, variables);
+      String path = file == null ? null : relativePath(file);
+      if (path == null || isExcluded(path)) {
+        return null;
+      }
+      try (InputStream inputStream = HopVfs.getInputStream(file)) {
+        return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+      }
+    } catch (Exception e) {
+      return null;
     }
   }
 

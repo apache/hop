@@ -6,7 +6,7 @@
       "properties" : {
         "label" : {
           "type" : "string",
-          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ]
+          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "table", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ]
         },
         "offset" : {
           "type" : "integer",
@@ -57,7 +57,7 @@
         },
         "label" : {
           "type" : "string",
-          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ],
+          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "table", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ],
           "description" : "Only nodes with this label"
         },
         "limit" : {

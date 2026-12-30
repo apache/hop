@@ -586,6 +586,15 @@ def main():
             check(found["nodes"] == [] and found.get("otherLabels", {}).get("metadata", 0) >= 1,
                   "search_nodes with a label that doesn't match names the labels that do: %s" % found)
 
+            # What uses a table: from the SQL of the transform that reads it
+            _, tables = client.call("search_nodes", {"text": "ORDERS", "label": "table"})
+            check([node["id"] for node in tables["nodes"]] == ["table:default:warehouse/orders"],
+                  "search_nodes finds the table orders: %s" % tables)
+            _, table = client.call("get_node", {"id": "table:default:warehouse/orders"})
+            uses = [(edge["type"], edge["from"]) for edge in table["edges"]]
+            check(uses == [("READS", "transform:default:subject/load-orders.hpl#Read orders")],
+                  "get_node of a table gives what uses it: %s" % table)
+
             error, message = client.call("get_node", {"id": "pipeline:other:x.hpl"})
             check(error, "get_node of an unknown id is an error: %s" % message)
 

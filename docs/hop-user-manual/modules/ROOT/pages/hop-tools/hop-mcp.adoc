@@ -55,6 +55,7 @@ In Hop Gui, the *Harvest* button of the MCP configuration editor does the same a
 |Project|Pipelines and workflows|Name, description and path, their transforms or actions with type, description and hops, the metadata objects and the pipelines or workflows they name, and the variables they use
 |Project|Metadata objects|Name and type, where the object is defined, and the metadata objects and files they name
 |Project|Variables|The names of the variables the project defines or its files use, with the description from the project configuration
+|Project|Database tables|The tables its transforms and actions read, write or use in another way, by name and connection. See <<_database_tables>>
 |Project|Project|Name, parent project and environment
 |===
 
@@ -64,6 +65,21 @@ A name given as a variable expression, such as a connection named `'${DB_CONNECT
 The metadata objects of a project include those it inherits: from a parent project, the shared metadata or the Hop configuration.
 Each object says where it is defined (`definedIn`): the name of a project, `shared`, `metadata-folder` (a metadata folder outside the registered projects, such as the one of the Hop configuration), `export-file` or `other`, and `inherited` is `true` when that isn't the harvested project.
 Folders and paths are not stored.
+
+=== Database tables
+
+The harvest finds the tables a transform or action uses in what it declares for data lineage, in its settings and in its SQL, also when that is in a file of the project.
+Nothing runs, and no database is asked for anything.
+The xref:technology/openlineage/index.adoc[OpenLineage] plugin reads the SQL when it is installed.
+Without it, the harvest looks for the names that come after words such as `FROM`, `JOIN` and `INTO`.
+
+A table is kept with the name the project gives it.
+So `orders` and `public.orders` are two tables, and so is `orders` on two connections.
+A variable stays an expression, as in `${SCHEMA}.orders`: its value is not harvested.
+
+Not every use of a table can be told, for example when a field names the table or the SQL can't be read.
+A transform or action with such a use points to a table with the name `?` on its connection.
+For any other table, `get_node` names that one as `unknownTables`: what uses it may use the other table as well.
 
 == Incremental harvest
 
@@ -182,9 +198,9 @@ What the server offers depends on the scopes the MCP configuration allows.
 [options="header"]
 |===
 |Scope|Tool|What it does
-|Read tools|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
+|Read tools|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable`, `table` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
 |Read tools|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes. For a pipeline or workflow, or a transform or action in one, it also says whether the file changed since the harvest. See <<_changes_since_the_harvest>>.
-|Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. It doesn't search what a pipeline or workflow uses: search for the variable, metadata object, pipeline or workflow itself, and `get_node` shows what refers to it. Search for a pipeline or workflow by its name, without the `.hpl` or `.hwf` extension. Data files, such as a CSV file, aren't in the store: finding nothing doesn't mean that nothing uses the file. When a search with a label finds nothing but nodes with other labels match, `otherLabels` says how many per label, up to 200 each. Only offered when the store can search; the SQLite store can.
+|Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. It doesn't search what a pipeline or workflow uses: search for the variable, metadata object, database table, pipeline or workflow itself, and `get_node` shows what refers to it. Search for a pipeline or workflow by its name, without the `.hpl` or `.hwf` extension. Data files, such as a CSV file, aren't in the store: finding nothing doesn't mean that nothing uses the file. When a search with a label finds nothing but nodes with other labels match, `otherLabels` says how many per label, up to 200 each. Only offered when the store can search; the SQLite store can.
 |Read tools|`get_component_schema`|Returns the property keys of a transform or action plugin that `configure_transform` and `configure_action` take, and on request the XML Schema of its element. See <<_property_keys_of_a_plugin>>.
 |Read tools|`get_metadata_schema`|Lists the metadata types of the Hop installation, or with `type`, such as `rdbms`, returns the JSON schema of that type's objects, as `hop schema` writes it. See <<_new_metadata_objects>>.
 |Read tools|`validate_file`|Validates a pipeline or workflow of the project as it is now, as `hop schema --validate` does. Only offered with a project. See <<_validating_a_file>>.
