@@ -18,6 +18,7 @@
 package org.apache.hop.workflow;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -286,6 +287,24 @@ class WorkflowTest {
     assertEquals(Pipeline.STRING_STOPPED, engine.getStatusDescription());
   }
 
+  /** A client stops waiting for a workflow that is stopped, and takes its result. */
+  @Test
+  void aWorkflowThatIsStoppedWhileItStartsIsHalting() {
+    AtomicReference<String> statusWhenStopped = new AtomicReference<>();
+    LocalWorkflowEngine engine = repeatingWorkflow(ActionStart.INTERVAL);
+    engine.setVariable(Const.HOP_IGNORE_START_REPEAT, "Y");
+    engine.addExecutionStartedListener(
+        starting -> {
+          starting.stopExecution();
+          statusWhenStopped.set(starting.getStatusDescription());
+        });
+
+    assertTimeoutPreemptively(Duration.ofSeconds(30), engine::startExecution);
+
+    assertEquals(Pipeline.STRING_HALTING, statusWhenStopped.get());
+    assertNotEquals(Pipeline.STRING_HALTING, engine.getStatusDescription());
+  }
+
   /** Someone can ask how it went as soon as the workflow says that it is finished. */
   @Test
   void aWorkflowThatIsFinishedHasItsResult() {
@@ -309,6 +328,24 @@ class WorkflowTest {
 
     assertSame(result, resultWhenFinished.get());
     assertEquals(Pipeline.STRING_FINISHED, statusWhenFinished.get());
+  }
+
+  /** It can end while someone asks for its status. */
+  @Test
+  void theStatusOfAWorkflowThatEndsMeanwhileTellsOfErrors() {
+    LocalWorkflowEngine engine =
+        new LocalWorkflowEngine(repeatingWorkflow(ActionStart.INTERVAL).getWorkflowMeta()) {
+          @Override
+          public boolean isActive() {
+            Result failed = new Result();
+            failed.setNrErrors(1);
+            setResult(failed);
+            setFinished(true);
+            return false;
+          }
+        };
+
+    assertEquals(Pipeline.STRING_FINISHED_WITH_ERRORS, engine.getStatusDescription());
   }
 
   @Test

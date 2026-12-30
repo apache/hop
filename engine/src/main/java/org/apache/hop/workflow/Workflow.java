@@ -1710,9 +1710,6 @@ public abstract class Workflow extends Variables
   @Override
   public String getStatusDescription() {
     String message;
-    // A workflow that was stopped before it ran has none
-    Result current = getResult();
-    boolean withErrors = current != null && current.getNrErrors() > 0;
 
     if (isActive()) {
       if (isStopped()) {
@@ -1722,12 +1719,15 @@ public abstract class Workflow extends Variables
       }
     } else if (isFinished()) {
       message = Pipeline.STRING_FINISHED;
-      if (withErrors) {
+      if (endedWithErrors()) {
         message += " (with errors)";
       }
+    } else if (isStopped() && isInitialized() && getResult() == null) {
+      // Stopped while it starts. A client that sees it stopped takes its result, so it has to wait
+      message = Pipeline.STRING_HALTING;
     } else if (isStopped()) {
       message = Pipeline.STRING_STOPPED;
-      if (withErrors) {
+      if (endedWithErrors()) {
         message += " (with errors)";
       }
     } else {
@@ -1735,6 +1735,12 @@ public abstract class Workflow extends Variables
     }
 
     return message;
+  }
+
+  /** Only to ask once it ended, as it has its result then, unless it was never started. */
+  private boolean endedWithErrors() {
+    Result ended = getResult();
+    return ended != null && ended.getNrErrors() > 0;
   }
 
   @Override
