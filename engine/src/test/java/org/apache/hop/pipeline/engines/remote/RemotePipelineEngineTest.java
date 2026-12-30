@@ -18,19 +18,26 @@
 package org.apache.hop.pipeline.engines.remote;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.Result;
 import org.apache.hop.core.ResultFile;
 import org.apache.hop.core.RowMetaAndData;
@@ -49,6 +56,8 @@ import org.apache.hop.pipeline.engines.local.LocalPipelineRunConfiguration;
 import org.apache.hop.pipeline.transform.TransformStatus;
 import org.apache.hop.www.HopServerPipelineStatus;
 import org.apache.hop.www.RemoteHopServer;
+import org.apache.hop.www.StartExecutionPipelineServlet;
+import org.apache.hop.www.WebResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -138,6 +147,107 @@ class RemotePipelineEngineTest {
     assertTrue(engine.isFinished());
     assertTrue(engine.getResult().getResultFiles().isEmpty());
     assertEquals(7, engine.getResult().getNrLinesWritten());
+  }
+
+  /**
+   * One lost answer doesn't end the run: the timer asks again, and the parent gets the result the
+   * server has in the end.
+   */
+  @Test
+  void aLostAnswerDoesNotEndTheRun() throws Exception {
+    RemoteHopServer hopServer = startingServer();
+    when(hopServer.requestPipelineStatus(any(), eq(PIPELINE_NAME), eq(CONTAINER_ID), anyInt()))
+        .thenReturn(status(Pipeline.STRING_RUNNING, null))
+        .thenThrow(new HopException("Connection refused"))
+        .thenReturn(status(Pipeline.STRING_RUNNING, null), status(Pipeline.STRING_FINISHED, null));
+    RemotePipelineEngine engine = engine(hopServer);
+
+    assertTimeoutPreemptively(Duration.ofSeconds(20), () -> runAndWait(engine));
+
+    assertEquals(0, engine.getResult().getNrErrors());
+    assertTrue(engine.getResult().getResult());
+  }
+
+  /**
+   * The exception of a failed poll ended the timer, so nothing ever told the parent that the run
+   * was over: hop run and the workflow around it waited forever.
+   */
+  @Test
+  void aRunWhoseServerStopsAnsweringEndsWithAnError() throws Exception {
+    RemoteHopServer hopServer = startingServer();
+    when(hopServer.requestPipelineStatus(any(), eq(PIPELINE_NAME), eq(CONTAINER_ID), anyInt()))
+        .thenReturn(status(Pipeline.STRING_RUNNING, null))
+        .thenThrow(new HopException("Connection refused"));
+    RemotePipelineEngine engine = engine(hopServer);
+
+    assertEndsWithAnError(engine);
+    verify(hopServer, times(1 + RemoteHopServer.MAX_FAILED_POLLS))
+        .requestPipelineStatus(any(), eq(PIPELINE_NAME), eq(CONTAINER_ID), anyInt());
+  }
+
+  /**
+   * A server that was restarted answers that it doesn't know the pipeline. That was read as a
+   * status without errors that isn't running: the run counted as a success.
+   */
+  @Test
+  void aPipelineTheServerNoLongerKnowsIsNotASuccess() throws Exception {
+    RemoteHopServer hopServer = startingServer();
+    HopServerPipelineStatus unknown =
+        HopServerPipelineStatus.fromXml(
+            new WebResult(WebResult.STRING_ERROR, "The pipeline can't be found").getXml());
+    when(hopServer.requestPipelineStatus(any(), eq(PIPELINE_NAME), eq(CONTAINER_ID), anyInt()))
+        .thenReturn(status(Pipeline.STRING_RUNNING, null), unknown);
+
+    assertEndsWithAnError(engine(hopServer));
+  }
+
+  /** A listener that fails is told once, and doesn't keep the timer going. */
+  @Test
+  void aFailingFinishedListenerIsCalledOnce() throws Exception {
+    RemoteHopServer hopServer = startingServer();
+    when(hopServer.requestPipelineStatus(any(), eq(PIPELINE_NAME), eq(CONTAINER_ID), anyInt()))
+        .thenReturn(status(Pipeline.STRING_FINISHED, null));
+    RemotePipelineEngine engine = engine(hopServer);
+    CountDownLatch calls = new CountDownLatch(2);
+    engine.addExecutionFinishedListener(
+        pipeline -> {
+          calls.countDown();
+          throw new HopException("This listener fails");
+        });
+
+    assertTimeoutPreemptively(Duration.ofSeconds(20), () -> runAndWait(engine));
+
+    assertFalse(calls.await(200, TimeUnit.MILLISECONDS), "The listener was called again");
+    assertEquals(1, calls.getCount());
+  }
+
+  private static void assertEndsWithAnError(RemotePipelineEngine engine) throws Exception {
+    CountDownLatch finished = new CountDownLatch(1);
+    engine.addExecutionFinishedListener(pipeline -> finished.countDown());
+
+    assertTimeoutPreemptively(Duration.ofSeconds(20), () -> runAndWait(engine));
+
+    assertTrue(finished.await(5, TimeUnit.SECONDS), "The finished listeners were not called");
+    assertTrue(engine.isFinished());
+    assertFalse(engine.isRunning());
+    assertEquals(Pipeline.STRING_FINISHED_WITH_ERRORS, engine.getStatusDescription());
+    assertEquals(1, engine.getResult().getNrErrors());
+    assertFalse(engine.getResult().getResult());
+    assertNotNull(engine.getExecutionEndDate());
+  }
+
+  private static void runAndWait(RemotePipelineEngine engine) throws HopException {
+    engine.serverPollInterval = 20;
+    engine.startThreads();
+    engine.waitUntilFinished();
+  }
+
+  /** A server that starts the pipeline when it's asked to. */
+  private static RemoteHopServer startingServer() throws Exception {
+    RemoteHopServer hopServer = mock(RemoteHopServer.class);
+    when(hopServer.execService(any(), startsWith(StartExecutionPipelineServlet.CONTEXT_PATH)))
+        .thenReturn(WebResult.OK.getXml());
+    return hopServer;
   }
 
   private static RemotePipelineEngine engine(RemoteHopServer hopServer) {
