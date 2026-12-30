@@ -20,6 +20,7 @@ package org.apache.hop.beam.core.transform;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.io.Serial;
+import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.Setter;
@@ -38,6 +39,7 @@ import org.apache.hop.beam.core.HopRow;
 import org.apache.hop.beam.core.shared.VariableValue;
 import org.apache.hop.beam.core.util.HopBeamUtil;
 import org.apache.hop.beam.engines.HopPipelineExecutionOptions;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -137,6 +139,20 @@ public class TransformFn extends TransformBaseFn {
 
   /** In {@link #processWholeStream}: run an iteration after this many rows, to bound the queue. */
   static final int WHOLE_STREAM_ITERATION_SIZE = 1000;
+
+  /**
+   * In {@link #processPartition}: the partition the mini-pipeline runs, null when not partitioned.
+   */
+  private transient String partitionId;
+
+  private transient int partitionNr;
+
+  /**
+   * In {@link #processGroup}: the rows waiting since the last iteration, counted over the groups of
+   * a run. Small groups would never trigger an iteration otherwise, and wait in memory until the
+   * bundle ends.
+   */
+  private transient int pendingGroupRows;
 
   public TransformFn() {
     super(null, null, null);
@@ -244,6 +260,23 @@ public class TransformFn extends TransformBaseFn {
   }
 
   /**
+   * Runs the transform on the rows of one partition, in a mini-pipeline of its own: every partition
+   * starts afresh, as every copy of a partitioned transform does on the local engine.
+   */
+  void processPartition(
+      int partitionNr,
+      String partitionId,
+      Iterable<HopRow> rows,
+      InitContext initContext,
+      TupleOutputContext<HopRow> output)
+      throws HopException, ParseException, JsonProcessingException {
+    // processWholeStream disposes the mini-pipeline at the end: the next partition starts afresh
+    this.partitionNr = partitionNr;
+    this.partitionId = partitionId;
+    processWholeStream(rows, initContext, output);
+  }
+
+  /**
    * All rows of the transform at once: the whole stream, for a transform that needs to see the end
    * of its input once ({@code BeamGenericTransformHandler#WHOLE_STREAM_PLUGIN_IDS}). The rows go
    * into the transform, the input is marked done, and the transform runs until it is finished.
@@ -274,6 +307,69 @@ public class TransformFn extends TransformBaseFn {
     // The transform is done: dispose it now, so that it closes its files and commits. Dataflow
     // doesn't promise to call @Teardown, where the transform would be disposed otherwise. In
     // windows the next element is the whole stream of another window: it gets a new transform.
+    disposeTransformPipeline();
+    initialize = true;
+  }
+
+  /**
+   * The rows of one group, all with the same key, after a {@code GroupByKey} on the key fields of
+   * the transform. They go into the transform one after the other, as rows sorted on the key arrive
+   * on the local engine. The groups of a bundle share one run of the transform, which ends with the
+   * bundle: see {@link #finishRun}.
+   *
+   * @param rows the rows of the group
+   * @param initContext the side inputs and pipeline options of the calling function
+   * @param output where the rows of the transform and its targets go
+   * @param window the window of the group
+   * @param timestamp the timestamp of the group
+   */
+  void processGroup(
+      Iterable<HopRow> rows,
+      InitContext initContext,
+      TupleOutputContext<HopRow> output,
+      BoundedWindow window,
+      Instant timestamp)
+      throws HopException, ParseException, JsonProcessingException {
+    if (initialize) {
+      initializeTransformPipeline(initContext);
+    }
+    lastWindow = window;
+    lastTimestamp = timestamp;
+    for (HopRow row : rows) {
+      rowProducer.putRow(inputRowMeta, HopBeamUtil.copyHopRow(row, inputRowMeta).getRow(), false);
+      readCounter.inc();
+      if (++pendingGroupRows == WHOLE_STREAM_ITERATION_SIZE) {
+        iterate(output);
+        pendingGroupRows = 0;
+      }
+    }
+  }
+
+  /**
+   * Ends a run of the transform that lasts one bundle, see {@link #finishRun(TupleOutputContext)}.
+   * The rows it writes get the timestamp and window of the last group.
+   *
+   * @param context the finish bundle context of the calling function
+   */
+  void finishRun(DoFn.FinishBundleContext context) throws HopException {
+    finishRun(new TransformFinishBundleContext(context, lastWindow, lastTimestamp));
+  }
+
+  /**
+   * Ends a run of the transform that lasts one bundle: it reads the rows of the bundle, sees the
+   * end of its input, writes what it owes and is disposed, so that it closes what it opened. The
+   * next bundle starts a new run.
+   */
+  void finishRun(TupleOutputContext<HopRow> output) throws HopException {
+    pendingGroupRows = 0;
+    if (executor == null) {
+      return;
+    }
+    finishInput(output);
+    executor.finishBundle();
+    // A transform can fail at the end of the bundle without throwing: it only sets its errors
+    checkForErrors();
+    outputResults(output);
     disposeTransformPipeline();
     initialize = true;
   }
@@ -329,6 +425,13 @@ public class TransformFn extends TransformBaseFn {
       if (StringUtils.isNotEmpty(variableValue.getVariable())) {
         variables.setVariable(variableValue.getVariable(), variableValue.getValue());
       }
+    }
+    if (partitionId != null) {
+      // A partitioned transform: the variables of the partition, as the local engine sets them
+      variables.setVariable(
+          Const.INTERNAL_VARIABLE_TRANSFORM_PARTITION_NR,
+          new DecimalFormat("000").format(partitionNr));
+      variables.setVariable(Const.INTERNAL_VARIABLE_TRANSFORM_PARTITION_ID, partitionId);
     }
 
     // Create a very simple new transformation to run single threaded...
@@ -813,15 +916,7 @@ public class TransformFn extends TransformBaseFn {
       if (executor != null && perBundle) {
         // The transform ends with the bundle: it reads the rows still waiting, writes what it owes
         // and is disposed, so that it closes what it opened. The next bundle starts a new one.
-        TupleOutputContext<HopRow> output =
-            new TransformFinishBundleContext(context, lastWindow, lastTimestamp);
-        finishInput(output);
-        executor.finishBundle();
-        // A transform can fail at the end of the bundle without throwing: it only sets its errors
-        checkForErrors();
-        outputResults(output);
-        disposeTransformPipeline();
-        initialize = true;
+        finishRun(new TransformFinishBundleContext(context, lastWindow, lastTimestamp));
       } else if (executor != null) {
         executor.batchComplete();
         checkForErrors();

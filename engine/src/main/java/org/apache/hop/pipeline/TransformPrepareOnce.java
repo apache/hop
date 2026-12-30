@@ -117,8 +117,7 @@ public final class TransformPrepareOnce {
       throws HopException {
     List<String> prepared = new ArrayList<>();
     for (TransformMeta transformMeta : transforms) {
-      if (transformMeta.getTransform() == null
-          || !transformMeta.getTransform().needsPrepareOnce(variables)) {
+      if (!needsPrepareOnce(transformMeta, variables)) {
         continue;
       }
       TransformMeta copy = (TransformMeta) transformMeta.clone();
@@ -134,6 +133,9 @@ public final class TransformPrepareOnce {
       try {
         pipeline.prepareExecution();
         ITransform transform = pipeline.getTransform(copy.getName(), 0);
+        // The engine can have named it as prepared already, in the variables this pipeline got: it
+        // is only now
+        transform.setPreparedOnce(false);
         prepare(transform, pipelineMeta, transformMeta, variables);
       } finally {
         pipeline.disposeInitializedTransforms();
@@ -158,6 +160,26 @@ public final class TransformPrepareOnce {
       throws HopException {
     return prepareOnDriver(
         pipelineMeta, activeTransforms(pipelineMeta), variables, metadataProvider, parent);
+  }
+
+  /**
+   * The names of the transforms {@link #prepareOnDriver(PipelineMeta, IVariables,
+   * IHopMetadataProvider, ILoggingObject)} prepares, without doing any of the work: for an engine
+   * that hands the names to its job before it changes anything.
+   */
+  public static List<String> transformsToPrepare(PipelineMeta pipelineMeta, IVariables variables) {
+    List<String> names = new ArrayList<>();
+    for (TransformMeta transformMeta : activeTransforms(pipelineMeta)) {
+      if (needsPrepareOnce(transformMeta, variables)) {
+        names.add(transformMeta.getName());
+      }
+    }
+    return names;
+  }
+
+  private static boolean needsPrepareOnce(TransformMeta transformMeta, IVariables variables) {
+    return transformMeta.getTransform() != null
+        && transformMeta.getTransform().needsPrepareOnce(variables);
   }
 
   /**

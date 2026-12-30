@@ -69,6 +69,7 @@ import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.execution.sampler.IExecutionDataSampler;
 import org.apache.hop.execution.sampler.IExecutionDataSamplerStore;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.DistributedPartitioning;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.transform.TransformMeta;
@@ -101,12 +102,6 @@ public class HopPipelineMetaToBeamPipelineConverter {
   private static final String ORDERED_ROWS =
       " A Beam pipeline spreads the rows over workers and does not keep their order between"
           + " transforms, so the transform would see the rows in no particular order.";
-
-  /** Why Beam refuses a Group by with group fields. Without group fields it runs on all rows. */
-  public static final String GROUP_BY_WITH_GROUP_FIELDS =
-      "Group by with group fields is not supported on Beam. It needs its rows sorted on the group fields."
-          + ORDERED_ROWS
-          + " Use Memory group by instead: Beam runs it natively.";
 
   /**
    * Why Beam refuses a Sort rows that only passes unique rows. Without that option it runs, and
@@ -176,11 +171,6 @@ public class HopPipelineMetaToBeamPipelineConverter {
           Map.entry(
               BeamConst.STRING_MASK_FIELDS_PLUGIN_ID,
               "Mask fields is not supported on Beam. Each worker keeps its own mapping and sequence, so the same source value would not stay the same token."),
-          Map.entry(
-              "Unique",
-              "Unique rows is not supported on Beam. It compares each row with the one before it."
-                  + ORDERED_ROWS
-                  + " Use Unique rows (HashSet) or Memory group by instead."),
           Map.entry(
               "JoinRows",
               "Join rows is not supported on Beam. A cartesian product needs every row of every input in one place, but every worker would only combine the rows it happens to hold, so combinations would go missing. Add the same constant field to both inputs and use a Merge join on that field instead."),
@@ -738,6 +728,13 @@ public class HopPipelineMetaToBeamPipelineConverter {
           }
         }
 
+        if (transformMeta.isPartitioned() && ignoresPartitioning(transformMeta, transformHandler)) {
+          // Memory group by, Merge join, Sort rows ... group on their keys over all the rows
+          log.logBasic(
+              CONST_TRANSFORM
+                  + transformMeta.getName()
+                  + " runs natively on Beam, over all its rows: its partition schema is not used");
+        }
         if (transformHandler == null) {
           transformHandler = genericTransformHandler;
         }
@@ -848,10 +845,6 @@ public class HopPipelineMetaToBeamPipelineConverter {
     if (pluginBan != null) {
       return pluginBan;
     }
-    if (BeamGenericTransformHandler.GROUP_BY_PLUGIN_ID.equals(pluginId)
-        && BeamGenericTransformHandler.hasGroupFields(transformMeta)) {
-      return GROUP_BY_WITH_GROUP_FIELDS;
-    }
     if (BeamConst.STRING_SORT_ROWS_PLUGIN_ID.equals(pluginId)
         && BeamSortRowsTransformHandler.isPassingUniqueRows(transformMeta)) {
       return SORT_ROWS_UNIQUE_ROWS;
@@ -864,6 +857,10 @@ public class HopPipelineMetaToBeamPipelineConverter {
     if (declared != null) {
       return declared;
     }
+    String partitioning = partitioningRefusal(transformMeta, transformHandler);
+    if (partitioning != null) {
+      return partitioning;
+    }
     if (transformHandler != null && transformMeta.isDoingErrorHandling()) {
       // A native handler has no rows with errors to hand on: the error transform would read the
       // transform's output instead
@@ -875,6 +872,36 @@ public class HopPipelineMetaToBeamPipelineConverter {
           + pluginId;
     }
     return null;
+  }
+
+  /**
+   * Why Beam can't run the partitioning of the transform, or null. A transform that runs natively
+   * doesn't use its partition schema, and one without input runs once.
+   */
+  private String partitioningRefusal(
+      TransformMeta transformMeta, IBeamPipelineTransformHandler transformHandler)
+      throws HopException {
+    if (!transformMeta.isPartitioned()
+        || ignoresPartitioning(transformMeta, transformHandler)
+        || pipelineMeta.findPreviousTransforms(transformMeta, false).isEmpty()) {
+      return null;
+    }
+    try {
+      DistributedPartitioning.placement(transformMeta, "Beam");
+      BeamGenericTransformHandler.partitionIds(transformMeta, variables);
+      return null;
+    } catch (HopException e) {
+      return e.getSuperMessage();
+    }
+  }
+
+  /** Whether the transform runs natively on Beam: over all its rows, not per partition. */
+  private static boolean ignoresPartitioning(
+      TransformMeta transformMeta, IBeamPipelineTransformHandler transformHandler)
+      throws HopException {
+    return transformHandler != null
+        && !(transformHandler instanceof BeamMemoryGroupByTransformHandler memoryGroupBy
+            && !memoryGroupBy.runsNatively(transformMeta));
   }
 
   /** The id of the Beam engine plugin this pipeline runs on. */

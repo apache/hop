@@ -21,16 +21,12 @@ import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
-import org.apache.hop.pipeline.HashPartitioner;
+import org.apache.hop.pipeline.DistributedPartitioning;
 import org.apache.hop.pipeline.IPartitioner;
-import org.apache.hop.pipeline.ModPartitioner;
-import org.apache.hop.pipeline.RebalancePartitioner;
 import org.apache.hop.pipeline.transform.TransformMeta;
-import org.apache.hop.pipeline.transform.TransformPartitioningMeta;
 import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
@@ -47,7 +43,7 @@ public final class SparkHopPartitioning {
   /** Set on the variables of a partitioned transform's mini-pipeline. */
   public static final String VAR_PARTITIONED = "Internal.Spark.Partitioned";
 
-  private static final String REBALANCE = "rebalance";
+  private static final String REBALANCE = DistributedPartitioning.REBALANCE;
 
   private SparkHopPartitioning() {}
 
@@ -56,39 +52,12 @@ public final class SparkHopPartitioning {
    * with the same placement hand on their rows partition by partition, without a shuffle.
    */
   public static String placement(TransformMeta transformMeta) throws HopException {
-    TransformPartitioningMeta partitioning = transformMeta.getTransformPartitioningMeta();
-    IPartitioner partitioner = partitioning.getPartitioner();
-    if (partitioning.getMethodType() == TransformPartitioningMeta.PARTITIONING_METHOD_SPECIAL) {
-      if (partitioner instanceof RebalancePartitioner) {
-        return REBALANCE;
-      }
-      List<String> fields = keyFields(partitioner);
-      if (fields != null) {
-        if (fields.isEmpty()) {
-          throw new HopException(
-              "Transform '" + transformMeta.getName() + "' is partitioned on no field");
-        }
-        return "hash" + fields;
-      }
-    }
-    throw new HopException(
-        "Transform '"
-            + transformMeta.getName()
-            + "' is partitioned with '"
-            + partitioning.getMethodDescription()
-            + "', which native Spark does not run: use Remainder of division, Hash on fields or"
-            + " Rebalance");
+    return DistributedPartitioning.placement(transformMeta, "native Spark");
   }
 
   /** The fields a key partitioner hashes on, or null for another partitioner. */
   static List<String> keyFields(IPartitioner partitioner) {
-    if (partitioner instanceof ModPartitioner mod) {
-      return StringUtils.isEmpty(mod.getFieldName()) ? List.of() : List.of(mod.getFieldName());
-    }
-    if (partitioner instanceof HashPartitioner hash) {
-      return hash.getFieldNames();
-    }
-    return null;
+    return DistributedPartitioning.keyFields(partitioner);
   }
 
   /** The input, shuffled the way the transform is partitioned. */

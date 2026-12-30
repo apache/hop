@@ -1,0 +1,16 @@
+{
+  "base_filename": "0026-rows-per-partition-golden.csv",
+  "name": "0026-rows-per-partition-golden",
+  "description": "The number of customers in each of four partitions on the state, as the local engine counts them",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "cnt",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}
