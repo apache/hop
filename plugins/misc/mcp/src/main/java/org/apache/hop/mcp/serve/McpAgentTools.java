@@ -65,6 +65,7 @@ public final class McpAgentTools {
           McpProposeTools.LIST_PROPOSALS,
           McpFileTools.GET_TRANSFORM,
           McpFileTools.GET_ACTION,
+          McpFileTools.COMPARE_FILES,
           McpApplyTools.APPLY_PROPOSAL,
           McpApplyTools.REJECT_PROPOSAL);
 

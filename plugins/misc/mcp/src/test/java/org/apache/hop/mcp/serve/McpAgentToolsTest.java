@@ -305,7 +305,8 @@ class McpAgentToolsTest {
             McpProposeTools.GET_PROPOSAL,
             McpProposeTools.LIST_PROPOSALS,
             McpFileTools.GET_TRANSFORM,
-            McpFileTools.GET_ACTION),
+            McpFileTools.GET_ACTION,
+            McpFileTools.COMPARE_FILES),
         propose);
     assertFalse(names(scopes.get(McpScope.APPLY).definitions()).contains("add_note"));
 

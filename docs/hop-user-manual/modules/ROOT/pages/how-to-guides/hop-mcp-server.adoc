@@ -206,6 +206,9 @@ A proposal is only applied when the file hasn't changed since the proposal was m
 Proposals are kept in memory for an hour by default, and are gone when the client stops the server.
 See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals] and xref:hop-tools/hop-mcp.adoc#_applying_a_proposal[Applying a proposal].
 
+The assistant can compare two pipelines or two workflows, too: ask "What is different in `load/orders-new.hpl`, compared with `load/orders.hpl`?"
+See xref:hop-tools/hop-mcp.adoc#_comparing_two_files[Comparing two files].
+
 == What the assistant sees, and what it doesn't
 
 * Values are never harvested, see <<_how_it_works>>.

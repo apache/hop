@@ -313,7 +313,8 @@ class McpFileToolsTest {
                 new McpProposals(Duration.ofMinutes(60)))
             .forOwner("alice")
             .specifications(server.getJsonMapper());
-    for (String name : List.of(McpFileTools.GET_TRANSFORM, McpFileTools.GET_ACTION)) {
+    for (String name :
+        List.of(McpFileTools.GET_TRANSFORM, McpFileTools.GET_ACTION, McpFileTools.COMPARE_FILES)) {
       SyncToolSpecification tool =
           propose.stream().filter(t -> name.equals(t.tool().name())).findFirst().orElseThrow();
       assertTrue(tool.tool().annotations().readOnlyHint());

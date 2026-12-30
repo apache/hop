@@ -39,7 +39,7 @@ SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretVa
 READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema", "get_metadata_schema",
               "validate_file"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
-                 "get_proposal", "list_proposals", "get_transform", "get_action"]
+                 "get_proposal", "list_proposals", "get_transform", "get_action", "compare_files"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
@@ -409,6 +409,13 @@ def read_parts(client):
     check(error and "leave the project home" in message,
           "get_action refuses a path outside the project home: %s" % message)
 
+    error, result = client.call("compare_files", {
+        "path": "subject/load-orders.hpl", "otherPath": "subject/load-orders.hpl"})
+    check(not error and result["same"] is True, "compare_files finds a file the same as itself: %s" % result)
+    error, message = client.call("compare_files", {
+        "path": "subject/load-orders.hpl", "otherPath": "archive/old-load.hpl"})
+    check(error and "excluded" in message, "compare_files refuses an excluded file: %s" % message)
+
 
 def connection(name, password):
     return {"name": name, "rdbms": {"POSTGRESQL": {
@@ -458,6 +465,15 @@ def apply(client, tools, home):
     error, applied = client.call("apply_proposal", {"id": again.get("id")})
     check(not error and "<name>Audit</name>" in open(file, encoding="utf-8").read(),
           "proposed again, the change is applied: %s" % applied)
+
+    # Compared with the pipeline of the project: another transform, and one with another name
+    error, result = client.call("compare_files", {"path": "subject/load-orders.hpl", "otherPath": path})
+    only = {} if error else result.get("onlyInPath", {})
+    check(not error and result["same"] is False
+          and [t["name"] for t in only.get("transforms", [])] == ["Read orders"]
+          and only.get("hops") == [{"from": "Read orders", "to": "Done", "enabled": True}]
+          and {"name": "Done", "otherName": "Start"} in result.get("renamed", []),
+          "compare_files tells how two pipelines differ: %s" % result)
 
     # Rejecting writes nothing
     error, proposal = client.call("propose_pipeline_change", {
