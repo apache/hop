@@ -1,0 +1,119 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Source 01: Standard comma-delimited CSV with double-quoted values containing commas,
+# ISO dates (yyyy-MM-dd), and boolean flags.
+source:
+  name: customers
+  system: CRM
+  description: "Customer master data (comma-delimited CSV with quoted fields)"
+  file: "${PROJECT_HOME}/metadata-injection/dwh-staging/files/customers.csv"
+  file_name: "customers.csv"
+  file_type: CSV
+  delimiter: ","
+  enclosure: '"'
+  encoding: UTF-8
+  header: "Y"
+  nr_header_lines: 1
+  footer: "N"
+  nr_footer_lines: 0
+  file_format: mixed
+
+target:
+  table: stg_customers
+
+columns:
+  - source_name: cust_id
+    target_name: customer_id
+    type: Integer
+    format: "#"
+    position: -1
+    length: 10
+    precision: 0
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: first_name
+    target_name: first_name
+    type: String
+    format: ""
+    position: -1
+    length: 50
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: last_name
+    target_name: last_name
+    type: String
+    format: ""
+    position: -1
+    length: 50
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: email_addr
+    target_name: email
+    type: String
+    format: ""
+    position: -1
+    length: 100
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: company_name
+    target_name: company_name
+    type: String
+    format: ""
+    position: -1
+    length: 100
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: signup_dt
+    target_name: signup_date
+    type: Date
+    format: "yyyy-MM-dd"
+    position: -1
+    length: -1
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: country_cd
+    target_name: country_code
+    type: String
+    format: ""
+    position: -1
+    length: 2
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: is_active
+    target_name: active_flag
+    type: Boolean
+    format: ""
+    position: -1
+    length: -1
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both

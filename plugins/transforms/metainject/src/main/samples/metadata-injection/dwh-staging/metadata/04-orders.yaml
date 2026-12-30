@@ -1,0 +1,98 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Source 04: Pipe-delimited PSV file with full timestamps (yyyy-MM-dd HH:mm:ss).
+source:
+  name: orders
+  system: OMS
+  description: "Sales order headers (pipe-delimited file with timestamps)"
+  file: "${PROJECT_HOME}/metadata-injection/dwh-staging/files/orders.txt"
+  file_name: "orders.txt"
+  file_type: CSV
+  delimiter: "|"
+  enclosure: ""
+  encoding: UTF-8
+  header: "Y"
+  nr_header_lines: 1
+  footer: "N"
+  nr_footer_lines: 0
+  file_format: mixed
+
+target:
+  table: stg_orders
+
+columns:
+  - source_name: ord_id
+    target_name: order_id
+    type: Integer
+    format: "#"
+    position: -1
+    length: 10
+    precision: 0
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: cust_id
+    target_name: customer_id
+    type: Integer
+    format: "#"
+    position: -1
+    length: 10
+    precision: 0
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: ord_ts
+    target_name: order_timestamp
+    type: Date
+    format: "yyyy-MM-dd HH:mm:ss"
+    position: -1
+    length: -1
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: ord_status
+    target_name: order_status
+    type: String
+    format: ""
+    position: -1
+    length: 20
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: curr_code
+    target_name: currency_code
+    type: String
+    format: ""
+    position: -1
+    length: 3
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: total_amt
+    target_name: total_amount
+    type: Number
+    format: "0.00"
+    position: -1
+    length: 12
+    precision: 2
+    decimal: "."
+    group: ","
+    trim_type: both

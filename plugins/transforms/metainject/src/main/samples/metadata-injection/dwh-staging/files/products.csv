@@ -1,0 +1,11 @@
+prod_sku;prod_name;cat_code;unit_price_eur;weight_kg;launch_dt
+"SKU-1001";"UltraBook Pro 14";"ELEC-LAP";1.299,95;1,35;15/01/2024
+"SKU-1002";"Noise-Canceling Headphones";"ELEC-AUD";249,50;0,28;01/03/2024
+"SKU-1003";"Ergonomic Standing Desk";"FURN-DSK";649,00;32,50;10/04/2024
+"SKU-1004";"Mesh Office Chair";"FURN-CHR";389,90;16,20;22/04/2024
+"SKU-1005";"Mechanical Keyboard 75%";"ELEC-ACC";139,00;0,85;05/05/2024
+"SKU-1006";"4K USB-C Monitor 27in";"ELEC-MON";499,99;6,40;18/06/2024
+"SKU-1007";"Insulated Travel Mug";"HOME-KIT";29,95;0,34;02/07/2024
+"SKU-1008";"LED Desk Lamp Smart";"HOME-LGT";64,50;1,10;14/08/2024
+"SKU-1009";"Thunderbolt 4 Dock";"ELEC-ACC";219,00;0,42;01/09/2024
+"SKU-1010";"Modular Bookshelf Oak";"FURN-STG";1.050,00;28,00;20/09/2024

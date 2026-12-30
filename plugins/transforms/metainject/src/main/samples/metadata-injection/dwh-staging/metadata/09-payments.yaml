@@ -1,0 +1,99 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Source 09: Semicolon-delimited payment settlement file with a reconciliation trailer/footer line
+# that must be skipped, plus compact yyyyMMdd dates.
+source:
+  name: payments
+  system: PSP
+  description: "Payment settlements (semicolon CSV with 1 header line and 1 trailer/footer line)"
+  file: "${PROJECT_HOME}/metadata-injection/dwh-staging/files/payments.csv"
+  file_name: "payments.csv"
+  file_type: CSV
+  delimiter: ";"
+  enclosure: '"'
+  encoding: UTF-8
+  header: "Y"
+  nr_header_lines: 1
+  footer: "Y"
+  nr_footer_lines: 1
+  file_format: mixed
+
+target:
+  table: stg_payments
+
+columns:
+  - source_name: pay_id
+    target_name: payment_id
+    type: String
+    format: ""
+    position: -1
+    length: 20
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: ord_id
+    target_name: order_id
+    type: Integer
+    format: "#"
+    position: -1
+    length: 10
+    precision: 0
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: pay_method
+    target_name: payment_method
+    type: String
+    format: ""
+    position: -1
+    length: 30
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: pay_dt
+    target_name: payment_date
+    type: Date
+    format: "yyyyMMdd"
+    position: -1
+    length: -1
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: paid_amt
+    target_name: paid_amount
+    type: Number
+    format: "0.00"
+    position: -1
+    length: 12
+    precision: 2
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: pay_status
+    target_name: payment_status
+    type: String
+    format: ""
+    position: -1
+    length: 20
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
