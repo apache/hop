@@ -31,7 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.agent.AgentToolScope;
 import org.apache.hop.agent.AgentTools;
 import org.apache.hop.agent.IAgentTool;
@@ -208,10 +207,9 @@ public final class McpAgentTools {
         builder.structuredContent(redacted);
       }
       return builder.build();
-    } catch (Exception e) {
-      // HopException wraps its message in line breaks
-      String message =
-          redactor.redactXml(StringUtils.defaultString(StringUtils.strip(e.getMessage())));
+    } catch (Exception | LinkageError e) {
+      // Without an answer for a class that can't be loaded, the client would wait for one
+      String message = redactor.redactXml(McpTools.message(e));
       if (!(e instanceof IllegalArgumentException) && !(e instanceof HopException)) {
         context.getLog().logError("Agent tool failed", e);
       }
