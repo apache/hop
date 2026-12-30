@@ -421,7 +421,10 @@ public class SimpleMapping extends BaseTransform<SimpleMappingMeta, SimpleMappin
         }
       } else if (data.mappingPipeline != null) {
         // Close the running pipeline
-        if (data.wasStarted && !data.mappingPipeline.isFinished()) {
+        if (!data.wasStarted) {
+          // Prepared in init() but never started: let go of what its transforms took
+          data.mappingPipeline.cleanup();
+        } else if (!data.mappingPipeline.isFinished()) {
           // Wait until the child pipeline has finished.
           data.mappingPipeline.waitUntilFinished();
         }
