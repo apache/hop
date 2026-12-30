@@ -35,12 +35,14 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.google.common.util.concurrent.Uninterruptibles;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -877,6 +879,52 @@ class BaseTransformTest {
 
     assertThrows(
         HopTransformException.class, () -> baseTransform.putRow(rowMeta, new Object[] {0}));
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void onlySkipThrottlingWhileTheProducerIsBlockedOnAnotherOutput(final boolean specific)
+      throws Exception {
+    final var graph = new BufferWaitGraph(1);
+    doReturn(graph).when(mockHelper.pipeline).getBufferWaitGraph();
+    doReturn(10000).when(mockHelper.pipeline).getRowSetSize();
+    doReturn(true).when(mockHelper.pipeline).isRunning();
+    final var reader =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var input = new BlockingRowSet(4);
+    input.setThreadNameFromToCopy("source", 0, "reader", 0);
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    for (long i = 1; i <= 4; i++) {
+      assertTrue(input.putRow(meta, new Object[] {i}));
+    }
+    reader.addRowSetToInputRowSets(input);
+    reader.setRunning(true);
+
+    final var other = new AdaptiveRowSet(1, false, "", new AdaptiveRowSet.Limits(1, 0, 1, 0));
+    try (final var sleep = mockStatic(Uninterruptibles.class)) {
+      other.setThreadNameFromToCopy("source", 0, "join", 0);
+      assertTrue(other.putRow(meta, new Object[] {0L}));
+      assertEquals(1L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
+      sleep.verify(() -> Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS));
+      try (final var wait = graph.writing("source", 0, other)) {
+        assertEquals(2L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
+        sleep.verify(() -> Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS));
+        other.getRowImmediate();
+        assertEquals(3L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
+        assertTrue(other.putRow(meta, new Object[] {0L}));
+      }
+      assertEquals(4L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
+      sleep.verify(() -> Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS), times(3));
+    } finally {
+      other.close();
+    }
   }
 
   @Test

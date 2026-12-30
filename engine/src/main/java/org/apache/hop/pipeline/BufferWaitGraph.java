@@ -44,6 +44,7 @@ public final class BufferWaitGraph {
 
   private final ReentrantLock lock = new ReentrantLock();
   private final Map<Copy, Set<Wait>> waits = new HashMap<>();
+  private volatile int adaptiveWriters;
   private final int capacity;
   private final Map<String, Set<String>> sharedInputs;
 
@@ -71,11 +72,31 @@ public final class BufferWaitGraph {
     return register(new Copy(transformName, copyNr), output, List.of());
   }
 
+  /** A producer blocked on another output cannot refill this input while its reader sleeps. */
+  public boolean isBlockedOnOtherOutput(final IRowSet input) {
+    if (adaptiveWriters == 0 || input.getOriginTransformName() == null) {
+      return false;
+    }
+    lock.lock();
+    try {
+      final var wait = singleWait(Copy.source(input));
+      return wait != null
+          && wait.output != input
+          && wait.output instanceof AdaptiveRowSet adaptive
+          && adaptive.isFull();
+    } finally {
+      lock.unlock();
+    }
+  }
+
   private Wait register(Copy copy, IRowSet output, List<IRowSet> inputs) {
     final var wait = new Wait(copy, output, inputs);
     lock.lock();
     try {
       waits.computeIfAbsent(copy, ignored -> new HashSet<>()).add(wait);
+      if (output instanceof AdaptiveRowSet) {
+        adaptiveWriters++;
+      }
       return wait;
     } finally {
       lock.unlock();
@@ -183,8 +204,13 @@ public final class BufferWaitGraph {
       lock.lock();
       try {
         final var active = waits.get(copy);
-        if (active != null && active.remove(this) && active.isEmpty()) {
-          waits.remove(copy);
+        if (active != null && active.remove(this)) {
+          if (output instanceof AdaptiveRowSet) {
+            adaptiveWriters--;
+          }
+          if (active.isEmpty()) {
+            waits.remove(copy);
+          }
         }
       } finally {
         lock.unlock();

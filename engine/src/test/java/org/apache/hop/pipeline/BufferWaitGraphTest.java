@@ -60,6 +60,27 @@ class BufferWaitGraphTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
+  void onlyTheBlockedCopyCanDelayItsOtherOutputs(final boolean ring) {
+    final var graph = new BufferWaitGraph(1);
+    final var output = candidate(ring, 1, 4);
+    final var sibling = edge(ring, "source", 1, "other");
+    try (final var writer = graph.writing("source", 1, output)) {
+      assertTrue(output.putRow(meta, new Object[] {0L}));
+      assertFalse(graph.isBlockedOnOtherOutput(output));
+      assertFalse(graph.isBlockedOnOtherOutput(edge(ring, "source", 0, "other")));
+      assertFalse(graph.isBlockedOnOtherOutput(edge(ring, "unrelated", 1, "other")));
+      assertTrue(graph.isBlockedOnOtherOutput(sibling));
+      try (final var concurrent = graph.reading("source", 1, List.of(sibling))) {
+        assertFalse(graph.isBlockedOnOtherOutput(sibling));
+      }
+      assertTrue(graph.isBlockedOnOtherOutput(sibling));
+    } finally {
+      output.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
   void externalInputsDoNotAliasTransformWaits(boolean ring) {
     final var output = candidate(ring, 1, 4);
     final var graph = new BufferWaitGraph(1);

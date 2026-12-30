@@ -1587,6 +1587,18 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     return Thread.currentThread() == executionThread ? bufferWaitGraph : null;
   }
 
+  private void throttleReader(final IRowSet input, final BufferWaitGraph graph) {
+    // Let healthy producers build a batch. Drain promptly if a blocked sibling needs us to
+    // reach an empty read before the graph can confirm a cycle.
+    if ((!lockFreeRowSets || input.needsThrottling())
+        && !input.isDone()
+        && input.size() <= lowerBufferBoundary
+        && !isStopped()
+        && (graph == null || !graph.isBlockedOnOtherOutput(input))) {
+      Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
+    }
+  }
+
   private void putWithBackpressure(IRowSet output, IRowMeta meta, Object[] row, boolean drain) {
     final var graph = currentWaitGraph();
     final boolean adaptive = graph != null && output instanceof AdaptiveRowSet;
@@ -1927,16 +1939,8 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         inputRowSet = currentInputStream();
       }
 
-      // To reduce stress on the locking system we are going to allow
-      // The buffer to grow beyond "a few" entries.
-      // We'll only do that if the previous transform has not ended...
-
-      if ((!lockFreeRowSets || inputRowSet.needsThrottling())
-          && !inputRowSet.isDone()
-          && inputRowSet.size() <= lowerBufferBoundary
-          && !isStopped()) {
-        Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
-      }
+      final var graph = currentWaitGraph();
+      throttleReader(inputRowSet, graph);
 
       // See if this transform is receiving partitioned data...
       // In that case it might be the case that one input row set is receiving
@@ -1961,7 +1965,6 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         if (waitingTime == null) {
           waitingTime = buildWaitingTime();
         }
-        final var graph = currentWaitGraph();
         BufferWaitGraph.Wait readWait = null;
         try {
           while (row == null && !isStopped()) {
@@ -2393,20 +2396,11 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     }
     Object[] rowData = null;
 
-    // To reduce stress on the locking system we are going to allow
-    // The buffer to grow beyond "a few" entries.
-    // We'll only do that if the previous transform has not ended...
-
-    if ((!lockFreeRowSets || rowSet.needsThrottling())
-        && !rowSet.isDone()
-        && rowSet.size() <= lowerBufferBoundary
-        && !isStopped()) {
-      Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS);
-    }
+    final var graph = currentWaitGraph();
+    throttleReader(rowSet, graph);
 
     // Grab a row... If nothing received after a timeout, try again.
     //
-    final var graph = currentWaitGraph();
     rowData = graph == null ? rowSet.getRow() : rowSet.getRowImmediate();
     if (rowData == null && !rowSet.isDone()) {
       try (final var wait =
