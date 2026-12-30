@@ -94,6 +94,31 @@ class PipelineTest {
     pipeline.startThreads();
   }
 
+  @Test
+  void finishHookFailureStillReleasesBuffersAndMarksFinished() throws Exception {
+    final Pipeline run = spy(new LocalPipelineEngine(new PipelineMeta()));
+    run.prepareExecution();
+    final var plugin =
+        registerExtensionPoint(
+            HopExtensionPoint.PipelineFinish.id,
+            () -> {
+              throw new IllegalStateException("finish hook failed");
+            });
+    try {
+      final var failure = assertThrows(Exception.class, run::startThreads);
+      Throwable cause = failure;
+      while (cause.getCause() != null) {
+        cause = cause.getCause();
+      }
+      assertEquals("finish hook failed", cause.getMessage());
+      assertTrue(run.isFinished());
+      assertFalse(run.isRunning());
+      verify(run).cleanupRowSets();
+    } finally {
+      ExtensionPointMap.getInstance().removeExtensionPoint(plugin);
+    }
+  }
+
   /** Execution of pipeline with no transforms never ends */
   @Test
   void pipelineWithNoTransformsIsNotEndless() throws Exception {

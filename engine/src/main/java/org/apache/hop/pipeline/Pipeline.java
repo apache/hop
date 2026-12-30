@@ -1690,44 +1690,8 @@ public abstract class Pipeline
     pipelineWaitUntilFinishedBlockingQueue = new ArrayBlockingQueue<>(10);
 
     // Do all sorts of nifty things at the end of the pipeline execution
-    IExecutionFinishedListener<IPipelineEngine<PipelineMeta>> executionListener =
-        pipeline -> {
-          try {
-            ExtensionPointHandler.callExtensionPoint(
-                log, this, HopExtensionPoint.PipelineFinish.id, pipeline);
-          } catch (HopException e) {
-            throw new HopRuntimeException("Error calling extension point at end of pipeline", e);
-          }
-
-          // First of all, stop the performance snapshot timer if there is is
-          // one...
-          //
-          if (pipelineMeta.isCapturingTransformPerformanceSnapShots()
-              && transformPerformanceSnapShotTimer != null) {
-            ExecutorUtil.cleanup(transformPerformanceSnapShotTimer);
-          }
-
-          setFinished(true);
-          setRunning(false); // no longer running
-
-          log.snap(Metrics.METRIC_PIPELINE_EXECUTION_STOP);
-
-          // Drop rowset buffers and any SpillingRowSet temp files (stop mid-run or normal end).
-          // Safe here: all transform threads have finished before this listener runs.
-          // A debug session keeps the hop buffers so the rows can still be inspected after stop.
-          // The caller discards them with cleanup().
-          if (debugController == null) {
-            cleanupRowSets();
-          }
-
-          // release unused vfs connections, of the namespace this pipeline resolved its files in
-          HopVfs.freeUnusedResources(this);
-        };
-    // This should always be done first so that the other listeners achieve a clean state to start
-    // from (setFinished and
-    // so on)
-    //
-    executionFinishedListeners.add(0, executionListener);
+    // Finish teardown before notifying the other listeners.
+    executionFinishedListeners.add(0, this::finishExecution);
 
     setRunning(true);
     if (debugController != null) {
@@ -1834,6 +1798,47 @@ public abstract class Pipeline
   @Deprecated(since = "2.9", forRemoval = true)
   public void firePipelineExecutionFinishedListeners() throws HopException {
     fireExecutionFinishedListeners();
+  }
+
+  @FunctionalInterface
+  private interface FinishAction extends AutoCloseable {
+    @Override
+    void close();
+  }
+
+  private void finishExecution(final IPipelineEngine<PipelineMeta> pipeline) {
+    // Close in reverse order. A failing hook remains primary even if teardown also fails.
+    try (FinishAction vfs = () -> HopVfs.freeUnusedResources(this);
+        FinishAction buffers = this::releaseFinishedRowSets;
+        FinishAction status = this::markExecutionFinished;
+        FinishAction timer = this::stopSnapshotTimer) {
+      try {
+        ExtensionPointHandler.callExtensionPoint(
+            log, this, HopExtensionPoint.PipelineFinish.id, pipeline);
+      } catch (HopException e) {
+        throw new HopRuntimeException("Error calling extension point at end of pipeline", e);
+      }
+    }
+  }
+
+  private void stopSnapshotTimer() {
+    if (pipelineMeta.isCapturingTransformPerformanceSnapShots()
+        && transformPerformanceSnapShotTimer != null) {
+      ExecutorUtil.cleanup(transformPerformanceSnapShotTimer);
+    }
+  }
+
+  private void markExecutionFinished() {
+    setFinished(true);
+    setRunning(false);
+    log.snap(Metrics.METRIC_PIPELINE_EXECUTION_STOP);
+  }
+
+  private void releaseFinishedRowSets() {
+    // All transform threads have finished. Debuggers retain rows until explicit cleanup().
+    if (debugController == null) {
+      cleanupRowSets();
+    }
   }
 
   @Override
