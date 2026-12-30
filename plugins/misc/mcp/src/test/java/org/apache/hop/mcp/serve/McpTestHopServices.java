@@ -20,9 +20,11 @@ package org.apache.hop.mcp.serve;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.hop.core.config.DescribedVariablesConfigFile;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.installspec.AvailablePlugin;
@@ -45,6 +47,7 @@ class McpTestHopServices
   final Map<String, String> environmentProjects = new LinkedHashMap<>();
   final Map<String, List<String>> environmentFiles = new LinkedHashMap<>();
   final Map<String, String> purposes = new LinkedHashMap<>();
+  final Set<String> readOnly = new HashSet<>();
   final List<AvailablePlugin> offered = new ArrayList<>();
   final List<String> installed = new ArrayList<>();
 
@@ -204,6 +207,19 @@ class McpTestHopServices
   @Override
   public List<String> getEnvironmentConfigFiles(String environmentName) {
     return environmentFiles.getOrDefault(environmentName, List.of());
+  }
+
+  @Override
+  public List<String> resolveEnvironmentConfigFiles(String environmentName) {
+    Path home = homes.get(environmentProjects.get(environmentName));
+    return getEnvironmentConfigFiles(environmentName).stream()
+        .map(file -> file.replace("${PROJECT_HOME}", home.toString()))
+        .toList();
+  }
+
+  @Override
+  public boolean isReadOnly(String projectName) {
+    return readOnly.contains(projectName);
   }
 
   @Override

@@ -30,6 +30,7 @@ import java.util.stream.Stream;
 import org.apache.hop.core.config.HopConfig;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.plugins.installspec.AvailablePlugin;
 import org.apache.hop.core.plugins.installspec.IPluginInstallService;
 import org.apache.hop.core.projects.IProjectsService;
 import org.apache.hop.core.variables.DescribedVariable;
@@ -51,6 +52,7 @@ class McpManageToolsTest {
 
   @TempDir Path tempDir;
 
+  private final Variables variables = new Variables();
   private Path folder;
   private McpTestHopServices hop;
   private McpManageTools tools;
@@ -76,7 +78,7 @@ class McpManageToolsTest {
     tools =
         new McpManageTools(
             hop,
-            new Variables(),
+            variables,
             metadataProvider,
             "ai",
             new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS),
@@ -533,6 +535,108 @@ class McpManageToolsTest {
   }
 
   @Test
+  void theFileOfAnEnvironmentIsThatOfItsOwnProject() throws Exception {
+    // As when hop mcp serve serves alpha
+    variables.setVariable("PROJECT_HOME", hop.project("alpha").toString());
+    Path beta = hop.project("beta");
+    for (String project : List.of("alpha", "beta")) {
+      hop.environment(project + "-dev", project);
+      hop.environmentFiles.put(project + "-dev", List.of("${PROJECT_HOME}/env.json"));
+    }
+    McpTestHopServices.write(folder.resolve("alpha/env.json"), variable("DB_HOST", "a", ""));
+    McpTestHopServices.write(beta.resolve("env.json"), variable("DB_HOST", "b", ""));
+
+    Map<String, Object> result =
+        tools.setVariables(
+            Map.of("environment", "beta-dev", "variables", List.of(given("DB_HOST", "new"))));
+
+    assertEquals(beta.resolve("env.json").toString(), result.get("configFile"));
+    assertEquals("new", McpTestHopServices.read(beta.resolve("env.json")).get(0).getValue());
+    assertEquals("a", McpTestHopServices.read(folder.resolve("alpha/env.json")).get(0).getValue());
+  }
+
+  @Test
+  void aVariableThatTheProjectHasTooHasNoEffect() throws Exception {
+    hop.project("sales", variable("DB_HOST", "localhost", ""));
+    Map<String, Object> result =
+        tools.createEnvironment(
+            Map.of(
+                "project",
+                "sales",
+                "name",
+                "dev",
+                "variables",
+                List.of(given("DB_HOST", "10.0.0.7"), given("DB_PORT", "5432"))));
+    assertEquals(List.of("DB_HOST"), result.get("hiddenByProject"));
+
+    result =
+        tools.setVariables(
+            Map.of("environment", "dev", "variables", List.of(given("DB_HOST", "10.0.0.8"))));
+    assertEquals(List.of("DB_HOST"), result.get("hiddenByProject"));
+    result =
+        tools.setVariables(
+            Map.of("environment", "dev", "variables", List.of(given("DB_PORT", "5433"))));
+    assertFalse(result.containsKey("hiddenByProject"), result::toString);
+  }
+
+  @Test
+  void aValueSomewhereElseIsNotHiddenByAnEmptyOne() throws Exception {
+    hop.project("default", variable("DB_PASSWORD", "s3cr3t", ""));
+    hop.project("sales", variable("REGION", "EMEA", ""));
+    hop.parents.put("sales", "default");
+    Path last = hop.environment("sales-dev", "sales", variable("DB_HOST", "10.0.0.7", ""));
+    Path shared = folder.resolve("shared.json");
+    McpTestHopServices.write(shared, variable("DB_PASSWORD", "s3cr3t", ""));
+    hop.environmentFiles.put("sales-dev", List.of(shared.toString(), last.toString()));
+    List<?> described = List.of(Map.of("name", "DB_PASSWORD", "description", "Of the user etl"));
+
+    for (Map.Entry<String, String> of :
+        Map.of("project", "sales", "environment", "sales-dev").entrySet()) {
+      Map<String, Object> arguments = Map.of(of.getKey(), of.getValue(), "variables", described);
+      String message = message(IllegalArgumentException.class, a -> tools.setVariables(arguments));
+      String where = "project".equals(of.getKey()) ? "project 'default'" : shared.toString();
+      assertTrue(message.contains("'DB_PASSWORD' has its value in " + where), message);
+      assertFalse(message.contains("s3cr3t"), message);
+    }
+    assertEquals(List.of(variable("REGION", "EMEA", "")), hop.getProjectVariables("sales", null));
+    assertEquals(List.of(variable("DB_HOST", "10.0.0.7", "")), McpTestHopServices.read(last));
+
+    // One that is new is for a person to fill in
+    Map<String, Object> result =
+        tools.setVariables(
+            Map.of(
+                "environment",
+                "sales-dev",
+                "variables",
+                List.of(Map.of("name", "API_TOKEN", "description", "Of the shop"))));
+    assertEquals(List.of("API_TOKEN"), result.get("toFillIn"));
+  }
+
+  @Test
+  void aProjectWhoseParentIsGoneCanBeDescribed() throws Exception {
+    hop.project("sales");
+    hop.parents.put("sales", "gone");
+    tools.setVariables(
+        Map.of(
+            "project", "sales", "variables", List.of(Map.of("name", "A", "description", "First"))));
+    assertEquals(List.of(variable("A", "", "First")), hop.getProjectVariables("sales", null));
+  }
+
+  @Test
+  void aReadOnlyProjectIsLeftAlone() throws Exception {
+    hop.project("sales", variable("REGION", "EMEA", ""));
+    hop.readOnly.add("sales");
+    String message =
+        message(
+            IllegalArgumentException.class,
+            a ->
+                tools.setVariables(
+                    Map.of("project", "sales", "variables", List.of(given("REGION", "LATAM")))));
+    assertTrue(message.contains("'sales' is read-only"), message);
+    assertEquals(List.of(variable("REGION", "EMEA", "")), hop.getProjectVariables("sales", null));
+  }
+
+  @Test
   void aCallThatIsntClearChangesNothing() throws Exception {
     hop.project("sales", variable("REGION", "EMEA", ""));
     hop.environment("sales-dev", "sales");
@@ -598,6 +702,23 @@ class McpManageToolsTest {
 
     tools.installPlugin(Map.of("plugin", "com.example:hop-tech-parquet"));
     assertEquals(List.of("com.example:hop-tech-parquet:2.21.0"), hop.installed);
+  }
+
+  @Test
+  void aPluginThatAMirrorHasTooIsOffered() throws Exception {
+    AvailablePlugin parquet =
+        McpTestHopServices.plugin("org.apache.hop", "hop-tech-parquet", false);
+    hop.offered.add(parquet);
+    hop.offered.add(
+        new AvailablePlugin(
+            parquet.groupId(), parquet.artifactId(), "2.20.0", "", "", "", "mirror", false));
+
+    List<?> listed = (List<?>) tools.listPlugins(Map.of()).get("plugins");
+    assertEquals(1, listed.size());
+    assertEquals("apache", ((Map<?, ?>) listed.get(0)).get("source"));
+
+    tools.installPlugin(Map.of("plugin", "hop-tech-parquet"));
+    assertEquals(List.of("org.apache.hop:hop-tech-parquet:2.21.0"), hop.installed);
   }
 
   @Test

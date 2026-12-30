@@ -55,6 +55,11 @@ public interface IProjectsService {
     return null;
   }
 
+  /** Whether a project is read-only: Hop GUI never writes its configuration file. */
+  default boolean isReadOnly(String projectName) {
+    return false;
+  }
+
   /**
    * Register a project whose files are in {@code projectHome}, the way <i>Add project → In a
    * folder</i> does: the standard parent project becomes its parent, and the project configuration
@@ -100,6 +105,17 @@ public interface IProjectsService {
    *     environment does not exist
    */
   List<String> getEnvironmentConfigFiles(String environmentName);
+
+  /**
+   * The configuration files of an environment as Hop finds them when it starts with that
+   * environment: with the variables of the project it belongs to, such as {@code ${PROJECT_HOME}},
+   * whichever project is in use.
+   *
+   * @return an empty list when the environment does not exist
+   */
+  default List<String> resolveEnvironmentConfigFiles(String environmentName) throws HopException {
+    return getEnvironmentConfigFiles(environmentName);
+  }
 
   /**
    * Register an environment for a project.

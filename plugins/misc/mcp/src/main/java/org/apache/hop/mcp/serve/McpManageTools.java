@@ -82,6 +82,7 @@ public final class McpManageTools {
   private static final String HOME = "home";
   private static final String CONFIG_FILE = "configFile";
   private static final String TO_FILL_IN = "toFillIn";
+  private static final String HIDDEN_BY_PROJECT = "hiddenByProject";
   private static final String SERVE = "serve";
   private static final String INSTALLED = "installed";
   private static final String NOTE = "note";
@@ -245,8 +246,9 @@ public final class McpManageTools {
             jsonMapper,
             SET_VARIABLES,
             "Set, describe or remove variables of a project, or of an environment. A variable"
-                + " without a value keeps the one it has. Values are never returned. Call it only"
-                + " once the person agreed.",
+                + " without a value keeps the one it has. Those in 'hiddenByProject' have no effect"
+                + " in an environment, as its project has them too and wins: set or remove them"
+                + " there. Values are never returned. Call it only once the person agreed.",
             """
             {"type": "object",
              "properties": {
@@ -414,11 +416,8 @@ public final class McpManageTools {
       return false;
     }
     List<IHopMetadataProvider> inherited = new ArrayList<>();
-    Set<String> seen = new LinkedHashSet<>(List.of(project));
-    String parent = projects.getParentProject(project, variables);
-    while (parent != null && seen.add(parent)) {
+    for (String parent : parents(projects, project)) {
       inherited.add(metadata(projects.getMetadataFolder(parent, variables)));
-      parent = projects.getParentProject(parent, variables);
     }
     IHopMetadataProvider own = metadata(HopVfs.getFilename(metadataFolder));
     copy(McpConfiguration.class, configurationName, inherited, own);
@@ -462,6 +461,7 @@ public final class McpManageTools {
       throw new IllegalArgumentException(
           "Its file is there already, and may hold values someone filled in: " + filename(file));
     }
+    List<String> hidden = hiddenByProject(projects, project, wanted);
     try {
       save(file, described(wanted, List.of()), List.of());
       projects.addEnvironment(
@@ -474,6 +474,7 @@ public final class McpManageTools {
       result.put(PROJECT, project);
       result.put(CONFIG_FILE, filename(file));
       putNames(result, wanted, List.of());
+      putHidden(result, hidden);
       if (configurationName != null) {
         result.put(SERVE, command(" -e ", name));
       }
@@ -501,10 +502,19 @@ public final class McpManageTools {
     IProjectsService projects = projects();
     Map<String, Object> result = new LinkedHashMap<>();
     List<DescribedVariable> before;
+    List<String> hidden = List.of();
     if (ofProject) {
       String project = existingProject(projects, text(arguments, PROJECT));
+      if (projects.isReadOnly(project)) {
+        throw new IllegalArgumentException(
+            "Project '" + project + "' is read-only: only a person changes its variables");
+      }
       before = projects.getProjectVariables(project, variables);
       refuseUnknown(remove, before);
+      List<String> empty = withoutValue(wanted, before);
+      if (!empty.isEmpty()) {
+        refuseToHide(empty, inherited(projects, project));
+      }
       if (!wanted.isEmpty()) {
         projects.setProjectVariables(project, described(wanted, before), variables);
       }
@@ -515,15 +525,23 @@ public final class McpManageTools {
       result.put(PROJECT, project);
     } else {
       String environment = existingEnvironment(projects, text(arguments, ENVIRONMENT));
-      String file = environmentFile(projects, environment);
+      List<String> files = environmentFiles(projects, environment);
+      // A later file wins over an earlier one
+      String file = files.removeLast();
       before = read(file).getDescribedVariables();
       refuseUnknown(remove, before);
+      List<String> empty = withoutValue(wanted, before);
+      if (!empty.isEmpty()) {
+        refuseToHide(empty, inFiles(files));
+      }
+      hidden = hiddenByProject(projects, projectOf(projects, environment), wanted);
       save(file, described(wanted, before), remove);
       log.logBasic("Changed the variables of environment '" + environment + "'");
       result.put(ENVIRONMENT, environment);
       result.put(CONFIG_FILE, filename(file));
     }
     putNames(result, wanted, before);
+    putHidden(result, hidden);
     if (!remove.isEmpty()) {
       result.put("removed", remove);
     }
@@ -552,7 +570,7 @@ public final class McpManageTools {
 
   Map<String, Object> listPlugins(Map<String, Object> arguments) throws HopException {
     List<Map<String, Object>> rows = new ArrayList<>();
-    for (AvailablePlugin plugin : plugins().findAvailable(text(arguments, SEARCH))) {
+    for (AvailablePlugin plugin : available(plugins(), text(arguments, SEARCH))) {
       rows.add(row(plugin));
     }
     Map<String, Object> result = new LinkedHashMap<>();
@@ -581,11 +599,24 @@ public final class McpManageTools {
     return result;
   }
 
+  /**
+   * The plugins that the marketplace offers. Two sources can have the same one, such as a mirror:
+   * it is there once, from the first, as {@code hop marketplace install} takes it.
+   */
+  private static List<AvailablePlugin> available(IPluginInstallService plugins, String filter)
+      throws HopException {
+    Map<String, AvailablePlugin> available = new LinkedHashMap<>();
+    for (AvailablePlugin plugin : plugins.findAvailable(filter)) {
+      available.putIfAbsent(plugin.groupId() + ":" + plugin.artifactId(), plugin);
+    }
+    return List.copyOf(available.values());
+  }
+
   /** The plugin of that id, which has to be one the marketplace offers: no other is installed. */
   private static AvailablePlugin offered(IPluginInstallService plugins, String id)
       throws HopException {
     List<AvailablePlugin> found =
-        plugins.findAvailable(null).stream()
+        available(plugins, null).stream()
             .filter(
                 plugin ->
                     id.equalsIgnoreCase(plugin.artifactId())
@@ -749,6 +780,73 @@ public final class McpManageTools {
     }
   }
 
+  /**
+   * The variables of an environment that its project has too. The values of the project win, so
+   * that those of the environment have no effect.
+   */
+  private List<String> hiddenByProject(
+      IProjectsService projects, String project, List<Wanted> wanted) throws HopException {
+    List<String> names = names(projects.getProjectVariables(project, variables));
+    return wanted.stream().map(Wanted::name).filter(names::contains).toList();
+  }
+
+  private static void putHidden(Map<String, Object> result, List<String> hidden) {
+    if (!hidden.isEmpty()) {
+      result.put(HIDDEN_BY_PROJECT, hidden);
+    }
+  }
+
+  /** The names of the variables that would get an empty value, as the caller gives none. */
+  private static List<String> withoutValue(List<Wanted> wanted, List<DescribedVariable> before) {
+    return wanted.stream()
+        .filter(variable -> variable.value() == null && find(before, variable.name()) == null)
+        .map(Wanted::name)
+        .toList();
+  }
+
+  /**
+   * Refuse an empty value that takes the place of the one a variable has somewhere else.
+   *
+   * @param names the variables that would get an empty value
+   * @param elsewhere the variables whose place it takes, by where they are
+   */
+  private static void refuseToHide(
+      List<String> names, Map<String, List<DescribedVariable>> elsewhere) {
+    elsewhere.forEach(
+        (where, variables) -> {
+          for (String name : names) {
+            if (find(variables, name) != null) {
+              throw new IllegalArgumentException(
+                  "'"
+                      + name
+                      + "' has its value in "
+                      + where
+                      + ", and would get an empty one here: give its value too, or have a person"
+                      + " change it there");
+            }
+          }
+        });
+  }
+
+  /** The variables that a project inherits. */
+  private Map<String, List<DescribedVariable>> inherited(IProjectsService projects, String project)
+      throws HopException {
+    Map<String, List<DescribedVariable>> inherited = new LinkedHashMap<>();
+    for (String parent : parents(projects, project)) {
+      inherited.put("project '" + parent + "'", projects.getProjectVariables(parent, variables));
+    }
+    return inherited;
+  }
+
+  private static Map<String, List<DescribedVariable>> inFiles(List<String> files)
+      throws HopException {
+    Map<String, List<DescribedVariable>> inFiles = new LinkedHashMap<>();
+    for (String file : files) {
+      inFiles.put(filename(file), read(file).getDescribedVariables());
+    }
+    return inFiles;
+  }
+
   /** The names of the variables that were set, and of those a person has to give a value. */
   private static void putNames(
       Map<String, Object> result, List<Wanted> wanted, List<DescribedVariable> before) {
@@ -798,21 +896,33 @@ public final class McpManageTools {
     }
   }
 
-  /**
-   * The file an environment keeps its variables in. With more than one, a later file wins over an
-   * earlier one, so it is the last that is there.
-   */
-  private String environmentFile(IProjectsService projects, String environment)
+  /** The files that an environment keeps its variables in, those that are there. */
+  private static List<String> environmentFiles(IProjectsService projects, String environment)
       throws HopException {
-    List<String> files = projects.getEnvironmentConfigFiles(environment);
-    for (String file : files.reversed()) {
-      String resolved = variables.resolve(file);
-      if (HopVfs.fileExists(resolved)) {
-        return resolved;
+    List<String> files = projects.resolveEnvironmentConfigFiles(environment);
+    List<String> found = new ArrayList<>();
+    for (String file : files) {
+      if (HopVfs.fileExists(file)) {
+        found.add(file);
       }
     }
-    throw new HopException(
-        "None of the files of environment '" + environment + "' is there: " + files);
+    if (found.isEmpty()) {
+      throw new HopException(
+          "None of the files of environment '" + environment + "' is there: " + files);
+    }
+    return found;
+  }
+
+  /** The projects that a project inherits from, the nearest first. One that is gone is skipped. */
+  private List<String> parents(IProjectsService projects, String project) throws HopException {
+    Set<String> parents = new LinkedHashSet<>();
+    String parent = projects.getParentProject(project, variables);
+    while (projects.listProjectNames().contains(parent)
+        && !parent.equals(project)
+        && parents.add(parent)) {
+      parent = projects.getParentProject(parent, variables);
+    }
+    return List.copyOf(parents);
   }
 
   /** A file as people write it, not as a URI. */
@@ -885,14 +995,19 @@ public final class McpManageTools {
   }
 
   private static String existingEnvironment(IProjectsService projects, String name) {
+    if (projectOf(projects, name) == null) {
+      throw new IllegalArgumentException(
+          "There is no environment '" + name + "': " + LIST_PROJECTS + " lists them");
+    }
+    return name;
+  }
+
+  /** The project an environment belongs to, or null when there is no such environment. */
+  private static String projectOf(IProjectsService projects, String environment) {
     return projects.listProjectNames().stream()
-        .flatMap(project -> projects.listEnvironments(project).stream())
-        .filter(name::equals)
+        .filter(project -> projects.listEnvironments(project).contains(environment))
         .findFirst()
-        .orElseThrow(
-            () ->
-                new IllegalArgumentException(
-                    "There is no environment '" + name + "': " + LIST_PROJECTS + " lists them"));
+        .orElse(null);
   }
 
   private static String text(Map<String, Object> arguments, String name) {

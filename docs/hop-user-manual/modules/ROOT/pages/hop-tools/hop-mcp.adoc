@@ -486,6 +486,7 @@ hop conf --standard-projects-folder=/home/me/hop-projects
 * The variables of an environment go in the file that Hop GUI proposes too: next to the project folder, so that they stay out of the version control of the project.
 * A plugin is one that the marketplace offers: an optional plugin of Hop, in the version of this Hop, or one of a repository that a person added to the marketplace and set to be browsed.
 Any other is refused.
+One that two of them have, such as a mirror, is listed and installed once, as `hop marketplace install` does.
 
 For example, `create_environment` with a password that isn't given:
 
@@ -521,6 +522,12 @@ No secret passes through the server, and so through the assistant.
 A value is refused when the name of its variable, or the value itself, matches one of the *Redact patterns*, unless it only refers to other variables, such as `+${VAULT_PASSWORD}+`.
 The variable is created without a value: `toFillIn` names it, and a person fills it in, in `configFile` or in Hop GUI.
 The values that variables have are never returned.
+
+`set_variables` changes the variables of a project, or those in the last file of an environment, which wins over the files before it.
+A variable that is given without a value keeps the one it has.
+When it has that value in another file of the environment or in a parent project, the call is refused: an empty value would take its place.
+So is one for a project that is read-only.
+A project wins over its environments: `hiddenByProject` names the variables that have no effect in an environment, as its project has them too.
 
 Variables that set up Hop itself, `PROJECT_HOME` and those that start with `HOP_`, are left to a person.
 One of them names the file that Hop puts at the top of what it saves, for example.

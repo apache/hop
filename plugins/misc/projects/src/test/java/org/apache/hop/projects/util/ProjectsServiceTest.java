@@ -32,6 +32,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.apache.hop.core.config.DescribedVariablesConfigFile;
 import org.apache.hop.core.config.HopConfig;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.HopLogStore;
@@ -136,6 +137,45 @@ class ProjectsServiceTest {
     assertEquals(2, projectVariables.size());
     assertEquals("3", find(projectVariables, "A").getValue());
     assertEquals("2", find(projectVariables, "B").getValue());
+  }
+
+  @Test
+  void aProjectSaysWhetherItIsReadOnly() throws Exception {
+    Path home = Files.createDirectories(tempRoot.resolve("project"));
+    service.addProject(PROJECT, home.toString(), variables);
+
+    assertFalse(service.isReadOnly(PROJECT));
+    ProjectsConfigSingleton.getConfig().findProjectConfig(PROJECT).setReadOnly(true);
+    assertTrue(service.isReadOnly(PROJECT));
+    assertFalse(service.isReadOnly("not-registered"));
+  }
+
+  @Test
+  void theFilesOfAnEnvironmentAreFoundWithTheVariablesOfItsProject() throws Exception {
+    Path home = Files.createDirectories(tempRoot.resolve("project"));
+    service.addProject(PROJECT, home.toString(), variables);
+    service.setProjectVariables(
+        PROJECT, List.of(new DescribedVariable("CONF", "${PROJECT_HOME}/conf", "")), variables);
+    DescribedVariablesConfigFile shared =
+        new DescribedVariablesConfigFile(home.resolve("shared.json").toString());
+    shared.setDescribedVariables(List.of(new DescribedVariable("STAGE", "dev", "")));
+    shared.saveToFile();
+    service.addEnvironment(
+        ENVIRONMENT,
+        PROJECT,
+        "",
+        List.of(
+            "${PROJECT_HOME}/shared.json",
+            "${CONF}/${STAGE}-${HOP_ENVIRONMENT_NAME}.json",
+            "${OTHER}/more.json"));
+
+    assertEquals(
+        List.of(
+            home + "/shared.json",
+            home + "/conf/dev-" + ENVIRONMENT + ".json",
+            "${OTHER}/more.json"),
+        service.resolveEnvironmentConfigFiles(ENVIRONMENT));
+    assertEquals(List.of(), service.resolveEnvironmentConfigFiles("not-registered"));
   }
 
   @Test
