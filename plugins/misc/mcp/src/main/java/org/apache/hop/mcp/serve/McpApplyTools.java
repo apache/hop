@@ -24,6 +24,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -209,14 +210,15 @@ public final class McpApplyTools {
    * Forget an applied proposal, and keep what undoes it.
    *
    * @param before the file as it was, or null when there was none
-   * @return until when it can be undone; null when it can't be, such as when the tool that wrote it
-   *     moved the file
+   * @return until when it can be undone; null when it can't be, such as when the tool that applied
+   *     it wrote another file
    */
   private Instant keepUndo(String owner, McpProposal proposal, byte[] before) {
     McpProposals proposals = proposeTools.proposals();
     try {
       McpProposeTools.ProjectFile file = projectFile(proposal.path());
-      if (file.file().exists()) {
+      file.file().refresh();
+      if (file.file().exists() && !Arrays.equals(before, McpProposeTools.bytes(file))) {
         return proposals.applied(owner, proposal, before, McpProposeTools.hash(file));
       }
     } catch (HopException | FileSystemException | IllegalArgumentException e) {
@@ -247,15 +249,8 @@ public final class McpApplyTools {
               + proposal.toolId()
               + "', which made it, is not served");
     }
-    byte[] before = null;
-    if (!proposal.create()) {
-      try {
-        before = McpProposeTools.bytes(projectFile(proposal.path()));
-      } catch (IllegalArgumentException e) {
-        throw new IllegalArgumentException(notApplied(proposal.id()) + e.getMessage(), e);
-      }
-    }
-    String current = before == null ? "" : new String(before, StandardCharsets.UTF_8);
+    byte[] before = bytesBefore(proposal);
+    String current = proposal.create() ? "" : new String(before, StandardCharsets.UTF_8);
     McpRedactor redactor = proposeTools.redactor();
     if (redactor.placeholders(proposal.content()) > redactor.placeholders(current)) {
       throw new IllegalArgumentException(
@@ -279,6 +274,22 @@ public final class McpApplyTools {
             + proposal.path()
             + "'");
     return appliedAnswer(proposal, undoUntil);
+  }
+
+  /**
+   * The file of a proposal before a tool applies it, or null when there is none. Someone else can
+   * have created the file that the proposal was going to.
+   */
+  private byte[] bytesBefore(McpProposal proposal) throws HopException {
+    try {
+      McpProposeTools.ProjectFile file = projectFile(proposal.path());
+      file.file().refresh();
+      return proposal.create() && !file.file().exists() ? null : McpProposeTools.bytes(file);
+    } catch (FileSystemException e) {
+      throw new HopException("Unable to read '" + proposal.path() + "'", e);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException(notApplied(proposal.id()) + e.getMessage(), e);
+    }
   }
 
   Map<String, Object> undoProposal(Map<String, Object> arguments) throws HopException {
