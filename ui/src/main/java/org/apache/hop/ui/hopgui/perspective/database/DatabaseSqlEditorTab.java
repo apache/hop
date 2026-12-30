@@ -59,6 +59,7 @@ import org.apache.hop.ui.hopgui.ContentEditorFacade;
 import org.apache.hop.ui.hopgui.context.IGuiContextHandler;
 import org.apache.hop.ui.hopgui.file.IHopFileType;
 import org.apache.hop.ui.hopgui.file.IHopFileTypeHandler;
+import org.apache.hop.ui.hopgui.file.shared.FileChangeGuard;
 import org.apache.hop.ui.hopgui.perspective.database.config.DatabasePerspectiveConfig;
 import org.apache.hop.ui.hopgui.perspective.database.config.DatabasePerspectiveConfigSingleton;
 import org.apache.hop.ui.hopgui.shared.SashFormMemory;
@@ -102,6 +103,8 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
   private String filename;
   private String name;
   private boolean changed;
+
+  private final FileChangeGuard fileGuard = new FileChangeGuard();
 
   /**
    * Editor text last considered clean (loaded, saved, or restored). Modify events that do not
@@ -773,11 +776,15 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
     if (Utils.isEmpty(filename)) {
       throw new HopException("No filename set");
     }
+    if (!fileGuard.confirmSave(host.getShell(), filename, getVariables())) {
+      return;
+    }
     try {
       try (OutputStream outputStream = HopVfs.getOutputStream(filename, false, getVariables())) {
         outputStream.write(editor.getText().getBytes(StandardCharsets.UTF_8));
         outputStream.flush();
       }
+      fileGuard.remember(filename, getVariables());
       markClean();
       host.updateGui(this);
       workbench.refreshTab(this);
@@ -810,6 +817,8 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
         }
       }
       setFilename(newFilename);
+      // Replacing what is in that file is what was asked for
+      fileGuard.remember(newFilename, getVariables());
       save();
       host.getHopGui().fileRefreshDelegate.register(newFilename, this);
     } catch (HopException e) {
@@ -824,6 +833,7 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
       return;
     }
     try {
+      fileGuard.remember(filename, getVariables());
       FileObject file = HopVfs.getFileObject(filename, getVariables());
       if (!file.exists()) {
         throw new HopException("File '" + filename + "' doesn't exist");
@@ -961,7 +971,7 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
           return !changed;
         }
         save();
-        return true;
+        return !changed;
       }
       return (answer & SWT.NO) != 0;
     } catch (Exception e) {

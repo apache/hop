@@ -31,6 +31,7 @@ import org.apache.hop.ui.core.widget.editor.IContentEditorWidget;
 import org.apache.hop.ui.hopgui.ContentEditorFacade;
 import org.apache.hop.ui.hopgui.HopGui;
 import org.apache.hop.ui.hopgui.file.IHopFileType;
+import org.apache.hop.ui.hopgui.file.shared.FileChangeGuard;
 import org.apache.hop.ui.hopgui.perspective.explorer.ExplorerFile;
 import org.apache.hop.ui.hopgui.perspective.explorer.ExplorerPerspective;
 import org.apache.hop.ui.hopgui.perspective.explorer.file.types.base.BaseExplorerFileTypeHandler;
@@ -44,6 +45,7 @@ public class BaseTextExplorerFileTypeHandler extends BaseExplorerFileTypeHandler
 
   protected IContentEditorWidget editorWidget;
   protected boolean reloadListener = false;
+  protected final FileChangeGuard fileGuard = new FileChangeGuard();
 
   public BaseTextExplorerFileTypeHandler(
       HopGui hopGui, ExplorerPerspective perspective, ExplorerFile explorerFile) {
@@ -86,6 +88,10 @@ public class BaseTextExplorerFileTypeHandler extends BaseExplorerFileTypeHandler
       // HopVfs can load connection providers from project metadata.
       String filename = explorerFile.getFilename();
 
+      if (!fileGuard.confirmSave(hopGui.getActiveShell(), filename, getVariables())) {
+        return;
+      }
+
       boolean fileExist = HopVfs.fileExists(filename, getVariables());
 
       // Save the file...
@@ -94,6 +100,8 @@ public class BaseTextExplorerFileTypeHandler extends BaseExplorerFileTypeHandler
         outputStream.write(editorWidget.getText().getBytes(StandardCharsets.UTF_8));
         outputStream.flush();
       }
+
+      fileGuard.remember(filename, getVariables());
 
       this.clearChanged();
 
@@ -140,6 +148,8 @@ public class BaseTextExplorerFileTypeHandler extends BaseExplorerFileTypeHandler
 
       setFilename(filename);
 
+      // Replacing what is in that file is what was asked for
+      fileGuard.remember(filename, getVariables());
       save();
       hopGui.fileRefreshDelegate.register(filename, this);
     } catch (Exception e) {
@@ -150,6 +160,7 @@ public class BaseTextExplorerFileTypeHandler extends BaseExplorerFileTypeHandler
   @Override
   public void reload() {
     try {
+      fileGuard.remember(getFilename(), getVariables());
       String contents = readTextFileContent(StandardCharsets.UTF_8);
       editorWidget.setTextSuppressModify(Const.NVL(contents, ""));
     } catch (Exception e) {

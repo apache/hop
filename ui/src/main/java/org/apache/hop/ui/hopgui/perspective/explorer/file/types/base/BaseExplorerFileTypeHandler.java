@@ -206,7 +206,8 @@ public abstract class BaseExplorerFileTypeHandler implements IExplorerFileTypeHa
         int answer = messageDialog.open();
         if ((answer & SWT.YES) != 0) {
           save();
-          return true;
+          // Not when the save was called off after all
+          return !changed;
         }
         if ((answer & SWT.NO) != 0) {
           // User doesn't want to save but close

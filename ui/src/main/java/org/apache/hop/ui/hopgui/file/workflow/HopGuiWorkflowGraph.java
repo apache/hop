@@ -143,6 +143,7 @@ import org.apache.hop.ui.hopgui.file.delegates.HopGuiNotePadDelegate;
 import org.apache.hop.ui.hopgui.file.shared.CanvasToolTip;
 import org.apache.hop.ui.hopgui.file.shared.DrillDownGuiPlugin;
 import org.apache.hop.ui.hopgui.file.shared.ExecutionGuiSession;
+import org.apache.hop.ui.hopgui.file.shared.FileChangeGuard;
 import org.apache.hop.ui.hopgui.file.shared.HopGuiAbstractGraph;
 import org.apache.hop.ui.hopgui.file.shared.HopGuiGraphSnapshotUndo;
 import org.apache.hop.ui.hopgui.file.shared.HopGuiTooltipExtension;
@@ -421,6 +422,8 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
   public HopGuiWorkflowRunDelegate workflowRunDelegate;
   public HopGuiWorkflowUndoDelegate workflowUndoDelegate;
   private final HopGuiGraphSnapshotUndo<WorkflowMeta> snapshotUndo;
+
+  private final FileChangeGuard fileGuard = new FileChangeGuard();
   public HopGuiWorkflowActionDelegate workflowActionDelegate;
   public HopGuiWorkflowHopDelegate workflowHopDelegate;
   public HopGuiNotePadDelegate notePadDelegate;
@@ -497,6 +500,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
             this::getFilename,
             this::restoreAfterSnapshot);
     snapshotUndo.initialize();
+    fileGuard.remember(workflowMeta.getFilename(), variables);
     workflowActionDelegate = new HopGuiWorkflowActionDelegate(hopGui, this);
     workflowHopDelegate = new HopGuiWorkflowHopDelegate(hopGui, this);
     notePadDelegate = new HopGuiNotePadDelegate(hopGui, this);
@@ -4909,6 +4913,9 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
           hopShell(), workflowMeta, variables, saveMetadataProvider)) {
         return;
       }
+      if (!fileGuard.confirmSave(hopShell(), workflowMeta.getFilename(), variables)) {
+        return;
+      }
 
       // Keep track of save
       //
@@ -4945,6 +4952,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
           perspective.refresh();
         }
       }
+      fileGuard.remember(workflowMeta.getFilename(), variables);
     } catch (Exception e) {
       throw new HopException(
           "Error saving workflow to file '" + workflowMeta.getFilename() + "'", e);
@@ -4976,6 +4984,8 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
       }
 
       workflowMeta.setFilename(filename);
+      // Replacing what is in that file is what was asked for
+      fileGuard.remember(filename, variables);
       save();
       hopGui.fileRefreshDelegate.register(filename, this);
     } catch (Exception e) {
@@ -5408,7 +5418,8 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
           } else {
             save();
           }
-          return true;
+          // Not when the save was called off after all
+          return !workflowMeta.hasChanged();
         }
         // User doesn't want to save but close
         return (answer & SWT.NO) != 0;
@@ -6025,6 +6036,7 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
   @Override
   public void reload() {
     try {
+      fileGuard.remember(getFilename(), variables);
       workflowMeta.loadXml(hopGui.getVariables(), getFilename(), hopGui.getMetadataProvider());
     } catch (HopXmlException e) {
       LogChannel.GENERAL.logError("Error reloading workflow xml file", e);

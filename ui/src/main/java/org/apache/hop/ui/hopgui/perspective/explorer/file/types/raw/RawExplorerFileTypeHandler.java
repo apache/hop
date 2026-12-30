@@ -113,6 +113,9 @@ public class RawExplorerFileTypeHandler extends BaseTextExplorerFileTypeHandler 
     }
     try {
       String filename = explorerFile.getFilename();
+      if (!fileGuard.confirmSave(hopGui.getActiveShell(), filename, getVariables())) {
+        return;
+      }
       // Named VFS schemes need variables so providers load from project metadata
       boolean fileExist = HopVfs.fileExists(filename, getVariables());
       try (java.io.OutputStream outputStream =
@@ -120,6 +123,7 @@ public class RawExplorerFileTypeHandler extends BaseTextExplorerFileTypeHandler 
         outputStream.write(editorWidget.getText().getBytes(StandardCharsets.UTF_8));
         outputStream.flush();
       }
+      fileGuard.remember(filename, getVariables());
       this.clearChanged();
       updateGui();
       if (!fileExist) {
@@ -154,6 +158,8 @@ public class RawExplorerFileTypeHandler extends BaseTextExplorerFileTypeHandler 
         }
       }
       setFilename(filename);
+      // Replacing what is in that file is what was asked for
+      fileGuard.remember(filename, getVariables());
       save();
       hopGui.fileRefreshDelegate.register(filename, this);
     } catch (Exception e) {
@@ -170,6 +176,7 @@ public class RawExplorerFileTypeHandler extends BaseTextExplorerFileTypeHandler 
   public void reload() {
     try {
       reloadListener = false;
+      fileGuard.remember(getFilename(), getVariables());
       String contents = readTextFileContent(StandardCharsets.UTF_8);
       editorWidget.setTextSuppressModify(Const.NVL(contents, ""));
     } catch (Exception e) {

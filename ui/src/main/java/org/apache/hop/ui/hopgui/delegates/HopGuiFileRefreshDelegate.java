@@ -48,7 +48,7 @@ public class HopGuiFileRefreshDelegate {
                 String fileName = arg0.getFileObject().getName().getURI();
                 if (fileName != null && !hopGui.getDisplay().isDisposed()) {
                   for (IHopFileTypeHandler fileHandler : fileHandlerMap.get(fileName)) {
-                    hopGui.getDisplay().asyncExec(fileHandler::reload);
+                    hopGui.getDisplay().asyncExec(() -> follow(fileHandler));
                   }
                 }
               }
@@ -65,6 +65,16 @@ public class HopGuiFileRefreshDelegate {
             });
     fileMonitor.setDelay(DELAY);
     fileMonitor.start();
+  }
+
+  /**
+   * Show in a tab what its file has now. A tab with changes that aren't saved keeps them: saving
+   * them asks first before it replaces what is in the file.
+   */
+  static void follow(IHopFileTypeHandler tab) {
+    if (!tab.hasChanged()) {
+      tab.reload();
+    }
   }
 
   // A typeHandler was registered while
