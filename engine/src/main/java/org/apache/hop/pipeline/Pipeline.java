@@ -2279,7 +2279,11 @@ public abstract class Pipeline
       // has nothing to stop. Bailing out here used to leave it without a terminal state.
       if (transforms != null) {
         // Do not hold the synchronized list monitor while calling transform code.
-        new ArrayList<>(transforms).forEach(combi -> stopTransform(combi, false));
+        List<TransformMetaDataCombi> combis = new ArrayList<>(transforms);
+        // All of them first: stopTransform() can wait for a database, and the others go on
+        // meanwhile
+        combis.forEach(combi -> combi.transform.setStopped(true));
+        combis.forEach(combi -> stopTransform(combi, false));
       }
     } finally {
       // A failing stop callback must not leave the pipeline without a terminal state or skip the
