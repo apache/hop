@@ -38,6 +38,7 @@ import org.apache.hop.pipeline.transform.stream.IStream;
 import org.apache.hop.spark.core.HopMapPartitionsFn;
 import org.apache.hop.spark.core.HopSparkErrorRows;
 import org.apache.hop.spark.core.HopSparkRowConverter;
+import org.apache.hop.spark.core.HopSparkTargetRows;
 import org.apache.hop.spark.core.HopSparkUtil;
 import org.apache.hop.spark.core.SparkExecutionDataAccumulator;
 import org.apache.hop.spark.core.SparkHopPartitioning;
@@ -440,12 +441,24 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
             ? null
             : pipelineMeta.getTransformFields(variables, transformMeta, errorTargetMeta, null);
     boolean multiTarget = !targetNames.isEmpty() || errorTargetMeta != null;
+    // Pipeline executor and Workflow executor write other fields to each target: a target with
+    // another layout than the output gets columns of its own
+    List<IRowMeta> targetRowMetas = new ArrayList<>();
+    for (String targetName : targetNames) {
+      TransformMeta targetMeta = pipelineMeta.findTransform(targetName);
+      IRowMeta targetFields =
+          targetMeta == null
+              ? null
+              : pipelineMeta.getTransformFields(variables, transformMeta, targetMeta, null);
+      targetRowMetas.add(sameFieldLayout(outputRowMeta, targetFields) ? null : targetFields);
+    }
+    IRowMeta payloadRowMeta = HopSparkTargetRows.combinedRowMeta(outputRowMeta, targetRowMetas);
     StructType mapPartitionsSchema =
         multiTarget
             ? HopSparkRowConverter.toTaggedStructType(
                 errorRowMeta == null
-                    ? outputRowMeta
-                    : HopSparkErrorRows.combinedRowMeta(outputRowMeta, errorRowMeta))
+                    ? payloadRowMeta
+                    : HopSparkErrorRows.combinedRowMeta(payloadRowMeta, errorRowMeta))
             : payloadSchema;
 
     String transformMetaXml = SparkMultiMapping.transformXml(transformMeta);
@@ -477,6 +490,13 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
             runConfigName != null ? runConfigName : runConfigurationName,
             parentLogChannelId,
             dataSamplersJson);
+    if (targetRowMetas.stream().anyMatch(Objects::nonNull)) {
+      List<String> targetRowMetaJsons = new ArrayList<>();
+      for (IRowMeta targetRowMeta : targetRowMetas) {
+        targetRowMetaJsons.add(targetRowMeta == null ? null : JsonRowMeta.toJson(targetRowMeta));
+      }
+      mapFn.setTargetRowMetaJsons(targetRowMetaJsons);
+    }
     if (errorTargetMeta != null) {
       mapFn.setErrorHandling(
           HopMapPartitionsFn.ErrorHandling.of(
@@ -581,12 +601,15 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
       transformDatasetMap.put(transformMeta.getName(), mainBranch);
       transformDatasetMap.put(
           HopSparkUtil.createSharedOutputId(transformMeta.getName()), taggedOrPlain);
-      for (String targetName : targetNames) {
+      for (int t = 0; t < targetNames.size(); t++) {
+        String targetName = targetNames.get(t);
         Dataset<Row> branch =
-            HopSparkErrorRows.outputColumns(
+            HopSparkTargetRows.targetColumns(
                 taggedOrPlain.filter(
                     taggedOrPlain.col(HopSparkUtil.TARGET_TAG_COLUMN).equalTo(targetName)),
-                outputRowMeta);
+                outputRowMeta,
+                targetRowMetas,
+                t);
         String tupleId = HopSparkUtil.createTargetTupleId(transformMeta.getName(), targetName);
         transformDatasetMap.put(tupleId, branch);
         log.logBasic(
@@ -604,7 +627,7 @@ public class SparkGenericTransformHandler implements ISparkPipelineTransformHand
                     taggedOrPlain
                         .col(HopSparkUtil.TARGET_TAG_COLUMN)
                         .equalTo(HopSparkErrorRows.errorTag(errorTargetMeta.getName()))),
-                outputRowMeta,
+                payloadRowMeta,
                 errorRowMeta);
         transformDatasetMap.put(
             HopSparkUtil.createTargetTupleId(transformMeta.getName(), errorTargetMeta.getName()),

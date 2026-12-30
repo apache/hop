@@ -55,6 +55,7 @@ import org.apache.hop.core.vfs.HopVfsNamespace;
 import org.apache.hop.core.vfs.HopVfsNamespaces;
 import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.DeclaredRowLayout;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -150,6 +151,16 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
 
   public void setInputSchemaJson(String inputSchemaJson) {
     this.inputSchemaJson = inputSchemaJson;
+  }
+
+  /**
+   * The layout of every target stream as JSON, null for a target with the output layout. Null when
+   * all of them have it.
+   */
+  private List<String> targetRowMetaJsons;
+
+  public void setTargetRowMetaJsons(List<String> targetRowMetaJsons) {
+    this.targetRowMetaJsons = targetRowMetaJsons;
   }
 
   /**
@@ -515,6 +526,14 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
               ? JsonRowMeta.fromJson(inputRowMetaJson)
               : new org.apache.hop.core.row.RowMeta();
       IRowMeta outputRowMeta = JsonRowMeta.fromJson(outputRowMetaJson);
+      // A target stream can have other fields than the first one: every Spark row has room for both
+      final List<IRowMeta> targetRowMetas = new ArrayList<>();
+      for (int t = 0; t < targetTransforms.size(); t++) {
+        String json = targetRowMetaJsons == null ? null : targetRowMetaJsons.get(t);
+        targetRowMetas.add(json == null ? null : JsonRowMeta.fromJson(json));
+      }
+      final IRowMeta payloadRowMeta =
+          HopSparkTargetRows.combinedRowMeta(outputRowMeta, targetRowMetas);
       // With an error hop every Spark row has room for the output and the error fields
       final IRowMeta errorRowMeta =
           errorHandling == null ? null : JsonRowMeta.fromJson(errorHandling.errorRowMetaJson());
@@ -522,8 +541,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
           codecFactory.create(
               inputRowMeta,
               errorRowMeta == null
-                  ? outputRowMeta
-                  : HopSparkErrorRows.combinedRowMeta(outputRowMeta, errorRowMeta));
+                  ? payloadRowMeta
+                  : HopSparkErrorRows.combinedRowMeta(payloadRowMeta, errorRowMeta));
 
       PipelineMeta pipelineMeta = new PipelineMeta();
       pipelineMeta.setName(transformName);
@@ -814,6 +833,15 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       if (direct) {
         // output captured by SparkDirectRowHandler.putRow
       } else if (!multiTarget) {
+        // The next transform reads the declared layout by position: a row written in another
+        // layout is put into it by name
+        DeclaredRowLayout outputLayout =
+            new DeclaredRowLayout(
+                transformName,
+                "the next transform",
+                outputRowMeta,
+                false,
+                transformCombi.transform.getLogChannel());
         // A transform that writes its rows to its output row sets itself (Multi mapping) hands a
         // row listener on to its child pipeline: it would see every row a second time
         if (!OUTPUT_ROW_SET_PLUGIN_IDS.contains(transformPluginId)) {
@@ -822,7 +850,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                 @Override
                 public void rowWrittenEvent(IRowMeta rowMeta, Object[] row)
                     throws HopTransformException {
-                  resultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row));
+                  resultRows.add(
+                      outputLayout.toDeclared(
+                          rowMeta, HopSparkRowConverter.toNormalStorage(rowMeta, row)));
                 }
               });
         }
@@ -830,14 +860,31 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
         // reaches no row listener
         transformCombi.transform.addRowToListener(
             (rowMeta, row, rowSet) ->
-                resultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row)));
+                resultRows.add(
+                    outputLayout.toDeclared(
+                        rowMeta, HopSparkRowConverter.toNormalStorage(rowMeta, row))));
       } else {
         for (int t = 0; t < captureTransforms.size(); t++) {
           List<Object[]> targetResultRows = Collections.synchronizedList(new ArrayList<>());
           targetResultRowsList.add(targetResultRows);
           TransformMetaDataCombi targetCombi = findCombi(pipeline, captureTransforms.get(t));
           boolean errorRows = errorHandling != null && t == captureTransforms.size() - 1;
-          final int outputSize = outputRowMeta.size();
+          final int payloadSize = payloadRowMeta.size();
+          boolean target = t < targetTransforms.size();
+          IRowMeta targetRowMeta =
+              target && targetRowMetas.get(t) != null ? targetRowMetas.get(t) : outputRowMeta;
+          final int offset =
+              target ? HopSparkTargetRows.offset(outputRowMeta, targetRowMetas, t) : 0;
+          final int targetSize = targetRowMeta.size();
+          // The rows of a target are read with the declared layout by position: a row written in
+          // another layout is put into it by name
+          DeclaredRowLayout targetLayout =
+              new DeclaredRowLayout(
+                  transformName,
+                  target ? "'" + targetTransforms.get(t) + "'" : "the next transform",
+                  targetRowMeta,
+                  false,
+                  transformCombi.transform.getLogChannel());
           targetCombi.transform.addRowListener(
               new RowAdapter() {
                 /** The layout the field indexes below were found for. */
@@ -850,7 +897,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                     throws HopTransformException {
                   Object[] normal = HopSparkRowConverter.toNormalStorage(rowMeta, row);
                   if (!errorRows) {
-                    targetResultRows.add(normal);
+                    targetResultRows.add(
+                        HopSparkTargetRows.toCombined(
+                            targetLayout.toDeclared(rowMeta, normal), offset, targetSize));
                     return;
                   }
                   // By name: the error fields follow the fields the transform passed
@@ -859,7 +908,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                     mappedRowMeta = rowMeta;
                   }
                   targetResultRows.add(
-                      HopSparkErrorRows.toCombined(outputSize, fieldIndexes, normal));
+                      HopSparkErrorRows.toCombined(payloadSize, fieldIndexes, normal));
                 }
               });
         }
