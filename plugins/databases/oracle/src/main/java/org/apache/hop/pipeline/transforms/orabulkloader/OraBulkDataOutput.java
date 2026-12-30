@@ -149,7 +149,7 @@ public class OraBulkDataOutput {
       number = fieldNumbers[i];
       valueMeta = rowMeta.getValueMeta(number);
       if (row[number] == null) {
-        // TODO (SB): special check for null in case of Strings.
+        // Oracle loads an empty enclosed field as NULL
         outbuf.append(enclosure);
         outbuf.append(enclosure);
       } else {

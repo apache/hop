@@ -129,10 +129,6 @@ public class SingleThreadedPipelineExecutor {
     // This threshold buys us some time to get the sorting close before
     // starting to decrease the window size.
     //
-    // TODO: this could become much smarter by tracking row movement
-    // and reacting to that each outer iteration verses
-    // using a threshold.
-    //
     // After this many iterations enable trimming inner iteration
     // window on no change being detected.
     //

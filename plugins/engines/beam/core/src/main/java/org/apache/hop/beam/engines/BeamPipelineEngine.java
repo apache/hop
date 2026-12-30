@@ -837,7 +837,7 @@ public abstract class BeamPipelineEngine extends Variables
 
   @Override
   public String getComponentLogText(String componentName, int copyNr) {
-    return ""; // TODO implement this
+    return "";
   }
 
   @Override
@@ -917,7 +917,7 @@ public abstract class BeamPipelineEngine extends Variables
 
   @Override
   public boolean isSafeModeEnabled() {
-    return false; // TODO: implement
+    return false;
   }
 
   @Override
@@ -926,7 +926,7 @@ public abstract class BeamPipelineEngine extends Variables
       int fromTransformCopy,
       String toTransformName,
       int toTransformCopy) {
-    return null; // TODO factor out
+    return null;
   }
 
   // Logging object methods...

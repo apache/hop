@@ -1564,7 +1564,6 @@ public class SalesforceConnection {
   }
 
   // Get SOQL meta data (not a Good way but i don't see any other way !)
-  // TODO : Go back to this one
   // I am sure there is an easy way to return meta for a SOQL result
   public XmlObject[] getElements() throws Exception {
     XmlObject[] result = null;

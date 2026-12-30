@@ -53,9 +53,6 @@ public class SortedMerge extends BaseTransform<SortedMergeMeta, SortedMergeData>
    * We read from all streams in the partition merge mode For that we need at least one row on all
    * input rowsets... If we don't have a row, we wait for one.
    *
-   * <p>TODO: keep the inputRowSets() list sorted and go from there. That should dramatically
-   * improve speed as you only need half as many comparisons.
-   *
    * @return the next row
    */
   private synchronized Object[] getRowSorted() throws HopException {

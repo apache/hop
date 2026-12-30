@@ -5137,7 +5137,6 @@ public class ExplorerPerspective implements IHopPerspective, TabClosable, IFileD
     String filename = fileTypeHandler.getFilename();
     if (filename != null) {
 
-      // TODO: Check if it's really needed normalize
       // Normalize the filename to an absolute path
       try {
         filename = HopVfs.normalize(filename);

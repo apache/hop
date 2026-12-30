@@ -1427,9 +1427,6 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
       if (!nextTransforms.isEmpty()) {
         nextTransformPartitioningMeta = nextTransforms.get(0).getTransformPartitioningMeta();
       }
-
-      // TODO: throw exception if we're not partitioning yet.
-      // For now it throws a NP Exception.
     }
 
     int partitionNr;

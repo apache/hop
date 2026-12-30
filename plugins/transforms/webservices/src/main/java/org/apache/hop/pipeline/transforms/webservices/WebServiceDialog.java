@@ -975,8 +975,7 @@ public class WebServiceDialog extends BaseTransformDialog {
 
           @Override
           public void widgetDefaultSelected(SelectionEvent arg0) {
-            // TODO Auto-generated method stub
-
+            // Do nothing
           }
         });
 

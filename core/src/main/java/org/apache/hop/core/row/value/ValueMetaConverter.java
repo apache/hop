@@ -520,8 +520,6 @@ public class ValueMetaConverter implements Serializable, IValueMetaConverter {
   private void handleConversionError(String errorMessage, Exception e)
       throws ValueMetaConversionException {
     throw new ValueMetaConversionException(errorMessage, e);
-    //      TODO - log an error message to let the user know there's a problem.  For now, return
-    // null
   }
 
   private String stripDecimal(String s) {

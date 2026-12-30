@@ -34,7 +34,6 @@ public class HopGuiFileRefreshDelegate {
 
   private final FileRefreshHandlerMap fileHandlerMap;
 
-  // TODO: replace it with a config option
   private static final long DELAY = 1000l;
 
   public HopGuiFileRefreshDelegate(HopGui hopGui) {

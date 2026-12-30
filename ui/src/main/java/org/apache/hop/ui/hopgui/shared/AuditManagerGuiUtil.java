@@ -111,8 +111,7 @@ public class AuditManagerGuiUtil {
       }
       names.add(0, value);
 
-      // Remove the last items when we have more than 50 in the list // TODO allow this to be
-      // configured
+      // Remove the last items when we have more than 50 in the list
       // We don't want these things to grow out of control
       //
       while (list.getNames().size() > 50) {

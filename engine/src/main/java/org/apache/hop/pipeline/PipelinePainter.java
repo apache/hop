@@ -1551,8 +1551,6 @@ public class PipelinePainter extends BasePainter<PipelineHopMeta, TransformMeta>
             // Only valid if both transforms are partitioned
             //
             if (fs.isPartitioned() && ts.isPartitioned()) {
-              // TODO explain in the UI what's going on.
-              //
               gc.drawImage(EImage.PARALLEL, mx, my, magnification);
               areaOwners.add(
                   new AreaOwner(

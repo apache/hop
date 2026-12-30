@@ -33,9 +33,6 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
-// TODO: check conversion of types from strings to numbers and back.
-//       As compared in the old version.
-
 /**
  * Metadata class to allow a java program to inject rows of data into a pipeline. This transform can
  * be used as a starting point in such a "headless" pipeline.

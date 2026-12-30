@@ -210,17 +210,6 @@ public class SftpFileObject extends AbstractFileObject<SftpFileSystem> {
     // VFS-113: avoid NPE.
     synchronized (getAbstractFileSystem()) {
       final ChannelSftp channel = getAbstractFileSystem().getChannel();
-      // return channel.get(getName().getPath());
-      // hmmm - using the in memory method is soooo much faster ...
-
-      // TODO - Don't read the entire file into memory. Use the
-      // stream-based methods on ChannelSftp once they work properly
-
-      /*
-       * final ByteArrayOutputStream outstr = new ByteArrayOutputStream(); channel.get(relPath, outstr); outstr.close();
-       * return new ByteArrayInputStream(outstr.toByteArray());
-       */
-
       final InputStream inputStream;
       try {
         // VFS-210: sftp allows to gather an input stream even from a directory and will
@@ -280,12 +269,6 @@ public class SftpFileObject extends AbstractFileObject<SftpFileSystem> {
   /** Creates an output stream to write the file content to. */
   @Override
   protected OutputStream doGetOutputStream(final boolean bAppend) throws Exception {
-    // TODO - Don't write the entire file into memory. Use the stream-based
-    // methods on ChannelSftp once the work properly
-    /*
-     * final ChannelSftp channel = getAbstractFileSystem().getChannel(); return new SftpOutputStream(channel);
-     */
-
     final ChannelSftp channel = getAbstractFileSystem().getChannel();
     try {
       return new SftpOutputStream(
