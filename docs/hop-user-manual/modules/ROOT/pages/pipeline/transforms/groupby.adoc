@@ -37,18 +37,14 @@ If you sort the data outside of Hop, the case sensitivity of the data in the fie
 
 You can use the xref:pipeline/transforms/memgroupby.adoc[Memory Group By] transform to handle non-sorted input.
 
-[WARNING]
+[NOTE]
 ====
-Group By needs its input sorted on the group fields, and the Beam engines do not give it that (the native Spark engine does, see below).
-A distributed engine spreads the rows over many workers and re-shuffles them to maximize parallelism, so a sort upstream only ever orders the rows one worker happens to hold.
-The groups would be formed per worker and the aggregates would be silently wrong.
-
-The Beam engines refuse a Group By with group fields.
+Group By needs its input sorted on the group fields.
+A distributed engine spreads the rows over many workers and re-shuffles them, so a sort upstream only orders the rows one worker happens to hold.
+The Beam engines group the rows on the group fields first, with `GroupByKey`, and Group By then reads the rows of each group one after the other: every group gives one row, as on the Hop engine with sorted input.
+The rows within a group come in no particular order, so an aggregate that depends on that order, such as the first or last value or a cumulative sum, can differ.
 A Group By without group fields aggregates the whole stream: the Beam engines run it with all the rows at once, see xref:pipeline/beam/getting-started-with-beam.adoc#_whole_stream_transforms[Transforms that need the whole stream].
-
-Use xref:pipeline/transforms/memgroupby.adoc[Memory Group By] on Beam instead.
-It needs no sorted input, and the engines map it onto their own shuffle (`GroupByKey` on Beam) so the grouping covers the whole data set.
-See xref:pipeline/beam/getting-started-with-beam.adoc#_unsupported_transforms[Getting started with Beam] for the other transforms in this situation.
+The native Spark engine has a Group By of its own, see below.
 ====
 
 == Native Spark

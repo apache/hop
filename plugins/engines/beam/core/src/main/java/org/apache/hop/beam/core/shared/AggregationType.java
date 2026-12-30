@@ -31,6 +31,16 @@ public enum AggregationType {
   LAST,
   ;
 
+  /** Whether Beam does the aggregation itself. */
+  public static boolean isSupported(String name) {
+    for (AggregationType type : values()) {
+      if (type.name().equals(name)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   public static final AggregationType getTypeFromName(String name) throws HopException {
     for (AggregationType type : values()) {
       if (name.equals(type.name())) {

@@ -59,8 +59,6 @@ public class ResetTypeDialog extends Dialog {
     shell.setText(BaseMessages.getString(PKG, "GitGuiPlugin.Dialog.Reset.Header"));
     PropsUi.setLook(shell);
 
-    // TODO: save state
-
     // Some buttons
     Button wOk = new Button(shell, SWT.PUSH);
     wOk.setText(BaseMessages.getString("System.Button.OK"));

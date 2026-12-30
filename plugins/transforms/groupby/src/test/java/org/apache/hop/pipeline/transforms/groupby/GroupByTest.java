@@ -346,7 +346,7 @@ class GroupByTest {
   /** On Beam or Spark a batch is a bundle of rows: the group goes on until the input ends. */
   @Test
   void batchCompleteInABundleKeepsTheGroup() throws Exception {
-    data.setBeamContext(true);
+    data.setBundled(true);
     QueueRowSet input = new QueueRowSet();
     input.putRow(inputRowMeta, new Object[] {"A", 10.0});
     input.putRow(inputRowMeta, new Object[] {"A", 20.0});

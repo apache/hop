@@ -419,7 +419,7 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
    */
   private String buildOutputFilename() {
     String beamSuffix =
-        isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+        isParallelCopy() ? "_" + getLogChannelId() + "_" + data.getBundleNr() : null;
     return meta.buildFilename(
         meta.getOutputFileName(),
         this,
@@ -438,7 +438,7 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
    */
   @Override
   public void finishBundle() throws HopException {
-    if (isInEngineBundle()
+    if (isParallelCopy()
         && "file".equalsIgnoreCase(meta.getOutputType())
         && !meta.isOutputFileNameInField()) {
       closeAllOutputFiles();
@@ -525,7 +525,7 @@ public class TokenReplacement extends BaseTransform<TokenReplacementMeta, TokenR
           if (writer instanceof CountingOutputStream cos) {
             long written = cos.getCount();
             addDataVolumeOut(written);
-            if (!data.isBeamContext()
+            if (!data.isBundled()
                 && written > 0
                 && outIndex < outputNames.size()
                 && LineageSinkRoutes.isEnabled(this)) {

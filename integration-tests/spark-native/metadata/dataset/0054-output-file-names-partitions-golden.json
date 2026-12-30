@@ -1,0 +1,16 @@
+{
+  "base_filename": "0054-output-file-names-partitions-golden.csv",
+  "name": "0054-output-file-names-partitions-golden",
+  "description": "All 1,000 rows, over the files of 4 partitions",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "cnt",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}

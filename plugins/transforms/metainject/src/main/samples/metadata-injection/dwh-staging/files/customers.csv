@@ -1,0 +1,11 @@
+cust_id,first_name,last_name,email_addr,company_name,signup_dt,country_cd,is_active
+1001,Alice,Vandenberg,alice.vandenberg@example.com,"Vandenberg, Co.",2024-01-15,BE,true
+1002,Bruno,Moreau,bruno.moreau@example.com,"Moreau Retail Group",2024-02-20,FR,true
+1003,Clara,Lindqvist,clara.lindqvist@example.com,"Nordic Home, AB",2024-03-08,SE,true
+1004,David,Kowalski,david.kowalski@example.com,"Kowalski Logistics",2024-04-12,PL,true
+1005,Elena,Rossi,elena.rossi@example.com,"Studio Rossi, Srl",2024-05-03,IT,true
+1006,Felix,Weber,felix.weber@example.com,"Alpen Tech GmbH",2024-06-19,DE,false
+1007,Grace,O'Connor,grace.oconnor@example.com,"Emerald Goods Ltd",2024-07-25,IE,true
+1008,Henrik,Jensen,henrik.jensen@example.com,"Copenhagen Craft",2024-08-14,DK,true
+1009,Isabel,Navarro,isabel.navarro@example.com,"Sol & Mar, SL",2024-09-28,ES,true
+1010,Jonas,De Vries,jonas.devries@example.com,"Lowlands Trading BV",2024-10-10,NL,false

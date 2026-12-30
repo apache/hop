@@ -20,6 +20,7 @@ package org.apache.hop.marketplace.env;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
@@ -33,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.LogChannel;
@@ -134,6 +136,45 @@ class EnvironmentApplierTest {
       assertEquals(envFile.toAbsolutePath().normalize(), found);
     } finally {
       System.clearProperty("PROJECT_HOME");
+    }
+  }
+
+  @Test
+  void resolveEnvironmentFileRefusesAUrlWithoutRepeatingIt() {
+    String url = "https://example.com/hop-env.yaml?token=s3cret";
+    assertRefusedAsUrl(url);
+    System.setProperty("hop.env.file", url);
+    try {
+      assertRefusedAsUrl(null);
+    } finally {
+      System.clearProperty("hop.env.file");
+    }
+  }
+
+  private void assertRefusedAsUrl(String explicitPath) {
+    String message =
+        assertThrows(
+                HopException.class,
+                () -> EnvironmentApplier.resolveEnvironmentFile(tempDir, explicitPath))
+            .getMessage();
+    assertTrue(message.contains("HOP_ENV_FILE"), message);
+    assertFalse(message.contains("s3cret"), message);
+  }
+
+  @Test
+  void resolveEnvironmentFilePrefersTheExplicitPathOverTheProperty() throws Exception {
+    Path explicit = tempDir.resolve("explicit.yaml");
+    Path property = tempDir.resolve("property.yaml");
+    System.setProperty("hop.env.file", property.toString());
+    try {
+      assertEquals(
+          explicit.toAbsolutePath().normalize(),
+          EnvironmentApplier.resolveEnvironmentFile(tempDir, explicit.toString()));
+      assertEquals(
+          property.toAbsolutePath().normalize(),
+          EnvironmentApplier.resolveEnvironmentFile(tempDir, " "));
+    } finally {
+      System.clearProperty("hop.env.file");
     }
   }
 

@@ -103,6 +103,12 @@ public class RemoteHopServer {
   public static final String HOP_SERVER_RETRY_BACKOFF_INCREMENTS =
       "HOP_SERVER_RETRY_BACKOFF_INCREMENTS";
 
+  /**
+   * Failed status polls in a row before an engine stops following a run on the server. A failed
+   * poll counts once, however often {@link #HOP_SERVER_RETRIES} has its request repeated.
+   */
+  public static final int MAX_FAILED_POLLS = 5;
+
   public static final String PROTOCOL_HTTP = "http";
   public static final String PROTOCOL_HTTPS = "https";
   private static final Random RANDOM = new SecureRandom();

@@ -231,8 +231,8 @@ class SQLFileOutputTest {
     meta.getFile().setExtension("sql");
 
     SQLFileOutputData data = new SQLFileOutputData();
-    data.setBeamContext(true);
-    data.setBeamBundleNr(1);
+    data.setBundled(true);
+    data.setBundleNr(1);
     helper.pipeline.setEngineBundleNr(1);
     SQLFileOutput transform =
         new SQLFileOutput(
@@ -250,7 +250,7 @@ class SQLFileOutputTest {
     assertTrue(transform.processRow());
     assertTrue(transform.processRow());
     transform.finishBundle();
-    data.setBeamBundleNr(2);
+    data.setBundleNr(2);
     input.putRow(rowMeta, new Object[] {3L});
     assertTrue(transform.processRow());
     transform.finishBundle();
@@ -287,8 +287,8 @@ class SQLFileOutputTest {
     meta.getFile().setExtension("sql");
 
     SQLFileOutputData data = new SQLFileOutputData();
-    data.setBeamContext(true);
-    data.setBeamBundleNr(0);
+    data.setBundled(true);
+    data.setBundleNr(0);
     SQLFileOutput transform =
         new SQLFileOutput(
             helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline);

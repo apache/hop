@@ -179,10 +179,6 @@ public class BaseGuiWidgets {
         return new String[] {};
       }
 
-      // TODO: create a method finder where we can simply give a list of objects that we have
-      // available
-      // You can find them in any order that the developer chose and just pass them that way.
-      //
       Method method;
       Object[] arguments;
       try {

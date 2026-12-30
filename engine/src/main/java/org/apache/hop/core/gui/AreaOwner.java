@@ -52,7 +52,7 @@ public class AreaOwner {
     TRANSFORM_FAILURE_ICON(false),
     /** The transformation decoration area for the number of execution copies. */
     TRANSFORM_COPIES_TEXT(true),
-    /** TODO: Not used yet */
+    /** Never painted by Hop itself. */
     TRANSFORM_DATA_SERVICE(false),
     /**
      * The transformation decoration data icon in the bottom right-hand corner to indicate that
@@ -81,9 +81,9 @@ public class AreaOwner {
      * transformation.
      */
     HOP_INFO_ICON(true),
-    /** TODO: ? */
+    /** The error icon on a hop from an info transform that runs in more than one copy. */
     HOP_INFO_TRANSFORM_COPIES_ERROR(false),
-    /** TODO: ? */
+    /** The icon on a hop from an info transform when both transforms are partitioned. */
     HOP_INFO_TRANSFORMS_PARTITIONED(false),
 
     /**
@@ -111,7 +111,7 @@ public class AreaOwner {
     ACTION_RESULT_SUCCESS(true),
     /** The action decoration failure icon in top right corner to indicate an execution error. */
     ACTION_RESULT_FAILURE(true),
-    /** TODO: Not used yet */
+    /** The checkpoint icon in top right corner of the action a workflow restarted from. */
     ACTION_RESULT_CHECKPOINT(true),
 
     /** For custom row distribution plugin icon */

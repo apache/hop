@@ -289,16 +289,19 @@ public abstract class BeamPipelineEngine extends Variables
       // Before anything is changed: a refused pipeline must leave its tables alone
       converter.validatePipeline();
 
-      // The once-per-run work of the transforms (truncate a table, create it ...), here before the
-      // job, so the bundles don't each do it; they flag the prepared transforms
-      List<String> preparedOnce =
-          TransformPrepareOnce.prepareOnDriver(
-              pipelineMeta, this, metadataProvider, new LoggingObject("beam-prepare-once"));
+      // The bundles flag the transforms whose once-per-run work is done here on the client
       setVariable(
           Const.INTERNAL_VARIABLE_PIPELINE_PREPARED_ONCE_TRANSFORMS,
-          TransformPrepareOnce.preparedOnDriverValue(preparedOnce));
+          TransformPrepareOnce.preparedOnDriverValue(
+              TransformPrepareOnce.transformsToPrepare(pipelineMeta, this)));
 
+      // This refuses more, such as a transform that needs all its rows on a stream
       beamPipeline = converter.createPipeline();
+
+      // The once-per-run work of the transforms (truncate a table, create it ...), before the job,
+      // so the bundles don't each do it. Nothing is refused after this
+      TransformPrepareOnce.prepareOnDriver(
+          pipelineMeta, this, metadataProvider, new LoggingObject("beam-prepare-once"));
 
       FileSystems.setDefaultPipelineOptions(beamPipeline.getOptions());
 
@@ -834,7 +837,7 @@ public abstract class BeamPipelineEngine extends Variables
 
   @Override
   public String getComponentLogText(String componentName, int copyNr) {
-    return ""; // TODO implement this
+    return "";
   }
 
   @Override
@@ -914,7 +917,7 @@ public abstract class BeamPipelineEngine extends Variables
 
   @Override
   public boolean isSafeModeEnabled() {
-    return false; // TODO: implement
+    return false;
   }
 
   @Override
@@ -923,7 +926,7 @@ public abstract class BeamPipelineEngine extends Variables
       int fromTransformCopy,
       String toTransformName,
       int toTransformCopy) {
-    return null; // TODO factor out
+    return null;
   }
 
   // Logging object methods...

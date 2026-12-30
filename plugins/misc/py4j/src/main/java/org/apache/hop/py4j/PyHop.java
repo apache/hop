@@ -134,12 +134,9 @@ public class PyHop {
       throw new HopPluginException(
           "Unable to find transform plugin ID: "
               + pluginId
-              + ".  These are available:"
-              + Const.CR
-              + describeAvailableActionPlugins()
               + ". These transform plugins are available:"
               + Const.CR
-              + describeAvailableActionPlugins());
+              + describeAvailableTransformPlugins());
     }
     transformMeta.setTransform(transform);
     return transformMeta;
@@ -219,7 +216,6 @@ public class PyHop {
    */
   public ActionMeta newActionMeta(String name, String pluginId) throws HopPluginException {
     ActionMeta actionMeta = new ActionMeta();
-    actionMeta.setName(name);
 
     PluginRegistry registry = PluginRegistry.getInstance();
     IAction action = registry.loadClass(ActionPluginType.class, pluginId, IAction.class);
@@ -232,6 +228,8 @@ public class PyHop {
               + describeAvailableActionPlugins());
     }
     actionMeta.setAction(action);
+    // ActionMeta.setName dereferences the action, so the name can only be set after it
+    actionMeta.setName(name);
     return actionMeta;
   }
 
@@ -445,7 +443,7 @@ public class PyHop {
   public void stopServer(String passwordToVerify) throws HopException {
     // Only with a stop password can the server be stopped.
     if (!StringUtil.isEmpty(this.stopPassword) && this.stopPassword.equals(passwordToVerify)) {
-      blockingQueue.add(new Object());
+      blockingQueue.offer(new Object());
     } else {
       throw new HopException("Specify a stop password, here and during server startup.");
     }

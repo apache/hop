@@ -475,9 +475,6 @@ public class ContextDialog extends Dialog {
             fontHeight,
             props.getGraphFont().getStyle() | SWT.BOLD | SWT.ITALIC);
 
-    // TODO: Calculate a more dynamic size based on number of actions, screen size
-    // and so on
-    //
     int width = (int) Math.round(800 * props.getZoomFactor());
     int height = (int) Math.round(600 * props.getZoomFactor());
 

@@ -28,6 +28,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.net.UnknownHostException;
@@ -271,6 +274,55 @@ class SystemDataTests {
     Calendar calendar = Calendar.getInstance();
     calendar.setTime(value);
     assertEquals(1900, calendar.get(Calendar.YEAR));
+  }
+
+  @Test
+  void processRow_pipelineDateFromIsLookedUpOnceForAllRows() throws Exception {
+    meta.setFields(List.of(field("pipeline_from", SystemDataType.PIPELINE_DATE_FROM)));
+    when(helper.pipelineMeta.findPreviousTransforms(any()))
+        .thenReturn(List.of(mock(TransformMeta.class)));
+
+    SystemData transform = newTransform();
+    IRowMeta inputMeta = new RowMeta();
+    inputMeta.addValueMeta(new ValueMetaString("input"));
+    transform.setInputRowMeta(inputMeta);
+    transform.addRowSetToInputRowSets(
+        helper.getMockInputRowSet(new Object[][] {{"a"}, {"b"}, {"c"}}));
+    QueueRowSet outputRowSet = new QueueRowSet();
+    transform.addRowSetToOutputRowSets(outputRowSet);
+
+    assertTrue(transform.init());
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+    assertTrue(transform.processRow());
+
+    for (int i = 0; i < 3; i++) {
+      assertEquals(PREVIOUS_EXECUTION_START, outputRowSet.getRow()[1]);
+    }
+    verify(executionInfoLocation, times(1)).findPreviousSuccessfulExecution(any(), any());
+  }
+
+  @Test
+  void processRow_pipelineDateFromIsNullWithoutExecutionInfoLocation() throws Exception {
+    meta.setFields(List.of(field("pipeline_from", SystemDataType.PIPELINE_DATE_FROM)));
+    when(helper.pipelineMeta.findPreviousTransforms(any())).thenReturn(new ArrayList<>());
+    when(helper.pipeline.getPipelineRunConfiguration()).thenReturn(new PipelineRunConfiguration());
+    // The metadata refuses to load an object without a name
+    @SuppressWarnings("unchecked")
+    IHopMetadataSerializer<ExecutionInfoLocation> serializer = mock(IHopMetadataSerializer.class);
+    when(metadataProvider.getSerializer(ExecutionInfoLocation.class)).thenReturn(serializer);
+    when(serializer.load(any())).thenThrow(new HopException("no name"));
+
+    SystemData transform = newTransform();
+    transform.setInputRowMeta(new RowMeta());
+    transform.addRowSetToOutputRowSets(new QueueRowSet());
+    assertTrue(transform.init());
+    assertFalse(transform.processRow());
+
+    IRowSet outputRowSet = transform.getOutputRowSets().getFirst();
+    Object[] output = outputRowSet.getRow();
+    assertNull(valueByFieldName(outputRowSet.getRowMeta(), output, "pipeline_from"));
+    verify(executionInfoLocation, never()).findPreviousSuccessfulExecution(any(), any());
   }
 
   @Test

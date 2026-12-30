@@ -91,7 +91,7 @@ public class ReplaceString extends BaseTransform<ReplaceStringMeta, ReplaceStrin
     }
 
     /*
-     * XXX: I don't like this parameter. I think it would almost always be better for the user to define either word
+     * It would almost always be better for the user to define either word
      * boundaries or ^/$ anchors explicitly in their pattern.
      */
     if (wholeWord) {

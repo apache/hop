@@ -37,7 +37,6 @@ import org.apache.hop.core.row.IValueMeta;
 public class StreamEncoder {
 
   // public for test purposes
-  // TODO: maybe this needs to be a configurable setting, but I don't know how important it is.
   public static final int NUM_ROWS_TO_BUFFER = 500;
 
   private static final byte BYTE_ZERO = (byte) 0;

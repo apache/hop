@@ -25,13 +25,13 @@ under the License.
 
 == Prerequisites 
 
-Check the xref:pipeline/beam/running-the-beam-samples.adoc#prerequisites[prerequisites] to make sure you have the correct java version, have built your Apache Hop fact jar and have exported your project metadata to a JSON file. 
+Check the xref:pipeline/beam/running-the-beam-samples.adoc#prerequisites[prerequisites] to make sure you have the correct Java version, have built your Apache Hop fat jar and have exported your project metadata to a JSON file. 
 
 == Get Spark
 
 Check the xref:pipeline/beam/getting-started-with-beam.adoc#supportedversions[Supported Versions] on the Getting Started With Beam page to find the latest supported Spark version for your Hop version.
 
-For example, for Hop 2.7, the latest currently supported version is 3.4.x.
+For example, for Hop 2.21, the supported Spark version is {beam-spark-version} (3.5.x).
 
 Download your selected Spark version and unzip to a convenient location.
 
@@ -59,7 +59,7 @@ Copy the master's url from the master's page header, e.g. `spark://<YOUR_HOSTNAM
 
 image:beam/beam-spark-master.png[Apache Spark - Master web ui, width="90%"]
 
-With the master in place, we can start a worker (formerly called slave). Similar to the master, this is a single command that takes the master's url that yo
+With the master in place, we can start a worker (formerly called slave). Similar to the master, this is a single command that takes the master's URL:
 
 `sbin/start-worker.sh spark://<YOUR_HOSTNAME>.localdomain:7077`.
 
@@ -103,7 +103,7 @@ You should see verbose logging output similar to the output below:
 23/10/08 08:52:35 WARN Utils: Set SPARK_LOCAL_IP if you need to bind to another address
 >>>>>> Initializing Hop
 Hop configuration file not found, not serializing: /opt/spark/spark-3.4.1-bin-hadoop3/config/hop-config.json
-Argument 1 : Pipeline filename (.hpl)   : /home/bart/projects/tech/hop/projects/hop-tests/code/beam/input-process-output.hpl
+Argument 1 : Pipeline filename (.hpl)   : <PATH>/hop/config/projects/samples/beam/pipelines/input-process-output.hpl
 Argument 2 : Environment state filename: (.json)  : /tmp/hop-metadata.json
 Argument 3 : Pipeline run configuration : spark
 >>>>>> Loading pipeline metadata

@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.logging.LogChannel;
 
 /**
  * What the tools of every scope share: how a tool is declared, called and given its arguments.
@@ -165,14 +166,32 @@ final class McpTools {
           .addTextContent(wrap(json))
           .structuredContent(OBJECT_MAPPER.readValue(json, Object.class))
           .build();
-    } catch (HopException | IllegalArgumentException | JsonProcessingException e) {
-      // HopException wraps its message in line breaks
-      String message = StringUtils.defaultString(StringUtils.strip(e.getMessage()));
+    } catch (Exception | LinkageError e) {
+      // Any other exception too: the MCP SDK would send its message as it is, as a protocol error.
+      // And a class that can't be loaded: for that it sends nothing, and the client waits.
+      if (!(e instanceof HopException
+          || e instanceof IllegalArgumentException
+          || e instanceof JsonProcessingException)) {
+        LogChannel.GENERAL.logError("MCP tool " + request.name() + " failed", e);
+      }
+      String message = message(e);
       return CallToolResult.builder()
           .addTextContent(redactor == null ? message : wrap(redactor.redactXml(message)))
           .isError(true)
           .build();
     }
+  }
+
+  /** What a client is told of a failure. */
+  static String message(Throwable e) {
+    if (e instanceof LinkageError) {
+      // It only names the class, or nothing at all
+      return "A class can't be loaded: "
+          + e
+          + ". A plugin may miss a library, or be for another version of Hop";
+    }
+    // HopException wraps its message in line breaks
+    return StringUtils.defaultString(StringUtils.strip(e.getMessage()));
   }
 
   /** The text of a result or an error of project text, as the model reads it. */

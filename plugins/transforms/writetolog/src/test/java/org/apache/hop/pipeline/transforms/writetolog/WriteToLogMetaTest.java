@@ -127,7 +127,6 @@ class WriteToLogMetaTest implements IInitializer<WriteToLogMeta> {
 
   @Override
   public void modify(WriteToLogMeta object) {
-    // TODO Auto-generated method stub
-
+    // Do nothing
   }
 }

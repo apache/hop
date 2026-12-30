@@ -494,14 +494,14 @@ public interface IPipelineEngine<T extends PipelineMeta>
    * @deprecated True if feedback need to be given every X rows
    * @return True if feedback needs to be given
    */
-  @Deprecated(since = "2.0") // TODO: move this to the run configuration API
+  @Deprecated(since = "2.0")
   boolean isFeedbackShown();
 
   /**
    * @deprecated The feedback size in rows
    * @return The feedback size in rows
    */
-  @Deprecated(since = "2.0") // TODO: move the run configuration API
+  @Deprecated(since = "2.0")
   int getFeedbackSize();
 
   /**
@@ -558,7 +558,7 @@ public interface IPipelineEngine<T extends PipelineMeta>
    * Make the engine define internal hop variables based on the given variables, the filename and so
    * on
    *
-   * @param var TODO get rid of this method, internal variables should be available
+   * @param var the variables to define the internal variables with
    */
   void setInternalHopVariables(IVariables var);
 
@@ -578,9 +578,8 @@ public interface IPipelineEngine<T extends PipelineMeta>
 
   /**
    * A map in which the various transforms and plugins can store objects to remember during the
-   * lifecycle of the pipeline. TODO This is obviously harder to do in a clustered or remote
-   * execution environment. As such it's not clear that it makes sense to leave this method here
-   * over time
+   * lifecycle of the pipeline. This is obviously harder to do in a clustered or remote execution
+   * environment. As such it's not clear that it makes sense to leave this method here over time
    *
    * @return The extension data map to use
    */

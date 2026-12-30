@@ -50,17 +50,16 @@ It can also accept any number of input streams, aggregate any fields defined by 
 
 |System date (fixed)|System time, determined at the start of the pipeline. | `system date (fixed)`
 
-|Start date range (Pipeline)|Start of date range, based upon information in ETL log table.
-See, also .08 Pipeline Settings. | `start date range`
+|Start date range (Pipeline)|Start of the date range: the start date of the previous successful execution of this pipeline, the most recent one with the same name that ended without errors and was not stopped.
+It is looked up in the execution information location of the pipeline run configuration.
+The value is 1900-01-01 when that location has no such execution, and null when the run configuration has no execution information location. | `start date range`
 
-|End date range (Pipeline)|End of date range, based upon information in ETL log table.
-See, also .08 Pipeline Settings. | `end date range`
+|End date range (Pipeline)|End of the date range: the start date of the current execution of this pipeline. | `end date range`
 
-|Start date range (Workflow)|Start of date range based upon information in the ETL log table.
-See also .08 Pipeline Settings. | `workflow start date range`
+|Start date range (Workflow)|Start of the date range: the start date of the previous successful execution of the parent workflow, looked up in the execution information location of the workflow run configuration.
+The value is 1900-01-01 when that location has no such execution, and null when there is no parent workflow or no execution information location. | `workflow start date range`
 
-|End date range (Workflow)|End of date range based upon information in the ETL log table.
-See also .08 Pipeline Settings. | `workflow end date range`
+|End date range (Workflow)|End of the date range: the start date of the current execution of the parent workflow, null when there is no parent workflow. | `workflow end date range`
 
 |Yesterday 00:00:00|Start of yesterday. | `yesterday start`
 

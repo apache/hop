@@ -227,6 +227,7 @@ final class MetadataPropertyLists {
   }
 
   /** A type the XML holds as a text: everything that isn't an object, a list or a map. */
+  @SuppressWarnings("javabugs:S2259") // never null: a field's type or a checked item class
   private static boolean isValueType(Class<?> type) {
     return MetadataPropertyKeys.isSettableType(type)
         || type.isPrimitive()

@@ -191,8 +191,8 @@ class TokenReplacementTest {
     rowMeta.addValueMeta(new ValueMetaString("template"));
     transform.setInputRowMeta(rowMeta);
     when(helper.iLogChannel.getLogChannelId()).thenReturn("channel");
-    data.setBeamContext(true);
-    data.setBeamBundleNr(1);
+    data.setBundled(true);
+    data.setBundleNr(1);
     helper.pipeline.setEngineBundleNr(1);
     assertTrue(transform.init());
 
@@ -204,7 +204,7 @@ class TokenReplacementTest {
     Path first = tempDir.resolve("letters_channel_1.txt");
     assertEquals("Ann - Ghent\nBob - Liège\n", Files.readString(first, StandardCharsets.UTF_8));
 
-    data.setBeamBundleNr(2);
+    data.setBundleNr(2);
     rows.add(new Object[] {"Cy", "Namur", null});
     assertTrue(transform.processRow());
     transform.finishBundle();
@@ -245,8 +245,8 @@ class TokenReplacementTest {
     rowMeta.addValueMeta(new ValueMetaString("city"));
     rowMeta.addValueMeta(new ValueMetaString("template"));
     transform.setInputRowMeta(rowMeta);
-    data.setBeamContext(true);
-    data.setBeamBundleNr(0);
+    data.setBundled(true);
+    data.setBundleNr(0);
     assertTrue(transform.init());
 
     rows.add(new Object[] {"Ann", "Ghent", null});

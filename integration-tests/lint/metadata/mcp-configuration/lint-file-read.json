@@ -1,0 +1,6 @@
+{
+  "description": "Serves the read tools only: lint_file, of the propose scope, is not offered",
+  "knowledgeStore": "agent-knowledge",
+  "readScope": true,
+  "name": "lint-file-read"
+}

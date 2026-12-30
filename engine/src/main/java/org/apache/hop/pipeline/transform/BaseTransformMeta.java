@@ -554,9 +554,6 @@ public class BaseTransformMeta<Main extends ITransform, Data extends ITransformD
     this.parentTransformMeta = parentTransformMeta;
   }
 
-  // TODO find a way to factor out these methods...
-  //
-
   protected ILogChannel log;
 
   protected ArrayList<IHopAttribute> attributes;

@@ -533,7 +533,6 @@ public class StringUtil {
   }
 
   public static boolean isDate(String str, String mask) {
-    // TODO: What about other dates? Maybe something for a CRQ
     try {
       SimpleDateFormat fdate = new SimpleDateFormat(mask);
       fdate.parse(str);

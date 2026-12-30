@@ -1,0 +1,99 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Source 02: European semicolon-delimited CSV with comma decimals, dot grouping separators,
+# and dd/MM/yyyy dates.
+source:
+  name: products
+  system: PIM
+  description: "Product catalog (European semicolon CSV with comma decimals and dd/MM/yyyy dates)"
+  file: "${PROJECT_HOME}/metadata-injection/dwh-staging/files/products.csv"
+  file_name: "products.csv"
+  file_type: CSV
+  delimiter: ";"
+  enclosure: '"'
+  encoding: UTF-8
+  header: "Y"
+  nr_header_lines: 1
+  footer: "N"
+  nr_footer_lines: 0
+  file_format: mixed
+
+target:
+  table: stg_products
+
+columns:
+  - source_name: prod_sku
+    target_name: sku
+    type: String
+    format: ""
+    position: -1
+    length: 20
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: prod_name
+    target_name: product_name
+    type: String
+    format: ""
+    position: -1
+    length: 100
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: cat_code
+    target_name: category_code
+    type: String
+    format: ""
+    position: -1
+    length: 20
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: unit_price_eur
+    target_name: unit_price
+    type: Number
+    format: "#,##0.00"
+    position: -1
+    length: 12
+    precision: 2
+    decimal: ","
+    group: "."
+    trim_type: both
+  - source_name: weight_kg
+    target_name: weight_kg
+    type: Number
+    format: "0.00"
+    position: -1
+    length: 8
+    precision: 2
+    decimal: ","
+    group: "."
+    trim_type: both
+  - source_name: launch_dt
+    target_name: launch_date
+    type: Date
+    format: "dd/MM/yyyy"
+    position: -1
+    length: -1
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both

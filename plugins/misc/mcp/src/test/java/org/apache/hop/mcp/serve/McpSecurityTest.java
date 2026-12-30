@@ -394,6 +394,54 @@ class McpSecurityTest {
     assertTrue(inside.contains(McpRedactor.REDACTED), inside);
   }
 
+  /**
+   * Any other exception, such as a bug in Hop or a plugin, is a tool error too, redacted and
+   * wrapped as the errors Hop expects: the MCP SDK would send its message as it is, as a protocol
+   * error.
+   *
+   * @see <a href="https://github.com/apache/hop/issues/10239">#10239</a>
+   */
+  @Test
+  void anUnexpectedErrorIsAToolErrorRedactedAndWrapped() {
+    McpRedactor redactor = new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS);
+    McpTools.ToolCall failing =
+        arguments -> {
+          throw new IllegalStateException("Unable to read <password>" + SECRET + "</password>");
+        };
+
+    CallToolResult projectText =
+        McpTools.call(failing, new CallToolRequest("any", Map.of()), null, redactor);
+    assertTrue(projectText.isError());
+    String inside = McpProjectData.unwrap(text(projectText));
+    assertFalse(inside.contains(SECRET), inside);
+    assertTrue(inside.contains("Unable to read <password>" + McpRedactor.REDACTED), inside);
+
+    CallToolResult hopText =
+        McpTools.call(failing, new CallToolRequest("any", Map.of()), new Object(), null);
+    assertTrue(hopText.isError());
+    assertTrue(text(hopText).startsWith("Unable to read"), text(hopText));
+  }
+
+  /**
+   * So is a class that can't be loaded, as that of a plugin that misses a library or is for another
+   * version of Hop: the MCP SDK sends nothing for it, and the client would wait for an answer.
+   */
+  @Test
+  void aClassThatCantBeLoadedIsAToolErrorToo() {
+    McpTools.ToolCall failing =
+        arguments -> {
+          throw new NoClassDefFoundError("org/example/Missing");
+        };
+    for (McpRedactor redactor :
+        new McpRedactor[] {null, new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS)}) {
+      CallToolResult result =
+          McpTools.call(failing, new CallToolRequest("any", Map.of()), null, redactor);
+      assertTrue(result.isError());
+      assertTrue(text(result).contains("org/example/Missing"), text(result));
+      assertTrue(text(result).contains("another version of Hop"), text(result));
+    }
+  }
+
   @Test
   void noResultHoldsASecret() throws Exception {
     String encoded = Encr.encryptPasswordIfNotUsingVariables(SECRET);

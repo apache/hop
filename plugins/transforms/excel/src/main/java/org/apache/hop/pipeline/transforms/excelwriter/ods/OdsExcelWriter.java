@@ -64,7 +64,7 @@ public class OdsExcelWriter {
 
   public void prepareNextOutputFile(Object[] row) throws HopException {
     try {
-      if (data.isBeamContext() && meta.getFile().isFileNameInField()) {
+      if (data.isBundled() && meta.getFile().isFileNameInField()) {
         throw new HopException(
             BaseMessages.getString(
                 PKG, "ExcelWriterTransform.Exception.FilenameFromFieldNotSupportedInBeam"));

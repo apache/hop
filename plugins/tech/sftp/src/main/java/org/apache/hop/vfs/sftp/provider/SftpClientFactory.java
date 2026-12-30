@@ -312,7 +312,7 @@ public final class SftpClientFactory {
     }
 
     if (SystemUtils.IS_OS_WINDOWS) {
-      // TODO - this may not be true
+      // The default Cygwin location
       final String userName = SystemProperties.getUserName();
       sshDir = new File("C:\\cygwin\\home\\" + userName + "\\" + SSH_DIR_NAME);
       if (sshDir.exists()) {

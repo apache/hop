@@ -50,7 +50,6 @@ public class LafFactory {
   protected static synchronized <V extends IHandler> LafDelegate<V> getDelegate(Class<V> handler) {
     LafDelegate<V> l = (LafDelegate<V>) delegateRegistry.get(handler);
     if (l == null) {
-      // TODO: check subclasses
       Class<V> defaultHandler = (Class<V>) handlerRef.get(handler.getName());
       l = new LafDelegate<>(handler, defaultHandler);
       delegateRegistry.put(handler, l);
