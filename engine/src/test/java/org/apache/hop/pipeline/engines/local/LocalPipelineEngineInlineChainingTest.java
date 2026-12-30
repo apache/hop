@@ -34,6 +34,7 @@ import org.apache.hop.core.BlockingRowSet;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.IRowSet;
 import org.apache.hop.core.InlineRowSet;
+import org.apache.hop.core.LockFreeRowSet;
 import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.exception.HopTransformException;
@@ -352,6 +353,22 @@ class LocalPipelineEngineInlineChainingTest {
     assertTrue(consumerCallers.stream().allMatch(sourceId::equals));
     assertEquals(INPUT.size(), source.contextsAfterPut.size());
     assertTrue(source.contextsAfterPut.stream().allMatch(sourceId::equals));
+  }
+
+  @Test
+  void lockFreeEdgesStayParallelUnlessExplicitlyChained() throws HopException {
+    for (final var policy : InlineChainingPolicy.values()) {
+      final var pipeline = inlinePipeline(Mode.ADD, INPUT);
+      config(pipeline).setLockFreeRowSets(true);
+      pipeline.getPipelineMeta().findTransform(TAIL).setInlineChainingPolicy(policy);
+      run(pipeline);
+      if (policy == InlineChainingPolicy.ALWAYS) {
+        assertEdge(pipeline, MIDDLE, TAIL, InlineRowSet.class);
+      } else {
+        assertEdge(pipeline, MIDDLE, TAIL, LockFreeRowSet.class);
+      }
+      assertSuccessful(pipeline, List.of(11L, 12L, 13L, 14L, 15L));
+    }
   }
 
   @Test

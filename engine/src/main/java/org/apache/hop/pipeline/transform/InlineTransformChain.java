@@ -258,7 +258,9 @@ public final class InlineTransformChain implements Runnable {
           continue;
         }
         final var policy = to.transformMeta.getInlineChainingPolicy();
-        if (policy == InlineChainingPolicy.NEVER) {
+        // A lock-free handoff can cost less than serializing two stages on one worker.
+        if (policy == InlineChainingPolicy.NEVER
+            || (policy == InlineChainingPolicy.AUTO && output instanceof LockFreeRowSet)) {
           continue;
         }
         final var choices = next.computeIfAbsent(from, unused -> new ArrayList<>());

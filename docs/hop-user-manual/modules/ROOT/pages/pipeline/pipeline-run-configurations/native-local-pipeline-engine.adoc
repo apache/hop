@@ -118,7 +118,7 @@ This setting only applies with inline chaining enabled; it does not change ordin
 In the pipeline editor, open the transform's context menu or context dialog and choose an incoming chaining policy under *Data routing*.
 The current policy is not offered as an action, and sources without an incoming main hop do not show these actions.
 
-* *Inline chaining: Auto* (default) uses the engine's estimate of the transform's per-row work:
+* *Inline chaining: Auto* (default) keeps lock-free row sets to preserve parallelism. For blocking row sets it uses the engine's estimate of the transform's per-row work:
 ** `LIGHT`: chain an eligible incoming hop without a lane threshold.
 ** `MODERATE`: chain only if the number of prepared upstream transform copies (lanes) is at least 50% of the available CPU count. From 50% up to but not including 75%, auto mode admits at most one moderate transform per chain. At 75% or more, there is no moderate-transform quota; normal chain limits still apply.
 ** `HEAVY`: keep the incoming hop buffered.
