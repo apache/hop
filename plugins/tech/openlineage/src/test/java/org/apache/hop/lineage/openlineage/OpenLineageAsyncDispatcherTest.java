@@ -340,7 +340,8 @@ class OpenLineageAsyncDispatcherTest {
     }
 
     assertEquals(0, dispatcher.getDroppedCount(), "spooled events are not dropped, only deferred");
-    assertEquals(11, spool.getStoredCount());
+    // The spooler removes an event from the queue before persisting it.
+    awaitTrue("the last event should reach the spool", () -> spool.getStoredCount() == 11);
 
     emitter.release.countDown();
     awaitTrue("all events should be delivered", () -> emitter.emitted.size() == 11);

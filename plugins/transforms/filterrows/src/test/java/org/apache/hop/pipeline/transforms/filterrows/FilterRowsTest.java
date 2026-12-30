@@ -465,7 +465,8 @@ class FilterRowsTest {
         Arguments.of(false, false, BlockingRowSet.class),
         Arguments.of(false, true, LockFreeRowSet.class),
         Arguments.of(true, false, InlineRowSet.class),
-        Arguments.of(true, true, InlineRowSet.class));
+        // AUTO preserves parallelism on lock-free edges.
+        Arguments.of(true, true, LockFreeRowSet.class));
   }
 
   private static Stream<Arguments> singleRouteConfigurations() {
