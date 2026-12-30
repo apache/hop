@@ -229,6 +229,89 @@ class McpFileComparisonTest {
     }
   }
 
+  /** A pipeline with one transform, given what is in its element after the name and type. */
+  private void write(String path, String description, String settings) throws Exception {
+    write(
+        path,
+        """
+        <pipeline>
+          <info>
+            <name>load</name>
+            <description>%s</description>
+          </info>
+          <transform>
+            <name>read</name>
+            <type>DataGrid</type>
+            %s
+          </transform>
+        </pipeline>
+        """
+            .formatted(description, settings));
+  }
+
+  private boolean isSame(String settings, String otherSettings) throws Exception {
+    write("a.hpl", "", settings);
+    write("b.hpl", "", otherSettings);
+    return Boolean.TRUE.equals(
+        tools.compareFiles(Map.of("path", "a.hpl", "otherPath", "b.hpl")).get("same"));
+  }
+
+  @Test
+  void anEmptySettingInAListDoesntCount() throws Exception {
+    String file = "<files><file><path>orders.yaml</path>%s</file></files>";
+    assertTrue(isSame(file.formatted("<filemask/>"), file.formatted("")));
+    assertTrue(isSame(file.formatted("<fields/><filemask></filemask>"), file.formatted("")));
+    assertFalse(isSame(file.formatted("<filemask>*</filemask>"), file.formatted("")));
+    // One of spaces, such as a separator, is not empty
+    assertFalse(isSame(file.formatted("<filemask> </filemask>"), file.formatted("")));
+  }
+
+  @Test
+  void anEmptyValueInAListCounts() throws Exception {
+    String data = "<data><line>%s</line></data>";
+    assertFalse(
+        isSame(data.formatted("<item>a</item><item/>"), data.formatted("<item/><item>a</item>")));
+    assertFalse(isSame(data.formatted("<item>a</item><item/>"), data.formatted("<item>a</item>")));
+    assertFalse(isSame(data.formatted("<item/>"), data.formatted("")));
+    assertTrue(isSame(data.formatted("<item></item>"), data.formatted("<item/>")));
+  }
+
+  @Test
+  void everyDiffThatFitsIsGiven() throws Exception {
+    PipelineMeta pipeline = pipeline("load");
+    PipelineMeta other = pipeline("load");
+    read(other).setSql("SELECT 1 -- " + "x".repeat(McpFileComparison.MAX_DIFFS));
+    for (PipelineMeta file : List.of(pipeline, other)) {
+      McpTestTransformMeta small = new McpTestTransformMeta();
+      small.setSql(file == other ? "SELECT 2" : "SELECT 1");
+      file.addTransform(new TransformMeta("McpTestTransform", "small", small));
+    }
+
+    JsonNode result = compare(pipeline, other);
+
+    assertFalse(result.at("/changed/0").has("diff"), result::toString);
+    assertEquals("small", result.at("/changed/1/name").asText());
+    assertTrue(result.at("/changed/1/diff").asText().contains("+  <sql>SELECT 2</sql>"));
+    assertTrue(result.path("note").asText().contains("give 'name'"), result::toString);
+  }
+
+  @Test
+  void theDiffOfTheOtherSettingsIsLimitedToo() throws Exception {
+    write("a.hpl", "", "<rows>1</rows>");
+    write("b.hpl", "x".repeat(McpFileComparison.MAX_DIFFS), "<rows>2</rows>");
+
+    JsonNode result =
+        JSON.valueToTree(tools.compareFiles(Map.of("path", "a.hpl", "otherPath", "b.hpl")));
+
+    String settings = result.path("settings").asText();
+    assertTrue(settings.startsWith("@@ "), settings);
+    assertTrue(settings.endsWith("x [cut off]"), settings);
+    assertEquals(McpFileComparison.MAX_DIFFS + " [cut off]".length(), settings.length());
+    // There is no room left for the transform
+    assertFalse(result.at("/changed/0").has("diff"), result::toString);
+    assertTrue(result.has("note"), result::toString);
+  }
+
   @Test
   void oneTransformIsComparedByItself() throws Exception {
     PipelineMeta other = pipeline("b");

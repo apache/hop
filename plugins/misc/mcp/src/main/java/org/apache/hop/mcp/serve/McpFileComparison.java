@@ -131,10 +131,13 @@ final class McpFileComparison {
           });
       result.put("renamed", names);
     }
+    int left = MAX_DIFFS;
     if (!file.rest().equals(other.rest())) {
-      result.put("settings", diff(file.rest(), other.rest()));
+      String diff = diff(file.rest(), other.rest());
+      left -= diff.length();
+      result.put("settings", left < 0 ? diff.substring(0, MAX_DIFFS) + " [cut off]" : diff);
     }
-    putChanged(result, file, other);
+    putChanged(result, file, other, left);
     return result;
   }
 
@@ -173,21 +176,31 @@ final class McpFileComparison {
         .orElse(null);
   }
 
-  private void putChanged(Map<String, Object> result, Definition file, Definition other) {
+  /**
+   * The transforms or actions that differ, each with its diff if that still fits.
+   *
+   * @param left how many characters of diffs there is room for
+   */
+  private void putChanged(Map<String, Object> result, Definition file, Definition other, int left) {
     List<Map<String, Object>> changes = new ArrayList<>();
-    int length = 0;
+    boolean leftOut = false;
     for (Map.Entry<String, Part> part : file.parts().entrySet()) {
       Part there = other.parts().get(part.getKey());
       if (there != null && !there.equals(part.getValue())) {
         String diff = diff(part.getValue().xml(), there.xml());
-        length += diff.length();
-        changes.add(changed(part.getKey(), there, length > MAX_DIFFS ? null : diff));
+        if (diff.length() <= left) {
+          left -= diff.length();
+        } else {
+          diff = null;
+          leftOut = true;
+        }
+        changes.add(changed(part.getKey(), there, diff));
       }
     }
     if (!changes.isEmpty()) {
       result.put(CHANGED, changes);
     }
-    if (length > MAX_DIFFS) {
+    if (leftOut) {
       result.put(
           "note",
           "The diffs are too long to give them all: give 'name' for one of the "
@@ -327,15 +340,27 @@ final class McpFileComparison {
     return taken;
   }
 
-  /** Take the empty settings out of an element: to Hop, they are the same as those left out. */
+  /**
+   * Take the empty settings out of an element and out of the elements in it: to Hop, they are the
+   * same as those left out. The items of a list stay, such as an empty value in a row, whose place
+   * counts: they have the same tag, or there is only one.
+   */
   private static void takeEmpty(Node owner) {
-    List<Node> empty = new ArrayList<>();
+    Map<String, List<Element>> children = new LinkedHashMap<>();
     for (Node child = owner.getFirstChild(); child != null; child = child.getNextSibling()) {
-      if (child instanceof Element && !child.hasAttributes() && child.getTextContent().isEmpty()) {
-        empty.add(child);
+      if (child instanceof Element element) {
+        takeEmpty(element);
+        children.computeIfAbsent(element.getTagName(), tag -> new ArrayList<>()).add(element);
       }
     }
-    empty.forEach(node -> remove(owner, node));
+    if (children.size() > 1) {
+      for (List<Element> sameTag : children.values()) {
+        Element setting = sameTag.get(0);
+        if (sameTag.size() == 1 && !setting.hasAttributes() && !setting.hasChildNodes()) {
+          remove(owner, setting);
+        }
+      }
+    }
   }
 
   /** Remove an element, with the white space after it. */

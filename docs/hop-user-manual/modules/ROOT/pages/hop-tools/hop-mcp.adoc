@@ -438,7 +438,9 @@ A hop that is enabled in one file and disabled in the other is in both.
 * `settings` is a diff of the rest of the files, such as the description, the parameters and the notes.
 
 Where a transform, action or note is on the canvas doesn't count, nor who saved the files, when and with which version of Hop, nor a name that follows the name of the file.
-When the diffs are too long to return them all, a `note` says so, and `name` compares one transform or action by itself.
+A setting that is empty in one file and left out of the other doesn't count either.
+All diffs together have up to 50,000 characters: `settings` is cut off there, and a transform or action whose diff doesn't fit comes without it.
+A `note` says so, and `name` compares that one by itself.
 
 === New metadata objects
 
