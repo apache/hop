@@ -54,7 +54,9 @@ class BlockUntilTransformsFinishMetaTest {
     barrier.getBlockingTransforms().add(new BlockingTransform("Amber", "0"));
     assertEquals(1, PipelineBufferDeadlockAnalyzer.analyze(pipeline).size());
     barrier.setBlockingTransforms(List.of(new BlockingTransform("Missing", "0")));
-    assertEquals(1, PipelineBufferDeadlockAnalyzer.analyze(pipeline).size());
+    final var unresolved = PipelineBufferDeadlockAnalyzer.plan(pipeline, null);
+    assertEquals(0, unresolved.risks().size());
+    assertEquals(2, unresolved.completionHops().size());
   }
 
   @Test

@@ -42,6 +42,7 @@ public final class PipelineBufferDeadlockAnalyzer {
   private final IVariables variables;
   private final List<BufferDeadlockRisk> risks = new ArrayList<>();
   private final Set<SpillHop> observed = new LinkedHashSet<>();
+  private final Set<SpillHop> completion = new LinkedHashSet<>();
   private final Map<String, Set<String>> siblings = new LinkedHashMap<>();
 
   private PipelineBufferDeadlockAnalyzer(final PipelineMeta meta, final IVariables variables) {
@@ -54,22 +55,22 @@ public final class PipelineBufferDeadlockAnalyzer {
   public record Plan(
       List<BufferDeadlockRisk> risks,
       Set<SpillHop> observationHops,
-      Map<String, Set<String>> sharedInputs) {
-    public Set<SpillHop> completionHops() {
-      return collectSpillHops(risks.stream().filter(BufferDeadlockRisk::completionWait).toList());
-    }
-  }
+      Map<String, Set<String>> sharedInputs,
+      Set<SpillHop> completionHops) {}
 
   /** Pass execution variables to resolve copy counts; Verify leaves expressions unresolved. */
   public static Plan plan(final PipelineMeta meta, final IVariables variables) {
     if (meta == null) {
-      return new Plan(List.of(), Set.of(), Map.of());
+      return new Plan(List.of(), Set.of(), Map.of(), Set.of());
     }
     final var analyzer = new PipelineBufferDeadlockAnalyzer(meta, variables);
     analyzer.previous.forEach(analyzer::inspect);
     analyzer.siblings.replaceAll((key, inputs) -> Set.copyOf(inputs));
     return new Plan(
-        List.copyOf(analyzer.risks), Set.copyOf(analyzer.observed), Map.copyOf(analyzer.siblings));
+        List.copyOf(analyzer.risks),
+        Set.copyOf(analyzer.observed),
+        Map.copyOf(analyzer.siblings),
+        Set.copyOf(analyzer.completion));
   }
 
   /**
@@ -160,7 +161,10 @@ public final class PipelineBufferDeadlockAnalyzer {
       final var leftFacts = edge(left, consumer);
       if (!completionWait && mode != InputMode.READ_ANY && leftFacts.bound() > 1) {
         final var producer = sharedCopyProducer(left, consumer);
-        if (producer != null) {
+        if (producer != null && mode == InputMode.UNKNOWN) {
+          // A plugin may drain one copy at a time. Observe without warning or forcing eager spill.
+          observed.add(new SpillHop(left.getName(), consumer.getName()));
+        } else if (producer != null) {
           candidates.add(left);
           chosenAncestor = producer;
         }
@@ -220,7 +224,7 @@ public final class PipelineBufferDeadlockAnalyzer {
     }
   }
 
-  private static boolean waitsBeforeReading(final TransformMeta consumer) {
+  static boolean waitsBeforeReading(final TransformMeta consumer) {
     try {
       return consumer.getTransform() instanceof BufferDeadlockCapabilities plugin
           && plugin.bufferWaitsBeforeReading();
@@ -250,14 +254,16 @@ public final class PipelineBufferDeadlockAnalyzer {
       }
     }
     if (!candidates.isEmpty()) {
-      risks.add(
-          new BufferDeadlockRisk(
-              consumer, shared, List.copyOf(candidates), observe(consumer, candidates), true));
+      final var hops = observe(consumer, candidates);
+      completion.addAll(hops);
+      if (shared != null) {
+        risks.add(new BufferDeadlockRisk(consumer, shared, List.copyOf(candidates), hops));
+      }
     }
   }
 
   // Follow both enabled hops and named waits (including observers without an inbound hop).
-  // A missing declaration anywhere along the way is not proof of independence.
+  // Only an explicitly unresolved wait requires conservative relief on all inputs.
   private Set<TransformMeta> completionDependencies(final TransformMeta consumer) {
     try {
       final var pending = new ArrayDeque<TransformMeta>();
@@ -275,7 +281,7 @@ public final class PipelineBufferDeadlockAnalyzer {
           pending.addAll(previous.get(current));
         }
         if (!(current.getTransform() instanceof BufferDeadlockCapabilities plugin)) {
-          return null;
+          continue;
         }
         final var names = plugin.bufferCompletionDependencies();
         if (names == null) {
@@ -322,12 +328,13 @@ public final class PipelineBufferDeadlockAnalyzer {
   }
 
   private boolean aligned(final TransformMeta left, final TransformMeta right, final int count) {
-    return count > 0
-        && count == copies(right)
-        && (!left.isPartitioned() && !right.isPartitioned()
-            || left.isPartitioned()
-                && left.getTransformPartitioningMeta()
-                    .equals(right.getTransformPartitioningMeta()));
+    if (left.isPartitioned() || right.isPartitioned()) {
+      return left.isPartitioned()
+          && right.isPartitioned()
+          && left.getTransformPartitioningMeta().equals(right.getTransformPartitioningMeta())
+          && (variables == null || count == copies(right));
+    }
+    return count > 0 && count == copies(right);
   }
 
   private int copies(final TransformMeta transform) {

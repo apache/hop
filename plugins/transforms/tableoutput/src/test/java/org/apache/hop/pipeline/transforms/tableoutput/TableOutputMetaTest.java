@@ -35,6 +35,11 @@ import org.apache.hop.core.database.IDatabase;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.pipeline.PipelineHopMeta;
+import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.PipelineBufferDeadlockAnalyzer;
+import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.apache.hop.pipeline.transforms.loadsave.LoadSaveTester;
 import org.apache.hop.pipeline.transforms.loadsave.validator.IFieldLoadSaveValidator;
 import org.apache.hop.pipeline.transforms.loadsave.validator.IFieldLoadSaveValidatorFactory;
@@ -50,6 +55,23 @@ class TableOutputMetaTest {
   void setUp() throws HopException {
     HopEnvironment.init();
     PluginRegistry.init();
+  }
+
+  @Test
+  void drainsParallelCopiesWithoutSpillOrTracking() {
+    final var pipeline = new PipelineMeta();
+    final var source = new TransformMeta("Source", new DummyMeta());
+    final var relay = new TransformMeta("Relay", new DummyMeta());
+    relay.setCopies(2);
+    final var output = new TransformMeta("Output", new TableOutputMeta());
+    pipeline.addTransform(source);
+    pipeline.addTransform(relay);
+    pipeline.addTransform(output);
+    pipeline.addPipelineHop(new PipelineHopMeta(source, relay));
+    pipeline.addPipelineHop(new PipelineHopMeta(relay, output));
+    final var plan = PipelineBufferDeadlockAnalyzer.plan(pipeline, new Variables());
+    assertTrue(plan.risks().isEmpty());
+    assertTrue(plan.observationHops().isEmpty());
   }
 
   @Test

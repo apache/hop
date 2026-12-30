@@ -151,14 +151,7 @@ public final class JsonMetadataSchema {
   private ObjectNode properties(Class<?> type) throws HopException {
     ObjectNode properties = MAPPER.createObjectNode();
     for (Property property : HopMetadataProperties.of(type)) {
-      final var schema = property(property);
-      final var alternateKey = property.annotation().jsonNonIntegerKey();
-      if (String.class.equals(property.type()) && !alternateKey.isEmpty()) {
-        // The original key accepts existing quoted values and still writes integer literals.
-        properties.set(alternateKey, property(property));
-        schema.set("type", types("integer", "string", "null"));
-      }
-      properties.set(property.key(), schema);
+      properties.set(property.key(), property(property));
     }
     return properties;
   }

@@ -282,9 +282,7 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       type = GuiElementType.TEXT,
       label = BUFFER_LABEL + "Batch.Label",
       toolTip = BUFFER_LABEL + "Batch.ToolTip")
-  @HopMetadataProperty(
-      key = "buffer_deadlock_batch_rows",
-      jsonNonIntegerKey = "buffer_deadlock_batch_rows_expression")
+  @HopMetadataProperty(key = "buffer_deadlock_batch_rows")
   private String bufferDeadlockBatchRows = Integer.toString(DEFAULT_BUFFER_DEADLOCK_BATCH_ROWS);
 
   @GuiWidgetElement(
@@ -297,9 +295,7 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       type = GuiElementType.TEXT,
       label = BUFFER_LABEL + "Max.Label",
       toolTip = BUFFER_LABEL + "Max.ToolTip")
-  @HopMetadataProperty(
-      key = "buffer_deadlock_max_rows",
-      jsonNonIntegerKey = "buffer_deadlock_max_rows_expression")
+  @HopMetadataProperty(key = "buffer_deadlock_max_rows")
   private String bufferDeadlockMaxRows = Integer.toString(DEFAULT_BUFFER_DEADLOCK_MAX_ROWS);
 
   @GuiWidgetElement(
@@ -312,9 +308,7 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       type = GuiElementType.TEXT,
       label = BUFFER_LABEL + "Credit.Label",
       toolTip = BUFFER_LABEL + "Credit.ToolTip")
-  @HopMetadataProperty(
-      key = "buffer_deadlock_credit_rows",
-      jsonNonIntegerKey = "buffer_deadlock_credit_rows_expression")
+  @HopMetadataProperty(key = "buffer_deadlock_credit_rows")
   private String bufferDeadlockCreditRows = Integer.toString(DEFAULT_BUFFER_DEADLOCK_CREDIT_ROWS);
 
   @GuiWidgetElement(
@@ -327,9 +321,7 @@ public class LocalPipelineRunConfiguration extends EmptyPipelineRunConfiguration
       type = GuiElementType.TEXT,
       label = BUFFER_LABEL + "Low.Label",
       toolTip = BUFFER_LABEL + "Low.ToolTip")
-  @HopMetadataProperty(
-      key = "buffer_deadlock_low_water_percent",
-      jsonNonIntegerKey = "buffer_deadlock_low_water_percent_expression")
+  @HopMetadataProperty(key = "buffer_deadlock_low_water_percent")
   private String bufferDeadlockLowWaterPercent =
       Integer.toString(DEFAULT_BUFFER_DEADLOCK_LOW_WATER_PERCENT);
 

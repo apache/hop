@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doThrow;
@@ -47,6 +48,7 @@ import org.apache.commons.vfs2.FileSystem;
 import org.apache.hop.core.exception.HopFileException;
 import org.apache.hop.core.row.IRowMeta;
 import org.apache.hop.core.row.IValueMeta;
+import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaBinary;
 import org.apache.hop.core.row.value.ValueMetaInteger;
@@ -197,6 +199,74 @@ class SpillingRowSetTest {
       assertNull(set.getRow());
       vfs.verifyNoInteractions();
     }
+  }
+
+  @Test
+  void drainsAPaddedNativeTailAsAnIndependentLogicalRow() throws Exception {
+    final var set = new SpillingRowSet(1, directory.toString(), 8, true);
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaString("TEXT"));
+    final var row = RowDataUtil.allocateRowData(meta.size());
+    final var text = "original".repeat(2);
+    row[0] = text;
+    row[1] = new byte[1]; // Spare slots need not be immutable or empty.
+
+    assertTrue(set.putRow(meta, new Object[] {"first"}));
+    assertTrue(set.putRow(meta, row));
+    row[0] = "changed";
+    set.setDone();
+
+    assertEquals("first", set.getRowImmediate()[0]);
+    final var spilled = set.getRowImmediate();
+    assertEquals(meta.size(), spilled.length);
+    assertSame(text, spilled[0], "the native tail must not round-trip through the codec");
+    assertNull(set.getRowImmediate());
+    assertEquals(0, set.getPersistedRowCount());
+    assertEquals(0, fileCount());
+  }
+
+  @Test
+  void sizesPaddedNativeRowsByTheirLogicalFieldsAndSealsAtTheByteLimit() throws Exception {
+    final var set = new SpillingRowSet(1, directory.toString(), 1024, true);
+    final var meta = rowMeta();
+    meta.addValueMeta(new ValueMetaString("TEXT"));
+    final var row = RowDataUtil.resizeArray(null, 2048);
+    final var text = "x".repeat(1024);
+    row[1] = text;
+    try {
+      assertTrue(set.putRow(meta, new Object[] {0L, text}));
+      for (long i = 1; i <= 512; i++) {
+        row[0] = i;
+        assertTrue(set.putRow(meta, row));
+        if (i == 128) {
+          assertEquals(0, set.getPersistedRowCount());
+        }
+      }
+
+      // The retained values cross the native byte limit before either the wire or row limit.
+      assertTrue(set.getPersistedRowCount() > 0);
+      assertTrue(set.getPersistedRowCount() < 512);
+      assertEquals(1, fileCount());
+      for (long expected = 0; expected <= 512; expected++) {
+        final var actual = set.getRowImmediate();
+        assertEquals(meta.size(), actual.length);
+        assertEquals(expected, actual[0]);
+        assertEquals(text, actual[1]);
+      }
+      assertNull(set.getRowImmediate());
+      assertEquals(0, fileCount());
+    } finally {
+      set.clear();
+    }
+  }
+
+  @Test
+  void undersizedNativeCandidateIsNotPaddedIntoAValidRow() {
+    final var set = new SpillingRowSet(1, directory.toString(), 8, true);
+    final var meta = rowMeta();
+    assertTrue(set.putRow(meta, new Object[] {1L}));
+    assertThrows(IllegalStateException.class, () -> set.putRow(meta, new Object[0]));
+    assertEquals(0, set.getSpilledRowCount());
   }
 
   @Test

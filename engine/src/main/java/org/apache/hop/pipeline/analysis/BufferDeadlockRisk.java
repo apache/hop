@@ -27,33 +27,21 @@ import org.apache.hop.pipeline.transform.TransformMeta;
  * A bounded-buffer deadlock risk found by {@link PipelineBufferDeadlockAnalyzer}.
  *
  * @param reconvergence the consumer that may stop draining its inputs
- * @param commonAncestor the shared upstream transform, or null for an unresolved completion wait
+ * @param commonAncestor the shared upstream transform
  * @param inboundPredecessors predecessors of {@code reconvergence} involved in the risk
  * @param spillHops inbound hops recommended for relief
- * @param completionWait whether the consumer can block before entering a row-read loop
  */
 public record BufferDeadlockRisk(
     TransformMeta reconvergence,
     TransformMeta commonAncestor,
     List<TransformMeta> inboundPredecessors,
-    Set<SpillHop> spillHops,
-    boolean completionWait) {
+    Set<SpillHop> spillHops) {
 
   public BufferDeadlockRisk {
     Objects.requireNonNull(reconvergence, "reconvergence");
-    if (!completionWait) {
-      Objects.requireNonNull(commonAncestor, "commonAncestor");
-    }
+    Objects.requireNonNull(commonAncestor, "commonAncestor");
     inboundPredecessors = List.copyOf(inboundPredecessors);
     spillHops = Set.copyOf(spillHops);
-  }
-
-  public BufferDeadlockRisk(
-      TransformMeta reconvergence,
-      TransformMeta commonAncestor,
-      List<TransformMeta> inboundPredecessors,
-      Set<SpillHop> spillHops) {
-    this(reconvergence, commonAncestor, inboundPredecessors, spillHops, false);
   }
 
   /** One pipeline hop identified by transform names (copy-agnostic). */
@@ -78,7 +66,7 @@ public record BufferDeadlockRisk(
         inboundPredecessors.stream().map(TransformMeta::getName).collect(Collectors.joining(", "));
     String hops = spillHops.stream().map(SpillHop::toString).collect(Collectors.joining(", "));
     final String reason;
-    if (completionWait) {
+    if (PipelineBufferDeadlockAnalyzer.waitsBeforeReading(reconvergence)) {
       reason = "waiting for completion before reading [" + preds + "] may block upstream progress";
     } else {
       reason =

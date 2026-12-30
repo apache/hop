@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -197,17 +198,8 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
 
   private void appendTail(final IRowMeta meta, final Object[] row)
       throws IOException, HopFileException {
-    if (nativeTail != null && (tailRows == 0 || !nativeTail.isEmpty())) {
-      final int bytes = nativeSize(row);
-      if (bytes > 0) {
-        // Another hop may share the array. Only immutable field values pass nativeSize().
-        nativeTail.addLast(row.clone());
-        nativeBytes += bytes;
-        if (++tailRows == batchRows || nativeBytes >= TARGET_BATCH_BYTES) {
-          sealTail();
-        }
-        return;
-      }
+    if (tryAppendNative(row)) {
+      return;
     }
     // A public caller may reuse the array. Custom codecs and wide values also encode immediately.
     final SpillFile location;
@@ -225,13 +217,33 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
     }
   }
 
+  private boolean tryAppendNative(final Object[] row) throws IOException, HopFileException {
+    if (nativeTail == null
+        || (tailRows != 0 && nativeTail.isEmpty())
+        || tailMeta.getClass() != RowMeta.class) {
+      return false;
+    }
+    final int fields = tailMeta.size();
+    if (row.length < fields || fields > 1024) {
+      return false;
+    }
+
+    // Another hop may share the array. Validate the copy, and ignore spare slots like RowMeta does.
+    final var snapshot = Arrays.copyOf(row, fields, Object[].class);
+    final int bytes = nativeSize(snapshot);
+    if (bytes == 0) {
+      return false;
+    }
+    nativeTail.addLast(snapshot);
+    nativeBytes += bytes;
+    if (++tailRows == batchRows || nativeBytes >= TARGET_BATCH_BYTES) {
+      sealTail();
+    }
+    return true;
+  }
+
   // Conservative retained-size estimate for canonical, immutable values only.
   private int nativeSize(final Object[] row) {
-    if (tailMeta.getClass() != RowMeta.class
-        || row.length != tailMeta.size()
-        || row.length > 1024) {
-      return 0;
-    }
     long bytes = 48L + 8L * row.length;
     for (int i = 0; i < row.length; i++) {
       final var field = tailMeta.getValueMeta(i);

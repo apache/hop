@@ -28,7 +28,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
 import com.fasterxml.jackson.core.JsonFactory;
-import lombok.Setter;
 import org.apache.hop.core.AdaptiveRowSet;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.exception.HopException;
@@ -36,8 +35,6 @@ import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
-import org.apache.hop.metadata.api.HopMetadataBase;
-import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadata;
 import org.apache.hop.metadata.serializer.json.JsonMetadataParser;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
@@ -79,14 +76,14 @@ class LocalPipelineEngineTest {
     assertEquals("15", config.getBufferDeadlockLowWaterPercent());
 
     final var local = localJson(saveLocalConfig(config));
-    assertEquals(37, local.get("buffer_deadlock_batch_rows"));
-    assertEquals(1234, local.get("buffer_deadlock_max_rows"));
-    assertEquals(19, local.get("buffer_deadlock_credit_rows"));
-    assertEquals(15, local.get("buffer_deadlock_low_water_percent"));
+    assertEquals("37", local.get("buffer_deadlock_batch_rows"));
+    assertEquals("1234", local.get("buffer_deadlock_max_rows"));
+    assertEquals("19", local.get("buffer_deadlock_credit_rows"));
+    assertEquals("15", local.get("buffer_deadlock_low_water_percent"));
   }
 
   @Test
-  void overflowPolicyRoundTripsAndIntOnlyReaderSkipsAlternateKeys() throws Exception {
+  void overflowPolicyRoundTripsWithoutNormalizingExpressions() throws Exception {
     final var defaults = readLocalConfig("\"future_scalar\":123");
     assertFalse(defaults.isBufferDeadlockEagerSpill());
     assertEquals("4096", defaults.getBufferDeadlockBatchRows());
@@ -108,10 +105,8 @@ class LocalPipelineEngineTest {
 
     final var json = saveLocalConfig(config.clone());
     final var local = localJson(json);
-    assertFalse(local.containsKey("buffer_deadlock_batch_rows"));
-    assertFalse(local.containsKey("buffer_deadlock_max_rows"));
-    assertEquals("${SPILL_BATCH_ROWS}", local.get("buffer_deadlock_batch_rows_expression"));
-    assertEquals("2147483648", local.get("buffer_deadlock_max_rows_expression"));
+    assertEquals("${SPILL_BATCH_ROWS}", local.get("buffer_deadlock_batch_rows"));
+    assertEquals("2147483648", local.get("buffer_deadlock_max_rows"));
 
     final var loaded =
         (LocalPipelineRunConfiguration)
@@ -123,42 +118,8 @@ class LocalPipelineEngineTest {
     assertTrue(loaded.isBufferDeadlockEagerSpill());
     assertEquals("${SPILL_BATCH_ROWS}", loaded.getBufferDeadlockBatchRows());
     assertEquals("2147483648", loaded.getBufferDeadlockMaxRows());
-    assertEquals("19", loaded.getBufferDeadlockCreditRows());
+    assertEquals(" +019 ", loaded.getBufferDeadlockCreditRows());
     assertEquals("15", loaded.getBufferDeadlockLowWaterPercent());
-
-    // Primitive int fields exercise the same strict numeric-token path as the older reader.
-    final var legacy = readJson(IntOnlyOverflowLimits.class, local.toJSONString());
-    assertEquals(256, legacy.batchRows);
-    assertEquals(0, legacy.maxRows);
-    assertEquals(19, legacy.creditRows);
-    assertEquals(15, legacy.lowWaterPercent);
-  }
-
-  @Test
-  void alternateKeyTakesPrecedenceInEitherOrder() throws Exception {
-    final var config =
-        readLocalConfig(
-            """
-            "buffer_deadlock_batch_rows_expression":"${SPILL_BATCH_ROWS}",
-            "buffer_deadlock_batch_rows":37,
-            "buffer_deadlock_max_rows":"1234",
-            "buffer_deadlock_max_rows_expression":"null",
-            "buffer_deadlock_credit_rows_expression":null,
-            "buffer_deadlock_credit_rows":19,
-            "buffer_deadlock_low_water_percent":15,
-            "buffer_deadlock_low_water_percent_expression":""
-            """);
-    assertEquals("${SPILL_BATCH_ROWS}", config.getBufferDeadlockBatchRows());
-    assertEquals("null", config.getBufferDeadlockMaxRows());
-    assertNull(config.getBufferDeadlockCreditRows());
-    assertEquals("", config.getBufferDeadlockLowWaterPercent());
-
-    final var local = localJson(saveLocalConfig(config));
-    assertFalse(local.containsKey("buffer_deadlock_credit_rows"));
-    assertTrue(local.containsKey("buffer_deadlock_credit_rows_expression"));
-    assertNull(local.get("buffer_deadlock_credit_rows_expression"));
-    assertEquals("null", local.get("buffer_deadlock_max_rows_expression"));
-    assertEquals("", local.get("buffer_deadlock_low_water_percent_expression"));
   }
 
   private static LocalPipelineRunConfiguration readLocalConfig(final String properties)
@@ -189,21 +150,6 @@ class LocalPipelineEngineTest {
       input.nextToken();
       return parser.loadJsonObject(type, input);
     }
-  }
-
-  @Setter
-  public static final class IntOnlyOverflowLimits extends HopMetadataBase {
-    @HopMetadataProperty(key = "buffer_deadlock_batch_rows")
-    private int batchRows = 256;
-
-    @HopMetadataProperty(key = "buffer_deadlock_max_rows")
-    private int maxRows;
-
-    @HopMetadataProperty(key = "buffer_deadlock_credit_rows")
-    private int creditRows;
-
-    @HopMetadataProperty(key = "buffer_deadlock_low_water_percent")
-    private int lowWaterPercent = 50;
   }
 
   @Test

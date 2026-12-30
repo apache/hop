@@ -119,7 +119,7 @@ There is one exception to adaptive relief. A transform such as *Block until tran
 
 |Eager spill
 |Off
-|With mitigation enabled, uses spilling queues on hops recommended by static analysis. Those queues buffer in memory up to the configured row set size, then accept overflow without waiting for a circular wait. Eager mode uses a fixed 4,096-row spill batch and does not apply the adaptive overflow cap, credit, or low-water threshold.
+|With mitigation enabled, uses spilling queues on hops recommended by static analysis. Those queues buffer in memory up to the configured row set size, then accept overflow without waiting for a circular wait. Eager queues use a fixed 4,096-row spill batch and do not apply the adaptive overflow cap, credit, or low-water threshold. Hops monitored without a static spill recommendation, such as parallel copies feeding a reader with an unknown input mode, retain adaptive protection.
 
 |Adaptive spill batch (rows)
 |4,096
@@ -141,7 +141,7 @@ There is one exception to adaptive relief. A transform such as *Block until tran
 Numeric settings accept variable expressions. Blank, unresolved or invalid values use the defaults above. In adaptive mode the spill batch must be positive, the cap and credit cannot be negative, and the low-water threshold must be between 0 and 99.
 Both modes start writing a batch to disk at about 1 MiB of serialized data, even in the middle of a large row. This is a staging target, not a row-size limit or a disk quota. Allow enough disk space for the outstanding backlog and enough heap for individual rows and their field codecs.
 
-Local reads both numbers and quoted values in the original four numeric JSON properties. When saving, integer literals remain JSON numbers under the original keys. Expressions and other non-integer text use the corresponding key with `_expression` appended. If both keys are present, the expression takes precedence. Older versions that only read integers can load the file but use their own defaults for expressions and may discard them on save.
+Local reads both JSON numbers and strings for the four adaptive limits. When saving, it writes literal values and variable expressions as JSON strings under the same property names. Use quoted values when editing the JSON by hand.
 These settings apply to the Local engine, not Beam or Spark.
 
 See xref:how-to-guides/avoiding-deadlocks.adoc#adaptive-overflow[how queues behave before and after a confirmed cycle] for a worked example.

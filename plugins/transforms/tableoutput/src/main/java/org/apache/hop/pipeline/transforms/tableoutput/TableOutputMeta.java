@@ -47,6 +47,7 @@ import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.DatabaseImpact;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.staticschema.util.SchemaDefinitionCheck;
@@ -67,7 +68,12 @@ import org.apache.hop.staticschema.util.SchemaDefinitionUtil;
     operation = RelationalIoOperation.WRITE,
     tableNameFromFieldProperty = "tableNameField")
 public class TableOutputMeta extends BaseTransformMeta<TableOutput, TableOutputData>
-    implements IDeclaresDatasetFields {
+    implements IDeclaresDatasetFields, BufferDeadlockCapabilities {
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
+  }
+
   private static final Class<?> PKG = TableOutputMeta.class;
 
   private static final String PARTITION_PER_DAY = "DAY";

@@ -20,6 +20,7 @@ package org.apache.hop.pipeline.engines.local;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -155,7 +156,7 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
   private void configureBufferDeadlockHandling(LocalPipelineRunConfiguration config) {
     // Reset so nested/reused engines do not keep a previous spill set
     setBufferDeadlockSpillHops(Set.of());
-    completionSpillHops = Set.of();
+    eagerSpillHops = Set.of();
     sharedBufferInputs = Map.of();
     setBufferDeadlockSpillDirectory(null);
     overflowLimits = null;
@@ -178,36 +179,38 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
       pendingBufferDeadlockRisks = plan.risks();
     }
     if (mitigate) {
+      // Completion waits cannot register a row wait. Other recommendations can opt into eager
+      // relief, but observation-only hops still need adaptive protection in either mode.
+      eagerSpillHops = plan.completionHops();
       if (config.isBufferDeadlockEagerSpill()) {
-        setBufferDeadlockSpillHops(PipelineBufferDeadlockAnalyzer.collectSpillHops(plan.risks()));
-      } else {
-        overflowLimits =
-            new AdaptiveRowSet.Limits(
-                resolveBufferLimit(
-                    config.getBufferDeadlockBatchRows(),
-                    LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_BATCH_ROWS,
-                    1,
-                    Integer.MAX_VALUE),
-                resolveBufferLimit(
-                    config.getBufferDeadlockMaxRows(),
-                    LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_MAX_ROWS,
-                    0,
-                    Integer.MAX_VALUE),
-                resolveBufferLimit(
-                    config.getBufferDeadlockCreditRows(),
-                    LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_CREDIT_ROWS,
-                    0,
-                    Integer.MAX_VALUE),
-                resolveBufferLimit(
-                    config.getBufferDeadlockLowWaterPercent(),
-                    LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_LOW_WATER_PERCENT,
-                    0,
-                    99));
-        // A transform polling completion before its first read cannot register a row wait.
-        completionSpillHops = plan.completionHops();
-        sharedBufferInputs = plan.sharedInputs();
-        setBufferDeadlockSpillHops(plan.observationHops());
+        final var eager = new LinkedHashSet<>(plan.completionHops());
+        eager.addAll(PipelineBufferDeadlockAnalyzer.collectSpillHops(plan.risks()));
+        eagerSpillHops = Set.copyOf(eager);
       }
+      overflowLimits =
+          new AdaptiveRowSet.Limits(
+              resolveBufferLimit(
+                  config.getBufferDeadlockBatchRows(),
+                  LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_BATCH_ROWS,
+                  1,
+                  Integer.MAX_VALUE),
+              resolveBufferLimit(
+                  config.getBufferDeadlockMaxRows(),
+                  LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_MAX_ROWS,
+                  0,
+                  Integer.MAX_VALUE),
+              resolveBufferLimit(
+                  config.getBufferDeadlockCreditRows(),
+                  LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_CREDIT_ROWS,
+                  0,
+                  Integer.MAX_VALUE),
+              resolveBufferLimit(
+                  config.getBufferDeadlockLowWaterPercent(),
+                  LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_LOW_WATER_PERCENT,
+                  0,
+                  99));
+      sharedBufferInputs = plan.sharedInputs();
+      setBufferDeadlockSpillHops(plan.observationHops());
       pendingBufferDeadlockMitigated = !getBufferDeadlockSpillHops().isEmpty();
       String dir = resolve(Const.NVL(config.getBufferDeadlockSpillDirectory(), ""));
       setBufferDeadlockSpillDirectory(dir);
@@ -237,7 +240,7 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
     }
     if (pendingBufferDeadlockMitigated) {
       final int selected = getBufferDeadlockSpillHops().size();
-      final int eager = overflowLimits == null ? selected : completionSpillHops.size();
+      final int eager = eagerSpillHops.size();
       log.logDetailed(
           "Buffer deadlock mitigation: watching "
               + (selected - eager)

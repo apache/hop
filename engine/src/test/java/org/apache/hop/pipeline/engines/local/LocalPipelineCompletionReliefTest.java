@@ -157,6 +157,18 @@ class LocalPipelineCompletionReliefTest {
   }
 
   @Test
+  void eagerSpillKeepsUnknownCopyReadersAdaptive() throws Exception {
+    final var received = new ArrayList<Long>();
+    final var pipeline = sharedCopyFanIn(InputMode.UNKNOWN, received);
+    final var config =
+        (LocalPipelineRunConfiguration)
+            pipeline.getPipelineRunConfiguration().getEngineRunConfiguration();
+    config.setBufferDeadlockEagerSpill(true);
+    run(pipeline, () -> assertCopyInputs(pipeline, RELAY, AdaptiveRowSet.class));
+    assertEquals(range(0, 2 * ROWS), received);
+  }
+
+  @Test
   void keepsReadAnySharedCopyFanInOrdinary() throws Exception {
     final var received = new ArrayList<Long>();
     final var pipeline = sharedCopyFanIn(InputMode.READ_ANY, received);

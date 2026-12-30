@@ -47,10 +47,10 @@ public interface BufferDeadlockCapabilities {
 
   /**
    * Complete list of named completion dependencies in addition to normal inbound hops, including
-   * transforms monitored without a hop. Null means unknown; an empty list proves there are none.
+   * transforms monitored without a hop. Return null for an unresolved wait.
    */
   default List<String> bufferCompletionDependencies() {
-    return null;
+    return bufferWaitsBeforeReading() ? null : List.of();
   }
 
   /** Waits for completion before polling, then reads any available input. */

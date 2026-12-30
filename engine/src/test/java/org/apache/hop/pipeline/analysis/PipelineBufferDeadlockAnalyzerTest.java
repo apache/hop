@@ -29,6 +29,7 @@ import org.apache.hop.core.row.ValueMetaAndData;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.partition.PartitionSchema;
 import org.apache.hop.pipeline.BufferWaitGraph;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -38,6 +39,7 @@ import org.apache.hop.pipeline.analysis.BufferDeadlockRisk.SpillHop;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transform.TransformPartitioningMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -266,6 +268,25 @@ class PipelineBufferDeadlockAnalyzerTest {
   }
 
   @Test
+  void ordinaryCopyFanInAndAlignedPartitionsDoNotRequireRelief() throws Exception {
+    final var meta = new PipelineMeta();
+    final var relay = transform("Relay");
+    relay.setCopies(2);
+    addPath(meta, transform("Source"), relay, transform("Output", new BaseTransformMeta<>()));
+    assertTrue(PipelineBufferDeadlockAnalyzer.analyze(meta).isEmpty());
+    final var observed = Set.of(new SpillHop("Relay", "Output"));
+    assertEquals(observed, PipelineBufferDeadlockAnalyzer.observationHops(meta));
+    final var sink = transform("Ordered", new TestMeta(InputMode.COORDINATED, OutputBound.UNKNOWN));
+    addPath(meta, relay, sink);
+    final var schema = new PartitionSchema("lanes", List.of("a", "b"));
+    relay.setTransformPartitioningMeta(new TransformPartitioningMeta("ModPartitioner", schema));
+    sink.setTransformPartitioningMeta(new TransformPartitioningMeta("ModPartitioner", schema));
+    assertTrue(relay.isPartitioned());
+    assertEquals(observed, PipelineBufferDeadlockAnalyzer.observationHops(meta));
+    assertTrue(PipelineBufferDeadlockAnalyzer.plan(meta, new Variables()).risks().isEmpty());
+  }
+
+  @Test
   void boundedAggregatesDoNotHideASeparateSingleInputCompletionWait() {
     final var meta = new PipelineMeta();
     final var spring = transform("Spring");
@@ -316,7 +337,11 @@ class PipelineBufferDeadlockAnalyzerTest {
     assertEquals(2, PipelineBufferDeadlockAnalyzer.plan(meta, null).completionHops().size());
     meta.addTransform(transform("Opaque", new BaseTransformMeta<>()));
     monitor.dependencies = List.of("Opaque");
-    assertEquals(2, PipelineBufferDeadlockAnalyzer.plan(meta, null).completionHops().size());
+    assertTrue(PipelineBufferDeadlockAnalyzer.plan(meta, null).completionHops().isEmpty());
+    meta.addPipelineHop(new PipelineHopMeta(spring, meta.findTransform("Opaque")));
+    assertEquals(
+        Set.of(new SpillHop("Spring", "Gate")),
+        PipelineBufferDeadlockAnalyzer.plan(meta, null).completionHops());
   }
 
   @Test

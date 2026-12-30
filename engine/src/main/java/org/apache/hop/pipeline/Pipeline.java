@@ -440,7 +440,7 @@ public abstract class Pipeline
    */
   @Getter protected Set<SpillHop> bufferDeadlockSpillHops = Set.of();
 
-  protected Set<SpillHop> completionSpillHops = Set.of();
+  protected Set<SpillHop> eagerSpillHops = Set.of();
   protected Map<String, Set<String>> sharedBufferInputs = Map.of();
 
   /** Directory for {@link SpillingRowSet} temp files; blank uses the system temp directory. */
@@ -2753,7 +2753,7 @@ public abstract class Pipeline
     if (overflowLimits != null
         && selected
         && !PipelineBufferDeadlockAnalyzer.shouldSpill(
-            completionSpillHops, fromTransformName, toTransformName)) {
+            eagerSpillHops, fromTransformName, toTransformName)) {
       if (bufferWaitGraph == null) {
         bufferWaitGraph = new BufferWaitGraph(rowSetSize, sharedBufferInputs);
       }
