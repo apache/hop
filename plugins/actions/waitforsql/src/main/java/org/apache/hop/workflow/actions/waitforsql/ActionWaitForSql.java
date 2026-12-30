@@ -75,7 +75,9 @@ public class ActionWaitForSql extends ActionBase implements Cloneable, IAction {
   @HopMetadataProperty(key = "is_custom_sql")
   private boolean customSqlEnabled;
 
-  @HopMetadataProperty(key = "custom_sql")
+  @HopMetadataProperty(
+      key = "custom_sql",
+      hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_SQL_SELECT)
   private String customSql;
 
   @HopMetadataProperty(

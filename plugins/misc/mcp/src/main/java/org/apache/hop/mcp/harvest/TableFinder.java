@@ -70,6 +70,16 @@ public final class TableFinder {
 
   private static final String ACTION_SQL_FILENAME = "sqlfilename";
 
+  /** The setting of an action that says whether it uses its own SQL or the table it names. */
+  private static final String IS_CUSTOM_SQL = "is_custom_sql";
+
+  /** The setting of an action that says whether its tables are in the rows it gets. */
+  private static final String TABLES_IN_ROWS = "arg_from_previous";
+
+  /** The plugins that have a connection for something else: to check it, or for a sequence. */
+  private static final Set<String> WITHOUT_TABLES =
+      Set.of("CHECK_DB_CONNECTIONS", "Sequence", "SnowflakeWarehouseManager");
+
   private static final List<HopMetadataPropertyType> SQL_TYPES =
       List.of(
           HopMetadataPropertyType.RDBMS_SQL,
@@ -116,10 +126,13 @@ public final class TableFinder {
 
   /**
    * The tables a transform or action uses. With a relational connection there is always one: {@link
-   * #UNKNOWN} when its settings don't tell them all.
+   * #UNKNOWN} when its settings don't tell them all. Only a few plugins never use one.
    */
-  Set<Use> find(Object metadata) {
+  Set<Use> find(String pluginId, Object metadata) {
     Set<Use> uses = new LinkedHashSet<>();
+    if (pluginId != null && WITHOUT_TABLES.contains(pluginId)) {
+      return uses;
+    }
     List<String> connections = values(metadata, HopMetadataPropertyType.RDBMS_CONNECTION);
     if (connections.isEmpty()) {
       return uses;
@@ -138,19 +151,44 @@ public final class TableFinder {
               declared.isUsable() ? name(declared.schemaName(), declared.tableName()) : UNKNOWN));
       return uses;
     }
-    boolean allKnown = true;
-    for (String sql : sql(metadata)) {
-      allKnown &= addTables(uses, connection, sql);
+    boolean allKnown = !takesTableFromField(metadata) && !isOn(metadata, TABLES_IN_ROWS);
+    Boolean customSql = yesOrNo(metadata, IS_CUSTOM_SQL);
+    if (!Boolean.FALSE.equals(customSql)) {
+      for (String sql : sql(metadata)) {
+        allKnown &= addTables(uses, connection, sql);
+      }
     }
-    String schema = value(metadata, HopMetadataPropertyType.RDBMS_SCHEMA);
-    String table = value(metadata, HopMetadataPropertyType.RDBMS_TABLE);
-    if (table != null) {
-      uses.add(new Use(McpIds.EDGE_USES_TABLE, connection, name(schema, table)));
+    if (!Boolean.TRUE.equals(customSql) && !isOn(metadata, TABLES_IN_ROWS)) {
+      for (String table : tables(metadata)) {
+        uses.add(new Use(McpIds.EDGE_USES_TABLE, connection, table));
+      }
     }
-    if (!allKnown || uses.isEmpty() || takesTableFromField(metadata)) {
+    if (!allKnown || uses.isEmpty()) {
       connections.forEach(c -> uses.add(new Use(McpIds.EDGE_USES_TABLE, c, UNKNOWN)));
     }
     return uses;
+  }
+
+  /** The tables that settings name: one, or one for each item of a list, as in Truncate tables. */
+  private static List<String> tables(Object metadata) {
+    List<String> tables = new ArrayList<>();
+    for (HopMetadataProperties.Property property : HopMetadataProperties.of(metadata.getClass())) {
+      if (property.itemClass() != null && settingOf(metadata, property) instanceof List<?> items) {
+        items.forEach(item -> addTable(tables, item));
+      }
+    }
+    if (tables.isEmpty()) {
+      addTable(tables, metadata);
+    }
+    return tables;
+  }
+
+  /** Add the table that a transform, an action or an item of a list names, with its schema. */
+  private static void addTable(List<String> tables, Object owner) {
+    String table = value(owner, HopMetadataPropertyType.RDBMS_TABLE);
+    if (table != null) {
+      tables.add(name(value(owner, HopMetadataPropertyType.RDBMS_SCHEMA), table));
+    }
   }
 
   /** The SQL of a transform or action, as it is in the project. Null for SQL that can't be read. */
@@ -180,16 +218,27 @@ public final class TableFinder {
   }
 
   private static boolean isOn(Object metadata, String key) {
+    return Boolean.TRUE.equals(yesOrNo(metadata, key));
+  }
+
+  /** What a setting says that is yes or no, or null when there is no such setting. */
+  private static Boolean yesOrNo(Object metadata, String key) {
     for (HopMetadataProperties.Property property : HopMetadataProperties.of(metadata.getClass())) {
       if (key.equals(property.key()) && boolean.class.equals(property.type())) {
-        try {
-          return (boolean) ReflectionUtil.getFieldValue(metadata, property.field().getName(), true);
-        } catch (HopException e) {
-          return false;
-        }
+        return (Boolean) settingOf(metadata, property);
       }
     }
-    return false;
+    return null;
+  }
+
+  /** What a setting holds, or null when it can't be read. */
+  private static Object settingOf(Object metadata, HopMetadataProperties.Property property) {
+    try {
+      return ReflectionUtil.getFieldValue(
+          metadata, property.field().getName(), boolean.class.equals(property.type()));
+    } catch (HopException e) {
+      return null;
+    }
   }
 
   /** Asked without the variables of the project: their values aren't harvested. */

@@ -102,6 +102,45 @@ class TableFinderTest {
     private String filename;
   }
 
+  /** As Evaluate rows number in a table: it counts the rows of a table or of its own SQL. */
+  @Getter
+  @Setter
+  public static class Counts extends Settings {
+    @HopMetadataProperty(key = "is_custom_sql")
+    private boolean customSql;
+  }
+
+  /** As Truncate tables: it has a list of tables, or gets them in rows. */
+  @Getter
+  @Setter
+  public static class Truncates {
+    @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_CONNECTION)
+    private String connection = WAREHOUSE;
+
+    @HopMetadataProperty(key = "arg_from_previous")
+    private boolean fromPrevious;
+
+    @HopMetadataProperty(groupKey = "fields", key = "field")
+    private List<Item> items = new ArrayList<>();
+  }
+
+  @Getter
+  @Setter
+  public static class Item {
+    @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TABLE)
+    private String name;
+
+    @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_SCHEMA)
+    private String schemaName;
+
+    public Item() {}
+
+    Item(String schemaName, String name) {
+      this.schemaName = schemaName;
+      this.name = name;
+    }
+  }
+
   /** As a Table input: it resolves the variables in its SQL. */
   public static class Queries extends Settings implements IDeclaresLineage {
     @Override
@@ -147,12 +186,16 @@ class TableFinderTest {
     return new LineageSqlTables.Tables(inputs, outputs);
   }
 
-  private Set<Use> find(Settings settings) {
+  private Set<Use> find(Object settings) {
+    return find("Test", settings);
+  }
+
+  private Set<Use> find(String pluginId, Object settings) {
     return new TableFinder(
             metadataProvider,
             variables,
             Map.of("${PROJECT_HOME}/load.sql", "INSERT INTO facts SELECT * FROM staged")::get)
-        .find(settings);
+        .find(pluginId, settings);
   }
 
   private static Use reads(String table) {
@@ -239,11 +282,33 @@ class TableFinderTest {
   }
 
   @Test
+  void eachTableOfAListIsUsedWithItsOwnSchema() {
+    Truncates truncates = new Truncates();
+    assertEquals(Set.of(uses("?")), find(truncates));
+    truncates.setItems(List.of(new Item("staging", "orders"), new Item(null, "customers")));
+    assertEquals(Set.of(uses("staging.orders"), uses("customers")), find(truncates));
+    truncates.setFromPrevious(true);
+    assertEquals(Set.of(uses("?")), find(truncates));
+  }
+
+  @Test
+  void anActionUsesItsTableOrItsOwnSql() {
+    Counts counts = new Counts();
+    counts.setTableName("orders");
+    counts.setSql("SELECT * FROM customers");
+    assertEquals(Set.of(uses("orders")), find(counts));
+    counts.setCustomSql(true);
+    assertEquals(Set.of(reads("customers")), find(counts));
+  }
+
+  @Test
   void whatDoesntTellItsTableUsesAnUnknownOne() {
     assertEquals(Set.of(uses("?")), find(new Settings()));
     Settings runs = new Settings();
     runs.setSql("CALL refresh()");
     assertEquals(Set.of(uses("?")), find(runs));
+    // It only checks the connection
+    assertEquals(Set.of(), find("CHECK_DB_CONNECTIONS", new Settings()));
     // No connection, no table
     runs.setConnection(null);
     assertEquals(Set.of(), find(runs));

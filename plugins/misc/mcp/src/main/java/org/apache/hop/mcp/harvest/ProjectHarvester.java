@@ -470,7 +470,7 @@ public class ProjectHarvester {
                 McpIds.runtimeNode(McpIds.LABEL_TRANSFORM_TYPE, pluginId)));
       }
       addReferences(transformId, transformMeta.getTransform(), edges);
-      addTables(transformId, transformMeta.getTransform(), edges);
+      addTables(transformId, pluginId, transformMeta.getTransform(), edges);
     }
     for (int i = 0; i < pipelineMeta.nrPipelineHops(); i++) {
       PipelineHopMeta hop = pipelineMeta.getPipelineHop(i);
@@ -520,7 +520,7 @@ public class ProjectHarvester {
                 McpIds.runtimeNode(McpIds.LABEL_ACTION_TYPE, pluginId)));
       }
       addReferences(actionId, actionMeta.getAction(), edges);
-      addTables(actionId, actionMeta.getAction(), edges);
+      addTables(actionId, pluginId, actionMeta.getAction(), edges);
     }
     for (int i = 0; i < workflowMeta.nrWorkflowHops(); i++) {
       WorkflowHopMeta hop = workflowMeta.getWorkflowHop(i);
@@ -575,11 +575,11 @@ public class ProjectHarvester {
   }
 
   /** Edges to the database tables a transform or action uses. */
-  private void addTables(String fromId, Object object, List<HarvestEdge> edges) {
+  private void addTables(String fromId, String pluginId, Object object, List<HarvestEdge> edges) {
     if (object == null) {
       return;
     }
-    for (TableFinder.Use use : tableFinder.find(object)) {
+    for (TableFinder.Use use : tableFinder.find(pluginId, object)) {
       String tableId = McpIds.tableNode(project, use.connection(), use.table());
       tables.computeIfAbsent(
           tableId,
