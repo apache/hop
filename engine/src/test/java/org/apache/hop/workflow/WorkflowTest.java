@@ -337,4 +337,48 @@ class WorkflowTest {
 
     assertEquals(3, countedRuns.get());
   }
+
+  /**
+   * The started listeners register the execution, which can take seconds in a location on a server
+   * or in a database. Nobody sees the workflow run yet, and a stop has to hold.
+   */
+  @Test
+  void aStopWhileTheWorkflowStartsHolds() {
+    countedRuns.set(0);
+    LocalWorkflowEngine engine = repeatingWorkflow(ActionStart.INTERVAL);
+    engine.addExecutionStartedListener(IWorkflowEngine::stopExecution);
+
+    Result result = assertTimeoutPreemptively(Duration.ofSeconds(30), engine::startExecution);
+
+    assertEquals(0, countedRuns.get());
+    assertTrue(engine.isStopped());
+    assertTrue(result.isStopped());
+  }
+
+  /** So does one that comes sooner, such as while the engine looks up where to register it. */
+  @Test
+  void aStopBeforeTheWorkflowStartsHolds() {
+    countedRuns.set(0);
+    LocalWorkflowEngine engine = repeatingWorkflow(ActionStart.INTERVAL);
+    engine.stopExecution();
+
+    Result result = assertTimeoutPreemptively(Duration.ofSeconds(30), engine::startExecution);
+
+    assertEquals(0, countedRuns.get());
+    assertTrue(engine.isStopped());
+    assertTrue(result.isStopped());
+  }
+
+  @Test
+  void aWorkflowThatWasStoppedRunsAgain() {
+    countedRuns.set(0);
+    LocalWorkflowEngine engine = repeatingWorkflow(ActionStart.INTERVAL);
+    assertTimeoutPreemptively(Duration.ofSeconds(30), engine::startExecution);
+    assertTrue(engine.isStopped());
+
+    countedRuns.set(0);
+    assertTimeoutPreemptively(Duration.ofSeconds(30), engine::startExecution);
+
+    assertEquals(3, countedRuns.get());
+  }
 }
