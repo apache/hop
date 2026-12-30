@@ -36,6 +36,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -48,7 +49,8 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     keywords = "i18n::ExecSqlRowMeta.keyword",
     documentationUrl = "/pipeline/transforms/execsqlrow.html",
     actionTransformTypes = {ActionTransformType.RDBMS})
-public class ExecSqlRowMeta extends BaseTransformMeta<ExecSqlRow, ExecSqlRowData> {
+public class ExecSqlRowMeta extends BaseTransformMeta<ExecSqlRow, ExecSqlRowData>
+    implements BufferDeadlockCapabilities {
   private static final Class<?> PKG = ExecSqlRowMeta.class;
 
   private IHopMetadataProvider metadataProvider;
@@ -112,6 +114,11 @@ public class ExecSqlRowMeta extends BaseTransformMeta<ExecSqlRow, ExecSqlRowData
 
   public ExecSqlRowMeta() {
     super();
+  }
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
   }
 
   public String getSqlField() {

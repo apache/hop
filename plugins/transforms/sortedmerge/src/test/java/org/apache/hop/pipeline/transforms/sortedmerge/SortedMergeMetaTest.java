@@ -37,6 +37,7 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.PipelineMeta.PipelineType;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities.InputMode;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.TransformSerializationTestUtil;
 import org.apache.hop.pipeline.transforms.sortedmerge.SortedMergeMeta.MergeField;
@@ -52,6 +53,11 @@ class SortedMergeMetaTest {
   @BeforeAll
   static void setUpClass() throws Exception {
     HopEnvironment.init();
+  }
+
+  @Test
+  void declaresCoordinatedBufferInputMode() {
+    assertEquals(InputMode.COORDINATED, new SortedMergeMeta().bufferInputMode());
   }
 
   @Test

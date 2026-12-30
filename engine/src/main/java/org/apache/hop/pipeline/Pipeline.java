@@ -435,10 +435,13 @@ public abstract class Pipeline
   @Setter protected int feedbackSize;
 
   /**
-   * Hops that should use {@link SpillingRowSet} when the local engine mitigates buffer deadlocks.
+   * Hops selected for adaptive or eager relief when the local engine mitigates buffer deadlocks.
    * Empty means all hops use the normal bounded rowset.
    */
   @Getter protected Set<SpillHop> bufferDeadlockSpillHops = Set.of();
+
+  protected Set<SpillHop> completionSpillHops = Set.of();
+  protected Map<String, Set<String>> sharedBufferInputs = Map.of();
 
   /** Directory for {@link SpillingRowSet} temp files; blank uses the system temp directory. */
   @Getter @Setter protected String bufferDeadlockSpillDirectory;
@@ -972,11 +975,7 @@ public abstract class Pipeline
             if (rowSet == null) {
               switch (getPipelineType()) {
                 case Normal:
-                  rowSet =
-                      newRowSet(
-                          thisTransform.getName(),
-                          nextTransform.getName(),
-                          dispatchType == TYPE_DISP_N_1);
+                  rowSet = newRowSet(thisTransform.getName(), nextTransform.getName());
                   break;
 
                 case SingleThreaded:
@@ -1025,8 +1024,7 @@ public abstract class Pipeline
             for (int t = 0; t < nextCopies; t++) {
               IRowSet rowSet = createDebugRowSet();
               if (rowSet == null) {
-                rowSet =
-                    newRowSet(thisTransform.getName(), nextTransform.getName(), thisCopies > 1);
+                rowSet = newRowSet(thisTransform.getName(), nextTransform.getName());
               }
               rowSet.setThreadNameFromToCopy(
                   thisTransform.getName(), s, nextTransform.getName(), t);
@@ -2743,13 +2741,16 @@ public abstract class Pipeline
   }
 
   /** Creates the row set of a hop in a normal (multi-threaded) pipeline. */
-  private IRowSet newRowSet(String fromTransformName, String toTransformName, boolean copyFanIn) {
+  private IRowSet newRowSet(String fromTransformName, String toTransformName) {
     final boolean selected =
         PipelineBufferDeadlockAnalyzer.shouldSpill(
             bufferDeadlockSpillHops, fromTransformName, toTransformName);
-    if (overflowLimits != null && (selected || copyFanIn)) {
+    if (overflowLimits != null
+        && selected
+        && !PipelineBufferDeadlockAnalyzer.shouldSpill(
+            completionSpillHops, fromTransformName, toTransformName)) {
       if (bufferWaitGraph == null) {
-        bufferWaitGraph = new BufferWaitGraph(rowSetSize);
+        bufferWaitGraph = new BufferWaitGraph(rowSetSize, sharedBufferInputs);
       }
       return new AdaptiveRowSet(
           rowSetSize, lockFreeRowSets, bufferDeadlockSpillDirectory, overflowLimits);

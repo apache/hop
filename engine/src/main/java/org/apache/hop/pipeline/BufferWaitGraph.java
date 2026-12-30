@@ -21,7 +21,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.locks.LockSupport;
+import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import org.apache.hop.core.AdaptiveRowSet;
 import org.apache.hop.core.IRowSet;
@@ -43,40 +43,60 @@ public final class BufferWaitGraph {
   }
 
   private final ReentrantLock lock = new ReentrantLock();
-  private final Map<Copy, Wait> waits = new HashMap<>();
+  private final Map<Copy, Set<Wait>> waits = new HashMap<>();
   private final int capacity;
+  private final Map<String, Set<String>> sharedInputs;
 
-  public BufferWaitGraph(int capacity) {
+  public BufferWaitGraph(final int capacity) {
+    this(capacity, Map.of());
+  }
+
+  public BufferWaitGraph(final int capacity, final Map<String, Set<String>> sharedInputs) {
     this.capacity = capacity;
+    this.sharedInputs = sharedInputs;
   }
 
-  public Wait reading(List<IRowSet> inputs) {
-    return register(Copy.target(inputs.getFirst()), null, List.copyOf(inputs));
+  /** Names are the canonical origins assigned to physical queues at execution setup. */
+  public boolean shareUpstream(final String left, final String right) {
+    return left != null
+        && right != null
+        && (left.equals(right) || sharedInputs.getOrDefault(left, Set.of()).contains(right));
   }
 
-  public Wait writing(IRowSet output) {
-    return register(Copy.source(output), output, List.of());
+  public Wait reading(String transformName, int copyNr, List<IRowSet> inputs) {
+    return register(new Copy(transformName, copyNr), null, List.copyOf(inputs));
+  }
+
+  public Wait writing(String transformName, int copyNr, IRowSet output) {
+    return register(new Copy(transformName, copyNr), output, List.of());
   }
 
   private Wait register(Copy copy, IRowSet output, List<IRowSet> inputs) {
     final var wait = new Wait(copy, output, inputs);
     lock.lock();
     try {
-      if (waits.putIfAbsent(copy, wait) != null) {
-        throw new IllegalStateException("Overlapping transform waits for " + copy);
-      }
+      waits.computeIfAbsent(copy, ignored -> new HashSet<>()).add(wait);
       return wait;
     } finally {
       lock.unlock();
     }
   }
 
+  private Wait singleWait(Copy copy) {
+    final var active = waits.get(copy);
+    if (active == null || active.size() != 1) {
+      // Multiple threads acting for the same copy do not establish a dependency.
+      return null;
+    }
+    final var wait = active.iterator().next();
+    return wait.transferring ? null : wait;
+  }
+
   public final class Wait implements AutoCloseable {
     private final Copy copy;
     private final IRowSet output;
     private final List<IRowSet> inputs;
-    private final Thread owner = Thread.currentThread();
-    private volatile Wait request;
+    private boolean transferring;
 
     private Wait(Copy copy, IRowSet output, List<IRowSet> inputs) {
       this.copy = copy;
@@ -84,64 +104,22 @@ public final class BufferWaitGraph {
       this.inputs = inputs;
     }
 
-    /** A bound destination services relief at its next read or write wait checkpoint. */
+    /** Confirm pressure before attempting to take the row set's dequeue slot. */
     public void checkCycle() {
       if (!(output instanceof AdaptiveRowSet candidate) || !candidate.isFull()) {
         return;
       }
-      lock.lock();
-      try {
-        if (waits.get(copy) != this) {
-          return;
-        }
-        if (candidate.hasBoundReader()) {
-          final var destination = waits.get(Copy.target(output));
-          if (destination != null
-              && destination.request == null
-              && (candidate.hasReliefCredit() || closedCycle())) {
-            destination.request = this;
-            LockSupport.unpark(destination.owner);
-          }
-          return;
-        }
-        if (!closedCycle()) {
-          return;
-        }
-        waits.remove(copy);
-      } finally {
-        lock.unlock();
-      }
-      try {
-        candidate.relieve(true);
-      } finally {
-        lock.lock();
-        try {
-          waits.put(copy, this);
-        } finally {
-          lock.unlock();
-        }
-      }
-    }
-
-    /** Service only the current wait's request, and revalidate it before touching the queue. */
-    public void serviceRelief() {
-      final var writer = request;
-      if (writer == null) {
-        return;
-      }
-      final var candidate = (AdaptiveRowSet) writer.output;
       final boolean confirmed;
       lock.lock();
       try {
-        request = null;
-        if (waits.get(copy) != this || waits.get(writer.copy) != writer || !candidate.isFull()) {
+        if (singleWait(copy) != this) {
           return;
         }
-        confirmed = !candidate.hasReliefCredit() && writer.closedCycle();
-        if (!confirmed && !candidate.hasReliefCredit()) {
+        confirmed = !candidate.hasReliefCredit();
+        if (confirmed && !closedCycle()) {
           return;
         }
-        waits.remove(copy);
+        transferring = true;
       } finally {
         lock.unlock();
       }
@@ -150,11 +128,10 @@ public final class BufferWaitGraph {
       } finally {
         lock.lock();
         try {
-          waits.put(copy, this);
+          transferring = false;
         } finally {
           lock.unlock();
         }
-        LockSupport.unpark(writer.owner);
       }
     }
 
@@ -171,13 +148,15 @@ public final class BufferWaitGraph {
           }
           continue;
         }
-        final var wait = waits.get(current);
+        final var wait = singleWait(current);
         if (wait == null) {
           return false;
         }
         if (wait.output != null) {
           final var edge = wait.output;
-          if (edge.isDone()
+          if (!current.equals(Copy.source(edge))
+              || edge.getDestinationTransformName() == null
+              || edge.isDone()
               || (edge instanceof AdaptiveRowSet adaptive
                   ? !adaptive.isFull()
                   : edge.size() < capacity)) {
@@ -186,7 +165,10 @@ public final class BufferWaitGraph {
           pending.add(Copy.target(edge));
         } else {
           for (final var edge : wait.inputs) {
-            if (edge.size() != 0 || edge.isDone() || !current.equals(Copy.target(edge))) {
+            if (edge.getOriginTransformName() == null
+                || edge.size() != 0
+                || edge.isDone()
+                || !current.equals(Copy.target(edge))) {
               return false;
             }
             pending.add(Copy.source(edge));
@@ -200,7 +182,10 @@ public final class BufferWaitGraph {
     public void close() {
       lock.lock();
       try {
-        waits.remove(copy, this);
+        final var active = waits.get(copy);
+        if (active != null && active.remove(this) && active.isEmpty()) {
+          waits.remove(copy);
+        }
       } finally {
         lock.unlock();
       }

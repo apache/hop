@@ -18,7 +18,9 @@ package org.apache.hop.core;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,12 +28,14 @@ import java.io.DataOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.apache.hop.core.exception.HopFileException;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.row.value.ValueMetaString;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -39,6 +43,172 @@ import org.junit.jupiter.params.provider.ValueSource;
 class AdaptiveRowSetTest {
 
   @TempDir Path directory;
+
+  @ParameterizedTest
+  @ValueSource(ints = {16, 256, 4096})
+  void fullRingResumesTimedWriterWithoutRelief(final int capacity) throws Exception {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            capacity, true, directory.toString(), new AdaptiveRowSet.Limits(2, 0, 0, 50));
+    try (var worker = Executors.newSingleThreadExecutor()) {
+      for (long i = 0; i < capacity; i++) {
+        assertTrue(queue.putRow(meta, new Object[] {i}));
+      }
+      final var next = new Object[] {(long) capacity};
+      assertFalse(queue.putRowWait(meta, next, 0, TimeUnit.MILLISECONDS));
+      assertFalse(queue.putRowWait(meta, next, 1, TimeUnit.MILLISECONDS));
+      final var writer = worker.submit(() -> queue.putRowWait(meta, next, 5, TimeUnit.SECONDS));
+      final var ring = queue.wakeTarget();
+      final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+      while (ring.parkedProducer == null && !writer.isDone() && System.nanoTime() < deadline) {
+        Thread.sleep(1);
+      }
+      assertNotNull(ring.parkedProducer, "writer did not register on the full ring");
+      for (long i = 0; i < capacity; i++) {
+        assertEquals(i, queue.getRowImmediate()[0]);
+      }
+      assertTrue(writer.get(2, TimeUnit.SECONDS));
+      assertSame(next, queue.getRowImmediate());
+      assertNull(ring.parkedProducer);
+      assertEquals(0, queue.size());
+      assertEquals(0, queue.getRelievedRows());
+    } finally {
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void rejectedOffersCannotChangeSpillMetadataOrFifoOrder(boolean lockFree) {
+    final var accepted = new RowMeta();
+    accepted.addValueMeta(new ValueMetaInteger("sequence"));
+    final var rejected = new RowMeta();
+    rejected.addValueMeta(new ValueMetaString("label"));
+    final var queue =
+        new AdaptiveRowSet(
+            4, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 0, 0, 50));
+    try {
+      assertFalse(queue.putRow(rejected, null));
+      assertNull(queue.getRowMeta());
+      for (long i = 0; i < 4; i++) {
+        assertTrue(queue.putRow(accepted, new Object[] {i}));
+      }
+      assertFalse(queue.putRow(rejected, null));
+      assertSame(accepted, queue.getRowMeta());
+      assertFalse(queue.putRowWait(rejected, new Object[] {"rejected"}, 1, TimeUnit.MILLISECONDS));
+      assertSame(accepted, queue.getRowMeta());
+      assertTrue(queue.relieve(true));
+      assertTrue(queue.getPersistedRowCount() > 0);
+      assertTrue(queue.putRow(accepted, new Object[] {4L}));
+      for (long i = 0; i < 5; i++) {
+        assertEquals(i, queue.getRowImmediate()[0]);
+      }
+      assertNull(queue.getRowImmediate());
+    } finally {
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void explicitMetadataDoesNotRetagRowsAndClearAllowsReuse(boolean lockFree) {
+    final var numbers = new RowMeta();
+    numbers.addValueMeta(new ValueMetaInteger("sequence"));
+    final var labels = new RowMeta();
+    labels.addValueMeta(new ValueMetaString("label"));
+    final var queue =
+        new AdaptiveRowSet(
+            3, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 0, 0, 50));
+    try {
+      queue.setRowMeta(labels);
+      assertSame(labels, queue.getRowMeta());
+      for (long i = 0; i < 3; i++) {
+        assertTrue(queue.putRow(numbers, new Object[] {i}));
+      }
+      assertSame(numbers, queue.getRowMeta());
+      queue.setRowMeta(labels);
+      assertSame(labels, queue.getRowMeta());
+      assertTrue(queue.relieve(true));
+      assertTrue(queue.getPersistedRowCount() > 0);
+      assertEquals(0L, queue.getRowImmediate()[0]);
+      assertEquals(1L, queue.getRowImmediate()[0]);
+
+      queue.setDone();
+      queue.clear();
+      assertNull(queue.getRowMeta());
+      assertNull(queue.getRowImmediate());
+      assertFalse(queue.isDone());
+      for (var label : new String[] {"a", "b", "c"}) {
+        assertTrue(queue.putRow(labels, new Object[] {label}));
+      }
+      assertSame(labels, queue.getRowMeta());
+      assertTrue(queue.relieve(true));
+      for (var label : new String[] {"a", "b", "c"}) {
+        assertEquals(label, queue.getRowImmediate()[0]);
+      }
+      assertNull(queue.getRowImmediate());
+    } finally {
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void racingFirstProducersPreservePerRowCodecs(boolean lockFree) throws Exception {
+    final var numbers = new RowMeta();
+    numbers.addValueMeta(new ValueMetaInteger("sequence"));
+    final var labels = new RowMeta();
+    labels.addValueMeta(new ValueMetaString("label"));
+    final var queue =
+        new AdaptiveRowSet(
+            4, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 0, 0, 50));
+    final var start = new CyclicBarrier(2);
+    try (var workers = Executors.newFixedThreadPool(2)) {
+      final var first =
+          workers.submit(
+              () -> {
+                start.await(5, TimeUnit.SECONDS);
+                assertTrue(queue.putRow(numbers, new Object[] {0L}));
+                assertTrue(queue.putRow(numbers, new Object[] {1L}));
+                return null;
+              });
+      final var second =
+          workers.submit(
+              () -> {
+                start.await(5, TimeUnit.SECONDS);
+                assertTrue(queue.putRowWait(labels, new Object[] {"a"}, 0, TimeUnit.NANOSECONDS));
+                assertTrue(queue.putRowWait(labels, new Object[] {"b"}, 0, TimeUnit.NANOSECONDS));
+                return null;
+              });
+      first.get(5, TimeUnit.SECONDS);
+      second.get(5, TimeUnit.SECONDS);
+      assertTrue(queue.relieve(true));
+      final var nativeNumber = new Object[] {2L};
+      final var nativeLabel = new Object[] {"c"};
+      assertTrue(queue.putRow(numbers, nativeNumber));
+      assertTrue(queue.putRow(labels, nativeLabel));
+      int number = 0;
+      int label = 0;
+      final var expectedLabels = new String[] {"a", "b"};
+      for (int i = 0; i < 4; i++) {
+        final var value = queue.getRowImmediate()[0];
+        if (value instanceof Long) {
+          assertEquals((long) number++, value);
+        } else {
+          assertEquals(expectedLabels[label++], value);
+        }
+      }
+      assertEquals(2, number);
+      assertEquals(2, label);
+      assertSame(nativeNumber, queue.getRowImmediate());
+      assertSame(nativeLabel, queue.getRowImmediate());
+      assertNull(queue.getRowImmediate());
+    } finally {
+      queue.close();
+    }
+  }
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
@@ -104,8 +274,6 @@ class AdaptiveRowSetTest {
             1, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 1, 0, 50));
     try {
       assertTrue(queue.putRow(meta, new Object[] {0L}));
-      assertFalse(queue.relieveStalledReader());
-      queue.bindReader();
       assertTrue(queue.relieveStalledReader());
       assertTrue(queue.putRow(meta, new Object[] {1L}));
       assertFalse(queue.relieveStalledReader());
@@ -115,37 +283,34 @@ class AdaptiveRowSetTest {
       assertTrue(queue.relieveStalledReader());
       assertEquals(1L, queue.getRowImmediate()[0]);
     } finally {
-      queue.releaseReader();
       queue.close();
     }
   }
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void closeClearsSpillWithoutWaitingForBoundReaderToExit(boolean lockFree) throws Exception {
+  void workerHandoffAndClosePreserveQueueLifecycle(boolean lockFree) throws Exception {
     final var meta = new RowMeta();
     meta.addValueMeta(new ValueMetaInteger("sequence"));
     final var queue =
         new AdaptiveRowSet(
             3, lockFree, directory.toString(), new AdaptiveRowSet.Limits(2, 8, 3, 50));
-    queue.bindReader();
     try (var workers = Executors.newSingleThreadExecutor()) {
-      try {
-        for (long i = 0; i < 3; i++) {
-          assertTrue(queue.putRow(meta, new Object[] {i}));
-        }
-        assertTrue(queue.relieve(true));
-        assertTrue(queue.getPersistedRowCount() > 0);
-        assertTrue(queue.putRow(meta, new Object[] {3L}));
-        workers.submit(queue::close).get(5, TimeUnit.SECONDS);
-        assertTrue(queue.isDone());
-        assertNull(queue.getRowImmediate());
-        assertFalse(queue.putRow(meta, new Object[] {4L}));
-        try (var files = Files.list(directory)) {
-          assertEquals(0, files.count());
-        }
-      } finally {
-        queue.releaseReader();
+      for (long i = 0; i < 3; i++) {
+        assertTrue(queue.putRow(meta, new Object[] {i}));
+      }
+      assertTrue(queue.relieve(true));
+      assertTrue(queue.getPersistedRowCount() > 0);
+      assertTrue(queue.putRow(meta, new Object[] {3L}));
+      assertEquals(0L, queue.getRowImmediate()[0]);
+      final var delivered = workers.submit(queue::getRowImmediate).get(5, TimeUnit.SECONDS);
+      assertEquals(1L, delivered[0]);
+      workers.submit(queue::close).get(5, TimeUnit.SECONDS);
+      assertTrue(queue.isDone());
+      assertNull(queue.getRowImmediate());
+      assertFalse(queue.putRow(meta, new Object[] {4L}));
+      try (var files = Files.list(directory)) {
+        assertEquals(0, files.count());
       }
     } finally {
       queue.close();

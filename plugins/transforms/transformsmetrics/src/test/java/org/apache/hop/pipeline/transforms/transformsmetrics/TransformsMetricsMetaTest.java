@@ -19,6 +19,7 @@ package org.apache.hop.pipeline.transforms.transformsmetrics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -73,6 +74,36 @@ class TransformsMetricsMetaTest {
     assertTrue(transformXml.contains("<transforms>"));
     assertTrue(transformXml.contains("<transformnamefield>"));
     assertTrue(transformXml.contains("<transformlineswrittenfield>"));
+  }
+
+  @Test
+  void declaresRequiredAndOptionalCompletionDependencies() {
+    final var meta = new TransformsMetricsMeta();
+    meta.setMetricTransforms(
+        List.of(
+            new MetricTransform("watched-a", "0", true),
+            new MetricTransform("watched-b", "1", false)));
+
+    assertEquals(List.of("watched-a", "watched-b"), meta.bufferCompletionDependencies());
+    assertFalse(meta.bufferWaitsBeforeReading());
+  }
+
+  @Test
+  void leavesMalformedCompletionDependenciesUnknown() {
+    final var meta = new TransformsMetricsMeta();
+    assertNull(meta.bufferCompletionDependencies());
+
+    final var watched = new ArrayList<MetricTransform>();
+    watched.add(new MetricTransform("watched-a", "0", true));
+    watched.add(new MetricTransform("  ", "0", false));
+    meta.setMetricTransforms(watched);
+    assertNull(meta.bufferCompletionDependencies());
+
+    watched.set(1, null);
+    assertNull(meta.bufferCompletionDependencies());
+
+    meta.setMetricTransforms(null);
+    assertNull(meta.bufferCompletionDependencies());
   }
 
   @Test

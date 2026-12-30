@@ -25,7 +25,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.apache.hop.core.Const;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities.InputMode;
 import org.apache.hop.pipeline.analysis.BufferDeadlockRisk.SpillHop;
@@ -34,13 +36,47 @@ import org.apache.hop.pipeline.transform.TransformMeta;
 /** Static analysis of shared-ancestor reconvergences in a bounded-buffer pipeline. */
 public final class PipelineBufferDeadlockAnalyzer {
 
-  private PipelineBufferDeadlockAnalyzer() {}
+  private final Map<TransformMeta, Set<TransformMeta>> previous;
+  private final Map<TransformMeta, Map<TransformMeta, EdgeFacts>> facts;
+  private final Map<TransformMeta, Set<TransformMeta>> ancestors = new LinkedHashMap<>();
+  private final IVariables variables;
+  private final List<BufferDeadlockRisk> risks = new ArrayList<>();
+  private final Set<SpillHop> observed = new LinkedHashSet<>();
+  private final Map<String, Set<String>> siblings = new LinkedHashMap<>();
+
+  private PipelineBufferDeadlockAnalyzer(final PipelineMeta meta, final IVariables variables) {
+    this.variables = variables;
+    previous = enabledPredecessors(meta);
+    facts = edgeFacts(meta, previous);
+  }
+
+  /** One snapshot per execution. Stalled readers need only a lookup, not a graph walk. */
+  public record Plan(
+      List<BufferDeadlockRisk> risks,
+      Set<SpillHop> observationHops,
+      Map<String, Set<String>> sharedInputs) {
+    public Set<SpillHop> completionHops() {
+      return collectSpillHops(risks.stream().filter(BufferDeadlockRisk::completionWait).toList());
+    }
+  }
+
+  /** Pass execution variables to resolve copy counts; Verify leaves expressions unresolved. */
+  public static Plan plan(final PipelineMeta meta, final IVariables variables) {
+    if (meta == null) {
+      return new Plan(List.of(), Set.of(), Map.of());
+    }
+    final var analyzer = new PipelineBufferDeadlockAnalyzer(meta, variables);
+    analyzer.previous.forEach(analyzer::inspect);
+    analyzer.siblings.replaceAll((key, inputs) -> Set.copyOf(inputs));
+    return new Plan(
+        List.copyOf(analyzer.risks), Set.copyOf(analyzer.observed), Map.copyOf(analyzer.siblings));
+  }
 
   /**
-   * @return plausible coordinated-input risks in pipeline transform order
+   * @return plausible risks for coordinated or unknown input modes in pipeline transform order
    */
   public static List<BufferDeadlockRisk> analyze(PipelineMeta pipelineMeta) {
-    return candidates(pipelineMeta, true);
+    return plan(pipelineMeta, null).risks();
   }
 
   /**
@@ -49,20 +85,43 @@ public final class PipelineBufferDeadlockAnalyzer {
    * metadata returns an empty set.
    */
   public static Set<SpillHop> observationHops(PipelineMeta meta) {
-    return collectSpillHops(candidates(meta, false));
+    return plan(meta, null).observationHops();
   }
 
-  private static List<BufferDeadlockRisk> candidates(PipelineMeta meta, boolean warningsOnly) {
-    if (meta == null) {
-      return List.of();
+  /**
+   * Checks whether two named transforms share an ancestor through enabled hops, counting each
+   * transform as its own ancestor. Consults only topology, not plugin capabilities. Returns false
+   * if the metadata or either transform is missing.
+   */
+  public static boolean shareUpstream(PipelineMeta meta, String left, String right) {
+    if (meta == null || left == null || right == null) {
+      return false;
     }
+    final var previous = enabledPredecessors(meta);
+    final var leftTransform = findTransform(previous.keySet(), left);
+    final var rightTransform = findTransform(previous.keySet(), right);
+    return leftTransform != null
+        && rightTransform != null
+        && firstCommonAncestor(
+                ancestorsIncludingSelf(previous, leftTransform),
+                ancestorsIncludingSelf(previous, rightTransform))
+            != null;
+  }
 
+  private static TransformMeta findTransform(Set<TransformMeta> transforms, String name) {
+    for (final var transform : transforms) {
+      if (transform.getName().equalsIgnoreCase(name)) {
+        return transform;
+      }
+    }
+    return null;
+  }
+
+  private static Map<TransformMeta, Set<TransformMeta>> enabledPredecessors(PipelineMeta meta) {
     Map<TransformMeta, Set<TransformMeta>> previous = new LinkedHashMap<>();
-    Map<TransformMeta, Set<TransformMeta>> next = new LinkedHashMap<>();
     for (TransformMeta transform : meta.getTransforms()) {
       if (transform != null && transform.getName() != null) {
         previous.put(transform, new LinkedHashSet<>());
-        next.put(transform, new LinkedHashSet<>());
       }
     }
     for (var hop : meta.getPipelineHops()) {
@@ -73,60 +132,210 @@ public final class PipelineBufferDeadlockAnalyzer {
             && to != null
             && from.getName() != null
             && to.getName() != null
-            && next.containsKey(from)
+            && previous.containsKey(from)
             && previous.containsKey(to)) {
           previous.get(to).add(from);
-          next.get(from).add(to);
         }
       }
     }
 
-    Map<TransformMeta, Set<TransformMeta>> ancestorCache = new LinkedHashMap<>();
-    Map<TransformMeta, Map<TransformMeta, EdgeFacts>> facts = edgeFacts(meta, previous, next);
-    List<BufferDeadlockRisk> risks = new ArrayList<>();
-    for (var entry : previous.entrySet()) {
-      var consumer = entry.getKey();
-      var mode = inputMode(consumer);
-      if (entry.getValue().size() < 2 || (warningsOnly && mode != InputMode.COORDINATED)) {
-        continue;
-      }
-      var preds = new ArrayList<>(entry.getValue());
-      Set<TransformMeta> riskyPreds = new LinkedHashSet<>();
-      TransformMeta chosenAncestor = null;
-      for (int i = 0; i < preds.size(); i++) {
-        var left = preds.get(i);
-        var leftFacts =
-            facts.getOrDefault(left, Map.of()).getOrDefault(consumer, EdgeFacts.UNKNOWN);
-        for (int j = i + 1; j < preds.size(); j++) {
-          var right = preds.get(j);
-          var rightFacts =
-              facts.getOrDefault(right, Map.of()).getOrDefault(consumer, EdgeFacts.UNKNOWN);
-          if (safePair(mode, leftFacts, rightFacts)) {
-            continue;
-          }
-          TransformMeta common =
-              firstCommonAncestor(
-                  ancestorsIncludingSelf(previous, left, ancestorCache),
-                  ancestorsIncludingSelf(previous, right, ancestorCache));
-          if (common != null) {
-            riskyPreds.add(left);
-            riskyPreds.add(right);
-            if (chosenAncestor == null) {
-              chosenAncestor = common;
-            }
-          }
+    return previous;
+  }
+
+  private void inspect(final TransformMeta consumer, final Set<TransformMeta> inputs) {
+    if (inputs.isEmpty()) {
+      return;
+    }
+    final var mode = inputMode(consumer);
+    final boolean completionWait = waitsBeforeReading(consumer);
+    if (completionWait) {
+      inspectCompletionWait(consumer, inputs);
+    }
+    final var first = inputs.size() == 2 ? firstInput(consumer) : null;
+    final var preds = new ArrayList<>(inputs);
+    final var candidates = new LinkedHashSet<TransformMeta>();
+    TransformMeta chosenAncestor = null;
+    for (int i = 0; i < preds.size(); i++) {
+      final var left = preds.get(i);
+      final var leftFacts = edge(left, consumer);
+      if (!completionWait && mode != InputMode.READ_ANY && leftFacts.bound() > 1) {
+        final var producer = sharedCopyProducer(left, consumer);
+        if (producer != null) {
+          candidates.add(left);
+          chosenAncestor = producer;
         }
       }
-      if (chosenAncestor != null) {
-        Set<SpillHop> hops = new LinkedHashSet<>();
-        for (TransformMeta predecessor : riskyPreds) {
-          hops.add(new SpillHop(predecessor.getName(), consumer.getName()));
+      for (int j = i + 1; j < preds.size(); j++) {
+        final var right = preds.get(j);
+        final var rightFacts = edge(right, consumer);
+        if (safePair(mode, leftFacts, rightFacts)
+            || (left.getName().equalsIgnoreCase(first) && rightFacts.bound() == 0)
+            || (right.getName().equalsIgnoreCase(first) && leftFacts.bound() == 0)) {
+          continue;
         }
-        risks.add(
-            new BufferDeadlockRisk(consumer, chosenAncestor, new ArrayList<>(riskyPreds), hops));
+        final var common = firstCommonAncestor(upstream(left), upstream(right));
+        if (common != null) {
+          siblings.computeIfAbsent(left.getName(), k -> new LinkedHashSet<>()).add(right.getName());
+          siblings.computeIfAbsent(right.getName(), k -> new LinkedHashSet<>()).add(left.getName());
+          candidates.add(left);
+          candidates.add(right);
+          if (chosenAncestor == null) {
+            chosenAncestor = common;
+          }
+        }
       }
     }
-    return risks;
+    if (chosenAncestor != null) {
+      final var hops = observe(consumer, candidates);
+      if (!completionWait && mode != InputMode.READ_ANY) {
+        risks.add(new BufferDeadlockRisk(consumer, chosenAncestor, List.copyOf(candidates), hops));
+      }
+    }
+  }
+
+  private EdgeFacts edge(final TransformMeta from, final TransformMeta to) {
+    return facts.getOrDefault(from, Map.of()).getOrDefault(to, EdgeFacts.UNKNOWN);
+  }
+
+  private Set<TransformMeta> upstream(final TransformMeta transform) {
+    return ancestors.computeIfAbsent(transform, t -> ancestorsIncludingSelf(previous, t));
+  }
+
+  private Set<SpillHop> observe(final TransformMeta consumer, final Set<TransformMeta> inputs) {
+    final var hops = new LinkedHashSet<SpillHop>();
+    for (final var predecessor : inputs) {
+      hops.add(new SpillHop(predecessor.getName(), consumer.getName()));
+    }
+    observed.addAll(hops);
+    return hops;
+  }
+
+  private static String firstInput(final TransformMeta consumer) {
+    try {
+      return consumer.getTransform() instanceof BufferDeadlockCapabilities plugin
+          ? plugin.bufferFirstInput()
+          : null;
+    } catch (RuntimeException ignored) {
+      return null;
+    }
+  }
+
+  private static boolean waitsBeforeReading(final TransformMeta consumer) {
+    try {
+      return consumer.getTransform() instanceof BufferDeadlockCapabilities plugin
+          && plugin.bufferWaitsBeforeReading();
+    } catch (RuntimeException ignored) {
+      return false;
+    }
+  }
+
+  // A status wait can block even a single inbound queue. Since it never registers a read with
+  // the wait graph, its risky inputs need eager relief, not just adaptive observation.
+  private void inspectCompletionWait(
+      final TransformMeta consumer, final Set<TransformMeta> inputs) {
+    final var dependencies = completionDependencies(consumer);
+    final var candidates = new LinkedHashSet<TransformMeta>();
+    TransformMeta shared = null;
+    for (final var input : inputs) {
+      if (edge(input, consumer).bound() <= 1) {
+        continue;
+      }
+      final var common =
+          dependencies == null ? null : firstCommonAncestor(upstream(input), dependencies);
+      if (dependencies == null || common != null) {
+        candidates.add(input);
+        if (shared == null) {
+          shared = common;
+        }
+      }
+    }
+    if (!candidates.isEmpty()) {
+      risks.add(
+          new BufferDeadlockRisk(
+              consumer, shared, List.copyOf(candidates), observe(consumer, candidates), true));
+    }
+  }
+
+  // Follow both enabled hops and named waits (including observers without an inbound hop).
+  // A missing declaration anywhere along the way is not proof of independence.
+  private Set<TransformMeta> completionDependencies(final TransformMeta consumer) {
+    try {
+      final var pending = new ArrayDeque<TransformMeta>();
+      final var visited = new LinkedHashSet<TransformMeta>();
+      pending.add(consumer);
+      while (!pending.isEmpty()) {
+        final var current = pending.remove();
+        if (!visited.add(current)) {
+          if (current == consumer) {
+            return null;
+          }
+          continue;
+        }
+        if (current != consumer) {
+          pending.addAll(previous.get(current));
+        }
+        if (!(current.getTransform() instanceof BufferDeadlockCapabilities plugin)) {
+          return null;
+        }
+        final var names = plugin.bufferCompletionDependencies();
+        if (names == null) {
+          return null;
+        }
+        for (final var name : names) {
+          final var target = findTransform(previous.keySet(), name);
+          if (target == null) {
+            return null;
+          }
+          pending.add(target);
+        }
+      }
+      visited.remove(consumer);
+      return visited;
+    } catch (RuntimeException ignored) {
+      return null;
+    }
+  }
+
+  // N:1 and N:M dispatch can give a single reader several inputs from the same logical hop.
+  // Walk back through copy-aligned N:N relays until a producer actually feeds multiple copies.
+  private TransformMeta sharedCopyProducer(
+      final TransformMeta input, final TransformMeta consumer) {
+    final int count = copies(input);
+    if (count == 1 || aligned(input, consumer, count)) {
+      return null;
+    }
+    final var pending = new ArrayDeque<TransformMeta>();
+    final var seen = new LinkedHashSet<TransformMeta>();
+    pending.add(input);
+    while (!pending.isEmpty()) {
+      final var current = pending.remove();
+      if (seen.add(current)) {
+        for (final var producer : previous.get(current)) {
+          if (!aligned(current, producer, count)) {
+            return producer;
+          }
+          pending.add(producer);
+        }
+      }
+    }
+    return null;
+  }
+
+  private boolean aligned(final TransformMeta left, final TransformMeta right, final int count) {
+    return count > 0
+        && count == copies(right)
+        && (!left.isPartitioned() && !right.isPartitioned()
+            || left.isPartitioned()
+                && left.getTransformPartitioningMeta()
+                    .equals(right.getTransformPartitioningMeta()));
+  }
+
+  private int copies(final TransformMeta transform) {
+    if (transform.isPartitioned()) {
+      return variables == null ? -1 : transform.getCopies(variables);
+    }
+    final var copies = transform.getCopiesString();
+    return Const.toInt(variables == null ? copies : variables.resolve(copies), -1);
   }
 
   private static InputMode inputMode(TransformMeta transform) {
@@ -159,9 +368,10 @@ public final class PipelineBufferDeadlockAnalyzer {
   }
 
   private static Map<TransformMeta, Map<TransformMeta, EdgeFacts>> edgeFacts(
-      PipelineMeta meta,
-      Map<TransformMeta, Set<TransformMeta>> previous,
-      Map<TransformMeta, Set<TransformMeta>> next) {
+      PipelineMeta meta, Map<TransformMeta, Set<TransformMeta>> previous) {
+    Map<TransformMeta, Set<TransformMeta>> next = new LinkedHashMap<>();
+    previous.keySet().forEach(transform -> next.put(transform, new LinkedHashSet<>()));
+    previous.forEach((to, inputs) -> inputs.forEach(from -> next.get(from).add(to)));
     Map<TransformMeta, Map<TransformMeta, EdgeFacts>> facts = new LinkedHashMap<>();
     Map<TransformMeta, Integer> remaining = new LinkedHashMap<>();
     ArrayDeque<TransformMeta> ready = new ArrayDeque<>();
@@ -306,14 +516,7 @@ public final class PipelineBufferDeadlockAnalyzer {
   }
 
   private static Set<TransformMeta> ancestorsIncludingSelf(
-      Map<TransformMeta, Set<TransformMeta>> previous,
-      TransformMeta transform,
-      Map<TransformMeta, Set<TransformMeta>> cache) {
-    Set<TransformMeta> cached = cache.get(transform);
-    if (cached != null) {
-      return cached;
-    }
-
+      Map<TransformMeta, Set<TransformMeta>> previous, TransformMeta transform) {
     Set<TransformMeta> result = new LinkedHashSet<>();
     ArrayDeque<TransformMeta> stack = new ArrayDeque<>();
     result.add(transform);
@@ -328,7 +531,6 @@ public final class PipelineBufferDeadlockAnalyzer {
       }
     }
 
-    cache.put(transform, result);
     return result;
   }
 

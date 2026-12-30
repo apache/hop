@@ -86,7 +86,7 @@ A transform that has had no rows for a while waits longer between checks, up to 
 This lowers the cost per row, which matters most in pipelines of fast transforms.
 The native queue holds at most the configured *Row set size*, as lock-based queues do, and the row counts of the transforms are exact.
 With this option the *Wait time buffer check (ms)* setting is not used: transforms no longer poll their inputs.
-Automatic buffer deadlock mitigation uses the selected bounded queue. Only the optional eager spill policy replaces selected queues with spilling buffers.
+Adaptive mitigation uses the selected bounded queue. Eager spill, including automatic relief for risky completion waits, replaces selected queues with spilling buffers.
 |false
 |===
 
@@ -95,7 +95,11 @@ Automatic buffer deadlock mitigation uses the selected bounded queue. Only the o
 
 *Row set size* is the in-memory capacity of each physical queue (a connection between transform copies).
 Normally, a producer waits when that queue fills. A full queue is backpressure, not evidence of a deadlock.
-The settings below control warnings and when Hop may make room beyond that capacity. They do not resize the native queue.
+The settings on the *Buffer deadlocks* tab control warnings and when Hop may make room beyond that capacity. They do not resize the native queue. Single-threaded pipelines do not use bounded inter-transform queues and skip these settings.
+
+*Upgrading:* Older Local configurations with mitigation enabled but no *Eager spill* setting now use adaptive relief by default. To retain the previous policy of spilling as soon as a recommended queue fills, turn on *Eager spill*. The set of recommended hops may change as detection improves.
+
+There is one exception to adaptive relief. A transform such as *Block until transforms finish* can wait for a producer to finish before it reads even one row. Hop uses eager spill on the affected inputs when it cannot rule out a dependency on their producers. This applies even to a single input. Adaptive limits do not apply to these queues. Other eligible queues still use adaptive relief.
 
 [cols="2,1,4",options="header"]
 |===
@@ -107,7 +111,7 @@ The settings below control warnings and when Hop may make room beyond that capac
 
 |Mitigate buffer deadlocks (spill to disk)
 |On
-|Enables relief on eligible hops. With eager spill off, Hop retains the selected blocking or lock-free queue. It grants overflow after confirming a circular wait or when a reader has waited about one second for a specific empty input while a different eligible input is full. After the fallback first moves rows, that reader uses a shorter wait (about 100 ms) on subsequent stalled reads. Turning mitigation off disables both adaptive and eager spill for this feature, but not static warnings.
+|Enables relief on eligible hops. With eager spill off, Hop retains the selected blocking or lock-free queue. It grants overflow after confirming a circular wait or when a reader has waited about one second for a specific empty input while a different eligible input with a shared upstream transform is full. After the fallback first moves rows, that reader uses a shorter wait (about 100 ms) between further checks and on subsequent stalled reads. Turning mitigation off disables both adaptive and eager spill for this feature, but not static warnings.
 
 |Buffer deadlock spill directory
 |System temporary directory
@@ -115,10 +119,10 @@ The settings below control warnings and when Hop may make room beyond that capac
 
 |Eager spill
 |Off
-|With mitigation enabled, uses spilling queues on hops recommended by static analysis. Those queues buffer in memory up to the configured row set size, then accept overflow without waiting for a circular wait. Eager mode uses a fixed 256-row spill batch and does not apply the adaptive overflow cap, credit, or low-water threshold.
+|With mitigation enabled, uses spilling queues on hops recommended by static analysis. Those queues buffer in memory up to the configured row set size, then accept overflow without waiting for a circular wait. Eager mode uses a fixed 4,096-row spill batch and does not apply the adaptive overflow cap, credit, or low-water threshold.
 
 |Adaptive spill batch (rows)
-|256
+|4,096
 |Maximum number of serialized rows grouped into one temporary spill segment. An incomplete batch remains readable without waiting for it to be written. Larger batches can reduce file open and close operations, but can stage more bytes in memory and make individual writes longer. This is I/O batching, not a queue size or a grant of extra capacity.
 
 |Maximum overflow per queue (rows)
@@ -129,12 +133,15 @@ The settings below control warnings and when Hop may make room beyond that capac
 |0 (row set size)
 |An adaptive credit grant lets Hop move up to this many of the oldest rows out of a full native queue, subject to the outstanding cap. A grant can be used across several transfers. After it is exhausted or expires, Hop grants more credit only if the conditions for relief are met again. Moving a row into overflow does not necessarily write it to disk.
 
-|Expire credits below queue occupancy (0–99%)
+|Credit expiration threshold (0–99%)
 |50%
 |On a consumer read, unused credit expires when the combined native and overflow backlog is *at or below* this percentage of the native capacity, rounded down. For a 1,000-row queue at 50%, that is 500 pending rows or fewer. Already transferred rows are not discarded.
 |===
 
-The spill batch must be positive in adaptive mode. The outstanding cap and credit count cannot be negative. Leave eager spill off to retain normal backpressure during ordinary runs.
-An older Hop version may ignore the additional settings and discard them on save; its mitigation behavior is not governed by the new limits. These settings apply to the Local engine, not Beam or Spark.
+Numeric settings accept variable expressions. Blank, unresolved or invalid values use the defaults above. In adaptive mode the spill batch must be positive, the cap and credit cannot be negative, and the low-water threshold must be between 0 and 99.
+Both modes start writing a batch to disk at about 1 MiB of serialized data, even in the middle of a large row. This is a staging target, not a row-size limit or a disk quota. Allow enough disk space for the outstanding backlog and enough heap for individual rows and their field codecs.
+
+Local reads both numbers and quoted values in the original four numeric JSON properties. When saving, integer literals remain JSON numbers under the original keys. Expressions and other non-integer text use the corresponding key with `_expression` appended. If both keys are present, the expression takes precedence. Older versions that only read integers can load the file but use their own defaults for expressions and may discard them on save.
+These settings apply to the Local engine, not Beam or Spark.
 
 See xref:how-to-guides/avoiding-deadlocks.adoc#adaptive-overflow[how queues behave before and after a confirmed cycle] for a worked example.

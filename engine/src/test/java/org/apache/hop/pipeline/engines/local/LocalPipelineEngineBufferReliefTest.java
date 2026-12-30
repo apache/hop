@@ -18,7 +18,6 @@
 package org.apache.hop.pipeline.engines.local;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -123,7 +122,6 @@ class LocalPipelineEngineBufferReliefTest {
 
     try {
       assertTrue(scenario.dataWritten.await(15, TimeUnit.SECONDS), "source blocked before signal");
-      assertTrue(data.hasBoundReader(), "sink worker owns the data queue");
       assertTrue(
           data.getRelievedRows() > 0 && data.getRelievedRows() < ROWS,
           "cycle relief must move a prefix and leave an in-memory suffix");
@@ -152,7 +150,6 @@ class LocalPipelineEngineBufferReliefTest {
         scenario.received,
         "spill prefix and in-memory suffix must arrive in FIFO order, exactly once");
     for (final var rowSet : List.of(data, signal)) {
-      assertFalse(rowSet.hasBoundReader());
       assertTrue(rowSet.isDone());
       assertEquals(0, rowSet.size());
     }
@@ -181,8 +178,8 @@ class LocalPipelineEngineBufferReliefTest {
     config.setLockFreeRowSets(lockFree);
     config.setMitigateBufferDeadlocks(true);
     config.setBufferDeadlockEagerSpill(false);
-    config.setBufferDeadlockBatchRows(2);
-    config.setBufferDeadlockCreditRows(CAPACITY);
+    config.setBufferDeadlockBatchRows("2");
+    config.setBufferDeadlockCreditRows(Integer.toString(CAPACITY));
     config.setBufferDeadlockSpillDirectory(spillDirectory.toString());
     return pipeline;
   }

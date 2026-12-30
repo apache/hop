@@ -176,9 +176,6 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   /** The longest a transform parks once its lock-free inputs have been idle for a while. */
   private static final long LOCK_FREE_MAX_IDLE_NANOS = TimeUnit.MILLISECONDS.toNanos(20);
 
-  // An unpark can wake awaitAny, but does not end a native queue's timed operation.
-  // Bound the time between mailbox checkpoints once a transform has registered a wait.
-  private static final long RELIEF_CHECK_MILLIS = 2;
   private static final long STALLED_INPUT_NANOS = TimeUnit.SECONDS.toNanos(1);
   private static final long REPEATED_STALL_NANOS = TimeUnit.MILLISECONDS.toNanos(100);
 
@@ -1590,53 +1587,26 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     return Thread.currentThread() == executionThread ? bufferWaitGraph : null;
   }
 
-  // Only RunThread owns the input dequeues for a complete execution, including disposal.
-  final List<AdaptiveRowSet> bindAdaptiveInputs() {
-    if (currentWaitGraph() == null) {
-      return List.of();
-    }
-    final List<AdaptiveRowSet> owned = new ArrayList<>();
-    try {
-      for (final var input : getInputRowSets()) {
-        if (input instanceof AdaptiveRowSet adaptive) {
-          adaptive.bindReader();
-          owned.add(adaptive);
-        }
-      }
-      return owned;
-    } catch (RuntimeException | Error failure) {
-      owned.forEach(AdaptiveRowSet::releaseReader);
-      throw failure;
-    }
-  }
-
   private void putWithBackpressure(IRowSet output, IRowMeta meta, Object[] row, boolean drain) {
-    if (output.putRow(meta, row)) {
+    final var graph = currentWaitGraph();
+    final boolean adaptive = graph != null && output instanceof AdaptiveRowSet;
+    if (adaptive
+        ? output.putRowWait(meta, row, 0, TimeUnit.MILLISECONDS)
+        : output.putRow(meta, row)) {
       return;
     }
 
-    final var graph = currentWaitGraph();
-    try (final var wait = graph == null ? null : graph.writing(output)) {
+    try (final var wait =
+        graph == null ? null : graph.writing(getTransformName(), getCopy(), output)) {
       while (!isStopped() || (drain && safeStopped.get())) {
-        if (wait != null) {
-          wait.serviceRelief();
+        if (adaptive) {
           wait.checkCycle();
         }
-        if (retryPut(output, meta, row, wait)) {
+        if (output.putRow(meta, row)) {
           return;
         }
       }
     }
-  }
-
-  private boolean retryPut(IRowSet output, IRowMeta meta, Object[] row, BufferWaitGraph.Wait wait) {
-    if (wait != null
-        && (output instanceof BlockingRowSet
-            || output instanceof LockFreeRowSet
-            || output instanceof AdaptiveRowSet adaptive && adaptive.hasBoundReader())) {
-      return output.putRowWait(meta, row, RELIEF_CHECK_MILLIS, TimeUnit.MILLISECONDS);
-    }
-    return output.putRow(meta, row);
   }
 
   /**
@@ -1991,76 +1961,79 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         if (waitingTime == null) {
           waitingTime = buildWaitingTime();
         }
-        while (row == null && !isStopped()) {
-          // Get a row from the input in row set ...
-          // Timeout immediately if nothing is there to read.
-          // We will then switch to the next row set to read from...
-          //
-          final var graph = currentWaitGraph();
-          if (graph == null) {
-            row = inputRowSet.getRowWait(waitingTime.get(), TimeUnit.MILLISECONDS);
-          } else {
-            row = inputRowSet.getRowImmediate();
-            if (row == null) {
-              try (final var wait = graph.reading(inputRowSets)) {
-                row =
-                    inputRowSet.getRowWait(
-                        Math.min(waitingTime.get(), RELIEF_CHECK_MILLIS), TimeUnit.MILLISECONDS);
-                if (row == null && !isStopped()) {
-                  wait.serviceRelief();
-                }
+        final var graph = currentWaitGraph();
+        BufferWaitGraph.Wait readWait = null;
+        try {
+          while (row == null && !isStopped()) {
+            if (graph != null && readWait == null) {
+              row = inputRowSet.getRowImmediate();
+              if (row == null && !inputRowSet.isDone()) {
+                readWait = graph.reading(getTransformName(), getCopy(), inputRowSets);
               }
             }
-          }
-          boolean timeout = false;
-          if (row != null) {
-            obtainInputRowMeta(row, inputRowSet);
-            incrementLinesRead();
-            addDataVolumeInIfEnabled(row);
-            blockPointer++;
-            waitingTime.reset();
-          } else {
-            // Try once more...
-            // If row is still empty and the row set is done, we remove the row
-            // set from
-            // the input stream and move on to the next one...
-            //
-            if (inputRowSet.isDone()) {
-              row = inputRowSet.getRowWait(1, TimeUnit.MILLISECONDS);
-              if (row == null) {
+            if (row == null) {
+              row = inputRowSet.getRowWait(waitingTime.get(), TimeUnit.MILLISECONDS);
+            }
+            // Keep the all-alternatives wait visible across timed polls, but never across
+            // consuming a row or changing the set of inputs at EOF.
+            if (readWait != null && (row != null || inputRowSet.isDone())) {
+              readWait.close();
+              readWait = null;
+            }
+            boolean timeout = false;
+            if (row != null) {
+              obtainInputRowMeta(row, inputRowSet);
+              incrementLinesRead();
+              addDataVolumeInIfEnabled(row);
+              blockPointer++;
+              waitingTime.reset();
+            } else {
+              // Try once more...
+              // If row is still empty and the row set is done, we remove the row
+              // set from
+              // the input stream and move on to the next one...
+              //
+              if (inputRowSet.isDone()) {
+                row = inputRowSet.getRowWait(1, TimeUnit.MILLISECONDS);
+                if (row == null) {
 
-                // Must release the read lock before acquisition of the write lock to prevent
-                // deadlocks.
-                inputRowSetsLock.readLock().unlock();
+                  // Must release the read lock before acquisition of the write lock to prevent
+                  // deadlocks.
+                  inputRowSetsLock.readLock().unlock();
 
-                // Another thread might acquire the write lock before we do,
-                // and invalidate the data we have just read.
-                //
-                // This is actually fine, until we only want to remove the current rowSet -
-                // ArrayList ignores non-existing elements when removing.
-                inputRowSetsLock.writeLock().lock();
-                try {
-                  removeRowSetFromInputRowSets(inputRowSet);
-                  if (inputRowSets.isEmpty()) {
-                    return null; // We're completely done.
+                  // Another thread might acquire the write lock before we do,
+                  // and invalidate the data we have just read.
+                  //
+                  // This is actually fine, until we only want to remove the current rowSet -
+                  // ArrayList ignores non-existing elements when removing.
+                  inputRowSetsLock.writeLock().lock();
+                  try {
+                    removeRowSetFromInputRowSets(inputRowSet);
+                    if (inputRowSets.isEmpty()) {
+                      return null; // We're completely done.
+                    }
+                  } finally {
+                    inputRowSetsLock.readLock().lock(); // downgrade to read lock
+                    inputRowSetsLock.writeLock().unlock();
                   }
-                } finally {
-                  inputRowSetsLock.readLock().lock(); // downgrade to read lock
-                  inputRowSetsLock.writeLock().unlock();
+                } else {
+                  obtainInputRowMeta(row, inputRowSet);
+                  incrementLinesRead();
+                  addDataVolumeInIfEnabled(row);
                 }
               } else {
-                obtainInputRowMeta(row, inputRowSet);
-                incrementLinesRead();
-                addDataVolumeInIfEnabled(row);
+                timeout = true;
               }
-            } else {
-              timeout = true;
+              nextInputStream();
+              inputRowSet = currentInputStream();
+              // only change delay time when input stream don't switch.
+              // else switch active stream and reset min delay time
+              waitingTime.adjust(timeout, inputRowSet);
             }
-            nextInputStream();
-            inputRowSet = currentInputStream();
-            // only change delay time when input stream don't switch.
-            // else switch active stream and reset min delay time
-            waitingTime.adjust(timeout, inputRowSet);
+          }
+        } finally {
+          if (readWait != null) {
+            readWait.close();
           }
         }
       }
@@ -2120,48 +2093,61 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
   private Object[] getRowLockFree(IRowSet inputRowSet) {
     int emptyInputs = 0;
     long idleWait = LOCK_FREE_MAX_WAIT_NANOS;
-    while (!isStopped()) {
-      Object[] row = inputRowSet.getRowImmediate();
-      if (row == null && inputRowSet.isDone()) {
-        // rows put before the row set was done are visible now: try once more
-        row = inputRowSet.getRowImmediate();
-        if (row == null) {
-          inputRowSetsLock.writeLock().lock();
-          try {
-            removeRowSetFromInputRowSets(inputRowSet);
-          } finally {
-            inputRowSetsLock.writeLock().unlock();
+    final var graph = currentWaitGraph();
+    BufferWaitGraph.Wait readWait = null;
+    try {
+      while (!isStopped()) {
+        Object[] row = inputRowSet.getRowImmediate();
+        if (row == null && inputRowSet.isDone()) {
+          // rows put before the row set was done are visible now: try once more
+          row = inputRowSet.getRowImmediate();
+          if (row == null) {
+            if (readWait != null) {
+              readWait.close();
+              readWait = null;
+            }
+            inputRowSetsLock.writeLock().lock();
+            try {
+              removeRowSetFromInputRowSets(inputRowSet);
+            } finally {
+              inputRowSetsLock.writeLock().unlock();
+            }
+            if (inputRowSets.isEmpty()) {
+              return null;
+            }
+            emptyInputs = 0;
+            inputRowSet = currentInputStream();
+            continue;
           }
-          if (inputRowSets.isEmpty()) {
-            return null;
-          }
-          emptyInputs = 0;
-          inputRowSet = currentInputStream();
-          continue;
         }
-      }
-      if (row != null) {
-        obtainInputRowMeta(row, inputRowSet);
-        incrementLinesRead();
-        addDataVolumeInIfEnabled(row);
-        blockPointer++;
-        return row;
-      }
-      if (++emptyInputs >= inputRowSets.size()) {
-        // back off while nothing arrives: lock-free inputs then wake us on their next row
-        final var graph = currentWaitGraph();
-        try (final var wait = graph == null ? null : graph.reading(inputRowSets)) {
+        if (row != null) {
+          if (readWait != null) {
+            readWait.close();
+            readWait = null;
+          }
+          obtainInputRowMeta(row, inputRowSet);
+          incrementLinesRead();
+          addDataVolumeInIfEnabled(row);
+          blockPointer++;
+          return row;
+        }
+        if (++emptyInputs >= inputRowSets.size()) {
+          // back off while nothing arrives: lock-free inputs then wake us on their next row
+          if (graph != null && readWait == null) {
+            readWait = graph.reading(getTransformName(), getCopy(), inputRowSets);
+          }
           if (LockFreeRowSet.awaitAny(inputRowSets, idleWait)) {
             idleWait = Math.min(idleWait * 2, LOCK_FREE_MAX_IDLE_NANOS);
           }
-          if (wait != null && !isStopped()) {
-            wait.serviceRelief();
-          }
+          emptyInputs = 0;
         }
-        emptyInputs = 0;
+        nextInputStream();
+        inputRowSet = currentInputStream();
       }
-      nextInputStream();
-      inputRowSet = currentInputStream();
+    } finally {
+      if (readWait != null) {
+        readWait.close();
+      }
     }
     return null;
   }
@@ -2363,7 +2349,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     return row;
   }
 
-  private boolean relieveStalledInputs(final IRowSet requiredInput) {
+  private boolean relieveStalledInputs(final BufferWaitGraph graph, final IRowSet requiredInput) {
     boolean relieved = false;
     inputRowSetsLock.readLock().lock();
     try {
@@ -2371,6 +2357,9 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
         // Only consider sibling queues: the required input needs more rows, not more room.
         if (input != requiredInput
             && input instanceof AdaptiveRowSet adaptive
+            && adaptive.isFull()
+            && graph.shareUpstream(
+                input.getOriginTransformName(), requiredInput.getOriginTransformName())
             && adaptive.relieveStalledReader()) {
           relieved = true;
         }
@@ -2420,28 +2409,20 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
     final var graph = currentWaitGraph();
     rowData = graph == null ? rowSet.getRow() : rowSet.getRowImmediate();
     if (rowData == null && !rowSet.isDone()) {
-      try (final var wait = graph == null ? null : graph.reading(List.of(rowSet))) {
+      try (final var wait =
+          graph == null ? null : graph.reading(getTransformName(), getCopy(), List.of(rowSet))) {
         long nextStallCheck =
             wait == null
                 ? 0
                 : System.nanoTime()
                     + (stalledInputRelieved ? REPEATED_STALL_NANOS : STALLED_INPUT_NANOS);
         while (rowData == null && !rowSet.isDone() && !stopped.get()) {
-          if (wait != null) {
-            wait.serviceRelief();
-            if (System.nanoTime() - nextStallCheck >= 0 && !rowSet.isDone() && rowSet.size() == 0) {
-              if (relieveStalledInputs(rowSet)) {
-                stalledInputRelieved = true;
-              } else {
-                // Back off when no sibling can make progress, without delaying mailbox service.
-                nextStallCheck = System.nanoTime() + REPEATED_STALL_NANOS;
-              }
-            }
+          if (wait != null && System.nanoTime() - nextStallCheck >= 0 && rowSet.size() == 0) {
+            stalledInputRelieved |= relieveStalledInputs(graph, rowSet);
+            // Rate-limit speculative relief even when it moved rows successfully.
+            nextStallCheck = System.nanoTime() + REPEATED_STALL_NANOS;
           }
-          rowData =
-              wait == null
-                  ? rowSet.getRow()
-                  : rowSet.getRowWait(RELIEF_CHECK_MILLIS, TimeUnit.MILLISECONDS);
+          rowData = rowSet.getRow();
         }
       }
     }
@@ -2685,6 +2666,7 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
    */
   @Override
   public void setOutputDone() {
+    RuntimeException failure = null;
     outputRowSetsLock.readLock().lock();
     try {
       if (log.isDebug()) {
@@ -2693,20 +2675,37 @@ public class BaseTransform<Meta extends ITransformMeta, Data extends ITransformD
                 PKG, "BaseTransform.Log.OutputDone", String.valueOf(outputRowSets.size())));
       }
       for (IRowSet rs : outputRowSets) {
-        rs.setDone();
+        failure = markOutputDone(rs, failure);
       }
       if (errorRowSet != null) {
-        errorRowSet.setDone();
+        failure = markOutputDone(errorRowSet, failure);
       }
     } finally {
       lastRowWrittenDate = new Date();
       outputRowSetsLock.readLock().unlock();
+    }
+    if (failure != null) {
+      throw failure;
     }
 
     if (!isStopped() && !isUnconsumedMainInputAllowed() && hasUnreadMainInput()) {
       logDisallowedMainInput();
       stopAll();
     }
+  }
+
+  private static RuntimeException markOutputDone(IRowSet output, RuntimeException failure) {
+    try {
+      output.setDone();
+    } catch (RuntimeException e) {
+      if (failure == null) {
+        return e;
+      }
+      if (failure != e) {
+        failure.addSuppressed(e);
+      }
+    }
+    return failure;
   }
 
   /**

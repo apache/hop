@@ -18,7 +18,6 @@ package org.apache.hop.core;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicIntegerArray;
-import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
 import lombok.Getter;
@@ -30,16 +29,21 @@ import org.apache.hop.core.row.IRowMeta;
  * of that queue. There is never a choice between two write destinations, even during activation.
  */
 public final class AdaptiveRowSet extends BaseRowSet {
+  private static final Object TAGGED_ROW = new Object();
+
   private final IRowSet queue;
   private final int capacity;
   private final int lowWaterRows;
   private final String directory;
   private final Limits limits;
   private final ReentrantLock transfer = new ReentrantLock();
-  private final Condition readerReleased = transfer.newCondition();
-  // An engine worker may own dequeues for its entire run. Standalone rowsets keep the gated path.
-  private volatile Thread reader;
-  // Unbound consumers, transfers, and cleanup share this dequeue slot.
+  private final Object schemaLock = new Object();
+  // The first accepted schema is implicit in untagged rows until a quiescent clear.
+  private volatile IRowMeta plainMeta;
+  // This is a row-set-level hint, not a per-row decoder.
+  private volatile IRowMeta reportedMeta;
+  // Consumers, transfers, and cleanup share this dequeue slot. Transforms may hand off
+  // consumption to a helper thread, so ownership lasts for one dequeue, not the whole run.
   // Keep the per-read write away from producer state on typical 64-byte cache lines.
   // Padding is only a performance hint; correctness does not depend on JVM layout.
   private static final int OWNER_SLOT = 64 / Integer.BYTES;
@@ -86,46 +90,6 @@ public final class AdaptiveRowSet extends BaseRowSet {
     return !closed && !isDone() && queue.size() >= capacity;
   }
 
-  /** Called by the destination worker before processing any rows. */
-  public void bindReader() {
-    transfer.lock();
-    try {
-      if (reader != null || !tryAcquireDequeue()) {
-        throw new IllegalStateException("Concurrent consumers on " + getName());
-      }
-      try {
-        if (!closed) {
-          reader = Thread.currentThread();
-        }
-      } finally {
-        releaseDequeue();
-      }
-    } finally {
-      transfer.unlock();
-    }
-  }
-
-  /** Called by the destination worker before announcing completion. */
-  public void releaseReader() {
-    transfer.lock();
-    try {
-      if (reader == Thread.currentThread()) {
-        if (closed) {
-          queue.clear();
-          queue.setDone();
-        }
-        reader = null;
-        readerReleased.signalAll();
-      }
-    } finally {
-      transfer.unlock();
-    }
-  }
-
-  public boolean hasBoundReader() {
-    return reader != null;
-  }
-
   public boolean hasReliefCredit() {
     return remaining > 0;
   }
@@ -136,12 +100,12 @@ public final class AdaptiveRowSet extends BaseRowSet {
   }
 
   /**
-   * Let the bound reader grant relief while it is stalled on another input, even when the writer
-   * cannot participate in cycle detection. A speculative grant must not fail the pipeline at the
-   * overflow cap.
+   * Let the reader grant relief while it is stalled on another input, even when the writer cannot
+   * participate in cycle detection. A speculative grant must not fail the pipeline at the overflow
+   * cap.
    */
   public boolean relieveStalledReader() {
-    return reader == Thread.currentThread() && relieve(true, false);
+    return relieve(true, false);
   }
 
   private boolean relieve(boolean grant, boolean failAtLimit) {
@@ -149,8 +113,7 @@ public final class AdaptiveRowSet extends BaseRowSet {
       return false;
     }
     try {
-      final var owner = reader;
-      if (owner == null ? !tryAcquireDequeue() : owner != Thread.currentThread()) {
+      if (!tryAcquireDequeue()) {
         return false;
       }
       try {
@@ -176,16 +139,24 @@ public final class AdaptiveRowSet extends BaseRowSet {
           return false;
         }
         if (prefix == null) {
-          prefix = new SpillingRowSet(1, directory, limits.batchRows());
+          final var storage = new SpillingRowSet(1, directory, limits.batchRows());
+          storage.setThreadNameFromToCopy(
+              getOriginTransformName(), getOriginTransformCopy(),
+              getDestinationTransformName(), getDestinationTransformCopy());
+          prefix = storage;
         }
         final int count = (int) Math.min(room, Math.min(remaining, capacity));
         for (int i = 0; i < count; i++) {
+          if (closed) {
+            return i > 0;
+          }
           Object[] row = queue.getRowImmediate();
           if (row == null) {
             // A ring producer can reserve a slot before publishing its contents.
             return i > 0;
           }
-          if (!prefix.putRow(queue.getRowMeta(), row)) {
+          final boolean tagged = isTagged(row);
+          if (!prefix.putRow(tagged ? (IRowMeta) row[1] : getPlainMeta(), unwrap(row, tagged))) {
             throw new IllegalStateException("Cannot transfer buffer prefix on " + getName());
           }
           remaining--;
@@ -194,9 +165,7 @@ public final class AdaptiveRowSet extends BaseRowSet {
         }
         return true;
       } finally {
-        if (owner == null) {
-          releaseDequeue();
-        }
+        releaseDequeue();
       }
     } finally {
       transfer.unlock();
@@ -215,25 +184,90 @@ public final class AdaptiveRowSet extends BaseRowSet {
 
   @Override
   public boolean putRow(IRowMeta meta, Object[] row) {
-    if (remaining > 0 && reader == null && isFull()) {
+    if (meta == null || row == null) {
+      return false;
+    }
+    if (remaining > 0 && isFull()) {
       relieve(false);
     }
-    return !closed && queue.putRow(meta, row);
+    return put(meta, row, 0, null);
   }
 
   @Override
   public boolean putRowWait(IRowMeta meta, Object[] row, long timeout, TimeUnit unit) {
-    return !closed && queue.putRowWait(meta, row, timeout, unit);
+    return meta != null && row != null && unit != null && put(meta, row, timeout, unit);
+  }
+
+  private boolean put(IRowMeta meta, Object[] row, long timeout, TimeUnit unit) {
+    if (closed) {
+      return false;
+    }
+    IRowMeta schema = plainMeta;
+    if (schema == null) {
+      synchronized (schemaLock) {
+        schema = plainMeta;
+        if (schema == null) {
+          // Serialize only the first offer. The queue is empty, so this never waits for room.
+          if (closed || !offer(row, timeout, unit)) {
+            return false;
+          }
+          reportedMeta = meta;
+          plainMeta = meta;
+          return true;
+        }
+      }
+    }
+    // Identity is intentional: equal metadata need not implement the same spill codec.
+    final var entry = meta == schema ? row : new Object[] {TAGGED_ROW, meta, row};
+    if (!offer(entry, timeout, unit)) {
+      return false;
+    }
+    if (reportedMeta != meta) {
+      reportedMeta = meta;
+    }
+    return true;
+  }
+
+  private boolean offer(Object[] entry, long timeout, TimeUnit unit) {
+    // Only the adaptive layer owns metadata; a failed offer must not change it.
+    if (queue instanceof LockFreeRowSet ring) {
+      return ring.putAdaptive(entry, timeout, unit);
+    }
+    return unit == null ? queue.putRow(null, entry) : queue.putRowWait(null, entry, timeout, unit);
+  }
+
+  private static boolean isTagged(Object[] row) {
+    return row.length == 3 && row[0] == TAGGED_ROW;
+  }
+
+  private static Object[] unwrap(Object[] row, boolean tagged) {
+    return tagged ? (Object[]) row[2] : row;
+  }
+
+  private IRowMeta getPlainMeta() {
+    final var schema = plainMeta;
+    if (schema != null) {
+      return schema;
+    }
+    // The first row can become visible in the queue just before its schema is published.
+    synchronized (schemaLock) {
+      return plainMeta;
+    }
   }
 
   @Override
   public IRowMeta getRowMeta() {
-    return queue.getRowMeta();
+    if (plainMeta != null) {
+      return reportedMeta;
+    }
+    synchronized (schemaLock) {
+      return reportedMeta;
+    }
   }
 
   @Override
   public void setRowMeta(IRowMeta meta) {
-    queue.setRowMeta(meta);
+    reportedMeta = meta;
   }
 
   @Override
@@ -252,28 +286,13 @@ public final class AdaptiveRowSet extends BaseRowSet {
   }
 
   private Object[] read(long timeout, TimeUnit unit) {
-    if (reader == Thread.currentThread()) {
-      if (closed) {
-        return null;
-      }
-      if (overflow == 0) {
-        return readOwned(timeout, unit);
-      }
-      // Only spill reads share the cleanup lock. Native dequeues remain worker-owned.
-      transfer.lock();
-      try {
-        return closed ? null : readOwned(timeout, unit);
-      } finally {
-        transfer.unlock();
-      }
+    if (closed) {
+      return null;
     }
     if (!tryAcquireDequeue()) {
       awaitTransfer();
     }
     try {
-      if (reader != null) {
-        throw new IllegalStateException("Concurrent consumers on " + getName());
-      }
       return closed ? null : readOwned(timeout, unit);
     } finally {
       releaseDequeue();
@@ -289,10 +308,14 @@ public final class AdaptiveRowSet extends BaseRowSet {
       } else if (prefix.isDone()) {
         throw new IllegalStateException("Failed to read overflow on " + getName());
       }
-    } else if (unit != null) {
-      row = queue.getRowWait(timeout, unit);
     } else {
-      row = timeout == 0 ? queue.getRowImmediate() : queue.getRow();
+      row =
+          unit != null
+              ? queue.getRowWait(timeout, unit)
+              : (timeout == 0 ? queue.getRowImmediate() : queue.getRow());
+      if (row != null && isTagged(row)) {
+        row = (Object[]) row[2];
+      }
     }
     if (remaining > 0 && queue.size() + overflow <= lowWaterRows) {
       remaining = 0;
@@ -338,18 +361,7 @@ public final class AdaptiveRowSet extends BaseRowSet {
   public void close() {
     closed = true;
     setDone();
-    transfer.lock();
-    try {
-      if (reader != null) {
-        // The worker may still be inside a native dequeue. It clears the native queue
-        // when releasing ownership, but no spill resources need to outlive this call.
-        clearOverflow();
-      } else {
-        clear();
-      }
-    } finally {
-      transfer.unlock();
-    }
+    clear();
   }
 
   private void clearOverflow() {
@@ -360,19 +372,23 @@ public final class AdaptiveRowSet extends BaseRowSet {
     }
   }
 
+  /** Clear for reuse only after producers stop; close can discard rows on an asynchronous stop. */
   @Override
   public void clear() {
     transfer.lock();
     try {
-      while (reader != null && reader != Thread.currentThread()) {
-        readerReleased.awaitUninterruptibly();
-      }
       while (!tryAcquireDequeue()) {
         LockSupport.parkNanos(100_000L);
       }
       try {
         clearOverflow();
-        queue.clear();
+        synchronized (schemaLock) {
+          queue.clear();
+          if (!closed) {
+            reportedMeta = null;
+            plainMeta = null;
+          }
+        }
       } finally {
         releaseDequeue();
       }

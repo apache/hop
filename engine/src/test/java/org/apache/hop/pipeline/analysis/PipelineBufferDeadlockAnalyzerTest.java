@@ -27,12 +27,15 @@ import org.apache.hop.core.Condition;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.ValueMetaAndData;
 import org.apache.hop.core.row.value.ValueMetaInteger;
+import org.apache.hop.core.variables.Variables;
 import org.apache.hop.junit.rules.RestoreHopEngineEnvironmentExtension;
+import org.apache.hop.pipeline.BufferWaitGraph;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities.InputMode;
 import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities.OutputBound;
 import org.apache.hop.pipeline.analysis.BufferDeadlockRisk.SpillHop;
+import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transforms.dummy.DummyMeta;
@@ -142,7 +145,7 @@ class PipelineBufferDeadlockAnalyzerTest {
   }
 
   @Test
-  void readAnyAndUnknownAreObservedWithoutStaticWarnings() {
+  void unknownAndUndeclaredInputsWarnButReadAnyIsOnlyObserved() {
     PipelineMeta meta = new PipelineMeta();
     TransformMeta source = transform("Source");
     TransformMeta left = transform("Left");
@@ -150,18 +153,170 @@ class PipelineBufferDeadlockAnalyzerTest {
     TransformMeta readAny = transform("Read any");
     TransformMeta unknown =
         transform("Unknown", new TestMeta(InputMode.UNKNOWN, OutputBound.UNKNOWN));
+    TransformMeta undeclared = transform("Undeclared", new BaseTransformMeta<>());
     addPath(meta, source, left, readAny);
     addPath(meta, source, right, readAny);
     addPath(meta, left, unknown);
     addPath(meta, right, unknown);
-    assertTrue(PipelineBufferDeadlockAnalyzer.analyze(meta).isEmpty());
+    addPath(meta, left, undeclared);
+    addPath(meta, right, undeclared);
+
+    assertEquals(
+        List.of("Unknown", "Undeclared"),
+        PipelineBufferDeadlockAnalyzer.analyze(meta).stream()
+            .map(risk -> risk.reconvergence().getName())
+            .toList());
     assertEquals(
         Set.of(
             new SpillHop("Left", "Read any"),
             new SpillHop("Right", "Read any"),
             new SpillHop("Left", "Unknown"),
-            new SpillHop("Right", "Unknown")),
+            new SpillHop("Right", "Unknown"),
+            new SpillHop("Left", "Undeclared"),
+            new SpillHop("Right", "Undeclared")),
         PipelineBufferDeadlockAnalyzer.observationHops(meta));
+  }
+
+  @Test
+  void shareUpstreamDistinguishesIndependentSourcesFromEnabledSplit() {
+    PipelineMeta meta = new PipelineMeta();
+    TransformMeta source = transform("Source");
+    TransformMeta other = transform("Other source");
+    TransformMeta left = transform("Left");
+    TransformMeta right = transform("Right");
+    TransformMeta join = transform("Join");
+    addPath(meta, source, left, join);
+    addPath(meta, other, right, join);
+
+    assertFalse(PipelineBufferDeadlockAnalyzer.shareUpstream(meta, "Left", "Right"));
+    PipelineHopMeta split = new PipelineHopMeta(source, right);
+    split.setEnabled(false);
+    meta.addPipelineHop(split);
+    assertFalse(PipelineBufferDeadlockAnalyzer.shareUpstream(meta, "Left", "Right"));
+    split.setEnabled(true);
+    assertTrue(PipelineBufferDeadlockAnalyzer.shareUpstream(meta, "left", "right"));
+    assertTrue(PipelineBufferDeadlockAnalyzer.shareUpstream(meta, "Left", "Source"));
+  }
+
+  @Test
+  void shareUpstreamRequiresExistingTransformsAndIncludesSelf() {
+    PipelineMeta meta = new PipelineMeta();
+    meta.addTransform(transform("Source"));
+
+    assertTrue(PipelineBufferDeadlockAnalyzer.shareUpstream(meta, "Source", "Source"));
+    assertFalse(PipelineBufferDeadlockAnalyzer.shareUpstream(meta, "Missing", "Missing"));
+    assertFalse(PipelineBufferDeadlockAnalyzer.shareUpstream(meta, "Source", "Missing"));
+    assertFalse(PipelineBufferDeadlockAnalyzer.shareUpstream(meta, "Source", null));
+    assertFalse(PipelineBufferDeadlockAnalyzer.shareUpstream(null, "Source", "Source"));
+  }
+
+  @Test
+  void stalledReaderUsesOnlyTheTopologyOfItsOwnExecution() {
+    final var meta = new PipelineMeta();
+    final var spring = transform("Spring");
+    final var brook = transform("Brook");
+    final var inlet = transform("Inlet");
+    final var reservoir = transform("Reservoir");
+    final var lake = transform("Lake");
+    addPath(meta, spring, brook, lake);
+    addPath(meta, spring, inlet, lake);
+    addPath(meta, reservoir, lake);
+    final var graph =
+        new BufferWaitGraph(2, PipelineBufferDeadlockAnalyzer.plan(meta, null).sharedInputs());
+    meta.getPipelineHops().getFirst().setEnabled(false);
+    final var next =
+        new BufferWaitGraph(2, PipelineBufferDeadlockAnalyzer.plan(meta, null).sharedInputs());
+    assertTrue(graph.shareUpstream("Inlet", "Brook"));
+    assertTrue(graph.shareUpstream("Brook", "Inlet"));
+    assertFalse(graph.shareUpstream("Brook", "Reservoir"));
+    assertFalse(next.shareUpstream("Brook", "Inlet"));
+  }
+
+  @Test
+  void sharedCopyFanInRequiresADispatchSplitAndSpecificInputReads() {
+    final var meta = new PipelineMeta();
+    final var source = transform("Fountain");
+    final var valve = transform("Valve");
+    final var relay = transform("Channel");
+    final var sink = transform("Mill", new TestMeta(InputMode.COORDINATED, OutputBound.UNKNOWN));
+    final var drain = transform("Drain");
+    addPath(meta, source, valve, relay, sink);
+    addPath(meta, relay, drain);
+    valve.setCopies(2);
+    relay.setCopies(2);
+    final var fanIn = Set.of(new SpillHop("Channel", "Mill"));
+    assertEquals(fanIn, PipelineBufferDeadlockAnalyzer.observationHops(meta));
+    final var risk = PipelineBufferDeadlockAnalyzer.analyze(meta).getFirst();
+    assertEquals(source, risk.commonAncestor());
+    assertTrue(risk.formatMessage().contains("copies of input"));
+    sink.setCopies(2);
+    assertTrue(PipelineBufferDeadlockAnalyzer.observationHops(meta).isEmpty());
+    sink.setCopies(3);
+    assertEquals(fanIn, PipelineBufferDeadlockAnalyzer.observationHops(meta));
+    source.setCopies(2);
+    assertTrue(PipelineBufferDeadlockAnalyzer.observationHops(meta).isEmpty());
+    source.setCopies(1);
+    relay.setCopiesString("${LANES}");
+    assertEquals(fanIn, PipelineBufferDeadlockAnalyzer.observationHops(meta));
+    final var variables = new Variables();
+    variables.setVariable("LANES", "1");
+    assertTrue(PipelineBufferDeadlockAnalyzer.plan(meta, variables).observationHops().isEmpty());
+    variables.setVariable("LANES", "2");
+    assertEquals(fanIn, PipelineBufferDeadlockAnalyzer.plan(meta, variables).observationHops());
+  }
+
+  @Test
+  void boundedAggregatesDoNotHideASeparateSingleInputCompletionWait() {
+    final var meta = new PipelineMeta();
+    final var spring = transform("Spring");
+    final var basin = transform("Basin", new TestMeta(InputMode.COORDINATED, OutputBound.UNKNOWN));
+    final var barrier = new TestMeta(InputMode.COORDINATED, OutputBound.UNKNOWN);
+    barrier.preRead = true;
+    barrier.dependencies = List.of("Basin");
+    final var gate = transform("Gate", barrier);
+    addPath(
+        meta, spring, transform("Rose", new TestMeta(InputMode.READ_ANY, OutputBound.ONE)), basin);
+    addPath(
+        meta, spring, transform("Lily", new TestMeta(InputMode.READ_ANY, OutputBound.ONE)), basin);
+    addPath(meta, spring, gate);
+    final var plan = PipelineBufferDeadlockAnalyzer.plan(meta, null);
+    assertEquals(1, plan.risks().size());
+    assertEquals(spring, plan.risks().getFirst().commonAncestor());
+    assertEquals(Set.of(new SpillHop("Spring", "Gate")), plan.completionHops());
+    assertEquals(plan.completionHops(), plan.observationHops());
+    assertTrue(plan.risks().getFirst().formatMessage().contains("before reading"));
+    barrier.dependencies = List.of();
+    assertTrue(PipelineBufferDeadlockAnalyzer.observationHops(meta).isEmpty());
+  }
+
+  @Test
+  void completionWaitFollowsObserversAndTreatsUnknownDeclarationsConservatively() {
+    final var meta = new PipelineMeta();
+    final var spring = transform("Spring");
+    final var other = transform("River");
+    final var barrier = new TestMeta(InputMode.COORDINATED, OutputBound.UNKNOWN);
+    barrier.preRead = true;
+    barrier.dependencies = List.of("Gauge");
+    final var gate = transform("Gate", barrier);
+    final var monitor = new TestMeta(InputMode.UNKNOWN, OutputBound.UNKNOWN);
+    monitor.dependencies = List.of("Spring");
+    addPath(meta, spring, gate);
+    addPath(meta, other, gate);
+    addPath(meta, transform("Monitor", monitor), transform("Gauge"));
+    assertEquals(
+        Set.of(new SpillHop("Spring", "Gate")),
+        PipelineBufferDeadlockAnalyzer.plan(meta, null).completionHops());
+    monitor.dependencies = List.of();
+    assertTrue(PipelineBufferDeadlockAnalyzer.analyze(meta).isEmpty());
+    monitor.dependencies = null;
+    assertEquals(2, PipelineBufferDeadlockAnalyzer.plan(meta, null).completionHops().size());
+    monitor.dependencies = List.of("Unresolved");
+    assertEquals(2, PipelineBufferDeadlockAnalyzer.plan(meta, null).completionHops().size());
+    monitor.dependencies = List.of("Gate");
+    assertEquals(2, PipelineBufferDeadlockAnalyzer.plan(meta, null).completionHops().size());
+    meta.addTransform(transform("Opaque", new BaseTransformMeta<>()));
+    monitor.dependencies = List.of("Opaque");
+    assertEquals(2, PipelineBufferDeadlockAnalyzer.plan(meta, null).completionHops().size());
   }
 
   @Test
@@ -194,6 +349,7 @@ class PipelineBufferDeadlockAnalyzerTest {
     // Even if the split copies to both arms, each inbound rowset at a sink fits one row.
     assertTrue(PipelineBufferDeadlockAnalyzer.observationHops(meta).isEmpty());
     assertTrue(PipelineBufferDeadlockAnalyzer.analyze(meta).isEmpty());
+    assertTrue(PipelineBufferDeadlockAnalyzer.shareUpstream(meta, "Left filter", "Right filter"));
 
     aggregate.setCopies(2);
     Set<SpillHop> observed = PipelineBufferDeadlockAnalyzer.observationHops(meta);
@@ -241,6 +397,15 @@ class PipelineBufferDeadlockAnalyzerTest {
         PipelineBufferDeadlockAnalyzer.collectSpillHops(
             PipelineBufferDeadlockAnalyzer.analyze(meta)));
 
+    // An ordered reader drains the head first. Only the empty tail is safe to prune.
+    final var ordered = (TestMeta) join.getTransform();
+    ordered.first = "Left";
+    assertTrue(PipelineBufferDeadlockAnalyzer.observationHops(meta).isEmpty());
+    ordered.first = "Right";
+    assertEquals(coordinated, PipelineBufferDeadlockAnalyzer.observationHops(meta));
+    ordered.first = "Missing";
+    assertEquals(coordinated, PipelineBufferDeadlockAnalyzer.observationHops(meta));
+    ordered.first = "Left";
     // An unresolved condition is not a constant even though it has a configured type.
     condition.getRightValue().setText("${ROUTE}");
     assertEquals(4, PipelineBufferDeadlockAnalyzer.observationHops(meta).size());
@@ -287,6 +452,24 @@ class PipelineBufferDeadlockAnalyzerTest {
     private final OutputBound bound;
     private StaticRow row;
     private ConditionalRoute route;
+    private String first;
+    private boolean preRead;
+    private List<String> dependencies = List.of();
+
+    @Override
+    public String bufferFirstInput() {
+      return first;
+    }
+
+    @Override
+    public boolean bufferWaitsBeforeReading() {
+      return preRead;
+    }
+
+    @Override
+    public List<String> bufferCompletionDependencies() {
+      return dependencies;
+    }
 
     private TestMeta(InputMode mode, OutputBound bound) {
       this.mode = mode;

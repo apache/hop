@@ -60,6 +60,26 @@ class BufferWaitGraphTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
+  void externalInputsDoNotAliasTransformWaits(boolean ring) {
+    final var output = candidate(ring, 1, 4);
+    final var graph = new BufferWaitGraph(1);
+    final IRowSet firstProducer = ring ? new LockFreeRowSet(1) : new BlockingRowSet(1);
+    final IRowSet secondProducer = ring ? new LockFreeRowSet(1) : new BlockingRowSet(1);
+    final var branch = edge(ring, "source", 1, "other");
+    final var downstream = edge(ring, "other", 0, "join");
+    try (var writer = graph.writing("source", 1, output);
+        var join = graph.reading("join", 0, List.of(firstProducer, downstream));
+        var other = graph.reading("other", 0, List.of(secondProducer, branch))) {
+      assertTrue(output.putRow(meta, new Object[] {0L}));
+      writer.checkCycle();
+      assertEquals(0, output.getRelievedRows());
+    } finally {
+      output.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
   void alternativeInputAndCopyIdentity(boolean ring) throws Exception {
     final var output = candidate(ring, 1, 4);
     final var graph = new BufferWaitGraph(1);
@@ -67,18 +87,22 @@ class BufferWaitGraphTest {
     final var branch = edge(ring, "source", 1, "other");
     final var alternative = edge(ring, "source", 2, "other");
     assertTrue(output.putRow(meta, new Object[] {0L}));
-    try (var writer = graph.writing(output)) {
+    try (var writer = graph.writing("source", 1, output)) {
       writer.checkCycle(); // slow plugin, not waiting on a queue
-      try (var join = graph.reading(List.of(other));
-          var reader = graph.reading(List.of(branch, alternative))) {
+      try (var join = graph.reading("join", 0, List.of(other));
+          var reader = graph.reading("other", 0, List.of(branch, alternative))) {
         writer.checkCycle();
         assertEquals(0, output.getRelievedRows());
         alternative.setDone();
         writer.checkCycle(); // EOF must be processed before re-evaluating the wait
         assertEquals(0, output.getRelievedRows());
       }
-      try (var join = graph.reading(List.of(other));
-          var reader = graph.reading(List.of(branch))) {
+      try (var join = graph.reading("join", 0, List.of(other));
+          var reader = graph.reading("other", 0, List.of(branch))) {
+        try (var helper = graph.reading("other", 0, List.of(branch))) {
+          writer.checkCycle();
+          assertEquals(0, output.getRelievedRows());
+        }
         writer.checkCycle();
         assertEquals(1, output.getRelievedRows());
         for (long i = 1; i <= 4; i++) {
@@ -103,37 +127,31 @@ class BufferWaitGraphTest {
 
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
-  void boundDestinationServicesReliefWhileWaitingToWrite(boolean ring) {
+  void relievesWhileDestinationWaitsToWrite(boolean ring) {
     final var output = candidate(ring, 1, 8);
     final var downstream = edge(ring, "join", 0, "sink");
     final var required = edge(ring, "source", 1, "sink");
     final var graph = new BufferWaitGraph(1);
-    output.bindReader();
-    try (var writer = graph.writing(output);
-        var destination = graph.writing(downstream);
-        var sink = graph.reading(List.of(required))) {
+    try (var writer = graph.writing("source", 1, output);
+        var destination = graph.writing("join", 0, downstream);
+        var sink = graph.reading("sink", 0, List.of(required))) {
       assertTrue(output.putRow(meta, new Object[] {0L}));
       assertTrue(downstream.putRow(meta, new Object[] {0L}));
       writer.checkCycle();
-      assertEquals(0, output.getRelievedRows());
-      destination.serviceRelief();
       assertEquals(1, output.getRelievedRows());
       assertTrue(output.putRow(meta, new Object[] {1L}));
       writer.checkCycle();
-      destination.serviceRelief();
       assertEquals(2, output.getRelievedRows());
       assertTrue(output.putRow(meta, new Object[] {2L}));
       for (long i = 0; i < 3; i++) {
         assertEquals(i, output.getRowImmediate()[0]);
       }
       assertTrue(output.putRow(meta, new Object[] {3L}));
-      writer.checkCycle();
       required.setDone();
-      destination.serviceRelief();
+      writer.checkCycle();
       assertEquals(2, output.getRelievedRows());
       assertEquals(3L, output.getRowImmediate()[0]);
     } finally {
-      output.releaseReader();
       output.close();
     }
   }
@@ -172,9 +190,9 @@ class BufferWaitGraphTest {
       assertTrue(output.putRow(meta, new Object[] {i}));
       assertTrue(upstream.putRow(meta, new Object[] {i}));
     }
-    try (var writer = graph.writing(output);
-        var split = graph.writing(upstream);
-        var join = graph.reading(List.of(required))) {
+    try (var writer = graph.writing("source", 1, output);
+        var split = graph.writing("split", 0, upstream);
+        var join = graph.reading("join", 0, List.of(required))) {
       writer.checkCycle();
       assertEquals(4, output.getRelievedRows());
     }

@@ -32,6 +32,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -139,6 +140,8 @@ class BaseTransformTest {
     meta.addValueMeta(new ValueMetaInteger("sequence"));
     final var first = new AdaptiveRowSet(1, ring, null, new AdaptiveRowSet.Limits(2, 4, 1, 50));
     final IRowSet required = ring ? new LockFreeRowSet(1) : new BlockingRowSet(1);
+    writer.setTransformName("source");
+    reader.setTransformName("join");
     first.setThreadNameFromToCopy("source", 0, "join", 0);
     required.setThreadNameFromToCopy("source", 0, "join", 0);
     reader.addRowSetToInputRowSets(first);
@@ -157,15 +160,9 @@ class BaseTransformTest {
           pool.submit(
               () -> {
                 reader.setRunning(true);
-                final var owned = reader.bindAdaptiveInputs();
-                try {
-                  assertTrue(first.hasBoundReader());
-                  assertEquals(2L, reader.handleGetRowFrom(required)[0]);
-                  assertEquals(0L, reader.handleGetRowFrom(first)[0]);
-                  assertEquals(1L, reader.handleGetRowFrom(first)[0]);
-                } finally {
-                  owned.forEach(AdaptiveRowSet::releaseReader);
-                }
+                assertEquals(2L, reader.handleGetRowFrom(required)[0]);
+                assertEquals(0L, reader.handleGetRowFrom(first)[0]);
+                assertEquals(1L, reader.handleGetRowFrom(first)[0]);
                 return null;
               });
       producer.get(10, TimeUnit.SECONDS);
@@ -205,7 +202,6 @@ class BaseTransformTest {
     required.setThreadNameFromToCopy("source", 0, "join", 0);
     reader.addRowSetToInputRowSets(sibling);
     reader.setRunning(true);
-    final var owned = reader.bindAdaptiveInputs();
     try (var pool = Executors.newSingleThreadExecutor()) {
       assertTrue(sibling.putRow(meta, new Object[] {0L}));
       final var producer =
@@ -230,9 +226,39 @@ class BaseTransformTest {
       producer.get(4, TimeUnit.SECONDS);
       assertEquals(2, sibling.getRelievedRows());
     } finally {
-      owned.forEach(AdaptiveRowSet::releaseReader);
       sibling.close();
     }
+  }
+
+  @Test
+  void outputDoneSignalsRemainingQueuesAfterSpillFailure() {
+    final var transform =
+        new BaseTransform<>(
+            mockHelper.transformMeta,
+            mockHelper.iTransformMeta,
+            mockHelper.iTransformData,
+            0,
+            mockHelper.pipelineMeta,
+            mockHelper.pipeline);
+    final var failing = mock(IRowSet.class);
+    final var normal = new QueueRowSet();
+    final var error = new QueueRowSet();
+    final var failure = new IllegalStateException("spill finalization failed");
+    doThrow(failure).when(failing).setDone();
+    final var target = mock(TransformMeta.class);
+    when(target.getName()).thenReturn("error");
+    when(mockHelper.transformMeta.isDoingErrorHandling()).thenReturn(true);
+    when(mockHelper.transformMeta.getTransformErrorMeta())
+        .thenReturn(new TransformErrorMeta(mockHelper.transformMeta, target));
+    when(failing.getDestinationTransformName()).thenReturn("regular");
+    normal.setThreadNameFromToCopy("source", 0, "regular", 0);
+    error.setThreadNameFromToCopy("source", 0, "error", 0);
+    transform.setOutputRowSets(new ArrayList<>(List.of(failing, normal, error)));
+    transform.identifyErrorOutput();
+
+    assertSame(failure, assertThrows(IllegalStateException.class, transform::setOutputDone));
+    assertTrue(normal.isDone());
+    assertTrue(error.isDone());
   }
 
   @Test

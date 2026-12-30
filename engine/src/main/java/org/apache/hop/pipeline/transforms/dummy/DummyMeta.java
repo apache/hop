@@ -51,6 +51,11 @@ public class DummyMeta extends BaseTransformMeta<Dummy, DummyData>
   }
 
   @Override
+  public List<String> bufferCompletionDependencies() {
+    return List.of();
+  }
+
+  @Override
   public OutputBound bufferOutputBound() {
     return OutputBound.PER_INPUT;
   }

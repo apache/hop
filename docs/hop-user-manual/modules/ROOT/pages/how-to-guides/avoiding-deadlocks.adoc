@@ -80,9 +80,10 @@ image:how-to-guides/deadlocks-stream-lookup/deadlock-stream-lookup-use-blocking-
 
 For the *Local* pipeline engine, Hop can detect split–rejoin topologies that risk bounded-rowset deadlocks (for example Stream Lookup or Merge Join with a shared upstream source).
 
-Detection and mitigation are enabled by default and can be switched independently.
+Detection and mitigation are enabled by default and can be switched independently on the *Buffer deadlocks* tab of the Local run configuration. Single-threaded runs skip both.
 With *Eager spill* off (the default), a full queue applies backpressure unless runtime monitoring confirms a circular wait or a reader stalls waiting for a different input.
-Eager spill instead allows statically recommended queues to overflow as soon as they fill, without applying the adaptive limits.
+Eager spill instead allows statically recommended queues to overflow as soon as they fill, without applying the adaptive limits. Enable this option to retain the previous spill policy when upgrading a configuration that has no explicit eager setting.
+Even with the option off, Hop uses eager spill for inputs at risk of blocking a transform that waits for completion *before* reading. Such a transform cannot report a blocked read to the runtime monitor.
 See the xref:pipeline/pipeline-run-configurations/native-local-pipeline-engine.adoc#buffer-overflow-policy[Local engine settings] for defaults, scope, and tuning trade-offs.
 
 [[adaptive-overflow]]
@@ -114,9 +115,11 @@ For example, with the default 50% low-water threshold, a read leaving two or few
 ==== How detection and mitigation work
 
 * *Static detection* looks for plausible coordinated-input waits behind split–rejoin shapes such as Stream Lookup and Merge Join. Hop can rule out some hops when the metadata proves a safe output bound or mutually exclusive routing. Pipeline Verify can report static warnings without running the pipeline. Structural hop cycles are already forbidden; this is a *bounded-buffer wait-for* risk, not a graph cycle.
-* *Runtime confirmation* follows blocked writers downstream and waiting readers upstream by transform copy. A reader that can consume any input must have no ready alternative. A slow database, a full queue, or a temporarily idle branch alone does not grant overflow.
-* *Stalled-reader fallback* covers dependencies that runtime monitoring cannot see. When a destination worker waits about one second for a specific empty input, it can also relieve its other full adaptive input queues. Once the fallback moves rows, the worker uses a shorter wait (about 100 ms) on subsequent stalled reads. This can temporarily spill rows even if the required branch is slow rather than deadlocked. Set a positive overflow cap to limit this spill per queue.
-* *Actual relief* moves the oldest rows into an ordered overflow buffer. When the blocked producer requests relief, the destination worker services it at a read or write wait, after checking that the request is still valid. The destination remains the only thread that removes rows from its input queue during the run. Detailed logs distinguish candidate selection, rows moved, and rows written to disk. A candidate is not a confirmed cycle, and rows moved to overflow need not reach disk.
+* *Parallel copies* can create a split and rejoin even when there is only one incoming hop on the canvas. For example, a shared producer distributing rows across two copies can stall if Sorted Merge needs the next row from one copy while the other copy's queue is full.
+* *Completion waits* can block a single input. For example, if Block until transforms finish waits for a report that monitors the producer of its own input, that producer cannot finish once the input fills. Hop follows declared completion dependencies as well as enabled hops. Missing declarations cannot prove independence.
+* *Runtime confirmation* follows blocked writers downstream and waiting readers upstream by transform copy. A reader that can consume any input must have no ready alternative. A slow database, a full queue, or a temporarily idle branch alone does not grant adaptive overflow.
+* *Stalled-reader fallback* covers dependencies that runtime monitoring cannot see. When a destination worker waits about one second for a specific empty input, it can also relieve full adaptive sibling queues that share an upstream transform with the input it is waiting for. Once the fallback moves rows, the worker checks for more speculative relief no more than once every 100 ms and uses that shorter delay on subsequent stalled reads. This can temporarily spill rows even if the required branch is slow rather than deadlocked. Set a positive overflow cap to limit this spill per queue.
+* *Actual relief* moves the oldest rows into an ordered overflow buffer. After confirming a cycle, a blocked producer can transfer a prefix only if it can acquire exclusive dequeue access. Normal reads and transfers use the same guard, so transforms can still hand off row consumption to a helper thread. Detailed logs distinguish candidate selection, rows moved, and rows written to disk. A candidate is not a confirmed cycle, and rows moved to overflow need not reach disk.
 * This is not a general deadlock detector. Plugin-specific waits, external worker threads, direct queue access outside the standard transform retry loops, and dependencies across pipeline executions may be invisible.
 * Spilling is *not* applied to info hops alone. For Stream Lookup the critical hop is often the *main* input (the one not drained while the lookup cache loads); the analyzer therefore targets all risky inbound hops at the reconvergence.
 * Existing design-time workarounds (separate sources, Blocking transform, larger rowset size) remain valid. Mitigation is the automatic safety net for the local multi-threaded engine.
@@ -159,7 +162,6 @@ image:how-to-guides/deadlocks-merge-join/deadlock-merge-join-blocking-transform.
 
 * Set the Blocking transform’s *Pass all rows* option to enable sequential row processing.
 * Fine-tune the *cache size* in the Blocking transform settings as necessary for optimal performance.
-
 
 
 

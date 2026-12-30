@@ -22,6 +22,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.UUID;
@@ -153,11 +154,18 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
    */
   private void configureBufferDeadlockHandling(LocalPipelineRunConfiguration config) {
     // Reset so nested/reused engines do not keep a previous spill set
-    setBufferDeadlockSpillHops(java.util.Set.of());
+    setBufferDeadlockSpillHops(Set.of());
+    completionSpillHops = Set.of();
+    sharedBufferInputs = Map.of();
     setBufferDeadlockSpillDirectory(null);
     overflowLimits = null;
     pendingBufferDeadlockRisks = List.of();
     pendingBufferDeadlockMitigated = false;
+
+    // Single-threaded execution uses unbounded queues, not bounded inter-thread buffers.
+    if (getPipelineType() == PipelineMeta.PipelineType.SingleThreaded) {
+      return;
+    }
 
     boolean detect = config.isDetectBufferDeadlocks();
     boolean mitigate = config.isMitigateBufferDeadlocks();
@@ -165,22 +173,40 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
       return;
     }
 
-    List<BufferDeadlockRisk> risks = PipelineBufferDeadlockAnalyzer.analyze(getPipelineMeta());
+    final var plan = PipelineBufferDeadlockAnalyzer.plan(getPipelineMeta(), this);
     if (detect) {
-      pendingBufferDeadlockRisks = risks;
+      pendingBufferDeadlockRisks = plan.risks();
     }
     if (mitigate) {
       if (config.isBufferDeadlockEagerSpill()) {
-        setBufferDeadlockSpillHops(PipelineBufferDeadlockAnalyzer.collectSpillHops(risks));
+        setBufferDeadlockSpillHops(PipelineBufferDeadlockAnalyzer.collectSpillHops(plan.risks()));
       } else {
         overflowLimits =
             new AdaptiveRowSet.Limits(
-                config.getBufferDeadlockBatchRows(),
-                config.getBufferDeadlockMaxRows(),
-                config.getBufferDeadlockCreditRows(),
-                config.getBufferDeadlockLowWaterPercent());
-        setBufferDeadlockSpillHops(
-            PipelineBufferDeadlockAnalyzer.observationHops(getPipelineMeta()));
+                resolveBufferLimit(
+                    config.getBufferDeadlockBatchRows(),
+                    LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_BATCH_ROWS,
+                    1,
+                    Integer.MAX_VALUE),
+                resolveBufferLimit(
+                    config.getBufferDeadlockMaxRows(),
+                    LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_MAX_ROWS,
+                    0,
+                    Integer.MAX_VALUE),
+                resolveBufferLimit(
+                    config.getBufferDeadlockCreditRows(),
+                    LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_CREDIT_ROWS,
+                    0,
+                    Integer.MAX_VALUE),
+                resolveBufferLimit(
+                    config.getBufferDeadlockLowWaterPercent(),
+                    LocalPipelineRunConfiguration.DEFAULT_BUFFER_DEADLOCK_LOW_WATER_PERCENT,
+                    0,
+                    99));
+        // A transform polling completion before its first read cannot register a row wait.
+        completionSpillHops = plan.completionHops();
+        sharedBufferInputs = plan.sharedInputs();
+        setBufferDeadlockSpillHops(plan.observationHops());
       }
       pendingBufferDeadlockMitigated = !getBufferDeadlockSpillHops().isEmpty();
       String dir = resolve(Const.NVL(config.getBufferDeadlockSpillDirectory(), ""));
@@ -188,12 +214,17 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
     }
   }
 
+  private int resolveBufferLimit(
+      final String expression, final int defaultValue, final int minimum, final int maximum) {
+    final int value =
+        Const.toInt(StringUtils.trim(resolve(Const.NVL(expression, ""))), defaultValue);
+    return value >= minimum && value <= maximum ? value : defaultValue;
+  }
+
   private void logPendingBufferDeadlockRisks(LocalPipelineRunConfiguration config) {
     if (!pendingBufferDeadlockRisks.isEmpty()) {
       log.logMinimal(
-          "Detected "
-              + pendingBufferDeadlockRisks.size()
-              + " possible buffer deadlock risk(s) (split–rejoin with shared ancestors).");
+          "Detected " + pendingBufferDeadlockRisks.size() + " possible buffer deadlock risk(s).");
       for (BufferDeadlockRisk risk : pendingBufferDeadlockRisks) {
         log.logMinimal(risk.formatMessage());
       }
@@ -205,11 +236,13 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
       }
     }
     if (pendingBufferDeadlockMitigated) {
+      final int selected = getBufferDeadlockSpillHops().size();
+      final int eager = overflowLimits == null ? selected : completionSpillHops.size();
       log.logDetailed(
-          (overflowLimits == null
-                  ? "Buffer deadlock mitigation: eager spill enabled for "
-                  : "Buffer deadlock mitigation: watching ")
-              + getBufferDeadlockSpillHops().size()
+          "Buffer deadlock mitigation: watching "
+              + (selected - eager)
+              + " hop(s), eager spill enabled for "
+              + eager
               + " hop(s).");
     }
     pendingBufferDeadlockRisks = List.of();
@@ -351,10 +384,7 @@ public class LocalPipelineEngine extends Pipeline implements IPipelineEngine<Pip
     // Preparation can still fail after transforms acquired their resources in init().
     try (final var scope = ExecutionContexts.activate(getLogChannelId())) {
       // The log channel is available now that super.prepareExecution() completed.
-      if (pipelineRunConfiguration.getEngineRunConfiguration()
-          instanceof LocalPipelineRunConfiguration localConfig) {
-        logPendingBufferDeadlockRisks(localConfig);
-      }
+      logPendingBufferDeadlockRisks(config);
       lookupExecutionInformationLocation();
       registerPipelineExecutionInformation();
       addTransformExecutionSamplers();

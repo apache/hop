@@ -35,6 +35,7 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -46,7 +47,8 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     categoryDescription = "i18n:org.apache.hop.pipeline.transform:BaseTransform.Category.Transform",
     keywords = "i18n::ReplaceStringMeta.keyword",
     documentationUrl = "/pipeline/transforms/replacestring.html")
-public class ReplaceStringMeta extends BaseTransformMeta<ReplaceString, ReplaceStringData> {
+public class ReplaceStringMeta extends BaseTransformMeta<ReplaceString, ReplaceStringData>
+    implements BufferDeadlockCapabilities {
   private static final Class<?> PKG = ReplaceStringMeta.class;
 
   @HopMetadataProperty(
@@ -59,6 +61,11 @@ public class ReplaceStringMeta extends BaseTransformMeta<ReplaceString, ReplaceS
   public ReplaceStringMeta() {
     super();
     this.fields = new ArrayList<>();
+  }
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.READ_ANY;
   }
 
   @Override

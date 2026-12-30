@@ -45,6 +45,24 @@ public interface BufferDeadlockCapabilities {
     return InputMode.UNKNOWN;
   }
 
+  /**
+   * Complete list of named completion dependencies in addition to normal inbound hops, including
+   * transforms monitored without a hop. Null means unknown; an empty list proves there are none.
+   */
+  default List<String> bufferCompletionDependencies() {
+    return null;
+  }
+
+  /** Waits for completion before polling, then reads any available input. */
+  default boolean bufferWaitsBeforeReading() {
+    return false;
+  }
+
+  /** For an ordered two-input reader, the input drained to EOF before reading the other. */
+  default String bufferFirstInput() {
+    return null;
+  }
+
   default OutputBound bufferOutputBound() {
     return OutputBound.UNKNOWN;
   }

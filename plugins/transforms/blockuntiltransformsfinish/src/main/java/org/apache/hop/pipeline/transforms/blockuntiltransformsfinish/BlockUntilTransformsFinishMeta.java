@@ -29,6 +29,7 @@ import org.apache.hop.metadata.api.HopMetadataProperty;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.PipelineMeta.PipelineType;
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities;
 import org.apache.hop.pipeline.transform.BaseTransformMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 
@@ -43,7 +44,8 @@ import org.apache.hop.pipeline.transform.TransformMeta;
     // Must match SparkConst.PLUGIN_ID — do not import engines-spark from transform modules.
     excludedEngines = {"SparkPipelineEngine"})
 public class BlockUntilTransformsFinishMeta
-    extends BaseTransformMeta<BlockUntilTransformsFinish, BlockUntilTransformsFinishData> {
+    extends BaseTransformMeta<BlockUntilTransformsFinish, BlockUntilTransformsFinishData>
+    implements BufferDeadlockCapabilities {
 
   private static final Class<?> PKG = BlockUntilTransformsFinishMeta.class;
 
@@ -52,6 +54,23 @@ public class BlockUntilTransformsFinishMeta
 
   public BlockUntilTransformsFinishMeta() {
     blockingTransforms = new ArrayList<>();
+  }
+
+  @Override
+  public InputMode bufferInputMode() {
+    return InputMode.COORDINATED;
+  }
+
+  @Override
+  public boolean bufferWaitsBeforeReading() {
+    return true;
+  }
+
+  @Override
+  public List<String> bufferCompletionDependencies() {
+    return blockingTransforms == null
+        ? null
+        : blockingTransforms.stream().map(BlockingTransform::getName).toList();
   }
 
   @Override

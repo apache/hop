@@ -20,10 +20,16 @@ package org.apache.hop.pipeline.transforms.replacestring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.apache.hop.pipeline.analysis.BufferDeadlockCapabilities.InputMode;
 import org.apache.hop.pipeline.transform.TransformSerializationTestUtil;
 import org.junit.jupiter.api.Test;
 
 class ReplaceStringMetaTest {
+  @Test
+  void declaresReadAnyBufferInputMode() {
+    assertEquals(InputMode.READ_ANY, new ReplaceStringMeta().bufferInputMode());
+  }
+
   @Test
   void testSerialization() throws Exception {
     ReplaceStringMeta meta =

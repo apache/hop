@@ -54,6 +54,7 @@ import org.apache.hop.core.row.IRowMeta;
  * trickle of rows is not delayed either.
  */
 public class LockFreeRowSet extends LockFreeRowSetPad5 implements Comparable<IRowSet>, IRowSet {
+  private static final int MIN_ADAPTIVE_PARK_BATCH = 64;
   private static final VarHandle SLOT = MethodHandles.arrayElementVarHandle(Object[][].class);
   private static final VarHandle PRODUCER_INDEX;
   private static final VarHandle PRODUCER_LIMIT;
@@ -195,19 +196,51 @@ public class LockFreeRowSet extends LockFreeRowSetPad5 implements Comparable<IRo
     if (rowData == null) {
       return false; // same as ArrayBlockingQueue, which refuses null
     }
-    long index = offer(rowData);
-    if (index >= 0) {
-      rowAdded(index);
-      return true;
-    }
+    return tryOffer(rowData) || spinThenWait(rowData, time, tu);
+  }
+
+  private boolean spinThenWait(final Object[] rowData, final long time, final TimeUnit tu) {
     for (int i = 0; i < SPINS; i++) {
       Thread.onSpinWait();
-      index = offer(rowData);
-      if (index >= 0) {
-        rowAdded(index);
+      if (tryOffer(rowData)) {
         return true;
       }
     }
+    return waitForSpace(rowData, time, tu);
+  }
+
+  private boolean tryOffer(final Object[] row) {
+    final long index = offer(row);
+    if (index < 0) {
+      return false;
+    }
+    rowAdded(index);
+    return true;
+  }
+
+  /**
+   * AdaptiveRowSet owns the metadata and checks the row. Its reader also arbitrates with spill
+   * transfers on each dequeue. On a full ring, chasing each slot it frees defeats the producer's
+   * cached limit. Go straight to the batched wake-up protocol when the batch can amortize a park.
+   * Keep the short spins for small rings. On larger rings a zero-timeout probe needs only one
+   * attempt: the engine checks the wait graph and retries with a timeout if the queue was full.
+   */
+  boolean putAdaptive(final Object[] row, final long time, final TimeUnit unit) {
+    if (row == null) {
+      return false;
+    }
+    if (tryOffer(row)) {
+      return true;
+    }
+    final long timeout = unit == null ? timeoutPut : time;
+    final var timeoutUnit = unit == null ? TimeUnit.MILLISECONDS : unit;
+    if (wakeBatch < MIN_ADAPTIVE_PARK_BATCH) {
+      return spinThenWait(row, timeout, timeoutUnit);
+    }
+    return timeout > 0 && waitForSpace(row, timeout, timeoutUnit);
+  }
+
+  private boolean waitForSpace(final Object[] rowData, final long time, final TimeUnit tu) {
     // elapsed-time comparison: RowProducer waits Long.MAX_VALUE days, where now + timeout overflows
     long timeoutNanos = tu.toNanos(time);
     long start = System.nanoTime();
@@ -218,7 +251,8 @@ public class LockFreeRowSet extends LockFreeRowSetPad5 implements Comparable<IRo
       // others park briefly and check again by themselves.
       boolean announced =
           parkedProducer == current || PARKED_PRODUCER.compareAndSet(this, null, current);
-      index = offer(rowData); // re-check after announcing ourselves, so a wake-up is not lost
+      // Re-check after announcing ourselves so a wake-up is not lost.
+      final long index = offer(rowData);
       if (index >= 0) {
         PARKED_PRODUCER.compareAndSet(this, current, null);
         if (producerParkNanos != MAX_PARK_NANOS) {
