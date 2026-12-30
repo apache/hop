@@ -66,7 +66,8 @@ public final class McpAgentTools {
           McpFileTools.GET_TRANSFORM,
           McpFileTools.GET_ACTION,
           McpApplyTools.APPLY_PROPOSAL,
-          McpApplyTools.REJECT_PROPOSAL);
+          McpApplyTools.REJECT_PROPOSAL,
+          McpApplyTools.UNDO_PROPOSAL);
 
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 

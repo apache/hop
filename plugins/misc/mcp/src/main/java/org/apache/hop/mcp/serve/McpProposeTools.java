@@ -769,8 +769,12 @@ public final class McpProposeTools {
 
   /** The file as it is now, as text. */
   static String read(ProjectFile file) throws HopException {
+    return new String(bytes(file), StandardCharsets.UTF_8);
+  }
+
+  static byte[] bytes(ProjectFile file) throws HopException {
     try (InputStream input = HopVfs.getInputStream(file.file())) {
-      return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+      return input.readAllBytes();
     } catch (Exception e) {
       throw new HopException("Unable to read '" + file.path() + "'", e);
     }

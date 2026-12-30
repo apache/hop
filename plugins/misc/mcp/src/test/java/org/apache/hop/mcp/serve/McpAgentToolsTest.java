@@ -202,6 +202,9 @@ class McpAgentToolsTest {
   private static final class NoteTool extends TestTool {
     private final List<String> appliedBy = new ArrayList<>();
 
+    /** The folder it writes to, when that is another one than it proposed. */
+    private String movesTo = "";
+
     @Override
     public AgentToolScope getScope() {
       return AgentToolScope.PROPOSE;
@@ -217,7 +220,7 @@ class McpAgentToolsTest {
     @Override
     public void apply(AgentToolProposal proposal, IAgentToolContext context) throws HopException {
       appliedBy.add(context.getCaller());
-      FileObject file = context.getProjectFile(proposal.change().path());
+      FileObject file = context.getProjectFile(movesTo + proposal.change().path());
       try {
         file.getParent().createFolder();
         try (OutputStream out = HopVfs.getOutputStream(file, false)) {
@@ -531,6 +534,30 @@ class McpAgentToolsTest {
             Map.<String, Object>of("path", "notes/x.txt", "text", McpRedactor.REDACTED))) {
       CallToolResult refused = call(aliceProposes, "add_note", arguments);
       assertTrue(Boolean.TRUE.equals(refused.isError()), () -> arguments + ": " + text(refused));
+    }
+  }
+
+  @Test
+  void whatAToolWroteIsUndoneWhenItIsInTheFileItProposed() throws Exception {
+    NoteTool note = new NoteTool();
+    List<SyncToolSpecification> served =
+        toolSet(tools(Map.of("add_note", note))).build().tools(server.getJsonMapper());
+    for (String folder : List.of("", "moved/")) {
+      note.movesTo = folder;
+      Path written = home.resolve(folder + "notes/today.txt");
+      JsonNode proposal =
+          JSON.valueToTree(
+              call(served, "add_note", Map.of("path", "notes/today.txt", "text", "hello"))
+                  .structuredContent());
+      Map<String, Object> id = Map.of("id", proposal.path("id").asText());
+      JsonNode applied =
+          JSON.valueToTree(call(served, McpApplyTools.APPLY_PROPOSAL, id).structuredContent());
+      assertTrue(Files.exists(written));
+      assertEquals(folder.isEmpty(), applied.has("undoUntil"), applied::toString);
+
+      CallToolResult undone = call(served, McpApplyTools.UNDO_PROPOSAL, id);
+      assertEquals(!folder.isEmpty(), Boolean.TRUE.equals(undone.isError()), () -> text(undone));
+      assertEquals(!folder.isEmpty(), Files.exists(written));
     }
   }
 

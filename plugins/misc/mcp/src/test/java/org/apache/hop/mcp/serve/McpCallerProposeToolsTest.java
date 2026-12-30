@@ -117,7 +117,10 @@ class McpCallerProposeToolsTest {
         new McpCallerProposeTools(new McpApplyTools(proposeTools, LogChannel.GENERAL), jsonMapper);
 
     assertEquals(
-        List.of(McpApplyTools.APPLY_PROPOSAL, McpApplyTools.REJECT_PROPOSAL),
+        List.of(
+            McpApplyTools.APPLY_PROPOSAL,
+            McpApplyTools.REJECT_PROPOSAL,
+            McpApplyTools.UNDO_PROPOSAL),
         callerTools.definitions().stream().map(t -> t.tool().name()).toList());
     String byBob =
         call(

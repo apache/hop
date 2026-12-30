@@ -286,6 +286,7 @@ class McpStdioServerTest {
                   tool.path("annotations").path("destructiveHint").asBoolean()));
       assertEquals(true, destructive.get(McpApplyTools.APPLY_PROPOSAL), destructive::toString);
       assertEquals(false, destructive.get(McpApplyTools.REJECT_PROPOSAL), destructive::toString);
+      assertEquals(true, destructive.get(McpApplyTools.UNDO_PROPOSAL), destructive::toString);
       assertEquals(false, destructive.get(McpProposeTools.PROPOSE_PIPELINE_CHANGE));
 
       JsonNode proposal =

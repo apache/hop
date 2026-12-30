@@ -156,6 +156,33 @@ class McpProposalsTest {
   }
 
   @Test
+  void whatUndoesAnAppliedProposalIsKeptAsAProposalIs() {
+    TestClock clock = new TestClock();
+    McpProposals proposals = new McpProposals(Duration.ofMinutes(10), clock);
+    McpProposal first = add(proposals, "alice", "0.hpl");
+    McpProposal second = add(proposals, "alice", "1.hpl");
+    clock.now = clock.now.plus(Duration.ofMinutes(9));
+
+    Instant until = proposals.applied("alice", first, new byte[] {1}, "hash");
+    proposals.applied("alice", second, null, "hash");
+
+    // From when it was applied, not from when it was proposed
+    assertEquals(clock.now.plus(Duration.ofMinutes(10)), until);
+    assertEquals(List.of(), proposals.list("alice"));
+    assertEquals("0.hpl", proposals.getApplied("alice", first.id()).path());
+    assertNull(proposals.getApplied("bob", first.id()));
+    assertNull(proposals.getApplied(null, first.id()));
+
+    for (int i = 2; i <= McpProposals.MAX_PROPOSALS; i++) {
+      proposals.applied("alice", add(proposals, "alice", i + ".hpl"), null, "hash");
+    }
+    assertNull(proposals.getApplied("alice", first.id()));
+    assertNotNull(proposals.getApplied("alice", second.id()));
+    clock.now = until;
+    assertNull(proposals.getApplied("alice", second.id()));
+  }
+
+  @Test
   void theServerKeepsNoMoreThanItsTotal() {
     McpProposals proposals = new McpProposals(Duration.ofMinutes(10), new TestClock());
     McpProposal oldest = add(proposals, "owner-0", "0.hpl");

@@ -462,5 +462,23 @@
       "idempotentHint" : false,
       "openWorldHint" : false
     }
+  }, {
+    "name" : "undo_proposal",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "description" : "The id of the proposal"
+        }
+      },
+      "required" : [ "id" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
+      "openWorldHint" : false
+    }
   } ]
 }

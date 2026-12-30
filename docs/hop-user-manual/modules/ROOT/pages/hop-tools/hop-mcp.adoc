@@ -137,7 +137,7 @@ The scopes of the token decide which tools the caller sees and may call, within 
 |Apply tools|`hop.apply`
 |===
 
-Over HTTP every caller has its own proposals: `get_proposal` and `list_proposals` only return the proposals the caller made, and `apply_proposal` and `reject_proposal` only take those, by the subject of its access token (`sub`, or `client_id` or `azp` when there is none).
+Over HTTP every caller has its own proposals: `get_proposal` and `list_proposals` only return the proposals the caller made, and `apply_proposal`, `reject_proposal` and `undo_proposal` only take those, by the subject of its access token (`sub`, or `client_id` or `azp` when there is none).
 A token that names neither can't propose or apply.
 To apply its own proposals, a caller needs both `hop.propose` and `hop.apply`.
 A caller keeps at most 100 proposals and the server at most 1000; the oldest goes first.
@@ -198,11 +198,12 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`lint_file`|Lints a pipeline, workflow or metadata file of the project, or the file as one of the caller's proposals would leave it, with the project's lint rules and Hop's static checks. Runs nothing the file holds and connects to nothing. Offered when the Lint plugin is installed. See xref:hop-tools/hop-lint.adoc#_agents[hop lint].
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
 |Apply tools|`reject_proposal`|Drops a proposal by id, without writing anything.
+|Apply tools|`undo_proposal`|Puts the file of an applied proposal back as it was before, by the id of the proposal. See <<_undoing_a_proposal>>.
 |===
 
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
-The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action` and `lint_file` are read-only; `apply_proposal` is the only tool that writes to the project.
+The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action` and `lint_file` are read-only; `apply_proposal` and `undo_proposal` are the only tools that write to the project.
 
 === Tools of other plugins
 
@@ -460,6 +461,17 @@ One proposal is applied at a time, and the file is checked right before it is wr
 
 An applied or rejected proposal is forgotten, and Hop logs its id, the caller over HTTP, and the file.
 
+=== Undoing a proposal
+
+`undo_proposal` puts the file back as it was before a proposal was applied, byte for byte, and removes a file that the proposal created.
+It works on a pipeline, a workflow and a metadata object, and Hop logs it as it logs an applied proposal.
+
+* What `apply_proposal` returns as `undoUntil` says until when a proposal can be undone: for an hour by default, as long as a new proposal is kept (*Proposal expiry*).
+The server keeps the file in memory, so it can't undo anything once it stops.
+* It refuses when the file changed since the proposal was applied, and leaves it alone.
+Of several proposals for one file, the last one is undone first.
+* There is no `undoUntil` when the server can't tell what to undo, such as for the proposal of another plugin that wrote its file somewhere else.
+
 === Redaction
 
 A harvest stores no values, and the server redacts what it serves on top of that:
@@ -491,7 +503,7 @@ What each scope gives:
 
 * *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, and what `validate_file` finds in a file of the project. No settings of transforms or actions.
 * *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting. Nothing is written, and nothing a proposal holds is run.
-* *Apply tools*: `apply_proposal` writes a proposal to the project.
+* *Apply tools*: `apply_proposal` writes a proposal to the project, and `undo_proposal` puts back what was there before.
 
 The files of the project are named by a path relative to the project home.
 A path that starts with `/`, holds `:`, `${` or a segment that starts with `.` (such as `..` or a hidden folder), or matches *Excluded files*, is refused by every tool, as is the name of a new metadata object that would leave its folder.
@@ -512,7 +524,7 @@ Programs read the same result without the notice as structured content (`structu
 The marks help an agent that heeds them; they don't stop one that doesn't.
 What doesn't depend on the agent:
 
-* Nothing is written without the *Apply tools*, which are off by default, and `apply_proposal` only writes a proposal that was made before.
+* Nothing is written without the *Apply tools*, which are off by default, and `apply_proposal` only writes a proposal that was made before, `undo_proposal` only what one took the place of.
 The instructions ask the agent to apply one only once its user agreed, but Hop can't check that.
 Leave *Apply tools* off for an agent that works on a project others can edit: a person then makes each change they agree with, for example in Hop GUI.
 * Over HTTP each caller only sees and applies its own proposals.
