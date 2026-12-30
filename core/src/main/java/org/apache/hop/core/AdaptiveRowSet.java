@@ -139,7 +139,7 @@ public final class AdaptiveRowSet extends BaseRowSet {
           return false;
         }
         if (prefix == null) {
-          final var storage = new SpillingRowSet(1, directory, limits.batchRows());
+          final var storage = new SpillingRowSet(1, directory, limits.batchRows(), true);
           storage.setThreadNameFromToCopy(
               getOriginTransformName(), getOriginTransformCopy(),
               getDestinationTransformName(), getDestinationTransformCopy());

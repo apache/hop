@@ -45,6 +45,66 @@ class AdaptiveRowSetTest {
   @TempDir Path directory;
 
   @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void partiallyDrainedNativeBatchDoesNotForcePersistence(boolean lockFree) {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            4, lockFree, directory.toString(), new AdaptiveRowSet.Limits(5, 0, 0, 50));
+    final var rows = new Object[8][];
+    try {
+      for (int i = 0; i < rows.length; i++) {
+        rows[i] = new Object[] {1000L + i};
+        assertTrue(queue.putRow(meta, rows[i]));
+        if (i == 3) {
+          assertTrue(queue.relieve(true));
+          assertSame(rows[0], queue.getRowImmediate());
+          final var snapshot = rows[1][0];
+          rows[1][0] = -1L;
+          assertSame(snapshot, queue.getRowImmediate()[0]);
+        }
+      }
+      assertTrue(queue.relieve(true));
+      assertEquals(7, queue.getSpilledRowCount());
+      assertEquals(0, queue.getPersistedRowCount());
+      for (int i = 2; i < rows.length; i++) {
+        assertSame(rows[i][0], queue.getRowImmediate()[0]);
+      }
+    } finally {
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void partialReliefReturnsNativeRowsEvenAfterPersistedSegments(boolean lockFree) {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            6, lockFree, directory.toString(), new AdaptiveRowSet.Limits(3, 0, 0, 50));
+    final var rows = new Object[6][];
+    try {
+      for (int i = 0; i < rows.length; i++) {
+        rows[i] = new Object[] {1000L + i};
+        assertTrue(queue.putRow(meta, rows[i]));
+      }
+      assertTrue(queue.relieve(true));
+      assertEquals(3, queue.getPersistedRowCount());
+      for (int i = 0; i < rows.length; i++) {
+        final var row = queue.getRowImmediate();
+        assertEquals(1000L + i, row[0]);
+        if (i >= 4) {
+          assertSame(rows[i][0], row[0]);
+        }
+      }
+    } finally {
+      queue.close();
+    }
+  }
+
+  @ParameterizedTest
   @ValueSource(ints = {16, 256, 4096})
   void fullRingResumesTimedWriterWithoutRelief(final int capacity) throws Exception {
     final var meta = new RowMeta();

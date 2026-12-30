@@ -100,6 +100,8 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
   private IRowMeta tailSourceMeta;
   private IRowMeta tailMeta;
   private int tailRows;
+  private ArrayDeque<Object[]> nativeTail;
+  private int nativeBytes;
   private final StagedBytes tailBytes = new StagedBytes();
   private ArrayDeque<Object[]> readBatch = new ArrayDeque<>();
   private long unreadSpilled;
@@ -126,6 +128,12 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
    * @param batchRows maximum rows staged, written or read in a single spill batch
    */
   public SpillingRowSet(int capacity, String directory, int batchRows) {
+    this(capacity, directory, batchRows, false);
+  }
+
+  // Only adaptive relief opts in; public writers retain their existing codec semantics.
+  SpillingRowSet(int capacity, String directory, int batchRows, boolean deferSerialization) {
+    nativeTail = deferSerialization ? new ArrayDeque<>() : null;
     if (capacity < 1) {
       throw new IllegalArgumentException("SpillingRowSet capacity must be >= 1");
     }
@@ -170,17 +178,7 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
             tailSourceMeta = rowMeta;
             tailMeta = snapshotDecoder(rowMeta);
           }
-          // Serialize now, so a caller can reuse its overflow row array after putRow returns.
-          final var writer = new SpillWriter();
-          final SpillFile location;
-          try (writer) {
-            rowMeta.writeData(new DataOutputStream(writer.stream), rowData);
-            location = writer.finish(tailRows + 1 == batchRows);
-          }
-          tailRows++;
-          if (location != null) {
-            publishTail(location);
-          }
+          appendTail(rowMeta, rowData);
           unreadSpilled++;
           spilledRowCount++;
           hasSpilled = true;
@@ -195,6 +193,72 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
         }
       }
     }
+  }
+
+  private void appendTail(final IRowMeta meta, final Object[] row)
+      throws IOException, HopFileException {
+    if (nativeTail != null && (tailRows == 0 || !nativeTail.isEmpty())) {
+      final int bytes = nativeSize(row);
+      if (bytes > 0) {
+        // Another hop may share the array. Only immutable field values pass nativeSize().
+        nativeTail.addLast(row.clone());
+        nativeBytes += bytes;
+        if (++tailRows == batchRows || nativeBytes >= TARGET_BATCH_BYTES) {
+          sealTail();
+        }
+        return;
+      }
+    }
+    // A public caller may reuse the array. Custom codecs and wide values also encode immediately.
+    final SpillFile location;
+    try (final var writer = new SpillWriter()) {
+      final var output = new DataOutputStream(writer.stream);
+      if (nativeTail != null && !nativeTail.isEmpty()) {
+        encodeNativeTail(output);
+      }
+      meta.writeData(output, row);
+      location = writer.finish(tailRows + 1 == batchRows);
+    }
+    tailRows++;
+    if (location != null) {
+      publishTail(location);
+    }
+  }
+
+  // Conservative retained-size estimate for canonical, immutable values only.
+  private int nativeSize(final Object[] row) {
+    if (tailMeta.getClass() != RowMeta.class
+        || row.length != tailMeta.size()
+        || row.length > 1024) {
+      return 0;
+    }
+    long bytes = 48L + 8L * row.length;
+    for (int i = 0; i < row.length; i++) {
+      final var field = tailMeta.getValueMeta(i);
+      if (field.getStorageType() != IValueMeta.STORAGE_TYPE_NORMAL) {
+        return 0;
+      }
+      final var type = field.getClass();
+      final var value = row[i];
+      if (type == ValueMetaString.class && value instanceof String text) {
+        bytes += 64L + 2L * text.length();
+      } else if ((type == ValueMetaInteger.class && value instanceof Long)
+          || (type == ValueMetaNumber.class && value instanceof Double)
+          || (type == ValueMetaBoolean.class && value instanceof Boolean)) {
+        bytes += 32;
+      } else {
+        return 0;
+      }
+    }
+    return bytes <= STAGING_BLOCK_BYTES ? (int) bytes : 0;
+  }
+
+  private void encodeNativeTail(final DataOutputStream output) throws HopFileException {
+    for (final var row : nativeTail) {
+      tailMeta.writeData(output, row);
+    }
+    nativeTail.clear();
+    nativeBytes = 0;
   }
 
   private static IRowMeta snapshotDecoder(IRowMeta meta) {
@@ -310,7 +374,7 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
   @Override
   public void setDone() {
     synchronized (lock) {
-      // The serialized tail is already readable. Completion must not introduce new spill I/O.
+      // Both tail representations are readable. Completion must not introduce new spill I/O.
       super.setDone();
       lock.notifyAll();
     }
@@ -381,15 +445,21 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
     }
     try {
       if (readBatch.isEmpty()) {
-        if (segments.isEmpty()) {
+        if (!segments.isEmpty()) {
+          readNextSegment();
+        } else if (nativeTail != null && !nativeTail.isEmpty()) {
+          // Detach the entire batch so later writes cannot force its unread rows to disk.
+          final var empty = readBatch;
+          readBatch = nativeTail;
+          nativeTail = empty;
+          resetTail();
+        } else {
           try (final var input = new DataInputStream(tailBytes.openInput())) {
             for (int i = 0; i < tailRows; i++) {
               readBatch.addLast(tailMeta.readData(input));
             }
           }
           resetTail();
-        } else {
-          readNextSegment();
         }
       }
       unreadSpilled--;
@@ -399,12 +469,15 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
     }
   }
 
-  private void sealTail() throws IOException {
+  private void sealTail() throws IOException, HopFileException {
     if (tailRows == 0) {
       return;
     }
     final SpillFile location;
     try (final var writer = new SpillWriter()) {
+      if (nativeTail != null && !nativeTail.isEmpty()) {
+        encodeNativeTail(new DataOutputStream(writer.diskOutput()));
+      }
       location = writer.finish(true);
     }
     publishTail(location);
@@ -438,6 +511,10 @@ public class SpillingRowSet extends BaseRowSet implements Comparable<IRowSet>, I
     tailSourceMeta = null;
     tailMeta = null;
     tailRows = 0;
+    if (nativeTail != null) {
+      nativeTail.clear();
+      nativeBytes = 0;
+    }
     tailBytes.clear();
   }
 
