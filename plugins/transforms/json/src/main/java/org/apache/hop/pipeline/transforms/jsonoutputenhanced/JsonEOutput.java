@@ -143,7 +143,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
       // In a Beam context every bundle writes a file of its own, opened with its first item
       if (data.isWriteToFile
           && !meta.getFileSettings().isDoNotOpenNewFileInit()
-          && !isInEngineBundle()) {
+          && !isParallelCopy()) {
         try {
           if (!openNewFile()) {
             logError(
@@ -206,7 +206,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
    */
   @Override
   public void batchComplete() throws HopException {
-    if (isInEngineBundle() && !first) {
+    if (isParallelCopy() && !first) {
       finishGroup(prevRow);
       // The next bundle starts a new item, also for a row with the same key
       currentNode = null;
@@ -216,7 +216,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
   /** In a Beam context the file of the bundle is complete: close the JSON document and the file. */
   @Override
   public void finishBundle() throws HopException {
-    if (isInEngineBundle() && data.isWriteToFile) {
+    if (isParallelCopy() && data.isWriteToFile) {
       finishFile();
       if (!closeFile()) {
         throw new HopException(
@@ -900,7 +900,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
   }
 
   private String beamSuffix() {
-    return isInEngineBundle() ? "_" + getLogChannelId() + "_" + data.getBeamBundleNr() : null;
+    return isParallelCopy() ? "_" + getLogChannelId() + "_" + data.getBundleNr() : null;
   }
 
   private boolean closeFile() {
@@ -912,7 +912,7 @@ public class JsonEOutput extends BaseTransform<JsonEOutputMeta, JsonEOutputData>
       if (data.countingStream != null) {
         long written = data.countingStream.getCount();
         addDataVolumeOut(written);
-        if (!data.isBeamContext()
+        if (!data.isBundled()
             && written > 0
             && data.openedFilename != null
             && LineageSinkRoutes.isEnabled(this)) {

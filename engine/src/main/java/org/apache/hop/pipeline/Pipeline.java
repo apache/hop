@@ -455,9 +455,11 @@ public abstract class Pipeline
   private boolean preparingTransformsOnce = true;
 
   /**
-   * The bundle of a parallel engine this pipeline runs, or null. Its transforms are marked as
-   * running in that bundle before they initialize: writers that open their file in init() add the
-   * bundle to the file name, and a Simple mapping completes its batch with the bundle.
+   * The bundle this pipeline runs for an engine that runs several copies of its transforms at the
+   * same time (Beam, native Spark for a transform on every partition), or null. Its transforms are
+   * {@link BaseTransform#isParallelCopy() parallel copies}: a writer adds the bundle to its file
+   * name. They are also marked as {@link ITransformData#isBundled() running in bundles} before they
+   * initialize, numbered with this bundle, so writers that open their file in init() see it.
    */
   @Getter @Setter private Integer engineBundleNr;
 
@@ -1302,8 +1304,8 @@ public abstract class Pipeline
             "init of " + sid.transformName + "." + sid.copy + " (" + threads[i].getName() + ")");
 
         if (engineBundleNr != null && sid.data != null) {
-          sid.data.setBeamContext(true);
-          sid.data.setBeamBundleNr(engineBundleNr);
+          sid.data.setBundled(true);
+          sid.data.setBundleNr(engineBundleNr);
         }
 
         ExtensionPointHandler.callExtensionPoint(

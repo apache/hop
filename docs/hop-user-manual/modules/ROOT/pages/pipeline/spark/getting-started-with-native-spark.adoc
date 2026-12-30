@@ -473,7 +473,16 @@ On the native Spark engine, that variable is set to a *readable* value:
 
 `${Internal.Transform.CopyNr}` and `${Internal.Transform.BundleNr}` are set to the Spark partition id as well.
 
-*Also:* the engine enables Beam-parity parallel-file context so *Text File Output* can auto-append `_<transformId>_<partition>` to the built filename (same idea as Beam’s `beamContext` suffix). Relying on `${Internal.Transform.ID}` in the path remains the clearest approach for operators.
+*Also:* a writer that runs on every partition adds `_<transform id>_<partition>` to the file name it builds, the way it does on the Beam engines, so the partitions do not write one file.
+This holds for Text file output, Microsoft Excel writer, JSON output, Enhanced JSON output, Parquet output, Avro output, XML output, SQL file output and Token replacement.
+Relying on `${Internal.Transform.ID}` in the path remains the clearest approach for operators.
+
+A writer that the engine runs once keeps the file name it was given:
+
+* a writer that needs all rows in one ordered stream, such as vCard output, JSON output that writes blocks, Enhanced JSON output with key fields, Advanced XML output without split, or Cube output without the transform number in its file name;
+* a writer that runs on the driver (run mode `DRIVER_ONLY`).
+
+Neither kind closes its file at the end of a batch of rows: it writes one file per partition, or one file in all, and closes it when its rows end.
 
 [NOTE]
 ====
