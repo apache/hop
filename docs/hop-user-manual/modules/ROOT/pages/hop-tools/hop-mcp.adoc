@@ -326,7 +326,7 @@ A dotted key, such as `file.name`, sets a property of a nested object.
 What else the plugin tells about a key is there too:
 
 * `description`: what it is for.
-* `default`: what a new transform or action has. A key without one is empty, or false.
+* `default`: what a new transform or action has. A key without one is empty or false, except a list or a password: their defaults aren't shown.
 * `metadataType`: its value is the name of a metadata object of this type, such as a database connection for `rdbms`.
 
 A `list`, such as the fields of Add constants, has `items`: their `type`, or for an object the keys of its `properties`.

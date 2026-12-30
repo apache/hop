@@ -325,6 +325,31 @@ class MetadataPropertyKeysTest {
     assertNull(byKey.get("password").defaultValue(), "a password is never shown");
   }
 
+  /** Its check follows from its level, but a file of an older version has only the check. */
+  @Getter
+  @Setter
+  public static class Derived {
+    @HopMetadataProperty private String level = "DOMAIN";
+    @HopMetadataProperty private boolean check;
+    @HopMetadataProperty private boolean strict = true;
+
+    public boolean isCheck() {
+      return level == null ? check : "MAILBOX".equals(level);
+    }
+  }
+
+  @Test
+  void aBooleanThatFollowsFromAnotherPropertyIsNotSettable() {
+    Derived derived = new Derived();
+
+    Keys keys = MetadataPropertyKeys.of(derived);
+
+    assertEquals(List.of("level", "strict"), keys(keys.settable()));
+    assertEquals(true, keys.settable().get(1).defaultValue());
+    assertEquals(List.of("check"), keys.other());
+    assertTrue(derived.isStrict(), "the target isn't changed");
+  }
+
   private static List<String> keys(List<Settable> settable) {
     return settable.stream().map(Settable::key).toList();
   }
@@ -433,7 +458,13 @@ class MetadataPropertyKeysTest {
   @Test
   void everyKeyListedIsSetAndNoOtherKeyIs() throws Exception {
     for (Object target :
-        List.of(new Settings(), new Quirks(), new NoSetter(), new WithColumns(), new Described())) {
+        List.of(
+            new Settings(),
+            new Quirks(),
+            new NoSetter(),
+            new WithColumns(),
+            new Described(),
+            new Derived())) {
       Keys keys = MetadataPropertyKeys.of(target);
       Map<String, String> values = new LinkedHashMap<>();
       for (Settable settable : keys.settable()) {

@@ -193,7 +193,7 @@ public final class MetadataPropertyKeys {
         continue;
       }
       if (isSettableType(type)) {
-        if (hasSetter(clazz, field)) {
+        if (hasSetter(clazz, field) && canChange(current, field)) {
           List<String> values =
               MetadataPropertySetter.isCoded(type, property)
                   ? codes(property.intCodeConverter())
@@ -487,6 +487,28 @@ public final class MetadataPropertyKeys {
     } catch (HopException | RuntimeException e) {
       return false;
     }
+  }
+
+  /**
+   * Whether a boolean can get its other value. One that is kept for older files can follow from
+   * another property, as the mailbox check of Mail validator does from its validation level.
+   */
+  private static boolean canChange(Object owner, Field field) {
+    if (!(MetadataPropertySetter.valueOf(owner, field) instanceof Boolean before)) {
+      return true;
+    }
+    try {
+      setValue(owner, field, !before);
+      boolean taken = MetadataPropertySetter.isTaken(owner, field, !before, before);
+      setValue(owner, field, before);
+      return taken;
+    } catch (HopException e) {
+      return false;
+    }
+  }
+
+  private static void setValue(Object owner, Field field, Object value) throws HopException {
+    ReflectionUtil.setFieldValue(owner, field.getName(), field.getType(), value);
   }
 
   private static boolean hasSetter(Class<?> clazz, Field field) {

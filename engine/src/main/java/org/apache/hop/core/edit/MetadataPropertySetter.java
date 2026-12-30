@@ -175,7 +175,7 @@ public final class MetadataPropertySetter {
    * Whether a property took a value. The setter of a plugin can keep what there was when it doesn't
    * know a value, as that of the operation of Zip file does.
    */
-  private static boolean isTaken(Object owner, Field field, Object value, Object before) {
+  static boolean isTaken(Object owner, Field field, Object value, Object before) {
     Object after;
     try {
       after = ReflectionUtil.getFieldValue(owner, field.getName(), isBooleanType(field.getType()));
