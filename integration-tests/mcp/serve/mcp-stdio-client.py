@@ -321,6 +321,12 @@ def change_metadata(client):
     error, message = change({"hostnme": "db2.example.com"})
     check(error and "there is no property 'hostnme'" in message,
           "a change to a property the type doesn't have is refused: %s" % message)
+    error, variables = client.call("propose_metadata_change", {
+        "type": "pipeline-run-configuration", "name": "local", "changes": {"configurationVariables": [
+            {"name": "API_TOKEN", "value": "ItPr0posedS3cretValue"}, {"name": "LEVEL", "value": "Basic"}]}})
+    check(not error and '"value": "[redacted]"' in variables["diff"] and '"value": "Basic"' in variables["diff"]
+          and "ItPr0posedS3cretValue" not in str(variables),
+          "the value of a variable with the name of a secret is hidden: %s" % variables)
     error, message = client.call("propose_metadata_change", {
         "type": "mcp-configuration", "name": "propose", "changes": {"applyScope": True}})
     check(error and "is not changed through this server" in message,

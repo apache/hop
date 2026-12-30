@@ -69,9 +69,9 @@ import org.apache.hop.metadata.validation.ReferencedMetadataChecker;
  * the object as Hop GUI does.
  *
  * <p>A new object goes in the metadata folder of the active project, under its type's key: the
- * caller gives the type and the object, never a folder or a file. A password property only takes a
- * variable expression, such as {@code ${DB_PASSWORD}}, so that no secret passes through the model.
- * {@link McpMetadataChanges} changes the objects there are.
+ * caller gives the type and the object, never a folder or a file. A password, or another secret
+ * that Hop GUI hides, only takes a variable expression, such as {@code ${DB_PASSWORD}}, so that no
+ * secret passes through the model. {@link McpMetadataChanges} changes the objects there are.
  */
 final class McpMetadataTools {
   static final String GET_METADATA_SCHEMA = "get_metadata_schema";
@@ -94,6 +94,7 @@ final class McpMetadataTools {
           + " database connections, with their key, name, description and category. With"
           + " 'type': the JSON schema (draft 2020-12) of the objects of that type, as Hop stores"
           + " them in the project's metadata folder. x-hop-password marks a password,"
+          + " x-hop-secret another secret,"
           + " x-hop-metadata-reference a property that names another metadata object, and"
           + " x-hop-metadata the type itself. A property such as {\"POSTGRESQL\": {...}} is"
           + " written with one key: the id of the plugin it uses.";
@@ -179,26 +180,34 @@ final class McpMetadataTools {
   }
 
   /**
-   * The keys that hold a secret in the objects a schema describes: the passwords of the type, such
-   * as {@code apiKey}, and of the keys it leaves free, such as the options of a JDBC driver, those
-   * with the name of one, such as {@code PWD}.
+   * The keys that hold a secret in the objects a schema describes: the passwords and other secrets
+   * of the type, such as {@code apiKey}, and of the keys it leaves free, such as the options of a
+   * JDBC driver, those with the name of one, such as {@code PWD}.
    */
   static Predicate<String> secretKeys(JsonNode schema) {
     Set<String> known = new HashSet<>();
-    Set<String> passwords = new HashSet<>();
+    Set<String> secrets = new HashSet<>();
     for (JsonNode properties : schema.findValues("properties")) {
       Iterator<Map.Entry<String, JsonNode>> fields = properties.fields();
       while (fields.hasNext()) {
         Map.Entry<String, JsonNode> field = fields.next();
         known.add(field.getKey());
-        if (field.getValue().path(JsonMetadataSchema.PASSWORD).asBoolean()) {
-          passwords.add(field.getKey());
+        if (isSecret(field.getValue())) {
+          secrets.add(field.getKey());
         }
       }
     }
     return key ->
-        passwords.contains(key)
-            || (!known.contains(key) && CredentialRedactor.isSensitiveName(key));
+        secrets.contains(key) || (!known.contains(key) && CredentialRedactor.isSensitiveName(key));
+  }
+
+  /**
+   * Whether the schema of a property marks it as a password, or as another secret: one that Hop GUI
+   * hides, but that Hop doesn't encode.
+   */
+  private static boolean isSecret(JsonNode property) {
+    return property.path(JsonMetadataSchema.PASSWORD).asBoolean()
+        || property.path(JsonMetadataSchema.SECRET).asBoolean();
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -213,8 +222,8 @@ final class McpMetadataTools {
           + " describes it. The object is checked against the schema, the metadata objects it"
           + " names are looked up, and the server keeps the result as a proposal. Nothing is"
           + " written to the project. Returns the proposal id, the path of the file it will be"
-          + " saved to, a diff and what the checks found. A password property only takes a"
-          + " variable expression, such as ${DB_PASSWORD}: never put a secret in the object."
+          + " saved to, a diff and what the checks found. A password or another secret only takes"
+          + " a variable expression, such as ${DB_PASSWORD}: never put a secret in the object."
           + " The object needs a name that no object of its type in the project has yet.";
 
   static final String PROPOSE_INPUT =
@@ -312,7 +321,7 @@ final class McpMetadataTools {
 
   /**
    * Refuses an object that doesn't match its schema, has a property its type doesn't have, holds a
-   * password that is not a variable expression, or names a metadata object stored by name that
+   * secret that is not a variable expression, or names a metadata object stored by name that
    * doesn't exist: Hop would drop that property when it reads the object.
    */
   private static void refuseUnlessValid(
@@ -337,8 +346,8 @@ final class McpMetadataTools {
 
   /**
    * What is wrong with an object, or a part of one, that its schema leaves open: a property its
-   * type doesn't have, a password that is not a variable expression, or the name of a metadata
-   * object that doesn't exist in a property stored by name.
+   * type doesn't have, a secret that is not a variable expression, or the name of a metadata object
+   * that doesn't exist in a property stored by name.
    */
   static List<String> ownProblems(
       ObjectNode schema, JsonNode json, IHopMetadataProvider metadataProvider) throws HopException {
@@ -393,7 +402,7 @@ final class McpMetadataTools {
 
   /**
    * Walks an object along the schema of its type: what the standard keywords leave open, such as a
-   * property the type doesn't have, or a password that is not a variable expression.
+   * property the type doesn't have, or a secret that is not a variable expression.
    */
   private static final class SchemaWalk {
     private final ObjectNode root;
@@ -431,13 +440,12 @@ final class McpMetadataTools {
     }
 
     private void text(String text, JsonNode schema, String path) {
-      if (schema.path(JsonMetadataSchema.PASSWORD).asBoolean()
-          && StringUtils.isNotEmpty(text)
-          && !McpRedactor.isOnlyVariables(text)) {
+      if (isSecret(schema) && StringUtils.isNotEmpty(text) && !McpRedactor.isOnlyVariables(text)) {
         problems.add(
             pathOf(path)
-                + ": a password only takes a variable expression, such as ${DB_PASSWORD}, so"
-                + " that no secret passes through this server");
+                + (schema.has(JsonMetadataSchema.PASSWORD) ? ": a password" : ": a secret")
+                + " only takes a variable expression, such as ${DB_PASSWORD}, so that no secret"
+                + " passes through this server");
       }
       if (schema.has(JsonMetadataSchema.METADATA_REFERENCE) && StringUtils.isNotEmpty(text)) {
         references.add(

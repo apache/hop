@@ -20,6 +20,7 @@ package org.apache.hop.metadata.serializer.json;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.lang.reflect.Field;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -27,6 +28,8 @@ import java.util.Map;
 import java.util.TreeMap;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.gui.plugin.GuiTableColumn;
+import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.logging.LogChannel;
 import org.apache.hop.core.util.TranslateUtil;
 import org.apache.hop.metadata.api.HopMetadata;
@@ -49,6 +52,8 @@ import org.apache.hop.metadata.util.HopMetadataProperties.Property;
  * <ul>
  *   <li>{@code x-hop-metadata}: the key, name, description, category and documentation of the type
  *   <li>{@code x-hop-password}: true on a password, stored encoded
+ *   <li>{@code x-hop-secret}: true on another secret, stored as it is: Hop GUI hides what is typed
+ *       in it, but the type doesn't mark it as a password
  *   <li>{@code x-hop-metadata-reference}: the key of the metadata type whose object a property
  *       names
  *   <li>{@code x-hop-property-type}: the {@link HopMetadataPropertyType} of a property
@@ -61,6 +66,7 @@ public final class JsonMetadataSchema {
   public static final String DATE_PATTERN = "^\\d{4}/\\d{2}/\\d{2}T\\d{2}:\\d{2}:\\d{2}$";
 
   public static final String PASSWORD = "x-hop-password";
+  public static final String SECRET = "x-hop-secret";
   public static final String METADATA = "x-hop-metadata";
   public static final String METADATA_REFERENCE = "x-hop-metadata-reference";
   public static final String PROPERTY_TYPE = "x-hop-property-type";
@@ -172,13 +178,24 @@ public final class JsonMetadataSchema {
     if (StringUtils.isNotEmpty(description)) {
       schema.put("description", description);
     }
-    if (annotation.password() && String.class.equals(type)) {
-      schema.put(PASSWORD, true);
+    if (String.class.equals(type)) {
+      if (annotation.password()) {
+        schema.put(PASSWORD, true);
+      } else if (isHidden(property.field())) {
+        schema.put(SECRET, true);
+      }
     }
     if (annotation.hopMetadataPropertyType() != HopMetadataPropertyType.NONE) {
       schema.put(PROPERTY_TYPE, annotation.hopMetadataPropertyType().name());
     }
     return schema;
+  }
+
+  /** Whether Hop GUI hides what is typed in a field, in a widget or in a column of a table. */
+  private static boolean isHidden(Field field) {
+    GuiWidgetElement widget = field.getAnnotation(GuiWidgetElement.class);
+    GuiTableColumn column = field.getAnnotation(GuiTableColumn.class);
+    return (widget != null && widget.password()) || (column != null && column.password());
   }
 
   /** The types the parser reads as a JSON value rather than as an object. */

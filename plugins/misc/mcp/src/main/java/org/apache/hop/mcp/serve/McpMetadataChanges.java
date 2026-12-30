@@ -30,6 +30,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -70,9 +71,13 @@ final class McpMetadataChanges {
   private static final int MAX_NAMES = 50;
   private static final ObjectMapper MAPPER = new ObjectMapper();
 
-  /** The properties that say where an object connects to, and so where its secrets go. */
+  /**
+   * The properties that say where an object connects to, and so where its secrets go. The name of
+   * an Azure storage account does: it is a part of its host.
+   */
   private static final Pattern ADDRESS =
-      Pattern.compile("(?i).*(?:host|server|url|uri|endpoint|address).*");
+      Pattern.compile(
+          "(?i).*(?:host|server|url|uri|endpoint|address|nodes|master|storageaccount).*");
 
   private McpMetadataChanges() {}
 
@@ -303,10 +308,11 @@ final class McpMetadataChanges {
           + " shows it: an object is merged, a text, a number or a list takes the place of the"
           + " one there, and null puts a property back to what a new object has. The other"
           + " properties stay as they are, secrets included: leave out what shows as [redacted]."
-          + " A password only takes a variable expression, such as ${DB_PASSWORD}: never put a"
-          + " secret in 'changes'. To give a property such as {\"POSTGRESQL\": {...}} another"
-          + " plugin, also set the plugin it has to null. The object keeps its name. The changed"
-          + " object is checked as a new one is, and the server keeps the result as a proposal."
+          + " A password or another secret only takes a variable expression, such as"
+          + " ${DB_PASSWORD}: never put a secret in 'changes'. To give a property such as"
+          + " {\"POSTGRESQL\": {...}} another plugin, also set the plugin it has to null. The object"
+          + " keeps its name. The changed object is checked as a new one is, and the server keeps the"
+          + " result as a proposal."
           + " Nothing is written to the project. Returns the proposal id, the path of the file, a"
           + " diff, warnings and what the checks found; 'isNew' marks a finding the object doesn't"
           + " have now.";
@@ -481,22 +487,24 @@ final class McpMetadataChanges {
    * only shows the address.
    */
   private static String redirected(Predicate<String> secretKeys, JsonNode before, JsonNode after) {
-    Map<String, String> textsBefore = new LinkedHashMap<>();
-    texts(before, "", textsBefore);
-    Map<String, String> textsAfter = new LinkedHashMap<>();
-    texts(after, "", textsAfter);
+    Map<Place, Set<String>> textsBefore = new LinkedHashMap<>();
+    texts(before, new Place("", ""), textsBefore);
+    Map<Place, Set<String>> textsAfter = new LinkedHashMap<>();
+    texts(after, new Place("", ""), textsAfter);
     Collection<String> addresses = new TreeSet<>();
     Collection<String> secrets = new TreeSet<>();
     McpRedactor redactor = new McpRedactor("");
-    for (Map.Entry<String, String> text : textsAfter.entrySet()) {
-      String key = StringUtils.substringAfterLast(text.getKey(), "/");
-      boolean same = text.getValue().equals(textsBefore.get(text.getKey()));
-      if (secretKeys.test(key)) {
-        if (same && !redactor.isEmptyPassword(text.getValue())) {
-          secrets.add(key);
+    for (Map.Entry<Place, Set<String>> texts : textsAfter.entrySet()) {
+      String key = texts.getKey().key();
+      for (String text : texts.getValue()) {
+        boolean same = textsBefore.getOrDefault(texts.getKey(), Set.of()).contains(text);
+        if (secretKeys.test(key)) {
+          if (same && !redactor.isEmptyPassword(text)) {
+            secrets.add(key);
+          }
+        } else if (!same && !text.isEmpty() && ADDRESS.matcher(key).matches()) {
+          addresses.add(key);
         }
-      } else if (!same && !text.getValue().isEmpty() && ADDRESS.matcher(key).matches()) {
-        addresses.add(key);
       }
     }
     if (addresses.isEmpty() || secrets.isEmpty()) {
@@ -510,23 +518,40 @@ final class McpMetadataChanges {
         + " the new address.";
   }
 
-  /** The texts of an object by their path, those in a text that holds JSON itself included. */
-  private static void texts(JsonNode json, String path, Map<String, String> texts) {
+  /**
+   * Where a text is in an object: its path, and the key it is under, which for an element of a list
+   * is that of the list, wherever it is in it.
+   */
+  private record Place(String path, String key) {
+    Place of(String key) {
+      return new Place(path + "/" + key, key);
+    }
+  }
+
+  /**
+   * The texts of an object by their place, those in a text that holds JSON itself included. A value
+   * that has its name next to it, such as that of a variable, is under that name.
+   */
+  private static void texts(JsonNode json, Place place, Map<Place, Set<String>> texts) {
     if (json.isObject()) {
+      String name = McpRedactor.valueName(json);
       Iterator<Map.Entry<String, JsonNode>> fields = json.fields();
       while (fields.hasNext()) {
         Map.Entry<String, JsonNode> field = fields.next();
-        texts(field.getValue(), path + "/" + field.getKey(), texts);
+        boolean named = name != null && McpRedactor.VALUE_KEY.equals(field.getKey());
+        texts(field.getValue(), place.of(named ? name : field.getKey()), texts);
       }
     } else if (json.isArray()) {
       for (int i = 0; i < json.size(); i++) {
-        texts(json.get(i), path + "/" + i, texts);
+        JsonNode element = json.get(i);
+        boolean anywhere = element.isTextual() || McpRedactor.valueName(element) != null;
+        texts(element, anywhere ? place : new Place(place.path() + "/" + i, place.key()), texts);
       }
     } else if (json.isTextual()) {
-      texts.put(path, json.asText());
+      texts.computeIfAbsent(place, p -> new LinkedHashSet<>()).add(json.asText());
       if (McpRedactor.holdsJson(json.asText())) {
         try {
-          texts(MAPPER.readTree(json.asText()), path, texts);
+          texts(MAPPER.readTree(json.asText()), place, texts);
         } catch (JsonProcessingException e) {
           // Only a text that starts like JSON
         }

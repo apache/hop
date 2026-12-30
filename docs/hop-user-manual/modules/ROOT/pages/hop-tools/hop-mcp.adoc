@@ -435,7 +435,7 @@ The proposal is for the file the object is saved to, `metadata/rdbms/warehouse.j
 The server refuses the object, without making a proposal, when:
 
 * it doesn't match the JSON schema of its type, or has a property the type doesn't have: Hop would leave that out;
-* a password holds anything but variable expressions, such as `${WAREHOUSE_PASSWORD}`, `%%WAREHOUSE_PASSWORD%%` or a variable resolver expression such as `#{vault:warehouse:password}`, also in a list such as the SSH jump hosts of a connection: no secret passes through the MCP client;
+* a password, or another secret that Hop GUI hides, holds anything but variable expressions, such as `${WAREHOUSE_PASSWORD}`, `%%WAREHOUSE_PASSWORD%%` or a variable resolver expression such as `#{vault:warehouse:password}`, also in a list such as the SSH jump hosts of a connection: no secret passes through the MCP client;
 * it names, in a property stored by name, a metadata object that doesn't exist: Hop would drop the property;
 * its name has a slash, a variable, a leading dot or leading or trailing spaces;
 * the project already has an object of that type with that name, in the folder of the type's key or of a legacy key: `propose_metadata_change` changes it, see <<_changing_a_metadata_object>>;
@@ -500,7 +500,7 @@ That goes for secrets too: the password of the connection above stays in it, and
 * A property that holds one plugin, such as `{"POSTGRESQL": {...}}`, gets another one when the changes also set the one it has to `null`.
 
 The proposal is made, shown and applied as the others are, see <<Proposals>> and <<_applying_a_proposal>>, with the same checks as a new object.
-The server refuses the changes, without making a proposal, when they don't fit the JSON schema of the type, name a property it doesn't have, give a password as anything but variable expressions, leave the object as it is or make one that Hop couldn't read back, and also when:
+The server refuses the changes, without making a proposal, when they don't fit the JSON schema of the type, name a property it doesn't have, give a password or another secret as anything but variable expressions, leave the object as it is or make one that Hop couldn't read back, and also when:
 
 * they hold `[redacted]`: leave that property out to keep the secret, see <<_redaction>>. A list or a URL is replaced as a whole, so one with a secret in it needs a variable expression in its place, or is changed in Hop GUI;
 * they give the object another name, which pipelines, workflows and other metadata objects refer to it by;
@@ -509,7 +509,7 @@ The server refuses the changes, without making a proposal, when they don't fit t
 
 The warnings of the proposal say what a diff doesn't:
 
-* The object keeps a secret and gets another address, such as a `hostname` or a `url`: Hop will send the secret there, so whoever agrees to the change should know the new address.
+* The object keeps a secret and gets another address, such as a `hostname`, a `url` or the value of a variable `DB_HOST`: Hop will send the secret there, so whoever agrees to the change should know the new address.
 * The file has something Hop doesn't save again, such as a property the type doesn't have.
 * The object is in the folder of a legacy key: applying moves it to the folder of the type's key, as Hop GUI does when it saves the object.
 
@@ -539,7 +539,9 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
 * In the diff and file of a proposal, and in the XML `get_transform` and `get_action` return, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
 Proposals, `get_transform` and `get_action` do serve the other settings of pipelines and workflows, such as SQL; leave *Propose tools* off when an MCP client may not see those.
-* In the JSON of a metadata object, in its proposals and in what `get_metadata_object` returns, a text is replaced by `[redacted]` when its key matches a pattern or its type marks it as a password, such as `apiKey` or `passphrase`, or when it is an option of a driver with the name of a secret, such as `PWD`.
+* In the JSON of a metadata object, in its proposals and in what `get_metadata_object` returns, a text is replaced by `[redacted]` when its key matches a pattern, or when its type marks it as a password or Hop GUI hides it, such as `apiKey` or `passphrase`.
+So is one with the name of a secret: an option of a driver, such as `PWD`, or a value in a list of names and values, such as that of a variable `DB_PASSWORD` in a run configuration.
+In a diff, a value whose name the diff leaves out is replaced, too.
 A text that only refers to variables stays: the person who reviews the proposal sees which variable holds the password.
 In the other texts, credentials are replaced: the user and password in a URL, such as `jdbc:mysql://[redacted]@db/sales`, and a value such as `password=[redacted]` in its options.
 A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
@@ -594,5 +596,5 @@ Install only plugins you trust.
 ==== What redaction covers
 
 See <<_redaction>> for how secrets are left out.
-Redaction goes by names, by Hop's encoded passwords and, in metadata objects, by what their type marks as a password: a secret anywhere else is served, such as a password in a description or in a SQL literal, or in a URL in a transform.
+Redaction goes by names, by Hop's encoded passwords and, in metadata objects, by what their type marks as a password or Hop GUI hides: a secret anywhere else is served, such as a password in a description or in a SQL literal, or in a URL in a transform.
 Results and errors of the tools that return project text go through the same redaction.

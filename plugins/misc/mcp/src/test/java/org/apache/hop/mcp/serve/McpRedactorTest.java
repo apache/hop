@@ -370,6 +370,130 @@ class McpRedactorTest {
   }
 
   @Test
+  void aValueWithTheNameOfASecretNextToItIsRedacted() {
+    String json =
+        """
+        {
+          "name": "local",
+          "configurationVariables": [
+            {
+              "name": "DB_PASSWORD",
+              "value": "s3cr3t",
+              "description": "Of the {warehouse}"
+            },
+            {
+              "value": "s3cr3t",
+              "key": "spark.hadoop.fs.s3a.secret.key"
+            },
+            {
+              "name": "API_TOKEN",
+              "value": "${TOKEN}"
+            },
+            {
+              "name": "X-Api-Key",
+              "value": ""
+            },
+            {
+              "name": "LOG_LEVEL",
+              "value": "Basic"
+            }
+          ],
+          "values": [
+            {
+              "value": "no name"
+            }
+          ],
+          "text": "[{\\"name\\":\\"DB_PASSWORD\\",\\"value\\":\\"s3cr3t\\"},{\\"name\\":\\"A\\",\\"value\\":\\"b\\"}]"
+        }""";
+    assertEquals(json.replace("s3cr3t", "[redacted]"), DEFAULT.redactJson(json));
+
+    // A pattern of the configuration tells one, too
+    json = "{\"name\": \"CLAVE_DB\", \"value\": \"s3cr3t\"}";
+    assertEquals(json, DEFAULT.redactJson(json));
+    assertEquals(json.replace("s3cr3t", "[redacted]"), new McpRedactor("*CLAVE*").redactJson(json));
+  }
+
+  @Test
+  void aValueInADiffIsRedactedByTheNameNextToIt() {
+    String diff =
+        """
+        --- a/local.json
+        +++ b/local.json
+        @@ -3,17 +3,17 @@
+             {
+               "name": "DB_PASSWORD",
+        -      "value": "s3cr3t-old",
+        +      "value": "s3cr3t-new",
+               "description": ""
+             },
+             {
+        -      "name": "LEVEL",
+        +      "name": "API_TOKEN",
+               "value": "s3cr3t-level",
+               "description": ""
+             },
+             {
+               "name": "LOG_LEVEL",
+        -      "value": "Basic"
+        +      "value": "Detailed"
+             }
+        """;
+    assertEquals(
+        """
+        --- a/local.json
+        +++ b/local.json
+        @@ -3,17 +3,17 @@
+             {
+               "name": "DB_PASSWORD",
+        -      "value": "[redacted]",
+        +      "value": "[redacted, changed]",
+               "description": ""
+             },
+             {
+        -      "name": "LEVEL",
+        +      "name": "API_TOKEN",
+               "value": "[redacted]",
+               "description": ""
+             },
+             {
+               "name": "LOG_LEVEL",
+        -      "value": "Basic"
+        +      "value": "Detailed"
+             }
+        """,
+        DEFAULT.redactJsonDiff(diff));
+  }
+
+  @Test
+  void aValueInADiffIsRedactedWhenItsNameIsLeftOut() {
+    // The hunks start after the name of a variable, and end before one
+    String diff =
+        """
+        --- a/local.json
+        +++ b/local.json
+        @@ -5,7 +5,7 @@
+               "value": "s3cr3t",
+             },
+             {
+        -      "name": "LEVEL",
+        +      "name": "LOG_LEVEL",
+               "value": "Basic",
+               "description": ""
+             },
+        @@ -45,7 +45,7 @@
+               "description": "",
+               "value": "Basic",
+               "name": "LOG_LEVEL"
+        -    },
+        +    }, {},
+             {
+               "description": "",
+               "value": "s3cr3t",
+        """;
+    assertEquals(diff.replace("s3cr3t", "[redacted]"), DEFAULT.redactJsonDiff(diff));
+  }
+
+  @Test
   void aChangedCredentialInAUrlShowsAsChanged() {
     String diff =
         """

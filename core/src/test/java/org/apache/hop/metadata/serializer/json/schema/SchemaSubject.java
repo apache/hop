@@ -24,6 +24,10 @@ import java.util.List;
 import java.util.Map;
 import lombok.Getter;
 import lombok.Setter;
+import org.apache.hop.core.gui.plugin.GuiElementType;
+import org.apache.hop.core.gui.plugin.GuiTableColumn;
+import org.apache.hop.core.gui.plugin.GuiTableColumnType;
+import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.metadata.api.HopMetadata;
 import org.apache.hop.metadata.api.HopMetadataBase;
 import org.apache.hop.metadata.api.HopMetadataProperty;
@@ -50,11 +54,32 @@ public class SchemaSubject extends HopMetadataBase implements IHopMetadata {
     MINUTES
   }
 
+  /** A row of a table in Hop GUI. */
+  @Getter
+  @Setter
+  public static class Header {
+    @GuiTableColumn(type = GuiTableColumnType.TEXT)
+    @HopMetadataProperty
+    private String name;
+
+    /** Hidden in Hop GUI, but stored as it is. */
+    @GuiTableColumn(type = GuiTableColumnType.TEXT, password = true)
+    @HopMetadataProperty
+    private String value;
+  }
+
   @HopMetadataProperty(key = "server_host", description = "The host to connect to")
   private String hostname;
 
   @HopMetadataProperty(password = true, description = "The password of the account")
   private String password;
+
+  /** Hidden in Hop GUI, but stored as it is. */
+  @GuiWidgetElement(type = GuiElementType.TEXT, password = true)
+  @HopMetadataProperty
+  private String apiKey;
+
+  @HopMetadataProperty private List<Header> headers;
 
   @HopMetadataProperty private int port;
 

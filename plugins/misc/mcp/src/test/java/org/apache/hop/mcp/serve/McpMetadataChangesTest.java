@@ -45,6 +45,7 @@ import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.logging.LogChannel;
+import org.apache.hop.core.variables.DescribedVariable;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.McpTestEnvironment;
@@ -57,6 +58,7 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.serializer.json.JsonMetadataProvider;
 import org.apache.hop.metadata.serializer.json.JsonMetadataSerializer;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
+import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -249,6 +251,101 @@ class McpMetadataChangesTest {
     assertEquals("[redacted]", shown.at("/headers/0/value").asText());
     assertEquals("https://b.example.com", shown.at("/endpoints/1").asText());
     assertFalse(shown.toString().contains("horse"), shown.toString());
+  }
+
+  @Test
+  void aSecretThatOnlyHopGuiHidesIsOneToo() throws Exception {
+    McpTestMetadata object = testObject("api");
+    object.setApiKey(null);
+    object.setCertificate(SECRET);
+    object.setUrl("https://a.example.com");
+    projectProvider.getSerializer(McpTestMetadata.class).save(object);
+
+    JsonNode shown = get("mcp-test-metadata", "api").path("object");
+    assertEquals("[redacted]", shown.path("certificate").asText());
+    assertFalse(shown.toString().contains(SECRET), shown.toString());
+
+    Map<String, Object> proposal =
+        change("mcp-test-metadata", "api", Map.of("url", "https://b.example.com"));
+    assertTrue(
+        proposal
+            .get("warnings")
+            .toString()
+            .contains("keeps its secret (certificate) and gets another address (url)"),
+        proposal.toString());
+    Map<String, Object> served = proposeTools.getProposal(Map.of("id", proposal.get("id")));
+    assertTrue(served.get("file").toString().contains("\"certificate\": \"[redacted]\""));
+    assertFalse((proposal + " " + served).contains(SECRET), served.toString());
+
+    String message = refused("mcp-test-metadata", "api", Map.of("certificate", "literal"));
+    assertTrue(message.contains("/certificate: a secret only takes a variable"), message);
+    Map<String, Object> created =
+        Map.of(
+            "type", "mcp-test-metadata", "object", Map.of("name", "b", "certificate", "literal"));
+    IAgentToolContext context = proposeTools.agentContext(McpMetadataTools.PROPOSE_METADATA_OBJECT);
+    message =
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new McpProposeMetadataObjectTool().call(created, context))
+            .getMessage();
+    assertTrue(message.contains("/certificate: a secret only takes a variable"), message);
+
+    apply(change("mcp-test-metadata", "api", Map.of("certificate", "${CERTIFICATE}")));
+    assertEquals(
+        "${CERTIFICATE}", get("mcp-test-metadata", "api").at("/object/certificate").asText());
+  }
+
+  @Test
+  void aVariableWithTheNameOfASecretKeepsItsValueToItself() throws Exception {
+    PipelineRunConfiguration object = new PipelineRunConfiguration();
+    object.setName("local");
+    object.setConfigurationVariables(
+        List.of(
+            new DescribedVariable("DB_HOST", "db1", ""),
+            new DescribedVariable("DB_PASSWORD", SECRET, ""),
+            new DescribedVariable("DB_USER", "loader", "")));
+    projectProvider.getSerializer(PipelineRunConfiguration.class).save(object);
+
+    JsonNode variables =
+        get("pipeline-run-configuration", "local").at("/object/configurationVariables");
+    assertEquals("db1", variables.at("/0/value").asText());
+    assertEquals("[redacted]", variables.at("/1/value").asText());
+    assertEquals("loader", variables.at("/2/value").asText());
+
+    // The list is replaced as a whole: what it held is in the diff, too
+    String message =
+        refused(
+            "pipeline-run-configuration",
+            "local",
+            Map.of("configurationVariables", JSON.convertValue(variables, List.class)));
+    assertTrue(message.contains("'changes' holds [redacted]"), message);
+    List<Map<String, String>> replaced =
+        List.of(
+            Map.of("name", "DB_PASSWORD", "value", "${WAREHOUSE_PASSWORD}"),
+            Map.of("name", "DB_HOST", "value", "db1"));
+    Map<String, Object> proposal =
+        change("pipeline-run-configuration", "local", Map.of("configurationVariables", replaced));
+    String diff = (String) proposal.get("diff");
+    assertTrue(diff.contains("-      \"value\": \"[redacted]\""), diff);
+    assertTrue(diff.contains("\"value\": \"${WAREHOUSE_PASSWORD}\""), diff);
+    assertFalse(diff.contains(SECRET), diff);
+    assertFalse(proposal.containsKey("warnings"), proposal.toString());
+    apply(proposal);
+
+    // And it goes where the variables next to it say, wherever they are in the list
+    proposal =
+        change(
+            "pipeline-run-configuration",
+            "local",
+            Map.of(
+                "configurationVariables",
+                List.of(Map.of("name", "DB_HOST", "value", "db2"), replaced.get(0))));
+    assertTrue(
+        proposal
+            .get("warnings")
+            .toString()
+            .contains("keeps its secret (DB_PASSWORD) and gets another address (DB_HOST)"),
+        proposal.toString());
   }
 
   @Test
@@ -569,6 +666,35 @@ class McpMetadataChangesTest {
       Map<String, Object> proposal = change("rdbms", "warehouse", sqlite(settings));
       assertFalse(proposal.containsKey("warnings"), proposal.toString());
     }
+  }
+
+  @Test
+  void anAddressInAListOrOfAClusterIsOneToo() throws Exception {
+    McpTestMetadata object = testObject("api");
+    object.setEndpoints(List.of("https://a", "https://b"));
+    object.setClusterNodes("a:6379,b:6379");
+    projectProvider.getSerializer(McpTestMetadata.class).save(object);
+
+    for (Map.Entry<String, Object> address :
+        Map.<String, Object>of(
+                "endpoints", List.of("https://a", "https://c"), "clusterNodes", "a:6379,c:6379")
+            .entrySet()) {
+      String warnings =
+          change("mcp-test-metadata", "api", Map.of(address.getKey(), address.getValue()))
+              .get("warnings")
+              .toString();
+      assertTrue(
+          warnings.contains(
+              "The object keeps its secret (apiKey) and gets another address ("
+                  + address.getKey()
+                  + ")"),
+          warnings);
+    }
+
+    // One it had is no other address, wherever it is in the list
+    Map<String, Object> proposal =
+        change("mcp-test-metadata", "api", Map.of("endpoints", List.of("https://b")));
+    assertFalse(proposal.containsKey("warnings"), proposal.toString());
   }
 
   @Test
