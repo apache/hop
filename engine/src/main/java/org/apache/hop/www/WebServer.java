@@ -184,7 +184,7 @@ public class WebServer {
           hashLoginService = new HashLoginService("Hop");
           UserStore userStore = new UserStore();
           userStore.addUser(
-              hopServer.getUsername(),
+              LoginEncoding.decode(hopServer.getUsername()),
               new Password(LoginEncoding.decode(hopServer.getPassword())),
               new String[] {"default"});
           hashLoginService.setUserStore(userStore);

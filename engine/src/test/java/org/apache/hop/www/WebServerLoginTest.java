@@ -78,6 +78,23 @@ class WebServerLoginTest {
     assertEquals(UNAUTHORIZED, statusFor("cluster", "contraseÃ±a", StandardCharsets.UTF_8));
   }
 
+  /** Written this way, a name and a password worked before they were read in UTF-8. */
+  @Test
+  void aConfigurationInLatin1StillWorks() throws Exception {
+    startServer("muÃ±oz", "contraseÃ±a", null);
+
+    assertEquals(OK, statusFor("muñoz", PASSWORD, StandardCharsets.UTF_8));
+    assertEquals(UNAUTHORIZED, statusFor("muñoz", "secret", StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void aNameOfTheConfigurationCanBeOutsideOfAscii() throws Exception {
+    startServer("muñoz", PASSWORD, null);
+
+    assertEquals(OK, statusFor("muñoz", PASSWORD, StandardCharsets.UTF_8));
+    assertEquals(OK, statusFor("muñoz", PASSWORD, StandardCharsets.ISO_8859_1));
+  }
+
   /** Python's requests is one of these. */
   @Test
   void aClientThatSendsLatin1StillGetsIn() throws Exception {
@@ -108,10 +125,12 @@ class WebServerLoginTest {
             + PASSWORD
             + ",default\nescaped: contrase\\u00f1a,default\nmd5: MD5:"
             + DigestUtils.md5Hex(PASSWORD)
+            + ",default\nñandú: MD5:"
+            + DigestUtils.md5Hex(PASSWORD)
             + ",default\nascii: secret,default\n");
     startServer(null, file);
 
-    for (String user : new String[] {"encrypted", "plain", "muñoz", "escaped", "md5"}) {
+    for (String user : new String[] {"encrypted", "plain", "muñoz", "escaped", "md5", "ñandú"}) {
       assertEquals(OK, statusFor(user, PASSWORD, StandardCharsets.UTF_8), user);
       assertEquals(UNAUTHORIZED, statusFor(user, "secret", StandardCharsets.UTF_8), user);
     }
@@ -133,8 +152,12 @@ class WebServerLoginTest {
 
   /** With a password in the configuration, or else with a password file. */
   private void startServer(String password, Path passwordFile) throws Exception {
+    startServer("cluster", password, passwordFile);
+  }
+
+  private void startServer(String user, String password, Path passwordFile) throws Exception {
     HopServerConfig serverConfig =
-        new HopServerConfig(new HopServerMeta("test", HOST_NAME, "0", "cluster", password));
+        new HopServerConfig(new HopServerMeta("test", HOST_NAME, "0", user, password));
     PipelineMap pipelineMap = new PipelineMap();
     pipelineMap.setHopServerConfig(serverConfig);
     WorkflowMap workflowMap = new WorkflowMap();

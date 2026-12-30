@@ -157,7 +157,8 @@ OBF:1s3g1s3i1s3k1s3m
 ====
 
 Hop server reads the password file `pwd/hop.pwd` as UTF-8.
-The names and passwords in it can hold any character, such as `contraseña`, obfuscated or not.
+The names and passwords in it can hold letters outside of ASCII, such as `contraseña`.
+Obfuscate a password that has a comma or a backslash.
 
 == Notes about using hop-encrypt on Windows
 

@@ -76,6 +76,8 @@ final class LoginEncoding {
     return new PropertyUserStore() {
       @Override
       public void addUser(String username, Credential credential, String[] roles) {
+        // The login as it was sent finds the user as it was read
+        super.addUser(username, credential, roles);
         super.addUser(
             decode(username),
             credential instanceof Password password
