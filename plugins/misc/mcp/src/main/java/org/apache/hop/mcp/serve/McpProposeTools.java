@@ -103,6 +103,9 @@ public final class McpProposeTools {
    */
   private final McpFileTools fileTools;
 
+  /** get_execution_log: what a run logged can quote the settings these tools serve. */
+  private final McpExecutionTools executionTools;
+
   /** Whose proposals these tools make, get and list; null for the one client over STDIO. */
   private final String owner;
 
@@ -172,6 +175,8 @@ public final class McpProposeTools {
     this.proposals = proposals;
     this.fileTools =
         new McpFileTools(projectHome, excludedFiles, variables, metadataProvider, redactor);
+    this.executionTools =
+        new McpExecutionTools(projectHome, excludedFiles, variables, metadataProvider, redactor);
     this.owner = null;
   }
 
@@ -184,6 +189,7 @@ public final class McpProposeTools {
     this.redactor = tools.redactor;
     this.proposals = tools.proposals;
     this.fileTools = tools.fileTools;
+    this.executionTools = tools.executionTools;
     this.owner = owner;
     this.projectName = tools.projectName;
     this.agentTools = tools.agentTools;
@@ -305,6 +311,7 @@ public final class McpProposeTools {
             redactor,
             arguments -> listProposals()));
     tools.addAll(fileTools.specifications(jsonMapper));
+    tools.add(executionTools.logSpecification(jsonMapper));
     return tools;
   }
 

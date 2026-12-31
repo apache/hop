@@ -70,10 +70,14 @@ public class ActionMysqlBulkFile extends ActionBase {
   public static final String CONST_ACTION_MYSQL_BULK_FILE_ERROR_LABEL =
       "ActionMysqlBulkFile.Error.Label";
 
-  @HopMetadataProperty(key = "tablename")
+  @HopMetadataProperty(
+      key = "tablename",
+      hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TABLE)
   private String tableName;
 
-  @HopMetadataProperty(key = "schemaname")
+  @HopMetadataProperty(
+      key = "schemaname",
+      hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_SCHEMA)
   private String schemaName;
 
   @HopMetadataProperty(key = "filename")

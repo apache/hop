@@ -180,7 +180,6 @@ public class HopGuiWorkflowGridDelegate {
                     // This happens is the rest of the window is not yet disposed.
                     // We ARE running in a different thread after all.
                     //
-                    // TODO: add a "auto refresh" check box somewhere
                     if (!wTree.isDisposed()) {
                       refreshTreeTable();
                     }

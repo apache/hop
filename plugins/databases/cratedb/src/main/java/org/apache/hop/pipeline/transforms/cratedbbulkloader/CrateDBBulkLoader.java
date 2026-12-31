@@ -215,7 +215,8 @@ public class CrateDBBulkLoader extends BaseTransform<CrateDBBulkLoaderMeta, Crat
    */
   private void endOfStream() throws HopException {
     if (!data.rowsReceived) {
-      if (meta.isTruncateTable() && !meta.isOnlyWhenHaveRows()) {
+      // A pipeline that was stopped, or in which another transform failed, isn't one without rows
+      if (!isStopped() && meta.isTruncateTable() && !meta.isOnlyWhenHaveRows()) {
         truncateTable();
       }
       return;

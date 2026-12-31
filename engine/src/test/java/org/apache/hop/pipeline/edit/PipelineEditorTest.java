@@ -49,6 +49,7 @@ import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.edit.PipelineEdit.AddHop;
 import org.apache.hop.pipeline.edit.PipelineEdit.AddNote;
 import org.apache.hop.pipeline.edit.PipelineEdit.AddTransform;
+import org.apache.hop.pipeline.edit.PipelineEdit.ArrangeTransforms;
 import org.apache.hop.pipeline.edit.PipelineEdit.ChangeHop;
 import org.apache.hop.pipeline.edit.PipelineEdit.ConfigureTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.DeleteHop;
@@ -58,6 +59,7 @@ import org.apache.hop.pipeline.edit.PipelineEdit.ReplaceTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.SetTransformLocation;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
@@ -545,6 +547,37 @@ class PipelineEditorTest {
     assertEquals(List.of("changed Check"), undo.records);
   }
 
+  /**
+   * The element of a transform doesn't have its error handling. Without that, the hop to where the
+   * failed rows go would get a part of the rows that didn't fail.
+   */
+  @Test
+  void replaceKeepsTheErrorHandling() throws Exception {
+    PipelineMeta pipelineMeta = pipeline("Check", "Good", "Bad");
+    PipelineEditor.apply(
+        pipelineMeta,
+        List.of(new AddHop("Check", "Good", true), new AddHop("Check", "Bad", true)),
+        null);
+    TransformMeta check = pipelineMeta.findTransform("Check");
+    TransformErrorMeta errorMeta = new TransformErrorMeta(check, pipelineMeta.findTransform("Bad"));
+    errorMeta.setEnabled(true);
+    errorMeta.setMaxErrors("100");
+    check.setTransformErrorMeta(errorMeta);
+    List<PipelineEdit> edits =
+        List.of(new ReplaceTransform("Check", transformXml("Dummy", "Other")));
+
+    String proposed = PipelineEditor.dryRun(pipelineMeta, edits, null);
+    assertTrue(proposed.contains("<source_transform>Check</source_transform>"), proposed);
+    assertTrue(proposed.contains("<target_transform>Bad</target_transform>"), proposed);
+    assertTrue(proposed.contains("<max_errors>100</max_errors>"), proposed);
+
+    PipelineEditor.apply(pipelineMeta, edits, null);
+    errorMeta = pipelineMeta.findTransform("Check").getTransformErrorMeta();
+    assertNotNull(errorMeta);
+    assertTrue(errorMeta.isEnabled());
+    assertEquals("Bad", errorMeta.getTargetTransform().getName());
+  }
+
   @Test
   void replaceWithAnotherPluginIsBlocked() throws Exception {
     PipelineMeta pipelineMeta = pipeline("Check");
@@ -603,6 +636,90 @@ class PipelineEditorTest {
     assertEquals(new Point(10, 20), note.getLocation());
     assertEquals(200, note.getWidth());
     assertEquals(List.of("moved A", "added note +"), undo.records);
+  }
+
+  @Test
+  void arrangePutsTheTransformsInTheOrderOfTheirHops() throws Exception {
+    PipelineMeta pipelineMeta = pipeline("C", "A");
+    pipelineMeta.addNote(new NotePadMeta("Sorts the orders", 110, 160, 100, 20));
+    pipelineMeta.addNote(new NotePadMeta("Far away", 3000, 3000, 100, 20));
+    Recorder undo = new Recorder();
+
+    PipelineEditor.apply(
+        pipelineMeta,
+        List.of(
+            new AddTransform("B", "Dummy", 0, 0, null, null),
+            new AddHop("A", "B", true),
+            new AddHop("B", "C", false),
+            new ArrangeTransforms(List.of())),
+        null,
+        undo);
+
+    Point a = pipelineMeta.findTransform("A").getLocation();
+    Point b = pipelineMeta.findTransform("B").getLocation();
+    Point c = pipelineMeta.findTransform("C").getLocation();
+    assertTrue(a.x < b.x && b.x < c.x, a + " " + b + " " + c);
+    assertEquals(List.of(a.y, a.y), List.of(b.y, c.y));
+    // The note next to C goes along with it, the other one stays
+    Point note = pipelineMeta.getNote(0).getLocation();
+    assertTrue(note.x >= c.x && note.y > c.y, c + " " + note);
+    assertEquals(new Point(3000, 3000), pipelineMeta.getNote(1).getLocation());
+    assertEquals(
+        List.of("added B", "added A->B +", "added B->C +", "moved C +", "moved note +"),
+        undo.records);
+  }
+
+  @Test
+  void arrangeCanLeaveTheOtherTransformsWhereTheyAre() throws Exception {
+    PipelineMeta pipelineMeta = pipeline("mine", "B", "A");
+    pipelineMeta.findTransform("B").setLocation(400, 304);
+    pipelineMeta.findTransform("A").setLocation(400, 304);
+    hop(pipelineMeta, "mine", "A");
+    hop(pipelineMeta, "A", "B");
+    List<Object> moved = new ArrayList<>();
+
+    PipelineEditor.apply(
+        pipelineMeta,
+        List.of(new ArrangeTransforms(List.of("B", " a "))),
+        null,
+        new Recorder() {
+          @Override
+          public void moved(
+              Object[] objects,
+              int[] positions,
+              Point[] previous,
+              Point[] current,
+              boolean nextAlso) {
+            super.moved(objects, positions, previous, current, nextAlso);
+            moved.addAll(
+                List.of(Arrays.toString(positions), List.of(previous), List.of(current), nextAlso));
+          }
+        });
+
+    assertEquals(new Point(100, 100), pipelineMeta.findTransform("mine").getLocation());
+    assertEquals(new Point(400, 304), pipelineMeta.findTransform("A").getLocation());
+    Point b = pipelineMeta.findTransform("B").getLocation();
+    assertTrue(b.x > 400 && b.y == 304, b.toString());
+    assertEquals(List.of("[1]", List.of(new Point(400, 304)), List.of(b), false), moved);
+  }
+
+  @Test
+  void arrangeNeedsTransformsThatExistByThen() {
+    PipelineMeta pipelineMeta = pipeline("A");
+    List<PipelineEdit> edits =
+        List.of(
+            new ArrangeTransforms(List.of("A", "B")),
+            new AddTransform("B", "Dummy", 0, 0, null, null),
+            new ArrangeTransforms(List.of("A", "B")));
+
+    List<EditCheck> checks = PipelineEditor.check(pipelineMeta, edits, null);
+
+    assertEquals("Transform not found: B", checks.get(0).message());
+    assertFalse(checks.get(2).blocked());
+    HopException e =
+        assertThrows(HopException.class, () -> PipelineEditor.apply(pipelineMeta, edits, null));
+    assertTrue(e.getMessage().contains("Transform not found: B"), e.getMessage());
+    assertEquals(1, pipelineMeta.nrTransforms());
   }
 
   @Test

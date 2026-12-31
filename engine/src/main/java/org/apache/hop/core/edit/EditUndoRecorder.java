@@ -19,7 +19,10 @@ package org.apache.hop.core.edit;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiConsumer;
+import java.util.stream.IntStream;
+import org.apache.hop.core.gui.IGuiPosition;
 import org.apache.hop.core.gui.Point;
 
 /**
@@ -51,6 +54,45 @@ public final class EditUndoRecorder {
   public void moved(Object[] objects, int[] positions, Point[] previous, Point[] current) {
     records.add(
         (listener, nextAlso) -> listener.moved(objects, positions, previous, current, nextAlso));
+  }
+
+  /**
+   * Run a layout and record what it moved.
+   *
+   * @param nodes the transforms or actions, as the pipeline or workflow lists them
+   * @param notes its notes
+   */
+  public void arranged(
+      List<? extends IGuiPosition> nodes, List<? extends IGuiPosition> notes, Runnable layout) {
+    List<Point> nodesBefore = locations(nodes);
+    List<Point> notesBefore = locations(notes);
+    layout.run();
+    moved(nodes, nodesBefore);
+    moved(notes, notesBefore);
+  }
+
+  private void moved(List<? extends IGuiPosition> objects, List<Point> before) {
+    List<Point> after = locations(objects);
+    int[] positions =
+        IntStream.range(0, objects.size())
+            .filter(i -> !Objects.equals(before.get(i), after.get(i)))
+            .toArray();
+    if (positions.length > 0) {
+      moved(
+          IntStream.of(positions).mapToObj(objects::get).toArray(),
+          positions,
+          IntStream.of(positions).mapToObj(before::get).toArray(Point[]::new),
+          IntStream.of(positions).mapToObj(after::get).toArray(Point[]::new));
+    }
+  }
+
+  private static List<Point> locations(List<? extends IGuiPosition> objects) {
+    List<Point> locations = new ArrayList<>();
+    for (IGuiPosition object : objects) {
+      Point location = object.getLocation();
+      locations.add(location == null ? null : new Point(location.x, location.y));
+    }
+    return locations;
   }
 
   /** The number of records kept. */

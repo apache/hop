@@ -450,7 +450,6 @@ public class PipelineExecutor extends BaseTransform<PipelineExecutorMeta, Pipeli
   @VisibleForTesting
   void discardLogLines(PipelineExecutorData pipelineExecutorData) {
     // Keep the strain on the logging back-end conservative.
-    // TODO: make this optional/user-defined later
     IPipelineEngine<PipelineMeta> executorPipeline = pipelineExecutorData.getExecutorPipeline();
     if (executorPipeline != null) {
       HopLogStore.discardLines(executorPipeline.getLogChannelId(), false);

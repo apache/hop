@@ -41,3 +41,11 @@ The Beam Bigtable input transform can be used to input data from link:https://cl
 | Target Hop data type    | The data type for the corresponding field in Hop.
 | Target field name       | The name of the target field in Hop where the column value will be stored.
 |===
+
+== Samples
+
+The samples project has `beam/beam-bigtable-input.hpl`, which reads the table `customers` of the instance `apache-hop-it` in the project `apache-hop`.
+The row key goes to the field `key`, and the columns `lastName`, `firstName`, `zipCode`, `city`, `birthdate`, `street`, `housenr`, `stateCode` and `state` to String fields with the same names. A column is found by its qualifier, in any column family.
+Change the project, instance and table to your own, set up Google Cloud application default credentials, and run it with a Beam run configuration.
+
+To try it without a Google Cloud project, use the link:https://cloud.google.com/bigtable/docs/emulator[Bigtable emulator]. Start the emulator, set the environment variable `BIGTABLE_EMULATOR_HOST` to its host and port, for example `localhost:8086`, before you start Hop, and create the table in the emulator. With the Direct run configuration the transform then reads from the emulator, without credentials, whatever the project and instance ID.

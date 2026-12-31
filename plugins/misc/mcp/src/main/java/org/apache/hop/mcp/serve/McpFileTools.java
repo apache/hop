@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.vfs.HopVfs;
@@ -34,11 +35,12 @@ import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionMeta;
 
 /**
- * The get_transform, get_action and get_metadata_object tools of the {@code propose} scope: the XML
- * of one transform or action of a pipeline or workflow of the active project, as Hop writes it and
- * as replace_transform and replace_action take it, and the JSON of one metadata object, as
- * propose_metadata_change takes it. They read the file as it is now, not as the harvest found it,
- * and change nothing. What they return goes through the {@link McpRedactor} first.
+ * The tools of the {@code propose} scope that read the files of the active project: get_transform
+ * and get_action give the XML of one transform or action, as Hop writes it and as replace_transform
+ * and replace_action take it, get_metadata_object gives the JSON of one metadata object, as
+ * propose_metadata_change takes it, and compare_files tells how two pipelines or workflows differ.
+ * They read a file as it is now, not as the harvest found it, and change nothing. What they return
+ * goes through the {@link McpRedactor} first.
  *
  * <p>They are propose tools, not read tools, because they serve settings, such as SQL or a URL: the
  * read tools serve what a harvest stores, which holds no values, and only proposals show settings.
@@ -47,8 +49,10 @@ public final class McpFileTools {
   public static final String GET_TRANSFORM = "get_transform";
   public static final String GET_ACTION = "get_action";
   public static final String GET_METADATA_OBJECT = "get_metadata_object";
+  public static final String COMPARE_FILES = "compare_files";
 
   private static final String PATH = "path";
+  private static final String OTHER_PATH = "otherPath";
   private static final String NAME = "name";
 
   private final String projectHome;
@@ -80,6 +84,31 @@ public final class McpFileTools {
   /** The tools. */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     return List.of(
+        McpTools.projectSpecification(
+            jsonMapper,
+            COMPARE_FILES,
+            "Compare two pipelines, or two workflows, of the active Hop project as they are now:"
+                + " the transforms or actions and the hops that only one of them has, those that"
+                + " only have another name, and a diff from 'path' to 'otherPath' of each one that"
+                + " differs and of the other settings, such as the parameters. Where something is"
+                + " on the canvas doesn't count, nor who saved the files and when. A secret shows"
+                + " as [redacted], or as [redacted, changed] when it differs. Give 'name' to"
+                + " compare one transform or action only.",
+            """
+            {"type": "object",
+             "properties": {
+               "path": {"type": "string",
+                 "description": "The one file, relative to the project home, such as load/orders.hpl"},
+               "otherPath": {"type": "string",
+                 "description": "The other file, of the same type"},
+               "name": {"type": "string",
+                 "description": "The name of a transform or action that both have; leave it out to compare all of the files"}},
+             "required": ["path", "otherPath"]}
+            """,
+            McpTools.READ_ONLY,
+            null,
+            redactor,
+            this::compareFiles),
         McpTools.projectSpecification(
             jsonMapper,
             GET_TRANSFORM,
@@ -145,14 +174,9 @@ public final class McpFileTools {
   }
 
   Map<String, Object> getTransform(Map<String, Object> arguments) throws HopException {
-    McpProposeTools.ProjectFile file = file(arguments, McpProposeTools.PIPELINE_EXTENSION);
+    McpProposeTools.ProjectFile file = file(arguments, PATH, McpProposeTools.PIPELINE_EXTENSION);
     String name = McpTools.text(arguments, NAME);
-    PipelineMeta pipelineMeta;
-    try {
-      pipelineMeta = new PipelineMeta(HopVfs.getFilename(file.file()), metadataProvider, variables);
-    } catch (Exception e) {
-      throw new HopException("Unable to read pipeline '" + file.path() + "'", e);
-    }
+    PipelineMeta pipelineMeta = pipeline(file);
     TransformMeta transform = pipelineMeta.findTransform(name.trim());
     if (transform == null) {
       throw new IllegalArgumentException(
@@ -167,14 +191,9 @@ public final class McpFileTools {
   }
 
   Map<String, Object> getAction(Map<String, Object> arguments) throws HopException {
-    McpProposeTools.ProjectFile file = file(arguments, McpProposeTools.WORKFLOW_EXTENSION);
+    McpProposeTools.ProjectFile file = file(arguments, PATH, McpProposeTools.WORKFLOW_EXTENSION);
     String name = McpTools.text(arguments, NAME);
-    WorkflowMeta workflowMeta;
-    try {
-      workflowMeta = new WorkflowMeta(variables, HopVfs.getFilename(file.file()), metadataProvider);
-    } catch (Exception e) {
-      throw new HopException("Unable to read workflow '" + file.path() + "'", e);
-    }
+    WorkflowMeta workflowMeta = workflow(file);
     ActionMeta action = workflowMeta.findAction(name.trim());
     if (action == null) {
       throw new IllegalArgumentException(
@@ -204,12 +223,54 @@ public final class McpFileTools {
         redactor);
   }
 
-  /** A pipeline or workflow of the project that exists and may be read. */
-  private McpProposeTools.ProjectFile file(Map<String, Object> arguments, String extension)
-      throws HopException {
+  Map<String, Object> compareFiles(Map<String, Object> arguments) throws HopException {
+    boolean pipelines =
+        Strings.CI.endsWith(
+            McpTools.text(arguments, PATH).trim(), McpProposeTools.PIPELINE_EXTENSION);
+    String extension =
+        pipelines ? McpProposeTools.PIPELINE_EXTENSION : McpProposeTools.WORKFLOW_EXTENSION;
+    McpProposeTools.ProjectFile file = file(arguments, PATH, extension);
+    McpProposeTools.ProjectFile other = file(arguments, OTHER_PATH, extension);
+    String xml = pipelines ? pipeline(file).getXml(variables) : workflow(file).getXml(variables);
+    String otherXml =
+        pipelines ? pipeline(other).getXml(variables) : workflow(other).getXml(variables);
+    McpFileComparison comparison = new McpFileComparison(redactor);
+    Object name = arguments.get(NAME);
+    Map<String, Object> differences =
+        name == null || StringUtils.isBlank(name.toString())
+            ? comparison.compare(xml, otherXml)
+            : comparison.compare(xml, otherXml, name.toString().trim());
+
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put(PATH, file.path());
+    result.put(OTHER_PATH, other.path());
+    result.put("same", differences.isEmpty());
+    result.putAll(differences);
+    return result;
+  }
+
+  private PipelineMeta pipeline(McpProposeTools.ProjectFile file) throws HopException {
+    try {
+      return new PipelineMeta(HopVfs.getFilename(file.file()), metadataProvider, variables);
+    } catch (Exception e) {
+      throw new HopException("Unable to read pipeline '" + file.path() + "'", e);
+    }
+  }
+
+  private WorkflowMeta workflow(McpProposeTools.ProjectFile file) throws HopException {
+    try {
+      return new WorkflowMeta(variables, HopVfs.getFilename(file.file()), metadataProvider);
+    } catch (Exception e) {
+      throw new HopException("Unable to read workflow '" + file.path() + "'", e);
+    }
+  }
+
+  /** A pipeline or workflow of the project that exists and may be read, by an argument. */
+  private McpProposeTools.ProjectFile file(
+      Map<String, Object> arguments, String argument, String extension) throws HopException {
     McpProposeTools.ProjectFile file =
         McpProposeTools.projectFile(
-            projectHome, excludedFiles, variables, McpTools.text(arguments, PATH), extension);
+            projectHome, excludedFiles, variables, McpTools.text(arguments, argument), extension);
     try {
       if (!file.file().isFile()) {
         throw new IllegalArgumentException("'" + file.path() + "' doesn't exist");

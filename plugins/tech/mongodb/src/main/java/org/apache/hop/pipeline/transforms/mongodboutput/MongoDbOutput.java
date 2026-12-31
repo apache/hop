@@ -279,15 +279,6 @@ public class MongoDbOutput extends BaseTransform<MongoDbOutputMeta, MongoDbOutpu
     while (retrys <= writeRetries && !isStopped()) {
       UpdateResult result = null;
       try {
-        // TODO It seems that doing an update() via a secondary node does not
-        // generate any sort of exception or error result! (at least via
-        // driver version 2.11.1). Pipeline completes successfully
-        // but no updates are made to the collection.
-        // This is unlike doing an insert(), which generates
-        // a MongoException if you are not talking to the primary. So we need
-        // some logic to check whether or not the connection configuration
-        // contains the primary in the replica set and give feedback if it
-        // doesnt
         try {
           result =
               data.getCollection()

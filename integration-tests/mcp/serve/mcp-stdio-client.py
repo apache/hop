@@ -36,11 +36,12 @@ import threading
 TIMEOUT = 120
 # The last one is a password the propose run gives as a value, which the server refuses
 SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretValue"]
-READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema", "get_metadata_schema",
-              "validate_file"]
+READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema",
+              "get_documentation", "get_metadata_schema",
+              "validate_file", "list_executions", "get_execution"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_change",
-                 "propose_metadata_object", "get_proposal", "list_proposals", "get_transform",
-                 "get_action", "get_metadata_object"]
+                 "propose_metadata_object", "get_proposal", "list_proposals", "compare_files",
+                 "get_transform", "get_action", "get_metadata_object", "get_execution_log"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
@@ -172,6 +173,7 @@ def propose(client, tools):
           "list_proposals lists the proposal: %s" % listed)
 
     read_parts(client)
+    execution_log(client)
 
     # The XML get_transform returns is what replace_transform takes: replacing a transform with it
     # changes nothing, and a change to it is proposed
@@ -241,6 +243,26 @@ def propose(client, tools):
     check(not error and created["diff"].startswith("--- /dev/null\n+++ b/subject/new-pipeline.hpl"),
           "a new pipeline is proposed: %s" % created)
 
+    # Instead of a place for every transform or action, the edits can end with one that arranges them
+    for tool, part, plugin, arranged in [
+            ("propose_pipeline_change", "transform", "Dummy", "subject/arranged.hpl"),
+            ("propose_workflow_change", "action", "DUMMY", "subject/arranged.hwf")]:
+        added = [{"op": "add_%s" % part, "name": name, "pluginId": plugin, "x": 0, "y": 0}
+                 for name in ["Third", "First", "Second"]]
+        hops = [{"op": "add_hop", "from": "First", "to": "Second"},
+                {"op": "add_hop", "from": "Second", "to": "Third"}]
+        error, laid_out = client.call(tool, {
+            "path": arranged, "create": True, "edits": added + hops + [{"op": "arrange_%ss" % part}]})
+        diff = str(laid_out) if error else laid_out["diff"]
+        third, first, second = ([int(x) for x in re.findall(r"<xloc>(\d+)</xloc>", diff)] + [0] * 3)[:3]
+        check(not error and first < second < third,
+              "arrange_%ss puts them in the order of their hops: %s" % (part, diff))
+        error, message = client.call(tool, {
+            "path": arranged, "create": True,
+            "edits": added + [{"op": "arrange_%ss" % part, "names": ["First", "Fourth"]}]})
+        check(error and "Edit 4 (arrange_%ss)" % part in message and "Fourth" in message,
+              "and refuses one that isn't there: %s" % message)
+
     error, workflow = client.call("propose_workflow_change", {
         "path": "subject/run-load.hwf",
         "edits": [{"op": "add_action", "name": "Success", "pluginId": "SUCCESS", "x": 500, "y": 100},
@@ -287,6 +309,7 @@ def propose(client, tools):
 
     change_metadata(client)
     component_schemas(client)
+    documentation(client)
 
 
 def change_metadata(client):
@@ -334,9 +357,15 @@ def change_metadata(client):
 
 
 # Text keys whose setter takes only some values, and throws on others
+
+
+# Text keys whose setter takes only some values, and throws on others or keeps what there was
 SAMPLES = {("SnowflakeBulkLoader", "data_type"): "csv",
            ("SnowflakeBulkLoader", "location_type"): "user",
-           ("SnowflakeBulkLoader", "on_error"): "abort"}
+           ("SnowflakeBulkLoader", "on_error"): "abort",
+           ("MailInput", "valueimaplist"): "imaplistnew",
+           ("ZipFile", "operation_type"): "move",
+           ("SNMP_TRAP", "targettype"): "community"}
 
 
 def sample(plugin_id, prop):
@@ -350,6 +379,21 @@ def sample(plugin_id, prop):
         prop["type"]) or prop["values"][0]
 
 
+def documentation(client):
+    error, page = client.call("get_documentation", {"kind": "transform", "id": "FilterRows"})
+    check(not error and page["page"] == "pipeline/transforms/filterrows.adoc"
+          and "IN LIST" in page["text"] and "Licensed to the" not in page["text"],
+          "get_documentation gives the page of a transform: %s" % str(page)[:300])
+    error, page = client.call("get_documentation", {"kind": "metadata", "id": "rdbms"})
+    check(not error and page["page"] == "metadata-types/rdbms-connection.adoc",
+          "get_documentation gives the page of a metadata type: %s" % str(page)[:300])
+    error, found = client.call("get_documentation", {"search": "error handling"})
+    check(not error and found["pages"][0]["page"] == "pipeline/errorhandling.adoc",
+          "get_documentation finds pages by their words: %s" % str(found)[:300])
+    error, message = client.call("get_documentation", {"page": "../../nav.adoc"})
+    check(error and "has no page" in message, "a path outside the manual is refused: %s" % message)
+
+
 def component_schemas(client):
     error, table_input = client.call("get_component_schema",
                                      {"kind": "transform", "pluginId": "TableInput"})
@@ -358,6 +402,10 @@ def component_schemas(client):
           and keys.get("connection", {}).get("type") == "text"
           and keys.get("execute_each_row", {}).get("type") == "boolean",
           "get_component_schema gives the keys of TableInput: %s" % (table_input if error else keys))
+    check(keys.get("connection", {}).get("metadataType") == "rdbms"
+          and keys.get("limit", {}).get("default") == "0"
+          and "named" in keys.get("use_named_parameters", {}).get("description", ""),
+          "a key says what it names, its default and what it is for: %s" % keys)
     error, with_xsd = client.call("get_component_schema",
                                   {"kind": "transform", "pluginId": "TableInput", "xmlSchema": True})
     check(not error and "http://www.w3.org/2001/XMLSchema" in with_xsd.get("xmlSchema", ""),
@@ -455,6 +503,59 @@ def read_parts(client):
     check(error and "leave the project home" in message,
           "get_action refuses a path outside the project home: %s" % message)
 
+    error, result = client.call("compare_files", {
+        "path": "subject/load-orders.hpl", "otherPath": "subject/load-orders.hpl"})
+    check(not error and result["same"] is True, "compare_files finds a file the same as itself: %s" % result)
+    error, message = client.call("compare_files", {
+        "path": "subject/load-orders.hpl", "otherPath": "archive/old-load.hpl"})
+    check(error and "excluded" in message, "compare_files refuses an excluded file: %s" % message)
+
+
+def executions(client):
+    """The script ran load-orders.hpl, which can't connect, old-load.hpl, which is excluded, and
+    load-orders.hpl again from a workflow whose own run isn't recorded."""
+    error, listed = client.call("list_executions", {})
+    runs = [] if error else listed["executions"]
+    check(not error and listed["location"] == "executions" and listed["more"] is False
+          and [(run["name"], run["path"], run["failed"]) for run in runs]
+          == [("load-orders", "subject/load-orders.hpl", True)],
+          "list_executions lists the run of load-orders.hpl only: %s" % listed)
+    if len(runs) != 1:
+        return None
+    error, listed = client.call("list_executions", {"status": "failed", "children": True})
+    children = [] if error else [run for run in listed["executions"] if "parentId" in run]
+    check(not error and [run["name"] for run in listed["executions"]] == ["load-orders"] * 2
+          and len(children) == 1 and children[0]["id"] != runs[0]["id"],
+          "list_executions with children lists the run that the workflow started: %s" % listed)
+    error, run = client.call("get_execution", {"id": runs[0]["id"]})
+    failure = {} if error else run.get("failure", {})
+    check(not error and run["runConfiguration"] == "recorded"
+          and failure.get("component") == {"kind": "transform", "pluginId": "TableInput",
+                                           "name": "Read orders"}
+          and failure.get("executionId") == run["id"],
+          "get_execution says where the run failed: %s" % run)
+    check("message" not in failure and "warehouse" not in json.dumps(run),
+          "get_execution leaves out the message, which names the database: %s" % run)
+    check([transform["name"] for transform in run.get("transforms", [])] == ["Read orders", "Done"],
+          "get_execution gives the metrics of each transform: %s" % run.get("transforms"))
+    return run["id"]
+
+
+def execution_log(client):
+    # A propose tool: a log can quote settings and data
+    run_id = executions(client)
+    error, log = client.call("get_execution_log", {"id": run_id})
+    check(not error and "connect" in log["failure"].get("message", "")
+          and log["offset"] + log["lines"] == log["total"] and "Read orders" in log["log"],
+          "get_execution_log returns the message of the failure and the log: %s" % log)
+    error, first = client.call("get_execution_log", {"id": run_id, "offset": 0, "limit": 1})
+    check(not error and first["lines"] == 1 and "\n" not in first["log"]
+          and "run configuration 'recorded'" in first["log"],
+          "get_execution_log returns the lines asked for: %s" % first)
+    error, message = client.call("get_execution_log", {"id": "../../project-config"})
+    check(error and "is not the id of an execution" in message,
+          "a path is no id of an execution: %s" % message)
+
 
 def connection(name, password):
     return {"name": name, "rdbms": {"POSTGRESQL": {
@@ -486,6 +587,15 @@ def apply(client, tools, home):
     check(error and "no proposal" in message, "an applied proposal is forgotten: %s" % message)
     _, listed = client.call("list_proposals", {})
     check(listed["proposals"] == [], "list_proposals no longer lists it: %s" % listed)
+
+    # Compared with the pipeline of the project: another transform, and one with another name
+    error, result = client.call("compare_files", {"path": "subject/load-orders.hpl", "otherPath": path})
+    only = {} if error else result.get("onlyInPath", {})
+    check(not error and result["same"] is False
+          and [t["name"] for t in only.get("transforms", [])] == ["Read orders"]
+          and only.get("hops") == [{"from": "Read orders", "to": "Done", "enabled": True}]
+          and {"name": "Done", "otherName": "Start"} in result.get("renamed", []),
+          "compare_files tells how two pipelines differ: %s" % result)
 
     # A file that changed since the proposal was made is left alone
     error, audit = client.call("propose_pipeline_change", {
@@ -653,10 +763,20 @@ def main():
             check(found["nodes"] == [] and found.get("otherLabels", {}).get("metadata", 0) >= 1,
                   "search_nodes with a label that doesn't match names the labels that do: %s" % found)
 
+            # What uses a table: from the SQL of the transform that reads it
+            _, tables = client.call("search_nodes", {"text": "ORDERS", "label": "table"})
+            check([node["id"] for node in tables["nodes"]] == ["table:default:warehouse/orders"],
+                  "search_nodes finds the table orders: %s" % tables)
+            _, table = client.call("get_node", {"id": "table:default:warehouse/orders"})
+            uses = [(edge["type"], edge["from"]) for edge in table["edges"]]
+            check(uses == [("READS", "transform:default:subject/load-orders.hpl#Read orders")],
+                  "get_node of a table gives what uses it: %s" % table)
+
             error, message = client.call("get_node", {"id": "pipeline:other:x.hpl"})
             check(error, "get_node of an unknown id is an error: %s" % message)
 
             validate(client)
+            executions(client)
     except Exception as e:  # noqa: BLE001 - report and fail
         check(False, str(e))
     finally:

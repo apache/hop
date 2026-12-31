@@ -677,7 +677,10 @@ public class ValueDataUtil {
 
   public static BigDecimal multiplyBigDecimals(BigDecimal a, BigDecimal b, MathContext mc) {
     if (mc == null) {
-      mc = new MathContext(getMaxPrecision(a, b), RoundingMode.HALF_EVEN);
+      // A product is always exact: rounding it to the digits of A or B makes 999 * 999 = 998000
+      BigDecimal product = a.multiply(b);
+      int scale = Math.max(getMaxScale(a, b), product.stripTrailingZeros().scale());
+      return removeTrailingZeroFractionOrScale(product, scale);
     }
 
     return removeTrailingZeroFractionOrScale(a.multiply(b, mc), getMaxScale(a, b));

@@ -332,6 +332,10 @@ public class MailInputMeta extends BaseTransformMeta<MailInput, MailInputData> {
     valueImap = MailConnectionMeta.getValueImapListDesc(valueImapList);
   }
 
+  public void setValueImap(String valueImap) {
+    setValueImapList(MailConnectionMeta.getValueImapListByCode(valueImap));
+  }
+
   public String getValueImap() {
     return MailConnectionMeta.getValueImapListCode(valueImapList);
   }

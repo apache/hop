@@ -37,11 +37,13 @@ limitations under the License.
   </info>
   <notepads>
     <notepad>
-      <note>Subscribe to a GCP Pub/Sub topic and add every message as a row. Run this pipeline with a Beam run configuration. Requires GCP credentials.</note>
+      <note>Read the messages of a GCP Pub/Sub subscription and add every message as a row.
+Change the subscription and topic to your own.
+Run this pipeline with a Beam run configuration. Requires GCP credentials.</note>
       <xloc>128</xloc>
       <yloc>16</yloc>
-      <width>400</width>
-      <heigth>27</heigth>
+      <width>480</width>
+      <heigth>50</heigth>
       <fontname>Noto Sans</fontname>
       <fontsize>11</fontsize>
       <fontbold>N</fontbold>
@@ -70,6 +72,7 @@ limitations under the License.
       <method>none</method>
       <schema_name/>
     </partitioning>
+    <subscription>projects/sample-project/subscriptions/sample-subscription</subscription>
     <topic>projects/sample-project/topics/sample-topic</topic>
     <message_type>String</message_type>
     <message_field>message</message_field>

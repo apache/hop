@@ -33,6 +33,7 @@ import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.mcp.harvest.McpIds;
 import org.apache.hop.mcp.harvest.ProjectHarvester;
+import org.apache.hop.mcp.harvest.TableFinder;
 import org.apache.hop.mcp.store.HarvestEdge;
 import org.apache.hop.mcp.store.HarvestNode;
 import org.apache.hop.mcp.store.IMcpKnowledgeStoreConnection;
@@ -40,9 +41,10 @@ import org.apache.hop.mcp.store.McpStoreCapability;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 
 /**
- * The tools of the {@code read} scope: list, get and search the nodes a harvest wrote, and validate
- * a file of the active project. They serve the Hop installation and one project, never the other
- * projects that share the store, and every node goes through the {@link McpRedactor} first.
+ * The tools of the {@code read} scope: list, get and search the nodes a harvest wrote, validate a
+ * file of the active project, and list and get its executions. They serve the Hop installation and
+ * one project, never the other projects that share the store, and every node goes through the
+ * {@link McpRedactor} first.
  */
 public final class McpReadTools {
   public static final String LIST_NODES = "list_nodes";
@@ -64,12 +66,16 @@ public final class McpReadTools {
   static final String STATUS_UNCHANGED = "unchanged";
   static final String STATUS_CHANGED = "changed";
   static final String STATUS_GONE = "gone";
+  static final String UNKNOWN_TABLES = "unknownTables";
 
   private final IMcpKnowledgeStoreConnection connection;
   private final String project;
   private final McpRedactor redactor;
   private final IHopMetadataProvider metadataProvider;
   private final McpValidateTools validateTools;
+
+  /** list_executions and get_execution, or null without a project. */
+  private final McpExecutionTools executionTools;
 
   /** The agent tools of the read scope are served among these. */
   private final McpAgentTools agentTools;
@@ -107,8 +113,8 @@ public final class McpReadTools {
    * @param metadataProvider the metadata whose types get_metadata_schema describes, or null to
    *     leave that tool out
    * @param validateTools what validates the files of the active project, or null to leave
-   *     validate_file out. get_node compares the files it finds with the harvest: without it,
-   *     get_node doesn't tell whether a file changed since.
+   *     validate_file and the tools of executions out. get_node compares the files it finds with
+   *     the harvest: without it, get_node doesn't tell whether a file changed since.
    */
   public McpReadTools(
       IMcpKnowledgeStoreConnection connection,
@@ -127,7 +133,7 @@ public final class McpReadTools {
    * @param metadataProvider the metadata of the project, or null to leave the agent tools out, such
    *     as get_metadata_schema
    * @param validateTools what validates the files of the active project, or null to leave
-   *     validate_file and the agent tools that need a project out
+   *     validate_file, the tools of executions and the agent tools that need a project out
    * @param agentTools the agent tools to serve: those of the read scope are served among these
    */
   public McpReadTools(
@@ -143,13 +149,22 @@ public final class McpReadTools {
     this.redactor = redactor;
     this.metadataProvider = metadataProvider;
     this.validateTools = validateTools;
+    this.executionTools =
+        validateTools == null || metadataProvider == null
+            ? null
+            : new McpExecutionTools(
+                validateTools.projectHome(),
+                validateTools.excludedFiles(),
+                validateTools.variables(),
+                metadataProvider,
+                redactor);
   }
 
   /**
    * The tools, as far as the store can answer them: the nodes of the harvest when there is a store,
    * search only for a store that can search, the property keys of the transform and action plugins,
-   * the metadata schemas when there is metadata to describe, and validate_file when there is a
-   * project whose files it can validate.
+   * the metadata schemas when there is metadata to describe, and validate_file, list_executions and
+   * get_execution when there is a project they can be about.
    */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
@@ -168,6 +183,9 @@ public final class McpReadTools {
     }
     if (validateTools != null) {
       tools.add(validateTools.specification(jsonMapper));
+    }
+    if (executionTools != null) {
+      tools.addAll(executionTools.readSpecifications(jsonMapper));
     }
     return tools;
   }
@@ -196,7 +214,8 @@ public final class McpReadTools {
             jsonMapper,
             LIST_NODES,
             "List the nodes with one label. Of the active Hop project: its pipelines, workflows,"
-                + " transforms, actions, metadata objects, variable names and the project itself."
+                + " transforms, actions, metadata objects, variable names, the database tables it"
+                + " uses and the project itself."
                 + " Of the Hop installation: the transform, action, metadata, database, VFS and"
                 + " variable resolver types. Returns the id, name and description of each node,"
                 + " and when the harvest wrote it (harvestedAt); get_node gives the details.",
@@ -222,7 +241,12 @@ public final class McpReadTools {
                 + " from other nodes. Edge types: CONTAINS (a pipeline or workflow and its"
                 + " transforms or actions), IS_A (a transform or action and its type), HOP_TO,"
                 + " USES (a metadata object), REFERENCES (a pipeline or workflow), USES_VARIABLE,"
-                + " DEFINES_VARIABLE and HAS_PARENT (a parent project). harvestedAt says when the"
+                + " DEFINES_VARIABLE, HAS_PARENT (a parent project), READS and WRITES (a database"
+                + " table) and USES_TABLE (a table it uses in another way, such as to check that it"
+                + " exists). A table with the name ? stands for the tables of its connection that"
+                + " the harvest can't tell, such as one that a field names: unknownTables of"
+                + " another table points to it, as what it names may use that table too."
+                + " harvestedAt says when the"
                 + " harvest wrote the node. For a pipeline or workflow, and a transform or action"
                 + " in one, file says whether the file is unchanged, changed or gone since that"
                 + " harvest: when it changed or is gone, the node may be out of date, and running"
@@ -245,9 +269,10 @@ public final class McpReadTools {
                   + " description contains a text, ignoring case. Returns the id, label, name and"
                   + " description of each node, and when the harvest wrote it (harvestedAt);"
                   + " get_node gives the details. It doesn't search what a pipeline or workflow"
-                  + " uses: to find what uses a variable, a metadata object, a pipeline or a"
-                  + " workflow, search for that by its own name, a pipeline or workflow without"
-                  + " the .hpl or .hwf extension, and follow its edges with get_node. Data files,"
+                  + " uses: to find what uses a variable, a metadata object, a database table, a"
+                  + " pipeline or a workflow, search for that by its own name, a pipeline or"
+                  + " workflow without the .hpl or .hwf extension, and follow its edges with"
+                  + " get_node. Data files,"
                   + " such as a CSV file, aren't nodes: finding nothing doesn't mean that nothing"
                   + " uses the file. When nothing with the label is found, otherLabels says how"
                   + " many nodes with other labels match.",
@@ -331,7 +356,43 @@ public final class McpReadTools {
       }
     }
     result.put("edges", edges);
+    if (McpIds.LABEL_TABLE.equals(node.label()) && !TableFinder.UNKNOWN.equals(node.name())) {
+      putUnknownTables(
+          result,
+          "What this names uses tables of the same connection that the harvest can't tell: it may"
+              + " use this table too",
+          List.of(
+              McpIds.tableNode(
+                  node.project(),
+                  properties.get(ProjectHarvester.PROPERTY_CONNECTION),
+                  TableFinder.UNKNOWN)));
+    }
     return result;
+  }
+
+  /**
+   * Tell which nodes stand for tables that aren't known. Without it, an agent takes the uses of a
+   * table that it finds for all there are.
+   *
+   * @param ids the nodes, as far as the store has them
+   */
+  private void putUnknownTables(Map<String, Object> result, String message, List<String> ids)
+      throws HopException {
+    List<Map<String, Object>> unknown = new ArrayList<>();
+    for (String id : ids) {
+      if (connection.getNode(id) != null) {
+        Map<String, Object> table = new LinkedHashMap<>();
+        table.put("id", id);
+        table.put("uses", connection.getEdges(id).size());
+        unknown.add(table);
+      }
+    }
+    if (!unknown.isEmpty()) {
+      Map<String, Object> tables = new LinkedHashMap<>();
+      tables.put("message", message);
+      tables.put(NODES, unknown);
+      result.put(UNKNOWN_TABLES, tables);
+    }
   }
 
   Map<String, Object> searchNodes(Map<String, Object> arguments) throws HopException {
@@ -354,6 +415,16 @@ public final class McpReadTools {
                 + "' has this text in its name or description, but nodes with other labels do."
                 + " Search for them without the label or with one of these: get_node on a match"
                 + " shows its edges, such as what uses it");
+      }
+      if (McpIds.LABEL_TABLE.equals(label) && project != null) {
+        putUnknownTables(
+            result,
+            "These stand for tables that the harvest can't tell, such as one that a field names:"
+                + " get_node shows what uses them",
+            connection.findNodes(project, McpIds.LABEL_TABLE).stream()
+                .filter(node -> TableFinder.UNKNOWN.equals(node.name()))
+                .map(HarvestNode::id)
+                .toList());
       }
     }
     return result;

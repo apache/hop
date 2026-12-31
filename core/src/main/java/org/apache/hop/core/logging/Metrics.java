@@ -166,10 +166,7 @@ public class Metrics implements IMetrics {
   public static final Metrics METRIC_WORKFLOW_STOP =
       new Metrics(MetricsSnapshotType.STOP, "METRIC_JOB_EXECUTION", "Execute a workflow");
   public static final Metrics METRIC_ACTION_START =
-      new Metrics(
-          // TODO: Rename METRIC_JOBENTRY_EXECUTION to METRIC_ACTION_EXECUTION
-          MetricsSnapshotType.START, "METRIC_JOBENTRY_EXECUTION", "Execute a action");
-  // TODO: Rename METRIC_JOBENTRY_STOP to METRIC_ACTION_STOP
+      new Metrics(MetricsSnapshotType.START, "METRIC_JOBENTRY_EXECUTION", "Execute a action");
   public static final Metrics METRIC_ACTION_STOP =
       new Metrics(MetricsSnapshotType.STOP, "METRIC_JOBENTRY_EXECUTION", "Execute a action");
 

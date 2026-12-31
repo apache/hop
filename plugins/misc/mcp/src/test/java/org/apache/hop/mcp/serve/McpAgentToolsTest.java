@@ -155,6 +155,9 @@ class McpAgentToolsTest {
       if (arguments.containsKey("bug")) {
         throw new IllegalStateException("a bug");
       }
+      if (arguments.containsKey("missing")) {
+        throw new NoClassDefFoundError("org/example/Missing");
+      }
       throw new HopException("Can't read <password>" + SECRET + "</password>");
     }
   }
@@ -291,9 +294,12 @@ class McpAgentToolsTest {
     assertEquals(
         List.of(
             McpComponentTools.GET_COMPONENT_SCHEMA,
+            McpGetDocumentationTool.ID,
             McpMetadataTools.GET_METADATA_SCHEMA,
             "leaky_read",
-            McpValidateTools.VALIDATE_FILE),
+            McpValidateTools.VALIDATE_FILE,
+            McpExecutionTools.LIST_EXECUTIONS,
+            McpExecutionTools.GET_EXECUTION),
         read);
     List<String> propose = names(scopes.get(McpScope.PROPOSE).definitions());
     assertEquals(
@@ -305,9 +311,11 @@ class McpAgentToolsTest {
             McpMetadataTools.PROPOSE_METADATA_OBJECT,
             McpProposeTools.GET_PROPOSAL,
             McpProposeTools.LIST_PROPOSALS,
+            McpFileTools.COMPARE_FILES,
             McpFileTools.GET_TRANSFORM,
             McpFileTools.GET_ACTION,
-            McpFileTools.GET_METADATA_OBJECT),
+            McpFileTools.GET_METADATA_OBJECT,
+            McpExecutionTools.GET_EXECUTION_LOG),
         propose);
     assertFalse(names(scopes.get(McpScope.APPLY).definitions()).contains("add_note"));
 
@@ -359,6 +367,7 @@ class McpAgentToolsTest {
             log);
     assertEquals(
         List.of(
+            McpGetDocumentationTool.ID,
             McpMetadataTools.GET_METADATA_SCHEMA,
             "leaky_read",
             McpMetadataChanges.PROPOSE_METADATA_CHANGE,
@@ -414,6 +423,11 @@ class McpAgentToolsTest {
     CallToolResult bug = call(tools, "failing", Map.of("bug", true));
     assertTrue(Boolean.TRUE.equals(bug.isError()));
     assertTrue(text(bug).contains("a bug"), text(bug));
+
+    // So is a class that the plugin of the tool, or one it looks at, can't load
+    CallToolResult missing = call(tools, "failing", Map.of("missing", true));
+    assertTrue(Boolean.TRUE.equals(missing.isError()));
+    assertTrue(text(missing).contains("org/example/Missing"), text(missing));
   }
 
   @Test

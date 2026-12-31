@@ -121,7 +121,6 @@ import org.apache.hop.execution.ExecutionInfoLocation;
 import org.apache.hop.execution.ExecutionType;
 import org.apache.hop.execution.IExecutionInfoLocation;
 import org.apache.hop.execution.context.ExecutionContexts;
-import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -270,8 +269,10 @@ public class SystemData extends BaseTransform<SystemDataMeta, SystemDataData> {
     resolvers.put(SYSTEM_START, () -> getPipeline().getExecutionStartDate());
     resolvers.put(PIPELINE_DATE_TO, () -> getPipeline().getExecutionStartDate());
     resolvers.put(SYSTEM_DATE, Date::new);
-    resolvers.put(PIPELINE_DATE_FROM, this::pipelineDateFrom);
-    resolvers.put(WORKFLOW_DATE_FROM, this::workflowDateFrom);
+    // Looked up once: the answer must be the same for every row, and the lookup reads the whole
+    // execution information location.
+    resolvers.put(PIPELINE_DATE_FROM, once(this::pipelineDateFrom));
+    resolvers.put(WORKFLOW_DATE_FROM, once(this::workflowDateFrom));
     resolvers.put(WORKFLOW_DATE_TO, this::workflowDateTo);
 
     resolvers.put(PREV_DAY_START, () -> dayBoundary(-1, true));
@@ -401,7 +402,27 @@ public class SystemData extends BaseTransform<SystemDataMeta, SystemDataData> {
     return supplier == null ? null : supplier.get();
   }
 
+  /** Resolves the value on the first call and returns that same value, null included, after it. */
+  private static <T> ThrowingSupplier<T> once(ThrowingSupplier<T> supplier) {
+    return new ThrowingSupplier<>() {
+      private boolean resolved;
+      private T value;
+
+      @Override
+      public T get() throws HopException {
+        if (!resolved) {
+          value = supplier.get();
+          resolved = true;
+        }
+        return value;
+      }
+    };
+  }
+
   private Date pipelineDateFrom() throws HopException {
+    if (getPipeline().getPipelineRunConfiguration() == null) {
+      return null;
+    }
     return calculateStartRange(
         getPipeline().getPipelineRunConfiguration().getExecutionInfoLocationName(),
         ExecutionType.Pipeline,
@@ -409,7 +430,8 @@ public class SystemData extends BaseTransform<SystemDataMeta, SystemDataData> {
   }
 
   private Date workflowDateFrom() throws HopException {
-    if (getPipeline().getParentWorkflow() == null) {
+    if (getPipeline().getParentWorkflow() == null
+        || getPipeline().getParentWorkflow().getWorkflowRunConfiguration() == null) {
       return null;
     }
     return calculateStartRange(
@@ -523,10 +545,23 @@ public class SystemData extends BaseTransform<SystemDataMeta, SystemDataData> {
     return getPipeline().getPreviousResult();
   }
 
-  /** Calculate the start of the data range for a pipeline. */
+  /**
+   * Calculate the start of the date range of a pipeline or workflow: the start of its previous
+   * successful execution.
+   *
+   * @return null without an execution information location, 1900-01-01 when the location has no
+   *     previous successful execution
+   */
   private Date calculateStartRange(String locationName, ExecutionType executionType, String name)
       throws HopException {
-    ExecutionInfoLocation location = loadLocation(metadataProvider, locationName);
+    String actualLocationName = resolve(locationName);
+    if (Utils.isEmpty(actualLocationName)) {
+      // The run configuration has no location: the metadata can't be asked for a nameless object
+      //
+      return null;
+    }
+    ExecutionInfoLocation location =
+        metadataProvider.getSerializer(ExecutionInfoLocation.class).load(actualLocationName);
     if (location == null) {
       // Nothing to look up!
       //
@@ -551,11 +586,6 @@ public class SystemData extends BaseTransform<SystemDataMeta, SystemDataData> {
     } finally {
       iLocation.close();
     }
-  }
-
-  private ExecutionInfoLocation loadLocation(
-      IHopMetadataProvider metadataProvider, String locationName) throws HopException {
-    return metadataProvider.getSerializer(ExecutionInfoLocation.class).load(resolve(locationName));
   }
 
   /**

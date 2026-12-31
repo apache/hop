@@ -431,7 +431,10 @@ public class MultiMapping extends BaseTransform<MultiMappingMeta, MultiMappingDa
   public void dispose() {
     try {
       if (data.mappingPipeline != null) {
-        if (data.wasStarted && !data.mappingPipeline.isFinished()) {
+        if (!data.wasStarted) {
+          // Prepared in init() but never started: let go of what its transforms took
+          data.mappingPipeline.cleanup();
+        } else if (!data.mappingPipeline.isFinished()) {
           data.mappingPipeline.waitUntilFinished();
         }
         if (data.mappingPipeline.getErrors() > 0) {

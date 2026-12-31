@@ -39,3 +39,8 @@ The Beam GCP Pub/Sub: publish transform publishes messages to a link:https://clo
 * PubsubMessage
 |The field to use as message|The field which contains the message.
 |===
+
+== Samples
+
+The samples project has `beam/beam-gcp-pubsub-publish.hpl`, which publishes the message `hello from Beam` of a Data grid to the topic `projects/sample-project/topics/sample-topic`.
+Change the topic to one of your own, set up Google Cloud application default credentials, and run it with a Beam run configuration.

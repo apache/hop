@@ -85,16 +85,32 @@ public final class McpStdioServer {
       instructions.append(
           " get_metadata_schema lists the metadata types and gives the JSON schema of one.");
     }
+    if (offers(tools, McpGetDocumentationTool.ID)) {
+      instructions.append(
+          " get_documentation gives the page of the user manual of a transform, action, metadata"
+              + " type or database type, with what each option is for and the values it takes.");
+    }
     if (offers(tools, McpValidateTools.VALIDATE_FILE)) {
       instructions.append(
           " validate_file checks a pipeline or workflow of the project as it is now: what Hop"
               + " can't read in it, or leaves out when it saves it. get_node says whether the"
               + " file of a node changed since the harvest.");
     }
+    if (offers(tools, McpExecutionTools.LIST_EXECUTIONS)) {
+      instructions.append(
+          " list_executions lists how the pipelines and workflows of the project ran, and"
+              + " get_execution gives one run: its row counts and, when it failed, what kind of"
+              + " failure it was and where it started.");
+    }
+    if (offers(tools, McpExecutionTools.GET_EXECUTION_LOG)) {
+      instructions.append(
+          " get_execution_log gives the message of a failure and the log of a run.");
+    }
     if (offers(tools, McpFileTools.GET_TRANSFORM)) {
       instructions.append(
           " get_transform and get_action give the settings of one transform or action of the"
-              + " project as it is now, as the XML replace_transform and replace_action take.");
+              + " project as it is now, as the XML replace_transform and replace_action take, and"
+              + " compare_files tells how two pipelines or workflows differ.");
     }
     if (offers(tools, McpProposeTools.PROPOSE_PIPELINE_CHANGE)) {
       instructions.append(

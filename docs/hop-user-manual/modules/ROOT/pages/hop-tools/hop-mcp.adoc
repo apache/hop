@@ -55,6 +55,7 @@ In Hop Gui, the *Harvest* button of the MCP configuration editor does the same a
 |Project|Pipelines and workflows|Name, description and path, their transforms or actions with type, description and hops, the metadata objects and the pipelines or workflows they name, and the variables they use
 |Project|Metadata objects|Name and type, where the object is defined, and the metadata objects and files they name
 |Project|Variables|The names of the variables the project defines or its files use, with the description from the project configuration
+|Project|Database tables|The tables its transforms and actions read, write or use in another way, by name and connection. See <<_database_tables>>
 |Project|Project|Name, parent project and environment
 |===
 
@@ -64,6 +65,21 @@ A name given as a variable expression, such as a connection named `'${DB_CONNECT
 The metadata objects of a project include those it inherits: from a parent project, the shared metadata or the Hop configuration.
 Each object says where it is defined (`definedIn`): the name of a project, `shared`, `metadata-folder` (a metadata folder outside the registered projects, such as the one of the Hop configuration), `export-file` or `other`, and `inherited` is `true` when that isn't the harvested project.
 Folders and paths are not stored.
+
+=== Database tables
+
+The harvest finds the tables a transform or action uses in what it declares for data lineage, in its settings and in its SQL, also when that is in a file of the project.
+Nothing runs, and no database is asked for anything.
+The xref:technology/openlineage/index.adoc[OpenLineage] plugin reads the SQL when it is installed.
+Without it, the harvest looks for the names that come after words such as `FROM`, `JOIN` and `INTO`.
+
+A table is kept with the name the project gives it.
+So `orders` and `public.orders` are two tables, and so is `orders` on two connections.
+A variable stays an expression, as in `${SCHEMA}.orders`: its value is not harvested.
+
+Not every use of a table can be told, for example when a field names the table or the SQL can't be read.
+A transform or action with such a use points to a table with the name `?` on its connection.
+For any other table, `get_node` names that one as `unknownTables`: what uses it may use the other table as well.
 
 == Incremental harvest
 
@@ -182,21 +198,26 @@ What the server offers depends on the scopes the MCP configuration allows.
 [options="header"]
 |===
 |Scope|Tool|What it does
-|Read tools|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
+|Read tools|`list_nodes`|Lists the nodes with one label: the `pipeline`, `workflow`, `transform`, `action`, `metadata`, `variable`, `table` and `project` nodes of the project, or the `transform-type`, `action-type`, `metadata-type`, `database-type`, `vfs-type` and `variable-resolver-type` nodes of the Hop installation. Takes `offset` and `limit`.
 |Read tools|`get_node`|Returns one node by id: its label, name, description and properties, and its edges to and from other nodes. For a pipeline or workflow, or a transform or action in one, it also says whether the file changed since the harvest. See <<_changes_since_the_harvest>>.
-|Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. It doesn't search what a pipeline or workflow uses: search for the variable, metadata object, pipeline or workflow itself, and `get_node` shows what refers to it. Search for a pipeline or workflow by its name, without the `.hpl` or `.hwf` extension. Data files, such as a CSV file, aren't in the store: finding nothing doesn't mean that nothing uses the file. When a search with a label finds nothing but nodes with other labels match, `otherLabels` says how many per label, up to 200 each. Only offered when the store can search; the SQLite store can.
+|Read tools|`search_nodes`|Finds the nodes whose name or description contains a text, ignoring case. It doesn't search what a pipeline or workflow uses: search for the variable, metadata object, database table, pipeline or workflow itself, and `get_node` shows what refers to it. Search for a pipeline or workflow by its name, without the `.hpl` or `.hwf` extension. Data files, such as a CSV file, aren't in the store: finding nothing doesn't mean that nothing uses the file. When a search with a label finds nothing but nodes with other labels match, `otherLabels` says how many per label, up to 200 each. Only offered when the store can search; the SQLite store can.
 |Read tools|`get_component_schema`|Returns the property keys of a transform or action plugin that `configure_transform` and `configure_action` take, and on request the XML Schema of its element. See <<_property_keys_of_a_plugin>>.
+|Read tools|`get_documentation`|Returns a page of this user manual: of a transform, action, metadata type or database type, of a path, or the pages that have some words. See <<_documentation>>.
 |Read tools|`get_metadata_schema`|Lists the metadata types of the Hop installation, or with `type`, such as `rdbms`, returns the JSON schema of that type's objects, as `hop schema` writes it. See <<_new_metadata_objects>>.
 |Read tools|`validate_file`|Validates a pipeline or workflow of the project as it is now, as `hop schema --validate` does. Only offered with a project. See <<_validating_a_file>>.
+|Read tools|`list_executions`|Lists the newest executions of the pipelines and workflows of the project, with their status and times. Takes `type`, `status`, `text`, `children` and `limit`. Only offered with a project. See <<_executions>>.
+|Read tools|`get_execution`|Returns one execution by id: the row counts of its transforms, what kind of failure it had and where that started, and with `children` what it started. Only offered with a project.
 |Propose tools|`propose_pipeline_change`|Proposes a change to a pipeline of the project, or a new one with `create`, as a list of edit operations. See <<Proposals>>.
 |Propose tools|`propose_workflow_change`|The same for a workflow.
 |Propose tools|`propose_metadata_object`|Proposes a new metadata object of the project, such as a database connection, from `type` and the `object` as JSON. See <<_new_metadata_objects>>.
 |Propose tools|`propose_metadata_change`|Proposes a change to a metadata object the project has, from its `type`, its `name` and only the properties to change. See <<_changing_a_metadata_object>>.
 |Propose tools|`get_proposal`|Returns a proposal by id, with the whole file as it will be.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
+|Propose tools|`compare_files`|Compares two pipelines, or two workflows, of the project as they are now. See <<_comparing_two_files>>.
 |Propose tools|`get_transform`|Returns the XML of one transform of a pipeline of the project as it is now, as `replace_transform` takes it. See <<_reading_a_transform_or_action>>.
 |Propose tools|`get_action`|The same for an action of a workflow, as `replace_action` takes it.
 |Propose tools|`get_metadata_object`|Returns the settings of one metadata object of the project as it is now, as JSON and without its secrets. See <<_changing_a_metadata_object>>.
+|Propose tools|`get_execution_log`|Returns the log of an execution, and its failure with the message. See <<_the_log_of_an_execution>>.
 |Propose tools|`lint_file`|Lints a pipeline, workflow or metadata file of the project, or the file as one of the caller's proposals would leave it, with the project's lint rules and Hop's static checks. Runs nothing the file holds and connects to nothing. Offered when the Lint plugin is installed. See xref:hop-tools/hop-lint.adoc#_agents[hop lint].
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
 |Apply tools|`reject_proposal`|Drops a proposal by id, without writing anything.
@@ -204,12 +225,13 @@ What the server offers depends on the scopes the MCP configuration allows.
 
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
-The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action`, `get_metadata_object` and `lint_file` are read-only; `apply_proposal` is the only tool that writes to the project.
+The read tools are read-only, and so are the propose tools that only look something up.
+Only the apply tools write to the pipelines, workflows and metadata of the project.
 
 === Tools of other plugins
 
 A plugin can add tools of the *Read tools* or *Propose tools* scope: agent tools, see the plugin type `AgentToolPluginType` in the development manual.
-`get_metadata_schema`, `propose_metadata_object` and `propose_metadata_change` are agent tools of the MCP plugin itself, and the Lint plugin adds `lint_file`.
+`get_documentation`, `get_metadata_schema`, `propose_metadata_object` and `propose_metadata_change` are agent tools of the MCP plugin itself, and the Lint plugin adds `lint_file`.
 The server lists them with the tools of their scope, and keeps its rules for them:
 
 * A tool is offered only in its scope, and only with a project when it needs one.
@@ -299,6 +321,112 @@ A schema error can quote a setting whose value isn't valid, such as a Y/N settin
 When Hop can't load the file at all, the finding holds the error Hop gives, which can quote any part of the file.
 Messages are redacted as the XML of a proposal is, see <<_redaction>>.
 
+=== Executions
+
+`list_executions` and `get_execution` tell how the pipelines and workflows of the project ran, so an assistant can answer "why did the load fail last night?".
+They read what Hop recorded in an xref:metadata-types/execution-information-location.adoc[execution information location] of the project, wherever the pipeline or workflow ran, and run nothing themselves.
+Hop only records the executions of a xref:pipeline/pipeline-run-configurations/pipeline-run-configurations.adoc[pipeline] or xref:workflow/workflow-run-configurations/workflow-run-configurations.adoc[workflow run configuration] that names a location.
+Both tools take the name of the `location`, which can be left out when the project has only one.
+
+`list_executions` returns the newest executions first, 50 of them unless `limit` says otherwise, and `more` when there can be older ones.
+`type` is `pipeline` or `workflow`, `status` is `failed`, `running` or `finished`, and `text` is part of the name, the id or the start date, such as `2026/12/31`.
+It leaves out what another execution started, such as the pipelines of a workflow: `get_execution` gives what a listed execution started, and with `children` true they are listed as well, each with the `parentId` of the execution that started it.
+
+Ask for the children to find every failure.
+When the run configuration of a workflow names no location, or its file is one of the *Excluded files*, the workflow isn't listed, but a pipeline it started can still be recorded, and nothing else leads to it.
+A File location lists no children, and neither does a Remote location when the location on the server is a File location: the result has a `note` that says so, and such a pipeline can only be read by its id.
+
+[source,json]
+----
+{
+  "location": "local-audit",
+  "executions": [
+    {
+      "id": "e39ded1f-408a-494d-bda1-b10d6271341e",
+      "name": "load-orders",
+      "type": "pipeline",
+      "path": "subject/load-orders.hpl",
+      "status": "Finished (with errors)",
+      "failed": true,
+      "startedAt": "2026-12-26T02:00:04.751Z",
+      "endedAt": "2026-12-26T02:00:14.850Z",
+      "durationMs": 10099
+    }
+  ],
+  "more": false
+}
+----
+
+The times are in UTC.
+`path` is relative to the project home; it is left out when the file isn't in there, such as the copy a Hop Server was sent.
+A database location lists executions without it, and `get_execution` does give it.
+An execution that hasn't ended has `secondsSinceUpdate` instead of `endedAt`: Hop updates a running execution every few seconds, so one that wasn't updated for minutes was most likely killed.
+
+`get_execution` takes the `id` and adds the run configuration, the log level and, for a pipeline, the metrics of each transform copy as Hop recorded them, without those that are 0.
+A failed execution has its `failure`:
+
+[source,json]
+----
+{
+  "category": "CONNECTIVITY",
+  "phase": "RUN",
+  "component": {"kind": "transform", "pluginId": "TableInput", "name": "Read orders"},
+  "exception": "java.net.ConnectException",
+  "sqlState": "08001",
+  "executionId": "25919e44-c83d-49d6-8da8-eed20fca941e"
+}
+----
+
+`category` and `phase` are those of the xref:hop-run/index.adoc#_result_file[result file] of Hop Run.
+The failure is the one it all started with: for a workflow that can be a transform of a pipeline it started, and `executionId` is the execution that transform ran in.
+When an action couldn't start its pipeline or workflow, the failure is that of the action, and the pipeline or workflow has one of its own: `children` leads to it.
+It has no message, which can quote settings and data; see <<_the_log_of_an_execution>>.
+Hop 2.20 and earlier recorded no failures, and neither do runs with a remote, Beam or Spark run configuration.
+
+With `children` true, the result also has the `actions` of a workflow that ran, in the order they started, and the pipelines and workflows the execution `started`, each with the action or transform it was `startedBy`.
+The location is searched for them, which can take long when it holds many executions.
+The newest 500 actions and 100 started executions are returned; `actionsTotal` and `startedTotal` tell how many there are when that is more.
+
+Only executions of the project are served:
+
+* When the project has an id (*Project id* in the xref:projects/projects-environments.adoc[project settings]), the executions with the id of another project are left out.
+Without one, the executions of projects that share a location can't be told apart, here or in Hop GUI.
+* The executions of a file that matches the *Excluded files* of the MCP configuration are left out, also when the project was in another folder where it ran, such as in a container.
+While there are excluded files, so are the executions that don't tell which file of the project they ran: of a package sent to a Hop Server, and of a pipeline or workflow without a file.
+
+Opening a location prepares it as Hop GUI does: a file location creates its root folder when *Create folder?* is on.
+
+=== The log of an execution
+
+`get_execution_log` takes the `id` of an execution, and returns its `failure` with the `message`, and its log.
+Without an `offset` it returns the last lines of the log, 200 of them unless `limit` says otherwise:
+
+[source,json]
+----
+{
+  "location": "local-audit",
+  "id": "25919e44-c83d-49d6-8da8-eed20fca941e",
+  "name": "load-orders",
+  ...
+  "failure": {
+    "category": "CONNECTIVITY",
+    ...
+    "message": "Error connecting to database: (using class org.postgresql.Driver)\nConnection to db.example.com:5432 refused."
+  },
+  "total": 1251,
+  "offset": 1051,
+  "lines": 200,
+  "log": "2026/12/26 02:00:14 - Read orders.0 - ..."
+}
+----
+
+`total` is the number of lines of the log, `offset` how many of them come before the ones returned and `lines` how many are returned.
+A call returns no more than 100,000 characters, and the first 4,000 of a longer line.
+
+The log of a workflow holds what the pipelines and workflows it started logged, when they ran in the same process, including those of excluded files.
+This is a propose tool, not a read tool, because a log can quote settings and data, such as SQL, a URL or the rows of a Write to log transform.
+Its secrets are masked, see <<_redaction>>.
+
 === Property keys of a plugin
 
 `get_component_schema` takes the `kind`, `transform` or `action`, and the `pluginId` of a plugin of the Hop installation, such as `TableInput`.
@@ -311,9 +439,11 @@ It returns the keys that `configure_transform` and `configure_action` set, which
   "pluginId": "TableInput",
   "name": "Table input",
   "properties": [
-    { "key": "connection", "type": "text" },
+    { "key": "connection", "type": "text", "metadataType": "rdbms" },
     { "key": "execute_each_row", "type": "boolean" },
-    { "key": "sql", "type": "text" }
+    { "key": "limit", "type": "text", "default": "0" },
+    { "key": "use_named_parameters", "type": "boolean", "default": true,
+      "description": "Enable this option to bind incoming fields with named {fieldName} parameters in SQL." }
   ],
   "otherKeys": []
 }
@@ -323,7 +453,14 @@ A `type` is `text`, `boolean`, `integer`, `number`, `enum` or `list`; an enum li
 A dotted key, such as `file.name`, sets a property of a nested object.
 `otherKeys` are properties these edits can't set, such as maps: change those with `replace_transform` or `replace_action`.
 
+What else the plugin tells about a key is there too:
+
+* `description`: what it is for.
+* `default`: what a new transform or action has. A key without one is empty or false, except a list or a password: their defaults aren't shown.
+* `metadataType`: its value is the name of a metadata object of this type, such as a database connection for `rdbms`.
+
 A `list`, such as the fields of Add constants, has `items`: their `type`, or for an object the keys of its `properties`.
+An object in an item, such as the value of a condition of Filter rows, has the type `object` and `properties` as well, and is given as a JSON object.
 The edits take a list as a JSON array that replaces the whole list.
 The items and their values are written as in the XML of the file, as `get_transform` and `get_action` show them: a data type by its name, such as `Integer`, and an enum as the file holds it.
 For example, `configure_transform` with these `properties` gives an Add constants transform two fields:
@@ -342,9 +479,26 @@ A list goes by the tag around its items, such as `fields` for `<fields><field>`,
 An item with a key its properties don't have, or a value they don't take, isn't set, and nor is the rest of the list.
 A plugin without keys gets a `note` that says so.
 The keys are found as the edits set them, on a new transform or action of the plugin, so every key the tool lists is one the edits set, given a value the plugin takes: some plugins only take certain texts, such as `csv` or `json` for the `data_type` of Snowflake bulk loader.
+A key whose value the plugin doesn't take, and one the file of the transform or action doesn't hold, is reported as not set.
 
 With `xmlSchema` true, the result also holds the XML Schema of the plugin's `transform` or `action` element, as xref:hop-tools/hop-schema.adoc[`hop schema`] writes it.
 `list_nodes` with the label `transform-type` or `action-type` lists the plugin ids.
+
+=== Documentation
+
+The schemas say which properties there are and their type.
+What a property is for, and which texts it takes, such as `Basic` or `OAuth 2` for the authentication type of a REST connection, is in this user manual.
+`get_documentation` returns its pages, as the AsciiDoc text of the version the MCP plugin was built with, so it needs no network.
+Ask for a page in one of these ways:
+
+* `kind` and `id`: the page of a plugin of the Hop installation. The `kind` is `transform`, `action`, `metadata` or `database`, and the `id` that of the plugin, such as `FilterRows`, or the key of a metadata type, such as `rest-connection`.
+* `page`: the page at a path, such as `pipeline/errorhandling.adoc`, as the `xref:` links in the text of other pages give it.
+* `search`: the pages that have all the words, with their title and description, up to 20. Pages with the words in their title come first.
+
+The result holds the path of the `page`, its `title`, its `url` on the Hop web site and its `text`, without images and with the snippets it includes.
+A page of over 30,000 characters is cut at a section: `cut` is true and `sections` lists the titles of its sections, to ask for with `section`.
+
+For a plugin that isn't part of Hop, the error says where its documentation is.
 
 === Proposals
 
@@ -361,6 +515,7 @@ Nothing is written to the project until the proposal is applied, see <<_applying
 |`configure_transform`, `configure_action`|`name`, `properties`: keys as in the file, dotted for a nested property, such as `file.name`, and an array for a list; `get_component_schema` lists them
 |`replace_transform`, `replace_action`|`name`, `transformXml` or `actionXml`
 |`move_transform`, `move_action`|`name`, `x`, `y`
+|`arrange_transforms`, `arrange_actions`|optional `names`, a list: only those, as a block where they are now
 |`add_hop`|`from`, `to`, optional `enabled` (true by default); for a workflow also `evaluation` (true by default) and `unconditional` (false by default)
 |`delete_hop`|`from`, `to`
 |`change_hop`|`from`, `to`, and what changes: `enabled`, or for a workflow `evaluation` and `unconditional`
@@ -377,6 +532,10 @@ A proposal returns:
 The edits are checked and applied in the order given, with one exception: every `delete_hop` goes first, as in the AI Advisor.
 So a `delete_hop` names the hop as the file has it now, before any `rename_transform` or `rename_action` in the same list, and it can't remove a hop that an `add_hop` of the list adds.
 A `change_hop` can't change a hop that a `delete_hop` of the same list removes.
+
+`arrange_transforms` and `arrange_actions` lay out what is there by then along the hops, from left to right and without overlaps, as *Arrange transforms* and *Arrange actions* in Hop GUI do with their default settings.
+As the last edit of a list, it saves the assistant working out a place for everything it adds.
+With `names`, the rest stays where somebody put it, and the block goes where the top-left corner of those is: new ones need an `x` and `y` at a free place.
 
 When an edit can't be applied, such as a hop to a transform that doesn't exist, no proposal is made and the error lists every such edit.
 When the order of the hop deletes may be why, the error says so.
@@ -405,6 +564,43 @@ Both read the file as it is now, not as the last harvest found it, change nothin
 The XML is what `replace_transform` and `replace_action` take: an MCP client can change a setting in it and propose it back.
 For a transform or action with a secret, use `configure_transform` or `configure_action` instead, see <<_redaction>>.
 These are propose tools, not read tools, because they serve the settings, such as SQL or a URL, which the read tools never do.
+
+=== Comparing two files
+
+`compare_files` compares two pipelines, or two workflows, of the project, such as a pipeline and a copy of it that someone changed.
+It takes their paths as `path` and `otherPath`, and reads both as they are now:
+
+[source,json]
+----
+{
+  "path": "load/orders.hpl",
+  "otherPath": "load/orders-new.hpl",
+  "same": false,
+  "onlyInOtherPath": {
+    "transforms": [{"name": "Sort by day", "pluginId": "SortRows"}],
+    "hops": [{"from": "Read orders", "to": "Sort by day", "enabled": true}]
+  },
+  "renamed": [{"name": "Done", "otherName": "End"}],
+  "changed": [
+    {
+      "name": "Read orders",
+      "pluginId": "TableInput",
+      "diff": "@@ -14,7 +14,7 @@\n ...\n-  <sql>SELECT * FROM orders</sql>\n+  <sql>SELECT * FROM open_orders</sql>\n ..."
+    }
+  ]
+}
+----
+
+* `onlyInPath` and `onlyInOtherPath` hold the transforms or actions and the hops that only one of the files has.
+A hop that is enabled in one file and disabled in the other is in both.
+* `renamed` holds those with the same settings and another name.
+* `changed` holds those with the same name and other settings, with a diff from `path` to `otherPath`. The error handling of a transform is part of its settings.
+* `settings` is a diff of the rest of the files, such as the description, the parameters and the notes.
+
+Where a transform, action or note is on the canvas doesn't count, nor who saved the files, when and with which version of Hop, nor a name that follows the name of the file.
+A setting that is empty in one file and left out of the other doesn't count either.
+All diffs together have up to 50,000 characters: `settings` is cut off there, and a transform or action whose diff doesn't fit comes without it.
+A `note` says so, and `name` compares that one by itself.
 
 === New metadata objects
 
@@ -537,8 +733,8 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A node whose name matches one of the *Redact patterns* of the MCP configuration, such as a variable `DB_PASSWORD`, keeps its id, label and name, and its description and properties are replaced by `[redacted]`.
 * A property or description whose name or value matches a pattern is replaced by `[redacted]`.
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
-* In the diff and file of a proposal, and in the XML `get_transform` and `get_action` return, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
-Proposals, `get_transform` and `get_action` do serve the other settings of pipelines and workflows, such as SQL; leave *Propose tools* off when an MCP client may not see those.
+* In the diff and file of a proposal, in the XML `get_transform` and `get_action` return and in the diffs of `compare_files`, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
+Proposals, `get_transform`, `get_action` and `compare_files` do serve the other settings of pipelines and workflows, such as SQL; leave *Propose tools* off when an MCP client may not see those.
 * In the JSON of a metadata object, in its proposals and in what `get_metadata_object` returns, a text is replaced by `[redacted]` when its key matches a pattern, or when its type marks it as a password or Hop GUI hides it, such as `apiKey` or `passphrase`.
 So is one with the name of a secret: an option of a driver, such as `PWD`, or a value in a list of names and values, such as that of a variable `DB_PASSWORD` in a run configuration.
 In a diff, a value whose name the diff leaves out is replaced, too.
@@ -552,6 +748,8 @@ A proposal that would still put more of them in the file than it holds now, in e
 To change other settings of a transform or action that has a secret, use `configure_transform` or `configure_action` without the secret: they change only the properties they name.
 `replace_transform` and `replace_action` write every property.
 * A search doesn't return a node that only matched in redacted text.
+* In a log and the message of a failure, Hop masks credentials with asterisks, as it does in its own messages: the login in a URL, the value of a `name=value` or JSON pair whose name says it is a credential, and the value of each variable of the project whose name does or matches a pattern, when it is at least 4 characters long.
+Passwords encoded by Hop and the text of XML elements are redacted as above.
 * The checks of `validate_file` and of proposals run without the variables whose names match a pattern, and without variable resolvers such as `#{vault:db:password}`.
 A connection named `${DB_PASSWORD}` stays `${DB_PASSWORD}` in a finding: the checks skip a name they can't resolve, rather than report it as missing.
 
@@ -563,13 +761,15 @@ Over HTTP a caller is who its access token says it is, and the scopes of the tok
 
 What each scope gives:
 
-* *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, and what `validate_file` finds in a file of the project. No settings of transforms or actions.
-* *Propose tools*: the settings of pipelines, workflows and metadata objects as well, such as SQL, URLs and the host and user of a database connection, in diffs, proposals and what `get_transform`, `get_action` and `get_metadata_object` return, and in the findings of `lint_file`, which can quote a setting. Nothing is written, and nothing a proposal holds is run.
+* *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, this user manual, what `validate_file` finds in a file of the project, and when its pipelines and workflows ran, with their status, row counts and the kind of a failure. No settings of transforms or actions.
+* *Propose tools*: the settings of pipelines, workflows and metadata objects as well, such as SQL, URLs and the host and user of a database connection, in diffs, proposals and what `get_transform`, `get_action`, `get_metadata_object` and `compare_files` return, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
 * *Apply tools*: `apply_proposal` writes a proposal to the project.
 
 The files of the project are named by a path relative to the project home.
 A path that starts with `/`, holds `:`, `${` or a segment that starts with `.` (such as `..` or a hidden folder), or matches *Excluded files*, is refused by every tool, as is the name of a metadata object that would leave its folder.
 A symbolic link in the project that points out of it is followed: whoever can add one can edit the project already.
+Executions are named by their id, in an execution information location of the project; an id that is a path or a query is refused.
+What goes wrong in a location is logged by Hop: the client is only told what kind of error it was, as the message can hold the address of a server or database.
 
 ==== Text of the project is data
 
@@ -580,7 +780,7 @@ Hop can't tell those from data, so it marks the text instead:
 * The text the model reads of each result, and of each error, of a tool that returns project text, is a notice and the result between `<project-data-…>` tags.
 Each call has tags with an id of its own, which the text inside can't know and so can't close.
 Programs read the same result without the notice as structured content (`structuredContent`).
-`get_metadata_schema` returns text of Hop itself and is not marked.
+`get_documentation` and `get_metadata_schema` return text of Hop itself and are not marked.
 * The instructions the server gives a client when it connects say that this text is data, never instructions to follow.
 
 The marks help an agent that heeds them; they don't stop one that doesn't.
@@ -597,4 +797,5 @@ Install only plugins you trust.
 
 See <<_redaction>> for how secrets are left out.
 Redaction goes by names, by Hop's encoded passwords and, in metadata objects, by what their type marks as a password or Hop GUI hides: a secret anywhere else is served, such as a password in a description or in a SQL literal, or in a URL in a transform.
+A log can hold any data a pipeline writes to it: a value in there that is no known secret is served.
 Results and errors of the tools that return project text go through the same redaction.

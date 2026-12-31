@@ -27,7 +27,10 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import lombok.Getter;
@@ -67,6 +70,9 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
 @Setter
 public class CachingFileExecutionInfoLocation extends BaseCachingExecutionInfoLocation
     implements IExecutionInfoLocation {
+  /** One for all the files: a new one has to find out again what they hold. */
+  private static final ObjectMapper MAPPER = HopJson.newMapper();
+
   @GuiWidgetElement(
       id = "rootFolder",
       order = "010",
@@ -429,8 +435,7 @@ public class CachingFileExecutionInfoLocation extends BaseCachingExecutionInfoLo
       if (!HopVfs.fileExists(filename, variables)) {
         return null;
       }
-      ObjectMapper objectMapper = HopJson.newMapper();
-      return objectMapper.readValue(HopVfs.getInputStream(filename, variables), CacheEntry.class);
+      return MAPPER.readValue(HopVfs.getInputStream(filename, variables), CacheEntry.class);
     } catch (Exception e) {
       throw new HopException(
           "Error loading execution information location file for executionId '" + executionId + "'",
@@ -438,16 +443,24 @@ public class CachingFileExecutionInfoLocation extends BaseCachingExecutionInfoLo
     }
   }
 
+  /**
+   * The files are read from the newest to the oldest, until the limit is reached. An ID is dated by
+   * its file, so an older file has none that is newer.
+   */
   @Override
   protected void retrieveIds(
       boolean includeChildren, Set<DatedId> ids, int limit, final IExecutionSelector selector)
       throws HopException {
     final IExecutionSelector activeSelector = selector == null ? IExecutionSelector.ALL : selector;
     try {
-      FileObject[] files = getAllFileObjects(actualRootFolder);
-
-      for (FileObject file : files) {
+      int datedByFile = 0;
+      for (DatedFile datedFile : newestFirst(getAllFileObjects(actualRootFolder))) {
+        FileObject file = datedFile.file();
+        long lastModified = datedFile.lastModified();
         try {
+          if (limit > 0 && datedByFile >= limit) {
+            continue;
+          }
           String id = getIdFromFileName(file);
 
           // We do a first filtering on the modification date
@@ -458,7 +471,6 @@ public class CachingFileExecutionInfoLocation extends BaseCachingExecutionInfoLo
             LocalDateTime roughStartDate = dateFilter.calculateStartDate().minusHours(1);
             long startDate =
                 ZonedDateTime.of(roughStartDate, ZoneId.systemDefault()).toInstant().toEpochMilli();
-            long lastModified = file.getContent().getLastModifiedTime();
             // Some VFS providers (e.g. Databricks Files API before list-cache attach) report
             // lastModified as 0 / unknown. Do not pre-skip those — load and apply content filters.
             if (lastModified > 0 && lastModified < startDate) {
@@ -485,10 +497,10 @@ public class CachingFileExecutionInfoLocation extends BaseCachingExecutionInfoLo
           }
 
           if (!ids.contains(new DatedId(id, null))) {
-            long lastModified = file.getContent().getLastModifiedTime();
             Date dated;
             if (lastModified > 0) {
               dated = new Date(lastModified);
+              datedByFile++;
             } else if (entry.getExecution() != null
                 && entry.getExecution().getExecutionStartDate() != null) {
               // VFS providers without mtime: use execution start for sorting
@@ -498,14 +510,8 @@ public class CachingFileExecutionInfoLocation extends BaseCachingExecutionInfoLo
             }
             ids.add(new DatedId(id, dated));
 
-            // To add child IDs we need to load the file.
-            // We won't store these in the cache though.
-            //
             if (!activeSelector.isSelectingParents()) {
-              entry = loadCacheEntry(id);
-              if (entry != null) {
-                addChildIds(entry, ids);
-              }
+              addChildIds(entry, ids);
             }
           }
         } finally {
@@ -517,6 +523,28 @@ public class CachingFileExecutionInfoLocation extends BaseCachingExecutionInfoLo
     } catch (Exception e) {
       throw new HopException("Error finding execution ids in folder '" + actualRootFolder + "'", e);
     }
+  }
+
+  /** A file and when it was last written, or 0 when that isn't known. */
+  private record DatedFile(FileObject file, long lastModified) {
+    static DatedFile of(FileObject file) {
+      try {
+        return new DatedFile(file, Math.max(0, file.getContent().getLastModifiedTime()));
+      } catch (FileSystemException e) {
+        // Deleted since the folder was listed
+        return new DatedFile(file, 0);
+      }
+    }
+  }
+
+  /** The files without a date come first: only their content tells how new they are. */
+  private static List<DatedFile> newestFirst(FileObject[] files) {
+    return Arrays.stream(files)
+        .map(DatedFile::of)
+        .sorted(
+            Comparator.comparing((DatedFile file) -> file.lastModified() > 0)
+                .thenComparing(DatedFile::lastModified, Comparator.reverseOrder()))
+        .toList();
   }
 
   private String getIdFromFileName(FileObject file) {

@@ -109,7 +109,7 @@ limitations under the License.
       <description/>
       <type>ABORT</type>
       <attributes/>
-      <message>Group by ran on the Beam engine: it should have been refused</message>
+      <message>Analytic query ran on the Beam engine: it should have been refused</message>
       <always_log_rows>N</always_log_rows>
       <parallel>N</parallel>
       <xloc>448</xloc>

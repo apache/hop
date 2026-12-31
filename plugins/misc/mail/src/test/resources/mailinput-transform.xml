@@ -36,6 +36,7 @@
     <imapfolder>INBOX</imapfolder>
     <firstmails>0</firstmails>
     <imapfirstmails>10</imapfirstmails>
+    <valueimaplist>imaplistunread</valueimaplist>
     <delete>N</delete>
     <senderSearch>boss@example.com</senderSearch>
     <notTermSenderSearch>N</notTermSenderSearch>

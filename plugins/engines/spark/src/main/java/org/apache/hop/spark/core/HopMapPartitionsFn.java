@@ -55,6 +55,7 @@ import org.apache.hop.core.vfs.HopVfsNamespace;
 import org.apache.hop.core.vfs.HopVfsNamespaces;
 import org.apache.hop.lineage.LineageSinkRoutes;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.pipeline.DeclaredRowLayout;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -153,6 +154,16 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
   }
 
   /**
+   * The layout of every target stream as JSON, null for a target with the output layout. Null when
+   * all of them have it.
+   */
+  private List<String> targetRowMetaJsons;
+
+  public void setTargetRowMetaJsons(List<String> targetRowMetaJsons) {
+    this.targetRowMetaJsons = targetRowMetaJsons;
+  }
+
+  /**
    * The error handling of the transform: where its rows with errors go and which fields describe
    * the errors. Null without an error hop.
    */
@@ -209,6 +220,18 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
   /** Run {@code stages} after this transform, in the same mini-pipeline. */
   public void setFusedStages(List<FusedStage> stages) {
     this.fusedStages = new ArrayList<>(stages);
+  }
+
+  /**
+   * True when the transform runs on every partition, so other copies of it run at the same time:
+   * its pipeline gets the partition as {@code Pipeline.getEngineBundleNr()}, and writers add it to
+   * their file names. False for a transform that runs once, on one partition or on the driver: it
+   * keeps the file names it was given.
+   */
+  private boolean parallelCopy;
+
+  public void setParallelCopy(boolean parallelCopy) {
+    this.parallelCopy = parallelCopy;
   }
 
   public HopMapPartitionsFn(
@@ -509,12 +532,22 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       applySparkTransformOwnerId(variables, parentLogChannelId, transformName, copyNr);
       // A partitioned transform: the Spark partition is its partition
       SparkHopPartitioning.applyPartitionVariables(variables, copyNr);
+      // The pipelines the transforms start (Pipeline executor ...) are parallel copies too
+      variables.setVariable(SparkConst.VAR_PARALLEL_COPY, parallelCopy ? "Y" : "N");
 
       IRowMeta inputRowMeta =
           StringUtils.isNotEmpty(inputRowMetaJson)
               ? JsonRowMeta.fromJson(inputRowMetaJson)
               : new org.apache.hop.core.row.RowMeta();
       IRowMeta outputRowMeta = JsonRowMeta.fromJson(outputRowMetaJson);
+      // A target stream can have other fields than the first one: every Spark row has room for both
+      final List<IRowMeta> targetRowMetas = new ArrayList<>();
+      for (int t = 0; t < targetTransforms.size(); t++) {
+        String json = targetRowMetaJsons == null ? null : targetRowMetaJsons.get(t);
+        targetRowMetas.add(json == null ? null : JsonRowMeta.fromJson(json));
+      }
+      final IRowMeta payloadRowMeta =
+          HopSparkTargetRows.combinedRowMeta(outputRowMeta, targetRowMetas);
       // With an error hop every Spark row has room for the output and the error fields
       final IRowMeta errorRowMeta =
           errorHandling == null ? null : JsonRowMeta.fromJson(errorHandling.errorRowMetaJson());
@@ -522,8 +555,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
           codecFactory.create(
               inputRowMeta,
               errorRowMeta == null
-                  ? outputRowMeta
-                  : HopSparkErrorRows.combinedRowMeta(outputRowMeta, errorRowMeta));
+                  ? payloadRowMeta
+                  : HopSparkErrorRows.combinedRowMeta(payloadRowMeta, errorRowMeta));
 
       PipelineMeta pipelineMeta = new PipelineMeta();
       pipelineMeta.setName(transformName);
@@ -688,6 +721,11 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       pipeline
           .getPipelineRunConfiguration()
           .setName("spark-transform-local (" + transformName + ")");
+      if (parallelCopy) {
+        // Other partitions run copies of the transform at the same time: they write files of
+        // their own. Set before the transforms initialize, since writers open their file there
+        pipeline.setEngineBundleNr(copyNr);
+      }
       try {
         pipeline.prepareExecution();
       } catch (Exception e) {
@@ -814,6 +852,15 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
       if (direct) {
         // output captured by SparkDirectRowHandler.putRow
       } else if (!multiTarget) {
+        // The next transform reads the declared layout by position: a row written in another
+        // layout is put into it by name
+        DeclaredRowLayout outputLayout =
+            new DeclaredRowLayout(
+                transformName,
+                "the next transform",
+                outputRowMeta,
+                false,
+                transformCombi.transform.getLogChannel());
         // A transform that writes its rows to its output row sets itself (Multi mapping) hands a
         // row listener on to its child pipeline: it would see every row a second time
         if (!OUTPUT_ROW_SET_PLUGIN_IDS.contains(transformPluginId)) {
@@ -822,7 +869,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                 @Override
                 public void rowWrittenEvent(IRowMeta rowMeta, Object[] row)
                     throws HopTransformException {
-                  resultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row));
+                  resultRows.add(
+                      outputLayout.toDeclared(
+                          rowMeta, HopSparkRowConverter.toNormalStorage(rowMeta, row)));
                 }
               });
         }
@@ -830,14 +879,31 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
         // reaches no row listener
         transformCombi.transform.addRowToListener(
             (rowMeta, row, rowSet) ->
-                resultRows.add(HopSparkRowConverter.toNormalStorage(rowMeta, row)));
+                resultRows.add(
+                    outputLayout.toDeclared(
+                        rowMeta, HopSparkRowConverter.toNormalStorage(rowMeta, row))));
       } else {
         for (int t = 0; t < captureTransforms.size(); t++) {
           List<Object[]> targetResultRows = Collections.synchronizedList(new ArrayList<>());
           targetResultRowsList.add(targetResultRows);
           TransformMetaDataCombi targetCombi = findCombi(pipeline, captureTransforms.get(t));
           boolean errorRows = errorHandling != null && t == captureTransforms.size() - 1;
-          final int outputSize = outputRowMeta.size();
+          final int payloadSize = payloadRowMeta.size();
+          boolean target = t < targetTransforms.size();
+          IRowMeta targetRowMeta =
+              target && targetRowMetas.get(t) != null ? targetRowMetas.get(t) : outputRowMeta;
+          final int offset =
+              target ? HopSparkTargetRows.offset(outputRowMeta, targetRowMetas, t) : 0;
+          final int targetSize = targetRowMeta.size();
+          // The rows of a target are read with the declared layout by position: a row written in
+          // another layout is put into it by name
+          DeclaredRowLayout targetLayout =
+              new DeclaredRowLayout(
+                  transformName,
+                  target ? "'" + targetTransforms.get(t) + "'" : "the next transform",
+                  targetRowMeta,
+                  false,
+                  transformCombi.transform.getLogChannel());
           targetCombi.transform.addRowListener(
               new RowAdapter() {
                 /** The layout the field indexes below were found for. */
@@ -850,7 +916,9 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                     throws HopTransformException {
                   Object[] normal = HopSparkRowConverter.toNormalStorage(rowMeta, row);
                   if (!errorRows) {
-                    targetResultRows.add(normal);
+                    targetResultRows.add(
+                        HopSparkTargetRows.toCombined(
+                            targetLayout.toDeclared(rowMeta, normal), offset, targetSize));
                     return;
                   }
                   // By name: the error fields follow the fields the transform passed
@@ -859,7 +927,7 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
                     mappedRowMeta = rowMeta;
                   }
                   targetResultRows.add(
-                      HopSparkErrorRows.toCombined(outputSize, fieldIndexes, normal));
+                      HopSparkErrorRows.toCombined(payloadSize, fieldIndexes, normal));
                 }
               });
         }
@@ -870,8 +938,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
         throw new HopException(
             "Error initializing single-threaded executor for transform '" + transformName + "'");
       }
-      // Init calls setInternalVariables() with log-channel UUID / copy 0 — re-apply partition
-      // scope and beamContext so Text File Output auto-suffix and ${Internal.Transform.*} work.
+      // Init calls setInternalVariables() with log-channel UUID / copy 0: re-apply the partition
+      // scope so ${Internal.Transform.*} works, and mark the transforms as running in bundles.
       applySparkParallelFileContext(pipeline, transformName, copyNr);
 
       pipeline.startThreads();
@@ -1500,9 +1568,12 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
   }
 
   /**
-   * Beam-parity parallel file context for classic I/O in mapPartitions: enable {@code beamContext}
-   * (Text File Output auto-appends {@code _transformId_bundleNr}) and re-apply partition-scoped
-   * internal variables after transform init overwrote them with log-channel UUIDs.
+   * Marks every transform of the mini-pipeline as {@link
+   * org.apache.hop.pipeline.transform.ITransformData#isBundled() running in bundles}, numbered
+   * after the partition: {@code batchComplete()} ends the partition's rows, not the input, and the
+   * engine reports lineage and result files. Re-applies the partition-scoped internal variables
+   * that transform init overwrote with log-channel UUIDs. Whether the transforms are parallel
+   * copies that write files of their own is up to {@link #setParallelCopy(boolean)}.
    */
   static void applySparkParallelFileContext(
       LocalPipelineEngine pipeline, String primaryTransformName, int partitionId) {
@@ -1511,8 +1582,8 @@ public class HopMapPartitionsFn implements MapPartitionsFunction<Row, Row>, Seri
     }
     for (TransformMetaDataCombi combi : pipeline.getTransforms()) {
       if (combi.data != null) {
-        combi.data.setBeamContext(true);
-        combi.data.setBeamBundleNr(partitionId);
+        combi.data.setBundled(true);
+        combi.data.setBundleNr(partitionId);
       }
     }
     applyPartitionTransformVariables(pipeline, primaryTransformName, partitionId);

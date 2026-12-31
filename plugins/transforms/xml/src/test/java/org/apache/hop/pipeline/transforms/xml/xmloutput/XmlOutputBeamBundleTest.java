@@ -76,8 +76,8 @@ class XmlOutputBeamBundleTest {
     meta.getFileDetails().setFileName(tempDir.resolve("out").toString());
     meta.getFileDetails().setExtension("xml");
     XmlOutputData data = new XmlOutputData();
-    data.setBeamContext(true);
-    data.setBeamBundleNr(1);
+    data.setBundled(true);
+    data.setBundleNr(1);
     helper.pipeline.setEngineBundleNr(1);
     XmlOutput transform =
         new XmlOutput(helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline);
@@ -94,7 +94,7 @@ class XmlOutputBeamBundleTest {
     assertTrue(transform.processRow());
     assertTrue(transform.processRow());
     transform.finishBundle();
-    data.setBeamBundleNr(2);
+    data.setBundleNr(2);
     input.putRow(rowMeta, new Object[] {"c"});
     assertTrue(transform.processRow());
     transform.finishBundle();
@@ -125,8 +125,8 @@ class XmlOutputBeamBundleTest {
     meta.getFileDetails().setFileName(tempDir.resolve("out").toString());
     meta.getFileDetails().setExtension("xml");
     XmlOutputData data = new XmlOutputData();
-    data.setBeamContext(true);
-    data.setBeamBundleNr(0);
+    data.setBundled(true);
+    data.setBundleNr(0);
     XmlOutput transform =
         new XmlOutput(helper.transformMeta, meta, data, 0, helper.pipelineMeta, helper.pipeline);
     RowMeta rowMeta = new RowMeta();

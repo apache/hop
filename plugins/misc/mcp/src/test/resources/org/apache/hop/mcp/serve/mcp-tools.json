@@ -6,7 +6,7 @@
       "properties" : {
         "label" : {
           "type" : "string",
-          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ]
+          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "table", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ]
         },
         "offset" : {
           "type" : "integer",
@@ -57,7 +57,7 @@
         },
         "label" : {
           "type" : "string",
-          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ],
+          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "table", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ],
           "description" : "Only nodes with this label"
         },
         "limit" : {
@@ -102,6 +102,40 @@
       "openWorldHint" : false
     }
   }, {
+    "name" : "get_documentation",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "enum" : [ "transform", "action", "metadata", "database" ],
+          "description" : "What the id is of"
+        },
+        "id" : {
+          "type" : "string",
+          "description" : "The id of a transform, action or database plugin, such as FilterRows, or the key of a metadata type, such as rest-connection"
+        },
+        "page" : {
+          "type" : "string",
+          "description" : "The path of a page, such as pipeline/errorhandling.adoc"
+        },
+        "section" : {
+          "type" : "string",
+          "description" : "With kind and id or with page: only the section with this title"
+        },
+        "search" : {
+          "type" : "string",
+          "description" : "Words to look for: returns the pages that have them all"
+        }
+      }
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
     "name" : "get_metadata_schema",
     "inputSchema" : {
       "type" : "object",
@@ -136,6 +170,72 @@
       "idempotentHint" : true,
       "openWorldHint" : false
     }
+  }, {
+    "name" : "list_executions",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "location" : {
+          "type" : "string",
+          "description" : "The name of the execution information location; only needed when the project has more than one"
+        },
+        "type" : {
+          "type" : "string",
+          "enum" : [ "pipeline", "workflow" ]
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "failed", "running", "finished" ],
+          "description" : "A failed execution can be a finished one as well"
+        },
+        "text" : {
+          "type" : "string",
+          "description" : "Only the executions with this text in their name, ignoring case, in their id or in their start date, such as 2026/12/31 23:59 in the time zone of the server"
+        },
+        "children" : {
+          "type" : "boolean",
+          "description" : "Also list the pipelines and workflows that another execution started"
+        },
+        "limit" : {
+          "type" : "integer",
+          "minimum" : 1,
+          "maximum" : 200,
+          "description" : "The most executions to return, 50 by default"
+        }
+      }
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_execution",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "description" : "The id of the execution"
+        },
+        "location" : {
+          "type" : "string",
+          "description" : "The name of the execution information location; only needed when the project has more than one"
+        },
+        "children" : {
+          "type" : "boolean",
+          "description" : "Also return the actions of a workflow that ran, and the pipelines and workflows this execution started. Finding them can take long in a location with many executions."
+        }
+      },
+      "required" : [ "id" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
   } ],
   "hop.propose" : [ {
     "name" : "propose_pipeline_change",
@@ -159,7 +259,7 @@
             "properties" : {
               "op" : {
                 "type" : "string",
-                "enum" : [ "add_transform", "delete_transform", "rename_transform", "configure_transform", "replace_transform", "move_transform", "add_hop", "delete_hop", "change_hop", "add_note" ]
+                "enum" : [ "add_transform", "delete_transform", "rename_transform", "configure_transform", "replace_transform", "move_transform", "arrange_transforms", "add_hop", "delete_hop", "change_hop", "add_note" ]
               },
               "name" : {
                 "type" : "string",
@@ -180,6 +280,14 @@
               "y" : {
                 "type" : "integer",
                 "description" : "add_transform, move_transform, add_note: position on the canvas"
+              },
+              "names" : {
+                "type" : "array",
+                "minItems" : 1,
+                "items" : {
+                  "type" : "string"
+                },
+                "description" : "arrange_transforms, optional: the transforms to arrange along their hops, as a block whose top-left corner is where theirs is now, so add new ones at a free place; without it, all of them, and any x and y will do for those the edits before it add"
               },
               "properties" : {
                 "type" : "object",
@@ -251,7 +359,7 @@
             "properties" : {
               "op" : {
                 "type" : "string",
-                "enum" : [ "add_action", "delete_action", "rename_action", "configure_action", "replace_action", "move_action", "add_hop", "delete_hop", "change_hop", "add_note" ]
+                "enum" : [ "add_action", "delete_action", "rename_action", "configure_action", "replace_action", "move_action", "arrange_actions", "add_hop", "delete_hop", "change_hop", "add_note" ]
               },
               "name" : {
                 "type" : "string",
@@ -272,6 +380,14 @@
               "y" : {
                 "type" : "integer",
                 "description" : "add_action, move_action, add_note: position on the canvas"
+              },
+              "names" : {
+                "type" : "array",
+                "minItems" : 1,
+                "items" : {
+                  "type" : "string"
+                },
+                "description" : "arrange_actions, optional: the actions to arrange along their hops, as a block whose top-left corner is where theirs is now, so add new ones at a free place; without it, all of them, and any x and y will do for those the edits before it add"
               },
               "properties" : {
                 "type" : "object",
@@ -408,6 +524,32 @@
       "openWorldHint" : false
     }
   }, {
+    "name" : "compare_files",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The one file, relative to the project home, such as load/orders.hpl"
+        },
+        "otherPath" : {
+          "type" : "string",
+          "description" : "The other file, of the same type"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : "The name of a transform or action that both have; leave it out to compare all of the files"
+        }
+      },
+      "required" : [ "path", "otherPath" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
     "name" : "get_transform",
     "inputSchema" : {
       "type" : "object",
@@ -466,6 +608,39 @@
         }
       },
       "required" : [ "type", "name" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_execution_log",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "description" : "The id of the execution"
+        },
+        "location" : {
+          "type" : "string",
+          "description" : "The name of the execution information location; only needed when the project has more than one"
+        },
+        "offset" : {
+          "type" : "integer",
+          "minimum" : 0,
+          "description" : "Skip this many lines; left out, the last lines are returned"
+        },
+        "limit" : {
+          "type" : "integer",
+          "minimum" : 1,
+          "maximum" : 2000,
+          "description" : "The most lines to return, 200 by default"
+        }
+      },
+      "required" : [ "id" ]
     },
     "annotations" : {
       "readOnlyHint" : true,

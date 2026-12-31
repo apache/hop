@@ -1,0 +1,16 @@
+{
+  "base_filename": "0026-json-files-golden.csv",
+  "name": "0026-json-files-golden",
+  "description": "One JSON file for all the states",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "files",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}

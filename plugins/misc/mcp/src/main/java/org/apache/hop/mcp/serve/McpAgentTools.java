@@ -31,7 +31,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.agent.AgentToolScope;
 import org.apache.hop.agent.AgentTools;
 import org.apache.hop.agent.IAgentTool;
@@ -42,9 +41,9 @@ import org.apache.hop.core.plugins.PluginRegistry;
 
 /**
  * The agent tools {@code hop mcp serve} serves next to its own: the tools of this plugin that are
- * agent tools, {@code get_metadata_schema}, {@code propose_metadata_object} and {@code
- * propose_metadata_change}, and those of other plugins (see {@link
- * org.apache.hop.agent.plugin.AgentToolPluginType}).
+ * agent tools, {@code get_documentation}, {@code get_metadata_schema}, {@code
+ * propose_metadata_object} and {@code propose_metadata_change}, and those of other plugins (see
+ * {@link org.apache.hop.agent.plugin.AgentToolPluginType}).
  *
  * <p>The server keeps its rules for them as for its own tools: a tool is served only in its scope,
  * every result and error is redacted, a result of project text is wrapped as project data, the
@@ -60,10 +59,14 @@ public final class McpAgentTools {
           McpReadTools.SEARCH_NODES,
           McpComponentTools.GET_COMPONENT_SCHEMA,
           McpValidateTools.VALIDATE_FILE,
+          McpExecutionTools.LIST_EXECUTIONS,
+          McpExecutionTools.GET_EXECUTION,
+          McpExecutionTools.GET_EXECUTION_LOG,
           McpProposeTools.PROPOSE_PIPELINE_CHANGE,
           McpProposeTools.PROPOSE_WORKFLOW_CHANGE,
           McpProposeTools.GET_PROPOSAL,
           McpProposeTools.LIST_PROPOSALS,
+          McpFileTools.COMPARE_FILES,
           McpFileTools.GET_TRANSFORM,
           McpFileTools.GET_ACTION,
           McpFileTools.GET_METADATA_OBJECT,
@@ -83,6 +86,7 @@ public final class McpAgentTools {
   /** The agent tools of this plugin. */
   private static List<AgentTools.Loaded> ownTools() {
     return List.of(
+        new AgentTools.Loaded(McpGetDocumentationTool.ID, new McpGetDocumentationTool()),
         new AgentTools.Loaded(McpMetadataTools.GET_METADATA_SCHEMA, new McpGetMetadataSchemaTool()),
         new AgentTools.Loaded(
             McpMetadataTools.PROPOSE_METADATA_OBJECT, new McpProposeMetadataObjectTool()),
@@ -212,10 +216,9 @@ public final class McpAgentTools {
         builder.structuredContent(redacted);
       }
       return builder.build();
-    } catch (Exception e) {
-      // HopException wraps its message in line breaks
-      String message =
-          redactor.redactXml(StringUtils.defaultString(StringUtils.strip(e.getMessage())));
+    } catch (Exception | LinkageError e) {
+      // Without an answer for a class that can't be loaded, the client would wait for one
+      String message = redactor.redactXml(McpTools.message(e));
       if (!(e instanceof IllegalArgumentException) && !(e instanceof HopException)) {
         context.getLog().logError("Agent tool failed", e);
       }

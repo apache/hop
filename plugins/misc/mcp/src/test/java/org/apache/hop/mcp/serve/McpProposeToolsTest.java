@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.apache.hop.core.database.DatabaseMeta;
@@ -228,6 +229,28 @@ class McpProposeToolsTest {
     assertEquals(true, result.get("create"));
     assertNull(proposals.get((String) result.get("id")).baseHash());
     assertFalse(Files.exists(home.resolve("new")));
+  }
+
+  @Test
+  void aNewPipelineCanBeArrangedInsteadOfPlacingEveryTransform() throws Exception {
+    Map<String, Object> arguments =
+        arguments(
+            "new/fresh.hpl",
+            addDummy("last"),
+            addDummy("first"),
+            Map.of("op", "add_hop", "from", "first", "to", "last"),
+            Map.of("op", "arrange_transforms"));
+    arguments.put("create", true);
+
+    String diff = (String) tools.proposePipelineChange(arguments).get("diff");
+
+    List<Integer> places = new ArrayList<>();
+    Matcher xloc = Pattern.compile("<xloc>(\\d+)</xloc>").matcher(diff);
+    while (xloc.find()) {
+      places.add(Integer.valueOf(xloc.group(1)));
+    }
+    assertEquals(2, places.size(), diff);
+    assertTrue(places.get(1) < places.get(0), diff);
   }
 
   @Test

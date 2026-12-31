@@ -33,6 +33,7 @@ import org.apache.hop.core.edit.IEditUndoListener;
 import org.apache.hop.core.edit.MetadataPropertySetter;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.Point;
+import org.apache.hop.core.layout.LayeredGraphLayout;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.util.Utils;
@@ -42,9 +43,11 @@ import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.PipelineMetaLayout;
 import org.apache.hop.pipeline.edit.PipelineEdit.AddHop;
 import org.apache.hop.pipeline.edit.PipelineEdit.AddNote;
 import org.apache.hop.pipeline.edit.PipelineEdit.AddTransform;
+import org.apache.hop.pipeline.edit.PipelineEdit.ArrangeTransforms;
 import org.apache.hop.pipeline.edit.PipelineEdit.ChangeHop;
 import org.apache.hop.pipeline.edit.PipelineEdit.ConfigureTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.DeleteHop;
@@ -54,6 +57,7 @@ import org.apache.hop.pipeline.edit.PipelineEdit.ReplaceTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.SetTransformLocation;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
 import org.w3c.dom.Document;
@@ -119,6 +123,7 @@ public final class PipelineEditor {
       case ConfigureTransform configure -> checkConfigureTransform(state, configure, provider);
       case ReplaceTransform replace -> checkReplaceTransform(state, replace);
       case SetTransformLocation move -> checkExisting(state, move.name());
+      case ArrangeTransforms arrange -> checkArrangeTransforms(state, arrange);
       case AddHop add -> checkAddHop(state, add);
       case DeleteHop delete -> checkDeleteHop(state, delete);
       case ChangeHop change -> checkChangeHop(state, change);
@@ -223,6 +228,16 @@ public final class PipelineEditor {
     }
     if (!state.exists(name)) {
       return EditCheck.blocked(message("PipelineEditor.TransformNotFound", name));
+    }
+    return EditCheck.ok();
+  }
+
+  private static EditCheck checkArrangeTransforms(BatchState state, ArrangeTransforms arrange) {
+    for (String name : arrange.names()) {
+      EditCheck existing = checkExisting(state, name);
+      if (existing.blocked()) {
+        return existing;
+      }
     }
     return EditCheck.ok();
   }
@@ -543,6 +558,7 @@ public final class PipelineEditor {
           configureTransform(pipelineMeta, configure, undo, provider);
       case ReplaceTransform replace -> replaceTransform(pipelineMeta, replace, undo, provider);
       case SetTransformLocation move -> setTransformLocation(pipelineMeta, move, undo);
+      case ArrangeTransforms arrange -> arrangeTransforms(pipelineMeta, arrange, undo);
       case AddHop add -> addHop(pipelineMeta, add, undo);
       case DeleteHop delete -> deleteHop(pipelineMeta, delete, undo);
       case ChangeHop change -> changeHop(pipelineMeta, change, undo);
@@ -712,8 +728,11 @@ public final class PipelineEditor {
             ? null
             : new Point(existing.getLocation().x, existing.getLocation().y);
     String name = existing.getName();
+    // It isn't in the element: without it, the rows of its hop would be those that didn't fail
+    TransformErrorMeta errorMeta = existing.getTransformErrorMeta();
     existing.replaceMeta(parsed);
     existing.setName(name);
+    existing.setTransformErrorMeta(errorMeta);
     if (location != null) {
       existing.setLocation(location);
     }
@@ -736,6 +755,21 @@ public final class PipelineEditor {
         new int[] {pipelineMeta.indexOfTransform(transform)},
         new Point[] {previous},
         new Point[] {transform.getLocation()});
+    pipelineMeta.setChanged();
+  }
+
+  private static void arrangeTransforms(
+      PipelineMeta pipelineMeta, ArrangeTransforms arrange, EditUndoRecorder undo)
+      throws HopException {
+    List<TransformMeta> transforms = new ArrayList<>();
+    for (String name : arrange.names()) {
+      transforms.add(requireTransform(pipelineMeta, name));
+    }
+    undo.arranged(
+        pipelineMeta.getTransforms(),
+        pipelineMeta.getNotes(),
+        () ->
+            PipelineMetaLayout.layout(pipelineMeta, new LayeredGraphLayout.Options(), transforms));
     pipelineMeta.setChanged();
   }
 
