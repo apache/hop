@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+Licensed to the Apache Software Foundation (ASF) under one or more
+contributor license agreements.  See the NOTICE file distributed with
+this work for additional information regarding copyright ownership.
+The ASF licenses this file to You under the Apache License, Version 2.0
+(the "License"); you may not use this file except in compliance with
+the License.  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-->
+<pipeline>
+  <info>
+    <name>04-verify-staging-tables</name>
+    <name_sync_with_filename>Y</name_sync_with_filename>
+    <description>Queries the SQLite staging database to list all loaded stg_* tables with their source system, source file, and row counts.</description>
+    <extended_description/>
+    <pipeline_version/>
+    <pipeline_type>Normal</pipeline_type>
+    <parameters>
+    </parameters>
+    <capture_transform_performance>N</capture_transform_performance>
+    <transform_performance_capturing_delay>1000</transform_performance_capturing_delay>
+    <transform_performance_capturing_size_limit>100</transform_performance_capturing_size_limit>
+    <created_user>-</created_user>
+    <created_date>2026/12/28 12:00:00.000</created_date>
+    <modified_user>-</modified_user>
+    <modified_date>2026/12/28 12:00:00.000</modified_date>
+  </info>
+  <notepads>
+    <notepad>
+      <note># STEP 4 - VERIFY STAGING AREA TABLES
+
+Queries `sqlite_master` in [dwh-staging-sqlite.json](../../metadata/rdbms/dwh-staging-sqlite.json) (`${java.io.tmpdir}/hop-dwh-staging.db`) for all `stg_*` tables created by [01-load-all-staging-tables.hpl](01-load-all-staging-tables.hpl) and runs a dynamic `COUNT(*)` query against each table to confirm all 10 source files were staged cleanly.
+
+**TIP**: Preview `Select summary columns` in Hop GUI, open **Database Explorer** on `dwh-staging-sqlite` to inspect individual tables, or review [README.md](README.md) and [00-dwh-staging-mdi-main.hwf](00-dwh-staging-mdi-main.hwf).</note>
+      <markdown>Y</markdown>
+      <notetype>INFORMATION</notetype>
+      <fontname>Noto Sans</fontname>
+      <fontsize>10</fontsize>
+      <fontbold>N</fontbold>
+      <fontitalic>N</fontitalic>
+      <fontcolorred>14</fontcolorred>
+      <fontcolorgreen>58</fontcolorgreen>
+      <fontcolorblue>90</fontcolorblue>
+      <backgroundcolorred>201</backgroundcolorred>
+      <backgroundcolorgreen>232</backgroundcolorgreen>
+      <backgroundcolorblue>251</backgroundcolorblue>
+      <bordercolorred>14</bordercolorred>
+      <bordercolorgreen>58</bordercolorgreen>
+      <bordercolorblue>90</bordercolorblue>
+      <xloc>48</xloc>
+      <yloc>24</yloc>
+      <width>928</width>
+      <height>152</height>
+    </notepad>
+  </notepads>
+  <order>
+    <hop>
+      <from>List staging tables</from>
+      <to>Count rows per table</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Count rows per table</from>
+      <to>Select summary columns</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Select summary columns</from>
+      <to>Log staging summary</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <transform>
+    <name>List staging tables</name>
+    <type>TableInput</type>
+    <description>Reads all stg_* table names from SQLite sqlite_master and builds a count query for each table.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>dwh-staging-sqlite</connection>
+    <execute_each_row>N</execute_each_row>
+    <limit>0</limit>
+    <sql>SELECT
+  name AS table_name,
+  'SELECT COUNT(*) AS row_count, MIN(stg_source_system) AS source_system, MIN(stg_source_file) AS source_file FROM "' || name || '"' AS count_sql
+FROM sqlite_master
+WHERE type = 'table'
+  AND name LIKE 'stg_%'
+ORDER BY name</sql>
+    <use_named_parameters>N</use_named_parameters>
+    <variables_active>N</variables_active>
+    <attributes/>
+    <GUI>
+      <xloc>128</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Count rows per table</name>
+    <type>DynamicSqlRow</type>
+    <description>Executes the generated COUNT(*) and audit query against each staging table.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <connection>dwh-staging-sqlite</connection>
+    <outer_join>N</outer_join>
+    <query_only_on_change>N</query_only_on_change>
+    <replace_vars>N</replace_vars>
+    <rowlimit>0</rowlimit>
+    <sql>SELECT rootpage AS row_count, name AS source_system, name AS source_file FROM sqlite_master WHERE 1 = 0</sql>
+    <sql_fieldname>count_sql</sql_fieldname>
+    <attributes/>
+    <GUI>
+      <xloc>352</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Select summary columns</name>
+    <type>SelectValues</type>
+    <description>Keeps only the clean staging summary fields.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <fields>
+      <field>
+        <name>table_name</name>
+      </field>
+      <field>
+        <name>source_system</name>
+      </field>
+      <field>
+        <name>source_file</name>
+      </field>
+      <field>
+        <name>row_count</name>
+      </field>
+      <select_unspecified>N</select_unspecified>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>576</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform>
+    <name>Log staging summary</name>
+    <type>WriteToLog</type>
+    <description>Logs each loaded staging table, its source system, source file, and row count.</description>
+    <distribute>Y</distribute>
+    <custom_distribution/>
+    <copies>1</copies>
+    <partitioning>
+      <method>none</method>
+      <schema_name/>
+    </partitioning>
+    <loglevel>log_level_basic</loglevel>
+    <displayHeader>Y</displayHeader>
+    <limitRows>N</limitRows>
+    <limitRowsNumber>0</limitRowsNumber>
+    <logmessage>DWH Staging Table Loaded</logmessage>
+    <fields>
+      <field>
+        <name>table_name</name>
+      </field>
+      <field>
+        <name>source_system</name>
+      </field>
+      <field>
+        <name>source_file</name>
+      </field>
+      <field>
+        <name>row_count</name>
+      </field>
+    </fields>
+    <attributes/>
+    <GUI>
+      <xloc>800</xloc>
+      <yloc>240</yloc>
+    </GUI>
+  </transform>
+  <transform_error_handling>
+  </transform_error_handling>
+  <attributes/>
+</pipeline>

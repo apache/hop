@@ -32,6 +32,7 @@ import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineConfiguration;
 import org.apache.hop.pipeline.PipelineExecutionConfiguration;
 import org.apache.hop.pipeline.PipelineMeta;
@@ -148,6 +149,10 @@ public class PrepareExecutionPipelineServlet extends BaseHttpServlet implements 
         pipeline.setPreviousResult(executionConfiguration.getPreviousResult());
 
         try {
+          if (pipeline instanceof Pipeline localPipeline) {
+            // A stop from before this start, while the pipeline waited, is not meant for this run
+            localPipeline.setStopped(false);
+          }
           pipeline.prepareExecution();
 
           if (useXML) {

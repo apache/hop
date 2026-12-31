@@ -302,7 +302,7 @@ public class JsonOutput extends BaseTransform<JsonOutputMeta, JsonOutputData> {
 
   @Override
   public void batchComplete() throws HopException {
-    if (!data.isBeamContext()) {
+    if (!data.isBundled()) {
       writeJsonToFile();
     }
   }
@@ -416,9 +416,9 @@ public class JsonOutput extends BaseTransform<JsonOutputMeta, JsonOutputData> {
         getCopy() + "",
         null,
         data.splitnr + "",
-        data.isBeamContext(),
+        isParallelCopy(),
         getLogChannelId(),
-        data.getBeamBundleNr(),
+        data.getBundleNr(),
         false);
   }
 
@@ -459,7 +459,7 @@ public class JsonOutput extends BaseTransform<JsonOutputMeta, JsonOutputData> {
       if (data.countingStream != null) {
         long written = data.countingStream.getCount();
         addDataVolumeOut(written);
-        if (!data.isBeamContext()
+        if (!data.isBundled()
             && written > 0
             && data.openedFilename != null
             && LineageSinkRoutes.isEnabled(this)) {

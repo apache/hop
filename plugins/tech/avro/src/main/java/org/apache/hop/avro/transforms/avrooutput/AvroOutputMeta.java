@@ -426,7 +426,7 @@ public class AvroOutputMeta extends BaseTransformMeta<AvroOutput, AvroOutputData
       IVariables space,
       int transformNr,
       String partNr,
-      boolean beamContext,
+      boolean parallelCopy,
       String transformId,
       int bundleNr) {
     SimpleDateFormat daf = new SimpleDateFormat();
@@ -466,7 +466,7 @@ public class AvroOutputMeta extends BaseTransformMeta<AvroOutput, AvroOutputData
     if (isPartNrInFilename()) {
       filename += "_" + partNr;
     }
-    if (beamContext) {
+    if (parallelCopy) {
       filename += "_" + transformId + "_" + bundleNr;
     }
     if (!extension.isEmpty()) {

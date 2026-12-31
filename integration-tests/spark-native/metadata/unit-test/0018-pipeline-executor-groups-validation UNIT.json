@@ -16,11 +16,29 @@
       ],
       "data_set_name": "0018-pipeline-executor-groups-golden",
       "transform_name": "verify groups"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "ExecutionResult",
+          "data_set_field": "ExecutionResult"
+        },
+        {
+          "transform_field": "ExecutionNrErrors",
+          "data_set_field": "ExecutionNrErrors"
+        }
+      ],
+      "field_order": [
+        "ExecutionResult",
+        "ExecutionNrErrors"
+      ],
+      "data_set_name": "0018-pipeline-executor-executions-golden",
+      "transform_name": "verify executions"
     }
   ],
   "input_data_sets": [],
   "name": "0018-pipeline-executor-groups-validation UNIT",
-  "description": "Checks the groups of 0018-pipeline-executor-groups",
+  "description": "Checks the groups and the execution results of 0018-pipeline-executor-groups",
   "persist_filename": "",
   "trans_test_tweaks": [],
   "pipeline_filename": "./0018-pipeline-executor-groups-validation.hpl",

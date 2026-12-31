@@ -45,12 +45,13 @@ class BeamPipelineEngineSupportsTest {
   private final BeamDirectPipelineEngine engine = new BeamDirectPipelineEngine();
 
   @Test
-  void uniqueRowsIsHardBanned() {
-    EngineCompatibility verdict = engine.supports(pluginWithIdAndMainType("Unique", Object.class));
-    assertTrue(verdict.isUnsupported(), "Unique rows should be UNSUPPORTED");
+  void analyticQueryIsHardBanned() {
+    EngineCompatibility verdict =
+        engine.supports(pluginWithIdAndMainType("AnalyticQuery", Object.class));
+    assertTrue(verdict.isUnsupported(), "Analytic query should be UNSUPPORTED");
     assertNotNull(verdict.getReason(), "reason should be set");
     assertEquals(
-        HopPipelineMetaToBeamPipelineConverter.HARD_BANNED_PLUGIN_IDS.get("Unique"),
+        HopPipelineMetaToBeamPipelineConverter.HARD_BANNED_PLUGIN_IDS.get("AnalyticQuery"),
         verdict.getReason(),
         "reason should match the canonical ban message");
   }
@@ -63,7 +64,6 @@ class BeamPipelineEngineSupportsTest {
   @ParameterizedTest
   @ValueSource(
       strings = {
-        "Unique",
         "JoinRows",
         "AnalyticQuery",
         "FieldsChangeSequence",

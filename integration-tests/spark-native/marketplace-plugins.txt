@@ -21,3 +21,5 @@ hop-engines-spark
 hop-tech-avro
 # ParquetFileOutput and ParquetFileInput (0007, 0008)
 hop-tech-parquet
+# VCardOutput (0054)
+hop-transform-vcard

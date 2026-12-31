@@ -38,6 +38,7 @@ import org.apache.hop.core.logging.SimpleLoggingObject;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.xml.XmlHandler;
 import org.apache.hop.i18n.BaseMessages;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.owasp.encoder.Encode;
@@ -148,6 +149,10 @@ public class StartPipelineServlet extends BaseHttpServlet implements IHopServerP
         servletLoggingObject.setLogLevel(pipeline.getLogLevel());
         pipeline.setParent(servletLoggingObject);
 
+        if (pipeline instanceof Pipeline localPipeline) {
+          // A stop from before this start, while the pipeline waited, is not meant for this run
+          localPipeline.setStopped(false);
+        }
         ServerRequestObservation.associate(request, pipeline);
         executePipeline(pipeline);
 

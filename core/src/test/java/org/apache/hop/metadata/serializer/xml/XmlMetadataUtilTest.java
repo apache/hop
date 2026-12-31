@@ -27,6 +27,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.metadata.api.HopMetadataProperty;
+import org.apache.hop.metadata.api.IEnumHasCode;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.apache.hop.metadata.serializer.xml.classes.Field;
 import org.apache.hop.metadata.serializer.xml.classes.Info;
@@ -241,5 +243,88 @@ class XmlMetadataUtilTest {
     assertEquals(1, withCopy.getHops().size());
     assertEquals("S1", withCopy.getHops().getFirst().getFrom().getName());
     assertNull(withCopy.getHops().getFirst().getTo());
+  }
+
+  /** Constants with a body, as in the TTL unit of Cassandra Output: each has a class of its own. */
+  public enum Unit implements IEnumHasCode {
+    MINUTES("min") {
+      @Override
+      int seconds() {
+        return 60;
+      }
+    },
+    HOURS("h") {
+      @Override
+      int seconds() {
+        return 3600;
+      }
+    };
+
+    private final String code;
+
+    Unit(String code) {
+      this.code = code;
+    }
+
+    abstract int seconds();
+
+    @Override
+    public String getCode() {
+      return code;
+    }
+  }
+
+  public static class WithUnits {
+    @HopMetadataProperty(key = "by_name")
+    private Unit byName;
+
+    @HopMetadataProperty(key = "by_code", storeWithCode = true)
+    private Unit byCode;
+
+    @HopMetadataProperty(key = "unit", groupKey = "units", storeWithCode = true)
+    private List<Unit> units;
+
+    public Unit getByName() {
+      return byName;
+    }
+
+    public void setByName(Unit byName) {
+      this.byName = byName;
+    }
+
+    public Unit getByCode() {
+      return byCode;
+    }
+
+    public void setByCode(Unit byCode) {
+      this.byCode = byCode;
+    }
+
+    public List<Unit> getUnits() {
+      return units;
+    }
+
+    public void setUnits(List<Unit> units) {
+      this.units = units;
+    }
+  }
+
+  @Test
+  void enumConstantsWithABodyAreStoredAndRead() throws Exception {
+    WithUnits original = new WithUnits();
+    original.setByName(Unit.HOURS);
+    original.setByCode(Unit.MINUTES);
+    original.setUnits(List.of(Unit.HOURS, Unit.MINUTES));
+
+    String xml = XmlMetadataUtil.serializeObjectToXml(original);
+    Node node = XmlHandler.loadXmlString(XmlHandler.aroundTag("meta", xml), "meta");
+    assertEquals("HOURS", XmlHandler.getTagValue(node, "by_name"));
+    assertEquals("min", XmlHandler.getTagValue(node, "by_code"));
+
+    WithUnits read =
+        XmlMetadataUtil.deSerializeFromXml(node, WithUnits.class, new MemoryMetadataProvider());
+    assertEquals(Unit.HOURS, read.getByName());
+    assertEquals(Unit.MINUTES, read.getByCode());
+    assertEquals(List.of(Unit.HOURS, Unit.MINUTES), read.getUnits());
   }
 }

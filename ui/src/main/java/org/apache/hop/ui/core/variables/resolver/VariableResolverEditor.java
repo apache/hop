@@ -330,8 +330,6 @@ public class VariableResolverEditor extends MetadataEditor<VariableResolver> {
     meta.setName(wName.getText());
     meta.setDescription(wDescription.getText());
 
-    // TODO meta.setResolverType(wResolverType.getText());
-
     // Get the resolver specific information
     //
     guiCompositeWidgets.getWidgetsContents(

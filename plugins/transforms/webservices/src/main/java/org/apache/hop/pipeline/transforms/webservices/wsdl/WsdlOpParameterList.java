@@ -97,7 +97,7 @@ public final class WsdlOpParameterList extends ArrayList<WsdlOpParameter> {
 
       if (requestPart) {
         // just set mode and add
-        op.setMode(op.getMode()); // TODO: WTF??
+        op.setMode(op.getMode());
         add(op);
       } else {
         addOutputParameter(op);

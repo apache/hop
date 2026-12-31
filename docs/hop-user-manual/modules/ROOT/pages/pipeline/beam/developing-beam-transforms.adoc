@@ -76,11 +76,11 @@ Create counters with `Metrics.counter(namespace, transformName)`. The namespace 
 
 == Transforms Beam refuses
 
-`HopPipelineMetaToBeamPipelineConverter` keeps two refusal lists, and `BeamPipelineEngine.supports()` reads both before it looks for a handler.
+`HopPipelineMetaToBeamPipelineConverter` keeps a list of refused transforms, and `BeamPipelineEngine.supports()` reads it before it looks for a handler.
 
-`HARD_BANNED_META_TYPES` maps a meta class to the sentence Hop shows the user. Group By, Unique Rows, Sort Rows, Unique Rows By Hashset, and Join Rows are on it. The class is loaded when the converter class is initialized, so the meta class has to be on the Beam plugin class loader. `dependencies.xml` is what puts those plugin folders on that loader.
+`HARD_BANNED_PLUGIN_IDS` maps a transform plugin id to the sentence Hop shows the user. Join Rows and Analytic Query are on it.
 
-`HARD_BANNED_PLUGIN_IDS` is the same kind of refusal for a transform that is not on that loader. Mask fields is banned by plugin id for that reason. A class literal for its meta class would fail to initialize the converter.
+A transform that only needs the rows of a key next to each other is not refused. `BeamKeyedTransforms` gives its key fields, and Beam groups the rows on them before the transform reads them.
 
 A banned transform does not fall through to the generic `DoFn`. `validateTransformBeamUsage()` throws that sentence while the graph is built, and `BeamPipelineEngine.supports()` returns the same sentence at design time.
 

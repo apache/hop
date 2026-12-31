@@ -2070,9 +2070,7 @@ public class GuiCompositeWidgets {
     //
     if (guiElements.getId() != null) {
 
-      // TODO: look for flag to have custom enable/disable code
-      //
-      // Temp fix to keep DriverClass enabled
+      // Keep the driver class enabled
       if (!guiElements.getId().matches("driverClass")) {
         Control label = labelsMap.get(guiElements.getId());
         Control widget = widgetsMap.get(guiElements.getId());

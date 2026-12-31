@@ -232,8 +232,6 @@ public class BeamConst {
       }
 
       if (includeBeam) {
-        // TODO: make this plugin folder configurable
-        //
         pluginFoldersSet.add("engines/beam");
       }
 

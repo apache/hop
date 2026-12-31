@@ -48,8 +48,9 @@ import org.apache.hop.metadata.api.IHopMetadataProvider;
  * <p>A scope is left out when there is nothing to serve it with: the propose and apply scopes need
  * a project, and the apply scope needs the propose scope. {@code getScopes()} gives the scopes that
  * are served. Only the read tools of a harvest (list_nodes, get_node, search_nodes) need a
- * knowledge store: without one, the read scope offers get_metadata_schema, and validate_file in a
- * project. The manage scope needs no project: its tools change the Hop installation.
+ * knowledge store: without one, the read scope offers get_metadata_schema, and in a project
+ * validate_file, list_executions and get_execution. The manage scope needs no project: its tools
+ * change the Hop installation.
  */
 public final class McpToolSet {
   /** The scopes that are served, in the order of {@link McpScope}. */

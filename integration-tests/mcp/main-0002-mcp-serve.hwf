@@ -72,7 +72,8 @@ limitations under the License.
 # apply tools write a proposal unless its file changed since and reject one without writing, that the
 # manage tools create a project and an environment that can be served, that a
 # configuration without any scope offers no tools, that get_node tells whether a file changed or is
-# gone since the harvest, and that the server ends when the client closes stdin.
+# gone since the harvest, that the read tools tell how a pipeline ran and the propose tools give its
+# log, and that the server ends when the client closes stdin.
 #
 # Note on ${} below: Hop resolves its own variables in this script before running it, so only Hop
 # variables are written with braces. Shell variables are written without them.
@@ -97,6 +98,24 @@ if ! "$HOP_CLI" mcp harvest -n default -j default &gt; "$PROJECT_DIR/output/serv
   exit 1
 fi
 grep "Harvested into" "$PROJECT_DIR/output/serve-harvest.log"
+
+echo "=== run pipelines that fail, as there is no warehouse to connect to ==="
+rm -rf "$PROJECT_DIR/output/executions"
+for pipeline in subject/load-orders archive/old-load; do
+  log="$PROJECT_DIR/output/serve-$(basename "$pipeline").log"
+  if "$HOP_CLI" run -j default -r recorded -f "$PROJECT_DIR/$pipeline.hpl" &gt; "$log" 2&gt;&amp;1; then
+    echo "FAIL: $pipeline.hpl connected to a warehouse"
+    failures=$((failures + 1))
+  fi
+done
+# The run of this workflow isn't recorded, but that of the pipeline it starts is
+sed 's#&lt;run_configuration&gt;local&lt;#&lt;run_configuration&gt;recorded&lt;#' \
+  "$PROJECT_DIR/subject/run-load.hwf" &gt; "$PROJECT_DIR/output/run-load-recorded.hwf"
+if "$HOP_CLI" run -j default -r local -f "$PROJECT_DIR/output/run-load-recorded.hwf" \
+  &gt; "$PROJECT_DIR/output/serve-run-load.log" 2&gt;&amp;1; then
+  echo "FAIL: run-load-recorded.hwf connected to a warehouse"
+  failures=$((failures + 1))
+fi
 
 echo "=== serve with the read tools ==="
 if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" read -- "$HOP_CLI" mcp serve -n default -j default; then

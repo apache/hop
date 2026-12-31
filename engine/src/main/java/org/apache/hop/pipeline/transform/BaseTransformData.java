@@ -17,6 +17,8 @@
 
 package org.apache.hop.pipeline.transform;
 
+import lombok.Getter;
+import lombok.Setter;
 import org.apache.hop.pipeline.engine.EngineComponent.ComponentExecutionStatus;
 
 /**
@@ -30,11 +32,11 @@ public abstract class BaseTransformData implements ITransformData {
   /** The status. */
   private ComponentExecutionStatus status;
 
-  /** Set to true if the transform is running in a Beam pipeline */
-  private boolean beamContext;
+  /** True if the transform runs in bundles of an engine: see {@link ITransformData#isBundled()} */
+  @Getter @Setter private boolean bundled;
 
-  /** The Beam bundle number */
-  private int beamBundleNr;
+  /** The bundle the transform works on: see {@link ITransformData#getBundleNr()} */
+  @Getter @Setter private int bundleNr;
 
   /** Instantiates a new base transform data. */
   public BaseTransformData() {
@@ -128,41 +130,5 @@ public abstract class BaseTransformData implements ITransformData {
   @Override
   public boolean isDisposed() {
     return status == ComponentExecutionStatus.STATUS_DISPOSED;
-  }
-
-  /**
-   * Gets beamContext
-   *
-   * @return value of beamContext
-   */
-  public boolean isBeamContext() {
-    return beamContext;
-  }
-
-  /**
-   * Sets beamContext
-   *
-   * @param beamContext value of beamContext
-   */
-  public void setBeamContext(boolean beamContext) {
-    this.beamContext = beamContext;
-  }
-
-  /**
-   * Gets beamBundleNr
-   *
-   * @return value of beamBundleNr
-   */
-  public int getBeamBundleNr() {
-    return beamBundleNr;
-  }
-
-  /**
-   * Sets beamBundleNr
-   *
-   * @param beamBundleNr value of beamBundleNr
-   */
-  public void setBeamBundleNr(int beamBundleNr) {
-    this.beamBundleNr = beamBundleNr;
   }
 }

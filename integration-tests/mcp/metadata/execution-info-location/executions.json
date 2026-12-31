@@ -1,0 +1,14 @@
+{
+  "executionInfoLocation": {
+    "caching-file-location": {
+      "pluginName": "Caching File location",
+      "pluginId": "caching-file-location",
+      "rootFolder": "${PROJECT_HOME}/output/executions",
+      "createParentFolder": true
+    }
+  },
+  "dataLoggingDelay": "2000",
+  "name": "executions",
+  "description": "Where the runs that hop mcp serve lists are recorded",
+  "dataLoggingInterval": "5000"
+}

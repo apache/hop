@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.apache.hop.core.HopClientEnvironment;
+import org.apache.hop.mail.workflow.actions.getpop.MailConnectionMeta;
 import org.apache.hop.pipeline.transform.TransformSerializationTestUtil;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,8 @@ class MailInputMetaSerializationTest {
     assertEquals("IMAP", meta.getProtocol());
     assertEquals("INBOX", meta.getImapFolder());
     assertEquals("10", meta.getImapFirstMails());
+    assertEquals(MailConnectionMeta.VALUE_IMAP_LIST_UNREAD, meta.getValueImapList());
+    assertEquals("imaplistunread", meta.getValueImap());
     assertFalse(meta.isDelete());
 
     assertEquals("boss@example.com", meta.getSenderSearch());

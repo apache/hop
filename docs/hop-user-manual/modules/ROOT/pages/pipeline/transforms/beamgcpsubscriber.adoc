@@ -42,3 +42,10 @@ It is always required, but only read from when no subscription is set.
 * PubsubMessage
 |The output field name|The field containing the result message.
 |===
+
+== Samples
+
+The samples project has `beam/beam-gcp-pubsub-subscribe.hpl`, which reads the messages of the subscription `projects/sample-project/subscriptions/sample-subscription` as Strings into the field `message`.
+Change the subscription and topic to your own, set up Google Cloud application default credentials, and run it with a Beam run configuration.
+
+Without a subscription the transform creates one on the topic, in the Google Cloud project of the pipeline. The Direct run configuration has no project, so the pipeline then fails with "pipeline option 'project' not specified".

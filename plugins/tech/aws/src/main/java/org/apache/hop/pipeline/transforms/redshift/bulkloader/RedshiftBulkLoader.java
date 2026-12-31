@@ -166,6 +166,12 @@ public class RedshiftBulkLoader
    * @throws HopException in case the statement failed or resources could not be released
    */
   private void endOfStream() throws HopException {
+    if (!data.rowsReceived && isStopped()) {
+      // A pipeline that was stopped, or in which another transform failed, isn't one without rows:
+      // leave the table alone, and don't add a file that is on S3 to it either
+      return;
+    }
+
     if (!data.rowsReceived && meta.isTruncateTable() && !meta.isOnlyWhenHaveRows()) {
       truncateTable();
     }

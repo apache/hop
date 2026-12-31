@@ -386,4 +386,77 @@ class MetadataPropertySetterTest {
     assertNull(settings.getFormat());
     assertNull(settings.getMode());
   }
+
+  @Test
+  void anIntegerTheFileHoldsAsACodeIsSetByItsCodeOrNumber() throws Exception {
+    MetadataPropertyKeysTest.Described settings = new MetadataPropertyKeysTest.Described();
+
+    assertEquals(List.of(), MetadataPropertySetter.set(settings, Map.of("scope", "OneLevel")));
+    assertEquals(1, settings.getScope());
+    assertEquals(List.of(), MetadataPropertySetter.set(settings, Map.of("scope", " 2 ")));
+    assertEquals(2, settings.getScope());
+    for (String unknown : List.of("everything", "7", "-1")) {
+      assertEquals(
+          List.of("scope"), MetadataPropertySetter.set(settings, Map.of("scope", unknown)));
+      assertEquals(2, settings.getScope(), unknown);
+    }
+  }
+
+  @Test
+  void aPropertyTheFileLeavesOutIsNotSet() throws Exception {
+    MetadataPropertyKeysTest.Described settings = new MetadataPropertyKeysTest.Described();
+    Map<String, String> properties = new LinkedHashMap<>();
+    properties.put("cached", "x");
+    properties.put("file.name", "a.csv");
+    properties.put("file.sheetname", "Orders");
+    properties.put("other_file.sheetname", "Orders");
+
+    assertEquals(
+        List.of("cached", "file.sheetname", "other_file.sheetname"),
+        MetadataPropertySetter.set(settings, properties));
+    assertNull(settings.getCached());
+    assertEquals("a.csv", settings.getFile().getName());
+    assertNull(settings.getFile().getSheet());
+  }
+
+  /** Takes the operations it knows and keeps what it had for any other, as Zip file does. */
+  public static class Picky {
+    @HopMetadataProperty private String operation = "move";
+
+    /** The key of older files: passes its value on, as that of the number of packets of Ping. */
+    @HopMetadataProperty(key = "old_operation")
+    private String oldOperation;
+
+    public String getOldOperation() {
+      return oldOperation;
+    }
+
+    public void setOldOperation(String oldOperation) {
+      setOperation(oldOperation);
+    }
+
+    public String getOperation() {
+      return operation;
+    }
+
+    public void setOperation(String operation) {
+      if (List.of("move", "delete").contains(operation)) {
+        this.operation = operation;
+      }
+    }
+  }
+
+  @Test
+  void aValueThePluginDoesNotTakeIsReported() throws Exception {
+    Picky picky = new Picky();
+
+    assertEquals(
+        List.of("operation"), MetadataPropertySetter.set(picky, Map.of("operation", "copy")));
+    assertEquals("move", picky.getOperation());
+    assertEquals(List.of(), MetadataPropertySetter.set(picky, Map.of("operation", "move")));
+    assertEquals(List.of(), MetadataPropertySetter.set(picky, Map.of("operation", "delete")));
+    assertEquals("delete", picky.getOperation());
+    assertEquals(List.of(), MetadataPropertySetter.set(picky, Map.of("old_operation", "move")));
+    assertEquals("move", picky.getOperation());
+  }
 }

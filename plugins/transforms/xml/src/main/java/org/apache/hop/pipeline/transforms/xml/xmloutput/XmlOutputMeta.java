@@ -267,7 +267,6 @@ public class XmlOutputMeta extends BaseTransformMeta<XmlOutput, XmlOutputData> {
     return fileNames;
   }
 
-  @SuppressWarnings("java:S2184") // a split file number, cannot overflow
   public String buildFilename(IVariables variables, int copyNr, int splitNr, boolean zipArchive) {
     return buildFilename(variables, copyNr, splitNr, zipArchive, null);
   }
@@ -276,6 +275,7 @@ public class XmlOutputMeta extends BaseTransformMeta<XmlOutput, XmlOutputData> {
    * @param beamSuffix in a Beam context the log channel id and bundle number of the instance, as
    *     "_id_nr", so that every instance and bundle writes a file of its own; null otherwise
    */
+  @SuppressWarnings("java:S2184") // a split file number, cannot overflow
   public String buildFilename(
       IVariables variables, int copyNr, int splitNr, boolean zipArchive, String beamSuffix) {
     SimpleDateFormat daf = new SimpleDateFormat();

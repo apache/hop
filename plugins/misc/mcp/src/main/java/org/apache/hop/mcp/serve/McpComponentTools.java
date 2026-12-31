@@ -34,6 +34,9 @@ import org.apache.hop.core.plugins.IPlugin;
 import org.apache.hop.core.plugins.IPluginType;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
+import org.apache.hop.metadata.api.HopMetadata;
+import org.apache.hop.metadata.api.HopMetadataPropertyType;
+import org.apache.hop.metadata.plugin.MetadataPluginType;
 import org.apache.hop.pipeline.edit.PipelineEditor;
 import org.apache.hop.schema.HopXmlSchemas;
 import org.apache.hop.workflow.action.ActionMeta;
@@ -63,8 +66,12 @@ public final class McpComponentTools {
         "Get the property keys of a transform or action plugin of the Hop installation: the keys"
             + " configure_transform and configure_action take, also in the properties of"
             + " add_transform and add_action, with their type (text, boolean, integer, number or"
-            + " enum, with the values an enum takes) and whether a key holds a password. Dotted"
-            + " keys, such as file.name, set a property of a nested object. A list property, of"
+            + " enum, with the values an enum takes) and whether a key holds a password. A"
+            + " 'description' says what a key is for, when the plugin tells, and 'default' what a"
+            + " new transform or action has. A key without one is empty or false, except a list or"
+            + " a password: their defaults aren't shown. The value of a key with 'metadataType',"
+            + " such as rdbms, is the name of an object of that type. Dotted keys, such as"
+            + " file.name, set a property of a nested object. A list property, of"
             + " type list, takes an array that replaces the whole list: its 'items' give the type"
             + " of an item, or for an object the keys of its properties, with values written as in"
             + " the XML of a file, as get_transform and get_action show them. 'otherKeys' are"
@@ -157,11 +164,23 @@ public final class McpComponentTools {
     if (settable.items() != null) {
       property.put("type", "list");
       property.put("items", items(settable.items()));
+    } else if (settable.keys() != null) {
+      putKeys(property, settable.keys());
     } else {
       putType(property, settable.type(), settable.values());
     }
     if (settable.password()) {
       property.put("password", true);
+    }
+    String metadataType = metadataType(settable.propertyType());
+    if (metadataType != null) {
+      property.put("metadataType", metadataType);
+    }
+    if (settable.defaultValue() != null) {
+      property.put("default", settable.defaultValue());
+    }
+    if (settable.description() != null) {
+      property.put("description", settable.description());
     }
     return property;
   }
@@ -171,18 +190,43 @@ public final class McpComponentTools {
     Map<String, Object> result = new LinkedHashMap<>();
     if (items.keys() == null) {
       putType(result, items.type(), items.values());
-      return result;
+    } else {
+      putKeys(result, items.keys());
     }
+    return result;
+  }
+
+  /** The key of the metadata type whose objects a property names, or null when it names none. */
+  private static String metadataType(HopMetadataPropertyType propertyType) {
+    if (propertyType == HopMetadataPropertyType.NONE) {
+      return null;
+    }
+    PluginRegistry registry = PluginRegistry.getInstance();
+    for (IPlugin plugin : registry.getPlugins(MetadataPluginType.class)) {
+      try {
+        HopMetadata metadata =
+            registry.getClass(plugin, plugin.getMainType()).getAnnotation(HopMetadata.class);
+        if (metadata != null && metadata.hopMetadataPropertyType() == propertyType) {
+          return metadata.key();
+        }
+      } catch (HopException e) {
+        // A type that can't be loaded has no objects to name
+      }
+    }
+    return null;
+  }
+
+  /** An object of a list, given as a JSON object with these keys. */
+  private static void putKeys(Map<String, Object> result, Keys keys) {
     result.put("type", "object");
     List<Map<String, Object>> properties = new ArrayList<>();
-    for (Settable settable : items.keys().settable()) {
+    for (Settable settable : keys.settable()) {
       properties.add(property(settable));
     }
     result.put("properties", properties);
-    if (!items.keys().other().isEmpty()) {
-      result.put("otherKeys", items.keys().other());
+    if (!keys.other().isEmpty()) {
+      result.put("otherKeys", keys.other());
     }
-    return result;
   }
 
   /** The type of a value, with the values it takes when there is a fixed set of them. */

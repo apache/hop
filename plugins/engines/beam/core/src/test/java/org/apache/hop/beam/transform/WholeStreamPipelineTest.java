@@ -26,6 +26,8 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.apache.beam.sdk.Pipeline;
 import org.apache.beam.sdk.runners.TransformHierarchy;
 import org.apache.hop.beam.core.BeamDefaults;
@@ -44,12 +46,17 @@ import org.apache.hop.core.annotations.Transform;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.plugins.TransformPluginType;
+import org.apache.hop.partition.PartitionSchema;
+import org.apache.hop.pipeline.HashPartitionField;
+import org.apache.hop.pipeline.HashPartitioner;
 import org.apache.hop.pipeline.PipelineHopMeta;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.pipeline.RebalancePartitioner;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
 import org.apache.hop.pipeline.transform.ITransformMeta;
 import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
+import org.apache.hop.pipeline.transform.TransformPartitioningMeta;
 import org.apache.hop.pipeline.transforms.groupby.Aggregation;
 import org.apache.hop.pipeline.transforms.groupby.GroupByMeta;
 import org.apache.hop.pipeline.transforms.groupby.GroupingField;
@@ -58,9 +65,13 @@ import org.apache.hop.pipeline.transforms.memgroupby.GGroup;
 import org.apache.hop.pipeline.transforms.memgroupby.MemoryGroupByMeta;
 import org.apache.hop.pipeline.transforms.sort.SortRowsField;
 import org.apache.hop.pipeline.transforms.sort.SortRowsMeta;
+import org.apache.hop.pipeline.transforms.uniquerows.UniqueField;
+import org.apache.hop.pipeline.transforms.uniquerows.UniqueRowsMeta;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * How the Beam engines feed rows to a Hop transform: row by row with one completed batch per
@@ -87,7 +98,11 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
     registry.registerPluginClass(
         GroupByMeta.class.getName(), TransformPluginType.class, Transform.class);
     registry.registerPluginClass(
+        MemoryGroupByMeta.class.getName(), TransformPluginType.class, Transform.class);
+    registry.registerPluginClass(
         SortRowsMeta.class.getName(), TransformPluginType.class, Transform.class);
+    registry.registerPluginClass(
+        UniqueRowsMeta.class.getName(), TransformPluginType.class, Transform.class);
     registry.registerPluginClass(
         ThreeRowsPerRowTransformMeta.class.getName(), TransformPluginType.class, Transform.class);
     registry.registerPluginClass(
@@ -203,19 +218,171 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
     assertEquals(List.of("100"), lines.stream().map(String::trim).toList());
   }
 
-  /** With group fields Group by needs sorted rows, which Beam does not keep: it is refused. */
+  /**
+   * With group fields Group by needs the rows of a group next to each other. Beam groups the rows
+   * on the group fields first, so every group gives one row, as on the local engine.
+   */
   @Test
-  void aGroupByWithGroupFieldsIsRefused() throws Exception {
+  void aGroupByWithGroupFieldsGivesOneRowPerGroup() throws Exception {
     GroupByMeta groupBy = countAll();
     groupBy.setGroupingFields(new ArrayList<>(List.of(new GroupingField("state"))));
-    PipelineMeta pipelineMeta = pipeline("group-state", INPUT_CUSTOMERS_FILE, groupBy, "GroupBy");
+
+    List<String> lines =
+        runAndGetOutputLines(pipeline("group-state", INPUT_CUSTOMERS_FILE, groupBy, "GroupBy"));
+
+    assertEquals(countsPerColumn(9), countsPerFirstAndLastValue(lines));
+  }
+
+  /**
+   * Unique rows compares each row with the one before it, so it needs equal rows next to each
+   * other. Beam groups the rows on the compare fields first: one row per state code, with the
+   * number of rows that had it.
+   */
+  @Test
+  void uniqueRowsGivesOneRowPerKey() throws Exception {
+    UniqueRowsMeta unique = new UniqueRowsMeta();
+    unique.setCompareFields(new ArrayList<>(List.of(new UniqueField("stateCode", false))));
+    unique.setCountRows(true);
+    unique.setCountField("rows");
+
+    List<String> lines =
+        runAndGetOutputLines(pipeline("unique-state", INPUT_CUSTOMERS_FILE, unique, "Unique"));
+
+    Map<String, Long> counts = new TreeMap<>();
+    for (String line : lines) {
+      String[] values = line.split(",");
+      counts.merge(values[8].trim(), Long.parseLong(values[values.length - 1].trim()), Long::sum);
+    }
+    assertEquals(counts.size(), lines.size(), "one line per state code: " + lines);
+    assertEquals(countsPerColumn(8), counts);
+  }
+
+  /**
+   * Partitioned on another field than it groups on, Group by still reads the rows of a group one
+   * after the other within a partition. Beam would mix the groups of a partition otherwise.
+   */
+  @Test
+  void aPartitionedGroupByGivesOneRowPerGroupOfAPartition() throws Exception {
+    GroupByMeta groupBy = countAll();
+    groupBy.setGroupingFields(new ArrayList<>(List.of(new GroupingField("state"))));
+    PipelineMeta pipelineMeta =
+        pipeline("group-state-partitioned", INPUT_CUSTOMERS_FILE, groupBy, "GroupBy");
+    TransformPartitioningMeta partitioning =
+        new TransformPartitioningMeta(
+            HashPartitioner.ID, new PartitionSchema("one", List.of("P1")));
+    ((HashPartitioner) partitioning.getPartitioner()).getFields().add(new HashPartitionField("id"));
+    pipelineMeta.findTransform("transform").setTransformPartitioningMeta(partitioning);
+
+    List<String> lines = runAndGetOutputLines(pipelineMeta);
+
+    assertEquals(countsPerColumn(9), countsPerFirstAndLastValue(lines));
+  }
+
+  /**
+   * After a Beam window a bundle holds the same key for several windows: every group stays in its
+   * window, as with a Memory group by Beam runs itself.
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"1", "SINGLE_BEAM"})
+  void aGroupByInAWindowGivesOneRowPerGroupOfAWindow(String copies) throws Exception {
+    MemoryGroupByMeta memoryGroupBy = new MemoryGroupByMeta();
+    memoryGroupBy.setGroups(List.of(new GGroup("stateCode")));
+    memoryGroupBy.setAggregates(
+        List.of(new GAggregate("rows", "id", MemoryGroupByMeta.GroupType.CountAll, null)));
+    List<String> nativeLines =
+        sorted(
+            runAndGetOutputLines(windowedGroups("window-native", "MemoryGroupBy", memoryGroupBy)));
+    GroupByMeta groupBy = countAll();
+    groupBy.setGroupingFields(new ArrayList<>(List.of(new GroupingField("stateCode"))));
+    PipelineMeta pipelineMeta = windowedGroups("window-group", "GroupBy", groupBy);
+    pipelineMeta.findTransform("transform").setCopiesString(copies);
+
+    List<String> lines = sorted(runAndGetOutputLines(pipelineMeta));
+
+    assertEquals(withoutSpaces(nativeLines), withoutSpaces(lines));
+    // The rows are spread over several windows: several groups of one state
+    assertTrue(lines.size() > distinctStates(lines), lines.toString());
+  }
+
+  /** {@link #windowed} without the grouping after the transform. */
+  private PipelineMeta windowedGroups(String name, String pluginId, ITransformMeta groupBy)
+      throws Exception {
+    PipelineMeta pipelineMeta = windowed(name, true, pluginId, groupBy);
+    TransformMeta after = pipelineMeta.findTransform("GROUP");
+    for (int i = pipelineMeta.nrPipelineHops() - 1; i >= 0; i--) {
+      PipelineHopMeta hop = pipelineMeta.getPipelineHop(i);
+      if (hop.getFromTransform().equals(after) || hop.getToTransform().equals(after)) {
+        pipelineMeta.removePipelineHop(i);
+      }
+    }
+    pipelineMeta.removeTransform(pipelineMeta.indexOfTransform(after));
+    pipelineMeta.addPipelineHop(
+        new PipelineHopMeta(
+            pipelineMeta.findTransform("transform"), pipelineMeta.findTransform("OUTPUT")));
+    return pipelineMeta;
+  }
+
+  private static List<String> withoutSpaces(List<String> lines) {
+    return lines.stream().map(line -> line.replace(" ", "")).toList();
+  }
+
+  /**
+   * With SINGLE_BEAM as its number of copies a transform that needs its rows grouped on a key gets
+   * all the groups in one run, each still whole.
+   */
+  @Test
+  void aGroupByThatIsSetToRunOnceKeepsItsGroupsWhole() throws Exception {
+    GroupByMeta groupBy = countAll();
+    groupBy.setGroupingFields(new ArrayList<>(List.of(new GroupingField("state"))));
+    PipelineMeta pipelineMeta = pipeline("group-single", INPUT_CUSTOMERS_FILE, groupBy, "GroupBy");
+    pipelineMeta.findTransform("transform").setCopiesString("SINGLE_BEAM");
+
+    List<String> lines = runAndGetOutputLines(pipelineMeta);
+
+    assertEquals(countsPerColumn(9), countsPerFirstAndLastValue(lines));
+  }
+
+  /** In windows a partition is never complete: Beam says so before it runs. */
+  @Test
+  void aPartitionedTransformInAWindowIsRefused() throws Exception {
+    PipelineMeta pipelineMeta =
+        windowed("partitioned-window", true, ThreeRowsPerRowTransformMeta.ID, threeRowsPerRow());
+    pipelineMeta
+        .findTransform("transform")
+        .setTransformPartitioningMeta(
+            new TransformPartitioningMeta(
+                RebalancePartitioner.ID, new PartitionSchema("two", List.of("P1", "P2"))));
 
     Exception refused =
         assertThrows(Exception.class, () -> createRunPipeline(variables, pipelineMeta));
 
-    assertTrue(
-        causes(refused).contains(HopPipelineMetaToBeamPipelineConverter.GROUP_BY_WITH_GROUP_FIELDS),
-        causes(refused));
+    StringBuilder messages = new StringBuilder();
+    for (Throwable t = refused; t != null; t = t.getCause()) {
+      messages.append(t.getMessage()).append('\n');
+    }
+    assertTrue(messages.toString().contains("rows in windows"), messages.toString());
+  }
+
+  /** The number of rows per value of a column of the customers file. */
+  private static Map<String, Long> countsPerColumn(int column) throws Exception {
+    Map<String, Long> counts = new TreeMap<>();
+    for (String line : Files.readAllLines(new File(INPUT_CUSTOMERS_FILE).toPath())) {
+      if (!line.isBlank()) {
+        counts.merge(line.split(";")[column].trim(), 1L, Long::sum);
+      }
+    }
+    return counts;
+  }
+
+  /** The output lines as their first value and a number in their last, adding up repeats. */
+  private static Map<String, Long> countsPerFirstAndLastValue(List<String> lines) {
+    Map<String, Long> counts = new TreeMap<>();
+    for (String line : lines) {
+      String[] values = line.split(",");
+      counts.merge(values[0].trim(), Long.parseLong(values[values.length - 1].trim()), Long::sum);
+    }
+    assertEquals(counts.size(), lines.size(), "one line per group: " + lines);
+    return counts;
   }
 
   /**
@@ -683,5 +850,46 @@ class WholeStreamPipelineTest extends SingleTransformPipelineTestBase {
       pipelineMeta.addPipelineHop(new PipelineHopMeta(chain.get(i - 1), chain.get(i)));
     }
     return pipelineMeta;
+  }
+
+  /**
+   * Beam has no distinct count of its own: it groups the rows on the group fields, and Hop's Memory
+   * group by aggregates every group.
+   */
+  @Test
+  void memoryGroupByWithAnAggregationBeamLacksGivesOneRowPerGroup() throws Exception {
+    MemoryGroupByMeta groupBy = countDistinctStates();
+    groupBy.setGroups(new ArrayList<>(List.of(new GGroup("state"))));
+
+    List<String> lines =
+        runAndGetOutputLines(
+            pipeline("memory-group-state", INPUT_CUSTOMERS_FILE, groupBy, "MemoryGroupBy"));
+
+    Map<String, Long> onePerState = countsPerColumn(9);
+    onePerState.replaceAll((state, rows) -> 1L);
+    assertEquals(onePerState, countsPerFirstAndLastValue(lines));
+  }
+
+  /** Without group fields it aggregates all the rows at once. */
+  @Test
+  void memoryGroupByWithAnAggregationBeamLacksAggregatesAllRows() throws Exception {
+    List<String> lines =
+        runAndGetOutputLines(
+            pipeline(
+                "memory-group-all", INPUT_CUSTOMERS_FILE, countDistinctStates(), "MemoryGroupBy"));
+
+    assertEquals(
+        List.of(String.valueOf(countsPerColumn(9).size())),
+        lines.stream().map(String::trim).toList());
+  }
+
+  private static MemoryGroupByMeta countDistinctStates() {
+    MemoryGroupByMeta groupBy = new MemoryGroupByMeta();
+    groupBy.setAggregates(
+        new ArrayList<>(
+            List.of(
+                new GAggregate(
+                    "states", "state", MemoryGroupByMeta.GroupType.CountDistinct, null))));
+    return groupBy;
   }
 }

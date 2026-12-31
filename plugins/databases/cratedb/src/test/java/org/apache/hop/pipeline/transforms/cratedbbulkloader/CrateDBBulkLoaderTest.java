@@ -25,7 +25,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -94,6 +98,22 @@ class CrateDBBulkLoaderTest {
   @AfterEach
   void tearDown() {
     helper.cleanUp();
+  }
+
+  /** Without rows the table is still emptied, but not when the pipeline was stopped before them. */
+  @Test
+  void onlyEmptiesTheTableWithoutRowsWhenItWasNotStopped() throws Exception {
+    meta.setTruncateTable(true);
+    CrateDBBulkLoader stopped = spy(transform);
+    doReturn(null).when(stopped).getRow();
+    doReturn(true).when(stopped).isStopped();
+    assertFalse(stopped.processRow());
+    verify(stopped, never()).truncateTable();
+
+    CrateDBBulkLoader withoutRows = spy(transform);
+    doReturn(null).when(withoutRows).getRow();
+    assertFalse(withoutRows.processRow());
+    verify(withoutRows).truncateTable();
   }
 
   /** A local path has no "://" in it, which used to blow up on split()[1]. */

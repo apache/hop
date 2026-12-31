@@ -245,7 +245,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
       final String copyNr,
       final String partitionNr,
       final String splitNr,
-      final boolean beamContext,
+      final boolean parallelCopy,
       final String transformId,
       final int bundleNr,
       final boolean ziparchive) {
@@ -254,7 +254,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
         copyNr,
         partitionNr,
         splitNr,
-        beamContext,
+        parallelCopy,
         transformId,
         bundleNr,
         ziparchive,
@@ -266,7 +266,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
       final String transformnr,
       final String partnr,
       final String splitnr,
-      final boolean beamContext,
+      final boolean parallelCopy,
       final String transformId,
       final int bundleNr,
       final boolean ziparchive,
@@ -281,7 +281,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
         transformnr,
         partnr,
         splitnr,
-        beamContext,
+        parallelCopy,
         transformId,
         bundleNr,
         new Date(),
@@ -295,7 +295,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
       final String transformnr,
       final String partnr,
       final String splitnr,
-      final boolean beamContext,
+      final boolean parallelCopy,
       final String transformId,
       final int bundleNr,
       final Date date,
@@ -307,7 +307,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
         transformnr,
         partnr,
         splitnr,
-        beamContext,
+        parallelCopy,
         transformId,
         bundleNr,
         date,
@@ -322,7 +322,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
       final String transformnr,
       final String partnr,
       final String splitnr,
-      final boolean beamContext,
+      final boolean parallelCopy,
       final String transformId,
       final int bundleNr,
       final Date date,
@@ -336,7 +336,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
         transformnr,
         partnr,
         splitnr,
-        beamContext,
+        parallelCopy,
         transformId,
         bundleNr,
         date,
@@ -352,7 +352,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
       final String transformnr,
       final String partnr,
       final String splitnr,
-      final boolean beamContext,
+      final boolean parallelCopy,
       final String transformId,
       final int bundleNr,
       final Date date,
@@ -405,7 +405,7 @@ public abstract class BaseFileOutputMeta<Main extends JsonOutput, Data extends J
       retval += "_" + splitnr;
     }
 
-    if (beamContext) {
+    if (parallelCopy) {
       retval += "_" + transformId + "_" + bundleNr;
     }
 
