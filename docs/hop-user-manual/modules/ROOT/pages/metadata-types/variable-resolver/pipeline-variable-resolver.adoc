@@ -81,3 +81,13 @@ This gives you a lot of flexibility.
 
 NOTE: In the case that you don't specify any field to retrieve, the whole row will be encoded as a JSON value and given back.
 
+== Samples
+
+The samples project has the variable resolver `sampleResolver`, which runs `variable_resolvers/sample_pipeline_resolver.hpl` with the run configuration `local`.
+That pipeline gets the variable part of the expression, such as `5` in `+#{sampleResolver:5:output_value}+`, from the variable `VARIABLE_TO_RESOLVE` as the integer `input_value`, adds 5 to it and returns the result in the field `output_value` of the transform `OUTPUT`.
+
+`variable_resolvers/sample_pipeline_resolver_usage.hpl` uses it in a Get variables transform:
+
+* `+#{sampleResolver:5:output_value}+` gives 10.
+* `+#{sampleResolver:10:output_value}+` gives 15.
+* `+#{sampleResolver:${INPUT_NUMBER}:output_value}+` gives 105 with the default value 100 of the parameter `INPUT_NUMBER`, and 42 with `INPUT_NUMBER` set to 37.

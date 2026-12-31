@@ -29,7 +29,7 @@ You can also select a project, a lifecycle environment, and a file to open:
 
 [source,bash]
 ----
-hop gui -j samples -f '${PROJECT_HOME}/transforms/add-a-checksum.hpl'
+hop gui -j samples -f '${PROJECT_HOME}/transforms/add-a-checksum-SHA-512.hpl'
 hop gui -e production -f long-running-test.hpl
 ----
 

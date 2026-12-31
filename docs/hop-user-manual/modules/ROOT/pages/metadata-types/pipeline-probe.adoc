@@ -55,16 +55,11 @@ A pipeline probe that you add or change while a run is going on takes effect wit
 
 == Samples
 
-The samples project comes with a preconfigured data probe metadata item, a probing (receiving) pipeline and a source pipeline.
+The samples project has the pipeline probe `pipeline-probe-example`, which sends the rows that pass the transform `dummy` of `reflection/generate-fake-books.hpl` to the probing pipeline `reflection/pipeline-probe-example.hpl`.
 
-* pipeline probe: metadata perspective --> pipeline probes --> pipeline-probe-example
-* probing (receiving) pipeline: `+${PROJECT_HOME}/pipeline-probe/pipeline-probe-example.hpl+`
-* source pipeline: `+${PROJECT_HOME}/pipeline-probe/pipeline-probe-generate-fake-books.hpl+`
+`reflection/generate-fake-books.hpl` generates 10,000 rows of fake book data.
+`reflection/pipeline-probe-example.hpl` reads them with a xref:pipeline/transforms/pipeline-data-probe.adoc[Pipeline Data Probe], turns the probe data into fields, counts the books of each genre and writes the counts to `reflection/output/books-per-genre.csv`, one row per genre.
 
-To run this sample and see the pipeline probe in action, all it takes is to run the source pipeline `+${PROJECT_HOME}/pipeline-probe/pipeline-probe-generate-fake-books.hpl+`.
-
-This pipeline will generate 10.000 lines of fake books data. The pipeline probe will read the last transform in the pipeline (`dummy`) and pass the data that flows through this transform to the receiving (probing) transform.
-
-The receiving (probing) pipeline (`+${PROJECT_HOME}/pipeline-probe/pipeline-probe-example.hpl+`) has a xref:pipeline/transforms/pipeline-data-probe.adoc[Pipeline Data Probe] as input. This pipeline will then denormalize the received data to field, count the number of books per genre, sort the results and writes the final data out to a file (`+${PROJECT_HOME}/books-per-genre/probe-data.csv+`).
-
-After `pipeline-probe-generate-fake-books.hpl` finished, check the `pipeline-probe/output` folder in your samples project for the csv file that contains these results. You'll find the data that was generated in `+${PROJECT_HOME}/pipeline-probe/pipeline-probe-generate-fake-books.hpl+`, aggregated by book genre.
+The probing pipeline runs in the background, and nothing waits for it to finish.
+Hop Run exits as soon as the pipeline or workflow it runs has ended, so when Hop Run runs `reflection/generate-fake-books.hpl` itself, it exits before the probing pipeline has written the file.
+The workflow `reflection/generate-fake-books.hwf` runs two more actions after `reflection/generate-fake-books.hpl`, which is usually enough time for the probing pipeline to write the file.

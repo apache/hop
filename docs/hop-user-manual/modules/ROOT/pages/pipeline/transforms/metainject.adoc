@@ -132,3 +132,8 @@ The samples project has:
 * `metadata-injection/process-files-with-mdi.hpl`, which reads the layout of `files/person-info-${PRM_TYPE}.csv` with File metadata and injects it into `metadata-injection/process-files-with-mdi-template.hpl`, which appends the names, the email, the zip code and the country to `output/unified-person-data.csv`.
 Run it with `PRM_TYPE` set to 1 and then to 2: the two files have different layouts.
 * `metadata-injection/read-and-inject-metadata.hpl`, which reads the layout of `files/customers-100.txt` with File metadata and injects it into `metadata-injection/read-file-template.hpl`, which counts the distinct zip codes per state.
+* `metadata-injection/dwh-staging/00-dwh-staging-mdi-main.hwf`, which loads 10 source files into staging tables in the SQLite database `${java.io.tmpdir}/hop-dwh-staging.db` with a single template pipeline, `metadata-injection/dwh-staging/03-staging-load-template.hpl`.
+A YAML file per source file in `metadata-injection/dwh-staging/metadata` describes the file format, the columns and the target table, and `metadata-injection/dwh-staging/02-inject-and-load-staging-table.hpl` injects it into the template.
+The source files differ in delimiter, enclosure, number of header lines and footer, and one is a fixed-width file.
+Each run drops and recreates the tables, and `metadata-injection/dwh-staging/04-verify-staging-tables.hpl` logs the number of rows in each of the 10 `stg_` tables.
+The sample needs no database server.

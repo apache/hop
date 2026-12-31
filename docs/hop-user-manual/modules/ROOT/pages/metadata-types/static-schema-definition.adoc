@@ -87,12 +87,12 @@ The check reads the table through Hop's database cache. After a table changed ou
 The connection, schema and table of the schema definition are only used to fill its field definitions.
 The transforms keep their own connection and table.
 
-////
 == Samples
 
-* beam/pipelines/complex.hpl
-* beam/pipelines/generate-synthetic-data.hpl
-* beam/pipelines/input-process-output.hpl
-* beam/pipelines/switch-case.hpl
-* beam/pipelines/unbounded-synthetic-data.hpl
-////
+The samples project has the schema definition `Test Schema`, with the fields `SchemaCompany`, `SchemaAccount`, `SchemaReportDate`, a Date in the format `yyyy/MM/dd`, and `SchemaAmount`, a Number in the format `#.##`.
+Two pipelines use it to read the 5 rows of `files/file-1-transactions.csv`:
+
+* `transforms/csvinput-with-schemadefinition.hpl`, in which CSV file input has `Test Schema` as its schema definition and the fields of the schema as its field list: it reads the columns `Company`, `Account`, `Report_Date` and `Amount` of the file, in that order, as the fields of the schema, and adds a row number.
+*Ignore manual fields* is off, so the transform uses its own field list.
+With it on, the transform reads the fields from `Test Schema` itself, with the same result.
+* `transforms/schema-mapping.hpl`, in which Schema mapping maps the fields that CSV file input reads to the fields of `Test Schema`, see xref:pipeline/transforms/schemamapping.adoc[Schema mapping].

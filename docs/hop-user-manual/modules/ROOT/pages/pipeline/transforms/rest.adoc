@@ -239,3 +239,7 @@ The block is built from the request that is actually sent, so it also shows what
 == Samples
 
 link:https://github.com/apache/hop/blob/main/plugins/transforms/rest/src/main/samples/transforms/rest-client-github-releases-loop.hpl[rest-client-github-releases-loop.hpl] — lists `apache/hop` GitHub releases via `LINK_HEADER` pagination (`per_page=5`), splits `+$[*]+`, and parses fields with a JSON Input transform. Connection metadata: link:https://github.com/apache/hop/blob/main/plugins/transforms/rest/src/main/samples/metadata/rest-connection/github-releases.json[github-releases.json] (in the REST transform samples project).
+
+The samples project also has `transforms/rest-client-slack-conversations-loop.hpl`, which lists the public channels of a Slack workspace through the REST connection `slack-conversations`.
+It posts the form body `+token=${SLACK_BOT_TOKEN}&types=public_channel+` to `/api/conversations.list`, with `BODY_CURSOR` pagination of 5 channels per page, and writes the id, name and archived flag of each channel to the log.
+Set the variable `SLACK_BOT_TOKEN` to a Slack bot token before you run it.
