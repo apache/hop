@@ -530,11 +530,13 @@ public final class McpManageTools {
       String file = files.removeLast();
       before = read(file).getDescribedVariables();
       refuseUnknown(remove, before);
+      String project = projectOf(projects, environment);
       List<String> empty = withoutValue(wanted, before);
       if (!empty.isEmpty()) {
         refuseToHide(empty, inFiles(files));
+        refuseToHide(empty, inherited(projects, project));
       }
-      hidden = hiddenByProject(projects, projectOf(projects, environment), wanted);
+      hidden = hiddenByProject(projects, project, wanted);
       save(file, described(wanted, before), remove);
       log.logBasic("Changed the variables of environment '" + environment + "'");
       result.put(ENVIRONMENT, environment);

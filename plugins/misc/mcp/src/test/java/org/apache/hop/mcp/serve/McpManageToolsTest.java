@@ -588,18 +588,27 @@ class McpManageToolsTest {
     Path shared = folder.resolve("shared.json");
     McpTestHopServices.write(shared, variable("DB_PASSWORD", "s3cr3t", ""));
     hop.environmentFiles.put("sales-dev", List.of(shared.toString(), last.toString()));
+    Path only = hop.environment("sales-test", "sales");
     List<?> described = List.of(Map.of("name", "DB_PASSWORD", "description", "Of the user etl"));
 
-    for (Map.Entry<String, String> of :
-        Map.of("project", "sales", "environment", "sales-dev").entrySet()) {
-      Map<String, Object> arguments = Map.of(of.getKey(), of.getValue(), "variables", described);
-      String message = message(IllegalArgumentException.class, a -> tools.setVariables(arguments));
-      String where = "project".equals(of.getKey()) ? "project 'default'" : shared.toString();
-      assertTrue(message.contains("'DB_PASSWORD' has its value in " + where), message);
-      assertFalse(message.contains("s3cr3t"), message);
-    }
+    Map<Map<String, Object>, String> places =
+        Map.of(
+            Map.of("project", "sales", "variables", described),
+            "project 'default'",
+            Map.of("environment", "sales-dev", "variables", described),
+            shared.toString(),
+            Map.of("environment", "sales-test", "variables", described),
+            "project 'default'");
+    places.forEach(
+        (arguments, where) -> {
+          String message =
+              message(IllegalArgumentException.class, a -> tools.setVariables(arguments));
+          assertTrue(message.contains("'DB_PASSWORD' has its value in " + where), message);
+          assertFalse(message.contains("s3cr3t"), message);
+        });
     assertEquals(List.of(variable("REGION", "EMEA", "")), hop.getProjectVariables("sales", null));
     assertEquals(List.of(variable("DB_HOST", "10.0.0.7", "")), McpTestHopServices.read(last));
+    assertEquals(List.of(), McpTestHopServices.read(only));
 
     // One that is new is for a person to fill in
     Map<String, Object> result =
