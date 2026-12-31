@@ -159,7 +159,7 @@ class McpToolSetTest {
   }
 
   @Test
-  void theProposeAndApplyScopesNeedAProject() {
+  void theProposeApplyAndRunScopesNeedAProject() {
     for (McpToolSet toolSet :
         List.of(
             project(ALL).projectName(null).build(),
@@ -170,6 +170,7 @@ class McpToolSetTest {
       assertFalse(names.contains(McpProposeTools.PROPOSE_PIPELINE_CHANGE), names::toString);
       assertFalse(names.contains(McpValidateTools.VALIDATE_FILE), names::toString);
       assertFalse(names.contains(McpExecutionTools.LIST_EXECUTIONS), names::toString);
+      assertFalse(names.contains(McpRunTools.START_EXECUTION), names::toString);
     }
   }
 
@@ -211,6 +212,19 @@ class McpToolSetTest {
     String instructions = project(ALL).build().instructions(server.getJsonMapper());
     assertTrue(instructions.startsWith("Knowledge about Apache Hop"), instructions);
     assertTrue(instructions.contains(McpApplyTools.APPLY_PROPOSAL), instructions);
+    assertTrue(instructions.contains(McpRunTools.START_EXECUTION), instructions);
+  }
+
+  @Test
+  void nothingIsStartedOnceTheToolSetIsClosed() throws Exception {
+    McpToolSet toolSet = project(Set.of(McpScope.RUN)).build();
+    assertEquals(Set.of(McpScope.RUN), toolSet.getScopes());
+    assertEquals(
+        List.of(McpRunTools.START_EXECUTION, McpRunTools.STOP_EXECUTION),
+        names(toolSet.tools(server.getJsonMapper())));
+    toolSet.close();
+    // Without anything to stop too
+    project(Set.of(McpScope.READ)).build().close();
   }
 
   @Test

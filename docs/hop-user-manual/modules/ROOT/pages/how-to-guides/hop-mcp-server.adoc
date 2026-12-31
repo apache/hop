@@ -213,6 +213,23 @@ A proposal is only applied when the file hasn't changed since the proposal was m
 Proposals are kept in memory for an hour by default, and are gone when the client stops the server.
 See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals] and xref:hop-tools/hop-mcp.adoc#_applying_a_proposal[Applying a proposal].
 
+== Let the assistant run pipelines and workflows
+
+With the *Run tools*, the assistant can start a pipeline or workflow of the project, see how it went, and stop it.
+Together with the *Propose tools* and *Apply tools*, it can fix a pipeline and check that the fix works.
+
+It runs them for real, on your machine and with your connections: turn the *Run tools* on for a project where that is fine, such as one that works on a test database.
+
+An assistant can only follow what Hop records.
+Create an xref:metadata-types/execution-information-location.adoc[execution information location] and select it in the pipeline and workflow run configurations the assistant may use.
+Then check *Run tools* in the MCP configuration `changes`, restart the server, and ask, for example:
+
+* "Run `mcp-guide/hello.hpl` and tell me how many rows it wrote to the log."
+
+The assistant starts it with `start_execution` and reads the result with `get_execution`.
+What it started is stopped when the client stops the server.
+See xref:hop-tools/hop-mcp.adoc#_starting_and_stopping_executions[Starting and stopping executions].
+
 == What the assistant sees, and what it doesn't
 
 * Values are never harvested, see <<_how_it_works>>.
@@ -237,7 +254,7 @@ The example below uses Keycloak on `+http://127.0.0.1:18080+`.
 In Keycloak:
 
 . Create a realm, for example `hop`.
-. Create the client scopes `hop.read`, `hop.propose` and `hop.apply`, with *Include in token scope* on.
+. Create the client scopes `hop.read`, `hop.propose`, `hop.apply` and `hop.run`, with *Include in token scope* on.
 . Create a client for the caller, for example `hop-mcp-client`, with *Client authentication* and *Service account roles* on, and add the scopes it may have as optional client scopes.
 . Add an *Audience* mapper to the client, with `+http://127.0.0.1:8686/mcp+` as the included custom audience.
 

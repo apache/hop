@@ -1065,6 +1065,41 @@ class McpExecutionToolsTest {
     assertFalse(message.contains("INTERNAL_FOLDER"), message);
   }
 
+  /** Hop empties the file of a state before it writes the next one. */
+  @Test
+  void aLocationIsReadAgainWhileHopWritesToIt() throws Exception {
+    Execution orders = pipeline("orders", 0);
+    record(
+        "local",
+        Location.FILES.in(tempDir.resolve("executions")),
+        location -> record(location, orders, finished(orders)));
+    Path state;
+    try (Stream<Path> files = Files.walk(tempDir.resolve("executions"))) {
+      state = files.filter(file -> file.endsWith("state.json")).findFirst().orElseThrow();
+    }
+    String written = Files.readString(state);
+    Files.writeString(state, "");
+    Thread hop =
+        new Thread(
+            () -> {
+              try {
+                Thread.sleep(150);
+                Files.writeString(state, written);
+              } catch (Exception e) {
+                throw new IllegalStateException(e);
+              }
+            });
+    hop.start();
+    assertEquals(List.of("orders"), listed(tools()));
+    hop.join();
+
+    // One that stays that way is an error
+    Files.writeString(state, "{");
+    assertTrue(
+        refused(() -> tools().listExecutions(Map.of()))
+            .startsWith("Unable to read execution information location 'local'"));
+  }
+
   /** As a location on a server that hangs: it answers the call that asked first once others did. */
   @Test
   @Timeout(value = 60, unit = TimeUnit.SECONDS)

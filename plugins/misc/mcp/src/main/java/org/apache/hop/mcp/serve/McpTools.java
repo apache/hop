@@ -64,6 +64,14 @@ final class McpTools {
   static final ToolAnnotations WRITES_PROJECT =
       new ToolAnnotations(null, false, true, false, false, null);
 
+  /** Runs what the project says: that can write data and reach any other system. */
+  static final ToolAnnotations RUNS_PROJECT =
+      new ToolAnnotations(null, false, true, false, true, null);
+
+  /** Cuts off something that runs, for good. */
+  static final ToolAnnotations STOPS_RUN =
+      new ToolAnnotations(null, false, true, true, false, null);
+
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
   private static final SecureRandom RANDOM = new SecureRandom();
 

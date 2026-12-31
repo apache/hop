@@ -212,13 +212,14 @@ def main():
     threading.Thread(target=lambda: output.extend(process.stdout), daemon=True).start()
     transcript = []
     created = {}
+    left_running = {}
     try:
         check(wait_for_server(process), "hop mcp serve listens on 127.0.0.1:18686")
 
         with urllib.request.urlopen(METADATA_URL, timeout=TIMEOUT) as response:
             metadata = json.loads(response.read())
         check(metadata.get("resource") == MCP_URL and metadata.get("authorization_servers") == [ISSUER]
-              and metadata.get("scopes_supported") == ["hop.read", "hop.propose", "hop.apply"],
+              and metadata.get("scopes_supported") == ["hop.read", "hop.propose", "hop.apply", "hop.run"],
               "the protected resource metadata names the resource, issuer and scopes: %s" % metadata)
 
         init = {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -227,7 +228,7 @@ def main():
         status, headers, _ = send("initialize", init)
         challenge = headers.get("WWW-Authenticate", "")
         check(status == 401 and 'resource_metadata="%s"' % METADATA_URL in challenge
-              and 'scope="hop.read hop.propose hop.apply"' in challenge,
+              and 'scope="hop.read hop.propose hop.apply hop.run"' in challenge,
               "without a token: 401 with a challenge that points at the metadata (%s, %s)" % (status, challenge))
 
         for what, bad in [("signed with another key", token(other_key)),
@@ -240,7 +241,7 @@ def main():
 
         status, headers, _ = send("initialize", init, bearer=token(key, scope="openid profile"))
         check(status == 403 and 'error="insufficient_scope"' in headers.get("WWW-Authenticate", ""),
-              "a token without hop.read, hop.propose or hop.apply is forbidden: %s" % status)
+              "a token without any scope of Hop is forbidden: %s" % status)
 
         reader = token(key, scope="openid hop.read")
         status, _, _ = send("initialize", init, bearer=reader, origin="https://evil.example.com")
@@ -367,6 +368,26 @@ def main():
             file = os.path.join(home, path)
             check(os.path.exists(file) and "<name>Start</name>" in open(file, encoding="utf-8").read(),
                   "the pipeline of carol is written to the project")
+
+        # The run tools need hop.run, and a caller only stops what it started.
+        endless = {"path": "run/endless.hwf", "runConfiguration": "recorded"}
+        error, text = call_as(carol, "start_execution", endless)
+        check(error and "scope 'hop.run'" in text, "carol can't start without hop.run: %s" % text)
+        error, text = call_as(token(key, scope="hop.run", sub=None), "start_execution", endless)
+        check(error and "names a subject" in text,
+              "a token that names no subject or client can't start: %s" % text)
+        dave = token(key, scope="hop.run", sub="dave")
+        error, text = call_as(dave, "start_execution", endless)
+        started = {} if error else json.loads(text)
+        check(not error and started.get("running"), "dave starts a workflow: %s" % text)
+        error, text = call_as(token(key, scope="hop.run", sub="erin"), "stop_execution",
+                              {"id": started.get("id")})
+        check(error and "no execution running" in text, "erin can't stop that of dave: %s" % text)
+        error, text = call_as(dave, "stop_execution", {"id": started.get("id")})
+        check(not error and json.loads(text)["running"] is False, "dave stops it: %s" % text)
+        # Still running when the server is told to stop
+        error, text = call_as(dave, "start_execution", endless)
+        left_running = {} if error else json.loads(text)
     except Exception as e:  # noqa: BLE001 - report and fail
         check(False, str(e))
     finally:
@@ -384,6 +405,8 @@ def main():
           "hop mcp serve tells where it serves")
     check("Applied proposal %s of carol: created pipeline 'output/applied-http/carol.hpl'"
           % created.get("id") in log, "hop mcp serve logs who applied which proposal to which file")
+    check("Stopped execution %s of dave" % left_running.get("id") in log,
+          "hop mcp serve stops what still runs when it is told to stop")
     check(not any(secret in "".join(transcript) for secret in SECRETS), "no secret in the answers")
     if failures:
         print("--- output of the server ---")

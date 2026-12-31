@@ -119,6 +119,12 @@ public final class McpStdioServer {
           " apply_proposal writes a proposal to the project: call it only once the person agreed"
               + " to the change; reject_proposal drops one they turned down.");
     }
+    if (offers(tools, McpRunTools.START_EXECUTION)) {
+      instructions.append(
+          " start_execution runs a pipeline or workflow of the project for real, with all it does to"
+              + " data and other systems: call it only for one the person asked for or agreed to;"
+              + " stop_execution stops it.");
+    }
     // Last, so it is read with the tools it is about
     instructions.append(' ').append(McpTools.PROJECT_DATA_NOTICE);
     instructions.append(

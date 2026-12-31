@@ -35,6 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Date;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -72,6 +73,8 @@ import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.actions.dummy.ActionDummy;
 import org.apache.hop.workflow.actions.start.ActionStart;
+import org.apache.hop.workflow.config.WorkflowRunConfiguration;
+import org.apache.hop.workflow.engines.local.LocalWorkflowRunConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,7 +118,9 @@ class McpSecurityTest {
           McpProposeTools.PROPOSE_PIPELINE_CHANGE,
           Map.of("edits", List.of(addTransform("Write"))),
           McpProposeTools.PROPOSE_WORKFLOW_CHANGE,
-          Map.of("edits", List.of(addAction("Wait"))));
+          Map.of("edits", List.of(addAction("Wait"))),
+          McpRunTools.START_EXECUTION,
+          Map.of());
 
   @TempDir Path tempDir;
 
@@ -125,6 +130,7 @@ class McpSecurityTest {
   private IMcpKnowledgeStoreConnection connection;
   private final McpStdioServer server = new McpStdioServer();
   private Map<McpScope, List<SyncToolSpecification>> tools;
+  private McpRunTools runTools;
   private String nodeId;
   private int proposed;
 
@@ -143,6 +149,12 @@ class McpSecurityTest {
     write("load.hpl", pipelineXml());
     write("archive/old.hpl", pipelineXml());
     write("main.hwf", workflowXml());
+    write("endless.hwf", endlessWorkflowXml());
+    metadataProvider
+        .getSerializer(WorkflowRunConfiguration.class)
+        .save(
+            new WorkflowRunConfiguration(
+                "local", null, "local", new LocalWorkflowRunConfiguration(), true));
     write("../outside.hpl", pipelineXml());
 
     SqliteMcpKnowledgeStore store = new SqliteMcpKnowledgeStore();
@@ -189,10 +201,15 @@ class McpSecurityTest {
     tools.put(
         McpScope.APPLY,
         new McpApplyTools(proposeTools, LogChannel.GENERAL).specifications(server.getJsonMapper()));
+    runTools =
+        new McpRunTools(
+            home.toString(), excluded, variables, metadataProvider, redactor, LogChannel.GENERAL);
+    tools.put(McpScope.RUN, runTools.specifications(server.getJsonMapper()));
   }
 
   @AfterEach
   void tearDown() throws HopException {
+    runTools.close();
     connection.close();
   }
 
@@ -242,6 +259,19 @@ class McpSecurityTest {
     return workflowMeta.getXml(variables);
   }
 
+  /** A workflow that starts over every second, until it is stopped. */
+  private String endlessWorkflowXml() throws Exception {
+    ActionStart start = new ActionStart("Start");
+    start.setRepeat(true);
+    start.setSchedulerType(ActionStart.INTERVAL);
+    start.setIntervalSeconds("1");
+    start.setIntervalMinutes("0");
+    WorkflowMeta workflowMeta = new WorkflowMeta();
+    workflowMeta.setName("endless");
+    workflowMeta.addAction(new ActionMeta(start));
+    return workflowMeta.getXml(variables);
+  }
+
   private void write(String path, String xml) throws Exception {
     Path file = home.resolve(path).normalize();
     Files.createDirectories(file.getParent());
@@ -261,6 +291,7 @@ class McpSecurityTest {
     execution.setExecutionType(ExecutionType.Pipeline);
     execution.setName(INJECTED);
     execution.setFilename(home.resolve("load.hpl").toString());
+    execution.setExecutionStartDate(new Date());
     ExecutionState state = new ExecutionState();
     state.setExecutionType(ExecutionType.Pipeline);
     state.setId(EXECUTION_ID);
@@ -344,6 +375,14 @@ class McpSecurityTest {
     calls.put(McpProposeTools.LIST_PROPOSALS, Map.of());
     calls.put(McpApplyTools.REJECT_PROPOSAL, Map.of("id", propose()));
     calls.put(McpApplyTools.APPLY_PROPOSAL, Map.of("id", propose()));
+    calls.put(McpRunTools.START_EXECUTION, Map.of("path", "endless.hwf"));
+    calls.put(
+        McpRunTools.STOP_EXECUTION,
+        Map.of(
+            "id",
+            result(McpRunTools.START_EXECUTION, Map.of("path", "endless.hwf"))
+                .path("id")
+                .asText()));
     return calls;
   }
 

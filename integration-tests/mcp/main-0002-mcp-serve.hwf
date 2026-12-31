@@ -72,7 +72,8 @@ limitations under the License.
 # apply tools write a proposal unless its file changed since and reject one without writing, that a
 # configuration without any scope offers no tools, that get_node tells whether a file changed or is
 # gone since the harvest, that the read tools tell how a pipeline ran and the propose tools give its
-# log, and that the server ends when the client closes stdin.
+# log, that the run tools start and stop a pipeline and a workflow, and that the server ends when the
+# client closes stdin, along with what it still runs.
 #
 # Note on ${} below: Hop resolves its own variables in this script before running it, so only Hop
 # variables are written with braces. Shell variables are written without them.
@@ -159,6 +160,11 @@ rm -f "$PROJECT_DIR/metadata/rdbms/mcp-applied-connection.json"
 
 echo "=== serve with the apply scope but without the propose scope ==="
 if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" apply-only -- "$HOP_CLI" mcp serve -n apply-only -j default; then
+  failures=$((failures + 1))
+fi
+
+echo "=== serve with the run tools ==="
+if ! python3 "$PROJECT_DIR/serve/mcp-stdio-client.py" run -- "$HOP_CLI" mcp serve -n run -j default; then
   failures=$((failures + 1))
 fi
 

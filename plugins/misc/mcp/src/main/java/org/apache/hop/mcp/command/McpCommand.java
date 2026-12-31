@@ -187,8 +187,17 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
       Set<McpScope> scopes = scopes(log, configuration, inProject);
       // The files of the project are only read with a project and a scope that reads them
       boolean files =
-          inProject && (scopes.contains(McpScope.READ) || scopes.contains(McpScope.PROPOSE));
-      McpToolSet toolSet =
+          inProject
+              && (scopes.contains(McpScope.READ)
+                  || scopes.contains(McpScope.PROPOSE)
+                  || scopes.contains(McpScope.RUN));
+      String served =
+          "knowledge store '"
+              + configuration.getKnowledgeStore()
+              + "' for "
+              + (project == null ? "the Hop installation" : "project '" + project + "'");
+      // Closing it stops what it still runs
+      try (McpToolSet toolSet =
           McpToolSet.builder()
               .scopes(scopes)
               .projectName(project)
@@ -203,23 +212,34 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
                       : null)
               .knowledgeStore(connection)
               .log(log)
-              .build();
-      String served =
-          "knowledge store '"
-              + configuration.getKnowledgeStore()
-              + "' for "
-              + (project == null ? "the Hop installation" : "project '" + project + "'");
-      if (http) {
-        serveHttp(log, configuration, httpSettings, toolSet, served, project);
-      } else {
-        McpStdioServer server = new McpStdioServer();
-        List<SyncToolSpecification> tools = toolSet.tools(server.getJsonMapper());
-        warnWithoutTools(log, configuration, tools.isEmpty());
-        log.logBasic("Serving " + served + " over stdin and stdout");
-        server.serve(System.in, protocol, tools, McpStdioServer.instructions(project, tools));
+              .build()) {
+        // Also when Hop is told to end by a signal, as when its terminal is closed
+        Thread onExit = new Thread(toolSet::close, "hop-mcp-stop-executions");
+        Runtime.getRuntime().addShutdownHook(onExit);
+        try {
+          if (http) {
+            serveHttp(log, configuration, httpSettings, toolSet, served, project);
+          } else {
+            McpStdioServer server = new McpStdioServer();
+            List<SyncToolSpecification> tools = toolSet.tools(server.getJsonMapper());
+            warnWithoutTools(log, configuration, tools.isEmpty());
+            log.logBasic("Serving " + served + " over stdin and stdout");
+            server.serve(System.in, protocol, tools, McpStdioServer.instructions(project, tools));
+          }
+        } finally {
+          forget(onExit);
+        }
       }
     }
     return 0;
+  }
+
+  private static void forget(Thread shutdownHook) {
+    try {
+      Runtime.getRuntime().removeShutdownHook(shutdownHook);
+    } catch (IllegalStateException e) {
+      // Hop is ending already, and the hook runs
+    }
   }
 
   /**
@@ -236,11 +256,7 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
       if (inProject) {
         scopes.add(McpScope.PROPOSE);
       } else {
-        log.logError(
-            "MCP configuration '"
-                + configuration.getName()
-                + "' allows the propose scope, but no project is active: enable one with -j"
-                + " or -e");
+        logNoProject(log, configuration, "propose");
       }
     }
     if (configuration.isApplyScope()) {
@@ -255,7 +271,23 @@ public class McpCommand implements Callable<Integer>, IHopCommand, IHasHopMetada
         scopes.add(McpScope.APPLY);
       }
     }
+    if (configuration.isRunScope()) {
+      if (inProject) {
+        scopes.add(McpScope.RUN);
+      } else {
+        logNoProject(log, configuration, "run");
+      }
+    }
     return scopes;
+  }
+
+  private static void logNoProject(ILogChannel log, McpConfiguration configuration, String scope) {
+    log.logError(
+        "MCP configuration '"
+            + configuration.getName()
+            + "' allows the "
+            + scope
+            + " scope, but no project is active: enable one with -j or -e");
   }
 
   /** How long proposals are kept: the configured minutes, or the default. */

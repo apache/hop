@@ -561,5 +561,53 @@
       "idempotentHint" : false,
       "openWorldHint" : false
     }
+  } ],
+  "hop.run" : [ {
+    "name" : "start_execution",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The pipeline (.hpl) or workflow (.hwf), relative to the project home, such as pipelines/load.hpl"
+        },
+        "runConfiguration" : {
+          "type" : "string",
+          "description" : "The pipeline run configuration for a pipeline, the workflow run configuration for a workflow. Left out, the default one of the project"
+        },
+        "parameters" : {
+          "type" : "object",
+          "additionalProperties" : {
+            "type" : "string"
+          },
+          "description" : "Values for parameters the file declares; the others keep their default"
+        }
+      },
+      "required" : [ "path" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : false,
+      "openWorldHint" : true
+    }
+  }, {
+    "name" : "stop_execution",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "id" : {
+          "type" : "string",
+          "description" : "The id start_execution returned"
+        }
+      },
+      "required" : [ "id" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : false,
+      "destructiveHint" : true,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
   } ]
 }
