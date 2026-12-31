@@ -82,6 +82,11 @@ public final class McpStdioServer {
       instructions.append(
           " get_metadata_schema lists the metadata types and gives the JSON schema of one.");
     }
+    if (offers(tools, McpGetDocumentationTool.ID)) {
+      instructions.append(
+          " get_documentation gives the page of the user manual of a transform, action, metadata"
+              + " type or database type, with what each option is for and the values it takes.");
+    }
     if (offers(tools, McpValidateTools.VALIDATE_FILE)) {
       instructions.append(
           " validate_file checks a pipeline or workflow of the project as it is now: what Hop"
@@ -101,7 +106,8 @@ public final class McpStdioServer {
     if (offers(tools, McpFileTools.GET_TRANSFORM)) {
       instructions.append(
           " get_transform and get_action give the settings of one transform or action of the"
-              + " project as it is now, as the XML replace_transform and replace_action take.");
+              + " project as it is now, as the XML replace_transform and replace_action take, and"
+              + " compare_files tells how two pipelines or workflows differ.");
     }
     if (offers(tools, McpProposeTools.PROPOSE_PIPELINE_CHANGE)) {
       instructions.append(

@@ -104,7 +104,9 @@ public class TeraFastMeta extends BaseTransformMeta<TeraFast, TeraFastData> {
   @HopMetadataProperty(key = "truncate_table")
   private boolean truncateTable;
 
-  @HopMetadataProperty(key = "target_table")
+  @HopMetadataProperty(
+      key = "target_table",
+      hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TABLE)
   private String targetTable;
 
   @HopMetadataProperty(key = "table_field_list")

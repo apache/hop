@@ -6,7 +6,7 @@
       "properties" : {
         "label" : {
           "type" : "string",
-          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ]
+          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "table", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ]
         },
         "offset" : {
           "type" : "integer",
@@ -57,7 +57,7 @@
         },
         "label" : {
           "type" : "string",
-          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ],
+          "enum" : [ "project", "pipeline", "workflow", "transform", "action", "metadata", "variable", "table", "transform-type", "action-type", "metadata-type", "database-type", "vfs-type", "variable-resolver-type" ],
           "description" : "Only nodes with this label"
         },
         "limit" : {
@@ -94,6 +94,40 @@
         }
       },
       "required" : [ "kind" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_documentation",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "kind" : {
+          "type" : "string",
+          "enum" : [ "transform", "action", "metadata", "database" ],
+          "description" : "What the id is of"
+        },
+        "id" : {
+          "type" : "string",
+          "description" : "The id of a transform, action or database plugin, such as FilterRows, or the key of a metadata type, such as rest-connection"
+        },
+        "page" : {
+          "type" : "string",
+          "description" : "The path of a page, such as pipeline/errorhandling.adoc"
+        },
+        "section" : {
+          "type" : "string",
+          "description" : "With kind and id or with page: only the section with this title"
+        },
+        "search" : {
+          "type" : "string",
+          "description" : "Words to look for: returns the pages that have them all"
+        }
+      }
     },
     "annotations" : {
       "readOnlyHint" : true,
@@ -225,7 +259,7 @@
             "properties" : {
               "op" : {
                 "type" : "string",
-                "enum" : [ "add_transform", "delete_transform", "rename_transform", "configure_transform", "replace_transform", "move_transform", "add_hop", "delete_hop", "change_hop", "set_error_handling", "configure_pipeline", "set_parameter", "delete_parameter", "add_note" ]
+                "enum" : [ "add_transform", "delete_transform", "rename_transform", "configure_transform", "replace_transform", "move_transform", "arrange_transforms", "add_hop", "delete_hop", "change_hop", "set_error_handling", "configure_pipeline", "set_parameter", "delete_parameter", "add_note" ]
               },
               "name" : {
                 "type" : "string",
@@ -246,6 +280,14 @@
               "y" : {
                 "type" : "integer",
                 "description" : "add_transform, move_transform, add_note: position on the canvas"
+              },
+              "names" : {
+                "type" : "array",
+                "minItems" : 1,
+                "items" : {
+                  "type" : "string"
+                },
+                "description" : "arrange_transforms, optional: the transforms to arrange along their hops, as a block whose top-left corner is where theirs is now, so add new ones at a free place; without it, all of them, and any x and y will do for those the edits before it add"
               },
               "properties" : {
                 "type" : "object",
@@ -325,7 +367,7 @@
             "properties" : {
               "op" : {
                 "type" : "string",
-                "enum" : [ "add_action", "delete_action", "rename_action", "configure_action", "replace_action", "move_action", "add_hop", "delete_hop", "change_hop", "configure_workflow", "set_parameter", "delete_parameter", "add_note" ]
+                "enum" : [ "add_action", "delete_action", "rename_action", "configure_action", "replace_action", "move_action", "arrange_actions", "add_hop", "delete_hop", "change_hop", "configure_workflow", "set_parameter", "delete_parameter", "add_note" ]
               },
               "name" : {
                 "type" : "string",
@@ -346,6 +388,14 @@
               "y" : {
                 "type" : "integer",
                 "description" : "add_action, move_action, add_note: position on the canvas"
+              },
+              "names" : {
+                "type" : "array",
+                "minItems" : 1,
+                "items" : {
+                  "type" : "string"
+                },
+                "description" : "arrange_actions, optional: the actions to arrange along their hops, as a block whose top-left corner is where theirs is now, so add new ones at a free place; without it, all of them, and any x and y will do for those the edits before it add"
               },
               "properties" : {
                 "type" : "object",
@@ -456,6 +506,32 @@
     "inputSchema" : {
       "type" : "object",
       "properties" : { }
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "compare_files",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The one file, relative to the project home, such as load/orders.hpl"
+        },
+        "otherPath" : {
+          "type" : "string",
+          "description" : "The other file, of the same type"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : "The name of a transform or action that both have; leave it out to compare all of the files"
+        }
+      },
+      "required" : [ "path", "otherPath" ]
     },
     "annotations" : {
       "readOnlyHint" : true,

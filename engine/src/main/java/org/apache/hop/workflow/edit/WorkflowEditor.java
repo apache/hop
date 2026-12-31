@@ -35,6 +35,7 @@ import org.apache.hop.core.edit.MetadataPropertySetter;
 import org.apache.hop.core.edit.ParameterDefinitions;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.Point;
+import org.apache.hop.core.layout.LayeredGraphLayout;
 import org.apache.hop.core.plugins.ActionPluginType;
 import org.apache.hop.core.plugins.PluginRegistry;
 import org.apache.hop.core.util.Utils;
@@ -46,11 +47,13 @@ import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.workflow.WorkflowHopMeta;
 import org.apache.hop.workflow.WorkflowMeta;
+import org.apache.hop.workflow.WorkflowMetaLayout;
 import org.apache.hop.workflow.action.ActionMeta;
 import org.apache.hop.workflow.action.IAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.AddAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.AddHop;
 import org.apache.hop.workflow.edit.WorkflowEdit.AddNote;
+import org.apache.hop.workflow.edit.WorkflowEdit.ArrangeActions;
 import org.apache.hop.workflow.edit.WorkflowEdit.ChangeHop;
 import org.apache.hop.workflow.edit.WorkflowEdit.ConfigureAction;
 import org.apache.hop.workflow.edit.WorkflowEdit.ConfigureWorkflow;
@@ -156,6 +159,7 @@ public final class WorkflowEditor {
       case ConfigureAction configure -> checkConfigureAction(state, configure, provider);
       case ReplaceAction replace -> checkReplaceAction(state, replace);
       case SetActionLocation move -> checkExisting(state, move.name());
+      case ArrangeActions arrange -> checkArrangeActions(state, arrange);
       case AddHop add -> checkAddHop(state, add);
       case DeleteHop delete -> checkDeleteHop(state, delete);
       case ChangeHop change -> checkExistingHop(state, change.from(), change.to());
@@ -311,6 +315,16 @@ public final class WorkflowEditor {
     }
     if (!state.exists(name)) {
       return EditCheck.blocked(message("WorkflowEditor.ActionNotFound", name));
+    }
+    return EditCheck.ok();
+  }
+
+  private static EditCheck checkArrangeActions(BatchState state, ArrangeActions arrange) {
+    for (String name : arrange.names()) {
+      EditCheck existing = checkExisting(state, name);
+      if (existing.blocked()) {
+        return existing;
+      }
     }
     return EditCheck.ok();
   }
@@ -607,6 +621,7 @@ public final class WorkflowEditor {
       case ConfigureAction configure -> configureAction(workflowMeta, configure, undo, provider);
       case ReplaceAction replace -> replaceAction(workflowMeta, replace, undo, provider, variables);
       case SetActionLocation move -> setActionLocation(workflowMeta, move, undo);
+      case ArrangeActions arrange -> arrangeActions(workflowMeta, arrange, undo);
       case AddHop add -> addHop(workflowMeta, add, undo);
       case DeleteHop delete -> deleteHop(workflowMeta, delete, undo);
       case ChangeHop change -> changeHop(workflowMeta, change, undo);
@@ -699,6 +714,20 @@ public final class WorkflowEditor {
         new ActionMeta[] {before},
         new ActionMeta[] {action},
         new int[] {workflowMeta.indexOfAction(action)});
+    workflowMeta.setChanged();
+  }
+
+  private static void arrangeActions(
+      WorkflowMeta workflowMeta, ArrangeActions arrange, EditUndoRecorder undo)
+      throws HopException {
+    List<ActionMeta> actions = new ArrayList<>();
+    for (String name : arrange.names()) {
+      actions.add(requireAction(workflowMeta, name));
+    }
+    undo.arranged(
+        workflowMeta.getActions(),
+        workflowMeta.getNotes(),
+        () -> WorkflowMetaLayout.layout(workflowMeta, new LayeredGraphLayout.Options(), actions));
     workflowMeta.setChanged();
   }
 

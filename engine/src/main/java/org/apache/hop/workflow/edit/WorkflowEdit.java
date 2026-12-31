@@ -17,6 +17,7 @@
 
 package org.apache.hop.workflow.edit;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -65,6 +66,14 @@ public sealed interface WorkflowEdit {
 
   /** Move an action on the canvas. */
   record SetActionLocation(String name, int x, int y) implements WorkflowEdit {}
+
+  /**
+   * Arrange actions on the canvas along their hops, from left to right and without overlaps, as
+   * <i>Arrange actions</i> of Hop GUI does. A note moves with the action next to it.
+   *
+   * @param names the actions to arrange, as a block where they are now; empty for all of them
+   */
+  record ArrangeActions(List<String> names) implements WorkflowEdit {}
 
   /**
    * Add a hop.

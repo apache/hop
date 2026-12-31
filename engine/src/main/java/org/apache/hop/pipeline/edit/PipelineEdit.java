@@ -17,6 +17,7 @@
 
 package org.apache.hop.pipeline.edit;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -64,6 +65,14 @@ public sealed interface PipelineEdit {
 
   /** Move a transform on the canvas. */
   record SetTransformLocation(String name, int x, int y) implements PipelineEdit {}
+
+  /**
+   * Arrange transforms on the canvas along their hops, from left to right and without overlaps, as
+   * <i>Arrange transforms</i> of Hop GUI does. A note moves with the transform next to it.
+   *
+   * @param names the transforms to arrange, as a block where they are now; empty for all of them
+   */
+  record ArrangeTransforms(List<String> names) implements PipelineEdit {}
 
   /** Add a hop. */
   record AddHop(String from, String to, boolean enabled) implements PipelineEdit {}

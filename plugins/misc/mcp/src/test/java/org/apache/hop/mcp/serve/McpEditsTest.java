@@ -49,6 +49,8 @@ class McpEditsTest {
                  {"op": "configure_transform", "name": "c", "properties": {"k": "v"}},
                  {"op": "replace_transform", "name": "c", "transformXml": "<transform/>"},
                  {"op": "move_transform", "name": "c", "x": 3, "y": 4},
+                 {"op": "arrange_transforms"},
+                 {"op": "arrange_transforms", "names": ["c", "d"]},
                  {"op": "add_hop", "from": "c", "to": "d"},
                  {"op": "delete_hop", "from": "c", "to": "d"},
                  {"op": "change_hop", "from": "c", "to": "d", "enabled": false},
@@ -69,6 +71,8 @@ class McpEditsTest {
             new PipelineEdit.ConfigureTransform("c", Map.of("k", "v")),
             new PipelineEdit.ReplaceTransform("c", "<transform/>"),
             new PipelineEdit.SetTransformLocation("c", 3, 4),
+            new PipelineEdit.ArrangeTransforms(List.of()),
+            new PipelineEdit.ArrangeTransforms(List.of("c", "d")),
             new PipelineEdit.AddHop("c", "d", true),
             new PipelineEdit.DeleteHop("c", "d"),
             new PipelineEdit.ChangeHop("c", "d", false),
@@ -93,6 +97,8 @@ class McpEditsTest {
                  {"op": "configure_action", "name": "c", "properties": {"k": "v"}},
                  {"op": "replace_action", "name": "c", "actionXml": "<action/>"},
                  {"op": "move_action", "name": "c", "x": 3, "y": 4},
+                 {"op": "arrange_actions"},
+                 {"op": "arrange_actions", "names": ["c"]},
                  {"op": "add_hop", "from": "c", "to": "d"},
                  {"op": "add_hop", "from": "c", "to": "e", "evaluation": false},
                  {"op": "delete_hop", "from": "c", "to": "d"},
@@ -111,6 +117,8 @@ class McpEditsTest {
             new WorkflowEdit.ConfigureAction("c", Map.of("k", "v")),
             new WorkflowEdit.ReplaceAction("c", "<action/>"),
             new WorkflowEdit.SetActionLocation("c", 3, 4),
+            new WorkflowEdit.ArrangeActions(List.of()),
+            new WorkflowEdit.ArrangeActions(List.of("c")),
             new WorkflowEdit.AddHop("c", "d", true, true, false),
             new WorkflowEdit.AddHop("c", "e", true, false, false),
             new WorkflowEdit.DeleteHop("c", "d"),
@@ -184,6 +192,12 @@ class McpEditsTest {
         "[{\"op\": \"move_transform\", \"name\": \"a\", \"x\": 1.5, \"y\": 1}]",
         "'x' must be a whole number",
         true);
+    for (String names : List.of("[]", "\"a\"", "[1]", "[null]")) {
+      assertRefused(
+          "[{\"op\": \"arrange_transforms\", \"names\": " + names + "}]",
+          "'names' must be a list with at least one text",
+          true);
+    }
     assertRefused(
         "[{\"op\": \"configure_transform\", \"name\": \"a\", \"properties\": {\"file\": {\"name\": \"x\"}}}]",
         "dotted key",

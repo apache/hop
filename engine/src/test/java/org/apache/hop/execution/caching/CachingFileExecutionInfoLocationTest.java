@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.commons.io.FileUtils;
+import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.row.RowBuffer;
 import org.apache.hop.core.row.RowMetaBuilder;
@@ -719,6 +720,82 @@ class CachingFileExecutionInfoLocationTest {
     } finally {
       location.close();
     }
+  }
+
+  /** Tells which files are read. */
+  private static final class Reads extends CachingFileExecutionInfoLocation {
+    private final List<String> read = new ArrayList<>();
+
+    @Override
+    protected CacheEntry loadCacheEntry(String executionId) throws HopException {
+      read.add(executionId);
+      return super.loadCacheEntry(executionId);
+    }
+  }
+
+  private static Reads reads(Path folder) throws HopException {
+    Reads location = new Reads();
+    location.setRootFolder(folder.toAbsolutePath().toString());
+    location.initialize(new Variables(), null);
+    return location;
+  }
+
+  @Test
+  void onlyTheNewestFilesAreRead() throws Exception {
+    Path folder = Files.createDirectories(tempDir.resolve("newest"));
+    Reads writer = reads(folder);
+    for (int i = 0; i < 6; i++) {
+      String id = "run-" + i;
+      writer.registerExecution(executionAt(id, new Date()));
+      ExecutionState state = new ExecutionState();
+      state.setId(id);
+      state.setExecutionType(ExecutionType.Pipeline);
+      state.setStatusDescription(i == 4 ? "Running" : "Finished");
+      writer.updateExecutionState(state);
+    }
+    writer.close();
+    for (int i = 0; i < 6; i++) {
+      assertTrue(folder.resolve("run-" + i + ".json").toFile().setLastModified(1000L * (i + 1)));
+    }
+
+    for (boolean includeChildren : new boolean[] {false, true}) {
+      Reads location = reads(folder);
+      assertEquals(List.of("run-5", "run-4"), location.getExecutionIds(includeChildren, 2));
+      assertEquals(List.of("run-5", "run-4"), location.read);
+      location.close();
+    }
+
+    Reads finished = reads(folder);
+    DefaultExecutionSelector selector =
+        new DefaultExecutionSelector(
+            true, false, false, true, false, false, "", LastPeriod.NONE, 2);
+    assertEquals(List.of("run-5", "run-3"), finished.findExecutionIDs(selector));
+    assertEquals(List.of("run-5", "run-4", "run-3"), finished.read);
+    finished.close();
+
+    Reads all = reads(folder);
+    assertEquals(6, all.getExecutionIds(true, 0).size());
+    assertEquals(6, all.read.size());
+    all.close();
+  }
+
+  /** Not every file system tells it: only the content says how new such a file is. */
+  @Test
+  void aFileWithoutADateIsReadWhateverTheLimit() throws Exception {
+    Path folder = Files.createDirectories(tempDir.resolve("undated"));
+    Reads writer = reads(folder);
+    for (String id : List.of("undated", "older", "newer")) {
+      writer.registerExecution(executionAt(id, new Date()));
+    }
+    writer.close();
+    assertTrue(folder.resolve("undated.json").toFile().setLastModified(0));
+    assertTrue(folder.resolve("older.json").toFile().setLastModified(1000));
+    assertTrue(folder.resolve("newer.json").toFile().setLastModified(2000));
+
+    Reads location = reads(folder);
+    assertEquals(List.of("undated"), location.getExecutionIds(false, 1));
+    assertEquals(List.of("undated", "newer"), location.read);
+    location.close();
   }
 
   private static DefaultExecutionSelector limited(int limit) {
