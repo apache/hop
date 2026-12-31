@@ -243,6 +243,26 @@ def propose(client, tools):
     check(not error and created["diff"].startswith("--- /dev/null\n+++ b/subject/new-pipeline.hpl"),
           "a new pipeline is proposed: %s" % created)
 
+    # Instead of a place for every transform or action, the edits can end with one that arranges them
+    for tool, part, plugin, arranged in [
+            ("propose_pipeline_change", "transform", "Dummy", "subject/arranged.hpl"),
+            ("propose_workflow_change", "action", "DUMMY", "subject/arranged.hwf")]:
+        added = [{"op": "add_%s" % part, "name": name, "pluginId": plugin, "x": 0, "y": 0}
+                 for name in ["Third", "First", "Second"]]
+        hops = [{"op": "add_hop", "from": "First", "to": "Second"},
+                {"op": "add_hop", "from": "Second", "to": "Third"}]
+        error, laid_out = client.call(tool, {
+            "path": arranged, "create": True, "edits": added + hops + [{"op": "arrange_%ss" % part}]})
+        diff = str(laid_out) if error else laid_out["diff"]
+        third, first, second = ([int(x) for x in re.findall(r"<xloc>(\d+)</xloc>", diff)] + [0] * 3)[:3]
+        check(not error and first < second < third,
+              "arrange_%ss puts them in the order of their hops: %s" % (part, diff))
+        error, message = client.call(tool, {
+            "path": arranged, "create": True,
+            "edits": added + [{"op": "arrange_%ss" % part, "names": ["First", "Fourth"]}]})
+        check(error and "Edit 4 (arrange_%ss)" % part in message and "Fourth" in message,
+              "and refuses one that isn't there: %s" % message)
+
     error, workflow = client.call("propose_workflow_change", {
         "path": "subject/run-load.hwf",
         "edits": [{"op": "add_action", "name": "Success", "pluginId": "SUCCESS", "x": 500, "y": 100},
