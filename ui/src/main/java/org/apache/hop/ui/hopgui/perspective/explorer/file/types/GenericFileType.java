@@ -31,8 +31,6 @@ import org.apache.hop.ui.hopgui.file.IHopFileType;
 import org.apache.hop.ui.hopgui.file.IHopFileTypeHandler;
 import org.apache.hop.ui.hopgui.file.empty.EmptyHopFileTypeHandler;
 
-// TODO: implement as plugin, move to text transform plugin
-//
 public class GenericFileType implements IHopFileType {
   @Override
   public String getName() {

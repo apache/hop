@@ -81,7 +81,8 @@ class DimensionLookupH2Test {
       db.connect();
       db.execStatement(
           "CREATE TABLE d_customer (tk BIGINT PRIMARY KEY, version INTEGER,"
-              + " date_from TIMESTAMP, date_to TIMESTAMP, cust_id BIGINT, name VARCHAR(10))");
+              + " date_from TIMESTAMP, date_to TIMESTAMP, cust_id BIGINT, name VARCHAR(10),"
+              + " city VARCHAR(10))");
       db.commit(true);
     }
   }
@@ -109,6 +110,22 @@ class DimensionLookupH2Test {
   private DimensionLookup dimension(
       boolean update, int cacheSize, boolean preload, Queue<Object[]> input, List<Object[]> output)
       throws Exception {
+    return dimension(update, cacheSize, preload, input, output, List.of("cust_id"), List.of());
+  }
+
+  /**
+   * @param keys the natural keys, columns of the table named as the input fields
+   * @param returnFields the table columns a lookup returns, after the technical key
+   */
+  private DimensionLookup dimension(
+      boolean update,
+      int cacheSize,
+      boolean preload,
+      Queue<Object[]> input,
+      List<Object[]> output,
+      List<String> keys,
+      List<String> returnFields)
+      throws Exception {
     IRowMeta inputRowMeta = new RowMeta();
     inputRowMeta.addValueMeta(new ValueMetaInteger("cust_id"));
     inputRowMeta.addValueMeta(new ValueMetaString("name"));
@@ -128,10 +145,18 @@ class DimensionLookupH2Test {
     meta.setCommitSize(100);
     meta.setCacheSize(cacheSize);
     meta.setPreloadingCache(preload);
-    DLKey key = new DLKey();
-    key.setName("cust_id");
-    key.setLookup("cust_id");
-    meta.getFields().getKeys().add(key);
+    for (String keyName : keys) {
+      DLKey key = new DLKey();
+      key.setName(keyName);
+      key.setLookup(keyName);
+      meta.getFields().getKeys().add(key);
+    }
+    for (String fieldName : returnFields) {
+      DLField field = new DLField();
+      field.setName(fieldName);
+      field.setLookup(fieldName);
+      meta.getFields().getFields().add(field);
+    }
     if (update) {
       DLField field = new DLField();
       field.setName("name");
@@ -228,5 +253,51 @@ class DimensionLookupH2Test {
     run(dimension(false, cacheSize, preload, input, output));
 
     assertEquals(List.of(1L, 3L, 2L, 0L, 1L), keys(output));
+  }
+
+  /**
+   * The fields a lookup returns follow the technical key in the order they are listed, whatever the
+   * number of natural keys, with or without the cache, preloaded or not.
+   */
+  @ParameterizedTest(name = "cache size {0}, preload {1}, {2} key(s)")
+  @CsvSource({
+    "0, false, 1",
+    "-1, false, 1",
+    "0, true, 1",
+    "0, false, 2",
+    "-1, false, 2",
+    "0, true, 2"
+  })
+  void lookupReturnsTheFieldsAfterTheTechnicalKey(int cacheSize, boolean preload, int keyCount)
+      throws Exception {
+    load(-1);
+    try (Database db = new Database(new LoggingObject("city"), new Variables(), databaseMeta)) {
+      db.connect();
+      db.execStatement("UPDATE d_customer SET city = CONCAT('c', tk) WHERE tk > 0");
+      db.commit(true);
+    }
+    // With one key the lookup returns the name and the city, with two keys (customer and name)
+    // the city and the version.
+    List<String> keys = keyCount == 1 ? List.of("cust_id") : List.of("cust_id", "name");
+    List<String> fields = keyCount == 1 ? List.of("name", "city") : List.of("city", "version");
+
+    Queue<Object[]> input = new ArrayDeque<>();
+    input.add(new Object[] {1L, "a", date(2020, 3, 1)});
+    input.add(new Object[] {1L, "z", date(2022, 3, 1)});
+    input.add(new Object[] {2L, "b", date(2022, 3, 1)});
+    input.add(new Object[] {9L, "q", date(2022, 3, 1)});
+    List<Object[]> output = new ArrayList<>();
+
+    run(dimension(false, cacheSize, preload, input, output, keys, fields));
+
+    List<String> returned = new ArrayList<>();
+    for (Object[] row : output) {
+      returned.add(row[3] + ":" + row[4] + ":" + row[5]);
+    }
+    if (keyCount == 1) {
+      assertEquals(List.of("1:a:c1", "3:z:c3", "2:b:c2", "0:null:null"), returned);
+    } else {
+      assertEquals(List.of("1:c1:1", "3:c3:2", "2:c2:1", "0:null:null"), returned);
+    }
   }
 }

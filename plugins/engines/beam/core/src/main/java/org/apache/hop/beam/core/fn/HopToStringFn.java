@@ -99,7 +99,6 @@ public class HopToStringFn extends DoFn<HopRow, String> {
       readCounter.inc();
 
       // Just a quick and dirty output for now...
-      // TODO: refine with multiple output formats, Avro, Parquet, ...
       //
       StringBuilder line = new StringBuilder();
       boolean encloseValues = StringUtils.isNotEmpty(enclosure);

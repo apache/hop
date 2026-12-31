@@ -76,8 +76,9 @@ public class TransformInitThread implements Runnable {
     }
 
     // Already marked as failed (e.g. invalid number of copies) - skip init, same outcome as init
-    // failure
-    if (combi.data.getStatus() == ComponentExecutionStatus.STATUS_STOPPED) {
+    // failure. A stop marks a transform the same way, but is no failure.
+    if (combi.data.getStatus() == ComponentExecutionStatus.STATUS_STOPPED
+        && !combi.transform.isStopped()) {
       finished = true;
       ok = false;
       return;

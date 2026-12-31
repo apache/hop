@@ -144,8 +144,8 @@ The toolbar Save button and keyboard Save shortcut use this same server-side beh
 
 The *File Browser* menu transfers files between Hop Web and your computer:
 
-* *Open* uploads a `.hpl` pipeline or `.hwf` workflow and opens an unsaved copy.
-  Use *File → Save* to choose a permanent server location for that copy.
+* *Open* uploads one or more `.hpl` pipelines or `.hwf` workflows and opens each as an unsaved copy in its own tab.
+  Use *File → Save* to choose a permanent server location for each copy.
   Uploaded temporary paths are not added to recent files or restored when the session ends.
 * *Save* downloads the active pipeline or workflow using its suggested filename, even when it has no changes.
 * *Save As* asks for a download filename first. The browser controls where the download is stored on your computer.

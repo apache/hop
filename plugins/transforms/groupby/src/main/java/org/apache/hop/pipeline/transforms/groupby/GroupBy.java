@@ -832,8 +832,6 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
           }
           break;
         default:
-          // TODO raise an error here because we cannot continue successfully maybe the UI should
-          // validate this
           throw new HopException(
               "Please specify an aggregation type for field '" + fieldName + "'");
       }
@@ -1158,7 +1156,7 @@ public class GroupBy extends BaseTransform<GroupByMeta, GroupByData> {
 
   @Override
   public void batchComplete() throws HopException {
-    if (data.isBeamContext()) {
+    if (data.isBundled()) {
       // On Beam or Spark a batch is a bundle of rows, not a set of its own: the group goes on, and
       // the last one is written when the input ends
       return;

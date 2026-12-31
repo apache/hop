@@ -1,0 +1,10 @@
+cat_code	cat_name	parent_cat	dept_name
+ELEC-LAP	Laptops	ELEC	Electronics
+ELEC-AUD	Audio	ELEC	Electronics
+ELEC-ACC	Accessories	ELEC	Electronics
+ELEC-MON	Monitors	ELEC	Electronics
+FURN-DSK	Desks	FURN	Furniture
+FURN-CHR	Chairs	FURN	Furniture
+FURN-STG	Storage	FURN	Furniture
+HOME-KIT	Kitchen	HOME	Home & Living
+HOME-LGT	Lighting	HOME	Home & Living

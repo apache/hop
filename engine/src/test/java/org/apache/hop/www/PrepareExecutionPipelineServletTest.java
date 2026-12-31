@@ -19,6 +19,7 @@ package org.apache.hop.www;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -38,6 +39,7 @@ import org.apache.hop.pipeline.PipelineExecutionConfiguration;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.owasp.encoder.Encode;
 
 class PrepareExecutionPipelineServletTest {
@@ -68,6 +70,30 @@ class PrepareExecutionPipelineServletTest {
 
     prepareExecutionPipelineServlet.doGet(mockHttpServletRequest, mockHttpServletResponse);
     assertFalse(ServletTestUtils.hasBadText(ServletTestUtils.getInsideOfTag("H1", out.toString())));
+  }
+
+  /** A pipeline that was stopped while it waited on the server can still be started. */
+  @Test
+  void aStopFromBeforeThePreparationIsCleared() throws Exception {
+    HopLogStore.init();
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+    Pipeline pipeline = mock(Pipeline.class);
+    PipelineConfiguration configuration = mock(PipelineConfiguration.class);
+    when(configuration.getPipelineExecutionConfiguration())
+        .thenReturn(new PipelineExecutionConfiguration());
+    when(request.getContextPath()).thenReturn(PrepareExecutionPipelineServlet.CONTEXT_PATH);
+    when(request.getParameter(anyString())).thenReturn("Y");
+    when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
+    when(mockPipelineMap.getPipeline(any(HopServerObjectEntry.class))).thenReturn(pipeline);
+    when(mockPipelineMap.getConfiguration(any(HopServerObjectEntry.class)))
+        .thenReturn(configuration);
+
+    prepareExecutionPipelineServlet.doGet(request, response);
+
+    InOrder order = inOrder(pipeline);
+    order.verify(pipeline).setStopped(false);
+    order.verify(pipeline).prepareExecution();
   }
 
   @Test

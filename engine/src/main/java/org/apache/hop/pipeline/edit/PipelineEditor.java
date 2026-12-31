@@ -54,6 +54,7 @@ import org.apache.hop.pipeline.edit.PipelineEdit.ReplaceTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.SetTransformLocation;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
 import org.w3c.dom.Document;
@@ -712,8 +713,11 @@ public final class PipelineEditor {
             ? null
             : new Point(existing.getLocation().x, existing.getLocation().y);
     String name = existing.getName();
+    // It isn't in the element: without it, the rows of its hop would be those that didn't fail
+    TransformErrorMeta errorMeta = existing.getTransformErrorMeta();
     existing.replaceMeta(parsed);
     existing.setName(name);
+    existing.setTransformErrorMeta(errorMeta);
     if (location != null) {
       existing.setLocation(location);
     }

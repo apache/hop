@@ -190,8 +190,6 @@ public class FatJarBuilder {
           }
           if (jarFileBaseName.contains("jersey-bundle")) {
             // Skip this file
-            // TODO: replace this bundle by separate packages of a more recent jersey glassfish
-            // version
             //
             continue;
           }

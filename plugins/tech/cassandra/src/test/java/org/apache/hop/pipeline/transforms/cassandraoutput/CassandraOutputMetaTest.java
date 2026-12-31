@@ -17,8 +17,11 @@
  */
 package org.apache.hop.pipeline.transforms.cassandraoutput;
 
+import org.apache.hop.core.xml.XmlHandler;
+import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Node;
 
 class CassandraOutputMetaTest {
   @Test
@@ -64,5 +67,20 @@ class CassandraOutputMetaTest {
     value = ttlUnit.convertToSeconds(value);
 
     Assertions.assertEquals(86400, value);
+  }
+
+  @Test
+  void ttlUnitIsKeptInThePipelineFile() throws Exception {
+    for (CassandraOutputMeta.TtlUnits unit : CassandraOutputMeta.TtlUnits.values()) {
+      CassandraOutputMeta meta = new CassandraOutputMeta();
+      meta.setTtlUnit(unit);
+      Node node =
+          XmlHandler.loadXmlString(XmlHandler.aroundTag("transform", meta.getXml()), "transform");
+
+      CassandraOutputMeta read = new CassandraOutputMeta();
+      read.loadXml(node, new MemoryMetadataProvider());
+
+      Assertions.assertEquals(unit, read.getTtlUnit());
+    }
   }
 }

@@ -119,8 +119,8 @@ class McpCallerProposeToolsTest {
     assertEquals(
         List.of(
             McpApplyTools.APPLY_PROPOSAL,
-            McpApplyTools.REJECT_PROPOSAL,
-            McpApplyTools.UNDO_PROPOSAL),
+            McpApplyTools.UNDO_PROPOSAL,
+            McpApplyTools.REJECT_PROPOSAL),
         callerTools.definitions().stream().map(t -> t.tool().name()).toList());
     String byBob =
         call(

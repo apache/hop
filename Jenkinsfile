@@ -151,7 +151,7 @@ pipeline {
                 echo 'Building Hop Docker Image'
 
                 withDockerRegistry([ credentialsId: "dockerhub-hop", url: "" ]) {
-                    //TODO We may never create final/latest version using CI/CD as we need to follow manual apache release process with signing
+                    // We never create the final/latest version using CI/CD as we need to follow manual apache release process with signing
                     sh "docker run --privileged --rm tonistiigi/binfmt --install all"
                     sh "docker buildx create --name hop --use"
                     sh "docker buildx build --platform linux/amd64,linux/arm64 . -f docker/Dockerfile -t ${DOCKER_REPO}:${env.POM_VERSION} -t ${DOCKER_REPO}:Development --push"
@@ -168,7 +168,7 @@ pipeline {
                 echo 'Building Hop Web Docker Images'
 
                 withDockerRegistry([ credentialsId: "dockerhub-hop", url: "" ]) {
-                    //TODO We may never create final/latest version using CI/CD as we need to follow manual apache release process with signing
+                    // We never create the final/latest version using CI/CD as we need to follow manual apache release process with signing
                     sh "docker buildx create --name hop --use"
                     //Base docker image
                     sh "docker buildx build --platform linux/amd64,linux/arm64 . -f docker/web.Dockerfile -t ${DOCKER_REPO_WEB}:${env.POM_VERSION} -t ${DOCKER_REPO_WEB}:Development --push"
@@ -187,7 +187,7 @@ pipeline {
                 echo 'Building Hop Web Docker Image'
 
                 withDockerRegistry([ credentialsId: "dockerhub-hop", url: "" ]) {
-                    //TODO We may never create final/latest version using CI/CD as we need to follow manual apache release process with signing
+                    // We never create the final/latest version using CI/CD as we need to follow manual apache release process with signing
                     sh "docker buildx create --name hop --use"
                     sh "docker buildx build --platform linux/amd64,linux/arm64 . -f docker/dataflowTemplate.Dockerfile -t ${DOCKER_REPO_DATAFLOWTEMPLATE}:${env.POM_VERSION} -t ${DOCKER_REPO_DATAFLOWTEMPLATE}:Development --push"
                     sh "docker buildx rm hop"

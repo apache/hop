@@ -38,7 +38,7 @@ public class LafDelegate<E extends IHandler> {
   public LafDelegate(Class<E> handler, Class<E> defaultHandler) {
     handlerClass = handler;
     this.defaultHandlerClass = defaultHandler;
-    // TODO: Remove this... needed because spoon hasn't yet been init'ed, fulfilling static
+    // Needed because the GUI hasn't yet been initialized, fulfilling static
     // initializers...
     init();
   }

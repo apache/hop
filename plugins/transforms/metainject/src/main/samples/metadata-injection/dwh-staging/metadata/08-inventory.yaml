@@ -1,0 +1,89 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Source 08: Fixed-width legacy WMS flat file with explicit character positions and lengths
+# and compact yyyyMMdd snapshot dates.
+source:
+  name: inventory
+  system: WMS
+  description: "Daily warehouse inventory snapshot (fixed-width flat file)"
+  file: "${PROJECT_HOME}/metadata-injection/dwh-staging/files/inventory.txt"
+  file_name: "inventory.txt"
+  file_type: Fixed
+  delimiter: ""
+  enclosure: ""
+  encoding: UTF-8
+  header: "Y"
+  nr_header_lines: 1
+  footer: "N"
+  nr_footer_lines: 0
+  file_format: mixed
+
+target:
+  table: stg_inventory
+
+columns:
+  - source_name: wh_code
+    target_name: warehouse_code
+    type: String
+    format: ""
+    position: 0
+    length: 8
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: sku
+    target_name: sku
+    type: String
+    format: ""
+    position: 8
+    length: 12
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: qty_on_hand
+    target_name: qty_on_hand
+    type: Integer
+    format: "#"
+    position: 20
+    length: 8
+    precision: 0
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: reorder_lvl
+    target_name: reorder_level
+    type: Integer
+    format: "#"
+    position: 28
+    length: 8
+    precision: 0
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: snapshot_dt
+    target_name: snapshot_date
+    type: Date
+    format: "yyyyMMdd"
+    position: 36
+    length: 8
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both

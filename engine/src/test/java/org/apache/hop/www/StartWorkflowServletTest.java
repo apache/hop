@@ -18,6 +18,7 @@
 package org.apache.hop.www;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -30,12 +31,14 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hop.core.gui.Point;
 import org.apache.hop.core.logging.HopLogStore;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.workflow.Workflow;
 import org.apache.hop.workflow.WorkflowMeta;
 import org.apache.hop.workflow.engine.IWorkflowEngine;
+import org.apache.hop.workflow.engines.local.LocalWorkflowEngine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.owasp.encoder.Encode;
@@ -95,5 +98,32 @@ class StartWorkflowServletTest {
 
     startJobServlet.doGet(mockHttpServletRequest, mockHttpServletResponse);
     assertFalse(ServletTestUtils.hasBadText(ServletTestUtils.getInsideOfTag("H1", out.toString())));
+  }
+
+  /** The stop was meant for the workflow that waited, not for the run that is asked for now. */
+  @Test
+  void aWorkflowThatWasStoppedWhileItWaitedStarts() throws Exception {
+    HopLogStore.init();
+    LocalWorkflowEngine workflow = new LocalWorkflowEngine(new WorkflowMeta());
+    workflow.stopExecution();
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    HttpServletResponse response = mock(HttpServletResponse.class);
+    when(request.getContextPath()).thenReturn(StartWorkflowServlet.CONTEXT_PATH);
+    when(request.getParameter(anyString())).thenReturn("waiting");
+    when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
+    when(mockWorkflowMap.findWorkflow("waiting", "waiting")).thenReturn(workflow);
+    AtomicReference<IWorkflowEngine<?>> started = new AtomicReference<>();
+    StartWorkflowServlet servlet =
+        new StartWorkflowServlet(mockWorkflowMap) {
+          @Override
+          protected void runWorkflow(IWorkflowEngine engine) {
+            started.set(engine);
+          }
+        };
+
+    servlet.doGet(request, response);
+
+    assertSame(workflow, started.get());
+    assertFalse(workflow.isStopped());
   }
 }

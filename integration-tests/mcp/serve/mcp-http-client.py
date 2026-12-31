@@ -255,7 +255,7 @@ def main():
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
         check(tools == ["list_nodes", "get_node", "search_nodes", "get_component_schema",
                         "get_metadata_schema",
-                        "validate_file"],
+                        "validate_file", "list_executions", "get_execution"],
               "a token with hop.read only gets the read tools: %s" % tools)
 
         def call(tool, arguments):
@@ -296,9 +296,10 @@ def main():
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
         check(tools == ["list_nodes", "get_node", "search_nodes", "get_component_schema",
                         "get_metadata_schema",
-                        "validate_file", "propose_pipeline_change", "propose_workflow_change",
+                        "validate_file", "list_executions", "get_execution",
+                        "propose_pipeline_change", "propose_workflow_change",
                         "propose_metadata_object", "get_proposal", "list_proposals",
-                        "get_transform", "get_action"],
+                        "get_transform", "get_action", "get_execution_log"],
               "a token with hop.read and hop.propose gets the read and propose tools: %s" % tools)
 
         error, text = call_as(reader, "list_proposals", {})
@@ -307,6 +308,10 @@ def main():
         read_orders = {"path": "subject/load-orders.hpl", "name": "Read orders"}
         error, text = call_as(reader, "get_transform", read_orders)
         check(error and "scope 'hop.propose'" in text, "a reader can't call get_transform: %s" % text)
+        # A log can quote settings and data as well
+        error, text = call_as(reader, "get_execution_log", {"id": "any"})
+        check(error and "scope 'hop.propose'" in text,
+              "a reader can't call get_execution_log: %s" % text)
         error, text = call_as(bob, "get_transform", read_orders)
         check(not error and json.loads(text)["pluginId"] == "TableInput",
               "bob, with hop.propose, gets Read orders: %s" % text)
@@ -335,8 +340,8 @@ def main():
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
         check(tools == ["propose_pipeline_change", "propose_workflow_change",
                         "propose_metadata_object", "get_proposal", "list_proposals",
-                        "get_transform", "get_action", "apply_proposal", "reject_proposal",
-                        "undo_proposal"],
+                        "get_transform", "get_action", "get_execution_log", "apply_proposal",
+                        "undo_proposal", "reject_proposal"],
               "a token with hop.propose and hop.apply gets the propose and apply tools: %s" % tools)
         error, text = call_as(alice, "apply_proposal", {"id": proposal.get("id")})
         check(error and "scope 'hop.apply'" in text,

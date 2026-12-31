@@ -166,8 +166,6 @@ public class EnterStringsDialog extends Dialog {
           string = valueMeta.getString(valueData);
         } catch (HopValueException e) {
           string = "";
-          // TODO: can this ever be a meaningful exception? We're editing strings almost by
-          // definition
         }
         TableItem item = wFields.table.getItem(i);
         item.setText(1, valueMeta.getName());

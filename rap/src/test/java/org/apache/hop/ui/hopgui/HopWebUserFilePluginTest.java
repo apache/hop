@@ -23,30 +23,54 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import jakarta.servlet.http.HttpSession;
 import java.io.ByteArrayOutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.gui.plugin.menu.GuiMenuElement;
 import org.apache.hop.core.logging.HopLogStore;
+import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.Variables;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.serializer.memory.MemoryMetadataProvider;
+import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
 import org.apache.hop.pipeline.PipelineMeta;
+import org.apache.hop.ui.core.dialog.ErrorDialog;
+import org.apache.hop.ui.core.dialog.MessageBox;
 import org.apache.hop.ui.hopgui.file.IHopFileTypeHandler;
+import org.apache.hop.ui.hopgui.perspective.explorer.ExplorerPerspective;
 import org.apache.hop.workflow.WorkflowMeta;
+import org.eclipse.rap.rwt.RWT;
+import org.eclipse.rap.rwt.service.ServiceManager;
+import org.eclipse.rap.rwt.service.UISession;
+import org.eclipse.swt.SWT;
+import org.eclipse.swt.widgets.Display;
+import org.eclipse.swt.widgets.FileDialog;
+import org.eclipse.swt.widgets.Shell;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedConstruction;
+import org.mockito.MockedStatic;
 
 class HopWebUserFilePluginTest {
 
@@ -262,6 +286,244 @@ class HopWebUserFilePluginTest {
     assertFalse(filename.contains("\n"));
     assertFalse(filename.contains("\""));
     assertTrue(UserFileTransfer.contentDisposition(filename).startsWith("attachment;"));
+  }
+
+  @Test
+  void openFileOpensMultipleUploadedPipelinesAndWorkflowsInSeparateTabs() throws Exception {
+    Path sessionDir = Files.createDirectory(tempDirectory.resolve("session-multi"));
+    ExplorerPerspective explorer = mock(ExplorerPerspective.class);
+    IHopFileTypeHandler pipelineHandler = mock(IHopFileTypeHandler.class);
+    IHopFileTypeHandler workflowHandler = mock(IHopFileTypeHandler.class);
+    when(explorer.addPipeline(any(PipelineMeta.class))).thenReturn(pipelineHandler);
+    when(explorer.addWorkflow(any(WorkflowMeta.class))).thenReturn(workflowHandler);
+
+    List<Integer> dialogStyles = new ArrayList<>();
+    List<Path> uploadDirectories = new ArrayList<>();
+    try (MockedStatic<RWT> rwt = mockRwtSession(sessionDir);
+        MockedStatic<HopGui> hopGuiStatic = mockHopGui(explorer);
+        MockedConstruction<FileDialog> dialogs =
+            mockConstruction(
+                FileDialog.class,
+                (dialog, context) -> {
+                  dialogStyles.add((Integer) context.arguments().get(1));
+                  doAnswer(
+                          invocation -> {
+                            uploadDirectories.add(
+                                ((java.io.File) invocation.getArgument(0)).toPath());
+                            return null;
+                          })
+                      .when(dialog)
+                      .setUploadDirectory(any(java.io.File.class));
+                  when(dialog.open())
+                      .thenAnswer(
+                          invocation -> {
+                            Path dir = uploadDirectories.getFirst();
+                            Path pipeline =
+                                Files.writeString(
+                                    dir.resolve("first.hpl"),
+                                    "<pipeline><info><name>First pipeline</name></info></pipeline>");
+                            Path workflow =
+                                Files.writeString(
+                                    dir.resolve("second.hwf"),
+                                    "<workflow><name>Second workflow</name></workflow>");
+                            when(dialog.getFileNames())
+                                .thenReturn(
+                                    new String[] {pipeline.toString(), workflow.toString()});
+                            return pipeline.toString();
+                          });
+                })) {
+      new HopWebUserFilePlugin().openFile();
+
+      assertEquals(List.of(SWT.OPEN | SWT.MULTI), dialogStyles);
+      ArgumentCaptor<PipelineMeta> pipelineCaptor = ArgumentCaptor.forClass(PipelineMeta.class);
+      ArgumentCaptor<WorkflowMeta> workflowCaptor = ArgumentCaptor.forClass(WorkflowMeta.class);
+      verify(explorer).addPipeline(pipelineCaptor.capture());
+      verify(explorer).addWorkflow(workflowCaptor.capture());
+      assertEquals("First pipeline", pipelineCaptor.getValue().getName());
+      assertNull(pipelineCaptor.getValue().getFilename());
+      assertTrue(pipelineCaptor.getValue().hasChanged());
+      assertEquals("Second workflow", workflowCaptor.getValue().getName());
+      assertNull(workflowCaptor.getValue().getFilename());
+      assertTrue(workflowCaptor.getValue().hasChanged());
+      verify(pipelineHandler).updateGui();
+      verify(workflowHandler).updateGui();
+      verify(explorer, times(2)).activate();
+      assertFalse(Files.exists(uploadDirectories.getFirst()));
+    }
+  }
+
+  @Test
+  void openFileNamesBrokenFileInErrorAndStillOpensRemainingFiles() throws Exception {
+    Path sessionDir = Files.createDirectory(tempDirectory.resolve("session-broken"));
+    ExplorerPerspective explorer = mock(ExplorerPerspective.class);
+    IHopFileTypeHandler pipelineHandler = mock(IHopFileTypeHandler.class);
+    when(explorer.addPipeline(any(PipelineMeta.class))).thenReturn(pipelineHandler);
+
+    List<Path> uploadDirectories = new ArrayList<>();
+    List<List<?>> errorDialogArguments = new ArrayList<>();
+    try (MockedStatic<RWT> rwt = mockRwtSession(sessionDir);
+        MockedStatic<HopGui> hopGuiStatic = mockHopGui(explorer);
+        MockedConstruction<ErrorDialog> errorDialogs =
+            mockConstruction(
+                ErrorDialog.class,
+                (dialog, context) -> errorDialogArguments.add(context.arguments()));
+        MockedConstruction<FileDialog> dialogs =
+            mockConstruction(
+                FileDialog.class,
+                (dialog, context) -> {
+                  doAnswer(
+                          invocation -> {
+                            uploadDirectories.add(
+                                ((java.io.File) invocation.getArgument(0)).toPath());
+                            return null;
+                          })
+                      .when(dialog)
+                      .setUploadDirectory(any(java.io.File.class));
+                  when(dialog.open())
+                      .thenAnswer(
+                          invocation -> {
+                            Path dir = uploadDirectories.getFirst();
+                            Path broken =
+                                Files.writeString(dir.resolve("broken.hpl"), "<pipeline>");
+                            Path good =
+                                Files.writeString(
+                                    dir.resolve("good.hpl"),
+                                    "<pipeline><info><name>Good pipeline</name></info></pipeline>");
+                            when(dialog.getFileNames())
+                                .thenReturn(new String[] {broken.toString(), good.toString()});
+                            return broken.toString();
+                          });
+                })) {
+      new HopWebUserFilePlugin().openFile();
+
+      assertEquals(1, errorDialogs.constructed().size());
+      List<?> args = errorDialogArguments.getFirst();
+      String title = (String) args.get(1);
+      String message = (String) args.get(2);
+      Exception displayedFailure = (Exception) args.get(3);
+      assertEquals(
+          BaseMessages.getString(HopWebUserFilePlugin.class, "HopGui.FileBrowser.Error.Title"),
+          title);
+      assertEquals(
+          BaseMessages.getString(
+              HopWebUserFilePlugin.class, "HopGui.FileBrowser.Error.Open", "broken.hpl"),
+          message);
+      assertTrue(message.contains("broken.hpl"));
+      assertFalse(message.contains(uploadDirectories.getFirst().toString()));
+      assertTrue(displayedFailure.getMessage().contains("broken.hpl"));
+      assertNull(displayedFailure.getCause());
+
+      ArgumentCaptor<PipelineMeta> pipelineCaptor = ArgumentCaptor.forClass(PipelineMeta.class);
+      verify(explorer, times(1)).addPipeline(pipelineCaptor.capture());
+      assertEquals("Good pipeline", pipelineCaptor.getValue().getName());
+      verify(pipelineHandler).updateGui();
+      verify(explorer, times(1)).activate();
+      assertFalse(Files.exists(uploadDirectories.getFirst()));
+    }
+  }
+
+  @Test
+  void openFileWarnsWhenFilesShareTheSameName() throws Exception {
+    Path sessionDir = Files.createDirectory(tempDirectory.resolve("session-duplicate"));
+    ExplorerPerspective explorer = mock(ExplorerPerspective.class);
+    IHopFileTypeHandler pipelineHandler = mock(IHopFileTypeHandler.class);
+    when(explorer.addPipeline(any(PipelineMeta.class))).thenReturn(pipelineHandler);
+
+    List<Path> uploadDirectories = new ArrayList<>();
+    List<Integer> messageBoxStyles = new ArrayList<>();
+    try (MockedStatic<RWT> rwt = mockRwtSession(sessionDir);
+        MockedStatic<HopGui> hopGuiStatic = mockHopGui(explorer);
+        MockedConstruction<ErrorDialog> errorDialogs = mockConstruction(ErrorDialog.class);
+        MockedConstruction<MessageBox> messageBoxes =
+            mockConstruction(
+                MessageBox.class,
+                (box, context) -> messageBoxStyles.add((Integer) context.arguments().get(1)));
+        MockedConstruction<FileDialog> dialogs =
+            mockConstruction(
+                FileDialog.class,
+                (dialog, context) -> {
+                  doAnswer(
+                          invocation -> {
+                            uploadDirectories.add(
+                                ((java.io.File) invocation.getArgument(0)).toPath());
+                            return null;
+                          })
+                      .when(dialog)
+                      .setUploadDirectory(any(java.io.File.class));
+                  when(dialog.open())
+                      .thenAnswer(
+                          invocation -> {
+                            Path dir = uploadDirectories.getFirst();
+                            Path duplicate =
+                                Files.writeString(
+                                    dir.resolve("load.hpl"),
+                                    "<pipeline><info><name>Stock load</name></info></pipeline>");
+                            Path other =
+                                Files.writeString(
+                                    dir.resolve("other.hpl"),
+                                    "<pipeline><info><name>Other pipeline</name></info></pipeline>");
+                            when(dialog.getFileNames())
+                                .thenReturn(
+                                    new String[] {
+                                      duplicate.toString(), other.toString(), duplicate.toString()
+                                    });
+                            return duplicate.toString();
+                          });
+                })) {
+      new HopWebUserFilePlugin().openFile();
+
+      verify(explorer, times(2)).addPipeline(any(PipelineMeta.class));
+      assertEquals(0, errorDialogs.constructed().size());
+      assertEquals(1, messageBoxes.constructed().size());
+      assertEquals(List.of(SWT.OK | SWT.ICON_WARNING), messageBoxStyles);
+      MessageBox box = messageBoxes.constructed().getFirst();
+      verify(box)
+          .setText(
+              BaseMessages.getString(HopWebUserFilePlugin.class, "HopGui.FileBrowser.Error.Title"));
+      ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
+      verify(box).setMessage(messageCaptor.capture());
+      assertEquals(
+          BaseMessages.getString(
+              HopWebUserFilePlugin.class, "HopGui.FileBrowser.Warning.DuplicateNames", "load.hpl"),
+          messageCaptor.getValue());
+      assertTrue(messageCaptor.getValue().contains("load.hpl"));
+      assertFalse(messageCaptor.getValue().contains("other.hpl"));
+      verify(box).open();
+      assertFalse(Files.exists(uploadDirectories.getFirst()));
+    }
+  }
+
+  private static MockedStatic<RWT> mockRwtSession(Path sessionDir) {
+    ServiceManager serviceManager = mock(ServiceManager.class);
+    UISession uiSession = mock(UISession.class);
+    HttpSession httpSession = mock(HttpSession.class);
+    when(uiSession.getId()).thenReturn("test-ui-session");
+    when(uiSession.getHttpSession()).thenReturn(httpSession);
+    when(httpSession.getId()).thenReturn("test-http-session");
+    when(uiSession.getAttribute(HopWebUserFilePlugin.class.getName() + ".tempDirectory"))
+        .thenReturn(sessionDir);
+    MockedStatic<RWT> rwt = mockStatic(RWT.class);
+    rwt.when(RWT::getServiceManager).thenReturn(serviceManager);
+    rwt.when(RWT::getUISession).thenReturn(uiSession);
+    return rwt;
+  }
+
+  private static MockedStatic<HopGui> mockHopGui(ExplorerPerspective explorer) {
+    HopGui hopGui = mock(HopGui.class);
+    Shell shell = mock(Shell.class);
+    Display display = mock(Display.class);
+    when(shell.getDisplay()).thenReturn(display);
+    when(hopGui.getShell()).thenReturn(shell);
+    when(hopGui.getActiveShell()).thenReturn(shell);
+    Variables variables = new Variables();
+    when(hopGui.getMetadataProvider())
+        .thenReturn(new MultiMetadataProvider(variables, new MemoryMetadataProvider()));
+    when(hopGui.getVariables()).thenReturn(variables);
+    when(hopGui.getLog()).thenReturn(mock(ILogChannel.class));
+    MockedStatic<HopGui> hopGuiStatic = mockStatic(HopGui.class);
+    hopGuiStatic.when(HopGui::getInstance).thenReturn(hopGui);
+    hopGuiStatic.when(HopGui::getExplorerPerspective).thenReturn(explorer);
+    return hopGuiStatic;
   }
 
   private Path zip(String name, String content) throws Exception {

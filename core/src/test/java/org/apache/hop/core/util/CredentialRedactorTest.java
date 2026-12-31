@@ -25,11 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.HopClientEnvironment;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.variables.Variables;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.Timeout.ThreadMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -166,6 +169,16 @@ class CredentialRedactorTest {
         "jdbc:postgresql://" + MASK + "@db/sales?password=" + MASK,
         CredentialRedactor.redact(
             "jdbc:postgresql://scott:tiger@db/sales?password=tiger", Set.of()));
+  }
+
+  /** When each character of a word started a new search, this text took minutes. */
+  @Test
+  @Timeout(value = 20, unit = TimeUnit.SECONDS, threadMode = ThreadMode.SEPARATE_THREAD)
+  void aLongWordIsReadOnce() {
+    String word = "QUJD".repeat(30_000);
+    assertEquals(
+        word + "&password=" + MASK + " " + word + "==",
+        CredentialRedactor.redact(word + "&password=tiger " + word + "=="));
   }
 
   @Test

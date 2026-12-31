@@ -47,6 +47,14 @@ public final class SparkConst {
    */
   public static final String VAR_PARTITION_NR = "Internal.Spark.PartitionNr";
 
+  /**
+   * Y when the transform of a mini-pipeline runs on every partition, so other copies of it run at
+   * the same time; N when it runs once, on one partition (a source, a transform that needs one
+   * ordered stream) or on the driver. Set on the variables of the mini-pipeline, so the pipelines
+   * its transforms start see it too.
+   */
+  public static final String VAR_PARALLEL_COPY = "Internal.Spark.ParallelCopy";
+
   public static final String MEMORY_GROUP_BY_PLUGIN_ID = "MemoryGroupBy";
   public static final String MERGE_JOIN_PLUGIN_ID = "MergeJoin";
   public static final String UNIQUE_ROWS_PLUGIN_ID = "Unique";

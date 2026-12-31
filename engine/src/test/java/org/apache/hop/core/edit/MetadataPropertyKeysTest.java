@@ -34,9 +34,13 @@ import org.apache.hop.core.edit.MetadataPropertyKeys.Items;
 import org.apache.hop.core.edit.MetadataPropertyKeys.Keys;
 import org.apache.hop.core.edit.MetadataPropertyKeys.Settable;
 import org.apache.hop.core.exception.HopException;
+import org.apache.hop.core.gui.plugin.GuiElementType;
+import org.apache.hop.core.gui.plugin.GuiWidgetElement;
 import org.apache.hop.core.row.value.ValueMetaBase;
 import org.apache.hop.metadata.api.HopMetadataProperty;
+import org.apache.hop.metadata.api.HopMetadataPropertyType;
 import org.apache.hop.metadata.api.IEnumHasCode;
+import org.apache.hop.metadata.api.IIntCodeConverter;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -228,6 +232,124 @@ class MetadataPropertyKeysTest {
     @HopMetadataProperty private List<Part> parts;
   }
 
+  /** Gives the numbers of a scope by a code, as LDAP input does. */
+  public static class ScopeConverter implements IIntCodeConverter {
+    private static final List<String> CODES = List.of("object", "onelevel", "subtree");
+
+    @Override
+    public String getCode(int type) {
+      return type >= 0 && type < CODES.size() ? CODES.get(type) : CODES.get(0);
+    }
+
+    @Override
+    public int getType(String code) {
+      return Math.max(0, CODES.indexOf(code));
+    }
+  }
+
+  /** With what a plugin says about its properties, and with some the file leaves out. */
+  @Getter
+  @Setter
+  public static class Described {
+    @HopMetadataProperty(intCodeConverter = ScopeConverter.class)
+    private int scope = 2;
+
+    @HopMetadataProperty(hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_CONNECTION)
+    private String connection;
+
+    @HopMetadataProperty(injectionKeyDescription = "How many rows to read")
+    private int rows = 100;
+
+    @GuiWidgetElement(type = GuiElementType.TEXT, label = "Label", toolTip = "What it does")
+    @HopMetadataProperty
+    private String tip = "x".repeat(1000);
+
+    @HopMetadataProperty private Format format = Format.CSV;
+
+    @HopMetadataProperty private boolean active = true;
+
+    @HopMetadataProperty private boolean quiet;
+
+    @HopMetadataProperty(password = true)
+    private String password = "secret";
+
+    @HopMetadataProperty(childKeysToIgnore = "sheetname")
+    private FileSettings file;
+
+    @HopMetadataProperty(serializeOnly = "name", key = "other_file")
+    private FileSettings otherFile;
+
+    @HopMetadataProperty private transient String cached;
+  }
+
+  @Test
+  void aPropertyTheFileLeavesOutIsNotListed() {
+    Keys keys = MetadataPropertyKeys.of(new Described());
+
+    assertEquals(
+        List.of(
+            "active",
+            "connection",
+            "file.name",
+            "file.sheets",
+            "format",
+            "other_file.name",
+            "password",
+            "quiet",
+            "rows",
+            "scope",
+            "tip"),
+        keys(keys.settable()));
+    assertEquals(List.of(), keys.other());
+  }
+
+  @Test
+  void aPropertyHasWhatThePluginSaysOfIt() {
+    Map<String, Settable> byKey = new LinkedHashMap<>();
+    MetadataPropertyKeys.of(new Described()).settable().forEach(s -> byKey.put(s.key(), s));
+
+    Settable scope = byKey.get("scope");
+    assertEquals(List.of("object", "onelevel", "subtree"), scope.values());
+    assertEquals("subtree", scope.defaultValue(), "by its code, as an edit gives it");
+    assertEquals(HopMetadataPropertyType.RDBMS_CONNECTION, byKey.get("connection").propertyType());
+    assertEquals(HopMetadataPropertyType.NONE, scope.propertyType());
+    assertEquals("How many rows to read", byKey.get("rows").description());
+    assertEquals(100, byKey.get("rows").defaultValue());
+    assertEquals("What it does", byKey.get("tip").description());
+    assertNull(byKey.get("tip").defaultValue(), "too long to show");
+    assertEquals("csv", byKey.get("format").defaultValue());
+    assertEquals(true, byKey.get("active").defaultValue());
+    assertNull(byKey.get("quiet").defaultValue());
+    assertNull(byKey.get("connection").defaultValue());
+    assertNull(byKey.get("connection").description());
+    assertNull(byKey.get("password").defaultValue(), "a password is never shown");
+  }
+
+  /** Its check follows from its level, but a file of an older version has only the check. */
+  @Getter
+  @Setter
+  public static class Derived {
+    @HopMetadataProperty private String level = "DOMAIN";
+    @HopMetadataProperty private boolean check;
+    @HopMetadataProperty private boolean strict = true;
+
+    public boolean isCheck() {
+      return level == null ? check : "MAILBOX".equals(level);
+    }
+  }
+
+  @Test
+  void aBooleanThatFollowsFromAnotherPropertyIsNotSettable() {
+    Derived derived = new Derived();
+
+    Keys keys = MetadataPropertyKeys.of(derived);
+
+    assertEquals(List.of("level", "strict"), keys(keys.settable()));
+    assertEquals(true, keys.settable().get(1).defaultValue());
+    assertEquals(List.of("check"), keys.other());
+    assertTrue(derived.isStrict(), "the target isn't changed");
+  }
+
   private static List<String> keys(List<Settable> settable) {
     return settable.stream().map(Settable::key).toList();
   }
@@ -277,12 +399,16 @@ class MetadataPropertyKeysTest {
     Items columns = keys.settable().get(0).items();
     assertEquals(Column.class, columns.type());
     assertEquals(
-        List.of("aliases", "format", "mode", "name", "password", "type"),
+        List.of("aliases", "file", "format", "mode", "name", "password", "type"),
         keys(columns.keys().settable()));
-    assertEquals(List.of("file", "options"), columns.keys().other());
+    assertEquals(List.of("options"), columns.keys().other());
     Map<String, Settable> byKey = new LinkedHashMap<>();
     columns.keys().settable().forEach(settable -> byKey.put(settable.key(), settable));
     assertEquals(new Items(String.class, null, null), byKey.get("aliases").items());
+    assertEquals(
+        List.of("name", "sheetname", "sheets"),
+        keys(byKey.get("file").keys().settable()),
+        "an object in an item is given as one");
     assertEquals(List.of("csv"), byKey.get("format").values(), "stored with its code");
     assertEquals(List.of("FAST", "SAFE"), byKey.get("mode").values(), "stored with its name");
     assertTrue(byKey.get("password").password());
@@ -331,7 +457,14 @@ class MetadataPropertyKeysTest {
 
   @Test
   void everyKeyListedIsSetAndNoOtherKeyIs() throws Exception {
-    for (Object target : List.of(new Settings(), new Quirks(), new NoSetter(), new WithColumns())) {
+    for (Object target :
+        List.of(
+            new Settings(),
+            new Quirks(),
+            new NoSetter(),
+            new WithColumns(),
+            new Described(),
+            new Derived())) {
       Keys keys = MetadataPropertyKeys.of(target);
       Map<String, String> values = new LinkedHashMap<>();
       for (Settable settable : keys.settable()) {
@@ -364,10 +497,16 @@ class MetadataPropertyKeysTest {
     if (items.keys() == null) {
       return items.values() == null ? sample(items.type()) : items.values().get(0);
     }
+    return object(items.keys());
+  }
+
+  private static Map<String, Object> object(Keys keys) throws Exception {
     Map<String, Object> item = new LinkedHashMap<>();
-    for (Settable settable : items.keys().settable()) {
+    for (Settable settable : keys.settable()) {
       if (settable.items() != null) {
         item.put(settable.key(), List.of(item(settable.items())));
+      } else if (settable.keys() != null) {
+        item.put(settable.key(), object(settable.keys()));
       } else {
         item.put(
             settable.key(),
