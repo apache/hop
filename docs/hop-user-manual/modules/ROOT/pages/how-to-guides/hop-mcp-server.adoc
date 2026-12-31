@@ -205,7 +205,7 @@ Ask for a change, for example:
 
 * "Propose a new pipeline `mcp-guide/hello.hpl` that generates 10 rows with a field `greeting` set to `Hello` and writes them to the log."
 
-The assistant looks up the property keys of the transforms with `get_component_schema`, proposes the pipeline with `propose_pipeline_change`, and shows you the proposal.
+The assistant looks up the property keys of the transforms with `get_component_schema` and what they are for with `get_documentation`, proposes the pipeline with `propose_pipeline_change`, and shows you the proposal.
 When you agree, it applies the proposal with `apply_proposal`, and the file is written as Hop GUI saves it.
 Clients such as Claude Code ask you before they call a tool you haven't allowed: that is where you approve or refuse `apply_proposal`.
 

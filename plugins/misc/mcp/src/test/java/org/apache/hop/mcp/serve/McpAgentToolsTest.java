@@ -294,6 +294,7 @@ class McpAgentToolsTest {
     assertEquals(
         List.of(
             McpComponentTools.GET_COMPONENT_SCHEMA,
+            McpGetDocumentationTool.ID,
             McpMetadataTools.GET_METADATA_SCHEMA,
             "leaky_read",
             McpValidateTools.VALIDATE_FILE,
@@ -363,6 +364,7 @@ class McpAgentToolsTest {
             log);
     assertEquals(
         List.of(
+            McpGetDocumentationTool.ID,
             McpMetadataTools.GET_METADATA_SCHEMA,
             "leaky_read",
             McpMetadataTools.PROPOSE_METADATA_OBJECT),

@@ -100,6 +100,8 @@ class McpSecurityTest {
       Map.of(
           McpMetadataTools.GET_METADATA_SCHEMA,
           Map.of(),
+          McpGetDocumentationTool.ID,
+          Map.of("kind", "transform", "id", "Dummy"),
           McpComponentTools.GET_COMPONENT_SCHEMA,
           Map.of("kind", "transform", "pluginId", "Dummy"));
 
