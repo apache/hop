@@ -28,7 +28,10 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -53,6 +56,8 @@ final class UserFileTransfer {
     void uploaded(String filename, Path uploadedFile) throws Exception;
 
     void error(Exception exception);
+
+    default void duplicateFilenames(List<String> filenames) {}
   }
 
   static final long DEFAULT_UPLOAD_TIME_LIMIT = Duration.ofMinutes(5).toMillis();
@@ -97,6 +102,15 @@ final class UserFileTransfer {
   }
 
   void open(String acceptedExtensions, long uploadSizeLimit, UploadListener listener) {
+    open(acceptedExtensions, uploadSizeLimit, false, listener);
+  }
+
+  void openMultiple(String acceptedExtensions, long uploadSizeLimit, UploadListener listener) {
+    open(acceptedExtensions, uploadSizeLimit, true, listener);
+  }
+
+  private void open(
+      String acceptedExtensions, long uploadSizeLimit, boolean multi, UploadListener listener) {
     if (isDisposed()) {
       listener.error(new IOException("The browser file transfer session is closed."));
       return;
@@ -106,7 +120,8 @@ final class UserFileTransfer {
     try {
       requestDirectory =
           Files.createDirectory(uploadDirectory.resolve(UUID.randomUUID().toString()));
-      FileDialog dialog = new FileDialog(shell, SWT.OPEN);
+      int style = multi ? SWT.OPEN | SWT.MULTI : SWT.OPEN;
+      FileDialog dialog = new FileDialog(shell, style);
       dialog.setUploadDirectory(requestDirectory.toFile());
       dialog.setUploadSizeLimit(uploadSizeLimit);
       dialog.setUploadTimeLimit(DEFAULT_UPLOAD_TIME_LIMIT);
@@ -123,8 +138,31 @@ final class UserFileTransfer {
         return;
       }
 
-      Path uploadedFile = validateUploadedFile(requestDirectory, uploadedPath, uploadSizeLimit);
-      listener.uploaded(safeUploadFilename(dialog.getFileName()), uploadedFile);
+      if (!multi) {
+        Path uploadedFile = validateUploadedFile(requestDirectory, uploadedPath, uploadSizeLimit);
+        listener.uploaded(safeUploadFilename(dialog.getFileName()), uploadedFile);
+        return;
+      }
+
+      Set<Path> validatedFiles = new LinkedHashSet<>();
+      Set<String> duplicateFilenames = new LinkedHashSet<>();
+      for (String path : dialog.getFileNames()) {
+        Path uploadedFile = validateUploadedFile(requestDirectory, path, uploadSizeLimit);
+        if (!validatedFiles.add(uploadedFile)) {
+          duplicateFilenames.add(safeUploadFilename(uploadedFile.getFileName().toString()));
+        }
+      }
+      for (Path uploadedFile : validatedFiles) {
+        try {
+          listener.uploaded(
+              safeUploadFilename(uploadedFile.getFileName().toString()), uploadedFile);
+        } catch (Exception e) {
+          listener.error(e);
+        }
+      }
+      if (!duplicateFilenames.isEmpty()) {
+        listener.duplicateFilenames(List.copyOf(duplicateFilenames));
+      }
     } catch (Exception e) {
       listener.error(e);
     } finally {
@@ -290,6 +328,9 @@ final class UserFileTransfer {
 
   static Path validateUploadedFile(Path requestDirectory, String uploadedPath, long sizeLimit)
       throws IOException {
+    if (uploadedPath == null || uploadedPath.isBlank()) {
+      throw new IOException("The uploaded file is invalid or exceeds the configured size limit.");
+    }
     Path directory = requestDirectory.toAbsolutePath().normalize();
     Path uploadedFile = Path.of(uploadedPath).toAbsolutePath().normalize();
     if (!uploadedFile.startsWith(directory)
