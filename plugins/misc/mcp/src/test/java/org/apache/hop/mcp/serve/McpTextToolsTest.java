@@ -21,12 +21,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.abort;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -82,18 +85,26 @@ class McpTextToolsTest {
     write("data/orders.csv", "id,customer_id");
     write("metadata/rdbms/sales.json", "{\"name\": \"customer_id\"}");
     write("project-config.json", "{\"description\": \"customer_id\"}");
-    tools =
-        new McpTextTools(
-            home.toString(),
-            Pattern.compile("archive/.*"),
-            variables,
-            new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS));
+    tools = tools(Duration.ofMinutes(1));
+  }
+
+  private McpTextTools tools(Duration maxTime) {
+    return new McpTextTools(
+        home.toString(),
+        Pattern.compile("archive/.*"),
+        variables,
+        new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS),
+        maxTime);
   }
 
   private void write(String path, String text) throws Exception {
+    write(path, text.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private void write(String path, byte[] bytes) throws Exception {
     Path file = home.resolve(path);
     Files.createDirectories(file.getParent());
-    Files.writeString(file, text, StandardCharsets.UTF_8);
+    Files.write(file, bytes);
   }
 
   private String pipelineXml() throws Exception {
@@ -176,6 +187,8 @@ class McpTextToolsTest {
     assertTrue(
         refused(() -> search(Map.of("text", "x", "path", "data/orders.csv")))
             .startsWith("'data/orders.csv' isn't served"));
+    assertEquals(
+        "'text' has to be a part of one line", refused(() -> search(Map.of("text", "a\nb"))));
   }
 
   /** Neither shown, nor given away by finding it. */
@@ -195,6 +208,95 @@ class McpTextToolsTest {
     }
   }
 
+  /** On more than one line, or written in another way in XML. */
+  @Test
+  void aSecretInAPipelineIsNeverFound() throws Exception {
+    variables.setVariable("WAREHOUSE_PASSWORD", "a<b&c");
+    write(
+        "load/secret.hpl",
+        "<pipeline><info><api_secret>\nfirst\nsecond\n</api_secret>"
+            + "<note>it is a&lt;b&amp;c</note></info></pipeline>");
+    for (String secret : List.of("first", "second", "a<b", "b&c")) {
+      JsonNode found = search(Map.of("text", secret, "path", "load/secret.hpl"));
+      assertEquals(0, found.path("matches").size(), found.toString());
+    }
+    assertEquals(
+        "it is ********",
+        search(Map.of("text", "it is", "path", "load")).at("/matches/0/text").asText());
+  }
+
+  /** As programs on Windows write them. A file that isn't text says so, and gives nothing away. */
+  @Test
+  void aFileIsReadInTheCharacterSetItIsIn() throws Exception {
+    String text = "export API_TOKEN=t0ken-0f-the-api\nselect año";
+    write("sql/utf8.sql", ("\uFEFF" + text).getBytes(StandardCharsets.UTF_8));
+    write("sql/little.ps1", ("\uFEFF" + text).getBytes(StandardCharsets.UTF_16LE));
+    write("sql/big.sql", ("\uFEFF" + text).getBytes(StandardCharsets.UTF_16BE));
+    write("sql/latin.bat", text.getBytes(StandardCharsets.ISO_8859_1));
+    write("sql/unmarked.sql", text.getBytes(StandardCharsets.UTF_16LE));
+
+    JsonNode result = search(Map.of("text", "select AÑO"));
+    assertEquals(
+        List.of("sql/big.sql", "sql/latin.bat", "sql/little.ps1", "sql/utf8.sql"),
+        result.path("matches").findValuesAsText("path"));
+    assertEquals(JSON.readTree("[\"sql/unmarked.sql\"]"), result.path("notSearched"));
+    for (String path : List.of("sql/big.sql", "sql/latin.bat", "sql/little.ps1", "sql/utf8.sql")) {
+      assertEquals(
+          "export API_TOKEN=********\nselect año",
+          file(Map.of("path", path)).path("text").asText(),
+          path);
+    }
+    assertThrows(HopException.class, () -> file(Map.of("path", "sql/unmarked.sql")));
+  }
+
+  /** A project can come from anywhere, with a link to a private key. */
+  @Test
+  void aLinkDoesntLeadOutOfTheProject() throws Exception {
+    Path outside = Files.createDirectories(tempDir.resolve("outside"));
+    Files.writeString(outside.resolve("key"), "customer_id");
+    Files.writeString(outside.resolve("orders.sql"), SQL);
+    link("notes.md", outside.resolve("key"));
+    link("shared", outside);
+    link("sql/loop", home.resolve("sql"));
+    link("sql/same.sql", home.resolve("sql/report.sql"));
+
+    JsonNode result = search(Map.of("text", "customer_id"));
+    assertEquals(
+        List.of("load/orders.hpl", "load/orders.hpl", "main.hwf", "sql/report.sql", "sql/same.sql"),
+        result.path("matches").findValuesAsText("path"));
+    assertEquals(
+        JSON.readTree("[\"notes.md\", \"shared\", \"sql/loop\"]"), result.path("notSearched"));
+
+    for (String path : List.of("notes.md", "shared/orders.sql")) {
+      String refused = "'" + path + "' isn't served: a link in it leads out of the project";
+      assertEquals(refused, refused(() -> file(Map.of("path", path))));
+      assertEquals(refused, refused(() -> search(Map.of("text", "x", "path", path))));
+    }
+    refused(() -> search(Map.of("text", "x", "path", "shared")));
+    assertEquals(3, file(Map.of("path", "sql/same.sql")).path("total").asInt());
+  }
+
+  private void link(String path, Path target) throws Exception {
+    try {
+      Files.createSymbolicLink(home.resolve(path), target);
+    } catch (UnsupportedOperationException | FileSystemException e) {
+      // Windows only lets some users make one
+      abort("No links here: " + e);
+    }
+  }
+
+  @Test
+  void aSearchEndsInTimeAndTellsWhatIsLeft() throws Exception {
+    for (int i = 100; i < 160; i++) {
+      write("many/" + i + ".sql", SQL);
+    }
+    JsonNode result = JSON.valueToTree(tools(Duration.ZERO).searchFiles(Map.of("text", "x")));
+    assertEquals(0, result.path("matches").size());
+    assertEquals(50, result.path("notSearched").size());
+    assertEquals("load/orders.hpl", result.at("/notSearched/0").asText());
+    assertEquals(63, result.path("notSearchedTotal").asInt());
+  }
+
   @Test
   void aPipelineThatCantBeReadIsSearchedAsText() throws Exception {
     write("load/broken.hpl", "<pipeline>\n<sql>select customer_id");
@@ -208,7 +310,7 @@ class McpTextToolsTest {
 
   @Test
   void whatIsTooLargeIsLeftOut() throws Exception {
-    write("sql/dump.sql", "x".repeat(McpTextTools.MAX_FILE_BYTES + 1));
+    write("sql/dump.sql", "x".repeat(McpTextFiles.MAX_FILE_BYTES + 1));
     JsonNode result = search(Map.of("text", "x", "path", "sql"));
     assertEquals(JSON.readTree("[\"sql/dump.sql\"]"), result.path("notSearched"));
     assertEquals(0, result.path("matches").size());
@@ -222,6 +324,11 @@ class McpTextToolsTest {
     String text = search(Map.of("text", "NEEDLE", "path", "sql")).at("/matches/0/text").asText();
     assertTrue(text.matches("…a+needleb+…"), text);
     assertEquals(300, text.length());
+
+    write("sql/wider.js", "a".repeat(200_001));
+    text = file(Map.of("path", "sql/wider.js")).path("text").asText();
+    assertTrue(text.endsWith("a…"), "it is cut without a mark");
+    assertEquals(200_000, text.length());
   }
 
   @Test

@@ -498,7 +498,8 @@
       "properties" : {
         "text" : {
           "type" : "string",
-          "minLength" : 1
+          "minLength" : 1,
+          "description" : "A part of one line"
         },
         "path" : {
           "type" : "string",

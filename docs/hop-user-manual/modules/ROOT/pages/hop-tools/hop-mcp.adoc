@@ -551,10 +551,12 @@ The harvest keeps no settings, so `search_nodes` can't tell where a column is us
 
 A match is a line of a setting of a pipeline or workflow, with the transform or action that has it, or a line of a script or documentation: a file that ends in `.sql`, `.sh`, `.bat`, `.ps1`, `.py`, `.js`, `.md` or `.adoc`.
 A `path` limits the search to a file or folder, and `limit` is the most matches it returns, 50 by default.
+A search takes 30 seconds at most.
+`notSearched` tells what it left out: the files it had no time for, files and folders that can't be read, and links to a folder.
 
 `get_file` returns one of those files, or a pipeline or workflow as a whole, a thousand lines at a time by default.
 
-Neither serves the metadata, configuration and data files of the project, hidden files, or *Excluded files*.
+Neither serves the metadata, configuration and data files of the project, hidden files, or *Excluded files*, and neither follows a link out of the project.
 Secrets are left out before the search, so a search can't tell what one is.
 
 === New metadata objects

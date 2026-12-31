@@ -73,9 +73,9 @@ public final class McpRedactor {
   /** Encodes the same password to the same text, so that two encoded passwords can be compared. */
   private static final HopTwoWayPasswordEncoder COMPARABLE_ENCODER = new HopTwoWayPasswordEncoder();
 
-  /** An element with text and no child elements, on one line: name, attributes, text. */
+  /** An element with text and no child elements: name, attributes, text. */
   private static final Pattern ELEMENT =
-      Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^<>]*)?>([^<\\r\\n]+)</\\1>");
+      Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^<>]*)?>([^<]++)</\\1>");
 
   /** A key with a text value, on one line of pretty-printed JSON: key, value. */
   private static final Pattern JSON_TEXT =
@@ -141,7 +141,7 @@ public final class McpRedactor {
     StringBuilder redacted = new StringBuilder();
     while (matcher.find()) {
       String replacement =
-          matches(matcher.group(1))
+          matches(matcher.group(1)) && !matcher.group(3).isBlank()
               ? matcher.group().substring(0, matcher.start(3) - matcher.start())
                   + REDACTED
                   + "</"
