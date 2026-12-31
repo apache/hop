@@ -31,20 +31,20 @@ import com.google.analytics.data.v1beta.RunReportResponse;
 import com.google.api.gax.core.FixedCredentialsProvider;
 import com.google.auth.Credentials;
 import com.google.auth.oauth2.ServiceAccountCredentials;
-import java.io.FileInputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import org.apache.hop.core.exception.HopException;
-import org.apache.hop.core.exception.HopRuntimeException;
 import org.apache.hop.core.row.IValueMeta;
 import org.apache.hop.core.row.RowDataUtil;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaNumber;
+import org.apache.hop.core.util.Utils;
+import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.context.ExecutionAttributes;
+import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.transform.BaseTransform;
@@ -53,11 +53,12 @@ import org.apache.hop.pipeline.transform.TransformStatus;
 
 public class GoogleAnalytics extends BaseTransform<GoogleAnalyticsMeta, GoogleAnalyticsData> {
 
+  private static final Class<?> PKG = GoogleAnalyticsMeta.class;
+
   private BetaAnalyticsDataClient analyticsData;
 
   private List<Dimension> dimensionList;
   private List<Metric> metricList;
-  private InputStream inputStream;
   private int requestOffset = 0;
   private int requestRowSize = 100000;
 
@@ -73,13 +74,25 @@ public class GoogleAnalytics extends BaseTransform<GoogleAnalyticsMeta, GoogleAn
     super(transformMeta, meta, data, copyNr, pipelineMeta, pipeline);
   }
 
-  // Safe: the stack trace goes to the local stderr only, never to a remote client
-  @SuppressWarnings("java:S4507")
   @Override
   public boolean init() {
 
     if (super.init()) {
-      try {
+      String keyFile = resolve(meta.getOAuthKeyFile());
+      String dimensionString = resolve(meta.getDimensions());
+      String metricsString = resolve(meta.getMetrics());
+      String propertyId = resolve(meta.getGaProperty());
+      String startDate = resolve(meta.getStartDate());
+      String endDate = resolve(meta.getEndDate());
+      if (isMissing(keyFile, "GoogleAnalytics.Option.KeyFile")
+          || isMissing(dimensionString, "GoogleAnalytics.Option.Dimensions")
+          || isMissing(metricsString, "GoogleAnalytics.Option.Metrics")
+          || isMissing(propertyId, "GoogleAnalytics.Option.PropertyId")
+          || isMissing(startDate, "GoogleAnalytics.Option.StartDate")
+          || isMissing(endDate, "GoogleAnalytics.Option.EndDate")) {
+        return false;
+      }
+      try (InputStream inputStream = HopVfs.getInputStream(keyFile, this)) {
         if (meta.getRowLimit() == 0) {
           rowLimit = Integer.MAX_VALUE;
         } else {
@@ -87,7 +100,6 @@ public class GoogleAnalytics extends BaseTransform<GoogleAnalyticsMeta, GoogleAn
           ExecutionAttributes.merge(
               this, java.util.Map.of("hop.google.analytics.row_limit", (long) rowLimit));
         }
-        inputStream = new FileInputStream(meta.getOAuthKeyFile());
         Credentials credentials = ServiceAccountCredentials.fromStream(inputStream);
 
         BetaAnalyticsDataSettings settings =
@@ -97,12 +109,10 @@ public class GoogleAnalytics extends BaseTransform<GoogleAnalyticsMeta, GoogleAn
         analyticsData = BetaAnalyticsDataClient.create(settings);
 
         dimensionList = new ArrayList<>();
-        String dimensionString = meta.getDimensions();
         for (String dimension : dimensionString.split(",")) {
           dimensionList.add(Dimension.newBuilder().setName(dimension).build());
         }
         metricList = new ArrayList<>();
-        String metricsString = meta.getMetrics();
         for (String metric : metricsString.split(",")) {
           metricList.add(Metric.newBuilder().setName(metric).build());
         }
@@ -110,10 +120,20 @@ public class GoogleAnalytics extends BaseTransform<GoogleAnalyticsMeta, GoogleAn
         if (rowLimit < requestRowSize) {
           requestRowSize = rowLimit;
         }
-      } catch (IOException e) {
-        e.printStackTrace();
-        throw new HopRuntimeException(e);
+      } catch (Exception e) {
+        logError(BaseMessages.getString(PKG, "GoogleAnalytics.Error.KeyFile", keyFile), e);
+        return false;
       }
+      return true;
+    }
+    return false;
+  }
+
+  private boolean isMissing(String value, String optionKey) {
+    if (Utils.isEmpty(value)) {
+      logError(
+          BaseMessages.getString(
+              PKG, "GoogleAnalytics.Error.MissingOption", BaseMessages.getString(PKG, optionKey)));
       return true;
     }
     return false;
@@ -122,11 +142,13 @@ public class GoogleAnalytics extends BaseTransform<GoogleAnalyticsMeta, GoogleAn
   private RunReportRequest getRequest() {
 
     return RunReportRequest.newBuilder()
-        .setProperty("properties/" + meta.getGaProperty())
+        .setProperty("properties/" + resolve(meta.getGaProperty()))
         .addAllDimensions(dimensionList)
         .addAllMetrics(metricList)
         .addDateRanges(
-            DateRange.newBuilder().setStartDate(meta.getStartDate()).setEndDate(meta.getEndDate()))
+            DateRange.newBuilder()
+                .setStartDate(resolve(meta.getStartDate()))
+                .setEndDate(resolve(meta.getEndDate())))
         .setLimit(requestRowSize)
         .setOffset(requestOffset)
         .build();
@@ -232,17 +254,11 @@ public class GoogleAnalytics extends BaseTransform<GoogleAnalyticsMeta, GoogleAn
     return super.subStatuses();
   }
 
-  // Safe: the stack trace goes to the local stderr only, never to a remote client
-  @SuppressWarnings("java:S4507")
   @Override
   public void dispose() {
-    try {
-      inputStream.close();
-    } catch (IOException e) {
-      e.printStackTrace();
-      throw new HopRuntimeException(e);
+    if (analyticsData != null) {
+      analyticsData.close();
     }
-    analyticsData.close();
     super.dispose();
   }
 }
