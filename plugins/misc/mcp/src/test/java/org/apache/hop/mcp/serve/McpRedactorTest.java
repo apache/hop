@@ -218,6 +218,19 @@ class McpRedactorTest {
     assertEquals(0, DEFAULT.placeholders("<sql>select 'redacted'</sql>"));
   }
 
+  /** As a log and a script show it, which can be copied into a change just as well. */
+  @Test
+  void theAsterisksOfASecretCountAndThoseOfACommentDoNot() {
+    assertEquals(
+        3,
+        DEFAULT.placeholders(
+            "<url>https://********@host/********/x</url><password>********</password>"));
+    assertEquals(
+        0,
+        DEFAULT.placeholders(
+            "<sql>/********/\n/******** all orders\n ********/\nselect 1 -- *********</sql>"));
+  }
+
   @Test
   void comparablePasswordsDifferOnlyWhenThePasswordsDo() {
     String hunter2 = Encr.encryptPasswordIfNotUsingVariables("hunter2");

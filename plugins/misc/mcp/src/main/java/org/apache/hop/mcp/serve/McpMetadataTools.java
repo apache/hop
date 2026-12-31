@@ -190,9 +190,7 @@ final class McpMetadataTools {
     if (McpProposeTools.holdsPlaceholder(value)) {
       throw new IllegalArgumentException(
           "No proposal was made: the object holds "
-              + McpRedactor.REDACTED
-              + " or "
-              + McpRedactor.REDACTED_CHANGED
+              + McpRedactor.PLACEHOLDERS
               + ", which this server shows in place of a secret. Give a password as a variable"
               + " expression, such as ${DB_PASSWORD}.");
     }

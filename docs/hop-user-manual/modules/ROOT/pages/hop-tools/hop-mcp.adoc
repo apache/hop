@@ -628,7 +628,7 @@ Proposals, `get_transform` and `get_action` do serve the other settings of pipel
 A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
 It compares encoded passwords by what they decode to, so an unchanged password doesn't show as changed with a password encoder that encodes it differently on each save, such as AES2.
 * What the server shows in place of a secret is never written back over it.
-Edits that hold `[redacted]`, `[redacted, changed]` or other text that starts with `[redacted`, in any case, are refused before they are read.
+Edits that hold `[redacted]`, `[redacted, changed]` or other text that starts with `[redacted`, in any case, or the eight asterisks of a log, a script or a search, are refused before they are read.
 A proposal that would still put more of them in the file than it holds now, in encoded passwords too, is refused, and `apply_proposal` makes the same check.
 To change other settings of a transform or action that has a secret, use `configure_transform` or `configure_action` without the secret: they change only the properties they name.
 `replace_transform` and `replace_action` write every property.

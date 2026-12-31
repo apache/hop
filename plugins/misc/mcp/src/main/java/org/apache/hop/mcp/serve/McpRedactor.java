@@ -70,6 +70,17 @@ public final class McpRedactor {
   /** How every text this server shows in place of a value starts. */
   public static final String PLACEHOLDER_START = "[redacted";
 
+  /** What this server shows in place of a secret, for a message that refuses it. */
+  static final String PLACEHOLDERS =
+      REDACTED + ", " + REDACTED_CHANGED + " or " + CredentialRedactor.MASK;
+
+  /**
+   * What a log or a script shows in place of a secret, and not the asterisks of a comment: more of
+   * them, or with the slash it starts or ends with.
+   */
+  private static final Pattern MASK =
+      Pattern.compile("(?<!\\*|^/|[\\s>]/)\\*{8}(?!\\*|/[\\s<]|/$)");
+
   /** Encodes the same password to the same text, so that two encoded passwords can be compared. */
   private static final HopTwoWayPasswordEncoder COMPARABLE_ENCODER = new HopTwoWayPasswordEncoder();
 
@@ -254,10 +265,11 @@ public final class McpRedactor {
 
   /**
    * Whether a text holds what this server shows in place of a value: {@link #REDACTED}, {@link
-   * #REDACTED_CHANGED}, in any case.
+   * #REDACTED_CHANGED}, in any case, or the asterisks of a log or a script.
    */
   public static boolean holdsPlaceholder(String text) {
-    return StringUtils.containsIgnoreCase(text, PLACEHOLDER_START);
+    return StringUtils.containsIgnoreCase(text, PLACEHOLDER_START)
+        || (text != null && MASK.matcher(text).find());
   }
 
   /**
@@ -273,7 +285,8 @@ public final class McpRedactor {
                 m ->
                     Matcher.quoteReplacement(
                         StringUtils.defaultIfEmpty(decode(m.group()), m.group())));
-    return StringUtils.countMatches(decoded.toLowerCase(Locale.ROOT), PLACEHOLDER_START);
+    return StringUtils.countMatches(decoded.toLowerCase(Locale.ROOT), PLACEHOLDER_START)
+        + (int) MASK.matcher(decoded).results().count();
   }
 
   /**

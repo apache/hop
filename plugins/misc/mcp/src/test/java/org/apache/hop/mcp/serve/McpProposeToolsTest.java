@@ -271,7 +271,14 @@ class McpProposeToolsTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"[redacted]", "[redacted, changed]", "[REDACTED]", "was [Redacted]"})
+  @ValueSource(
+      strings = {
+        "[redacted]",
+        "[redacted, changed]",
+        "[REDACTED]",
+        "was [Redacted]",
+        "https://example.com?token=********"
+      })
   void editsThatHoldWhatTheServerShowsForASecretAreRefused(String value) {
     List<Object> edits =
         List.of(

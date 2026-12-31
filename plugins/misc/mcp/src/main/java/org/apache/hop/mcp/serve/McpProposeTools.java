@@ -489,7 +489,7 @@ public final class McpProposeTools {
     if (redactor.placeholders(after) > redactor.placeholders(before)) {
       throw new IllegalArgumentException(
           "No proposal was made: the edits write "
-              + McpRedactor.REDACTED
+              + McpRedactor.PLACEHOLDERS
               + ", which this server shows in place of a secret, into "
               + type
               + " '"
@@ -534,7 +534,7 @@ public final class McpProposeTools {
     if (redactor.placeholders(change.content()) > before) {
       throw new IllegalArgumentException(
           "No proposal was made: the change writes "
-              + McpRedactor.REDACTED
+              + McpRedactor.PLACEHOLDERS
               + ", which this server shows in place of a secret, into '"
               + file.path()
               + "'");
@@ -749,9 +749,7 @@ public final class McpProposeTools {
             "No proposal was made: "
                 + McpEdits.describe(i, edit instanceof Map<?, ?> map ? map.get(McpEdits.OP) : null)
                 + " holds "
-                + McpRedactor.REDACTED
-                + " or "
-                + McpRedactor.REDACTED_CHANGED
+                + McpRedactor.PLACEHOLDERS
                 + ", which this server shows in place of a secret. "
                 + KEEP_SECRETS);
       }
