@@ -144,3 +144,12 @@ The Relate command line tool opens a store and serves it to the Neo4j browser:
 
 Close the store in Hop first: the tool opens it for writing.
 See the https://github.com/relatedb/relate[Relate documentation^] to install the tool.
+
+== Samples
+
+The samples project has `graph-databases/social-network-relate.hpl`, which writes four people and the companies they work at with xref:pipeline/transforms/graph-output.adoc[Graph output] and the graph model `social-network`: a `Person` and a `Company` node per row and the `WORKS_AT` relationship between them.
+A xref:pipeline/transforms/graph-query.adoc[Graph query] then reads them back: Ann and Bob work at Acme Corporation, Cleo at Globex and Dan at Initech.
+It needs no server.
+
+The connection `demo-relate` has the store location `:memory:`: the graph lives while the pipeline runs.
+To keep it, set the store location to a file, see <<Store location>>.

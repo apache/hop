@@ -71,3 +71,13 @@ CREATE INDEX IF NOT EXISTS "idx_execution_id" ON "hop_graph"."Execution"
 +
 Graph output validation against a graph model takes these indexes into account.
 * There is no browser in the AGE image itself: query the graph with `psql`, for example `SELECT * FROM cypher('hop_graph', $$ MATCH (n) RETURN count(n) $$) AS (c agtype);` after `LOAD 'age'; SET search_path = ag_catalog, "$user", public;`.
+
+== Samples
+
+The samples project has `graph-databases/social-network-age.hwf`, which checks the graph database connection `demo-age` with xref:workflow/actions/check-graph-database-connections.adoc[Check graph database connections] and then runs `graph-databases/social-network-age.hpl`.
+That pipeline writes four people and the companies they work at with xref:pipeline/transforms/graph-output.adoc[Graph output] and the graph model `social-network`: a `Person` and a `Company` node per row and the `WORKS_AT` relationship between them.
+A xref:pipeline/transforms/graph-query.adoc[Graph query] then reads them back with a Cypher query that names its return values, `person` and `company`: Ann and Bob work at Acme Corporation, Cleo at Globex and Dan at Initech.
+A second run leaves the same 4 `Person` nodes, 3 `Company` nodes and 4 `WORKS_AT` relationships.
+
+The connection `demo-age` uses the graph `hop_samples` and takes its server and login from the variables `AGE_HOSTNAME`, `AGE_PORT`, `AGE_DATABASE`, `AGE_USERNAME` and `AGE_PASSWORD`.
+*Create the graph if it doesn't exist?* is on, so the first connection creates `hop_samples`: the check in the workflow, or the pipeline itself when you run it alone.
