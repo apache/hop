@@ -289,10 +289,13 @@ def propose(client, tools):
     component_schemas(client)
 
 
-# Text keys whose setter takes only some values, and throws on others
+# Text keys whose setter takes only some values, and throws on others or keeps what there was
 SAMPLES = {("SnowflakeBulkLoader", "data_type"): "csv",
            ("SnowflakeBulkLoader", "location_type"): "user",
-           ("SnowflakeBulkLoader", "on_error"): "abort"}
+           ("SnowflakeBulkLoader", "on_error"): "abort",
+           ("MailInput", "valueimaplist"): "imaplistnew",
+           ("ZipFile", "operation_type"): "move",
+           ("SNMP_TRAP", "targettype"): "community"}
 
 
 def sample(plugin_id, prop):
@@ -314,6 +317,10 @@ def component_schemas(client):
           and keys.get("connection", {}).get("type") == "text"
           and keys.get("execute_each_row", {}).get("type") == "boolean",
           "get_component_schema gives the keys of TableInput: %s" % (table_input if error else keys))
+    check(keys.get("connection", {}).get("metadataType") == "rdbms"
+          and keys.get("limit", {}).get("default") == "0"
+          and "named" in keys.get("use_named_parameters", {}).get("description", ""),
+          "a key says what it names, its default and what it is for: %s" % keys)
     error, with_xsd = client.call("get_component_schema",
                                   {"kind": "transform", "pluginId": "TableInput", "xmlSchema": True})
     check(not error and "http://www.w3.org/2001/XMLSchema" in with_xsd.get("xmlSchema", ""),
