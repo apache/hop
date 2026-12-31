@@ -29,8 +29,8 @@ Optimizing a Hop pipeline starts with measuring where time and memory actually g
 
 === 2. Cut unnecessary I/O and per-row round trips
 
-* **Databases:** use database bulk loaders where available (instead of row-by-row `Table Output`) for large loads. When using `Table Input` / `Table Output`, tune JDBC fetch size and batch commit size, and keep joins/filters in SQL when the source database can execute them cheaply.
-* **Lookups and joins:** `Database Lookup` and `Database Join` incur network round trips on cache misses. Size lookup caches intentionally (remember a cache size of `0` loads the entire table into memory), or switch to a stream-based join (`Merge Join` on sorted streams, or `Stream Lookup` when the lookup set fits safely in memory).
+* **Databases:** use database bulk loaders where available (instead of row-by-row `Table Output`) for large loads. With `Table Output`, tune the commit size. With `Table Input`, keep joins and filters in SQL when the source database can execute them cheaply.
+* **Lookups and joins:** `Database Lookup` and `Database Join` incur network round trips on cache misses. Size lookup caches intentionally (a cache size of `0` keeps every row that was looked up, without a limit; *Load all data from table* in `Database Lookup` loads the whole table up front), or switch to a stream-based join (`Merge Join` on sorted streams, or `Stream Lookup` when the lookup set fits safely in memory).
 * **Files:** use streaming readers for large files (for example *Excel XLSX (Streaming)* in xref:pipeline/transforms/excelinput.adoc[Excel input]), read only the columns you need, and avoid parsing huge documents into memory unnecessarily.
 * **REST / HTTP:** latency dominates row-by-row calls. Batch requests where APIs allow it, and avoid unnecessary retries or verbose logging per row.
 
@@ -45,7 +45,7 @@ Optimizing a Hop pipeline starts with measuring where time and memory actually g
 * Adding xref:pipeline/specify-copies.adoc[transform copies] only helps the specific transform that is CPU- or I/O-bound. Setting multiple copies on every transform wastes threads and contention.
 * Use xref:pipeline/partitioning.adoc[partitioning] when stateful transforms (such as `Sort` or `Group By`) need rows grouped by key across copies.
 * Test, measure, and iterate one change at a time — record execution duration and throughput after each change.
-* Copy counts and partition schemas apply only to the local engine. When a pipeline outgrows one JVM, switch engines instead of forcing it locally: see xref:pipeline/choosing-an-engine.adoc[Choosing an execution engine].
+* Copy counts only add threads on the local engine, also when a Hop Server runs the pipeline on it. Beam ignores partition schemas; native Spark uses them to shuffle rows, but chooses the number of partitions itself. When a pipeline outgrows one JVM, switch engines instead of forcing it locally: see xref:pipeline/choosing-an-engine.adoc[Choosing an execution engine].
 
 === 5. Keep logging and profiling lightweight
 
