@@ -606,6 +606,14 @@ class McpManageToolsTest {
           assertTrue(message.contains("'DB_PASSWORD' has its value in " + where), message);
           assertFalse(message.contains("s3cr3t"), message);
         });
+    // Nor is one removed from a file that other environments can have too
+    String refused =
+        message(
+            IllegalArgumentException.class,
+            a ->
+                tools.setVariables(
+                    Map.of("environment", "sales-dev", "remove", List.of("DB_PASSWORD"))));
+    assertTrue(refused.contains("'DB_PASSWORD' is in " + shared), refused);
     assertEquals(List.of(variable("REGION", "EMEA", "")), hop.getProjectVariables("sales", null));
     assertEquals(List.of(variable("DB_HOST", "10.0.0.7", "")), McpTestHopServices.read(last));
     assertEquals(List.of(), McpTestHopServices.read(only));
@@ -617,8 +625,11 @@ class McpManageToolsTest {
                 "environment",
                 "sales-dev",
                 "variables",
-                List.of(Map.of("name", "API_TOKEN", "description", "Of the shop"))));
+                List.of(
+                    Map.of("name", "API_TOKEN", "description", "Of the shop"),
+                    given("AÑO", "2026"))));
     assertEquals(List.of("API_TOKEN"), result.get("toFillIn"));
+    assertEquals(List.of("API_TOKEN", "AÑO"), result.get("variables"));
   }
 
   @Test

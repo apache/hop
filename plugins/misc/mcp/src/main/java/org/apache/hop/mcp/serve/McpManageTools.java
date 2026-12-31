@@ -94,7 +94,7 @@ public final class McpManageTools {
   private static final Pattern FILE_NAME =
       Pattern.compile("[\\p{L}\\p{N}]([\\p{L}\\p{N} _.()-]*[\\p{L}\\p{N}_)-])?");
 
-  private static final Pattern VARIABLE_NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_.-]*");
+  private static final Pattern VARIABLE_NAME = Pattern.compile("[\\p{L}_][\\p{L}\\p{N}_.-]*");
 
   static final String RESTART_GUI =
       "If Hop GUI is open, restart it before you do anything else in it: it holds the projects and"
@@ -510,7 +510,7 @@ public final class McpManageTools {
             "Project '" + project + "' is read-only: only a person changes its variables");
       }
       before = projects.getProjectVariables(project, variables);
-      refuseUnknown(remove, before);
+      refuseUnknown(remove, before, Map.of());
       List<String> empty = withoutValue(wanted, before);
       if (!empty.isEmpty()) {
         refuseToHide(empty, inherited(projects, project));
@@ -529,11 +529,12 @@ public final class McpManageTools {
       // A later file wins over an earlier one
       String file = files.removeLast();
       before = read(file).getDescribedVariables();
-      refuseUnknown(remove, before);
+      Map<String, List<DescribedVariable>> inOtherFiles = inFiles(files);
+      refuseUnknown(remove, before, inOtherFiles);
       String project = projectOf(projects, environment);
       List<String> empty = withoutValue(wanted, before);
       if (!empty.isEmpty()) {
-        refuseToHide(empty, inFiles(files));
+        refuseToHide(empty, inOtherFiles);
         refuseToHide(empty, inherited(projects, project));
       }
       hidden = hiddenByProject(projects, project, wanted);
@@ -772,10 +773,27 @@ public final class McpManageTools {
     return list.stream().map(String::valueOf).map(String::trim).distinct().toList();
   }
 
-  private static void refuseUnknown(List<String> names, List<DescribedVariable> variables) {
+  /**
+   * @param elsewhere the variables that can't be removed here, by where they are
+   */
+  private static void refuseUnknown(
+      List<String> names,
+      List<DescribedVariable> variables,
+      Map<String, List<DescribedVariable>> elsewhere) {
     for (String name : names) {
       refuseSetting(name);
       if (find(variables, name) == null) {
+        elsewhere.forEach(
+            (where, others) -> {
+              if (find(others, name) != null) {
+                throw new IllegalArgumentException(
+                    "'"
+                        + name
+                        + "' is in "
+                        + where
+                        + ", which other environments can use too: a person removes it there");
+              }
+            });
         throw new IllegalArgumentException(
             "There is no variable '" + name + "' to remove. These are there: " + names(variables));
       }
