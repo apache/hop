@@ -142,6 +142,9 @@ class SaveChangedFileUiTest extends GraphCanvasTestBase {
           write(kind, file, "theirs");
 
           CompletableFuture<Object> save = later(() -> save(tab));
+          Shell question = bot.shell(CHANGED_TITLE).widget;
+          assertEquals("No", onUi(() -> question.getDefaultButton().getText()));
+          assertTrue(onUi(() -> question.getDefaultButton().isFocusControl()));
           answer(bot, CHANGED_TITLE, "No");
           save.get(10, TimeUnit.SECONDS);
           assertEquals("theirs", descriptionIn(kind, file));

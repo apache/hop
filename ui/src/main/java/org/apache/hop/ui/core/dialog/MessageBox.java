@@ -62,6 +62,9 @@ public class MessageBox extends Dialog {
   private int minimumWidth = -1;
   private int minimumHeight = -1;
 
+  /** Whether Enter answers No, for a Yes that can't be taken back. */
+  private boolean noByDefault;
+
   public MessageBox(Shell parent) {
     this(parent, SWT.ICON_INFORMATION | SWT.APPLICATION_MODAL);
   }
@@ -129,6 +132,9 @@ public class MessageBox extends Dialog {
       Button wNo = new Button(shell, SWT.PUSH);
       wNo.setText(BaseMessages.getString(PKG, "System.Button.No"));
       wNo.addListener(SWT.Selection, e -> no());
+      if (noByDefault) {
+        shell.setDefaultButton(wNo);
+      }
       buttons.add(wNo);
     }
     if ((style & SWT.CANCEL) != 0) {
@@ -198,6 +204,10 @@ public class MessageBox extends Dialog {
     }
 
     shell.open();
+    if (noByDefault && shell.getDefaultButton() != null) {
+      // Enter presses the button with the focus, which the first one gets
+      shell.getDefaultButton().setFocus();
+    }
     while (!shell.isDisposed()) {
       if (!shell.getDisplay().readAndDispatch()) {
         shell.getDisplay().sleep();

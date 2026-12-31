@@ -90,6 +90,7 @@ public final class FileChangeGuard {
     MessageBox box = new MessageBox(shell, SWT.YES | SWT.NO | SWT.ICON_WARNING);
     box.setText(BaseMessages.getString(PKG, "FileChangeGuard.Dialog.Title"));
     box.setMessage(BaseMessages.getString(PKG, "FileChangeGuard.Dialog.Message", filename));
+    box.setNoByDefault(true);
     return (box.open() & SWT.YES) != 0;
   }
 
