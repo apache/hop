@@ -1633,9 +1633,9 @@ public class MetadataPerspective implements IHopPerspective, TabClosable, IMetad
    * For each file path in {@code filePaths}, if an open pipeline/workflow tab has unsaved changes,
    * shows "save before refactoring?" dialog. Saves on Yes, discards on No, aborts on Cancel.
    */
-  private boolean saveChangedFileHandlersForRefs(Set<String> filePaths) {
+  public boolean saveChangedFileHandlersForRefs(Set<String> filePaths) {
     List<IHopFileTypeHandler> changed =
-        HopGui.getExplorerPerspective().getChangedHandlersForFilenames(filePaths);
+        ExplorerPerspective.getInstance().getChangedHandlersForFilenames(filePaths);
     for (IHopFileTypeHandler handler : changed) {
       if (!promptSaveFileHandlerBeforeRefactoring(handler)) {
         return false;
