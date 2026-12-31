@@ -426,7 +426,6 @@ class McpRunToolsTest {
     assertEquals("Finished", ended(started).path("status").asText());
   }
 
-  /** Hop forgets a stop when it starts the threads of a pipeline. */
   @Test
   void aStopWhileThePipelineGetsReadyHolds() throws Exception {
     Slow.ready = new CountDownLatch(1);
