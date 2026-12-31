@@ -80,10 +80,6 @@ public class GlobalMessages extends AbstractMessageHandler {
 
   protected static GlobalMessages GMinstance = null;
 
-  /**
-   * TODO: extend from abstract class to ensure singleton status and migrate instantiation to class
-   * controlled private
-   */
   public GlobalMessages() {
     // Do nothing
   }

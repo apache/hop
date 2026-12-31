@@ -2858,12 +2858,12 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
 
   @Override
   public void pause() {
-    // TODO: Implement on a workflow level
+    // Not possible for workflows
   }
 
   @Override
   public void resume() {
-    // TODO: Implement on a workflow level
+    // Not possible for workflows
   }
 
   @Override
@@ -4941,7 +4941,6 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
             log, variables, HopExtensionPoint.WorkflowAfterSave.id, workflowMeta);
 
         // If we create a new file, refresh the explorer perspective tree
-        // TODO: find a better way to refresh only a partial tree item
         if (!fileExist) {
           perspective.refresh();
         }

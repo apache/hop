@@ -448,7 +448,6 @@ public class WorkflowExecutor extends BaseTransform<WorkflowExecutorMeta, Workfl
   @VisibleForTesting
   void discardLogLines(WorkflowExecutorData data) {
     // Keep the strain on the logging back-end conservative.
-    // TODO: make this optional/user-defined later
     if (data.executorWorkflow != null) {
       HopLogStore.discardLines(data.executorWorkflow.getLogChannelId(), false);
       LoggingRegistry.getInstance()

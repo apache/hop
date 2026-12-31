@@ -87,7 +87,8 @@ public class VerticaBulkLoader extends BaseTransform<VerticaBulkLoaderMeta, Vert
     Object[] r = getRow(); // this also waits for a previous transform to be
     // finished.
     if (r == null) { // no more input to be expected...
-      if (first && meta.isTruncateTable() && !meta.isOnlyWhenHaveRows()) {
+      // A pipeline that was stopped, or in which another transform failed, isn't one without rows
+      if (first && !isStopped() && meta.isTruncateTable() && !meta.isOnlyWhenHaveRows()) {
         truncateTable();
       }
 

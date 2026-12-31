@@ -73,7 +73,7 @@ public final class McpRedactor {
 
   /** An element with text and no child elements, on one line: name, attributes, text. */
   private static final Pattern ELEMENT =
-      Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^>]*)?>([^<\\r\\n]+)</\\1>");
+      Pattern.compile("<([A-Za-z_][\\w.:-]*)(\\s[^<>]*)?>([^<\\r\\n]+)</\\1>");
 
   /** A key with a text value, on one line of pretty-printed JSON: key, value. */
   private static final Pattern JSON_TEXT =

@@ -21,7 +21,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.Iterator;
@@ -169,7 +168,7 @@ final class MetadataPropertyLists {
       if (!inline) {
         xml.append(XmlHandler.openTag(tag));
       }
-      appendObject(xml, type, value);
+      appendObject(xml, type, property, value);
       if (!inline) {
         xml.append(XmlHandler.closeTag(tag));
       }
@@ -196,7 +195,7 @@ final class MetadataPropertyLists {
         throw new HopException("An item of '" + tag + "' is a value, not an object");
       }
       xml.append(XmlHandler.openTag(tag));
-      appendObject(xml, itemClass, item);
+      appendObject(xml, itemClass, property, item);
       xml.append(XmlHandler.closeTag(tag));
     } else {
       if (!byName && !isValueType(itemClass)) {
@@ -209,16 +208,18 @@ final class MetadataPropertyLists {
     }
   }
 
-  private static void appendObject(StringBuilder xml, Class<?> clazz, JsonNode object)
+  /**
+   * @param holder the property the object is the value of, or an item of
+   */
+  private static void appendObject(
+      StringBuilder xml, Class<?> clazz, HopMetadataProperty holder, JsonNode object)
       throws HopException {
     Iterator<Map.Entry<String, JsonNode>> fields = object.fields();
     while (fields.hasNext()) {
       Map.Entry<String, JsonNode> entry = fields.next();
       Field field = MetadataPropertySetter.findPropertyField(clazz, entry.getKey());
-      // The XML of a file leaves out transient and volatile fields: their value would be lost
-      if (field == null
-          || Modifier.isTransient(field.getModifiers())
-          || Modifier.isVolatile(field.getModifiers())) {
+      // The value of a property that the XML of a file leaves out would be lost
+      if (field == null || !MetadataPropertySetter.isStored(field, holder)) {
         throw new HopException(
             "There is no property '" + entry.getKey() + "' in " + clazz.getSimpleName());
       }
@@ -227,6 +228,7 @@ final class MetadataPropertyLists {
   }
 
   /** A type the XML holds as a text: everything that isn't an object, a list or a map. */
+  @SuppressWarnings("javabugs:S2259") // never null: a field's type or a checked item class
   private static boolean isValueType(Class<?> type) {
     return MetadataPropertyKeys.isSettableType(type)
         || type.isPrimitive()

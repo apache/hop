@@ -136,7 +136,6 @@ public class LongHashIndex {
           oldIndex[i] = null;
 
           // Make sure we follow all the linked entries...
-          // This is a bit of extra work, TODO: see how we can avoid it!
           //
           do {
             LongHashIndexEntry next = entry.nextEntry;

@@ -80,8 +80,6 @@ public class OdfCell implements IKCell {
       }
     }
 
-    // TODO: check what to do with a formula! Is the result cached or not with this format?
-
     return null; // unknown type!
   }
 

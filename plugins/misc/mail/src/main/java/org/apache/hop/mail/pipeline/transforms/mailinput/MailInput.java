@@ -454,8 +454,7 @@ public class MailInput extends BaseTransform<MailInputMeta, MailInputData> {
 
         if (connection != null) {
           data.folderIterator =
-              new BatchFolderIterator(
-                  data.mailConn.getFolder(), batchSize, start, end); // TODO:args
+              new BatchFolderIterator(data.mailConn.getFolder(), batchSize, start, end);
 
           if (data.mailConn.getSearchTerm() != null) { // add search filter
             data.folderIterator =

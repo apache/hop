@@ -128,7 +128,8 @@ public class MsSqlServerBulkLoader
 
     if (r == null) {
       // An empty stream still truncates, unless the transform was told not to.
-      if (first && meta.isTruncateTable() && !meta.isOnlyWhenHaveRows()) {
+      // A pipeline that was stopped, or in which another transform failed, isn't one without rows
+      if (first && !isStopped() && meta.isTruncateTable() && !meta.isOnlyWhenHaveRows()) {
         truncateTable();
       }
       if (!first) {

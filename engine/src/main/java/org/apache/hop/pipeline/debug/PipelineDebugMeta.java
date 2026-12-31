@@ -67,8 +67,6 @@ public class PipelineDebugMeta {
       // What is the pipeline thread to attach a listener to?
       //
       for (IEngineComponent component : pipeline.getComponentCopies(transformMeta.getName())) {
-        // TODO: Make this functionality more generic in the pipeline engines
-        //
         if (component instanceof ITransform baseTransform) {
           baseTransform.addRowListener(
               new RowAdapter() {

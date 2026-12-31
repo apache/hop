@@ -138,7 +138,6 @@ public class PartitionSettings {
     try {
       return schemaManager.getSerializer().loadAll();
     } catch (Exception e) {
-      // TODO: properly throw exception, don't eat exception like this!!!
       LogChannel.UI.logError("Error loading the partition schemas", e);
       return Collections.emptyList();
     }

@@ -34,9 +34,6 @@ public class AuthContext {
    * Create a context for the given login. If the login is null all operations will be done as the
    * current user.
    *
-   * <p>TODO Prevent null login contexts and create login contexts for the current OS user instead.
-   * This will keep the implementation cleaner.
-   *
    * @param login
    */
   public AuthContext(LoginContext login) {

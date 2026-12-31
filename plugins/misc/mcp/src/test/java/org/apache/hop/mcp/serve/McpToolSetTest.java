@@ -169,6 +169,7 @@ class McpToolSetTest {
       List<String> names = names(toolSet.tools(server.getJsonMapper()));
       assertFalse(names.contains(McpProposeTools.PROPOSE_PIPELINE_CHANGE), names::toString);
       assertFalse(names.contains(McpValidateTools.VALIDATE_FILE), names::toString);
+      assertFalse(names.contains(McpExecutionTools.LIST_EXECUTIONS), names::toString);
     }
   }
 
@@ -189,7 +190,9 @@ class McpToolSetTest {
             McpComponentTools.GET_COMPONENT_SCHEMA,
             McpGetDocumentationTool.ID,
             McpMetadataTools.GET_METADATA_SCHEMA,
-            McpValidateTools.VALIDATE_FILE),
+            McpValidateTools.VALIDATE_FILE,
+            McpExecutionTools.LIST_EXECUTIONS,
+            McpExecutionTools.GET_EXECUTION),
         names(tools));
     String instructions = toolSet.instructions(server.getJsonMapper());
     assertFalse(instructions.contains(McpReadTools.LIST_NODES), instructions);

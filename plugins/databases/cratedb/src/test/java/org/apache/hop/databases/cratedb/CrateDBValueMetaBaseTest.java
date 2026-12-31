@@ -188,9 +188,9 @@ class CrateDBValueMetaBaseTest {
     doReturn(0).when(resultSet).getInt("DECIMAL_DIGITS");
     doReturn(mock(CrateDBDatabaseMeta.class)).when(dbMeta).getIDatabase();
     IValueMeta valueMeta = valueMetaBase.getMetadataPreview(variables, dbMeta, resultSet);
-    assertFalse(valueMeta.isBigNumber()); // TODO: VALIDATE!
-    assertEquals(0, valueMeta.getPrecision()); // TODO: VALIDATE!
-    assertEquals(0, valueMeta.getLength()); // TODO: VALIDATE!
+    assertFalse(valueMeta.isBigNumber());
+    assertEquals(0, valueMeta.getPrecision());
+    assertEquals(0, valueMeta.getLength());
   }
 
   @Test

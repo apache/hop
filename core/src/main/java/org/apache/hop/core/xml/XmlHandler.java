@@ -74,9 +74,6 @@ import org.xml.sax.InputSource;
  * XML Node(s).
  */
 public class XmlHandler {
-  // TODO Change impl for some standard XML processing (like StAX, for example) because ESAPI has
-  // charset processing issues.
-
   private static XmlHandlerCache cache = XmlHandlerCache.getInstance();
 
   // These formats are static and not configurable unlike the default date formats of Hop itself

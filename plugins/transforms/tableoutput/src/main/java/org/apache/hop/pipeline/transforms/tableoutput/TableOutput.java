@@ -95,7 +95,12 @@ public class TableOutput extends BaseTransform<TableOutputMeta, TableOutputData>
 
     Object[] r = getRow(); // this also waits for a previous transform to be finished.
     if (r == null) { // no more input to be expected...
-      if (first && meta.isTruncateTable() && !meta.isOnlyWhenHaveRows() && !isPreparedOnce()) {
+      // A pipeline that was stopped, or in which another transform failed, isn't one without rows
+      if (first
+          && !isStopped()
+          && meta.isTruncateTable()
+          && !meta.isOnlyWhenHaveRows()
+          && !isPreparedOnce()) {
         truncateTable();
       }
       // The end of the rows: write what is still buffered and say so, as processRow() must. A

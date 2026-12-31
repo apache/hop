@@ -22,20 +22,26 @@ import org.apache.hop.core.extension.ExtensionPoint;
 import org.apache.hop.core.extension.IExtensionPoint;
 import org.apache.hop.core.logging.ILogChannel;
 import org.apache.hop.core.variables.IVariables;
+import org.apache.hop.pipeline.Pipeline;
 import org.apache.hop.pipeline.transform.ITransformData;
 import org.apache.hop.pipeline.transform.TransformInitThread;
 import org.apache.hop.spark.util.SparkConst;
 
 /**
- * Marks the transforms of a mini-pipeline that runs a Hop transform on a Spark partition as running
- * in a parallel bundle, numbered after the partition, before they initialize.
+ * Marks the transforms of a pipeline that runs on a Spark partition, a mini-pipeline or a pipeline
+ * one of its transforms starts, as {@link ITransformData#isBundled() running in bundles}, numbered
+ * after the partition, before they initialize: {@code batchComplete()} ends the partition's rows,
+ * not the input, and the engine reports lineage and result files.
  *
- * <p>Writers such as Text file output add {@code _<transform id>_<bundle>} to their file name in
- * that case, the way they do on the Beam engines, so the partitions do not write one file. They
- * open the file in {@code init()}, so marking them afterwards (as the engine did) was too late:
- * every partition wrote the same file. {@code Internal.Transform.CopyNr} stays the transform's own
- * copy number, 0: {@code BaseTransform.init()} sets it. Only pipelines whose variables carry {@link
- * SparkConst#VAR_PARTITION_NR} are touched: the local engine never sets it.
+ * <p>When the transform runs on every partition ({@link SparkConst#VAR_PARALLEL_COPY} is Y), the
+ * pipeline also gets the partition as {@code Pipeline.getEngineBundleNr()}: its transforms are
+ * {@link org.apache.hop.pipeline.transform.BaseTransform#isParallelCopy() parallel copies}, and
+ * writers such as Text file output add {@code _<transform id>_<bundle>} to their file name, so the
+ * partitions do not write one file. They open the file in {@code init()}, so this happens before. A
+ * transform that runs once, on one partition, keeps the file name it was given. {@code
+ * Internal.Transform.CopyNr} stays the transform's own copy number, 0: {@code BaseTransform.init()}
+ * sets it. Only pipelines whose variables carry {@link SparkConst#VAR_PARTITION_NR} are touched:
+ * the local engine never sets it.
  */
 @ExtensionPoint(
     id = "SparkPartitionBundleExtensionPoint",
@@ -53,7 +59,13 @@ public class SparkPartitionBundleExtensionPoint implements IExtensionPoint<Trans
     if (StringUtils.isEmpty(partition) || data == null) {
       return;
     }
-    data.setBeamContext(true);
-    data.setBeamBundleNr(Integer.parseInt(partition));
+    int partitionNr = Integer.parseInt(partition);
+    data.setBundled(true);
+    data.setBundleNr(partitionNr);
+    if (pipeline instanceof Pipeline runningPipeline
+        && runningPipeline.getEngineBundleNr() == null
+        && "Y".equals(pipeline.getVariable(SparkConst.VAR_PARALLEL_COPY))) {
+      runningPipeline.setEngineBundleNr(partitionNr);
+    }
   }
 }

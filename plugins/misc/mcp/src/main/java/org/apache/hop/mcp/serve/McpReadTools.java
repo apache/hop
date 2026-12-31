@@ -40,9 +40,10 @@ import org.apache.hop.mcp.store.McpStoreCapability;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 
 /**
- * The tools of the {@code read} scope: list, get and search the nodes a harvest wrote, and validate
- * a file of the active project. They serve the Hop installation and one project, never the other
- * projects that share the store, and every node goes through the {@link McpRedactor} first.
+ * The tools of the {@code read} scope: list, get and search the nodes a harvest wrote, validate a
+ * file of the active project, and list and get its executions. They serve the Hop installation and
+ * one project, never the other projects that share the store, and every node goes through the
+ * {@link McpRedactor} first.
  */
 public final class McpReadTools {
   public static final String LIST_NODES = "list_nodes";
@@ -70,6 +71,9 @@ public final class McpReadTools {
   private final McpRedactor redactor;
   private final IHopMetadataProvider metadataProvider;
   private final McpValidateTools validateTools;
+
+  /** list_executions and get_execution, or null without a project. */
+  private final McpExecutionTools executionTools;
 
   /** The agent tools of the read scope are served among these. */
   private final McpAgentTools agentTools;
@@ -107,8 +111,8 @@ public final class McpReadTools {
    * @param metadataProvider the metadata whose types get_metadata_schema describes, or null to
    *     leave that tool out
    * @param validateTools what validates the files of the active project, or null to leave
-   *     validate_file out. get_node compares the files it finds with the harvest: without it,
-   *     get_node doesn't tell whether a file changed since.
+   *     validate_file and the tools of executions out. get_node compares the files it finds with
+   *     the harvest: without it, get_node doesn't tell whether a file changed since.
    */
   public McpReadTools(
       IMcpKnowledgeStoreConnection connection,
@@ -127,7 +131,7 @@ public final class McpReadTools {
    * @param metadataProvider the metadata of the project, or null to leave the agent tools out, such
    *     as get_metadata_schema
    * @param validateTools what validates the files of the active project, or null to leave
-   *     validate_file and the agent tools that need a project out
+   *     validate_file, the tools of executions and the agent tools that need a project out
    * @param agentTools the agent tools to serve: those of the read scope are served among these
    */
   public McpReadTools(
@@ -143,13 +147,22 @@ public final class McpReadTools {
     this.redactor = redactor;
     this.metadataProvider = metadataProvider;
     this.validateTools = validateTools;
+    this.executionTools =
+        validateTools == null || metadataProvider == null
+            ? null
+            : new McpExecutionTools(
+                validateTools.projectHome(),
+                validateTools.excludedFiles(),
+                validateTools.variables(),
+                metadataProvider,
+                redactor);
   }
 
   /**
    * The tools, as far as the store can answer them: the nodes of the harvest when there is a store,
    * search only for a store that can search, the property keys of the transform and action plugins,
-   * the metadata schemas when there is metadata to describe, and validate_file when there is a
-   * project whose files it can validate.
+   * the metadata schemas when there is metadata to describe, and validate_file, list_executions and
+   * get_execution when there is a project they can be about.
    */
   public List<SyncToolSpecification> specifications(McpJsonMapper jsonMapper) {
     List<SyncToolSpecification> tools = new ArrayList<>();
@@ -168,6 +181,9 @@ public final class McpReadTools {
     }
     if (validateTools != null) {
       tools.add(validateTools.specification(jsonMapper));
+    }
+    if (executionTools != null) {
+      tools.addAll(executionTools.readSpecifications(jsonMapper));
     }
     return tools;
   }

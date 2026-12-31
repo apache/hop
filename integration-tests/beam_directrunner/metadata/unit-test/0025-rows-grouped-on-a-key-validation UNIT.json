@@ -1,0 +1,83 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode"
+      ],
+      "data_set_name": "0025-rows-per-state-golden",
+      "transform_name": "verify group-by"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode"
+      ],
+      "data_set_name": "0025-rows-per-state-golden",
+      "transform_name": "verify unique-rows"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode"
+      ],
+      "data_set_name": "0025-rows-per-state-golden",
+      "transform_name": "verify memory-group-by"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "stateCode",
+          "data_set_field": "stateCode"
+        },
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "stateCode"
+      ],
+      "data_set_name": "0025-rows-per-state-and-partition-golden",
+      "transform_name": "verify partitioned-group-by"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0025-rows-grouped-on-a-key-validation UNIT",
+  "description": "Checks the rows per state of 0025-rows-grouped-on-a-key",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0025-rows-grouped-on-a-key-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

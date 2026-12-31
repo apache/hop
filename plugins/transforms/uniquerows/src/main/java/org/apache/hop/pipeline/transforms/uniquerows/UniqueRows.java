@@ -192,7 +192,7 @@ public class UniqueRows extends BaseTransform<UniqueRowsMeta, UniqueRowsData> {
 
   @Override
   public void batchComplete() throws HopException {
-    if (data.isBeamContext()) {
+    if (data.isBundled()) {
       // On Beam or Spark a batch is a bundle of rows, not a set of its own: the transform compares
       // on, and writes the last row when its input ends
       return;

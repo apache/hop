@@ -153,3 +153,18 @@ The `key` of `@HopMetadata` is the metadata plugin ID and the name of the folder
 - **Renaming a key:** never change an existing key without moving the old one to `legacyKeys`, for example `key = "mail-server-connection", legacyKeys = {"MailServerConnection"}`. Objects in the old folder keep loading, and each one moves to the new folder the next time it is saved. Without `legacyKeys`, existing projects silently lose those objects.
 - **Code that works with type keys or metadata files** must go through `HopMetadataUtil.getAllKeys()` / `matchesKey()` or `JsonMetadataSerializer.findFilename()`, not `annotation.key()` alone. Otherwise objects still in a legacy folder are missed.
 - `rdbms` predates this convention and stays as it is.
+
+# Markdown notes in pipelines and workflows
+
+Whenever you add or update notepads in Apache Hop pipelines (`.hpl`) or workflows (`.hwf`) — including samples, templates, and documentation examples — write them in **Markdown format**:
+
+- Set `<markdown>Y</markdown>` and choose an appropriate semantic `<notetype>` (`GENERAL`, `INFORMATION`, `IMPORTANT`, or `WARNING`). When `markdown` is `Y`, Hop GUI applies system styling for colors, borders, and icons automatically.
+- **Always link specific files instead of referencing them by bare name.** Any time a note mentions another pipeline (`.hpl`), workflow (`.hwf`), or any other file that can be opened in Hop GUI (such as `.md`, `.yaml`, `.csv`, `.txt`, `.json`, `.xml`, `.sql`, `.svg`), make it a clickable Markdown link to that specific file using a path relative to the host pipeline or workflow with forward slashes (or a variable path like `${PROJECT_HOME}/...`), for example:
+  - `[02-inject-and-load-staging-table.hpl](02-inject-and-load-staging-table.hpl)`
+  - `[01-customers.yaml](metadata/01-customers.yaml)`
+  - `[README.md](README.md)`
+  - `[dwh-staging-sqlite.json](../../metadata/rdbms/dwh-staging-sqlite.json)`
+  Do not link folders or wildcards (`metadata/*.yaml`), because Hop GUI's note link handler resolves individual files registered in `HopFileTypeRegistry`.
+- **Link web references** with standard Markdown links (`[Metadata Injection documentation](https://hop.apache.org/manual/latest/pipeline/metadata-injection.html)`) whenever referencing Apache Hop manual pages or external resources.
+- **Embed images when helpful** using `![alt text](relative/or/${PROJECT_HOME}/path.svg)` (SVG, PNG, or JPEG resolved via `HopVfs`; network `http(s)://` URLs are rejected for note images).
+- Remember standard XML escaping inside `<note>...</note>` (`&amp;`, `&lt;`, `&gt;`).

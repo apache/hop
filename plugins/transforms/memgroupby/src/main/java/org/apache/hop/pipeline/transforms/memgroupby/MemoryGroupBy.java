@@ -585,7 +585,7 @@ public class MemoryGroupBy extends BaseTransform<MemoryGroupByMeta, MemoryGroupB
 
   @Override
   public void batchComplete() throws HopException {
-    if (data.isBeamContext()) {
+    if (data.isBundled()) {
       // On Beam or Spark a batch is a bundle of rows, not a set of its own: the groups go on, and
       // are written when the input ends
       return;

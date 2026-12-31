@@ -495,8 +495,6 @@ public class HopGui
     auditDelegate = new HopGuiAuditDelegate(this);
     fileRefreshDelegate = new HopGuiFileRefreshDelegate(this);
 
-    // TODO: create metadata plugin system
-    //
     metadataProvider = HopMetadataUtil.getStandardHopMetadataProvider(variables);
     HopMetadataInstance.setMetadataProvider(metadataProvider);
 

@@ -1,0 +1,54 @@
+{
+  "variableValues": [],
+  "database_replacements": [],
+  "autoOpening": true,
+  "basePath": "",
+  "golden_data_sets": [
+    {
+      "field_mappings": [
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "cnt"
+      ],
+      "data_set_name": "0054-output-file-names-driver-golden",
+      "transform_name": "verify driver"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "cnt"
+      ],
+      "data_set_name": "0054-output-file-names-partitions-golden",
+      "transform_name": "verify partitions"
+    },
+    {
+      "field_mappings": [
+        {
+          "transform_field": "cnt",
+          "data_set_field": "cnt"
+        }
+      ],
+      "field_order": [
+        "cnt"
+      ],
+      "data_set_name": "0054-output-file-names-ordered-golden",
+      "transform_name": "verify ordered stream"
+    }
+  ],
+  "input_data_sets": [],
+  "name": "0054-output-file-names-validation UNIT",
+  "description": "Checks the files of 0054-output-file-names",
+  "persist_filename": "",
+  "trans_test_tweaks": [],
+  "pipeline_filename": "./0054-output-file-names-validation.hpl",
+  "test_type": "UNIT_TEST"
+}

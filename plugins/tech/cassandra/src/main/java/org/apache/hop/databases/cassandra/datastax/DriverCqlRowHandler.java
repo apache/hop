@@ -167,7 +167,8 @@ public class DriverCqlRowHandler implements CqlRowHandler {
     //
     BatchStatementBuilder batchBuilder =
         new BatchStatementBuilder(unloggedBatch ? BatchType.UNLOGGED : BatchType.LOGGED);
-    PreparedStatement preparedInsert = getSession().prepare(insert.asCql());
+    String cql = ttlSec > 0 ? insert.usingTtl(ttlSec).asCql() : insert.asCql();
+    PreparedStatement preparedInsert = getSession().prepare(cql);
 
     for (Object[] row : rows) {
       Object[] bindRow = new Object[columnNames.length - excludedIndexes.size()];

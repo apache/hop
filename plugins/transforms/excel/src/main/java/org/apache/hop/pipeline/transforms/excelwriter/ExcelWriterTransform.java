@@ -228,7 +228,7 @@ public class ExcelWriterTransform
     if (r != null) {
       // check if the filename has changed between rows
       if (meta.getFile().isFileNameInField()) {
-        if (data.isBeamContext()) {
+        if (data.isBundled()) {
           throw new HopException(
               "Storing filenames in an input field is not supported in Beam pipelines");
         }
@@ -392,7 +392,7 @@ public class ExcelWriterTransform
           if (countingOut != null) {
             long written = countingOut.getCount();
             addDataVolumeOut(written);
-            if (!data.isBeamContext() && written > 0 && file.getFile() != null) {
+            if (!data.isBundled() && written > 0 && file.getFile() != null) {
               try {
                 LineageFileIoEmitter.emitTransformFileIo(
                     this, FileIoOperation.WRITE, null, file.getFile(), written, true, null);
@@ -788,7 +788,7 @@ public class ExcelWriterTransform
    */
   public String buildFilename(int splitNr) {
     return meta.buildFilename(
-        this, getCopy(), splitNr, data.isBeamContext(), getLogChannelId(), data.getBeamBundleNr());
+        this, getCopy(), splitNr, isParallelCopy(), getLogChannelId(), data.getBundleNr());
   }
 
   /**
@@ -828,7 +828,7 @@ public class ExcelWriterTransform
 
       // Getting field names from input is not supported in a Beam context
       //
-      if (data.isBeamContext() && meta.getFile().isFileNameInField()) {
+      if (data.isBundled() && meta.getFile().isFileNameInField()) {
         throw new HopException(
             BaseMessages.getString(
                 PKG, "ExcelWriterTransform.Exception.FilenameFromFieldNotSupportedInBeam"));
@@ -1221,7 +1221,7 @@ public class ExcelWriterTransform
     // On Beam the single threader engine works with one row at a time.
     // We need to keep the file(s) open until the end of the bundle.
     //
-    if (!data.isBeamContext()) {
+    if (!data.isBundled()) {
       closeFiles();
     }
   }
@@ -1284,7 +1284,7 @@ public class ExcelWriterTransform
 
   public void recordBytesWritten(long written, FileObject file) {
     addDataVolumeOut(written);
-    if (!data.isBeamContext() && written > 0 && file != null) {
+    if (!data.isBundled() && written > 0 && file != null) {
       try {
         LineageFileIoEmitter.emitTransformFileIo(
             this, FileIoOperation.WRITE, null, file, written, true, null);

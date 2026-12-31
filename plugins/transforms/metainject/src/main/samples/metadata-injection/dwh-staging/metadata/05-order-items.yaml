@@ -1,0 +1,98 @@
+#
+# Licensed to the Apache Software Foundation (ASF) under one or more
+# contributor license agreements.  See the NOTICE file distributed with
+# this work for additional information regarding copyright ownership.
+# The ASF licenses this file to You under the Apache License, Version 2.0
+# (the "License"); you may not use this file except in compliance with
+# the License.  You may obtain a copy of the License at
+#
+#       http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Source 05: Comma-delimited CSV with 2 header lines (an export banner line + column header).
+source:
+  name: order_items
+  system: OMS
+  description: "Sales order line items (CSV with 2 header lines including an export banner)"
+  file: "${PROJECT_HOME}/metadata-injection/dwh-staging/files/order-items.csv"
+  file_name: "order-items.csv"
+  file_type: CSV
+  delimiter: ","
+  enclosure: '"'
+  encoding: UTF-8
+  header: "Y"
+  nr_header_lines: 2
+  footer: "N"
+  nr_footer_lines: 0
+  file_format: mixed
+
+target:
+  table: stg_order_items
+
+columns:
+  - source_name: item_id
+    target_name: order_item_id
+    type: Integer
+    format: "#"
+    position: -1
+    length: 10
+    precision: 0
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: ord_id
+    target_name: order_id
+    type: Integer
+    format: "#"
+    position: -1
+    length: 10
+    precision: 0
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: prod_sku
+    target_name: sku
+    type: String
+    format: ""
+    position: -1
+    length: 20
+    precision: -1
+    decimal: ""
+    group: ""
+    trim_type: both
+  - source_name: qty
+    target_name: quantity
+    type: Integer
+    format: "#"
+    position: -1
+    length: 6
+    precision: 0
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: line_price
+    target_name: unit_price
+    type: Number
+    format: "0.00"
+    position: -1
+    length: 10
+    precision: 2
+    decimal: "."
+    group: ","
+    trim_type: both
+  - source_name: disc_pct
+    target_name: discount_pct
+    type: Number
+    format: "0.00"
+    position: -1
+    length: 5
+    precision: 2
+    decimal: "."
+    group: ","
+    trim_type: both

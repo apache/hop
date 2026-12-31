@@ -181,7 +181,6 @@ public class ByteArrayHashIndex {
           entry.nextEntry = null; // we assume there is plenty of room in the new index...
 
           // Make sure we follow all the linked entries...
-          // TODO This is a lot of extra work, see how we can avoid it!
           //
           int newIndexPointer = entry.hashCode & mask;
 

@@ -176,6 +176,9 @@ public class StartWorkflowServlet extends BaseHttpServlet implements IHopServerP
           }
         }
 
+        // A stop from before this start, while the workflow waited, is not meant for this run
+        workflow.setStopped(false);
+
         ServerRequestObservation.associate(request, workflow);
         runWorkflow(workflow);
 

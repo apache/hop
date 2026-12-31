@@ -38,7 +38,7 @@ final class McpAgentToolContext implements IAgentToolContext {
   private final String projectName;
   private final String projectHome;
   private final Pattern excludedFiles;
-  private final IVariables variables;
+  private final IVariables projectVariables;
   private final IVariables safeVariables;
   private final IHopMetadataProvider metadataProvider;
 
@@ -68,7 +68,7 @@ final class McpAgentToolContext implements IAgentToolContext {
     this.projectName = projectName;
     this.projectHome = projectHome;
     this.excludedFiles = excludedFiles;
-    this.variables = variables;
+    this.projectVariables = variables;
     this.safeVariables = redactor.checkVariables(variables);
     this.metadataProvider = metadataProvider;
     this.proposeTools = proposeTools;
@@ -112,7 +112,8 @@ final class McpAgentToolContext implements IAgentToolContext {
     if (path == null || path.isBlank()) {
       throw new IllegalArgumentException("A path relative to the project home is required");
     }
-    return McpProposeTools.projectFile(projectHome, excludedFiles, variables, path, null).file();
+    return McpProposeTools.projectFile(projectHome, excludedFiles, projectVariables, path, null)
+        .file();
   }
 
   @Override

@@ -168,7 +168,6 @@ public class LoadSaveTester<T extends ITransformMeta> extends LoadSaveBase<T> {
    *     may be added in the future to cover other topics related to transform serialization
    */
   @Deprecated(since = "2.0")
-  // TODO Change method visibility to protected
   public void testXmlRoundTrip() throws HopException {
     T metaToSave = createMeta();
     if (initializer != null) {
@@ -185,7 +184,6 @@ public class LoadSaveTester<T extends ITransformMeta> extends LoadSaveBase<T> {
         metadataProvider);
     validateLoadedMeta(attributes, validatorMap, metaToSave, metaLoaded);
 
-    // TODO Remove after method visibility changed, it should be called in testSerialization
     testClone();
   }
 }

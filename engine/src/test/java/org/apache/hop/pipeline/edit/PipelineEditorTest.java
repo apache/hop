@@ -58,6 +58,7 @@ import org.apache.hop.pipeline.edit.PipelineEdit.ReplaceTransform;
 import org.apache.hop.pipeline.edit.PipelineEdit.SetTransformLocation;
 import org.apache.hop.pipeline.transform.ITransformIOMeta;
 import org.apache.hop.pipeline.transform.ITransformMeta;
+import org.apache.hop.pipeline.transform.TransformErrorMeta;
 import org.apache.hop.pipeline.transform.TransformIOMeta;
 import org.apache.hop.pipeline.transform.TransformMeta;
 import org.apache.hop.pipeline.transform.stream.IStream;
@@ -543,6 +544,37 @@ class PipelineEditorTest {
     assertEquals(new Point(50, 60), updated.getLocation());
     assertEquals("Dummy", updated.getTransformPluginId());
     assertEquals(List.of("changed Check"), undo.records);
+  }
+
+  /**
+   * The element of a transform doesn't have its error handling. Without that, the hop to where the
+   * failed rows go would get a part of the rows that didn't fail.
+   */
+  @Test
+  void replaceKeepsTheErrorHandling() throws Exception {
+    PipelineMeta pipelineMeta = pipeline("Check", "Good", "Bad");
+    PipelineEditor.apply(
+        pipelineMeta,
+        List.of(new AddHop("Check", "Good", true), new AddHop("Check", "Bad", true)),
+        null);
+    TransformMeta check = pipelineMeta.findTransform("Check");
+    TransformErrorMeta errorMeta = new TransformErrorMeta(check, pipelineMeta.findTransform("Bad"));
+    errorMeta.setEnabled(true);
+    errorMeta.setMaxErrors("100");
+    check.setTransformErrorMeta(errorMeta);
+    List<PipelineEdit> edits =
+        List.of(new ReplaceTransform("Check", transformXml("Dummy", "Other")));
+
+    String proposed = PipelineEditor.dryRun(pipelineMeta, edits, null);
+    assertTrue(proposed.contains("<source_transform>Check</source_transform>"), proposed);
+    assertTrue(proposed.contains("<target_transform>Bad</target_transform>"), proposed);
+    assertTrue(proposed.contains("<max_errors>100</max_errors>"), proposed);
+
+    PipelineEditor.apply(pipelineMeta, edits, null);
+    errorMeta = pipelineMeta.findTransform("Check").getTransformErrorMeta();
+    assertNotNull(errorMeta);
+    assertTrue(errorMeta.isEnabled());
+    assertEquals("Bad", errorMeta.getTargetTransform().getName());
   }
 
   @Test

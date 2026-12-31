@@ -605,12 +605,11 @@ public class GoogleSheetsOutput
           } else { // Appending if option is checked
 
             // How the input data should be interpreted.
-            String valueInputOption = "USER_ENTERED"; // TODO: Update placeholder value.
+            String valueInputOption = "USER_ENTERED";
 
             // How the input data should be inserted.
-            String insertDataOption = "INSERT_ROWS"; // TODO: Update placeholder value.
+            String insertDataOption = "INSERT_ROWS";
 
-            // TODO: Assign values to desired fields of `requestBody`:
             ValueRange body = new ValueRange().setValues(data.rows);
             if (isBasic()) {
               logBasic(

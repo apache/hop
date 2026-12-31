@@ -1,0 +1,24 @@
+{
+  "base_filename": "0018-pipeline-executor-executions-golden.csv",
+  "name": "0018-pipeline-executor-executions-golden",
+  "description": "10 child runs without errors",
+  "dataset_fields": [
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 2,
+      "field_precision": 0,
+      "field_name": "ExecutionResult",
+      "field_format": ""
+    },
+    {
+      "field_comment": "",
+      "field_length": -1,
+      "field_type": 5,
+      "field_precision": 0,
+      "field_name": "ExecutionNrErrors",
+      "field_format": "#"
+    }
+  ],
+  "folder_name": ""
+}

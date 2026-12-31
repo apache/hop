@@ -512,8 +512,8 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
   // and the file extension.
   String buildFilenameFromField(String name) {
     String filename = name;
-    if (data.isBeamContext()) {
-      filename += "_" + getLogChannelId() + "_" + data.getBeamBundleNr();
+    if (isParallelCopy()) {
+      filename += "_" + getLogChannelId() + "_" + data.getBundleNr();
     }
     String extension = Const.NVL(resolve(meta.getFilenameExtension()), "parquet");
     String compressionExtension = meta.getCompressionCodec().getExtension();
@@ -554,8 +554,8 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
     if (meta.isFilenameIncludingSplitNr()) {
       filename += "-" + new DecimalFormat("0000").format(data.split);
     }
-    if (data.isBeamContext()) {
-      filename += "_" + getLogChannelId() + "_" + data.getBeamBundleNr();
+    if (isParallelCopy()) {
+      filename += "_" + getLogChannelId() + "_" + data.getBundleNr();
     }
     String extension = Const.NVL(resolve(meta.getFilenameExtension()), "parquet");
     String compressionExtension = meta.getCompressionCodec().getExtension();
@@ -738,8 +738,8 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
     // Without something unique per run, a second run in append mode would write the same
     // part name and silently replace the first run's file.
     filename.append('-').append(data.runToken);
-    if (data.isBeamContext()) {
-      filename.append('_').append(getLogChannelId()).append('_').append(data.getBeamBundleNr());
+    if (isParallelCopy()) {
+      filename.append('_').append(getLogChannelId()).append('_').append(data.getBundleNr());
     }
     String extension = Const.NVL(resolve(meta.getFilenameExtension()), "parquet");
     String compressionExtension = meta.getCompressionCodec().getExtension();
@@ -883,10 +883,7 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
               String.format(Locale.ROOT, "%,d", written),
               ParquetFileStats.of(writer.getFooter(), written).toString()));
     }
-    if (!data.isBeamContext()
-        && written > 0
-        && filename != null
-        && LineageSinkRoutes.isEnabled(this)) {
+    if (!data.isBundled() && written > 0 && filename != null && LineageSinkRoutes.isEnabled(this)) {
       try {
         FileObject outFile = HopVfs.getFileObject(filename, variables);
         LineageFileIoEmitter.emitTransformFileIo(
@@ -899,7 +896,7 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
 
   @Override
   public void batchComplete() throws HopException {
-    if (!data.isBeamContext()) {
+    if (!data.isBundled()) {
       if (usesWriterMap()) {
         closeAllPartitionWriters();
       } else {
@@ -919,7 +916,7 @@ public class ParquetOutput extends BaseTransform<ParquetOutputMeta, ParquetOutpu
   public void finishBundle() throws HopException {
     if (usesWriterMap()) {
       closeAllPartitionWriters();
-      if (data.isBeamContext() && data.closedFilenames != null) {
+      if (isParallelCopy() && data.closedFilenames != null) {
         data.closedFilenames.clear();
       }
     } else {

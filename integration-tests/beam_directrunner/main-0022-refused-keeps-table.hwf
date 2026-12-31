@@ -119,12 +119,108 @@ INSERT INTO refused_keeps_table VALUES (1), (2), (3), (4), (5)
       <attributes_hac/>
     </action>
     <action>
+      <name>0022-refused-mirror-keeps-table</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <filename>${PROJECT_HOME}/0022-refused-mirror-keeps-table.hpl</filename>
+      <params_from_previous>N</params_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <clear_rows>N</clear_rows>
+      <clear_files>N</clear_files>
+      <set_logfile>N</set_logfile>
+      <logfile/>
+      <logext/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <loglevel>Basic</loglevel>
+      <set_append_logfile>N</set_append_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <create_parent_folder>N</create_parent_folder>
+      <run_configuration>local</run_configuration>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <parallel>N</parallel>
+      <xloc>832</xloc>
+      <yloc>80</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Mirror refused: still 5 rows?</name>
+      <description/>
+      <type>EVAL_TABLE_CONTENT</type>
+      <attributes/>
+      <add_rows_result>N</add_rows_result>
+      <clear_result_rows>Y</clear_result_rows>
+      <connection>testdb</connection>
+      <custom_sql/>
+      <is_custom_sql>N</is_custom_sql>
+      <is_usevars>N</is_usevars>
+      <limit>5</limit>
+      <schemaname/>
+      <success_condition>rows_count_equal</success_condition>
+      <tablename>refused_keeps_table</tablename>
+      <parallel>N</parallel>
+      <xloc>1024</xloc>
+      <yloc>80</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>0022-refused-window-keeps-table</name>
+      <description/>
+      <type>PIPELINE</type>
+      <attributes/>
+      <filename>${PROJECT_HOME}/0022-refused-window-keeps-table.hpl</filename>
+      <params_from_previous>N</params_from_previous>
+      <exec_per_row>N</exec_per_row>
+      <clear_rows>N</clear_rows>
+      <clear_files>N</clear_files>
+      <set_logfile>N</set_logfile>
+      <logfile/>
+      <logext/>
+      <add_date>N</add_date>
+      <add_time>N</add_time>
+      <loglevel>Basic</loglevel>
+      <set_append_logfile>N</set_append_logfile>
+      <wait_until_finished>Y</wait_until_finished>
+      <create_parent_folder>N</create_parent_folder>
+      <run_configuration>local</run_configuration>
+      <parameters>
+        <pass_all_parameters>Y</pass_all_parameters>
+      </parameters>
+      <parallel>N</parallel>
+      <xloc>1216</xloc>
+      <yloc>80</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
+      <name>Window refused: still 5 rows?</name>
+      <description/>
+      <type>EVAL_TABLE_CONTENT</type>
+      <attributes/>
+      <add_rows_result>N</add_rows_result>
+      <clear_result_rows>Y</clear_result_rows>
+      <connection>testdb</connection>
+      <custom_sql/>
+      <is_custom_sql>N</is_custom_sql>
+      <is_usevars>N</is_usevars>
+      <limit>5</limit>
+      <schemaname/>
+      <success_condition>rows_count_equal</success_condition>
+      <tablename>refused_keeps_table</tablename>
+      <parallel>N</parallel>
+      <xloc>1408</xloc>
+      <yloc>80</yloc>
+      <attributes_hac/>
+    </action>
+    <action>
       <name>Success</name>
       <description/>
       <type>SUCCESS</type>
       <attributes/>
       <parallel>N</parallel>
-      <xloc>832</xloc>
+      <xloc>1600</xloc>
       <yloc>80</yloc>
       <attributes_hac/>
     </action>
@@ -133,7 +229,7 @@ INSERT INTO refused_keeps_table VALUES (1), (2), (3), (4), (5)
       <description/>
       <type>ABORT</type>
       <attributes/>
-      <message>Abort with a row threshold ran on the Beam engine: it should have been refused</message>
+      <message>A pipeline ran on the Beam engine that should have been refused</message>
       <always_log_rows>N</always_log_rows>
       <parallel>N</parallel>
       <xloc>448</xloc>
@@ -184,6 +280,62 @@ INSERT INTO refused_keeps_table VALUES (1), (2), (3), (4), (5)
     </hop>
     <hop>
       <from>Refused: still 5 rows?</from>
+      <to>0022-refused-mirror-keeps-table</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0022-refused-mirror-keeps-table</from>
+      <to>Mirror refused: still 5 rows?</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0022-refused-mirror-keeps-table</from>
+      <to>Ran on Beam: abort</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Mirror refused: still 5 rows?</from>
+      <to>Rows are gone: abort</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Mirror refused: still 5 rows?</from>
+      <to>0022-refused-window-keeps-table</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0022-refused-window-keeps-table</from>
+      <to>Window refused: still 5 rows?</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>0022-refused-window-keeps-table</from>
+      <to>Ran on Beam: abort</to>
+      <enabled>Y</enabled>
+      <evaluation>Y</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Window refused: still 5 rows?</from>
+      <to>Rows are gone: abort</to>
+      <enabled>Y</enabled>
+      <evaluation>N</evaluation>
+      <unconditional>N</unconditional>
+    </hop>
+    <hop>
+      <from>Window refused: still 5 rows?</from>
       <to>Success</to>
       <enabled>Y</enabled>
       <evaluation>Y</evaluation>

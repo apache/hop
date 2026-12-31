@@ -60,6 +60,10 @@ limitations under the License.
           <name>${PROJECT_HOME}/output/0018-pipeline-executor-groups-groups/</name>
           <filemask>.*</filemask>
         </field>
+        <field>
+          <name>${PROJECT_HOME}/output/0018-pipeline-executor-groups-executions/</name>
+          <filemask>.*</filemask>
+        </field>
       </fields>
       <parallel>N</parallel>
       <xloc>224</xloc>
