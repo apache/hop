@@ -91,35 +91,28 @@ class RemoteExecutionInfoLocationTest {
     }
   }
 
-  /** Six executions, the higher the number, the newer. */
+  /** Six executions, the higher the number, the newer, and an older one that the last started. */
   @BeforeAll
   static void startServer() throws Exception {
     HopEnvironment.init();
     CachingFileExecutionInfoLocation recorded = new CachingFileExecutionInfoLocation();
     recorded.setRootFolder(folder.toString());
     recorded.initialize(new Variables(), null);
+    record(recorded, "started", null, ExecutionType.Pipeline, false, "run-5");
     for (int i = 0; i < 6; i++) {
-      Execution execution = new Execution();
-      execution.setId("run-" + i);
-      execution.setName(i % 2 == 0 ? "even" : "odd");
-      execution.setExecutionType(i == 3 ? ExecutionType.Workflow : ExecutionType.Pipeline);
-      execution.setExecutionStartDate(new Date());
-      execution.setRegistrationDate(new Date());
-      execution.setExecutorXml("<pipeline/>");
-      execution.setMetadataJson("{}");
-      recorded.registerExecution(execution);
-      ExecutionState state = new ExecutionState();
-      state.setId(execution.getId());
-      state.setExecutionType(execution.getExecutionType());
-      state.setStatusDescription("Finished");
-      state.setFailed(i == 1);
-      state.setLoggingText("A long text");
-      recorded.updateExecutionState(state);
+      record(
+          recorded,
+          "run-" + i,
+          i % 2 == 0 ? "even" : "odd",
+          i == 3 ? ExecutionType.Workflow : ExecutionType.Pipeline,
+          i == 1,
+          null);
     }
     recorded.close();
+    long start = System.currentTimeMillis() - 10_000;
+    assertTrue(folder.resolve("started.json").toFile().setLastModified(start - 1000L));
     for (int i = 0; i < 6; i++) {
-      Path file = folder.resolve("run-" + i + ".json");
-      assertTrue(file.toFile().setLastModified(System.currentTimeMillis() - 10_000 + 1000L * i));
+      assertTrue(folder.resolve("run-" + i + ".json").toFile().setLastModified(start + 1000L * i));
     }
 
     MemoryMetadataProvider metadata = new MemoryMetadataProvider();
@@ -138,6 +131,34 @@ class RemoteExecutionInfoLocationTest {
     }
     webServer = new WebServer(new LogChannel("server"), pipelineMap, workflowMap, HOST_NAME, port);
     webServer.start();
+  }
+
+  private static void record(
+      CachingFileExecutionInfoLocation location,
+      String id,
+      String name,
+      ExecutionType type,
+      boolean failed,
+      String parentId)
+      throws HopException {
+    Execution execution = new Execution();
+    execution.setId(id);
+    execution.setName(name);
+    execution.setParentId(parentId);
+    execution.setExecutionType(type);
+    execution.setExecutionStartDate(new Date());
+    execution.setRegistrationDate(new Date());
+    execution.setExecutorXml("<pipeline/>");
+    execution.setMetadataJson("{}");
+    location.registerExecution(execution);
+    ExecutionState state = new ExecutionState();
+    state.setId(id);
+    state.setParentId(parentId);
+    state.setExecutionType(type);
+    state.setStatusDescription("Finished");
+    state.setFailed(failed);
+    state.setLoggingText("A long text");
+    location.updateExecutionState(state);
   }
 
   @AfterAll
@@ -197,6 +218,17 @@ class RemoteExecutionInfoLocationTest {
         List.of("run-4", "run-2"),
         ids(location.listNewestExecutions(selector(false, false, "EVEN", 2))));
     assertEquals(List.of("LIST", "LIST", "LIST"), server.requests);
+  }
+
+  @Test
+  void whatAnotherExecutionStartedIsListedWhenItIsAskedFor() throws Exception {
+    DefaultExecutionSelector all =
+        new DefaultExecutionSelector(
+            false, false, false, false, false, false, null, LastPeriod.NONE, 10);
+    assertEquals(
+        List.of("run-5", "run-4", "run-3", "run-2", "run-1", "run-0", "started"),
+        ids(location.listNewestExecutions(all)));
+    assertEquals(6, ids(location.listNewestExecutions(selector(false, false, null, 10))).size());
   }
 
   /** The server would compare it with the start dates in its own time zone. */
