@@ -53,9 +53,13 @@ public final class CredentialRedactor {
   /** The user info of a URL: everything between {@code ://} and an {@code @} in the authority. */
   private static final Pattern USER_INFO = Pattern.compile("(?<=://)[^/?#@\\s]+@");
 
-  /** A {@code name=value} pair, as found in a query string, a fragment or a form body. */
+  /**
+   * A {@code name=value} pair, as found in a query string, a fragment or a form body. Only looked
+   * for where a word starts: a long word without a value, such as Base64 text, would otherwise be
+   * read again from each of its characters.
+   */
   private static final Pattern KEY_VALUE =
-      Pattern.compile("([A-Za-z0-9_.%\\-\\[\\]]+)=([^&#;\\s\"',]*)");
+      Pattern.compile("(?<![A-Za-z0-9_.%\\-\\[\\]])([A-Za-z0-9_.%\\-\\[\\]]++)=([^&#;\\s\"',]*)");
 
   /** A {@code "name": "value"} pair in JSON. */
   private static final Pattern JSON_PAIR =

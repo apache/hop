@@ -296,7 +296,9 @@ class McpAgentToolsTest {
             McpComponentTools.GET_COMPONENT_SCHEMA,
             McpMetadataTools.GET_METADATA_SCHEMA,
             "leaky_read",
-            McpValidateTools.VALIDATE_FILE),
+            McpValidateTools.VALIDATE_FILE,
+            McpExecutionTools.LIST_EXECUTIONS,
+            McpExecutionTools.GET_EXECUTION),
         read);
     List<String> propose = names(scopes.get(McpScope.PROPOSE).definitions());
     assertEquals(
@@ -308,7 +310,8 @@ class McpAgentToolsTest {
             McpProposeTools.GET_PROPOSAL,
             McpProposeTools.LIST_PROPOSALS,
             McpFileTools.GET_TRANSFORM,
-            McpFileTools.GET_ACTION),
+            McpFileTools.GET_ACTION,
+            McpExecutionTools.GET_EXECUTION_LOG),
         propose);
     assertFalse(names(scopes.get(McpScope.APPLY).definitions()).contains("add_note"));
 

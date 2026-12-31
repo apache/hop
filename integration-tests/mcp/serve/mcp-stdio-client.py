@@ -37,9 +37,10 @@ TIMEOUT = 120
 # The last one is a password the propose run gives as a value, which the server refuses
 SECRETS = ["ItSup3rS3cretPassword", "ItVar1ableS3cretValue", "ItPr0posedS3cretValue"]
 READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema", "get_metadata_schema",
-              "validate_file"]
+              "validate_file", "list_executions", "get_execution"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
-                 "get_proposal", "list_proposals", "get_transform", "get_action"]
+                 "get_proposal", "list_proposals", "get_transform", "get_action",
+                 "get_execution_log"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
@@ -171,6 +172,7 @@ def propose(client, tools):
           "list_proposals lists the proposal: %s" % listed)
 
     read_parts(client)
+    execution_log(client)
 
     # The XML get_transform returns is what replace_transform takes: replacing a transform with it
     # changes nothing, and a change to it is proposed
@@ -410,6 +412,52 @@ def read_parts(client):
           "get_action refuses a path outside the project home: %s" % message)
 
 
+def executions(client):
+    """The script ran load-orders.hpl, which can't connect, old-load.hpl, which is excluded, and
+    load-orders.hpl again from a workflow whose own run isn't recorded."""
+    error, listed = client.call("list_executions", {})
+    runs = [] if error else listed["executions"]
+    check(not error and listed["location"] == "executions" and listed["more"] is False
+          and [(run["name"], run["path"], run["failed"]) for run in runs]
+          == [("load-orders", "subject/load-orders.hpl", True)],
+          "list_executions lists the run of load-orders.hpl only: %s" % listed)
+    if len(runs) != 1:
+        return None
+    error, listed = client.call("list_executions", {"status": "failed", "children": True})
+    children = [] if error else [run for run in listed["executions"] if "parentId" in run]
+    check(not error and [run["name"] for run in listed["executions"]] == ["load-orders"] * 2
+          and len(children) == 1 and children[0]["id"] != runs[0]["id"],
+          "list_executions with children lists the run that the workflow started: %s" % listed)
+    error, run = client.call("get_execution", {"id": runs[0]["id"]})
+    failure = {} if error else run.get("failure", {})
+    check(not error and run["runConfiguration"] == "recorded"
+          and failure.get("component") == {"kind": "transform", "pluginId": "TableInput",
+                                           "name": "Read orders"}
+          and failure.get("executionId") == run["id"],
+          "get_execution says where the run failed: %s" % run)
+    check("message" not in failure and "warehouse" not in json.dumps(run),
+          "get_execution leaves out the message, which names the database: %s" % run)
+    check([transform["name"] for transform in run.get("transforms", [])] == ["Read orders", "Done"],
+          "get_execution gives the metrics of each transform: %s" % run.get("transforms"))
+    return run["id"]
+
+
+def execution_log(client):
+    # A propose tool: a log can quote settings and data
+    run_id = executions(client)
+    error, log = client.call("get_execution_log", {"id": run_id})
+    check(not error and "connect" in log["failure"].get("message", "")
+          and log["offset"] + log["lines"] == log["total"] and "Read orders" in log["log"],
+          "get_execution_log returns the message of the failure and the log: %s" % log)
+    error, first = client.call("get_execution_log", {"id": run_id, "offset": 0, "limit": 1})
+    check(not error and first["lines"] == 1 and "\n" not in first["log"]
+          and "run configuration 'recorded'" in first["log"],
+          "get_execution_log returns the lines asked for: %s" % first)
+    error, message = client.call("get_execution_log", {"id": "../../project-config"})
+    check(error and "is not the id of an execution" in message,
+          "a path is no id of an execution: %s" % message)
+
+
 def connection(name, password):
     return {"name": name, "rdbms": {"POSTGRESQL": {
         "hostname": "${WAREHOUSE_HOST}", "port": "5432", "databaseName": "warehouse",
@@ -590,6 +638,7 @@ def main():
             check(error, "get_node of an unknown id is an error: %s" % message)
 
             validate(client)
+            executions(client)
     except Exception as e:  # noqa: BLE001 - report and fail
         check(False, str(e))
     finally:

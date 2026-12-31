@@ -188,6 +188,8 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Read tools|`get_component_schema`|Returns the property keys of a transform or action plugin that `configure_transform` and `configure_action` take, and on request the XML Schema of its element. See <<_property_keys_of_a_plugin>>.
 |Read tools|`get_metadata_schema`|Lists the metadata types of the Hop installation, or with `type`, such as `rdbms`, returns the JSON schema of that type's objects, as `hop schema` writes it. See <<_new_metadata_objects>>.
 |Read tools|`validate_file`|Validates a pipeline or workflow of the project as it is now, as `hop schema --validate` does. Only offered with a project. See <<_validating_a_file>>.
+|Read tools|`list_executions`|Lists the newest executions of the pipelines and workflows of the project, with their status and times. Takes `type`, `status`, `text`, `children` and `limit`. Only offered with a project. See <<_executions>>.
+|Read tools|`get_execution`|Returns one execution by id: the row counts of its transforms, what kind of failure it had and where that started, and with `children` what it started. Only offered with a project.
 |Propose tools|`propose_pipeline_change`|Proposes a change to a pipeline of the project, or a new one with `create`, as a list of edit operations. See <<Proposals>>.
 |Propose tools|`propose_workflow_change`|The same for a workflow.
 |Propose tools|`propose_metadata_object`|Proposes a new metadata object of the project, such as a database connection, from `type` and the `object` as JSON. See <<_new_metadata_objects>>.
@@ -195,6 +197,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
 |Propose tools|`get_transform`|Returns the XML of one transform of a pipeline of the project as it is now, as `replace_transform` takes it. See <<_reading_a_transform_or_action>>.
 |Propose tools|`get_action`|The same for an action of a workflow, as `replace_action` takes it.
+|Propose tools|`get_execution_log`|Returns the log of an execution, and its failure with the message. See <<_the_log_of_an_execution>>.
 |Propose tools|`lint_file`|Lints a pipeline, workflow or metadata file of the project, or the file as one of the caller's proposals would leave it, with the project's lint rules and Hop's static checks. Runs nothing the file holds and connects to nothing. Offered when the Lint plugin is installed. See xref:hop-tools/hop-lint.adoc#_agents[hop lint].
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
 |Apply tools|`reject_proposal`|Drops a proposal by id, without writing anything.
@@ -202,7 +205,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
-The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action` and `lint_file` are read-only; `apply_proposal` is the only tool that writes to the project.
+The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action`, `get_execution_log` and `lint_file` are read-only; `apply_proposal` is the only tool that writes to the project.
 
 === Tools of other plugins
 
@@ -296,6 +299,112 @@ These are the findings of `hop schema --json --validate`, with `severity` and `c
 A schema error can quote a setting whose value isn't valid, such as a Y/N setting or a number; it doesn't quote a text setting, such as SQL or a password, as any text is valid there.
 When Hop can't load the file at all, the finding holds the error Hop gives, which can quote any part of the file.
 Messages are redacted as the XML of a proposal is, see <<_redaction>>.
+
+=== Executions
+
+`list_executions` and `get_execution` tell how the pipelines and workflows of the project ran, so an assistant can answer "why did the load fail last night?".
+They read what Hop recorded in an xref:metadata-types/execution-information-location.adoc[execution information location] of the project, wherever the pipeline or workflow ran, and run nothing themselves.
+Hop only records the executions of a xref:pipeline/pipeline-run-configurations/pipeline-run-configurations.adoc[pipeline] or xref:workflow/workflow-run-configurations/workflow-run-configurations.adoc[workflow run configuration] that names a location.
+Both tools take the name of the `location`, which can be left out when the project has only one.
+
+`list_executions` returns the newest executions first, 50 of them unless `limit` says otherwise, and `more` when there can be older ones.
+`type` is `pipeline` or `workflow`, `status` is `failed`, `running` or `finished`, and `text` is part of the name, the id or the start date, such as `2026/12/31`.
+It leaves out what another execution started, such as the pipelines of a workflow: `get_execution` gives what a listed execution started, and with `children` true they are listed as well, each with the `parentId` of the execution that started it.
+
+Ask for the children to find every failure.
+When the run configuration of a workflow names no location, or its file is one of the *Excluded files*, the workflow isn't listed, but a pipeline it started can still be recorded, and nothing else leads to it.
+A File location lists no children, and neither does a Remote location when the location on the server is a File location: the result has a `note` that says so, and such a pipeline can only be read by its id.
+
+[source,json]
+----
+{
+  "location": "local-audit",
+  "executions": [
+    {
+      "id": "e39ded1f-408a-494d-bda1-b10d6271341e",
+      "name": "load-orders",
+      "type": "pipeline",
+      "path": "subject/load-orders.hpl",
+      "status": "Finished (with errors)",
+      "failed": true,
+      "startedAt": "2026-12-26T02:00:04.751Z",
+      "endedAt": "2026-12-26T02:00:14.850Z",
+      "durationMs": 10099
+    }
+  ],
+  "more": false
+}
+----
+
+The times are in UTC.
+`path` is relative to the project home; it is left out when the file isn't in there, such as the copy a Hop Server was sent.
+A database location lists executions without it, and `get_execution` does give it.
+An execution that hasn't ended has `secondsSinceUpdate` instead of `endedAt`: Hop updates a running execution every few seconds, so one that wasn't updated for minutes was most likely killed.
+
+`get_execution` takes the `id` and adds the run configuration, the log level and, for a pipeline, the metrics of each transform copy as Hop recorded them, without those that are 0.
+A failed execution has its `failure`:
+
+[source,json]
+----
+{
+  "category": "CONNECTIVITY",
+  "phase": "RUN",
+  "component": {"kind": "transform", "pluginId": "TableInput", "name": "Read orders"},
+  "exception": "java.net.ConnectException",
+  "sqlState": "08001",
+  "executionId": "25919e44-c83d-49d6-8da8-eed20fca941e"
+}
+----
+
+`category` and `phase` are those of the xref:hop-run/index.adoc#_result_file[result file] of Hop Run.
+The failure is the one it all started with: for a workflow that can be a transform of a pipeline it started, and `executionId` is the execution that transform ran in.
+When an action couldn't start its pipeline or workflow, the failure is that of the action, and the pipeline or workflow has one of its own: `children` leads to it.
+It has no message, which can quote settings and data; see <<_the_log_of_an_execution>>.
+Hop 2.20 and earlier recorded no failures, and neither do runs with a remote, Beam or Spark run configuration.
+
+With `children` true, the result also has the `actions` of a workflow that ran, in the order they started, and the pipelines and workflows the execution `started`, each with the action or transform it was `startedBy`.
+The location is searched for them, which can take long when it holds many executions.
+The newest 500 actions and 100 started executions are returned; `actionsTotal` and `startedTotal` tell how many there are when that is more.
+
+Only executions of the project are served:
+
+* When the project has an id (*Project id* in the xref:projects/projects-environments.adoc[project settings]), the executions with the id of another project are left out.
+Without one, the executions of projects that share a location can't be told apart, here or in Hop GUI.
+* The executions of a file that matches the *Excluded files* of the MCP configuration are left out, also when the project was in another folder where it ran, such as in a container.
+While there are excluded files, so are the executions that don't tell which file of the project they ran: of a package sent to a Hop Server, and of a pipeline or workflow without a file.
+
+Opening a location prepares it as Hop GUI does: a file location creates its root folder when *Create folder?* is on.
+
+=== The log of an execution
+
+`get_execution_log` takes the `id` of an execution, and returns its `failure` with the `message`, and its log.
+Without an `offset` it returns the last lines of the log, 200 of them unless `limit` says otherwise:
+
+[source,json]
+----
+{
+  "location": "local-audit",
+  "id": "25919e44-c83d-49d6-8da8-eed20fca941e",
+  "name": "load-orders",
+  ...
+  "failure": {
+    "category": "CONNECTIVITY",
+    ...
+    "message": "Error connecting to database: (using class org.postgresql.Driver)\nConnection to db.example.com:5432 refused."
+  },
+  "total": 1251,
+  "offset": 1051,
+  "lines": 200,
+  "log": "2026/12/26 02:00:14 - Read orders.0 - ..."
+}
+----
+
+`total` is the number of lines of the log, `offset` how many of them come before the ones returned and `lines` how many are returned.
+A call returns no more than 100,000 characters, and the first 4,000 of a longer line.
+
+The log of a workflow holds what the pipelines and workflows it started logged, when they ran in the same process, including those of excluded files.
+This is a propose tool, not a read tool, because a log can quote settings and data, such as SQL, a URL or the rows of a Write to log transform.
+Its secrets are masked, see <<_redaction>>.
 
 === Property keys of a plugin
 
@@ -478,6 +587,8 @@ A proposal that would still put more of them in the file than it holds now, in e
 To change other settings of a transform or action that has a secret, use `configure_transform` or `configure_action` without the secret: they change only the properties they name.
 `replace_transform` and `replace_action` write every property.
 * A search doesn't return a node that only matched in redacted text.
+* In a log and the message of a failure, Hop masks credentials with asterisks, as it does in its own messages: the login in a URL, the value of a `name=value` or JSON pair whose name says it is a credential, and the value of each variable of the project whose name does or matches a pattern, when it is at least 4 characters long.
+Passwords encoded by Hop and the text of XML elements are redacted as above.
 * The checks of `validate_file` and of proposals run without the variables whose names match a pattern, and without variable resolvers such as `#{vault:db:password}`.
 A connection named `${DB_PASSWORD}` stays `${DB_PASSWORD}` in a finding: the checks skip a name they can't resolve, rather than report it as missing.
 
@@ -489,13 +600,15 @@ Over HTTP a caller is who its access token says it is, and the scopes of the tok
 
 What each scope gives:
 
-* *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, and what `validate_file` finds in a file of the project. No settings of transforms or actions.
-* *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting. Nothing is written, and nothing a proposal holds is run.
+* *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, what `validate_file` finds in a file of the project, and when its pipelines and workflows ran, with their status, row counts and the kind of a failure. No settings of transforms or actions.
+* *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
 * *Apply tools*: `apply_proposal` writes a proposal to the project.
 
 The files of the project are named by a path relative to the project home.
 A path that starts with `/`, holds `:`, `${` or a segment that starts with `.` (such as `..` or a hidden folder), or matches *Excluded files*, is refused by every tool, as is the name of a new metadata object that would leave its folder.
 A symbolic link in the project that points out of it is followed: whoever can add one can edit the project already.
+Executions are named by their id, in an execution information location of the project; an id that is a path or a query is refused.
+What goes wrong in a location is logged by Hop: the client is only told what kind of error it was, as the message can hold the address of a server or database.
 
 ==== Text of the project is data
 
@@ -523,4 +636,5 @@ Install only plugins you trust.
 
 See <<_redaction>> for how secrets are left out.
 Redaction goes by names and by Hop's encoded passwords: a secret in a field whose name matches no pattern is served, such as a password in a description, in a SQL literal or in a URL.
+A log can hold any data a pipeline writes to it: a value in there that is no known secret is served.
 Results and errors of the tools that return project text go through the same redaction.

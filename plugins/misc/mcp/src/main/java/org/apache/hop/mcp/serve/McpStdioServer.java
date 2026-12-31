@@ -88,6 +88,16 @@ public final class McpStdioServer {
               + " can't read in it, or leaves out when it saves it. get_node says whether the"
               + " file of a node changed since the harvest.");
     }
+    if (offers(tools, McpExecutionTools.LIST_EXECUTIONS)) {
+      instructions.append(
+          " list_executions lists how the pipelines and workflows of the project ran, and"
+              + " get_execution gives one run: its row counts and, when it failed, what kind of"
+              + " failure it was and where it started.");
+    }
+    if (offers(tools, McpExecutionTools.GET_EXECUTION_LOG)) {
+      instructions.append(
+          " get_execution_log gives the message of a failure and the log of a run.");
+    }
     if (offers(tools, McpFileTools.GET_TRANSFORM)) {
       instructions.append(
           " get_transform and get_action give the settings of one transform or action of the"
