@@ -106,7 +106,8 @@ public final class McpStdioServer {
     if (offers(tools, McpFileTools.GET_TRANSFORM)) {
       instructions.append(
           " get_transform and get_action give the settings of one transform or action of the"
-              + " project as it is now, as the XML replace_transform and replace_action take.");
+              + " project as it is now, as the XML replace_transform and replace_action take, and"
+              + " compare_files tells how two pipelines or workflows differ.");
     }
     if (offers(tools, McpProposeTools.PROPOSE_PIPELINE_CHANGE)) {
       instructions.append(

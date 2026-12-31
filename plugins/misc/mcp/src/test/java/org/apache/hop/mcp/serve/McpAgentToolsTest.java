@@ -310,6 +310,7 @@ class McpAgentToolsTest {
             McpMetadataTools.PROPOSE_METADATA_OBJECT,
             McpProposeTools.GET_PROPOSAL,
             McpProposeTools.LIST_PROPOSALS,
+            McpFileTools.COMPARE_FILES,
             McpFileTools.GET_TRANSFORM,
             McpFileTools.GET_ACTION,
             McpExecutionTools.GET_EXECUTION_LOG),

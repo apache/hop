@@ -326,6 +326,7 @@ class McpSecurityTest {
     calls.put(McpExecutionTools.GET_EXECUTION_LOG, Map.of("id", EXECUTION_ID));
     calls.put(McpFileTools.GET_TRANSFORM, Map.of("path", "load.hpl", "name", "read"));
     calls.put(McpFileTools.GET_ACTION, Map.of("path", "main.hwf", "name", "Nothing"));
+    calls.put(McpFileTools.COMPARE_FILES, Map.of("path", "load.hpl", "otherPath", "load.hpl"));
     calls.put(
         McpProposeTools.PROPOSE_PIPELINE_CHANGE,
         Map.of("path", "load.hpl", "edits", List.of(addTransform("Write"))));

@@ -66,6 +66,7 @@ public final class McpAgentTools {
           McpProposeTools.PROPOSE_WORKFLOW_CHANGE,
           McpProposeTools.GET_PROPOSAL,
           McpProposeTools.LIST_PROPOSALS,
+          McpFileTools.COMPARE_FILES,
           McpFileTools.GET_TRANSFORM,
           McpFileTools.GET_ACTION,
           McpApplyTools.APPLY_PROPOSAL,

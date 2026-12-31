@@ -189,6 +189,9 @@ See xref:hop-tools/hop-mcp.adoc#_executions[Executions].
 With the *Propose tools*, the assistant can work out a change to a pipeline or workflow, or a new one, and hand it to the server as a proposal.
 The server checks the proposal and keeps it with a diff; nothing is written to the project.
 
+The propose tools also let the assistant compare two pipelines or two workflows: ask "What is different in `load/orders-new.hpl`, compared with `load/orders.hpl`?"
+See xref:hop-tools/hop-mcp.adoc#_comparing_two_files[Comparing two files].
+
 With the *Apply tools* as well, the assistant can write a proposal to the project once you agree to it.
 Leave them off to make every change yourself, for example in Hop GUI.
 

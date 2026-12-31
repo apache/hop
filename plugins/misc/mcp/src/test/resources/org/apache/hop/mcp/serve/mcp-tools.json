@@ -482,6 +482,32 @@
       "openWorldHint" : false
     }
   }, {
+    "name" : "compare_files",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The one file, relative to the project home, such as load/orders.hpl"
+        },
+        "otherPath" : {
+          "type" : "string",
+          "description" : "The other file, of the same type"
+        },
+        "name" : {
+          "type" : "string",
+          "description" : "The name of a transform or action that both have; leave it out to compare all of the files"
+        }
+      },
+      "required" : [ "path", "otherPath" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
     "name" : "get_transform",
     "inputSchema" : {
       "type" : "object",

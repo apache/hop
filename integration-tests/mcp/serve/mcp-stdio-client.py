@@ -40,7 +40,7 @@ READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema",
               "get_documentation", "get_metadata_schema",
               "validate_file", "list_executions", "get_execution"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
-                 "get_proposal", "list_proposals", "get_transform", "get_action",
+                 "get_proposal", "list_proposals", "compare_files", "get_transform", "get_action",
                  "get_execution_log"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
@@ -435,6 +435,13 @@ def read_parts(client):
     check(error and "leave the project home" in message,
           "get_action refuses a path outside the project home: %s" % message)
 
+    error, result = client.call("compare_files", {
+        "path": "subject/load-orders.hpl", "otherPath": "subject/load-orders.hpl"})
+    check(not error and result["same"] is True, "compare_files finds a file the same as itself: %s" % result)
+    error, message = client.call("compare_files", {
+        "path": "subject/load-orders.hpl", "otherPath": "archive/old-load.hpl"})
+    check(error and "excluded" in message, "compare_files refuses an excluded file: %s" % message)
+
 
 def executions(client):
     """The script ran load-orders.hpl, which can't connect, old-load.hpl, which is excluded, and
@@ -512,6 +519,15 @@ def apply(client, tools, home):
     check(error and "no proposal" in message, "an applied proposal is forgotten: %s" % message)
     _, listed = client.call("list_proposals", {})
     check(listed["proposals"] == [], "list_proposals no longer lists it: %s" % listed)
+
+    # Compared with the pipeline of the project: another transform, and one with another name
+    error, result = client.call("compare_files", {"path": "subject/load-orders.hpl", "otherPath": path})
+    only = {} if error else result.get("onlyInPath", {})
+    check(not error and result["same"] is False
+          and [t["name"] for t in only.get("transforms", [])] == ["Read orders"]
+          and only.get("hops") == [{"from": "Read orders", "to": "Done", "enabled": True}]
+          and {"name": "Done", "otherName": "Start"} in result.get("renamed", []),
+          "compare_files tells how two pipelines differ: %s" % result)
 
     # A file that changed since the proposal was made is left alone
     error, audit = client.call("propose_pipeline_change", {

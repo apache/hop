@@ -196,6 +196,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`propose_metadata_object`|Proposes a new metadata object of the project, such as a database connection, from `type` and the `object` as JSON. See <<_new_metadata_objects>>.
 |Propose tools|`get_proposal`|Returns a proposal by id, with the whole file as it will be.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
+|Propose tools|`compare_files`|Compares two pipelines, or two workflows, of the project as they are now. See <<_comparing_two_files>>.
 |Propose tools|`get_transform`|Returns the XML of one transform of a pipeline of the project as it is now, as `replace_transform` takes it. See <<_reading_a_transform_or_action>>.
 |Propose tools|`get_action`|The same for an action of a workflow, as `replace_action` takes it.
 |Propose tools|`get_execution_log`|Returns the log of an execution, and its failure with the message. See <<_the_log_of_an_execution>>.
@@ -206,7 +207,8 @@ What the server offers depends on the scopes the MCP configuration allows.
 
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
-The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action`, `get_execution_log` and `lint_file` are read-only; `apply_proposal` is the only tool that writes to the project.
+The read tools are read-only, and so are the propose tools that only look something up.
+Only the apply tools write to the pipelines, workflows and metadata of the project.
 
 === Tools of other plugins
 
@@ -540,6 +542,43 @@ The XML is what `replace_transform` and `replace_action` take: an MCP client can
 For a transform or action with a secret, use `configure_transform` or `configure_action` instead, see <<_redaction>>.
 These are propose tools, not read tools, because they serve the settings, such as SQL or a URL, which the read tools never do.
 
+=== Comparing two files
+
+`compare_files` compares two pipelines, or two workflows, of the project, such as a pipeline and a copy of it that someone changed.
+It takes their paths as `path` and `otherPath`, and reads both as they are now:
+
+[source,json]
+----
+{
+  "path": "load/orders.hpl",
+  "otherPath": "load/orders-new.hpl",
+  "same": false,
+  "onlyInOtherPath": {
+    "transforms": [{"name": "Sort by day", "pluginId": "SortRows"}],
+    "hops": [{"from": "Read orders", "to": "Sort by day", "enabled": true}]
+  },
+  "renamed": [{"name": "Done", "otherName": "End"}],
+  "changed": [
+    {
+      "name": "Read orders",
+      "pluginId": "TableInput",
+      "diff": "@@ -14,7 +14,7 @@\n ...\n-  <sql>SELECT * FROM orders</sql>\n+  <sql>SELECT * FROM open_orders</sql>\n ..."
+    }
+  ]
+}
+----
+
+* `onlyInPath` and `onlyInOtherPath` hold the transforms or actions and the hops that only one of the files has.
+A hop that is enabled in one file and disabled in the other is in both.
+* `renamed` holds those with the same settings and another name.
+* `changed` holds those with the same name and other settings, with a diff from `path` to `otherPath`. The error handling of a transform is part of its settings.
+* `settings` is a diff of the rest of the files, such as the description, the parameters and the notes.
+
+Where a transform, action or note is on the canvas doesn't count, nor who saved the files, when and with which version of Hop, nor a name that follows the name of the file.
+A setting that is empty in one file and left out of the other doesn't count either.
+All diffs together have up to 50,000 characters: `settings` is cut off there, and a transform or action whose diff doesn't fit comes without it.
+A `note` says so, and `name` compares that one by itself.
+
 === New metadata objects
 
 `propose_metadata_object` proposes a new metadata object, of any type the Hop installation has, from JSON as `get_metadata_schema` describes it, for example:
@@ -603,9 +642,9 @@ A harvest stores no values, and the server redacts what it serves on top of that
 * A node whose name matches one of the *Redact patterns* of the MCP configuration, such as a variable `DB_PASSWORD`, keeps its id, label and name, and its description and properties are replaced by `[redacted]`.
 * A property or description whose name or value matches a pattern is replaced by `[redacted]`.
 * A password encoded by Hop, such as `Encrypted 2be98afc86aa7f2e4cb79ce10df90acde`, is replaced wherever it appears, with or without patterns.
-* In the diff and file of a proposal, and in the XML `get_transform` and `get_action` return, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
+* In the diff and file of a proposal, in the XML `get_transform` and `get_action` return and in the diffs of `compare_files`, the text of an XML element whose name matches a pattern, such as `<password>`, is replaced by `[redacted]`.
 In those of a new metadata object, the text value of a key that matches a pattern is, unless it only refers to variables: the person who reviews the proposal sees which variable holds the password.
-Proposals, `get_transform` and `get_action` do serve the other settings of pipelines and workflows, such as SQL; leave *Propose tools* off when an MCP client may not see those.
+Proposals, `get_transform`, `get_action` and `compare_files` do serve the other settings of pipelines and workflows, such as SQL; leave *Propose tools* off when an MCP client may not see those.
 A diff shows `[redacted, changed]` for a secret the proposal replaces by another one.
 It compares encoded passwords by what they decode to, so an unchanged password doesn't show as changed with a password encoder that encodes it differently on each save, such as AES2.
 * What the server shows in place of a secret is never written back over it.

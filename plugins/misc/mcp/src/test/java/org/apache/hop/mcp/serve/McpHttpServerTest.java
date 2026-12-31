@@ -439,8 +439,8 @@ class McpHttpServerTest {
     McpCallerProposeTools tools =
         new McpCallerProposeTools(proposeTools, new McpStdioServer().getJsonMapper());
 
-    assertEquals(8, tools.definitions().size());
-    assertEquals(8, tools.forCaller(new McpCaller("alice", Set.of(McpScope.PROPOSE))).size());
+    assertEquals(9, tools.definitions().size());
+    assertEquals(9, tools.forCaller(new McpCaller("alice", Set.of(McpScope.PROPOSE))).size());
     HopException e =
         assertThrows(
             HopException.class,
