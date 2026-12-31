@@ -20,6 +20,7 @@ package org.apache.hop.mcp.serve;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
@@ -107,6 +108,12 @@ public final class McpExecutionTools {
   private static final int READ_ATTEMPTS = 5;
 
   private static final long READ_AGAIN_MILLIS = 100;
+
+  /** How long an execution is looked for: its file is gone for a moment while Hop saves it. */
+  private static final Duration FIND_WAIT = Duration.ofMillis(400);
+
+  /** An id that no execution has. */
+  private static final String NO_EXECUTION = "none";
 
   private static final String LOCATION = "location";
   private static final String ID = "id";
@@ -556,23 +563,26 @@ public final class McpExecutionTools {
   }
 
   /**
-   * Check that a location of the project can be opened.
+   * Check that a location of the project can be read. That it can be opened says little: one that
+   * is on a server only connects to it when something is asked.
    *
    * @throws HopException when it can't be, with what a client may know of it
    */
   void requireLocation(String locationName) throws HopException {
-    read(locationName, location -> true);
+    read(locationName, location -> location.getExecution(NO_EXECUTION));
   }
 
-  /** Whether a location of the project has an execution. */
-  boolean isRecorded(String locationName, String id) throws HopException {
-    return read(locationName, location -> find(location, id) != null);
+  /** Whether a location of the project shows an execution within this time. */
+  boolean shows(String locationName, String id, Duration wait) throws HopException {
+    return read(locationName, location -> find(location, id, wait) != null);
   }
 
-  /** An execution, or null. Its file is gone for a moment each time Hop saves it. */
-  private static Execution find(IExecutionInfoLocation location, String id) throws HopException {
+  /** An execution, or null when it isn't there after this time. */
+  private static Execution find(IExecutionInfoLocation location, String id, Duration wait)
+      throws HopException {
+    long start = System.nanoTime();
     Execution execution = location.getExecution(id);
-    for (int attempt = 1; execution == null && attempt < READ_ATTEMPTS && pause(); attempt++) {
+    while (execution == null && System.nanoTime() - start < wait.toNanos() && pause()) {
       execution = location.getExecution(id);
     }
     return execution;
@@ -581,7 +591,7 @@ public final class McpExecutionTools {
   /** The execution of a pipeline or workflow with this id, when this server serves it. */
   private Execution servedExecution(IExecutionInfoLocation location, String locationName, String id)
       throws HopException {
-    Execution execution = find(location, id);
+    Execution execution = find(location, id, FIND_WAIT);
     // Another project is none of the caller's business, so its execution isn't there
     if (execution == null || !isRun(execution) || !isOfProject(execution)) {
       throw new RefusedException(

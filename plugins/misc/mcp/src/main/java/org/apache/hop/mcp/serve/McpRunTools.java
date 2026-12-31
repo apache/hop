@@ -26,6 +26,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -70,6 +75,9 @@ public final class McpRunTools implements AutoCloseable {
 
   /** How long a call waits until the execution is recorded: its transforms can have to connect. */
   static final Duration START_WAIT = Duration.ofSeconds(15);
+
+  /** How long its location gets to show an execution: a search engine needs a second for it. */
+  static final Duration SHOW_WAIT = Duration.ofSeconds(3);
 
   /** How long a call waits until an execution has stopped. */
   static final Duration STOP_WAIT = Duration.ofSeconds(10);
@@ -263,9 +271,14 @@ public final class McpRunTools implements AutoCloseable {
     String type = pipeline ? McpProposeTools.TYPE_PIPELINE : McpProposeTools.TYPE_WORKFLOW;
     try {
       // Hop runs a workflow without a word when it can't record it
-      executionTools.requireLocation(configuration.location());
+      ask(
+          configuration.location(),
+          () -> {
+            executionTools.requireLocation(configuration.location());
+            return null;
+          });
     } catch (HopException e) {
-      throw new HopException(NOTHING_STARTED + StringUtils.strip(e.getMessage()), e);
+      throw new HopException(NOTHING_STARTED + e.getMessage().strip());
     }
     McpRuns.Run run =
         runs.start(
@@ -283,16 +296,7 @@ public final class McpRunTools implements AutoCloseable {
               + ": the log of this server says why");
     }
     log.logBasic("Started " + run);
-    if (recorded && !isRecorded(configuration.location(), run)) {
-      run.stop();
-      run.awaitEnd(STOP_WAIT);
-      throw new HopException(
-          "The "
-              + type
-              + " was started, but Hop couldn't record it in execution information location '"
-              + configuration.location()
-              + "', so it is stopped: the log of this server says why");
-    }
+    boolean shown = recorded && isShown(configuration.location(), run);
     Map<String, Object> result = new LinkedHashMap<>();
     result.put(ID, run.id());
     result.put("location", configuration.location());
@@ -305,16 +309,47 @@ public final class McpRunTools implements AutoCloseable {
           "note",
           "It is still getting ready, such as connecting to a database: get_execution finds it once"
               + " that is done");
+    } else if (!shown) {
+      result.put(
+          "note",
+          "Execution information location '"
+              + configuration.location()
+              + "' doesn't show it. Either that takes longer, or Hop can't record it there: then"
+              + " the log of this server says why, and nothing else tells how it goes");
     }
     return result;
   }
 
-  /** Whether its location has it, or can't tell at the moment. */
-  private boolean isRecorded(String location, McpRuns.Run run) {
+  private boolean isShown(String location, McpRuns.Run run) {
     try {
-      return executionTools.isRecorded(location, run.id());
+      return ask(location, () -> executionTools.shows(location, run.id(), SHOW_WAIT));
     } catch (HopException e) {
-      return true;
+      // It could be read just before, and why it can't be now is logged
+      return false;
+    }
+  }
+
+  /** Ask a location something, but not wait for minutes for one that is on a silent server. */
+  private <T> T ask(String location, Callable<T> question) throws HopException {
+    FutureTask<T> answer = new FutureTask<>(question);
+    Thread thread = new Thread(answer, "mcp-location");
+    thread.setDaemon(true);
+    thread.start();
+    try {
+      return answer.get(startWait.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (TimeoutException e) {
+      throw new HopException(
+          "Execution information location '"
+              + location
+              + "' didn't answer within "
+              + startWait.toSeconds()
+              + " seconds");
+    } catch (ExecutionException e) {
+      // It is logged: with the cause, the client would get the message twice
+      throw new HopException(e.getCause().getMessage().strip());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new HopException("This server is ending");
     }
   }
 
