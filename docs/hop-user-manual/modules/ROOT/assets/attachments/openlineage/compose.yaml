@@ -1,0 +1,63 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#   http://www.apache.org/licenses/LICENSE-2.0
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+# The Marquez images are linux/amd64 only; on Apple Silicon Docker emulates them.
+name: hop-openlineage-getting-started
+services:
+  marquez-db:
+    image: postgres:14
+    environment:
+      POSTGRES_USER: marquez
+      POSTGRES_PASSWORD: marquez
+      POSTGRES_DB: marquez
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U marquez -d marquez']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  marquez:
+    image: marquezproject/marquez:0.51.1
+    platform: linux/amd64
+    ports:
+      - '127.0.0.1:15000:5000'
+    environment:
+      MARQUEZ_PORT: '5000'
+      MARQUEZ_ADMIN_PORT: '5001'
+      POSTGRES_HOST: marquez-db
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: marquez
+      POSTGRES_USER: marquez
+      POSTGRES_PASSWORD: marquez
+      SEARCH_ENABLED: 'false'
+    depends_on:
+      marquez-db:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O - http://localhost:5001/healthcheck || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  marquez-web:
+    image: marquezproject/marquez-web:0.51.1
+    platform: linux/amd64
+    ports:
+      - '127.0.0.1:13001:3000'
+    environment:
+      MARQUEZ_HOST: marquez
+      MARQUEZ_PORT: '5000'
+      WEB_PORT: '3000'
+    depends_on:
+      marquez:
+        condition: service_healthy

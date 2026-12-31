@@ -34,6 +34,57 @@ A project can point all its runs to one sink through its default run configurati
 Sinks configured with the `HOP_LINEAGE_*` variables keep working as they did, next to these: they get the lineage of every run.
 Do not configure the same place both ways, or it gets every event twice.
 
+[[choosing-a-sink]]
+== OpenLineage or DataHub
+
+Use the DataHub sink when DataHub is your catalog, and the OpenLineage sink for Marquez and other OpenLineage collectors.
+Both can run side by side.
+
+[options="header", cols="1,2,2"]
+|===
+||OpenLineage|DataHub
+
+|Sends to
+|A collector that takes OpenLineage events over HTTP, such as Marquez
+|The metadata service (GMS) of DataHub
+
+|Marketplace plugin
+|`hop-tech-openlineage`
+|`hop-tech-datahub`, which needs `hop-tech-openlineage` as well
+
+|A pipeline or workflow is identified by
+|The namespace and its name
+|Its file: the path in the project, or the full path outside a project
+
+|Datasets are listed on
+|The job of the pipeline, or the jobs of the transforms with xref:technology/openlineage/index.adoc#job-granularity[a job per transform]
+|The tasks: the transforms and actions that read and wrote them
+
+|Column lineage
+|From SQL, and from a table read to a table write in the same pipeline. Files have no column lineage.
+|The same, on the task and on the dataset
+
+|Row counts
+|Facets of the run and of its datasets
+|Properties of the run, and an operation on each dataset written
+
+|Unit test results
+|An event with a `hopUnitTest` facet
+|Assertions, on the *Quality* tab of the dataset
+
+|Publish a project without running it
+|`hop lineage-publish`
+|`hop lineage-publish`, or `hop datahub-publish` to add the documentation
+
+|Hop reads metadata back
+|No
+|Yes, through a xref:metadata-types/data-catalog.adoc[Data Catalog]
+
+|Try it on your machine
+|xref:technology/openlineage/index.adoc#local-lab[Lab with Marquez]
+|xref:technology/datahub/index.adoc#local-lab[Lab with the DataHub quickstart]
+|===
+
 == Options
 
 [options="header", cols="1,3"]
@@ -171,6 +222,49 @@ Above the table: the events waiting in the lineage hub for the sinks, and the ev
 The dialog refreshes itself every two seconds while it is open in Hop GUI.
 
 A wrong token or URL shows up as a growing *Failed attempts* and *Waiting* count with the error, while the events wait to be sent once it is fixed.
+
+[[troubleshooting]]
+== Troubleshooting
+
+A lineage problem never fails a run: `hop-run` still ends with exit code 0, so look in the log.
+A sink that starts logs `... lineage sink initialized`, and when the process ends `... sink metrics: sent=..., failed=..., rejected=..., dropped=...`.
+
+[options="header", cols="2,3,3"]
+|===
+|In the log|Cause|What to do
+
+|Nothing about lineage
+|Lineage is off for the run, or no installed sink has the id in `HOP_LINEAGE_SINK_IDS`. An unknown id is not reported.
+|Select a sink in the run configuration, or set `HOP_LINEAGE_ENABLED=Y`. The ids are `openlineage` and `datahub`; check that the plugin is installed.
+
+|`Unable to initialize lineage sinks; lineage delivery is disabled`
+|A sink set up with variables misses a setting, such as its URL. This stops all the sinks set up with variables, also the ones that are set up correctly.
+|The next lines give the reason, such as the variable that is missing. List only the sinks you use in `HOP_LINEAGE_SINK_IDS`: when it is empty, every installed sink starts.
+
+|`Connection refused`, or `cannot reach ... (ConnectException)`
+|Nothing listens on the URL. In a container or on a Hop Server, `localhost` is that container or server.
+|Use a URL that can be reached from where the pipeline runs.
+
+|A class that can't be loaded or is missing, with `DataHubLineageSink` or `OpenLineageLineageSink` in its name
+|The DataHub plugin is installed without the OpenLineage plugin, which it needs.
+|Install `hop-tech-openlineage` as well.
+
+|OpenLineage: `code: 404`
+|The path of the collector URL is wrong.
+|For Marquez, end the URL with `/api/v1/lineage`.
+
+|DataHub: `HTTP 401` and `HTTP 404` with the URL of the DataHub UI
+|The sink writes to the metadata service (GMS), not to the UI.
+|Use the GMS URL, port 8080 in the quickstart, not port 9002.
+
+|`... lineage event(s) were not delivered when the sink shut down and are lost`
+|The process ended before the collector or DataHub accepted the events.
+|Fix the error logged before it. Set a spool folder to keep the events for the next start, see xref:technology/openlineage/index.adoc#_durability[Durability].
+
+|`sent` counts events, but a file shows up as two datasets
+|The runs name files in different ways: the variable `HOP_LINEAGE_OPENLINEAGE_FILE_SPEC_NAMING` is off by default, the option of a Lineage Sink is on.
+|Use the same setting everywhere, see xref:technology/openlineage/dataset-identity.adoc[Dataset identity].
+|===
 
 == Publishing without running
 
