@@ -291,7 +291,7 @@ final class McpEdits {
            "x": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
            "y": {"type": "integer", "description": "add_%s, move_%s, add_note: position on the canvas"},
            "names": {"type": "array", "minItems": 1, "items": {"type": "string"},
-             "description": "arrange_%ss, optional: the %ss to arrange along their hops, as a block where they are now; without it, all of them. It arranges what the edits before it leave, so any x and y will do for those they add"},
+             "description": "arrange_%ss, optional: the %ss to arrange along their hops, as a block whose top-left corner is where theirs is now, so add new ones at a free place; without it, all of them, and any x and y will do for those the edits before it add"},
            "properties": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean", "array"]},
              "description": "add_%s, configure_%s: properties by their key, dotted for a nested one (file.name). A list property takes an array that replaces the whole list: an item is an object with the keys of its properties, or a value, written as in the XML of the file (get_component_schema lists them)"},
            %s"from": {"type": "string", "description": "add_hop, delete_hop, change_hop: the %s the hop starts at"},

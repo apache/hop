@@ -379,7 +379,7 @@ A `change_hop` can't change a hop that a `delete_hop` of the same list removes.
 
 `arrange_transforms` and `arrange_actions` lay out what is there by then along the hops, from left to right and without overlaps, as *Arrange transforms* and *Arrange actions* in Hop GUI do with their default settings.
 As the last edit of a list, it saves the assistant working out a place for everything it adds.
-With `names`, the rest stays where somebody put it.
+With `names`, the rest stays where somebody put it, and the block goes where the top-left corner of those is: new ones need an `x` and `y` at a free place.
 
 When an edit can't be applied, such as a hop to a transform that doesn't exist, no proposal is made and the error lists every such edit.
 When the order of the hop deletes may be why, the error says so.
