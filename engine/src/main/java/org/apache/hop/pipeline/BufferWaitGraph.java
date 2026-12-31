@@ -32,6 +32,13 @@ import org.apache.hop.core.IRowSet;
  * Follow dependencies in both directions and require a path back to the requesting writer.
  */
 public final class BufferWaitGraph {
+  private static final int MAX_TRANSITIVE_EDGES = 32;
+
+  private static final class ReadTraversal {
+    private final Map<Copy, Boolean> results = new HashMap<>();
+    private int remainingEdges = MAX_TRANSITIVE_EDGES;
+  }
+
   private record Copy(String name, int number) {
     static Copy source(IRowSet edge) {
       return new Copy(edge.getOriginTransformName(), edge.getOriginTransformCopy());
@@ -72,21 +79,60 @@ public final class BufferWaitGraph {
     return register(new Copy(transformName, copyNr), output, List.of());
   }
 
-  /** A producer blocked on another output cannot refill this input while its reader sleeps. */
+  /** A producer blocked directly or through its inputs cannot refill this input. */
   public boolean isBlockedOnOtherOutput(final IRowSet input) {
     if (adaptiveWriters == 0 || input.getOriginTransformName() == null) {
       return false;
     }
     lock.lock();
     try {
-      final var wait = singleWait(Copy.source(input));
-      return wait != null
-          && wait.output != input
-          && wait.output instanceof AdaptiveRowSet adaptive
-          && adaptive.isFull();
+      return blockedOnOtherOutput(input, null);
     } finally {
       lock.unlock();
     }
+  }
+
+  private boolean blockedOnOtherOutput(final IRowSet input, final ReadTraversal traversal) {
+    final var source = Copy.source(input);
+    if (source.name() == null) {
+      return false;
+    }
+    if (traversal != null) {
+      final var known = traversal.results.get(source);
+      if (known != null) {
+        return known;
+      }
+    }
+    final var wait = singleWait(source);
+    if (wait == null) {
+      return false;
+    }
+    if (wait.output != null) {
+      return wait.output != input
+          && wait.output instanceof AdaptiveRowSet adaptive
+          && adaptive.isFull();
+    }
+    if (wait.inputs.isEmpty()) {
+      return false;
+    }
+
+    // Cache read waits only: a writer's answer depends on which edge led to it. An in-progress
+    // read is false on a revisit (a cycle); a proven read can be shared by multiple branches.
+    final var reads = traversal == null ? new ReadTraversal() : traversal;
+    reads.results.put(source, false);
+    for (final var edge : wait.inputs) {
+      // Bound both recursion depth and total work under the lock. Without proof, keep throttling.
+      if (reads.remainingEdges-- == 0
+          || edge.isDone()
+          || edge.size() != 0
+          || !source.name().equals(edge.getDestinationTransformName())
+          || source.number() != edge.getDestinationTransformCopy()
+          || !blockedOnOtherOutput(edge, reads)) {
+        return false;
+      }
+    }
+    reads.results.put(source, true);
+    return true;
   }
 
   private Wait register(Copy copy, IRowSet output, List<IRowSet> inputs) {

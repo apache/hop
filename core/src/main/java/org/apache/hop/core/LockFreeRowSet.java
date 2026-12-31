@@ -225,19 +225,17 @@ public class LockFreeRowSet extends LockFreeRowSetPad5 implements Comparable<IRo
    * Keep the short spins for small rings. On larger rings a zero-timeout probe needs only one
    * attempt: the engine checks the wait graph and retries with a timeout if the queue was full.
    */
-  boolean putAdaptive(final Object[] row, final long time, final TimeUnit unit) {
+  boolean putAdaptive(final Object[] row, final long timeout, final TimeUnit unit) {
     if (row == null) {
       return false;
     }
     if (tryOffer(row)) {
       return true;
     }
-    final long timeout = unit == null ? timeoutPut : time;
-    final var timeoutUnit = unit == null ? TimeUnit.MILLISECONDS : unit;
     if (wakeBatch < MIN_ADAPTIVE_PARK_BATCH) {
-      return spinThenWait(row, timeout, timeoutUnit);
+      return spinThenWait(row, timeout, unit);
     }
-    return timeout > 0 && waitForSpace(row, timeout, timeoutUnit);
+    return timeout > 0 && waitForSpace(row, timeout, unit);
   }
 
   private boolean waitForSpace(final Object[] rowData, final long time, final TimeUnit tu) {

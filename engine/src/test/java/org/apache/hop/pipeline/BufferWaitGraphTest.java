@@ -21,9 +21,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.apache.hop.core.AdaptiveRowSet;
@@ -33,6 +36,7 @@ import org.apache.hop.core.LockFreeRowSet;
 import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.junit.rules.RestoreHopEnvironmentExtension;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +44,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 @ExtendWith(RestoreHopEnvironmentExtension.class)
 class BufferWaitGraphTest {
+  private static final int TRANSITIVE_EDGE_BUDGET = 32;
+
   @TempDir Path directory;
   private final RowMeta meta = new RowMeta();
 
@@ -74,6 +80,153 @@ class BufferWaitGraphTest {
         assertFalse(graph.isBlockedOnOtherOutput(sibling));
       }
       assertTrue(graph.isBlockedOnOtherOutput(sibling));
+    } finally {
+      output.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void followsOneOrTwoWaitingRelays(final boolean ring) {
+    final var graph = new BufferWaitGraph(1);
+    final var output = candidate(ring, 1, 4);
+    final var branch = edge(ring, "source", 1, "first");
+    final var first = edge(ring, "first", 0, "second");
+    final var second = edge(ring, "second", 0, "join");
+    try (final var writer = graph.writing("source", 1, output);
+        final var firstReader = graph.reading("first", 0, List.of(branch));
+        final var secondReader = graph.reading("second", 0, List.of(first))) {
+      assertFalse(graph.isBlockedOnOtherOutput(second)); // The output has room.
+      assertTrue(output.putRow(meta, new Object[] {0L}));
+      assertTrue(graph.isBlockedOnOtherOutput(first));
+      assertTrue(graph.isBlockedOnOtherOutput(second));
+      try (final var concurrent = graph.reading("first", 0, List.of(branch))) {
+        assertFalse(graph.isBlockedOnOtherOutput(second));
+      }
+      output.getRowImmediate();
+      assertFalse(graph.isBlockedOnOtherOutput(second));
+    } finally {
+      output.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void requiresEveryReadAlternativeEvenWhenPathsShareAProducer(final boolean ring) {
+    final var graph = new BufferWaitGraph(1);
+    final var output = candidate(ring, 1, 4);
+    final var branch = edge(ring, "source", 1, "relay");
+    final var left = edge(ring, "relay", 0, "merge");
+    final var right = edge(ring, "relay", 0, "merge");
+    final var alternative = edge(ring, "source", 0, "merge");
+    final var merged = edge(ring, "merge", 0, "reader");
+    try (final var writer = graph.writing("source", 1, output);
+        final var relay = graph.reading("relay", 0, List.of(branch))) {
+      assertTrue(output.putRow(meta, new Object[] {0L}));
+      try (final var merge = graph.reading("merge", 0, List.of(left, alternative))) {
+        assertFalse(graph.isBlockedOnOtherOutput(merged));
+      }
+      try (final var merge = graph.reading("merge", 0, List.of(left, right))) {
+        assertTrue(graph.isBlockedOnOtherOutput(merged));
+        assertTrue(right.putRow(meta, new Object[] {1L}));
+        assertFalse(graph.isBlockedOnOtherOutput(merged));
+        right.getRowImmediate();
+        right.setDone();
+        assertFalse(graph.isBlockedOnOtherOutput(merged));
+      }
+    } finally {
+      output.close();
+    }
+  }
+
+  @Test
+  void checksEachAlternativeIndependentlyWhenTheyShareAWriter() {
+    final var graph = new BufferWaitGraph(1);
+    final var output = mock(AdaptiveRowSet.class);
+    when(output.getOriginTransformName()).thenReturn("source");
+    when(output.getOriginTransformCopy()).thenReturn(1);
+    when(output.getDestinationTransformName()).thenReturn("join");
+    // Model an empty read snapshot followed by a full queue. The same-output edge
+    // must not count as blocked on another output, even when its sibling does.
+    when(output.isFull()).thenReturn(true);
+    final var sibling = edge(false, "source", 1, "join");
+    final var downstream = edge(false, "join", 0, "reader");
+    try (final var writer = graph.writing("source", 1, output)) {
+      try (final var reader = graph.reading("join", 0, List.of(sibling, output))) {
+        assertFalse(graph.isBlockedOnOtherOutput(downstream));
+      }
+      try (final var reader = graph.reading("join", 0, List.of(output, sibling))) {
+        assertFalse(graph.isBlockedOnOtherOutput(downstream));
+      }
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void keepsThrottlingWhenAReadChainExceedsTheEdgeBudget(final boolean ring) {
+    final var graph = new BufferWaitGraph(1);
+    final var output = candidate(ring, 1, 4);
+    final var waits = new ArrayList<BufferWaitGraph.Wait>();
+    try (final var writer = graph.writing("source", 1, output)) {
+      assertTrue(output.putRow(meta, new Object[] {0L}));
+      var input = edge(ring, "source", 1, "relay0");
+      for (int i = 0; i < TRANSITIVE_EDGE_BUDGET; i++) {
+        final var relay = "relay" + i;
+        waits.add(graph.reading(relay, 0, List.of(input)));
+        input = edge(ring, relay, 0, "relay" + (i + 1));
+      }
+      assertTrue(graph.isBlockedOnOtherOutput(input));
+      final var lastRelay = "relay" + TRANSITIVE_EDGE_BUDGET;
+      try (final var reader = graph.reading(lastRelay, 0, List.of(input))) {
+        assertFalse(graph.isBlockedOnOtherOutput(edge(ring, lastRelay, 0, "reader")));
+      }
+    } finally {
+      waits.forEach(BufferWaitGraph.Wait::close);
+      output.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void sharesTheEdgeBudgetAcrossReadAlternatives(final boolean ring) {
+    final var graph = new BufferWaitGraph(1);
+    final var output = candidate(ring, 1, 4);
+    final var relayInputs = new ArrayList<IRowSet>();
+    final var joinInputs = new ArrayList<IRowSet>();
+    for (int i = 0; i < TRANSITIVE_EDGE_BUDGET / 2; i++) {
+      relayInputs.add(edge(ring, "source", 1, "relay"));
+      joinInputs.add(edge(ring, "relay", 0, "join"));
+    }
+    final var downstream = edge(ring, "join", 0, "reader");
+    try (final var writer = graph.writing("source", 1, output);
+        final var relay = graph.reading("relay", 0, relayInputs)) {
+      assertTrue(output.putRow(meta, new Object[] {0L}));
+      try (final var join = graph.reading("join", 0, joinInputs)) {
+        assertTrue(graph.isBlockedOnOtherOutput(downstream));
+      }
+      // Even alternatives that hit a memoized read result must spend an edge.
+      joinInputs.add(edge(ring, "relay", 0, "join"));
+      try (final var join = graph.reading("join", 0, joinInputs)) {
+        assertFalse(graph.isBlockedOnOtherOutput(downstream));
+      }
+    } finally {
+      output.close();
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void aReadCycleDoesNotProveUpstreamBackpressure(final boolean ring) {
+    final var graph = new BufferWaitGraph(1);
+    final var output = candidate(ring, 1, 4);
+    final var branch = edge(ring, "source", 1, "first");
+    final var first = edge(ring, "first", 0, "second");
+    final var second = edge(ring, "second", 0, "first");
+    try (final var writer = graph.writing("source", 1, output);
+        final var firstReader = graph.reading("first", 0, List.of(branch, second));
+        final var secondReader = graph.reading("second", 0, List.of(first))) {
+      assertTrue(output.putRow(meta, new Object[] {0L}));
+      assertFalse(graph.isBlockedOnOtherOutput(first));
     } finally {
       output.close();
     }

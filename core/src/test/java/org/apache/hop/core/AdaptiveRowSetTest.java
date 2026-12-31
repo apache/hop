@@ -23,6 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 import java.io.DataOutputStream;
 import java.nio.file.Files;
@@ -37,12 +39,99 @@ import org.apache.hop.core.row.RowMeta;
 import org.apache.hop.core.row.value.ValueMetaInteger;
 import org.apache.hop.core.row.value.ValueMetaString;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class AdaptiveRowSetTest {
 
   @TempDir Path directory;
+
+  @ParameterizedTest
+  @CsvSource({", 15, 50", "invalid, 15, 50", "37, 37, 37", "0, 0, 0"})
+  @ResourceLock(Resources.SYSTEM_PROPERTIES)
+  void putRowUsesConfiguredTimeout(
+      final String override, final int adaptiveMillis, final int plainMillis)
+      throws ReflectiveOperationException {
+    final var key = Const.HOP_ROWSET_PUT_TIMEOUT;
+    final var previous = System.getProperty(key);
+    try {
+      if (override == null) {
+        System.clearProperty(key);
+      } else {
+        System.setProperty(key, override);
+      }
+      final var limits = new AdaptiveRowSet.Limits(2, 0, 0, 50);
+      final var meta = new RowMeta();
+      meta.addValueMeta(new ValueMetaInteger("sequence"));
+      final var row = new Object[] {1L};
+      // Observe the timeout at the backend boundary without measuring a wait.
+      final var backendField = AdaptiveRowSet.class.getDeclaredField("queue");
+      backendField.setAccessible(true);
+      for (final boolean lockFree : new boolean[] {false, true}) {
+        final var queue = new AdaptiveRowSet(2, lockFree, directory.toString(), limits);
+        try {
+          final var backend = spy((IRowSet) backendField.get(queue));
+          backendField.set(queue, backend);
+          assertTrue(queue.putRow(meta, row));
+          if (lockFree) {
+            verify((LockFreeRowSet) backend)
+                .putAdaptive(row, adaptiveMillis, TimeUnit.MILLISECONDS);
+          } else {
+            verify(backend).putRowWait(null, row, adaptiveMillis, TimeUnit.MILLISECONDS);
+          }
+          assertSame(row, queue.getRowImmediate());
+        } finally {
+          queue.close();
+        }
+      }
+      final var blocking = spy(new BlockingRowSet(2));
+      final var lockFree = spy(new LockFreeRowSet(2));
+      assertTrue(blocking.putRow(meta, row));
+      assertTrue(lockFree.putRow(meta, row));
+      verify(blocking).putRowWait(meta, row, plainMillis, TimeUnit.MILLISECONDS);
+      verify(lockFree).putRowWait(meta, row, plainMillis, TimeUnit.MILLISECONDS);
+    } finally {
+      if (previous == null) {
+        System.clearProperty(key);
+      } else {
+        System.setProperty(key, previous);
+      }
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void explicitPutsDoNotSpendReliefCredit(final boolean lockFree) {
+    final var meta = new RowMeta();
+    meta.addValueMeta(new ValueMetaInteger("sequence"));
+    final var queue =
+        new AdaptiveRowSet(
+            2, lockFree, directory.toString(), new AdaptiveRowSet.Limits(4, 0, 3, 50));
+    try {
+      assertTrue(queue.putRow(meta, new Object[] {0L}));
+      assertTrue(queue.putRow(meta, new Object[] {1L}));
+      assertTrue(queue.relieve(true));
+      assertTrue(queue.hasReliefCredit());
+      assertTrue(queue.putRowWait(meta, new Object[] {2L}, 0, TimeUnit.MILLISECONDS));
+      assertTrue(queue.putRowWait(meta, new Object[] {3L}, 0, TimeUnit.MILLISECONDS));
+
+      final var next = new Object[] {4L};
+      assertFalse(queue.putRowWait(meta, next, 0, TimeUnit.MILLISECONDS));
+      assertFalse(queue.putRowWait(meta, next, 1, TimeUnit.NANOSECONDS));
+      assertEquals(2, queue.getRelievedRows());
+      assertTrue(queue.putRow(meta, next));
+      assertEquals(3, queue.getRelievedRows());
+      for (long i = 0; i < 5; i++) {
+        assertEquals(i, queue.getRowImmediate()[0]);
+      }
+      assertNull(queue.getRowImmediate());
+    } finally {
+      queue.close();
+    }
+  }
 
   @ParameterizedTest
   @ValueSource(booleans = {true, false})

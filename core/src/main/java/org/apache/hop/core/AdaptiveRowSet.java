@@ -31,7 +31,13 @@ import org.apache.hop.core.row.IRowMeta;
 public final class AdaptiveRowSet extends BaseRowSet {
   private static final Object TAGGED_ROW = new Object();
 
+  // Same HOP_ROWSET_PUT_TIMEOUT property, but a shorter default lets full adaptive queues
+  // recheck cycles in time to spill. Shorter waits increase wakeups and CPU under sustained
+  // backpressure.
+  private static final int DEFAULT_PUT_TIMEOUT_MILLIS = 15;
+
   private final IRowSet queue;
+  private final int timeoutPut;
   private final int capacity;
   private final int lowWaterRows;
   private final String directory;
@@ -74,6 +80,8 @@ public final class AdaptiveRowSet extends BaseRowSet {
     this.lowWaterRows = (int) ((long) capacity * limits.lowWaterPercent() / 100);
     this.directory = directory;
     this.limits = limits;
+    timeoutPut =
+        Const.toInt(System.getProperty(Const.HOP_ROWSET_PUT_TIMEOUT), DEFAULT_PUT_TIMEOUT_MILLIS);
     queue = lockFree ? new LockFreeRowSet(capacity) : new BlockingRowSet(capacity);
   }
 
@@ -190,7 +198,7 @@ public final class AdaptiveRowSet extends BaseRowSet {
     if (remaining > 0 && isFull()) {
       relieve(false);
     }
-    return put(meta, row, 0, null);
+    return put(meta, row, timeoutPut, TimeUnit.MILLISECONDS);
   }
 
   @Override
@@ -233,7 +241,7 @@ public final class AdaptiveRowSet extends BaseRowSet {
     if (queue instanceof LockFreeRowSet ring) {
       return ring.putAdaptive(entry, timeout, unit);
     }
-    return unit == null ? queue.putRow(null, entry) : queue.putRowWait(null, entry, timeout, unit);
+    return queue.putRowWait(null, entry, timeout, unit);
   }
 
   private static boolean isTagged(Object[] row) {

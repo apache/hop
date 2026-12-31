@@ -938,8 +938,8 @@ public class Const {
    * The name of the variable that optionally contains an alternative rowset put timeout (in ms).
    * This only makes a difference for extremely short lived pipelines.
    */
+  // Leave the startup value blank so each rowset can supply its own default.
   @Variable(
-      value = "50",
       description =
           "The name of the variable that optionally contains an alternative rowset put timeout (in ms). This only makes a difference for extremely short lived pipelines.")
   public static final String HOP_ROWSET_PUT_TIMEOUT = "HOP_ROWSET_PUT_TIMEOUT";

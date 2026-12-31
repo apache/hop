@@ -88,6 +88,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -882,9 +883,9 @@ class BaseTransformTest {
   }
 
   @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void onlySkipThrottlingWhileTheProducerIsBlockedOnAnotherOutput(final boolean specific)
-      throws Exception {
+  @CsvSource({"false, false", "true, false", "false, true", "true, true"})
+  void onlySkipThrottlingWhileTheProducerIsBlockedOnAnotherOutput(
+      final boolean specific, final boolean relay) throws Exception {
     final var graph = new BufferWaitGraph(1);
     doReturn(graph).when(mockHelper.pipeline).getBufferWaitGraph();
     doReturn(10000).when(mockHelper.pipeline).getRowSetSize();
@@ -898,7 +899,9 @@ class BaseTransformTest {
             mockHelper.pipelineMeta,
             mockHelper.pipeline);
     final var input = new BlockingRowSet(4);
-    input.setThreadNameFromToCopy("source", 0, "reader", 0);
+    input.setThreadNameFromToCopy(relay ? "relay" : "source", 0, "reader", 0);
+    final var upstream = new BlockingRowSet(1);
+    upstream.setThreadNameFromToCopy("source", 0, "relay", 0);
     final var meta = new RowMeta();
     meta.addValueMeta(new ValueMetaInteger("sequence"));
     for (long i = 1; i <= 4; i++) {
@@ -913,7 +916,8 @@ class BaseTransformTest {
       assertTrue(other.putRow(meta, new Object[] {0L}));
       assertEquals(1L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
       sleep.verify(() -> Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS));
-      try (final var wait = graph.writing("source", 0, other)) {
+      try (final var wait = graph.writing("source", 0, other);
+          final var read = relay ? graph.reading("relay", 0, List.of(upstream)) : null) {
         assertEquals(2L, (specific ? reader.handleGetRowFrom(input) : reader.getRow())[0]);
         sleep.verify(() -> Uninterruptibles.sleepUninterruptibly(1, TimeUnit.MILLISECONDS));
         other.getRowImmediate();
