@@ -26,9 +26,13 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -212,25 +216,30 @@ public class ConfigDocGenerator {
     }
 
     Map<String, String> missing = new TreeMap<>();
-    try (Stream<Path> walk = Files.walk(root)) {
-      for (Path index : walk.filter(ConfigDocGenerator::isModuleIndex).toList()) {
-        Path classes = index.getParent().getParent();
-        Source source = Source.of(classes);
-        if (source == null) continue;
-        Index jandex;
-        try (InputStream in = source.open(JANDEX_INDEX)) {
-          if (in == null) continue;
-          jandex = new IndexReader(in).read();
-        } catch (Exception e) {
+    for (final Path classes : findModuleClasses(root)) {
+      final var source = Source.of(classes);
+      if (source == null) {
+        continue;
+      }
+      final Index jandex;
+      try (InputStream in = source.open(JANDEX_INDEX)) {
+        if (in == null) {
           continue;
         }
-        for (AnnotationInstance ai : jandex.getAnnotations(CONFIG_PLUGIN)) {
-          if (ai.target().kind() != AnnotationTarget.Kind.CLASS) continue;
-          String id = str(ai, "id", "");
-          if (known.contains(id) || !hasPerspectiveWidgets(ai.target().asClass())) continue;
-          // target/classes/META-INF/jandex.idx -> the module directory
-          missing.put(id, root.relativize(classes.getParent().getParent()).toString());
+        jandex = new IndexReader(in).read();
+      } catch (Exception e) {
+        continue;
+      }
+      for (final AnnotationInstance ai : jandex.getAnnotations(CONFIG_PLUGIN)) {
+        if (ai.target().kind() != AnnotationTarget.Kind.CLASS) {
+          continue;
         }
+        final var id = str(ai, "id", "");
+        if (known.contains(id) || !hasPerspectiveWidgets(ai.target().asClass())) {
+          continue;
+        }
+        // target/classes -> the module directory
+        missing.put(id, root.relativize(classes.getParent().getParent()).toString());
       }
     }
     if (missing.isEmpty()) return;
@@ -248,9 +257,36 @@ public class ConfigDocGenerator {
     throw new IllegalStateException(message.toString());
   }
 
-  /** target/classes/META-INF/jandex.idx under some module of this tree. */
-  static boolean isModuleIndex(Path path) {
-    return path.endsWith(Paths.get("target", "classes", "META-INF", "jandex.idx"));
+  private static List<Path> findModuleClasses(final Path root) throws IOException {
+    final List<Path> moduleClasses = new ArrayList<>();
+    Files.walkFileTree(
+        root,
+        new SimpleFileVisitor<>() {
+          @Override
+          public FileVisitResult preVisitDirectory(
+              final Path dir, final BasicFileAttributes attrs) {
+            if (!dir.endsWith("target")) {
+              return FileVisitResult.CONTINUE;
+            }
+            // Probe the index directly. Other modules may be creating or removing temporary
+            // directories such as target/surefire while the generator is running.
+            final var classes = dir.resolve("classes");
+            if (Files.isRegularFile(classes.resolve(JANDEX_INDEX))) {
+              moduleClasses.add(classes);
+            }
+            return FileVisitResult.SKIP_SUBTREE;
+          }
+
+          @Override
+          public FileVisitResult visitFileFailed(final Path path, final IOException error)
+              throws IOException {
+            if (!path.equals(root) && error instanceof NoSuchFileException) {
+              return FileVisitResult.CONTINUE;
+            }
+            throw error;
+          }
+        });
+    return moduleClasses;
   }
 
   /** Whether the class puts any widget on the configuration perspective. */
