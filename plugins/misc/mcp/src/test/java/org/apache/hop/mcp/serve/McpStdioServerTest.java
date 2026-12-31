@@ -211,6 +211,8 @@ class McpStdioServerTest {
               Map.entry(McpProposeTools.LIST_PROPOSALS, true),
               Map.entry(McpFileTools.GET_TRANSFORM, true),
               Map.entry(McpFileTools.GET_ACTION, true),
+              Map.entry(McpTextTools.SEARCH_FILES, true),
+              Map.entry(McpTextTools.GET_FILE, true),
               Map.entry(McpExecutionTools.GET_EXECUTION_LOG, true)),
           readOnly);
 

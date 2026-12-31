@@ -299,7 +299,8 @@ def main():
                         "validate_file", "list_executions", "get_execution",
                         "propose_pipeline_change", "propose_workflow_change",
                         "propose_metadata_object", "get_proposal", "list_proposals",
-                        "get_transform", "get_action", "get_execution_log"],
+                        "get_transform", "get_action", "search_files", "get_file",
+                        "get_execution_log"],
               "a token with hop.read and hop.propose gets the read and propose tools: %s" % tools)
 
         error, text = call_as(reader, "list_proposals", {})
@@ -340,7 +341,8 @@ def main():
         tools = [tool["name"] for tool in result(status, body, "tools/list")["tools"]]
         check(tools == ["propose_pipeline_change", "propose_workflow_change",
                         "propose_metadata_object", "get_proposal", "list_proposals",
-                        "get_transform", "get_action", "get_execution_log", "apply_proposal",
+                        "get_transform", "get_action", "search_files", "get_file",
+                        "get_execution_log", "apply_proposal",
                         "reject_proposal"],
               "a token with hop.propose and hop.apply gets the propose and apply tools: %s" % tools)
         error, text = call_as(alice, "apply_proposal", {"id": proposal.get("id")})

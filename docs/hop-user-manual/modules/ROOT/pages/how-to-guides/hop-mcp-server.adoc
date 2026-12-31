@@ -219,7 +219,7 @@ See xref:hop-tools/hop-mcp.adoc#_proposals[Proposals] and xref:hop-tools/hop-mcp
 * Every result is redacted: properties and variables whose names or values match the *Redact patterns* of the MCP configuration (`*PASSWORD*,*TOKEN*,*SECRET*` by default) come back as `[redacted]`, and so do passwords Hop encoded.
 * Files that match *Excluded files* are not harvested, read or changed.
 
-With the *Propose tools* on, the assistant does see the settings of pipelines and workflows, such as SQL and URLs, and the logs of their executions, which can hold data.
+With the *Propose tools* on, the assistant does see the settings of pipelines and workflows, such as SQL and URLs, the scripts and documentation of the project, and the logs of executions, which can hold data.
 Redaction goes by name and by Hop's encoded passwords: a secret anywhere else, such as a password in a SQL statement, a URL or a description, is served.
 Keep secrets in variables whose names match a pattern, and leave the *Propose tools* off when the assistant may not see the settings or the logs.
 

@@ -28,10 +28,12 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.hop.core.encryption.Encr;
 import org.apache.hop.core.encryption.HopTwoWayPasswordEncoder;
 import org.apache.hop.core.encryption.ITwoWayPasswordEncoder;
+import org.apache.hop.core.util.CredentialRedactor;
 import org.apache.hop.core.util.StringUtil;
 import org.apache.hop.core.util.Utils;
 import org.apache.hop.core.variables.IVariables;
@@ -442,5 +444,33 @@ public final class McpRedactor {
       alternatives.add(Pattern.quote(prefix));
     }
     return Pattern.compile("(?:" + String.join("|", alternatives) + ")[0-9A-Za-z+/=]+");
+  }
+
+  /**
+   * The values that no log or message may show: those of the variables whose names say they are
+   * credentials, and of the others whose names match a redact pattern, except for flags such as
+   * {@code true}.
+   */
+  Set<String> secretValues(IVariables variables) {
+    Set<String> secrets = CredentialRedactor.secretValuesOf(variables);
+    for (String name : variables.getVariableNames()) {
+      String value = variables.getVariable(name);
+      if (value != null
+          && matches(name)
+          && !CredentialRedactor.isSensitiveName(name)
+          && BooleanUtils.toBooleanObject(value) == null) {
+        secrets.add(value);
+      }
+    }
+    return secrets;
+  }
+
+  /**
+   * A log or a message without credentials.
+   *
+   * @param secrets values it may not show, see {@link #secretValues}
+   */
+  String redactLog(String text, Set<String> secrets) {
+    return redactXml(CredentialRedactor.redact(text, secrets));
   }
 }

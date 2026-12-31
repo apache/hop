@@ -100,6 +100,9 @@ public final class McpProposeTools {
   /** get_transform and get_action: what an edit of an existing transform or action starts from. */
   private final McpFileTools fileTools;
 
+  /** search_files and get_file: they serve the settings of pipelines and workflows too. */
+  private final McpTextTools textTools;
+
   /** get_execution_log: what a run logged can quote the settings these tools serve. */
   private final McpExecutionTools executionTools;
 
@@ -172,6 +175,7 @@ public final class McpProposeTools {
     this.proposals = proposals;
     this.fileTools =
         new McpFileTools(projectHome, excludedFiles, variables, metadataProvider, redactor);
+    this.textTools = new McpTextTools(projectHome, excludedFiles, variables, redactor);
     this.executionTools =
         new McpExecutionTools(projectHome, excludedFiles, variables, metadataProvider, redactor);
     this.owner = null;
@@ -186,6 +190,7 @@ public final class McpProposeTools {
     this.redactor = tools.redactor;
     this.proposals = tools.proposals;
     this.fileTools = tools.fileTools;
+    this.textTools = tools.textTools;
     this.executionTools = tools.executionTools;
     this.owner = owner;
     this.projectName = tools.projectName;
@@ -307,6 +312,7 @@ public final class McpProposeTools {
             redactor,
             arguments -> listProposals()));
     tools.addAll(fileTools.specifications(jsonMapper));
+    tools.addAll(textTools.specifications(jsonMapper));
     tools.add(executionTools.logSpecification(jsonMapper));
     return tools;
   }

@@ -492,6 +492,63 @@
       "openWorldHint" : false
     }
   }, {
+    "name" : "search_files",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "text" : {
+          "type" : "string",
+          "minLength" : 1
+        },
+        "path" : {
+          "type" : "string",
+          "description" : "Only this file or folder, relative to the project home, such as load"
+        },
+        "limit" : {
+          "type" : "integer",
+          "minimum" : 1,
+          "maximum" : 200,
+          "description" : "The most matches to return, 50 by default"
+        }
+      },
+      "required" : [ "text" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
+    "name" : "get_file",
+    "inputSchema" : {
+      "type" : "object",
+      "properties" : {
+        "path" : {
+          "type" : "string",
+          "description" : "The file, relative to the project home, such as sql/orders.sql"
+        },
+        "offset" : {
+          "type" : "integer",
+          "minimum" : 0,
+          "description" : "Skip this many lines, none by default"
+        },
+        "limit" : {
+          "type" : "integer",
+          "minimum" : 1,
+          "maximum" : 5000,
+          "description" : "The most lines to return, 1000 by default"
+        }
+      },
+      "required" : [ "path" ]
+    },
+    "annotations" : {
+      "readOnlyHint" : true,
+      "destructiveHint" : false,
+      "idempotentHint" : true,
+      "openWorldHint" : false
+    }
+  }, {
     "name" : "get_execution_log",
     "inputSchema" : {
       "type" : "object",

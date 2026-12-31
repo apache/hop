@@ -197,6 +197,8 @@ What the server offers depends on the scopes the MCP configuration allows.
 |Propose tools|`list_proposals`|Lists the proposals the server keeps.
 |Propose tools|`get_transform`|Returns the XML of one transform of a pipeline of the project as it is now, as `replace_transform` takes it. See <<_reading_a_transform_or_action>>.
 |Propose tools|`get_action`|The same for an action of a workflow, as `replace_action` takes it.
+|Propose tools|`search_files`|Finds where the project uses a text, such as a column or a URL. See <<_finding_a_text_in_the_project>>.
+|Propose tools|`get_file`|Returns a pipeline or workflow as a whole, or a script or documentation of the project.
 |Propose tools|`get_execution_log`|Returns the log of an execution, and its failure with the message. See <<_the_log_of_an_execution>>.
 |Propose tools|`lint_file`|Lints a pipeline, workflow or metadata file of the project, or the file as one of the caller's proposals would leave it, with the project's lint rules and Hop's static checks. Runs nothing the file holds and connects to nothing. Offered when the Lint plugin is installed. See xref:hop-tools/hop-lint.adoc#_agents[hop lint].
 |Apply tools|`apply_proposal`|Writes a proposal to the project by id. See <<_applying_a_proposal>>.
@@ -205,7 +207,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 
 *Read tools* is on by default, *Propose tools* and *Apply tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
-The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action`, `get_execution_log` and `lint_file` are read-only; `apply_proposal` is the only tool that writes to the project.
+The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action`, `search_files`, `get_file`, `get_execution_log` and `lint_file` are read-only; `apply_proposal` is the only tool that writes to the project.
 
 === Tools of other plugins
 
@@ -523,6 +525,38 @@ The XML is what `replace_transform` and `replace_action` take: an MCP client can
 For a transform or action with a secret, use `configure_transform` or `configure_action` instead, see <<_redaction>>.
 These are propose tools, not read tools, because they serve the settings, such as SQL or a URL, which the read tools never do.
 
+=== Finding a text in the project
+
+The harvest keeps no settings, so `search_nodes` can't tell where a column is used, or a URL.
+`search_files` looks for a `text` in the files themselves, ignoring case:
+
+[source,json]
+----
+{
+  "matches": [
+    {
+      "path": "subject/load-orders.hpl",
+      "part": "transform 'Read orders' (TableInput)",
+      "property": "sql",
+      "text": "SELECT order_id, customer_id"
+    },
+    {
+      "path": "sql/report.sql",
+      "line": 12,
+      "text": "GROUP BY customer_id"
+    }
+  ]
+}
+----
+
+A match is a line of a setting of a pipeline or workflow, with the transform or action that has it, or a line of a script or documentation: a file that ends in `.sql`, `.sh`, `.bat`, `.ps1`, `.py`, `.js`, `.md` or `.adoc`.
+A `path` limits the search to a file or folder, and `limit` is the most matches it returns, 50 by default.
+
+`get_file` returns one of those files, or a pipeline or workflow as a whole, a thousand lines at a time by default.
+
+Neither serves the metadata, configuration and data files of the project, hidden files, or *Excluded files*.
+Secrets are left out before the search, so a search can't tell what one is.
+
 === New metadata objects
 
 `propose_metadata_object` proposes a new metadata object, of any type the Hop installation has, from JSON as `get_metadata_schema` describes it, for example:
@@ -611,7 +645,7 @@ Over HTTP a caller is who its access token says it is, and the scopes of the tok
 What each scope gives:
 
 * *Read tools*: the names, descriptions and types the harvest stored, the schemas of the metadata types, what `validate_file` finds in a file of the project, and when its pipelines and workflows ran, with their status, row counts and the kind of a failure. No settings of transforms or actions.
-* *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals and the XML of `get_transform` and `get_action`, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
+* *Propose tools*: the settings of pipelines and workflows as well, such as SQL and URLs, in diffs, proposals, what `search_files` finds and the XML of `get_transform`, `get_action` and `get_file`, the scripts and documentation of the project, and in the findings of `lint_file`, which can quote a setting, and what their executions logged, which can hold data. Nothing is written, and nothing a proposal holds is run.
 * *Apply tools*: `apply_proposal` writes a proposal to the project.
 
 The files of the project are named by a path relative to the project home.

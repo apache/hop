@@ -40,7 +40,7 @@ READ_TOOLS = ["list_nodes", "get_node", "search_nodes", "get_component_schema", 
               "validate_file", "list_executions", "get_execution"]
 PROPOSE_TOOLS = ["propose_pipeline_change", "propose_workflow_change", "propose_metadata_object",
                  "get_proposal", "list_proposals", "get_transform", "get_action",
-                 "get_execution_log"]
+                 "search_files", "get_file", "get_execution_log"]
 APPLIED_CONNECTION = "mcp-applied-connection"
 
 failures = []
@@ -417,6 +417,25 @@ def read_parts(client):
                                  {"path": "../mcp/subject/run-load.hwf", "name": "Start"})
     check(error and "leave the project home" in message,
           "get_action refuses a path outside the project home: %s" % message)
+
+    # What the harvest doesn't have: where a text is used
+    error, found = client.call("search_files", {"text": "from orders"})
+    check(not error and {"path": "subject/load-orders.hpl",
+                         "part": "transform 'Read orders' (TableInput)", "property": "sql",
+                         "text": "SELECT * FROM orders WHERE token = '${WAREHOUSE_PASSWORD}'"}
+          in found["matches"]
+          and not any(match["path"].startswith("archive/") for match in found["matches"]),
+          "search_files finds the SQL of Read orders: %s" % found)
+    error, found = client.call("search_files", {"text": "%s", "path": "serve"})
+    check(not error and found["matches"] and found.get("more") is True
+          and all(match["path"].endswith(".py") and match["line"] > 0 for match in found["matches"]),
+          "and lines of scripts: %s" % str(found)[:300])
+    error, whole = client.call("get_file", {"path": "subject/load-orders.hpl"})
+    check(not error and whole["lines"] == whole["total"] and "<name>Read orders</name>" in whole["text"]
+          and "<name>Done</name>" in whole["text"],
+          "get_file returns the whole pipeline: %s" % str(whole)[:300])
+    error, message = client.call("get_file", {"path": "metadata/rdbms/warehouse.json"})
+    check(error and "isn't served" in message, "but no metadata: %s" % message)
 
 
 def executions(client):
