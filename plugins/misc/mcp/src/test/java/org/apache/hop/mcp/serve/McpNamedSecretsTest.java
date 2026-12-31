@@ -42,6 +42,7 @@ class McpNamedSecretsTest {
       textBlock =
           """
           export DB_PASSWORD="s3 cr3t"              -> export DB_PASSWORD="********"
+          export KEY_PASSPHRASE="s3cr3t"            -> export KEY_PASSPHRASE="********"
           connect(password="s3cr3t", token='s3cr3t') -> connect(password="********", token='********')
           password = "s3cr3t"                       -> password = "********"
           const apiKey = `s3cr3t`;                  -> const apiKey = `********`;
