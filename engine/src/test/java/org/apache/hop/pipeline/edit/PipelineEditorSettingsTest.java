@@ -457,6 +457,12 @@ class PipelineEditorSettingsTest {
     assertEquals("The region to load", saved.getParameterDescription("REGION"));
     assertEquals("The day", saved.getParameterDescription("DATE"));
 
+    apply(new SetParameter("REGION", "", null), new SetParameter("DATE", null, ""));
+    saved = reloaded();
+    assertEquals("", saved.getParameterDefault("REGION"));
+    assertEquals("The region to load", saved.getParameterDescription("REGION"));
+    assertEquals("", saved.getParameterDescription("DATE"));
+
     apply(new DeleteParameter("DATE"));
     assertEquals(List.of("REGION"), Arrays.asList(reloaded().listParameters()));
     assertTrue(refused(new DeleteParameter("DATE")).contains("DATE"));

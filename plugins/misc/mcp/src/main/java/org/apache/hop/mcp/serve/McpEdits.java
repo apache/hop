@@ -505,6 +505,13 @@ final class McpEdits {
         } else {
           text = property == null ? null : property.toString();
         }
+        if (StringUtils.isEmpty(text)) {
+          // The editor skips it, and nothing would say so
+          throw error(
+              "property '"
+                  + entry.getKey()
+                  + "' is empty, and an edit can't empty one: leave it out to keep what it has");
+        }
         properties.put(String.valueOf(entry.getKey()), text);
       }
       if (required && properties.isEmpty()) {

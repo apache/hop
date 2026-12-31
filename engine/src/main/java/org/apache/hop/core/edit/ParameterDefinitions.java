@@ -33,8 +33,8 @@ public final class ParameterDefinitions {
   /**
    * Set a parameter, which is added when it isn't there.
    *
-   * @param defaultValue its default value; null keeps the one it has
-   * @param description what it is for; null keeps what it has
+   * @param defaultValue its default value, which can be empty; null keeps the one it has
+   * @param description what it is for, which can be empty; null keeps what it has
    */
   public static void set(
       INamedParameterDefinitions parameters, String name, String defaultValue, String description)
@@ -44,8 +44,8 @@ public final class ParameterDefinitions {
     definitions.put(
         name,
         new Definition(
-            Const.NVL(defaultValue, Const.NVL(old.defaultValue(), "")),
-            Const.NVL(description, Const.NVL(old.description(), ""))));
+            defaultValue != null ? defaultValue : Const.NVL(old.defaultValue(), ""),
+            description != null ? description : Const.NVL(old.description(), "")));
     write(parameters, definitions);
   }
 

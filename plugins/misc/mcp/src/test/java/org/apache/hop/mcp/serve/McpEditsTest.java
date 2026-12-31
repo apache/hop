@@ -193,6 +193,10 @@ class McpEditsTest {
         "'properties' is empty",
         true);
     assertRefused(
+        "[{\"op\": \"configure_transform\", \"name\": \"a\", \"properties\": {\"sql\": \"\"}}]",
+        "property 'sql' is empty",
+        true);
+    assertRefused(
         "[{\"op\": \"change_hop\", \"from\": \"a\", \"to\": \"b\"}]",
         "'enabled' is required",
         true);
