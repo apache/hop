@@ -25,8 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -68,6 +70,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
@@ -476,6 +479,12 @@ class UserFileTransferTest {
         IOException.class,
         () ->
             UserFileTransfer.validateUploadedFile(directory, directory.toString(), CONTENT.length));
+    assertThrows(
+        IOException.class,
+        () -> UserFileTransfer.validateUploadedFile(directory, null, CONTENT.length));
+    assertThrows(
+        IOException.class,
+        () -> UserFileTransfer.validateUploadedFile(directory, " ", CONTENT.length));
   }
 
   @Test
@@ -587,6 +596,189 @@ class UserFileTransferTest {
       verify(listener)
           .uploaded("pipeline.hpl", uploadDirectories.getFirst().resolve("pipeline.hpl"));
       verify(listener).error(any(IOException.class));
+    }
+    assertFalse(Files.exists(uploadDirectories.getFirst()));
+  }
+
+  @Test
+  void singleFileOpenUsesSingleSelectionStyle() {
+    List<Integer> dialogStyles = new ArrayList<>();
+    UserFileTransfer.UploadListener listener = mock(UserFileTransfer.UploadListener.class);
+    try (MockedConstruction<FileDialog> dialogs =
+        mockConstruction(
+            FileDialog.class,
+            (dialog, context) -> dialogStyles.add((Integer) context.arguments().get(1)))) {
+      transfer.open(".zip", CONTENT.length, listener);
+
+      assertEquals(List.of(SWT.OPEN), dialogStyles);
+      verify(dialogs.constructed().getFirst()).setFilterExtensions(new String[] {".zip"});
+    }
+  }
+
+  @Test
+  void openMultipleUploadsAllSelectedFilesInOrderAndCleansUp() throws Exception {
+    List<Integer> dialogStyles = new ArrayList<>();
+    List<Path> uploadDirectories = new ArrayList<>();
+    UserFileTransfer.UploadListener listener = mock(UserFileTransfer.UploadListener.class);
+    try (MockedConstruction<FileDialog> dialogs =
+        mockConstruction(
+            FileDialog.class,
+            (dialog, context) -> {
+              dialogStyles.add((Integer) context.arguments().get(1));
+              doAnswer(
+                      invocation -> {
+                        uploadDirectories.add(((java.io.File) invocation.getArgument(0)).toPath());
+                        return null;
+                      })
+                  .when(dialog)
+                  .setUploadDirectory(any(java.io.File.class));
+              when(dialog.open())
+                  .thenAnswer(
+                      invocation -> {
+                        Path dir = uploadDirectories.getFirst();
+                        Path first = Files.write(dir.resolve("first.hpl"), CONTENT);
+                        Path second = Files.write(dir.resolve("second.hwf"), CONTENT);
+                        when(dialog.getFileNames())
+                            .thenReturn(new String[] {first.toString(), second.toString()});
+                        return first.toString();
+                      });
+            })) {
+      transfer.openMultiple(".hpl,.hwf", CONTENT.length, listener);
+
+      assertEquals(List.of(SWT.OPEN | SWT.MULTI), dialogStyles);
+      verify(dialogs.constructed().getFirst()).setFilterExtensions(new String[] {".hpl", ".hwf"});
+      Path dir = uploadDirectories.getFirst();
+      InOrder order = inOrder(listener);
+      order.verify(listener).uploaded("first.hpl", dir.resolve("first.hpl"));
+      order.verify(listener).uploaded("second.hwf", dir.resolve("second.hwf"));
+      verify(listener, times(2)).uploaded(anyString(), any(Path.class));
+      verify(listener, never()).duplicateFilenames(any());
+      verify(listener, never()).error(any(Exception.class));
+    }
+    assertFalse(Files.exists(uploadDirectories.getFirst()));
+  }
+
+  @Test
+  void openMultipleReportsDuplicateFilenamesAfterOpeningUniqueFiles() throws Exception {
+    List<Path> uploadDirectories = new ArrayList<>();
+    UserFileTransfer.UploadListener listener = mock(UserFileTransfer.UploadListener.class);
+    try (MockedConstruction<FileDialog> dialogs =
+        mockConstruction(
+            FileDialog.class,
+            (dialog, context) -> {
+              doAnswer(
+                      invocation -> {
+                        uploadDirectories.add(((java.io.File) invocation.getArgument(0)).toPath());
+                        return null;
+                      })
+                  .when(dialog)
+                  .setUploadDirectory(any(java.io.File.class));
+              when(dialog.open())
+                  .thenAnswer(
+                      invocation -> {
+                        Path dir = uploadDirectories.getFirst();
+                        Path first = Files.write(dir.resolve("load.hpl"), CONTENT);
+                        Path second = Files.write(dir.resolve("job.hwf"), CONTENT);
+                        when(dialog.getFileNames())
+                            .thenReturn(
+                                new String[] {
+                                  first.toString(),
+                                  first.toString(),
+                                  second.toString(),
+                                  first.toString(),
+                                  second.toString()
+                                });
+                        return first.toString();
+                      });
+            })) {
+      transfer.openMultiple(".hpl,.hwf", CONTENT.length, listener);
+
+      Path dir = uploadDirectories.getFirst();
+      InOrder order = inOrder(listener);
+      order.verify(listener).uploaded("load.hpl", dir.resolve("load.hpl"));
+      order.verify(listener).uploaded("job.hwf", dir.resolve("job.hwf"));
+      order.verify(listener).duplicateFilenames(List.of("load.hpl", "job.hwf"));
+      verify(listener, times(2)).uploaded(anyString(), any(Path.class));
+      verify(listener, times(1)).duplicateFilenames(any());
+      verify(listener, never()).error(any(Exception.class));
+    }
+    assertFalse(Files.exists(uploadDirectories.getFirst()));
+  }
+
+  @Test
+  void openMultipleRejectsBatchWhenAnyPathIsOutsideRequestDirectory() throws Exception {
+    Path outside = Files.write(tempDirectory.resolve("outside.hpl"), CONTENT);
+    List<Path> uploadDirectories = new ArrayList<>();
+    UserFileTransfer.UploadListener listener = mock(UserFileTransfer.UploadListener.class);
+    try (MockedConstruction<FileDialog> dialogs =
+        mockConstruction(
+            FileDialog.class,
+            (dialog, context) -> {
+              doAnswer(
+                      invocation -> {
+                        uploadDirectories.add(((java.io.File) invocation.getArgument(0)).toPath());
+                        return null;
+                      })
+                  .when(dialog)
+                  .setUploadDirectory(any(java.io.File.class));
+              when(dialog.open())
+                  .thenAnswer(
+                      invocation -> {
+                        Path valid =
+                            Files.write(uploadDirectories.getFirst().resolve("valid.hpl"), CONTENT);
+                        when(dialog.getFileNames())
+                            .thenReturn(
+                                new String[] {
+                                  valid.toString(), valid.toString(), outside.toString()
+                                });
+                        return valid.toString();
+                      });
+            })) {
+      transfer.openMultiple(".hpl,.hwf", CONTENT.length, listener);
+
+      verify(listener).error(any(IOException.class));
+      verify(listener, never()).uploaded(anyString(), any(Path.class));
+      verify(listener, never()).duplicateFilenames(any());
+    }
+    assertFalse(Files.exists(uploadDirectories.getFirst()));
+    assertArrayEquals(CONTENT, Files.readAllBytes(outside));
+  }
+
+  @Test
+  void openMultipleContinuesRemainingFilesWhenListenerFailsOnOne() throws Exception {
+    List<Path> uploadDirectories = new ArrayList<>();
+    UserFileTransfer.UploadListener listener = mock(UserFileTransfer.UploadListener.class);
+    doThrow(new IOException("Invalid pipeline"))
+        .when(listener)
+        .uploaded(eq("first.hpl"), any(Path.class));
+    try (MockedConstruction<FileDialog> dialogs =
+        mockConstruction(
+            FileDialog.class,
+            (dialog, context) -> {
+              doAnswer(
+                      invocation -> {
+                        uploadDirectories.add(((java.io.File) invocation.getArgument(0)).toPath());
+                        return null;
+                      })
+                  .when(dialog)
+                  .setUploadDirectory(any(java.io.File.class));
+              when(dialog.open())
+                  .thenAnswer(
+                      invocation -> {
+                        Path dir = uploadDirectories.getFirst();
+                        Path first = Files.write(dir.resolve("first.hpl"), CONTENT);
+                        Path second = Files.write(dir.resolve("second.hwf"), CONTENT);
+                        when(dialog.getFileNames())
+                            .thenReturn(new String[] {first.toString(), second.toString()});
+                        return first.toString();
+                      });
+            })) {
+      transfer.openMultiple(".hpl,.hwf", CONTENT.length, listener);
+
+      Path dir = uploadDirectories.getFirst();
+      verify(listener).uploaded("first.hpl", dir.resolve("first.hpl"));
+      verify(listener).uploaded("second.hwf", dir.resolve("second.hwf"));
+      verify(listener, times(1)).error(any(IOException.class));
     }
     assertFalse(Files.exists(uploadDirectories.getFirst()));
   }
