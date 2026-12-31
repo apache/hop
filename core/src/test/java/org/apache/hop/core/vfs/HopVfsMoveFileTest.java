@@ -27,6 +27,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.apache.commons.vfs2.FileObject;
 import org.apache.commons.vfs2.FileSystemException;
 import org.apache.hop.junit.vfs.CrossDeviceFileProvider;
@@ -89,6 +90,25 @@ class HopVfsMoveFileTest {
     assertFalse(source.exists(), "the folder is still in the source folder");
     assertEquals(PAYLOAD, read(HopVfs.getFileObject("xdev:///archive/orders/january.csv")));
     assertEquals(PAYLOAD, read(HopVfs.getFileObject("xdev:///archive/orders/details/lines.csv")));
+  }
+
+  @Test
+  @DisplayName("a file takes the place of another one, or of none")
+  void replacesAFile() throws Exception {
+    for (String folder : List.of(tempDir.toString(), "xdev:///work")) {
+      FileObject source = write(folder + "/sales.new", PAYLOAD);
+      FileObject destination = write(folder + "/sales.csv", "as it was");
+
+      HopVfs.replaceFile(source, destination);
+
+      assertEquals(PAYLOAD, read(destination));
+      assertFalse(source.exists());
+
+      FileObject none = HopVfs.getFileObject(folder + "/none.csv");
+      HopVfs.replaceFile(destination, none);
+      assertEquals(PAYLOAD, read(none));
+      assertFalse(destination.exists());
+    }
   }
 
   /** A rename which does work is left alone: no copy, no second file. */

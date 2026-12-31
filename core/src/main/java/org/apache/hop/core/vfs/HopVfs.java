@@ -26,6 +26,9 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -959,6 +962,36 @@ public class HopVfs {
         throw renameFailed;
       }
     }
+  }
+
+  /**
+   * Put a file in the place of another one, or where there is none yet.
+   *
+   * <p>On a local disk that takes one step: somebody who reads the destination at that moment gets
+   * the old file or the new one. A move deletes the destination first, so there is no file for a
+   * moment. Other file systems can only do that.
+   *
+   * @param source the new file, on the same disk
+   * @param destination the file it takes the place of
+   */
+  public static void replaceFile(FileObject source, FileObject destination)
+      throws FileSystemException {
+    if (source instanceof LocalFile && destination instanceof LocalFile) {
+      try {
+        Files.move(
+            Path.of(getFilename(source)),
+            Path.of(getFilename(destination)),
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE);
+        // VFS remembers what it knew of them
+        source.refresh();
+        destination.refresh();
+        return;
+      } catch (IOException e) {
+        // Such as on Windows, when somebody has the destination open
+      }
+    }
+    moveFile(source, destination);
   }
 
   /**
