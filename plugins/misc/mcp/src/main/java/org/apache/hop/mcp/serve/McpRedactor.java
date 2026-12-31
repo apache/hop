@@ -88,6 +88,9 @@ public final class McpRedactor {
   private static final Pattern ONLY_VARIABLES =
       Pattern.compile("(?:\\$\\{[^{}]+}|%%[^%]+%%|#\\{(?:[^{}]|\\$\\{[^{}]+})+})+");
 
+  private final McpNamedSecrets namedSecrets =
+      new McpNamedSecrets(name -> matches(name) || CredentialRedactor.isSensitiveName(name));
+
   private final List<Pattern> patterns;
   private final Pattern encodedPassword;
 
@@ -466,11 +469,11 @@ public final class McpRedactor {
   }
 
   /**
-   * A log or a message without credentials.
+   * A log, a script or a setting without credentials.
    *
    * @param secrets values it may not show, see {@link #secretValues}
    */
   String redactLog(String text, Set<String> secrets) {
-    return redactXml(CredentialRedactor.redact(text, secrets));
+    return redactXml(namedSecrets.redact(CredentialRedactor.redact(text, secrets)));
   }
 }

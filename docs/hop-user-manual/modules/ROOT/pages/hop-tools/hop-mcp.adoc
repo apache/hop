@@ -557,7 +557,7 @@ A search takes 30 seconds at most.
 `get_file` returns one of those files, or a pipeline or workflow as a whole, a thousand lines at a time by default.
 
 Neither serves the metadata, configuration and data files of the project, hidden files, or *Excluded files*, and neither follows a link out of the project.
-Secrets are left out before the search, so a search can't tell what one is.
+Secrets are masked before the search, see <<_redaction>>: a search for one finds nothing.
 
 === New metadata objects
 
@@ -633,7 +633,9 @@ A proposal that would still put more of them in the file than it holds now, in e
 To change other settings of a transform or action that has a secret, use `configure_transform` or `configure_action` without the secret: they change only the properties they name.
 `replace_transform` and `replace_action` write every property.
 * A search doesn't return a node that only matched in redacted text.
-* In a log and the message of a failure, Hop masks credentials with asterisks, as it does in its own messages: the login in a URL, the value of a `name=value` or JSON pair whose name says it is a credential, and the value of each variable of the project whose name does or matches a pattern, when it is at least 4 characters long.
+* In a log, the message of a failure, a script and what a search looks through, Hop masks credentials with asterisks, as it does in its own messages: the login in a URL, a private key, and the value of each variable of the project whose name says it is a credential or matches a pattern, when it is at least 4 characters long.
+So is what comes after such a name: a text in quotes, as in `password = "..."` or `"password": "..."`, and a word, as in `PASSWORD=...` or `--password ...`.
+A secret without its name, as after `IDENTIFIED BY` in SQL, is served.
 Passwords encoded by Hop and the text of XML elements are redacted as above.
 * The checks of `validate_file` and of proposals run without the variables whose names match a pattern, and without variable resolvers such as `#{vault:db:password}`.
 A connection named `${DB_PASSWORD}` stays `${DB_PASSWORD}` in a finding: the checks skip a name they can't resolve, rather than report it as missing.

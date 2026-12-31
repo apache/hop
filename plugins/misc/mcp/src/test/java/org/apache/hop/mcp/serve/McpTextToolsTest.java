@@ -196,15 +196,16 @@ class McpTextToolsTest {
   void aSecretIsNeverFound() throws Exception {
     write(
         "bin/load.sh",
-        "export API_TOKEN=t0ken-0f-the-api\ncurl https://etl:l0gin@example.com/x\npsql -p wareh0use");
-    for (String secret : List.of(SECRET, "t0ken-0f-the-api", "l0gin", "wareh0use")) {
+        "export API_TOKEN=t0ken-0f-the-api\ncurl https://etl:l0gin@example.com/x\n"
+            + "psql -p wareh0use\nput('password', 'in-qu0tes')");
+    for (String secret : List.of(SECRET, "t0ken-0f-the-api", "l0gin", "wareh0use", "in-qu0tes")) {
       assertEquals(0, search(Map.of("text", secret)).path("matches").size(), secret);
     }
     JsonNode found = search(Map.of("text", "p", "path", "bin"));
-    assertEquals(3, found.path("matches").size(), found.toString());
+    assertEquals(4, found.path("matches").size(), found.toString());
     String script = file(Map.of("path", "bin/load.sh")).path("text").asText();
     for (String served : List.of(found.toString(), script)) {
-      assertFalse(served.matches("(?s).*(t0ken|l0gin|wareh0use).*"), served);
+      assertFalse(served.matches("(?s).*(t0ken|l0gin|wareh0use|in-qu0tes).*"), served);
     }
   }
 
