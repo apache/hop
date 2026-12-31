@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -785,6 +786,30 @@ class PipelineTest {
     assertEquals(1, callbacks.get());
     assertEquals(1, notifications.get());
     assertTrue(pipeline.isStopped());
+  }
+
+  /**
+   * A transform can wait for its database while it is stopped. One after it must not take the end
+   * of its rows for the end of the data meanwhile, as Table output does to truncate a table.
+   */
+  @Test
+  void stopAllMarksEveryTransformBeforeItStopsOne() throws Exception {
+    final var pipeline = new LocalPipelineEngine(new PipelineMeta());
+    pipeline.setLogChannel(mock(ILogChannel.class));
+    final var first = new TransformMetaDataCombi();
+    first.transform = mock(ITransform.class);
+    first.data = mock(ITransformData.class);
+    final var second = new TransformMetaDataCombi();
+    second.transform = mock(ITransform.class);
+    second.data = mock(ITransformData.class);
+    pipeline.setTransforms(Collections.synchronizedList(new ArrayList<>(List.of(first, second))));
+
+    pipeline.stopAll();
+
+    final var order = inOrder(first.transform, second.transform);
+    order.verify(second.transform).setStopped(true);
+    order.verify(first.transform).stopRunning();
+    order.verify(second.transform).stopRunning();
   }
 
   @Test

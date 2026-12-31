@@ -151,6 +151,19 @@ class SnowflakeBulkLoaderTest {
     verify(bulkLoaderSpy).truncateTable();
   }
 
+  /** A pipeline that is stopped before its first row keeps the rows that are in the table. */
+  @Test
+  void testProcessRowDoesNotTruncateIfStoppedBeforeTheFirstRow() throws Exception {
+    when(meta.isTruncateTable()).thenReturn(true);
+    doReturn(true).when(bulkLoaderSpy).isStopped();
+    doReturn(null).when(bulkLoaderSpy).getRow();
+
+    boolean result = bulkLoaderSpy.processRow();
+
+    assertFalse(result);
+    verify(bulkLoaderSpy, never()).truncateTable();
+  }
+
   @Test
   void testProcessRowDoesNotTruncateIfNoRowsAndOnlyWhenHaveRows() throws Exception {
     when(meta.isTruncateTable()).thenReturn(true);

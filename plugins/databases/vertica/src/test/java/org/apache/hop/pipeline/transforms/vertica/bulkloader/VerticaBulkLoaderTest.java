@@ -19,11 +19,16 @@ package org.apache.hop.pipeline.transforms.vertica.bulkloader;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -101,6 +106,23 @@ class VerticaBulkLoaderTest {
   @AfterEach
   void tearDown() {
     mockHelper.cleanUp();
+  }
+
+  /** Without rows the table is still emptied, but not when the pipeline was stopped before them. */
+  @Test
+  void onlyEmptiesTheTableWithoutRowsWhenItWasNotStopped() throws Exception {
+    meta.setTruncateTable(true);
+    data.db = mock(Database.class);
+    VerticaBulkLoader stopped = spy(transform);
+    doReturn(null).when(stopped).getRow();
+    doReturn(true).when(stopped).isStopped();
+    assertFalse(stopped.processRow());
+    verify(stopped, never()).truncateTable();
+
+    VerticaBulkLoader withoutRows = spy(transform);
+    doReturn(null).when(withoutRows).getRow();
+    assertFalse(withoutRows.processRow());
+    verify(withoutRows).truncateTable();
   }
 
   /**

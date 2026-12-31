@@ -58,6 +58,7 @@ integration tests.
 |Batch size|How many rows are buffered before they are sent to the server. Each batch is committed on its own, so this is both the memory bound and the commit granularity. Defaults to 100000.
 |Truncate table|Truncate the target table before the first batch is loaded.
 |Truncate only when there are rows|Leave the target table alone when the incoming stream turns out to be empty. Without this, an empty stream still truncates.
+A pipeline that is stopped or fails before the first row arrives does not.
 |===
 
 Rows are passed on unchanged to the next transform, so the loader can sit in the middle of a
