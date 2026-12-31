@@ -122,4 +122,34 @@ class ValueDataUtilPrecisionTest {
   void integerAbsKeepsPrecision() throws Exception {
     assertEquals(9007199254740993L, ValueDataUtil.abs(integer, -9007199254740993L));
   }
+
+  @Test
+  void bigNumberMultiplicationKeepsAllDigits() throws Exception {
+    assertEquals(new BigDecimal("998001"), multiply("999", "999"));
+    assertEquals(new BigDecimal("2499.75"), multiply("99.99", "25"));
+    assertEquals(new BigDecimal("0.25"), multiply("0.5", "0.5"));
+    assertEquals(new BigDecimal("-156.25"), multiply("-12.5", "12.5"));
+  }
+
+  @Test
+  void bigNumberMultiplicationAddsNoTrailingZeros() throws Exception {
+    assertEquals(new BigDecimal("2.25"), multiply("1.50", "1.50"));
+    assertEquals(new BigDecimal("3"), multiply("1.50", "2.00"));
+    assertEquals(new BigDecimal("3.70"), multiply("1.85", "2.0"));
+    assertEquals(BigDecimal.ZERO, multiply("0.00", "5.55"));
+  }
+
+  @Test
+  void bigNumberCalculationsWithAProductKeepAllDigits() throws Exception {
+    BigDecimal a = new BigDecimal("37");
+    BigDecimal b = new BigDecimal("64");
+
+    assertEquals(new BigDecimal("13.32"), ValueDataUtil.percent2(big, a, big, b));
+    assertEquals(new BigDecimal("60.68"), ValueDataUtil.percent3(big, a, big, b));
+    assertEquals(new BigDecimal("2405"), ValueDataUtil.combination1(big, a, big, a, big, b));
+  }
+
+  private Object multiply(String a, String b) throws Exception {
+    return ValueDataUtil.multiply(big, new BigDecimal(a), big, new BigDecimal(b));
+  }
 }
