@@ -269,7 +269,70 @@ public class RemoteExecutionInfoLocation implements IExecutionInfoLocation {
 
   @Override
   public ExecutionListing listNewestExecutions(IExecutionSelector selector) throws HopException {
-    return DefaultExecutionSelector.listNewestExecutions(this, selector);
+    IExecutionSelector active = selector == null ? IExecutionSelector.ALL : selector;
+    try {
+      ExecutionListing listing = requestListing(active, active.limit());
+      if (listing.more() && listing.executions().size() < active.limit()) {
+        // Not every filter is one the server has: look further back
+        listing = requestListing(active, active.limit() * DefaultExecutionSelector.SCAN_FACTOR);
+      }
+      return listing;
+    } catch (HopException e) {
+      // The server answers with an error: one from before 2.21 only gives the executions one by one
+      return DefaultExecutionSelector.listNewestExecutions(this, active);
+    } catch (Exception e) {
+      throw new HopException("Error listing executions from remote location", e);
+    }
+  }
+
+  /**
+   * Ask the server for its newest executions, and keep the selected ones.
+   *
+   * @param limit how many of them the server gives, which can be more than the selector allows
+   */
+  private ExecutionListing requestListing(IExecutionSelector selector, int limit) throws Exception {
+    validateSettings();
+    URIBuilder uri =
+        new URIBuilder(GetExecutionInfoServlet.CONTEXT_PATH)
+            .addParameter(
+                GetExecutionInfoServlet.PARAMETER_TYPE, GetExecutionInfoServlet.Type.LIST.name())
+            .addParameter(GetExecutionInfoServlet.PARAMETER_LOCATION, actualLocationName)
+            .addParameter(GetExecutionInfoServlet.PARAMETER_LIMIT, Integer.toString(limit));
+    addFlag(uri, GetExecutionInfoServlet.PARAMETER_CHILDREN, !selector.isSelectingParents());
+    addFlag(uri, GetExecutionInfoServlet.PARAMETER_FAILED, selector.isSelectingFailed());
+    addFlag(uri, GetExecutionInfoServlet.PARAMETER_RUNNING, selector.isSelectingRunning());
+    addFlag(uri, GetExecutionInfoServlet.PARAMETER_FINISHED, selector.isSelectingFinished());
+    if (selector.isSelectingPipelines()) {
+      uri.addParameter(GetExecutionInfoServlet.PARAMETER_EXEC_TYPE, ExecutionType.Pipeline.name());
+    } else if (selector.isSelectingWorkflows()) {
+      uri.addParameter(GetExecutionInfoServlet.PARAMETER_EXEC_TYPE, ExecutionType.Workflow.name());
+    }
+    // The server can show a date in another time zone
+    String text = selector.filterText();
+    if (StringUtils.isNotEmpty(text) && !DefaultExecutionSelector.canMatchStartDate(text)) {
+      uri.addParameter(GetExecutionInfoServlet.PARAMETER_TEXT, text);
+    }
+    if (selector.startDateFilter() != null) {
+      uri.addParameter(GetExecutionInfoServlet.PARAMETER_PERIOD, selector.startDateFilter().name());
+    }
+
+    String json = server.execService(variables, uri.build().toString());
+    ExecutionListing listing = HopJson.newMapper().readValue(json, ExecutionListing.class);
+    List<ListedExecution> selected =
+        listing.executions().stream()
+            .filter(
+                listed ->
+                    selector.isSelected(listed.execution()) && selector.isSelected(listed.state()))
+            .toList();
+    boolean tooMany = selected.size() > selector.limit();
+    return new ExecutionListing(
+        tooMany ? selected.subList(0, selector.limit()) : selected, tooMany || listing.more());
+  }
+
+  private static void addFlag(URIBuilder uri, String parameter, boolean value) {
+    if (value) {
+      uri.addParameter(parameter, "Y");
+    }
   }
 
   @Override

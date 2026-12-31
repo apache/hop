@@ -40,8 +40,8 @@ public record DefaultExecutionSelector(
     LastPeriod startDateFilter,
     int limit)
     implements IExecutionSelector {
-  /** The IDs read per listed execution when the filters are applied after reading. */
-  private static final int SCAN_FACTOR = 10;
+  /** The executions read per listed one when the filters are applied after reading. */
+  public static final int SCAN_FACTOR = 10;
 
   /** Thread safe: Hop Web filters the executions of several sessions at once. */
   public static final DateTimeFormatter START_DATE_FORMAT =

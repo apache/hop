@@ -1065,9 +1065,12 @@ parameters::
 * id: the execution id to query. Required for types `STATE`, `STATE_LOGGING`, `EXECUTION`, `CHILDREN`, `CHILD_IDS`, `PARENT_ID` and `DELETE`, optional for `DATA`.
 * parentId: the parent execution id. Required for type `DATA`.
 * name: the name of the pipeline or workflow. Required for type `LAST_EXECUTION`.
-* execType: the execution type, one of `Pipeline`, `Workflow`, `Transform` or `Action`. Required for types `LAST_EXECUTION` and `CHILD_IDS`.
-* children (optional): include child executions, use `&children=Y`. Only applies to type `IDS`.
-* limit (optional): for type `IDS` the maximum number of ids to return (default `100`), for type `STATE_LOGGING` the maximum size of the logging text to return (default `-1`, no limit).
+* execType: the execution type, one of `Pipeline`, `Workflow`, `Transform` or `Action`. Required for types `LAST_EXECUTION` and `CHILD_IDS`. For type `LIST`, `Pipeline` or `Workflow` lists only those.
+* children (optional): include child executions, use `&children=Y`. Only applies to types `IDS` and `LIST`.
+* limit (optional): for types `IDS` and `LIST` the maximum number of executions to return (default `100`), for type `STATE_LOGGING` the maximum size of the logging text to return (default `-1`, no limit).
+* failed, running, finished (optional): for type `LIST`, use `&failed=Y`, `&running=Y` or `&finished=Y` to list only those.
+* text (optional): for type `LIST`, a text that has to be in the name, the id or the start date of an execution.
+* period (optional): for type `LIST`, how long ago an execution can have started, such as `ONE_HOUR`, `ONE_DAY` or `ONE_WEEK`.
 
 The `type` parameter accepts the following values:
 
@@ -1077,6 +1080,7 @@ The `type` parameter accepts the following values:
 |`STATE`|Get the execution state of an execution|id
 |`STATE_LOGGING`|Get the logging text of an execution state|id
 |`IDS`|Get a list of execution ids|-
+|`LIST`|Get the newest executions with their state, without the pipeline or workflow itself and its logging text. `more` tells whether there can be older ones.|-
 |`EXECUTION`|Get a single execution|id
 |`CHILDREN`|Get the child executions of an execution|id
 |`DATA`|Get the execution data of an execution|parentId

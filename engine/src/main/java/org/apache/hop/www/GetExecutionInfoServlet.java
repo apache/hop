@@ -29,11 +29,15 @@ import org.apache.hop.core.Const;
 import org.apache.hop.core.annotations.HopServerServlet;
 import org.apache.hop.core.exception.HopException;
 import org.apache.hop.core.json.HopJson;
+import org.apache.hop.execution.DefaultExecutionSelector;
 import org.apache.hop.execution.Execution;
 import org.apache.hop.execution.ExecutionData;
 import org.apache.hop.execution.ExecutionInfoLocations;
+import org.apache.hop.execution.ExecutionListing;
 import org.apache.hop.execution.ExecutionState;
 import org.apache.hop.execution.ExecutionType;
+import org.apache.hop.execution.IExecutionSelector;
+import org.apache.hop.execution.LastPeriod;
 import org.apache.hop.i18n.BaseMessages;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
 
@@ -52,11 +56,17 @@ public class GetExecutionInfoServlet extends BaseHttpServlet implements IHopServ
   public static final String PARAMETER_NAME = "name";
   public static final String PARAMETER_EXEC_TYPE = "execType";
   public static final String PARAMETER_PARENT_ID = "parentId";
+  public static final String PARAMETER_FAILED = "failed";
+  public static final String PARAMETER_RUNNING = "running";
+  public static final String PARAMETER_FINISHED = "finished";
+  public static final String PARAMETER_TEXT = "text";
+  public static final String PARAMETER_PERIOD = "period";
 
   public enum Type {
     STATE,
     STATE_LOGGING,
     IDS,
+    LIST,
     EXECUTION,
     CHILDREN,
     DATA,
@@ -172,6 +182,12 @@ public class GetExecutionInfoServlet extends BaseHttpServlet implements IHopServ
                   int limitNr = Const.toInt(limit, 100);
                   List<String> ids = iLocation.getExecutionIds(includeChildren, limitNr);
                   outputExecutionIdsAsJson(out, ids);
+                }
+                break;
+              case LIST:
+                {
+                  ExecutionListing listing = iLocation.listNewestExecutions(selector(request));
+                  outputExecutionListingAsJson(out, listing);
                 }
                 break;
               case EXECUTION:
@@ -298,6 +314,26 @@ public class GetExecutionInfoServlet extends BaseHttpServlet implements IHopServ
     }
   }
 
+  /** Which executions to list. */
+  private static IExecutionSelector selector(HttpServletRequest request) {
+    String executionType = request.getParameter(PARAMETER_EXEC_TYPE);
+    String period = request.getParameter(PARAMETER_PERIOD);
+    return new DefaultExecutionSelector(
+        !isYes(request, PARAMETER_CHILDREN),
+        isYes(request, PARAMETER_FAILED),
+        isYes(request, PARAMETER_RUNNING),
+        isYes(request, PARAMETER_FINISHED),
+        ExecutionType.Workflow.name().equals(executionType),
+        ExecutionType.Pipeline.name().equals(executionType),
+        request.getParameter(PARAMETER_TEXT),
+        StringUtils.isEmpty(period) ? LastPeriod.NONE : LastPeriod.valueOf(period),
+        Const.toInt(request.getParameter(PARAMETER_LIMIT), IExecutionSelector.DEFAULT_LIMIT));
+  }
+
+  private static boolean isYes(HttpServletRequest request, String parameter) {
+    return Const.toBoolean(request.getParameter(parameter));
+  }
+
   private void outputIdAsJson(PrintWriter out, String parentId) throws HopException {
     try {
       HopJson.newMapper().writeValue(out, parentId);
@@ -346,6 +382,15 @@ public class GetExecutionInfoServlet extends BaseHttpServlet implements IHopServ
       HopJson.newMapper().writeValue(out, ids);
     } catch (IOException | DataBindingException e) {
       throw new HopException("Error writing execution IDs as JSON to servlet output stream", e);
+    }
+  }
+
+  private void outputExecutionListingAsJson(PrintWriter out, ExecutionListing listing)
+      throws HopException {
+    try {
+      HopJson.newMapper().writeValue(out, listing);
+    } catch (IOException | DataBindingException e) {
+      throw new HopException("Error writing executions as JSON to servlet output stream", e);
     }
   }
 
