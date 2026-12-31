@@ -250,6 +250,9 @@ class TableFinderTest {
     Queries queries = new Queries();
     queries.setSql("SELECT * FROM ${SCHEMA}.orders_${REGION}, customers");
     assertEquals(Set.of(reads("${SCHEMA}.orders_${REGION}"), reads("customers")), find(queries));
+    // It writes to a table too, and doesn't tell which
+    queries.setSql("INSERT INTO (SELECT * FROM staged) VALUES (1)");
+    assertEquals(Set.of(reads("staged"), uses("?")), find(queries));
   }
 
   @Test

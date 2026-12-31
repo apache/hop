@@ -34,34 +34,59 @@ import java.util.regex.Pattern;
  */
 final class SqlTableScanner {
 
-  /** The tables a statement reads and those it writes, changes or creates, as it names them. */
-  record Tables(Set<String> inputs, Set<String> outputs) {
+  /**
+   * The tables of a statement, as it names them.
+   *
+   * @param inputs those it reads
+   * @param outputs those it writes, changes or creates
+   * @param complete whether these are all: false when there are none, or none for what it writes
+   */
+  record Tables(Set<String> inputs, Set<String> outputs, boolean complete) {
     boolean isEmpty() {
       return inputs.isEmpty() && outputs.isEmpty();
     }
   }
 
-  private static final String STRING = "'(?:[^']|'')*'";
-  private static final String STRING_WITH_ESCAPES = "'(?:[^'\\\\]|\\\\.|'')*'";
+  // The quantifiers are possessive: others take a stack frame per character of a long text
+  private static final String STRING = "'(?:[^']++|'')*+'";
+  private static final String STRING_WITH_ESCAPES = "'(?:[^'\\\\]++|\\\\.|'')*+'";
 
   /** Comments, then text, then quoted names, then words, then any other character. */
   private static final String TOKENS =
       "(?<skipped>\\s+|--[^\\n]*|/\\*.*?\\*/)"
           + "|(?<text>%s|\\d[\\w.]*)"
-          + "|(?<quoted>\"(?:[^\"]|\"\")*\"|`[^`]*`|(?<![\\w\\])])\\[[^\\]]*])"
+          + "|(?<quoted>\"(?:[^\"]++|\"\")*+\"|`[^`]*`|(?<![\\w\\])])\\[[^\\]]*])"
           + "|(?<word>[\\p{L}_#@$][\\p{L}\\p{N}_#@$]*)"
           + "|(?<other>.)";
 
   private static final Pattern STANDARD = pattern(STRING);
   private static final Pattern WITH_ESCAPES = pattern(STRING_WITH_ESCAPES);
 
-  /** What can stand between a word such as INTO and the name of the table. */
+  /** What a statement that writes rows starts with. */
+  private static final Set<String> WRITES =
+      Set.of("INSERT", "REPLACE", "UPSERT", "MERGE", "UPDATE", "DELETE");
+
+  /** What can follow those to say how to write, as in INSERT IGNORE INTO. */
+  private static final Set<String> MODIFIERS =
+      Set.of(
+          "ALL",
+          "FIRST",
+          "IGNORE",
+          "OVERWRITE",
+          "LOW_PRIORITY",
+          "HIGH_PRIORITY",
+          "DELAYED",
+          "QUICK",
+          "PERCENT");
+
+  /** What can stand between a word such as INSERT or FROM and the name of the table. */
   private static final Set<String> BEFORE_NAME =
-      Set.of("TABLE", "VIEW", "ONLY", "LATERAL", "IF", "NOT", "EXISTS", "OVERWRITE");
+      Set.of("INTO", "TABLE", "VIEW", "ONLY", "LATERAL", "IF", "NOT", "EXISTS");
 
   /** What a list of tables ends with, or what comes after a table in it other than its alias. */
   private static final Set<String> AFTER_TABLES =
       Set.of(
+          "FROM",
           "WHERE",
           "GROUP",
           "HAVING",
@@ -113,6 +138,7 @@ final class SqlTableScanner {
     }
   }
 
+  private static final Token TEXT = new Token("''", false, false);
   private static final Token END = new Token("", false, false);
 
   private final List<Token> tokens;
@@ -121,10 +147,14 @@ final class SqlTableScanner {
   private final Set<String> inputs = new LinkedHashSet<>();
   private final Set<String> outputs = new LinkedHashSet<>();
 
+  /** What UPDATE and DELETE name: a table, or its alias, as in UPDATE o SET n = 1 FROM orders o. */
+  private final Set<String> changed = new LinkedHashSet<>();
+
   private int position;
 
   private SqlTableScanner(List<Token> tokens) {
     this.tokens = tokens;
+    dropModifiers();
   }
 
   /**
@@ -136,7 +166,7 @@ final class SqlTableScanner {
     SqlTableScanner scanner =
         new SqlTableScanner(tokens(statement, backslashEscapes ? WITH_ESCAPES : STANDARD));
     scanner.scan();
-    return new Tables(scanner.inputs, scanner.outputs);
+    return scanner.tables();
   }
 
   private static Pattern pattern(String string) {
@@ -153,7 +183,7 @@ final class SqlTableScanner {
       } else if (matcher.group("word") != null) {
         tokens.add(new Token(matcher.group("word"), true, true));
       } else if (matcher.group("text") != null) {
-        tokens.add(new Token("''", false, false));
+        tokens.add(TEXT);
       } else if (matcher.group("other") != null) {
         tokens.add(new Token(matcher.group("other"), false, false));
       }
@@ -165,63 +195,125 @@ final class SqlTableScanner {
     return index >= 0 && index < tokens.size() ? tokens.get(index) : END;
   }
 
+  /** Leaves INSERT INTO of INSERT OR REPLACE INTO, and DELETE FROM of DELETE TOP (10) FROM. */
+  private void dropModifiers() {
+    for (int i = 0; i < tokens.size(); i++) {
+      if (token(i).in(WRITES)) {
+        int end = i + 1;
+        while (token(end).in(MODIFIERS) || token(end).is("OR") || token(end).is("TOP")) {
+          if (token(end).is("OR")) {
+            end++;
+          } else if (token(end).is("TOP")) {
+            end = token(end + 1).is('(') ? closing(end + 1) : end + 1;
+          }
+          end++;
+        }
+        if (end > i + 1) {
+          tokens.subList(i + 1, Math.min(end, tokens.size())).clear();
+        }
+      }
+    }
+  }
+
   private void scan() {
     findWithNames();
-    List<Integer> deleted = new ArrayList<>();
+    // The last word that says what is done
+    Token verb = END;
     // Per open parenthesis: whether a query is in it, and not, say, the arguments of a function
     List<Boolean> queries = new ArrayList<>(List.of(true));
     for (position = 0; position < tokens.size(); position++) {
       Token token = token(position);
       Token before = token(position - 1);
-      boolean starts = position == 0 || before.is('(') || before.is(')') || before.is("AS");
+      boolean starts =
+          position == 0
+              || before.is('(')
+              || before.is(')')
+              || before.is("AS")
+              || before.is("BEGIN");
+      if (token.is("SELECT") || token.is("RETURNING") || token.in(WRITES)) {
+        verb = token;
+      }
       if (token.is('(')) {
-        Token next = token(position + 1);
-        queries.add(next.is("SELECT") || next.is("WITH") || next.is('(') || next.is("DELETE"));
+        queries.add(isQuery(position + 1));
       } else if (token.is(')')) {
         if (queries.size() > 1) {
           queries.remove(queries.size() - 1);
         }
       } else if (token.is("FROM")) {
         if (before.is("DELETE")) {
-          one(outputs);
+          list(changed, changed);
         } else if (queries.get(queries.size() - 1) && !before.is("DISTINCT")) {
-          list();
+          list(inputs, inputs);
         }
       } else if (token.is("JOIN") || token.is("STRAIGHT_JOIN") || token.is("APPLY")) {
         one(inputs);
-      } else if (token.is("USING") && (token(0).is("MERGE") || token(0).is("DELETE"))) {
-        list();
-      } else if (token.is("INTO") ? isInto(before) : starts && isWrite(token)) {
-        one(outputs);
-      } else if (starts
-          && token.is("DELETE")
-          && token(position + 1).name
-          && !token(position + 1).is("FROM")) {
+      } else if (token.is("USING") && (verb.is("MERGE") || verb.is("DELETE"))) {
+        list(inputs, inputs);
+      } else if (starts && token.is("DELETE")) {
         // DELETE o FROM orders o
-        deleted.add(position + 1);
+        list(changed, changed);
+      } else if (starts && token.is("UPDATE")) {
+        // UPDATE orders, old SET orders.n = old.n
+        list(changed, inputs);
+      } else if (starts && isWrite(token) || isInto(token, before) && !verb.is("RETURNING")) {
+        one(outputs);
       }
     }
-    for (int index : deleted) {
-      String name = token(index).text;
+    for (String name : changed) {
       outputs.add(aliases.getOrDefault(name.toUpperCase(Locale.ROOT), name));
     }
   }
 
-  /**
-   * Whether a table comes after INTO, and not, as in a procedure, a variable a row is read into.
-   */
-  private boolean isInto(Token before) {
-    return before.is("INSERT")
-        || before.is("MERGE")
-        || before.is("COPY")
-        || token(position + 1).is("TABLE")
-        || token(0).is("SELECT")
-        || token(0).is("WITH");
+  private Tables tables() {
+    boolean complete = !outputs.isEmpty() || !inputs.isEmpty() && !writes();
+    return new Tables(inputs, outputs, complete);
   }
 
-  /** Whether a statement that starts with this writes, changes or creates the table after it. */
+  /** Whether the statement writes rows, also when that comes after something else in it. */
+  private boolean writes() {
+    for (int i = 0; i < tokens.size() && !token(0).is("SELECT"); i++) {
+      Token before = token(i - 1);
+      // Not a lock, as in FOR UPDATE, nor CREATE OR REPLACE
+      if (token(i).in(WRITES) && !isFunction(i) && !before.is("FOR") && !before.is("OR")) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether it is REPLACE('a', 'b', 'c'), and not what a statement starts with. */
+  private boolean isFunction(int index) {
+    return token(index).is("REPLACE") && token(index + 1).is('(');
+  }
+
+  private boolean isQuery(int index) {
+    Token token = token(index);
+    return token.is("SELECT")
+        || token.is("WITH")
+        || token.is('(')
+        || token.in(WRITES) && !isFunction(index);
+  }
+
+  /**
+   * Whether the table that a statement writes comes after this, and not, as in a procedure, a
+   * variable that a row is read into.
+   */
+  private boolean isInto(Token token, Token before) {
+    if (token.is("TABLE")) {
+      return before.is("INSERT");
+    }
+    return token.is("INTO")
+        && (before.in(WRITES)
+            || before.is("COPY")
+            || token(position + 1).is("TABLE")
+            || token(0).is("SELECT")
+            || token(0).is("WITH")
+            || token(0).is("INSERT"));
+  }
+
+  /** Whether a statement that starts with this writes or creates the table after it. */
   private boolean isWrite(Token token) {
-    if (token.is("UPDATE") || token.is("TRUNCATE") || token.is("COPY")) {
+    if (token.in(WRITES) || token.is("TRUNCATE") || token.is("COPY")) {
       return true;
     }
     if (token.is("CREATE") || token.is("DROP") || token.is("ALTER")) {
@@ -284,14 +376,15 @@ final class SqlTableScanner {
   }
 
   /** The tables after the word at the position, with commas between them. */
-  private void list() {
+  private void list(Set<String> first, Set<String> others) {
+    Set<String> tables = first;
     int next = position + 1;
     while (next < tokens.size()) {
       while (token(next).in(BEFORE_NAME)) {
         next++;
       }
       // A query in parentheses is found by itself
-      next = token(next).is('(') ? closing(next) + 1 : name(next, inputs);
+      next = token(next).is('(') ? closing(next) + 1 : name(next, tables);
       // Its alias, a sample, a hint and so on
       while (next < tokens.size() && !token(next).is(',')) {
         if (token(next).in(AFTER_TABLES) || token(next).is(')') || token(next).is(';')) {
@@ -300,11 +393,13 @@ final class SqlTableScanner {
         next = token(next).is('(') ? closing(next) + 1 : next + 1;
       }
       next++;
+      tables = others;
     }
   }
 
   /**
-   * Add the name that starts at an index, unless it is one of a function or a WITH clause.
+   * Add the name that starts at an index, unless it is one of a function, a WITH clause, a variable
+   * or, as in INTO OUTFILE 'orders.csv', a file.
    *
    * @return the index after the name
    */
@@ -326,7 +421,9 @@ final class SqlTableScanner {
     boolean function = tables == inputs && token(next).is('(');
     boolean query =
         next == start + 1 && withNames.contains(name.toString().toUpperCase(Locale.ROOT));
-    if (!function && !query) {
+    boolean file = token(next) == TEXT;
+    boolean variable = token(start).word && token(start).text.startsWith("@");
+    if (!function && !query && !file && !variable) {
       tables.add(name.toString());
       int alias = token(next).is("AS") ? next + 1 : next;
       if (token(alias).name && !token(alias).in(AFTER_TABLES)) {

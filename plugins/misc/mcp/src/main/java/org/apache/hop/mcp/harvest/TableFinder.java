@@ -279,7 +279,7 @@ public final class TableFinder {
         continue;
       }
       SqlTableScanner.Tables tables = tables(statement, namespace, mysql);
-      allKnown &= !tables.isEmpty();
+      allKnown &= tables.complete();
       for (String table : tables.inputs()) {
         uses.add(new Use(McpIds.EDGE_READS, connection, withVariables(table, expressions)));
       }
@@ -303,7 +303,7 @@ public final class TableFinder {
   private static SqlTableScanner.Tables tables(String statement, String namespace, boolean mysql) {
     LineageSqlTables.Tables parsed = LineageSqlTables.parse(statement, namespace);
     SqlTableScanner.Tables tables =
-        new SqlTableScanner.Tables(names(parsed.inputs()), names(parsed.outputs()));
+        new SqlTableScanner.Tables(names(parsed.inputs()), names(parsed.outputs()), true);
     return tables.isEmpty() ? SqlTableScanner.scan(statement, mysql) : tables;
   }
 
