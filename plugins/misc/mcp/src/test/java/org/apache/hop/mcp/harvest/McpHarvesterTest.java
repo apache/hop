@@ -221,6 +221,11 @@ class McpHarvesterTest {
               .getEdges(pipeline)
               .contains(new HarvestEdge(pipeline, McpIds.EDGE_USES_VARIABLE, password)));
 
+      // It has a connection, but doesn't tell which table
+      String table = McpIds.tableNode(PROJECT, "warehouse", "?");
+      assertTrue(readEdges.contains(new HarvestEdge(read, McpIds.EDGE_USES_TABLE, table)));
+      assertEquals("warehouse", store.getNode(table).properties().get("connection"));
+
       // The workflow, its actions and its hop
       assertNotNull(store.getNode(workflow));
       assertEquals(2, store.findNodes(PROJECT, McpIds.LABEL_ACTION).size());

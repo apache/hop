@@ -87,7 +87,8 @@ public class SynchronizeAfterMergeMeta
   @HopMetadataProperty(
       key = "tablename_field",
       injectionKey = "TABLE_NAME_FIELD",
-      injectionKeyDescription = "SynchronizeAfterMerge.Injection.TABLE_NAME_FIELD")
+      injectionKeyDescription = "SynchronizeAfterMerge.Injection.TABLE_NAME_FIELD",
+      hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TABLE)
   private String tableNameField;
 
   @HopMetadataProperty(
@@ -718,7 +719,8 @@ public class SynchronizeAfterMergeMeta
     @HopMetadataProperty(
         key = "schema",
         injectionKey = "SHEMA_NAME",
-        injectionKeyDescription = "SynchronizeAfterMerge.Injection.SHEMA_NAME")
+        injectionKeyDescription = "SynchronizeAfterMerge.Injection.SHEMA_NAME",
+        hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_SCHEMA)
     private String schemaName;
 
     /** what's the lookup table? */
@@ -726,7 +728,8 @@ public class SynchronizeAfterMergeMeta
     @HopMetadataProperty(
         key = "table",
         injectionKey = "TABLE_NAME",
-        injectionKeyDescription = "SynchronizeAfterMerge.Injection.TABLE_NAME")
+        injectionKeyDescription = "SynchronizeAfterMerge.Injection.TABLE_NAME",
+        hopMetadataPropertyType = HopMetadataPropertyType.RDBMS_TABLE)
     private String tableName;
 
     @HopMetadataProperty(
