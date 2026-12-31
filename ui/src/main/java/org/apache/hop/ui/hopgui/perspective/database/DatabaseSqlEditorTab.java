@@ -833,7 +833,6 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
       return;
     }
     try {
-      fileGuard.remember(filename, getVariables());
       FileObject file = HopVfs.getFileObject(filename, getVariables());
       if (!file.exists()) {
         throw new HopException("File '" + filename + "' doesn't exist");
@@ -842,6 +841,7 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
         String contents = IOUtils.toString(inputStream, StandardCharsets.UTF_8);
         editor.setTextSuppressModify(Const.NVL(contents, ""));
       }
+      fileGuard.remember(filename, getVariables());
       markClean();
     } catch (HopException e) {
       throw e;
@@ -851,6 +851,7 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
   }
 
   public void applyBuffer(String text, boolean markDirty) {
+    fileGuard.remember(filename, getVariables());
     editor.setTextSuppressModify(Const.NVL(text, ""));
     cleanText = Const.NVL(editor.getText(), "");
     if (markDirty) {
@@ -858,6 +859,11 @@ public class DatabaseSqlEditorTab implements IHopFileTypeHandler {
     } else {
       clearChanged();
     }
+  }
+
+  /** Tells whether something else changed the file of this tab since it was read or written. */
+  FileChangeGuard getFileGuard() {
+    return fileGuard;
   }
 
   @Override

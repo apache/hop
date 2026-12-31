@@ -6036,8 +6036,8 @@ public class HopGuiWorkflowGraph extends HopGuiAbstractGraph
   @Override
   public void reload() {
     try {
-      fileGuard.remember(getFilename(), variables);
       workflowMeta.loadXml(hopGui.getVariables(), getFilename(), hopGui.getMetadataProvider());
+      fileGuard.remember(getFilename(), variables);
     } catch (HopXmlException e) {
       LogChannel.GENERAL.logError("Error reloading workflow xml file", e);
     }

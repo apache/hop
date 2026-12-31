@@ -160,9 +160,9 @@ public class BaseTextExplorerFileTypeHandler extends BaseExplorerFileTypeHandler
   @Override
   public void reload() {
     try {
-      fileGuard.remember(getFilename(), getVariables());
       String contents = readTextFileContent(StandardCharsets.UTF_8);
       editorWidget.setTextSuppressModify(Const.NVL(contents, ""));
+      fileGuard.remember(getFilename(), getVariables());
     } catch (Exception e) {
       LogChannel.UI.logError(
           "Error reading contents of file '" + explorerFile.getFilename() + "'", e);

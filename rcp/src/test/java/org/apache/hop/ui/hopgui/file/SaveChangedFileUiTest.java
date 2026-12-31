@@ -181,6 +181,24 @@ class SaveChangedFileUiTest extends GraphCanvasTestBase {
         });
   }
 
+  /** Such as one with the marks of a conflict in git: the tab keeps what it has. */
+  @ParameterizedTest
+  @EnumSource
+  void aFileThatCantBeReadStillAsks(Kind kind) {
+    onTab(
+        kind,
+        (bot, tab, file) -> {
+          String theirs = "<<<<<<< HEAD" + System.lineSeparator() + Files.readString(file);
+          Files.writeString(file, theirs);
+          onUi(tab::reload);
+
+          CompletableFuture<Object> save = later(() -> save(tab));
+          answer(bot, CHANGED_TITLE, "No");
+          save.get(10, TimeUnit.SECONDS);
+          assertEquals(theirs, Files.readString(file));
+        });
+  }
+
   /** Hop GUI already asks whether to overwrite the other file. */
   @ParameterizedTest
   @EnumSource

@@ -33,7 +33,7 @@ class DatabaseSqlTabMemoryTest {
   void snapshotRoundTripKeepsConnectionFileAndDirtyBuffer() {
     DatabaseSqlTabMemory.Snapshot original =
         new DatabaseSqlTabMemory.Snapshot(
-            "warehouse", "/tmp/load.sql", "CREATE TABLE t (id INT);", true, "load.sql");
+            "warehouse", "/tmp/load.sql", "CREATE TABLE t (id INT);", true, "load.sql", "ab12");
     AuditStateMap map = new AuditStateMap();
     map.add(new AuditState("sql-0", original.toStateMap()));
     List<DatabaseSqlTabMemory.Snapshot> restored =
@@ -45,6 +45,7 @@ class DatabaseSqlTabMemoryTest {
     assertEquals("CREATE TABLE t (id INT);", snapshot.sql);
     assertTrue(snapshot.dirty);
     assertEquals("load.sql", snapshot.name);
+    assertEquals("ab12", snapshot.fileHash);
   }
 
   @Test
@@ -60,7 +61,7 @@ class DatabaseSqlTabMemoryTest {
   void longSqlIsCapped() {
     String huge = "x".repeat(DatabaseSqlTabMemory.MAX_SQL_CHARS + 50);
     DatabaseSqlTabMemory.Snapshot snapshot =
-        new DatabaseSqlTabMemory.Snapshot("db", "", huge, true, "SQL");
+        new DatabaseSqlTabMemory.Snapshot("db", "", huge, true, "SQL", null);
     String stored = (String) snapshot.toStateMap().get(DatabaseSqlTabMemory.PROP_SQL);
     assertEquals(DatabaseSqlTabMemory.MAX_SQL_CHARS, stored.length());
     assertFalse(stored.length() > DatabaseSqlTabMemory.MAX_SQL_CHARS);
@@ -77,9 +78,9 @@ class DatabaseSqlTabMemoryTest {
   @Test
   void untitledSessionBuffersRestoreClean() {
     DatabaseSqlTabMemory.Snapshot untitledDirty =
-        new DatabaseSqlTabMemory.Snapshot("warehouse", "", "SELECT 1", true, "SQL");
+        new DatabaseSqlTabMemory.Snapshot("warehouse", "", "SELECT 1", true, "SQL", null);
     DatabaseSqlTabMemory.Snapshot untitledClean =
-        new DatabaseSqlTabMemory.Snapshot("warehouse", "", "SELECT 1", false, "SQL");
+        new DatabaseSqlTabMemory.Snapshot("warehouse", "", "SELECT 1", false, "SQL", null);
     assertFalse(DatabaseSqlTabMemory.restoredTabIsDirty(untitledDirty));
     assertFalse(DatabaseSqlTabMemory.restoredTabIsDirty(untitledClean));
     assertFalse(DatabaseSqlTabMemory.restoredTabIsDirty(null));
@@ -89,9 +90,10 @@ class DatabaseSqlTabMemoryTest {
   void namedDirtyFilesStayDirtyAfterRestore() {
     DatabaseSqlTabMemory.Snapshot dirtyFile =
         new DatabaseSqlTabMemory.Snapshot(
-            "warehouse", "/tmp/load.sql", "SELECT 1", true, "load.sql");
+            "warehouse", "/tmp/load.sql", "SELECT 1", true, "load.sql", null);
     DatabaseSqlTabMemory.Snapshot cleanFile =
-        new DatabaseSqlTabMemory.Snapshot("warehouse", "/tmp/load.sql", null, false, "load.sql");
+        new DatabaseSqlTabMemory.Snapshot(
+            "warehouse", "/tmp/load.sql", null, false, "load.sql", null);
     assertTrue(DatabaseSqlTabMemory.restoredTabIsDirty(dirtyFile));
     assertFalse(DatabaseSqlTabMemory.restoredTabIsDirty(cleanFile));
   }

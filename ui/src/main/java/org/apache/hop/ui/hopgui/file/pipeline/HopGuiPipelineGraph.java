@@ -8308,8 +8308,8 @@ public class HopGuiPipelineGraph extends HopGuiAbstractGraph
   @Override
   public void reload() {
     try {
-      fileGuard.remember(getFilename(), variables);
       pipelineMeta.loadXml(getFilename(), hopGui.getMetadataProvider(), hopGui.getVariables());
+      fileGuard.remember(getFilename(), variables);
     } catch (HopXmlException | HopMissingPluginsException e) {
       LogChannel.GENERAL.logError("Error reloading pipeline xml file", e);
     }
