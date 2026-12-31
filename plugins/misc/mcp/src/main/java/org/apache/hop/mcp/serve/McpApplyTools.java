@@ -96,7 +96,8 @@ public final class McpApplyTools {
                 + " once the person agreed to the change. It is refused when the file changed since"
                 + " the proposal was made, or, for a new file or metadata object, when it exists by"
                 + " now: propose the change again then. An applied proposal is forgotten, but"
-                + " undo_proposal undoes it until the time in undoUntil.",
+                + " undo_proposal undoes it until the time in undoUntil, while this server runs:"
+                + " one your client started ends with your session.",
             ID_SCHEMA,
             McpTools.WRITES_PROJECT,
             // Locked in applyProposal: one apply at a time, so a proposal is written once and the
@@ -307,7 +308,8 @@ public final class McpApplyTools {
       throw new HopException(
           "There is no applied proposal with id '"
               + id
-              + "' to undo; it may have been undone, or applied too long ago");
+              + "' to undo; it may have been undone, or applied too long ago or in another"
+              + " session");
     }
     McpProposeTools.ProjectFile file = projectFile(applied.path());
     boolean created = applied.before() == null;

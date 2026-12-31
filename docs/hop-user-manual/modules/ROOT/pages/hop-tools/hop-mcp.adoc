@@ -468,6 +468,7 @@ It works on a pipeline, a workflow and a metadata object, and Hop logs it as it 
 
 * What `apply_proposal` returns as `undoUntil` says until when a proposal can be undone: for an hour by default, as long as a new proposal is kept (*Proposal expiry*).
 The server keeps the file in memory, so it can't undo anything once it stops.
+An assistant that starts `hop mcp serve` itself also stops it, usually when you close the conversation.
 * It refuses when the file changed since the proposal was applied, and leaves it alone.
 Of several proposals for one file, the last one is undone first.
 * There is no `undoUntil` when the server can't tell what to undo, such as for the proposal of another plugin that wrote its file somewhere else.
