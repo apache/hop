@@ -559,6 +559,10 @@ public final class McpExecutionTools {
   private Execution servedExecution(IExecutionInfoLocation location, String locationName, String id)
       throws HopException {
     Execution execution = location.getExecution(id);
+    // Its file is gone for a moment each time Hop saves it
+    for (int attempt = 1; execution == null && attempt < READ_ATTEMPTS && pause(); attempt++) {
+      execution = location.getExecution(id);
+    }
     // Another project is none of the caller's business, so its execution isn't there
     if (execution == null || !isRun(execution) || !isOfProject(execution)) {
       throw new RefusedException(

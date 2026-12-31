@@ -470,6 +470,17 @@ class McpRunToolsTest {
     assertEquals(List.of(), Says.SAID);
   }
 
+  /** As one for Beam or Spark, in a Hop without that plugin. */
+  @Test
+  void aRunConfigurationThatCantBeLoadedSaysSo() throws Exception {
+    write(
+        "metadata/pipeline-run-configuration/beam.json",
+        "{\"name\": \"beam\", \"engineRunConfiguration\": {\"NoSuchEngine\": {}}}");
+    String refused = refused(() -> start("path", "says.hpl", "runConfiguration", "beam"));
+    assertTrue(refused.contains("NoSuchEngine"), refused);
+    assertEquals("Finished", ended(start("path", "says.hpl")).path("status").asText());
+  }
+
   @Test
   void withoutADefaultTheRunConfigurationIsRequired() throws Exception {
     pipelineRunConfiguration("recorded", "audit", false);

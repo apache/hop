@@ -17,6 +17,7 @@
 
 package org.apache.hop.mcp.serve;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -40,6 +41,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -1079,25 +1081,39 @@ class McpExecutionToolsTest {
     }
     String written = Files.readString(state);
     Files.writeString(state, "");
-    Thread hop =
-        new Thread(
-            () -> {
-              try {
-                Thread.sleep(150);
-                Files.writeString(state, written);
-              } catch (Exception e) {
-                throw new IllegalStateException(e);
-              }
-            });
-    hop.start();
+    CompletableFuture<Void> hop = soon(() -> Files.writeString(state, written));
     assertEquals(List.of("orders"), listed(tools()));
-    hop.join();
+    hop.get();
 
     // One that stays that way is an error
     Files.writeString(state, "{");
     assertTrue(
         refused(() -> tools().listExecutions(Map.of()))
             .startsWith("Unable to read execution information location 'local'"));
+  }
+
+  /** Hop deletes the file of an execution before it puts the next one there. */
+  @Test
+  void anExecutionIsLookedUpAgainWhileHopSavesIt() throws Exception {
+    Execution orders = pipeline("orders", 0);
+    Path folder = tempDir.resolve("executions");
+    record(
+        "local",
+        Location.CACHING.in(folder),
+        location -> record(location, orders, finished(orders)));
+    Path file = folder.resolve(orders.getId() + ".json");
+    Path next = folder.resolve("next");
+    Files.move(file, next);
+    CompletableFuture<Void> hop = soon(() -> Files.move(next, file));
+    JsonNode result = json(tools().getExecution(Map.of("id", orders.getId())));
+    assertEquals("Finished", result.path("status").asText(), result.toString());
+    hop.get();
+  }
+
+  private static CompletableFuture<Void> soon(Executable action) {
+    return CompletableFuture.runAsync(
+        () -> assertDoesNotThrow(action),
+        CompletableFuture.delayedExecutor(150, TimeUnit.MILLISECONDS));
   }
 
   /** As a location on a server that hangs: it answers the call that asked first once others did. */

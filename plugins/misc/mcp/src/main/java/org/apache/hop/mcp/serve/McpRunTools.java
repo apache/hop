@@ -20,12 +20,12 @@ package org.apache.hop.mcp.serve;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
@@ -43,6 +43,7 @@ import org.apache.hop.core.vfs.HopVfs;
 import org.apache.hop.execution.ExecutionInfoLocation;
 import org.apache.hop.metadata.api.IHopMetadata;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
+import org.apache.hop.metadata.api.IHopMetadataSerializer;
 import org.apache.hop.pipeline.PipelineMeta;
 import org.apache.hop.pipeline.config.PipelineRunConfiguration;
 import org.apache.hop.pipeline.engine.IPipelineEngine;
@@ -361,17 +362,18 @@ public final class McpRunTools implements AutoCloseable {
       Function<T, RunConfiguration> describe,
       String type)
       throws HopException {
-    List<RunConfiguration> all = new ArrayList<>();
-    for (T configuration : metadataProvider.getSerializer(metadataClass).loadAll()) {
-      all.add(describe.apply(configuration));
-    }
+    IHopMetadataSerializer<T> serializer = metadataProvider.getSerializer(metadataClass);
     List<String> locations =
         metadataProvider.getSerializer(ExecutionInfoLocation.class).listObjectNames();
     String asked = StringUtils.trimToNull(Objects.toString(arguments.get(RUN_CONFIGURATION), null));
+    // By its name: loadAll() leaves out what it can't load, as when the engine isn't installed
     RunConfiguration found =
-        all.stream()
-            .filter(c -> asked == null ? c.isDefault() : asked.equals(c.name()))
-            .findFirst()
+        (asked == null
+                ? serializer.loadAll().stream()
+                    .map(describe)
+                    .filter(RunConfiguration::isDefault)
+                    .findFirst()
+                : Optional.ofNullable(serializer.load(asked)).map(describe))
             .orElse(null);
     String wrong;
     if (found == null) {
@@ -398,7 +400,8 @@ public final class McpRunTools implements AutoCloseable {
                       + "'");
     }
     List<String> usable =
-        all.stream()
+        serializer.loadAll().stream()
+            .map(describe)
             .filter(c -> c.isLocal() && locations.contains(variables.resolve(c.location())))
             .map(RunConfiguration::name)
             .sorted()

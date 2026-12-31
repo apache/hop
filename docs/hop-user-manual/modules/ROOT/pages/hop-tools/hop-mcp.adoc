@@ -209,6 +209,7 @@ What the server offers depends on the scopes the MCP configuration allows.
 
 *Read tools* is on by default, *Propose tools*, *Apply tools* and *Run tools* are off.
 The apply tools need the propose tools: without them there is nothing to apply, and Hop logs an error.
+Leave the read tools on next to the run tools: `get_execution` is one of them, and tells how an execution went.
 The read tools and `get_proposal`, `list_proposals`, `get_transform`, `get_action`, `get_execution_log` and `lint_file` are read-only; `apply_proposal` is the only tool that writes to the project itself.
 What `start_execution` starts can do anything Hop can.
 
