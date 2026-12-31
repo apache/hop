@@ -555,14 +555,33 @@ public final class McpExecutionTools {
     }
   }
 
-  /** The execution of a pipeline or workflow with this id, when this server serves it. */
-  private Execution servedExecution(IExecutionInfoLocation location, String locationName, String id)
-      throws HopException {
+  /**
+   * Check that a location of the project can be opened.
+   *
+   * @throws HopException when it can't be, with what a client may know of it
+   */
+  void requireLocation(String locationName) throws HopException {
+    read(locationName, location -> true);
+  }
+
+  /** Whether a location of the project has an execution. */
+  boolean isRecorded(String locationName, String id) throws HopException {
+    return read(locationName, location -> find(location, id) != null);
+  }
+
+  /** An execution, or null. Its file is gone for a moment each time Hop saves it. */
+  private static Execution find(IExecutionInfoLocation location, String id) throws HopException {
     Execution execution = location.getExecution(id);
-    // Its file is gone for a moment each time Hop saves it
     for (int attempt = 1; execution == null && attempt < READ_ATTEMPTS && pause(); attempt++) {
       execution = location.getExecution(id);
     }
+    return execution;
+  }
+
+  /** The execution of a pipeline or workflow with this id, when this server serves it. */
+  private Execution servedExecution(IExecutionInfoLocation location, String locationName, String id)
+      throws HopException {
+    Execution execution = find(location, id);
     // Another project is none of the caller's business, so its execution isn't there
     if (execution == null || !isRun(execution) || !isOfProject(execution)) {
       throw new RefusedException(

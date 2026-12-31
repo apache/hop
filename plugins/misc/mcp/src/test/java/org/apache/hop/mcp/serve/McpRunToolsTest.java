@@ -49,7 +49,10 @@ import org.apache.hop.core.plugins.TransformPluginType;
 import org.apache.hop.core.variables.IVariables;
 import org.apache.hop.core.variables.Variables;
 import org.apache.hop.execution.ExecutionInfoLocation;
+import org.apache.hop.execution.caching.CacheEntry;
 import org.apache.hop.execution.caching.CachingFileExecutionInfoLocation;
+import org.apache.hop.execution.plugin.ExecutionInfoLocationPlugin;
+import org.apache.hop.execution.plugin.ExecutionInfoLocationPluginType;
 import org.apache.hop.mcp.McpTestEnvironment;
 import org.apache.hop.mcp.config.McpConfiguration;
 import org.apache.hop.mcp.harvest.McpHarvester;
@@ -199,6 +202,31 @@ class McpRunToolsTest {
     }
   }
 
+  /** A location that can be opened, on a disk that is full. */
+  @ExecutionInfoLocationPlugin(id = "McpTestFull", name = "MCP test full", description = "")
+  public static class FullLocation extends CachingFileExecutionInfoLocation {
+    public FullLocation() {}
+
+    private FullLocation(FullLocation location) {
+      super(location);
+    }
+
+    @Override
+    public String getPluginId() {
+      return "McpTestFull";
+    }
+
+    @Override
+    public FullLocation clone() {
+      return new FullLocation(this);
+    }
+
+    @Override
+    protected void persistCacheEntry(CacheEntry cacheEntry) throws HopException {
+      throw new HopException("No space left on device");
+    }
+  }
+
   private static void pause() {
     try {
       Thread.sleep(10);
@@ -214,6 +242,7 @@ class McpRunToolsTest {
     TransformPluginType.getInstance().registerClassPathPlugin(EndlessMeta.class);
     TransformPluginType.getInstance().registerClassPathPlugin(SlowMeta.class);
     ActionPluginType.getInstance().registerClassPathPlugin(EndlessAction.class);
+    ExecutionInfoLocationPluginType.getInstance().registerClassPathPlugin(FullLocation.class);
   }
 
   @BeforeEach
@@ -224,11 +253,7 @@ class McpRunToolsTest {
     variables.setVariable("REGION", "north");
     metadataProvider =
         new JsonMetadataProvider(Encr.getEncoder(), home.resolve("metadata").toString(), variables);
-    CachingFileExecutionInfoLocation location = new CachingFileExecutionInfoLocation();
-    location.setRootFolder(tempDir.resolve("executions").toString());
-    metadataProvider
-        .getSerializer(ExecutionInfoLocation.class)
-        .save(new ExecutionInfoLocation("audit", null, "100", "200", null, null, location));
+    location(new CachingFileExecutionInfoLocation(), "executions");
     pipelineRunConfiguration("local", null, false);
     pipelineRunConfiguration("recorded", "audit", true);
     pipelineRunConfiguration("lost", "gone", false);
@@ -274,6 +299,15 @@ class McpRunToolsTest {
         new McpRedactor(McpConfiguration.DEFAULT_REDACT_PATTERNS),
         LogChannel.GENERAL,
         startWait);
+  }
+
+  /** The location of the run configurations that can be used. */
+  private void location(CachingFileExecutionInfoLocation location, String folder)
+      throws HopException {
+    location.setRootFolder(tempDir.resolve(folder).toString());
+    metadataProvider
+        .getSerializer(ExecutionInfoLocation.class)
+        .save(new ExecutionInfoLocation("audit", null, "100", "200", null, null, location));
   }
 
   private void pipelineRunConfiguration(String name, String location, boolean isDefault)
@@ -479,6 +513,36 @@ class McpRunToolsTest {
     String refused = refused(() -> start("path", "says.hpl", "runConfiguration", "beam"));
     assertTrue(refused.contains("NoSuchEngine"), refused);
     assertEquals("Finished", ended(start("path", "says.hpl")).path("status").asText());
+  }
+
+  @Test
+  void nothingIsStartedWhenItsLocationCantBeOpened() throws Exception {
+    Files.writeString(tempDir.resolve("file"), "");
+    location(new CachingFileExecutionInfoLocation(), "file/executions");
+    for (String path : List.of("says.hpl", "endless.hwf")) {
+      String refused = refused(() -> start("path", path));
+      assertTrue(
+          refused.startsWith(
+              "Nothing was started: Unable to read execution information location 'audit'"),
+          refused);
+    }
+    assertEquals(List.of(), Says.SAID);
+  }
+
+  /** Hop goes on with a workflow that it can't record. */
+  @Test
+  void whatCantBeRecordedIsStopped() throws Exception {
+    location(new FullLocation(), "executions");
+    // More than can run at the same time
+    for (int i = 0; i <= McpRuns.MAX_RUNNING; i++) {
+      for (String path : List.of("endless.hpl", "endless.hwf")) {
+        String refused = refused(() -> start("path", path));
+        assertTrue(
+            refused.contains(
+                "couldn't record it in execution information location 'audit', so it is stopped"),
+            refused);
+      }
+    }
   }
 
   @Test

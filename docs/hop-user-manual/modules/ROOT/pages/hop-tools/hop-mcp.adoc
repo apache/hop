@@ -428,6 +428,7 @@ It runs in the process of `hop mcp serve`, as `hop run` would run it, from the f
 
 `runConfiguration` is the name of a xref:pipeline/pipeline-run-configurations/pipeline-run-configurations.adoc[pipeline] or xref:workflow/workflow-run-configurations/workflow-run-configurations.adoc[workflow run configuration] of the project; left out, it is the default one.
 It has to use the local engine, and to name an xref:metadata-types/execution-information-location.adoc[execution information location]: that is where `get_execution` reads how it went.
+Nothing is started when that location can't be opened, and what Hop can't record in it is stopped.
 `parameters` are values for parameters the file declares.
 The execution gets the variables of the project, as in Hop GUI.
 

@@ -90,6 +90,7 @@ public final class McpRunTools implements AutoCloseable {
   private final Duration startWait;
   private final McpRuns runs;
   private final String owner;
+  private final McpExecutionTools executionTools;
 
   /**
    * @param projectHome the home folder of the active project
@@ -149,6 +150,8 @@ public final class McpRunTools implements AutoCloseable {
     this.startWait = startWait;
     this.runs = runs;
     this.owner = owner;
+    this.executionTools =
+        new McpExecutionTools(projectHome, excludedFiles, variables, metadataProvider, redactor);
   }
 
   /**
@@ -258,6 +261,12 @@ public final class McpRunTools implements AutoCloseable {
     }
 
     String type = pipeline ? McpProposeTools.TYPE_PIPELINE : McpProposeTools.TYPE_WORKFLOW;
+    try {
+      // Hop runs a workflow without a word when it can't record it
+      executionTools.requireLocation(configuration.location());
+    } catch (HopException e) {
+      throw new HopException(NOTHING_STARTED + StringUtils.strip(e.getMessage()), e);
+    }
     McpRuns.Run run =
         runs.start(
             owner,
@@ -274,6 +283,16 @@ public final class McpRunTools implements AutoCloseable {
               + ": the log of this server says why");
     }
     log.logBasic("Started " + run);
+    if (recorded && !isRecorded(configuration.location(), run)) {
+      run.stop();
+      run.awaitEnd(STOP_WAIT);
+      throw new HopException(
+          "The "
+              + type
+              + " was started, but Hop couldn't record it in execution information location '"
+              + configuration.location()
+              + "', so it is stopped: the log of this server says why");
+    }
     Map<String, Object> result = new LinkedHashMap<>();
     result.put(ID, run.id());
     result.put("location", configuration.location());
@@ -288,6 +307,15 @@ public final class McpRunTools implements AutoCloseable {
               + " that is done");
     }
     return result;
+  }
+
+  /** Whether its location has it, or can't tell at the moment. */
+  private boolean isRecorded(String location, McpRuns.Run run) {
+    try {
+      return executionTools.isRecorded(location, run.id());
+    } catch (HopException e) {
+      return true;
+    }
   }
 
   Map<String, Object> stopExecution(Map<String, Object> arguments) {
