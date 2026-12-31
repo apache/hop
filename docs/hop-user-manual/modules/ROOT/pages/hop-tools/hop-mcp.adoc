@@ -543,6 +543,7 @@ Without any of those names, the number, the code and the description of the erro
 
 A transform sends them to one other transform.
 Given another one, the hop to the first is deleted and a warning says so: that hop would get the rows that didn't fail.
+A hop that had all rows only gets the ones that fail after this, and a warning says so too.
 To stop sending them, delete the hop with `delete_hop`.
 A transform that can't handle errors, or not with the settings it has, is refused.
 

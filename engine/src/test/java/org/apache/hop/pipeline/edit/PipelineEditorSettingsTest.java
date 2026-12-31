@@ -364,6 +364,18 @@ class PipelineEditorSettingsTest {
   }
 
   @Test
+  void aHopThatHadAllRowsGivesAWarning() throws Exception {
+    EditCheck check = check(new SetErrorHandling("Write", "Next", null));
+    assertTrue(check.isWarning(), check::toString);
+    assertTrue(check.message().contains("from Write to Next"), check::message);
+
+    apply(new SetErrorHandling("Write", "Rejected", null));
+    assertEquals(
+        EditCheck.ok(),
+        check(new SetErrorHandling("Write", "Rejected", Map.of("max_errors", "${MOST}"))));
+  }
+
+  @Test
   void errorHandlingThatCantWorkIsRefused() throws Exception {
     assertTrue(refusedWhenApplied(new SetErrorHandling("Next", "Rejected", null)).contains("Next"));
     refused(new SetErrorHandling("Write", "Write", null));
@@ -373,6 +385,11 @@ class PipelineEditorSettingsTest {
         refused(
             new SetErrorHandling("Write", "Rejected", Map.of("maximum", "1", "is_enabled", "N")));
     assertTrue(message.contains("max_errors"), message);
+    // Hop doesn't start a pipeline with one of these
+    for (String limit : List.of("many", "-1", "2.5")) {
+      message = refused(new SetErrorHandling("Write", "Rejected", Map.of("max_errors", limit)));
+      assertTrue(message.contains("max_errors takes a whole number"), message);
+    }
     apply(
         new AddTransform("Before", "Dummy", 0, 100, null, null),
         new AddHop("Before", "Write", true));
@@ -417,7 +434,7 @@ class PipelineEditorSettingsTest {
     assertTrue(check.isWarning() && check.message().contains("Bad rows"), check::toString);
     // Deleted: there is nothing left to replace
     check = check(new DeleteTransform("Rejected"), new SetErrorHandling("Write", "Next", null));
-    assertEquals(EditCheck.ok(), check);
+    assertFalse(check.message().contains("Rejected"), check::message);
     apply(new DeleteTransform("Rejected"), new SetErrorHandling("Write", "Next", null));
     assertEquals(1, reloaded().nrPipelineHops());
   }

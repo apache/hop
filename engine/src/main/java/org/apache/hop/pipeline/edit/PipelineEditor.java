@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -95,6 +96,10 @@ public final class PipelineEditor {
   /** The properties of the error handling that the edit itself sets. */
   private static final Set<String> ERROR_HANDLING_OWN_KEYS =
       Set.of("source_transform", "target_transform", "is_enabled");
+
+  /** The properties of the error handling that say when the pipeline stops after all. */
+  private static final Set<String> ERROR_LIMITS =
+      Set.of("max_errors", "max_pct_errors", "min_pct_rows");
 
   private PipelineEditor() {}
 
@@ -323,6 +328,10 @@ public final class PipelineEditor {
     if (properties.blocked()) {
       return properties;
     }
+    String badLimit = badLimit(set.properties());
+    if (badLimit != null) {
+      return EditCheck.blocked(badLimit);
+    }
     // Whether the transform can do it depends on its settings, for some: apply looks at those
     String previous = state.errorTarget(set.name());
     boolean replaces = previous != null && !previous.equalsIgnoreCase(trim(set.target()));
@@ -336,18 +345,39 @@ public final class PipelineEditor {
         return EditCheck.blocked(message("PipelineEditor.HopLoop", String.join(" -> ", loop)));
       }
     }
+    List<String> warnings = new ArrayList<>();
+    if (replaces) {
+      warnings.add(message("PipelineEditor.ErrorHandlingReplaced", previous, set.name()));
+    }
     if (hop == null) {
       state.addHop(set.name(), set.target(), true);
     } else {
+      if (hop.enabled && !trim(set.target()).equalsIgnoreCase(previous)) {
+        warnings.add(message("PipelineEditor.HopOnlyGetsErrors", hop.from, hop.to));
+      }
       hop.enabled = true;
     }
     state.setErrorTarget(set.name(), set.target());
-    if (!replaces) {
-      return properties;
+    if (!Utils.isEmpty(properties.message())) {
+      warnings.add(properties.message());
     }
-    String replaced = message("PipelineEditor.ErrorHandlingReplaced", previous, set.name());
-    return EditCheck.warning(
-        Utils.isEmpty(properties.message()) ? replaced : replaced + ". " + properties.message());
+    return warnings.isEmpty() ? EditCheck.ok() : EditCheck.warning(String.join(". ", warnings));
+  }
+
+  /**
+   * What is wrong with the limits of an error handling, or null: Hop doesn't start a pipeline with
+   * one that isn't a number.
+   */
+  private static String badLimit(Map<String, String> properties) {
+    for (String key : MetadataPropertySetter.keysWithValue(properties)) {
+      String value = properties.get(key).trim();
+      if (ERROR_LIMITS.contains(key.trim().toLowerCase(Locale.ROOT))
+          && !TransformSettings.isVariable(value)
+          && !value.matches("[0-9]{1,9}")) {
+        return message("PipelineEditor.BadLimit", key.trim(), value);
+      }
+    }
+    return null;
   }
 
   private static EditCheck checkSetParameter(BatchState state, SetParameter set) {
@@ -939,6 +969,10 @@ public final class PipelineEditor {
     }
     if (from.getTransform() == null || !from.supportsErrorHandling()) {
       throw new HopException(message("PipelineEditor.ErrorHandlingNotSupported", from.getName()));
+    }
+    String badLimit = badLimit(set.properties());
+    if (badLimit != null) {
+      throw new HopException(badLimit);
     }
     TransformMeta before = (TransformMeta) from.clone();
     TransformErrorMeta errorMeta = from.getTransformErrorMeta();

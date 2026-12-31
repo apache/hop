@@ -237,10 +237,14 @@ final class TransformSettings {
     }
   }
 
+  /** Whether a value comes from a variable, so that only the run tells what it is. */
+  static boolean isVariable(String value) {
+    return value.contains("${") || value.contains("%%");
+  }
+
   /** A whole number from 1, or a variable that gives one. */
   private static String copies(TransformMeta transform, String value) throws HopException {
-    boolean variable = value.contains("${") || value.contains("%%");
-    if (!variable && !value.matches("[1-9][0-9]{0,5}")) {
+    if (!isVariable(value) && !value.matches("[1-9][0-9]{0,5}")) {
       throw new HopException(message("PipelineEditor.BadCopies", value));
     }
     if (!"1".equals(value) && !transform.supportsMultiCopyExecution()) {
